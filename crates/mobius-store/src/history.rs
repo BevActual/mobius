@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::file::{read_json, write_json};
 use crate::web::{clean_title, is_web_url, matches};
 
 pub const MAX_ENTRIES: usize = 2000;
@@ -119,7 +118,7 @@ impl History {
     }
 
     fn load(&mut self) {
-        let Some(Value::Object(data)) = read_json(&self.file) else { return };
+        let Some(Value::Object(data)) = mobius_save::read_json(&self.file) else { return };
         if let Some(on) = data.get("enabled").and_then(Value::as_bool) {
             self.on = on;
         }
@@ -137,6 +136,6 @@ impl History {
 
     fn save(&self) {
         let entries: Vec<Value> = self.entries.iter().map(Entry::to_json).collect();
-        write_json(&self.file, &json!({ "enabled": self.on, "entries": entries }));
+        mobius_save::keep(&self.file, &json!({ "enabled": self.on, "entries": entries }));
     }
 }

@@ -9,7 +9,7 @@ You write "we'll have ten packs on site". Yesterday you told the same person eig
 word is underlined while you write, and **1 thing to check** appears above **Send**. If you press **Send** without
 looking, Mobius asks first.
 
-This runs on your computer and uses no AI model, so it costs nothing and works whichever AI service you use, or none.
+Everything but looking up papers runs on your computer. It uses no AI model, so it costs nothing and works whichever AI service you use, or none.
 
 ## What it checks
 
@@ -19,6 +19,11 @@ This runs on your computer and uses no AI model, so it costs nothing and works w
 - **A time you're busy**, with the next time you're free that day. In messages only. A meeting with the person you're
   writing to, or made from the email you're answering, doesn't count.
 - **Something attached** that isn't. Mobius offers the document you most likely mean, as a Word file without its comments.
+- **A p value that doesn't fit its test**, in Docs. "t(22) = 2.41, p = .012" is worked out again from the 22 and the 2.41,
+  with room for rounding, and Mobius offers the value it gets. It knows t, F, χ², r and z.
+- **A number or figure that changed where it came from**, in Docs. See [Numbers that keep up](numbers-that-keep-up.md).
+- **A paper you cite**, in Docs, once you press **Look them up**: whether it exists at doi.org under the title and year you
+  give, and whether Crossref lists it as withdrawn or in doubt. A citation with no paper behind it is asked about too.
 - **A name someone asked you to keep out**, when an email to you said so.
 
 ## Using it
@@ -36,7 +41,8 @@ Mobius never sends or changes anything here by itself.
 
 It would rather miss something than ask a wrong question. It doesn't ask when your words say that something changed
 ("moved to Friday", "ten instead"), when the newest place agrees with you, or when it can't tell that two lines are about
-the same thing. It reads your 80 newest sent and 80 newest received emails, and it doesn't read locked notes.
+the same thing. It leaves a p value alone when the words
+say it is one-sided or corrected. It reads your 80 newest sent and 80 newest received emails, and it doesn't read locked notes.
 
 ## Settings
 
@@ -46,6 +52,7 @@ the same thing. It reads your 80 newest sent and 80 newest received emails, and 
 
 ## Related
 
+- [Numbers that keep up](numbers-that-keep-up.md)
 - [Change it once](change-it-once.md)
 - [Working with Mobius](working-with-mobius.md)
 - [Settings](settings.md)

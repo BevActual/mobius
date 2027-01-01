@@ -642,9 +642,16 @@ const ALIGN_MARK: char = '\u{E000}';
 /// Docs' alignments as (the word in the page, the letter after `ALIGN_MARK`, Word's `w:jc` value).
 const ALIGNS: [(&str, char, &str); 3] = [("center", 'c', "center"), ("right", 'r', "right"), ("justify", 'j', "both")];
 
+/// The line over a reference in a reference list (papers.rs writes it): Word's Bibliography style.
+pub const REFERENCE_LINE: &str = "<!-- reference -->";
+const REFERENCE: char = 'b';
+
 /// An aligned paragraph or heading has a comment on the line above it, which other Markdown readers pass over:
 /// `<!-- align: center -->` (or `right`, `justify`). This is the letter for such a line.
 fn align_line(line: &str) -> Option<char> {
+    if line.trim() == REFERENCE_LINE {
+        return Some(REFERENCE);
+    }
     let word = line.trim().strip_prefix("<!-- align: ")?.strip_suffix(" -->")?;
     ALIGNS.iter().find(|a| a.0 == word).map(|a| a.1)
 }
@@ -1391,8 +1398,13 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 } else if let Some(rest) = text.strip_prefix(ALIGN_MARK) {
                     // An aligned paragraph's first words (see `aligned_line`).
                     let jc = ALIGNS.iter().find(|a| rest.starts_with(a.1)).map(|a| a.2);
-                    let rest = if jc.is_some() { &rest[1..] } else { rest };
-                    w.ensure().align = jc;
+                    let listed = rest.starts_with(REFERENCE);
+                    let rest = if jc.is_some() || listed { &rest[1..] } else { rest };
+                    let p = w.ensure();
+                    p.align = jc;
+                    if listed {
+                        p.style = Some("Bibliography");
+                    }
                     if !rest.is_empty() {
                         w.run(rest);
                     }
@@ -1735,6 +1747,7 @@ const STYLES: &str = concat!(
     "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"200\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val=\"44546A\"/><w:sz w:val=\"18\"/></w:rPr></w:style>",
+    "<w:style w:type=\"paragraph\" w:styleId=\"Bibliography\"><w:name w:val=\"Bibliography\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\" w:hanging=\"720\"/></w:pPr></w:style>",
     "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"360\" w:after=\"120\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"40\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"280\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr></w:style>",

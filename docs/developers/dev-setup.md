@@ -8,7 +8,7 @@
 - **git.**
 - **CMake and Ninja** for the Chromium (CEF) page engine. The Visual Studio Build Tools include both. Without them,
   `npm run app` falls back to the system web view.
-- On Linux, the WebKitGTK and GTK development packages Tauri needs (the list is in
+- On Linux, the WebKitGTK and GTK development packages the shell needs (the list is in
   [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)).
 
 Windows is the main platform. macOS compiles in CI; Linux runs the Rust and TypeScript tests.

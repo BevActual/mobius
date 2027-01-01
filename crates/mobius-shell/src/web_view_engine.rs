@@ -6,9 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use mobius_browser::engine::{Bounds, Engine};
 use mobius_browser::tabs::Browser;
 use serde_json::{Value, json};
-use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{LogicalPosition, LogicalSize, Rect, Webview, WebviewUrl, Window, Wry};
 
+use crate::native::{PageHooks, View, Window};
 use crate::engine::{PRINT_LATER, PageEngine, fetch_icon};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -40,7 +39,7 @@ fn in_order(work: impl FnOnce() + Send + 'static) {
 }
 
 pub struct WebViewEngine {
-    window: Window<Wry>,
+    window: Window,
     browser: Arc<OnceLock<Weak<Browser>>>,
     pages: Pages,
     /// How much the window's own interface is zoomed: page areas are placed in the same units.
@@ -49,11 +48,11 @@ pub struct WebViewEngine {
 }
 
 impl WebViewEngine {
-    pub fn new(window: Window<Wry>) -> Arc<WebViewEngine> {
+    pub fn new(window: Window) -> Arc<WebViewEngine> {
         Arc::new(WebViewEngine { window, browser: Arc::new(OnceLock::new()), pages: Arc::default(), zoom: Mutex::new(1.0), finds: Mutex::default() })
     }
 
-    fn page(&self, tab: &str) -> Option<Webview<Wry>> {
+    fn page(&self, tab: &str) -> Option<View> {
         lock(&self.pages).get(tab).cloned()
     }
 
@@ -87,33 +86,36 @@ fn weak_browser(slot: &Arc<OnceLock<Weak<Browser>>>) -> Option<Arc<Browser>> {
     slot.get().and_then(Weak::upgrade)
 }
 
-type Pages = Arc<Mutex<HashMap<String, Webview<Wry>>>>;
+type Pages = Arc<Mutex<HashMap<String, View>>>;
 
 impl Engine for WebViewEngine {
     fn open(&self, tab: &str, url: &str) {
-        let Ok(parsed) = url.parse() else { return };
         let id = tab.to_owned();
         let slot = self.browser.clone();
         let (nav_slot, load_slot, title_slot, window_slot) = (slot.clone(), slot.clone(), slot.clone(), slot);
         let (nav_id, load_id, title_id) = (id.clone(), id.clone(), id.clone());
-        let builder = WebviewBuilder::new(&id, WebviewUrl::External(parsed))
-            .on_navigation(move |target| {
-                let allowed = weak_browser(&nav_slot).is_none_or(|b| b.allows_navigation(target.as_str()));
+        let hooks = PageHooks {
+            allows: Box::new(move |target| {
+                let allowed = weak_browser(&nav_slot).is_none_or(|b| b.allows_navigation(target));
                 if allowed && let Some(b) = weak_browser(&nav_slot) {
-                    let (id, url) = (nav_id.clone(), target.to_string());
+                    let (id, url) = (nav_id.clone(), target.to_owned());
                     in_order(move || {
                         b.navigated(&id, &url, false, false);
                         b.loading(&id, true);
                     });
                 }
                 allowed
-            })
-            .on_page_load(move |webview, payload| {
+            }),
+            loads: Box::new(move |view, url, finished| {
                 let Some(b) = weak_browser(&load_slot) else { return };
-                let (id, url, finished) = (load_id.clone(), payload.url().to_string(), payload.event() == PageLoadEvent::Finished);
+                let (id, url) = (load_id.clone(), url.to_owned());
+                #[cfg(target_os = "linux")]
+                let view = view.clone();
+                #[cfg(not(target_os = "linux"))]
+                let _ = view;
                 in_order(move || {
                     #[cfg(target_os = "linux")]
-                    let (back, forward) = crate::linux_page::history(&webview);
+                    let (back, forward) = crate::linux_page::history(&view);
                     #[cfg(not(target_os = "linux"))]
                     let (back, forward) = (false, false);
                     b.navigated(&id, &url, back, forward);
@@ -125,37 +127,31 @@ impl Engine for WebViewEngine {
                         b.loading(&id, true);
                     }
                 });
-            })
-            .on_document_title_changed(move |_, title| {
+            }),
+            titled: Box::new(move |title| {
                 if let Some(b) = weak_browser(&title_slot) {
-                    let id = title_id.clone();
+                    let (id, title) = (title_id.clone(), title.to_owned());
                     in_order(move || b.titled(&id, &title));
                 }
-            })
-            .on_new_window(move |target, _| {
+            }),
+            opens: Box::new(move |target| {
                 if let Some(b) = weak_browser(&window_slot) {
-                    let target = target.to_string();
+                    let target = target.to_owned();
                     in_order(move || b.new_window(&target));
                 }
-                NewWindowResponse::Deny
-            });
-        #[cfg(target_os = "linux")]
-        let builder = match crate::web_data() { Some(dir) => builder.data_directory(dir), None => builder };
-        // A page starts out of the way; `layout` places it.
-        match self.window.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0)) {
-            Ok(webview) => {
-                let _ = webview.hide();
-                lock(&self.pages).insert(id, webview);
+            }),
+        };
+        match View::page(&self.window, &id, url, hooks) {
+            Ok(view) => {
+                lock(&self.pages).insert(id, view);
             }
             Err(error) => eprintln!("[browser] could not open a page: {error}"),
         }
     }
 
     fn navigate(&self, tab: &str, url: &str) {
-        if let (Some(page), Ok(parsed)) = (self.page(tab), url::Url::parse(url)) {
-            if let Err(error) = page.navigate(parsed) {
-                eprintln!("[browser] could not navigate: {error}");
-            }
+        if let Some(page) = self.page(tab) {
+            let _ = page.navigate(url);
         }
     }
 
@@ -169,21 +165,21 @@ impl Engine for WebViewEngine {
 
     fn reload(&self, tab: &str) {
         if let Some(page) = self.page(tab) {
-            let _ = page.reload();
+            page.reload();
         }
     }
 
     fn close(&self, tab: &str) {
         let page = lock(&self.pages).remove(tab);
         if let Some(page) = page {
-            let _ = page.close();
+            page.close();
         }
         lock(&self.finds).remove(tab);
     }
 
     fn zoom_page(&self, tab: &str, factor: f64) {
         if let Some(page) = self.page(tab) {
-            let _ = page.set_zoom(factor);
+            page.zoom(factor);
         }
     }
 
@@ -191,22 +187,14 @@ impl Engine for WebViewEngine {
 
     fn layout(&self, shown: &[(String, Bounds)]) {
         let zoom = *lock(&self.zoom);
-        let pages: Vec<(String, Webview<Wry>)> = lock(&self.pages).iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let pages: Vec<(String, View)> = lock(&self.pages).iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         for (id, page) in pages {
             match shown.iter().find(|(s, _)| *s == id).map(|(_, b)| *b) {
                 Some(b) => {
-                    let rect = Rect {
-                        position: LogicalPosition::new(f64::from(b.x) * zoom, f64::from(b.y) * zoom).into(),
-                        size: LogicalSize::new(f64::from(b.width) * zoom, f64::from(b.height) * zoom).into(),
-                    };
-                    let _ = page.set_bounds(rect);
-                    #[cfg(target_os = "linux")]
-                    crate::linux_views::place(&page, f64::from(b.x) * zoom, f64::from(b.y) * zoom, f64::from(b.width) * zoom, f64::from(b.height) * zoom);
-                    let _ = page.show();
+                    page.place(f64::from(b.x) * zoom, f64::from(b.y) * zoom, f64::from(b.width) * zoom, f64::from(b.height) * zoom);
+                    page.show(true);
                 }
-                _ => {
-                    let _ = page.hide();
-                }
+                None => page.show(false),
             }
         }
     }

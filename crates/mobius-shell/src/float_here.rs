@@ -2,8 +2,9 @@
 //! they had selected, which go with what they ask, and whether they were in a box an answer can be put into.
 //!
 //! Looked at only as the field opens, and only with "Let Mobius use this computer" on, as pointing is. A password field
-//! is never read or written. Nothing leaves this computer until the person asks something with it still attached, and it
-//! is forgotten when the field opens again.
+//! is never read or written, nor is one that shows its letters or is named like one (`mobius_host::computer_use::computer::secret`);
+//! what such a field holds is taken out of a selection that runs over it. Nothing leaves this computer until the person
+//! asks something with it still attached, and it is forgotten when the field opens again.
 //!
 //! Insert puts an answer where the person was typing and never sends it: a line break typed as Enter would send a
 //! message in most chats, so words with one are pasted.
@@ -51,6 +52,12 @@ fn between(text: &[u16], marks: usize) -> Option<String> {
     text.get(from..to).filter(|words| !words.is_empty()).map(String::from_utf16_lossy)
 }
 
+/// The words without what the password fields among them hold.
+#[cfg(any(windows, test))]
+fn without(words: String, secrets: &[String]) -> String {
+    secrets.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).fold(words, |words, secret| words.replace(secret, "•••"))
+}
+
 fn failed(message: &str) -> Value {
     json!({ "ok": false, "error": message })
 }
@@ -76,15 +83,19 @@ pub fn insert(_text: &str) -> Value {
 mod on_windows {
     use std::sync::mpsc::channel;
     use std::sync::{Mutex, PoisonError};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationTextPattern, IUIAutomationTextRange, IUIAutomationValuePattern, TreeScope_Subtree, UIA_ComboBoxControlTypeId, UIA_ControlTypePropertyId,
+        UIA_EditControlTypeId, UIA_TextPatternId, UIA_ValuePatternId,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{RealGetWindowClassW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETTEXT, WM_GETTEXTLENGTH};
-    use windows::Win32::UI::Accessibility::{IUIAutomationTextPattern, IUIAutomationValuePattern, UIA_TextPatternId, UIA_ValuePatternId};
 
-    use super::{cut, failed, runs_what_it_is_given, typed_safely};
-    use crate::computer::win::{automation, cache_request, control_of, windows};
+    use super::{cut, failed, runs_what_it_is_given, typed_safely, without};
+    use crate::computer::win::{automation, by_chromium, cache_request, control_of, described, hwnd, in_front};
 
     /// The program they were in, and what was there.
     #[derive(Clone)]
@@ -103,7 +114,17 @@ mod on_windows {
 
     static HERE: Mutex<Option<Here>> = Mutex::new(None);
     /// The field waits no longer than this for a program slow to answer: it then opens knowing nothing.
-    const WAIT: Duration = Duration::from_millis(150);
+    const WAIT: Duration = Duration::from_millis(350);
+    /// How long a browser asked for the first time gets to say what its page holds.
+    const WAKES: Duration = Duration::from_millis(250);
+
+    /// What has the keyboard.
+    struct Held {
+        selected: String,
+        writes: bool,
+        /// Nothing in it yet: a browser that has only just been asked.
+        empty: bool,
+    }
 
     fn here() -> std::sync::MutexGuard<'static, Option<Here>> {
         HERE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -119,8 +140,11 @@ mod on_windows {
         std::thread::spawn(move || {
             let _ = say.send(look());
         });
-        if let Ok(seen) = hear.recv_timeout(WAIT) {
-            *here() = seen;
+        // Why nothing was seen, never what was.
+        match hear.recv_timeout(WAIT) {
+            Ok(Ok(seen)) => *here() = Some(seen),
+            Ok(Err(why)) => eprintln!("[float] nothing seen in the program in front: {why}"),
+            Err(_) => eprintln!("[float] nothing seen in the program in front: it did not answer in time"),
         }
     }
 
@@ -129,47 +153,93 @@ mod on_windows {
         here().as_ref().map_or(Value::Null, |h| json!({ "app": h.app, "title": h.title, "selected": h.selected, "writes": h.writes }))
     }
 
-    /// The window in front and what has the keyboard in it. `None` when that is Mobius's own, or a password field.
-    fn look() -> Option<Here> {
-        let window = windows().ok()?.into_iter().find(|w| w.focused && !w.minimized)?;
-        let (selected, writes) = in_hand(window.id)?;
-        Some(Here { window: window.id, app: window.app, title: window.title, selected, writes })
+    /// The window in front and what has the keyboard in it, or why that is not looked at.
+    ///
+    /// Its key is answered on the main thread, which waits for this: nothing here may ask anything of a window of
+    /// Mobius's own, which would wait for that thread in turn.
+    fn look() -> Result<Here, &'static str> {
+        let started = Instant::now();
+        let window = in_front().filter(|w| !w.minimized).ok_or("no other program's window is in front")?;
+        let chromium = by_chromium(hwnd(window.id));
+        let held = loop {
+            let held = in_hand(window.id);
+            let asleep = chromium && held.as_ref().is_ok_and(|h| h.empty);
+            if !asleep || started.elapsed() >= WAKES {
+                break held?;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        };
+        Ok(Here { window: window.id, app: window.app, title: window.title, selected: held.selected, writes: held.writes })
     }
 
-    /// The words selected in what has the keyboard, and whether it takes words. `None` for a password field.
-    fn in_hand(window: u64) -> Option<(String, bool)> {
-        let automation = automation().ok()?;
-        let cache = cache_request(&automation).ok()?;
+    /// The words selected in what has the keyboard, and whether it takes words. Refused for a password field.
+    fn in_hand(window: u64) -> Result<Held, &'static str> {
+        let automation = automation().map_err(|_| "UI Automation did not start")?;
+        let cache = cache_request(&automation).map_err(|_| "UI Automation did not start")?;
         // SAFETY: COM calls on objects owned here.
         unsafe {
-            let element = automation.GetFocusedElementBuildCache(&cache).ok()?;
-            let pid = u32::try_from(element.CurrentProcessId().ok()?).ok()?;
+            let element = automation.GetFocusedElementBuildCache(&cache).map_err(|_| "it did not say what has the keyboard")?;
+            let pid = element.CurrentProcessId().ok().and_then(|pid| u32::try_from(pid).ok()).unwrap_or(0);
             if pid == 0 || pid != crate::computer_act::window_pid(window) {
-                return None;
+                return Err("what has the keyboard belongs to another program");
             }
             // Asked before anything in it is: an element that does not say whether it is a password field is left alone.
-            if element.CachedIsPassword().ok()?.as_bool() {
-                return None;
+            if element.CachedIsPassword().map_err(|_| "it did not say whether this is a password field")?.as_bool() {
+                return Err("a password field");
             }
-            let selected = element
-                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
-                .and_then(|text| {
-                    let ranges = text.GetSelection()?;
-                    let mut words = Vec::new();
-                    for i in 0..ranges.Length()? {
-                        words.push(ranges.GetElement(i)?.GetText(super::MOST as i32)?.to_string());
-                    }
-                    Ok(words.join("\n"))
-                })
-                .ok()
-                .filter(|words| !words.is_empty())
-                .or_else(|| element.CurrentNativeWindowHandle().ok().and_then(in_plain_box))
-                .unwrap_or_default();
-            let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).map(|r| r.as_bool());
-            let control = control_of(&element, 1)?;
-            // A web page as a whole says it is read only; a word processor's page does not.
-            let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && read_only != Ok(true);
-            Some((cut(selected.trim()), writes))
+            let control = control_of(&element, 1).ok_or("what has the keyboard is out of view")?;
+            let read_only = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).and_then(|value| value.CurrentIsReadOnly()).is_ok_and(|r| r.as_bool());
+            // A web page as a whole says it is read only; a word processor's page does not. A page may have any title.
+            let page = control.role == "document" && read_only;
+            if !page && mobius_host::computer_use::computer::secret(&control) {
+                return Err("a password field");
+            }
+            let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok();
+            let ranges = text.as_ref().map(|text| selected_in(text).unwrap_or_default()).unwrap_or_default();
+            let mut words = Vec::new();
+            for range in &ranges {
+                let said = range.GetText(super::MOST as i32).map(|t| t.to_string()).unwrap_or_default();
+                if page && !said.is_empty() {
+                    let secrets = secrets_in(&automation, &cache, &range.GetEnclosingElement().unwrap_or_else(|_| element.clone())).map_err(|_| "its password fields could not be told")?;
+                    words.push(without(said, &secrets));
+                } else {
+                    words.push(said);
+                }
+            }
+            let mut selected = words.join("\n");
+            if selected.is_empty() {
+                selected = element.CurrentNativeWindowHandle().ok().and_then(in_plain_box).unwrap_or_default();
+            }
+            let blank = || text.as_ref().and_then(|text| text.DocumentRange().and_then(|all| all.GetText(1)).ok()).is_none_or(|first| first.is_empty());
+            let empty = selected.is_empty() && matches!(control.role.as_str(), "document" | "pane" | "window") && blank();
+            let writes = control.enabled && matches!(control.role.as_str(), "edit" | "combo box" | "document") && !read_only;
+            Ok(Held { selected: cut(selected.trim()), writes, empty })
+        }
+    }
+
+    fn selected_in(text: &IUIAutomationTextPattern) -> windows::core::Result<Vec<IUIAutomationTextRange>> {
+        // SAFETY: COM calls on a live object.
+        unsafe {
+            let ranges = text.GetSelection()?;
+            (0..ranges.Length()?).map(|i| ranges.GetElement(i)).collect()
+        }
+    }
+
+    /// What the password fields that show their letters hold, in the part of a page a selection lies in.
+    fn secrets_in(automation: &IUIAutomation, cache: &IUIAutomationCacheRequest, part: &IUIAutomationElement) -> windows::core::Result<Vec<String>> {
+        // SAFETY: COM calls on live objects.
+        unsafe {
+            let kind = |id: i32| automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(id));
+            let fields = automation.CreateOrCondition(&kind(UIA_EditControlTypeId.0)?, &kind(UIA_ComboBoxControlTypeId.0)?)?;
+            let found = part.FindAllBuildCache(TreeScope_Subtree, &fields, cache)?;
+            let mut secrets = Vec::new();
+            for i in 0..found.Length()? {
+                let control = described(&found.GetElement(i)?, 0);
+                if mobius_host::computer_use::computer::secret(&control) {
+                    secrets.extend(control.value);
+                }
+            }
+            Ok(secrets)
         }
     }
 
@@ -218,7 +288,7 @@ mod on_windows {
             return Err(format!("{app} would run each line of this. Copy it and paste it there yourself."));
         }
         crate::computer_act::to_front(window)?;
-        if !matches!(in_hand(window), Some((_, true))) {
+        if !in_hand(window).is_ok_and(|held| held.writes) {
             return Err(NO_BOX.into());
         }
         if typed { crate::computer_act::write(window, text) } else { paste(window, text) }
@@ -248,6 +318,12 @@ mod on_windows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selection_over_a_password_that_shows_goes_without_it() {
+        assert_eq!(without("Name Sam Password hunter2 Sign in".into(), &["hunter2".into()]), "Name Sam Password ••• Sign in");
+        assert_eq!(without("Nothing to hide".into(), &["".into(), " ".into()]), "Nothing to hide");
+    }
 
     #[test]
     fn words_with_a_line_break_are_never_typed_key_by_key() {

@@ -6,9 +6,9 @@ name: Sync soak
 on:
   pull_request:
     paths:
-      - crates/mobius-host/src/drive_sync.rs
-      - crates/mobius-host/src/drives.rs
-      - crates/mobius-host/src/sync_pairs.rs
+      - crates/mobius-host/src/apps/files/drive_sync.rs
+      - crates/mobius-host/src/apps/files/drives.rs
+      - crates/mobius-host/src/apps/files/sync_pairs.rs
       - .github/workflows/sync-soak.yml
   schedule:
     - cron: "17 3 * * *"

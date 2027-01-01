@@ -43,7 +43,7 @@ Pick a permission in the message box. The same choice is in **Settings › What 
 | **Ask me first** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › What Mobius can do › Always allowed**, where you can remove any of them. |
 | **Show me first** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
 | **Go ahead** | Like Show me first, but each turn's changes go in at once. **Undo** takes them back. |
-| **Auto** | Mobius runs on its own, and checks each step first. Your model **For quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
+| **Auto** | Mobius runs on its own, and checks each step first. Your model for **Quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
 
 ### What always asks
 
@@ -52,12 +52,14 @@ These are asked about each time and can never be allowed for good:
 - running a command,
 - deleting files,
 - reading a secret,
-- clicking or typing on a web page,
+- sending, paying, booking, deleting or agreeing to something [on a website](websites.md),
 - writing to or deleting from a drive,
 - confirming something in another program, such as pressing its Send or Delete.
 
+Filling in and clicking on a website asks once for the site and the task, and that ends with the task.
+
 There are two exceptions, and you turn both on yourself: **Auto** runs commands that only look, and
-[Run everything](#run-everything-in-one-chat) answers some of these for you in one chat.
+[Run everything](#run-everything-in-one-thread) answers some of these for you in one thread.
 
 Under Auto, a step that sends, shares or deletes something outside this list, and that passes the check, doesn't ask.
 Mobius counts down four seconds first, with **Stop** and **Go now**. Once it has read text from outside, such as a web page
@@ -65,17 +67,17 @@ or a message, it asks instead.
 
 Mobius never sends mail itself: it writes a draft and you press Send. Whatever you blocked stays blocked.
 
-### Run everything in one chat
+### Run everything in one thread
 
-**Run everything in this chat…**, in the Permission menu, lets Mobius work in that one chat without asking, commands and
-web pages included. It still asks before paying, sending to other people, deleting, pushing or publishing, reading
+**Run everything in this thread…**, in the Permission menu, lets Mobius work in that one thread without asking, commands and
+web pages included. It still asks before paying, sending to other people or on a website, deleting, pushing or publishing, reading
 secrets and confirming in another program. A script it runs can still change or remove files, and something it reads can
 still mislead it, so use it for work you can undo. Turn it off in the same menu.
 
 ### Using other programs
 
 Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
-beside the message box or in **Settings › What Mobius can do › Other programs on this computer**.
+beside the message box or in **Settings › What Mobius can do › In other programs**.
 
 - While it is on, Mobius opens, reads, clicks and types in other programs without asking each time, whichever permission
   you chose, also **Ask me first**. Sending, paying, deleting and confirming there still ask.
@@ -88,12 +90,12 @@ beside the message box or in **Settings › What Mobius can do › Other program
 
 When Mobius asks to search the web or read a page, the card also offers **Allow for this question**. It covers
 searching and reading web pages until Mobius has answered that message, so a piece of research asks once instead of
-at every search. Clicking, typing or signing in on a site still asks each time, and the next message asks again.
+at every search. Using a site asks [for that site](websites.md), and the next message asks again.
 No other kind of step can be allowed this way.
 
 ### Per-app access
 
-**Settings › What Mobius can do › What Mobius may do in each app** sets each app to
+**Settings › What Mobius can do › In apps** sets each app to
 **Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask as
 [above](#what-always-asks), whatever you pick here. A
 [space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.
@@ -111,7 +113,7 @@ changes with what Mobius is doing.
   with a question or approval for you, and the changes from your last conversation, with **Keep all**, **Discard all**
   and **Try another**. Then the **Actions** list: the app's own actions first (Mail's **Get to zero** and **Triage**),
   then Mobius's ideas for what is open, four at most. Press 1 to 4 to pick one while the panel has the focus. Last,
-  **Earlier chats** to pick up again.
+  **Earlier threads** to pick up again.
 - **Working.** Mobius's plan as a checklist and each tool it uses as a plain sentence, with **Stop**. With the panel
   closed, a small pill beside the Mobius icon says what it is doing (and *Mobius needs you* when it waits for you);
   press it to open the panel. **Pause** on the pill stops Mobius where it is and leaves the apps to you; it then says
@@ -125,9 +127,11 @@ changes with what Mobius is doing.
   which puts back only what that step changed; a file a later step changed again is left as it is.
 - **Failed.** A turn that failed is marked in red until the next one. In [Activity](../apps/assistant.md#activity)
   it is listed with what needs you, with **Try again**, which sends the same request once more.
+  A question Mobius was closed on, or stopped working on, is there the same way at the next start. It never goes on by
+  itself, because some of the work may already be done; the steps it had taken are not shown.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
-works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in
+works, and when it is done the result waits on the Desk with **Keep all** and **Open**. Text you have selected in
 the app goes with a message as its own chip, which you can remove before sending.
 
 ## Edit, Keep, Discard, Try another
@@ -150,17 +154,22 @@ What you typed after that turn is yours. In Sheets and Slides, **Discard** takes
 changed and leaves yours; if you changed a slide of its since, that slide stays and Slides says so. A database goes back
 whole or not at all, so once you have changed it too, it stays and says why.
 
+Several threads can work at once, and you beside them. Each thread's changes are its own: **Discard** in one never takes
+away what another thread wrote or what you saved meanwhile. A file that someone else changed too stays, and Mobius says
+so. If a page or a cell changed since Mobius read it, Mobius reads it again instead of writing over it.
+
 Where it makes sense the review is finer: Docs shows each edit as a proposal (old text struck, new text marked) with
 its own Discard, Code lets you keep or put back each changed line, and a note can be reviewed line by line. When a
 turn ends, a card in the conversation names every app it changed. Apps open on what is waiting for you.
 
-[Changes](../apps/assistant.md#changes), in Home, lists everything Mobius changed, from every conversation, in one place.
+[Changes](../apps/assistant.md#changes), in **All apps**, lists everything Mobius changed, from every conversation, in one place.
 
 ## Rewind to here
 
-In [Activity](../apps/assistant.md#activity), every turn of the open conversation has **Rewind to here**. It puts every app back as it was right after that
-turn and removes the turns that came after. It asks once and names what will change ("Rewind 3 later turns? Mail,
-Sheets will change."), and it can be undone for a moment afterwards.
+In [Activity](../apps/assistant.md#activity), every turn of the open conversation has **Rewind to here**. It puts back what this
+conversation changed after that turn, in every app, and removes the turns that came after. What you or another thread
+changed stays. It asks once and names what will change ("Rewind 3 later turns? Mail, Sheets will change."), and it can
+be undone for a moment afterwards.
 
 Rewind works because Mobius takes a checkpoint of your workspace before every file change and before each turn. The
 checkpoints live in their own store and never touch a folder's own git history.
@@ -172,22 +181,22 @@ checkpoints live in their own store and never touch a folder's own git history.
 - **Questions.** When Mobius needs something from you, it asks with a few choices or room for your own words. The
   turn waits, and the question survives a reload.
 - **Queue.** Messages you send while Mobius is working wait in a queue. Each can be edited or removed.
-- **Chats live on what they are about.** Each note, document, sheet or task list keeps its own chat with Mobius:
-  open the note and its chat is there in the panel, as you left it. Away from any item (Mail's list, Calendar, the
-  browser), the panel shows one general chat. The panel doesn't move while Mobius is working, or while what it
-  changed waits for **Keep**. **All chats**, in the panel and on the Agent page, lists every chat with what it is about.
-- **Also running.** Work Mobius is doing in other chats (sent in the background, started by a schedule, or left
-  running when you moved on) is listed under the open chat, each with what it is doing (*In the background*,
-  *Working*, *Needs you*) and **Stop**. Press one to open that chat.
+- **Threads live on what they are about.** Each note, document, sheet or task list keeps its own thread with Mobius:
+  open the note and its thread is there in the panel, as you left it. Away from any item (Mail's list, Calendar, the
+  browser), the panel shows one general thread. The panel doesn't move while Mobius is working, or while what it
+  changed waits for **Keep**. **All threads**, in the panel and on the Agent page, lists every thread with what it is about.
+- **Also running.** Work Mobius is doing in other threads (sent in the background, started by a schedule, or left
+  running when you moved on) is listed under the open thread, each with what it is doing (*In the background*,
+  *Working*, *Needs you*) and **Stop**. Press one to open that thread.
 - **Ask from anywhere.** Select words in a note or document, or cells in a sheet, and press **Ctrl+Shift+J**. A card
   opens beside them: ask about what you chose and the answer appears there, in Ask mode (Mobius reads and answers,
-  changing nothing), without opening the panel. Ask a follow-up in the same card, or **Continue in chat** to carry on
+  changing nothing), without opening the panel. Ask a follow-up in the same card, or **Continue in thread** to carry on
   in the panel. **Replace selection** puts the answer in place of the words you chose (as your own typing, so Undo
   takes it back), and **Copy** copies it. **Esc** closes it and puts you back where you were, with the words still selected.
 - **Assign to Mobius.** Right-click a task in Tasks, or a message in Mail (or use the open message's ⋯), and choose
-  **Assign to Mobius**. It works on it in a chat of its own, in the background, without opening the panel or touching
-  the chat you have open. Assigning it again while Mobius is still on it says so rather than starting a second run. A task it does as far as it can, ticking it off only when it is finished; a message it reads
-  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result waits on Home,
+  **Assign to Mobius**. It works on it in a thread of its own, in the background, without opening the panel or touching
+  the thread you have open. Assigning it again while Mobius is still on it says so rather than starting a second run. A task it does as far as it can, ticking it off only when it is finished; a message it reads
+  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result waits on the Desk,
   named after the item; one you stopped, or one that went wrong, says so there rather than that it finished.
   The same menu lists your own agents too (**Assign to Invoices**, say, up to four of them): the item goes to that agent
   instead, which works on it with its own instructions and model, and its result lands in the Inbox the same way.
@@ -219,17 +228,17 @@ set up in **Settings › Voice**; which service speaks is only ever changed ther
 
 ## Morning brief
 
-Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day into your **Inbox** in Home:
+Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day for you on the Desk, under **Made for you**:
 tasks due today or overdue, today's events and mail waiting for you, a few short lines. It only reads to write it, so it
 changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Voice › Speaking** (nothing is read until you
-press it), **Open** shows it as a chat you can carry on, and **Done** clears it. Turn it off, or have one written now, in
+press it), its title opens it as a thread you can carry on, and **Done** clears it. Turn it off, or have one written now, in
 **Settings › What Mobius can do › Schedules › Morning brief**.
 
 ## Foresight
 
 Mobius can get a few things ready before you ask: a reply to a question that waits for you, something you promised in an
 email, a one-page brief for a meeting with nothing prepared, a note about a bill that went up or was charged twice. They
-are at the top of Home, at most three a day, and none when nothing is worth it.
+are on the Desk, under **Needs you**, at most three a day, and none when nothing is worth it.
 
 - **Open** a row to read what is ready, with what it was made from.
 - **Edit** puts the cursor in it. What you type is saved as you type.
@@ -237,7 +246,7 @@ are at the top of Home, at most three a day, and none when nothing is worth it.
 - **Keep** puts it where it belongs: an email in Drafts, a brief in Docs with the event, a message in its chat's message
   box. Mobius never sends, pays or deletes anything here. You send it.
 
-It is off until you turn it on, from Home or in **Settings › What Mobius can do › Foresight**. There you also choose what
+It is off until you turn it on, from the Desk or in **Settings › What Mobius can do › Foresight**. There you also choose what
 it looks at (Messages is off to begin with), how many things a day, which model reads and which writes, from any service you have or on this computer, with about what a month costs, and
 where it stops for the month. What it has learned to leave out is listed with **Remove**, and **Last looked** says what
 it read and what that cost. It looks each morning and when new mail comes, while Mobius is open. With a model on this

@@ -5,6 +5,7 @@ import type { AgentEvent, ConversationInfo, Duration, Message } from '../generat
 import type { MobiusBridge } from '../ipc';
 import type { SavedServer } from './browser';
 import { isCount, isModelName, isObject, isString } from './checks';
+import type { NoticeApp } from './settings';
 import { parseFallback, type FallbackRequest } from './models';
 import type { NotesFailure } from './notes';
 
@@ -69,7 +70,7 @@ export interface SkillInfo { name: string; description: string; modified: number
 export interface SkillContent { name: string; text: string; modified: number; version: number; versions: { version: number; modified: number; description: string }[] }
 
 /** A tool call that is waiting for a person to allow or decline it. */
-export interface AgentWaiting { requestId: number; callId: string; tool: string; arguments: unknown; onceOnly: boolean; /** The request came from something Mobius read, not from the person. */ origin?: string | null; /** `origin` was only read before the call, which sends, deletes or shares; its arguments did not come from there. */ earlier?: boolean }
+export interface AgentWaiting { requestId: number; callId: string; tool: string; arguments: unknown; onceOnly: boolean; /** The request came from something Mobius read, not from the person. */ origin?: string | null; /** `origin` was only read before the call, which sends, deletes or shares; its arguments did not come from there. */ earlier?: boolean; /** One yes counts for the site until the task ends. */ forJob?: boolean }
 
 export type AgentResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 export interface AgentConfigureRequest { baseUrl: string; model: string; apiKey?: string; system?: string; clearKey?: boolean; maxSteps?: number; fallback?: FallbackRequest }
@@ -111,6 +112,12 @@ export interface AgentSettings {
   fallbackBaseUrl: string;
   fallbackModel: string;
   hasFallbackKey: boolean;
+  /** Only models on this computer are asked anything. Kept and enforced by the engine. */
+  onlyHere?: boolean;
+  /** The month's spending limit is reached and the main model is paid for by what it is asked, so it is not asked. */
+  monthUsed?: boolean;
+  /** The main model is on this computer. */
+  chatHere?: boolean;
 }
 
 export type AgentNotification =
@@ -231,7 +238,7 @@ function validEvent(event: unknown): event is AgentEvent {
     case 'message': return isString(event.text);
     case 'tool_call': return isString(event.call_id) && isString(event.name);
     case 'tool_result': return isString(event.call_id) && isString(event.name) && typeof event.is_error === 'boolean';
-    case 'needs_approval': return isCount(event.request_id) && isString(event.call_id) && isString(event.tool) && 'arguments' in event && (event.once_only === undefined || typeof event.once_only === 'boolean') && (event.origin === undefined || event.origin === null || typeof event.origin === 'string') && (event.earlier === undefined || typeof event.earlier === 'boolean');
+    case 'needs_approval': return isCount(event.request_id) && isString(event.call_id) && isString(event.tool) && 'arguments' in event && (event.once_only === undefined || typeof event.once_only === 'boolean') && (event.origin === undefined || event.origin === null || typeof event.origin === 'string') && (event.earlier === undefined || typeof event.earlier === 'boolean') && (event.for_job === undefined || typeof event.for_job === 'boolean');
     case 'failed': return isString(event.message);
     case 'compacted': return isCount(event.messages);
     case 'context': return isCount(event.used) && isCount(event.limit) && event.limit > 0;
@@ -281,6 +288,41 @@ export function parseActivityLimit(value: unknown): number {
 export interface ScheduleDraft { title: string; prompt: string; time: string; days: number[]; enabled: boolean; bot?: string }
 export interface ScheduleInfo extends ScheduleDraft { id: string; lastRunMs: number | null }
 
+/** Something the person asked to be told of (docs/design/tell-me-when.md). Mobius offers it; they turn it on. */
+export interface WatchInfo {
+  id: string;
+  /** What is waited for: "The chair costs under $200". */
+  title: string;
+  /** The app it is seen in. */
+  app: string;
+  what: { kind: string; url?: string };
+  /** Each time, or once. */
+  each: boolean;
+  untilMs: number;
+  state: 'offered' | 'on' | 'paused' | 'told' | 'over' | 'declined';
+  lookedMs: number;
+  /** What was seen at the last look: "$249". */
+  saw: string;
+  /** It is so already, so it is told the next time. */
+  already: boolean;
+  trouble?: { said: string; signIn?: boolean };
+  /** What Mobius gets ready when it happens, and the steps of it. */
+  then?: string;
+  steps?: string[];
+  /** The agent that does it; Mobius without one. */
+  bot?: string;
+  conversation?: string;
+  /** The call that offered it, by which the thread finds its card. */
+  asked?: unknown;
+}
+/** One time it happened, until it is read. `open` names one thing: a message, a file, a page, a sheet, an event or a book. */
+export interface WatchTold {
+  id: string; watch: string; at: number; app: string; title: string; line: string;
+  open: { mail?: string; file?: string; url?: string; sheet?: string; database?: string; event?: string; day?: string; book?: string; from?: string; watch?: string } | null;
+  /** Mobius can't see it any more. */
+  blind?: boolean;
+}
+
 /** A skill another agent keeps on this computer. */
 /** The skills found in a GitHub repository: `from` on each is the repository, `folder` its folder there. */
 export interface RepoSkills {
@@ -306,14 +348,15 @@ export interface AgentBridge {
   /** What the last agent turn of a conversation changed in the workspace (notes, tasks, files), and putting it back. */
   changes: {
     lastTurn(conversation: string): Promise<TurnChanges | AgentFailure>;
-    undo(conversation: string): Promise<{ ok: true } | AgentFailure>;
+    /** `said`, here and below: why something renamed stays where it is, when its old name is taken. */
+    undo(conversation: string): Promise<{ ok: true; said?: string } | AgentFailure>;
     undoFile(conversation: string, path: string): Promise<{ ok: true } | AgentFailure>;
     /** Several of the last turn's files back at once; all of them also moves back what its moves left behind. */
-    undoFiles?(conversation: string, paths: readonly string[]): Promise<{ ok: true; kept?: string[] } | AgentFailure>;
+    undoFiles?(conversation: string, paths: readonly string[]): Promise<{ ok: true; kept?: string[]; said?: string } | AgentFailure>;
     /** Each step of the last turn that changed files, in the order they ran. */
     steps?(conversation: string): Promise<{ ok: true; steps: TurnStep[] } | AgentFailure>;
     /** One step's files back as they were before it; `kept` changed again since and stay. Refused with `later` when all did. */
-    undoStep?(conversation: string, callId: string, tool: string, nth: number): Promise<{ ok: true; files: string[]; kept: string[] } | (AgentFailure & { later?: boolean })>;
+    undoStep?(conversation: string, callId: string, tool: string, nth: number): Promise<{ ok: true; files: string[]; kept: string[]; said?: string } | (AgentFailure & { later?: boolean })>;
     /** A file as it was before the last turn: `text` is null when the turn made it. */
     before(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** A file as the last turn left it: `text` is null when the turn deleted it. Refused while the turn runs. */
@@ -324,13 +367,20 @@ export interface AgentBridge {
     turnBefore(conversation: string, start: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** Puts one file back as it was before one turn. Refused with `later` when it changed again after that turn, unless `force`. */
     undoTurnFile(conversation: string, start: string, path: string, force?: boolean): Promise<{ ok: true } | (AgentFailure & { later?: boolean })>;
-    /** What rewinding to right after one turn would do: how many later turns go, and the files that would change. */
-    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; synced?: number } | AgentFailure>;
-    /** Everything back as it was right after that turn; the later turns go. `undo` names the rewind for undoRewind. */
-    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number } | AgentFailure>;
-    undoRewind?(conversation: string, undo: string): Promise<{ ok: true } | AgentFailure>;
-    /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
+    /** What rewinding to right after one turn would do: how many later turns go, the files of theirs that would change,
+     *  and the ones that stay (`kept`), as the person or another chat changed them too. */
+    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; kept?: string[]; synced?: number } | AgentFailure>;
+    /** What this chat's later turns changed goes back, and those turns go. `undo` names the rewind for undoRewind. */
+    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number; kept?: string[]; said?: string } | AgentFailure>;
+    undoRewind?(conversation: string, undo: string): Promise<{ ok: true; said?: string } | AgentFailure>;
+    /** The person kept a turn (`start` names it): all of it, one app's folder such as `tasks/`, or one file. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
+    /** The newest turns something was kept of, and what: '' for all of it, a folder, or a file. */
+    keptTurns?(): Promise<{ ok: true; turns: { conversation: string; start: string; kept: string[] }[] } | AgentFailure>;
+    /** Something was kept, in this window or another. */
+    onKept?(listener: (kept: { conversation: string; start: string; kept: string }) => void): () => void;
+    /** What waits for Keep, by file, newest first: of each conversation's last turn, if it began at or after `since` (ms). */
+    waiting?(since?: number): Promise<{ ok: true; waiting: { path: string; conversation: string; start: string; when: number }[] } | AgentFailure>;
   };
   schedules?: {
     list(): Promise<ScheduleInfo[]>;
@@ -339,6 +389,25 @@ export interface AgentBridge {
     remove(id: string): Promise<void>;
     /** Runs it now; says which conversation it started. */
     runNow(id: string): Promise<{ ok: true; conversation: string } | AgentFailure>;
+    onChange(listener: () => void): () => void;
+  };
+  /** What Mobius is watching for, and what it has to tell. */
+  watches?: {
+    list(): Promise<{ watches: WatchInfo[]; told: WatchTold[] }>;
+    /** One the person makes in a form, on at once. `watch` is written as the tool's own (`watching/mod.rs`, `read`). */
+    add(watch: Record<string, unknown>): Promise<{ ok: true; watch: string } | AgentFailure>;
+    /** Turn on, pause or say no; each time or once; until which day (YYYY-MM-DD). */
+    set(id: string, change: { state?: 'on' | 'paused' | 'declined'; each?: boolean; until?: string }): Promise<{ ok: true } | AgentFailure>;
+    /** Stops it for good. `was` puts it back. */
+    remove(id: string): Promise<{ ok: true; was: unknown } | AgentFailure>;
+    putBack(was: unknown): Promise<{ ok: true } | AgentFailure>;
+    /** A told one was opened or put away. */
+    read(id: string): Promise<unknown>;
+    /** Looks at it now. */
+    look(id: string): Promise<{ ok: true } | AgentFailure>;
+    /** A file that came, to open a copy of; or shown in its folder. */
+    file(id: string): Promise<{ ok: true; name: string; base64: string } | AgentFailure>;
+    show(id: string): Promise<{ ok: true } | AgentFailure>;
     onChange(listener: () => void): () => void;
   };
   /** What Mobius remembers about the person between conversations. */
@@ -363,11 +432,13 @@ export interface AgentBridge {
   agent: {
     /** `plan` asks the agent for a plan only: it proposes the steps and does nothing until the person starts it. */
     /** `options.images` attaches pictures, as `data:` URLs, for models that read them. `options.app` is the app it was sent from (Settings, Usage). */
-    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
+    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; /** Said while Live listens: the model chosen for Live answers. */ live?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
     /** The models the server offers, for the switcher. */
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */
     setModel(model: string): Promise<AgentResult>;
+    /** "Only this computer": no model elsewhere is asked anything until it is turned off again. */
+    setOnlyHere?(on: boolean): Promise<AgentResult>;
     /** Turn a recording into text, using the speech model on the server. */
     transcribe(audio: ArrayBuffer, mime: string): Promise<AgentResult<{ text: string }>>;
     cancel(conversation: string): Promise<void>;
@@ -422,8 +493,8 @@ export interface AgentBridge {
     renewToken(): Promise<AgentResult>;
   };
   /** The Calendar app. Only the Tauri shell has it. */
-  /** A reminder the person set (a task's time, an event's alert), told by the system while Mobius is in the background. */
-  notices?: { remind(title: string, body: string): Promise<{ ok: true; shown: boolean } | NotesFailure> };
+  /** What an app has to say, told by the system while Mobius is in the background, as chosen for that app. */
+  notices?: { remind(title: string, body: string, app?: NoticeApp, /** What it is about (the window's own `HubTarget`), given back to `onOpen`. */ open?: object): Promise<{ ok: true; shown: boolean } | NotesFailure>; /** An app's notice was clicked. */ onOpen(listener: (open: object) => void): () => void };
   /** The Skills app. Only the Tauri shell has it. */
   skills?: {
     list(): Promise<SkillInfo[] | NotesFailure>;

@@ -15,12 +15,12 @@ impl Bridge {
     /// asks, the mail is read again sooner than its usual five minutes.
     pub(super) fn code_for_page(&self, tab: &str) -> Value {
         let none = json!({ "asks": false });
-        let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::password_fill::fillable(url)) else { return none };
+        let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::apps::passwords::password_fill::fillable(url)) else { return none };
         let Some(browser) = self.browser.get().filter(|_| self.mail.accounts().as_array().is_some_and(|a| !a.is_empty())) else { return none };
-        if browser.eval(&tab, &crate::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
+        if browser.eval(&tab, &crate::apps::mail::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
             return none;
         }
-        let host = crate::password_import::host_of(&url);
+        let host = crate::apps::passwords::password_import::host_of(&url);
         let found = self.mail.code_for(&host).or_else(|| {
             if !self.mail.sync_soon(10_000) {
                 return None;
@@ -36,11 +36,11 @@ impl Bridge {
 
     /// Puts the code from message `id` into the page, if the page is still the site that sent it. Does not submit.
     pub(super) fn fill_code(&self, tab: &str, id: &str) -> Result<(), String> {
-        let (tab, url) = self.password_tab(tab).filter(|(_, url)| crate::password_fill::fillable(url)).ok_or("that tab cannot be filled")?;
-        let host = crate::password_import::host_of(&url);
+        let (tab, url) = self.password_tab(tab).filter(|(_, url)| crate::apps::passwords::password_fill::fillable(url)).ok_or("that tab cannot be filled")?;
+        let host = crate::apps::passwords::password_import::host_of(&url);
         let (_, code, _) = self.mail.code_for(&host).filter(|(found, ..)| found == id).ok_or("That code is no longer the newest one.")?;
         let browser = self.browser.get().ok_or("the Browser is not open")?;
-        let done = browser.eval(&tab, &crate::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
+        let done = browser.eval(&tab, &crate::apps::mail::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
         if done.get("ok").and_then(Value::as_bool) != Some(true) {
             return Err(format!("Not filled: {}.", done.get("what").and_then(Value::as_str).unwrap_or("the page did not take it")));
         }
@@ -134,7 +134,7 @@ impl Bridge {
             "emptyBin" => p.empty_bin(),
             // The security check. Breaches only when the person asks: k-anonymity range lookups, no password leaves.
             "check" => if args.first().and_then(Value::as_bool) == Some(true) {
-                let mut fetch = crate::password_check::fetch_range;
+                let mut fetch = crate::apps::passwords::password_check::fetch_range;
                 p.check(Some(&mut fetch))
             } else {
                 p.check(None)
@@ -152,7 +152,7 @@ impl Bridge {
         if matches!(method, "unlock" | "create") && result.as_ref().is_ok_and(|v| v.get("open").is_some_and(|o| !o.is_null())) {
             (self.emit)("mobius:passwords-opened", json!({}));
         }
-        result.unwrap_or_else(|message| json!({ "ok": false, "message": message, "locked": message == crate::passwords::LOCKED }))
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message, "locked": message == crate::apps::passwords::passwords::LOCKED }))
     }
 
     /// Sync with a Mobius server: the status, turning it on (a new vault, or this computer joining with the recovery
@@ -160,7 +160,7 @@ impl Bridge {
     /// link, who's in it, remove, leave or stop sharing; a shared file's versions and a shared folder's activity).
     pub(super) fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
         // What this computer is called in a person's lists of computers.
-        let device_name = crate::browser_sync::device_name;
+        let device_name = crate::apps::browser::browser_sync::device_name;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
         let result = match method {
@@ -296,7 +296,7 @@ impl Bridge {
                 let taken: Vec<String> = contacts.books().into_iter().filter(|b| b != mobius_workspace::contacts::DEFAULT_BOOK || !contacts.all(Some(b)).is_empty()).collect();
                 self.contact_accounts.connect(field("name"), field("server"), field("username"), field("password"), &taken).and_then(|account| {
                     for (i, book) in account.books.iter().enumerate() {
-                        let drive = crate::contact_accounts::drive_id(&account.id, i);
+                        let drive = crate::apps::contacts::contact_accounts::drive_id(&account.id, i);
                         if let Err(e) = self.syncs.add(&format!("{}/{}", mobius_workspace::contacts::FOLDER, book.folder), &drive, "") {
                             for d in self.contact_accounts.remove(&account.id).unwrap_or_default() {
                                 self.syncs.remove_drive(&d);
@@ -325,11 +325,10 @@ impl Bridge {
         }
     }
 
-    pub(super) fn tasks_call(&self, method: &str, args: &[Value]) -> Value {
+    pub(super) fn tasks_call(&self, tasks: &mobius_workspace::tasks::Tasks, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::tasks::Change;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let line = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let tasks = &self.tasks;
         let result = match method {
             "lists" => tasks.lists(),
             "read" => text(0).ok_or_else(|| "a list is needed".to_owned()).and_then(|l| tasks.read(l)),
@@ -345,7 +344,12 @@ impl Bridge {
                     });
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
-                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[] };
+                    // What it was made from ({ kind, id, title }).
+                    let from = match opts.and_then(|o| o.get("from")).filter(|f| !f.is_null()).map(mobius_workspace::tasks::From::sent).transpose() {
+                        Ok(from) => from,
+                        Err(message) => return json!({ "ok": false, "message": message }),
+                    };
+                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[], from: from.as_ref() };
                     // Or the heading whose section it goes at the end of ({ line, expect }).
                     let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
                         let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
@@ -377,7 +381,16 @@ impl Bridge {
                     let (Ok(time), Ok(repeat), Ok(start)) = (cleared("time"), cleared("repeat"), cleared("when")) else {
                         return json!({ "ok": false, "message": "a time is written HH:MM and a repeat is a word" });
                     };
+                    let from = match change.get("from") {
+                        None => None,
+                        Some(Value::Null) => Some(None),
+                        Some(f) => match mobius_workspace::tasks::From::sent(f) {
+                            Ok(from) => Some(Some(from)),
+                            Err(message) => return json!({ "ok": false, "message": message }),
+                        },
+                    };
                     let change = Change {
+                        from,
                         text: change.get("text").and_then(Value::as_str).map(str::to_owned),
                         done: change.get("done").and_then(Value::as_bool),
                         due,
@@ -469,7 +482,8 @@ impl Bridge {
         let m = &self.mail;
         let result = match method {
             "accounts" => Ok(m.accounts()),
-            "correspondents" => Ok(m.correspondents(200)),
+            // Enough that someone written to once is still among them (an address field looks here as you type).
+            "correspondents" => Ok(m.correspondents(2000)),
             "connect" => {
                 let a = args.first().cloned().unwrap_or(Value::Null);
                 let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
@@ -482,7 +496,7 @@ impl Bridge {
             "removeAccount" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.remove(id)),
             // The away reply, kept and sent by the account's own mail server (ManageSieve); Mobius sends nothing.
             "away" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.away(id)),
-            "setAway" => match (text(0), args.get(1).cloned().map(serde_json::from_value::<crate::mail::sieve::Away>)) {
+            "setAway" => match (text(0), args.get(1).cloned().map(serde_json::from_value::<crate::apps::mail::sieve::Away>)) {
                 (Some(id), Some(Ok(away))) => m.set_away(id, away),
                 _ => Err("an account and an away reply are needed".to_owned()),
             },
@@ -491,18 +505,23 @@ impl Bridge {
                 self.run_mail_triggers();
                 Ok(m.accounts())
             }
-            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), 300)),
+            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), crate::apps::mail::store::LIST_MOST)),
+            // What is not kept here, asked for from its server (older.rs). Only reads there.
+            "older" => {
+                let ask = args.first().unwrap_or(&Value::Null);
+                let s = |k: &str| ask.get(k).and_then(Value::as_str);
+                m.older(&crate::apps::mail::older::Asked { mailbox: s("box").unwrap_or("all"), query: s("query").unwrap_or(""), account: s("account"), from: s("from") })
+            }
             "counts" => Ok(m.counts()),
             "read" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.read(id, true)),
             // An attachment, saved in the person's Downloads folder (the tests' own folder under MOBIUS_TEST, as the shell does).
-            "saveAttachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
-                (Some(id), Some(index)) => std::env::var("MOBIUS_DOWNLOADS_DIR")
-                    .ok()
-                    .filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1"))
-                    .map(PathBuf::from)
-                    .or_else(dirs::download_dir)
-                    .ok_or_else(|| "There is no Downloads folder.".to_owned())
-                    .and_then(|dir| m.save_attachment(id, index, &dir)),
+            // An attachment saved where the Browser saves, and in its list of downloads; or handed to the window, to be
+            // looked at or opened in its app.
+            "saveAttachment" | "attachment" => match (text(0), args.get(1).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())) {
+                (Some(id), Some(index)) => m.attachment(id, index).and_then(|(name, bytes)| {
+                    use base64::Engine;
+                    if method == "saveAttachment" { self.save_download(&name, &bytes) } else { Ok(json!({ "ok": true, "name": name, "base64": base64::engine::general_purpose::STANDARD.encode(&bytes) })) }
+                }),
                 _ => Err("a message and an attachment are needed".to_owned()),
             },
             "flag" => match (text(0), text(1), args.get(2).and_then(Value::as_bool)) {
@@ -525,7 +544,7 @@ impl Bridge {
                 (Some(_), Some(_), Some(_)) => Err("That's more than 25 MB, more than most mail servers take. Share a link to it instead.".to_owned()),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
-            // A document, workbook or deck Mobius made a file of to send (Share, Email): the file goes from where it was made to
+            // A document, workbook, deck or photo Mobius made a file of to send (Share, Email): the file goes from where it was made to
             // the draft. Only one made this minute, and only from the two folders they are made in.
             "attachMade" => match (text(0), text(1), text(2)) {
                 (Some(id), Some(file), Some(title)) => made_file(&self.data_dir.join("workspace"), file).and_then(|(path, ext)| {
@@ -573,8 +592,8 @@ impl Bridge {
                     None => Ok(json!({ "summary": null })),
                     Some(Ok(done)) => Ok(json!({ "summary": done })),
                     Some(Err((key, system, prompt))) => {
-                        let job = crate::ask_each::Job { conversation: "mail-summary".into(), system, asks: vec![crate::ask_each::Ask { id: "summary".into(), prompt }], max_tokens: Some(80), ..Default::default() };
-                        let line = self.ask_each(&job, &mut |_, _| {}).ok().and_then(|a| a.into_iter().next()).and_then(|(_, r)| r.ok()).and_then(|t| crate::mail::store::summary_line(&t));
+                        let job = crate::assistant::ask_each::Job { conversation: "mail-summary".into(), system, asks: vec![crate::assistant::ask_each::Ask { id: "summary".into(), prompt }], max_tokens: Some(80), ..Default::default() };
+                        let line = self.ask_each(&job, &mut |_, _| {}).ok().and_then(|a| a.into_iter().next()).and_then(|(_, r)| r.ok()).and_then(|t| crate::apps::mail::store::summary_line(&t));
                         if let Some(l) = &line {
                             m.keep_summary(&key, l);
                         }
@@ -602,13 +621,13 @@ impl Bridge {
             "keepPlan" => m.keep_plan(args.first().unwrap_or(&Value::Null)).map(|kept| {
                 // The plan's to-dos go to Tasks, in a list of their own.
                 for todo in kept["todos"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    let _ = self.tasks.add(crate::mail::store::TODO_LIST, todo, None);
+                    let _ = self.tasks.add(crate::apps::mail::store::TODO_LIST, todo, None);
                 }
-                (self.emit)("mobius:tasks-changed", json!({ "list": crate::mail::store::TODO_LIST, "by": "person" }));
+                (self.emit)("mobius:tasks-changed", json!({ "list": crate::apps::mail::store::TODO_LIST, "by": "person" }));
                 kept
             }),
             "undoPlan" => m.undo_plan().map(|undone| {
-                let list = crate::mail::store::TODO_LIST;
+                let list = crate::apps::mail::store::TODO_LIST;
                 for todo in undone["todos"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                     let line = self.tasks.read(list).ok().and_then(|l| l["tasks"].as_array().and_then(|t| t.iter().rev().find(|t| t["text"] == todo && t["done"] == false).and_then(|t| t["line"].as_u64())));
                     if let Some(line) = line.and_then(|n| usize::try_from(n).ok()) {
@@ -641,7 +660,10 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "summary") {
+                if !matches!(method, "accounts" | "list" | "older" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary" | "correspondents")
+                    // Saved while the person goes on writing: no list needs reading again at every pause.
+                    && !(method == "saveDraft" && args.get(1).and_then(Value::as_bool) == Some(true))
+                {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value
@@ -786,7 +808,7 @@ impl Bridge {
                     // A copy edited in the workspace, put back over the drive's file only while that is still the
                     // version copied: changed on the server meanwhile, it answers a conflict and nothing is replaced.
                     "saveBack" => match (text(2), text(3)) {
-                        (Some(copy), Some(etag)) => self.workspace.read_file(copy, crate::drives::MAX_FILE).map_err(|e| sentence(&e)).and_then(|bytes| drive.write(path, &bytes, Some(etag))).map(|etag| {
+                        (Some(copy), Some(etag)) => self.workspace.read_file(copy, crate::apps::files::drives::MAX_FILE).map_err(|e| sentence(&e)).and_then(|bytes| drive.write(path, &bytes, Some(etag))).map(|etag| {
                             changed(id, path);
                             json!({ "ok": true, "etag": etag })
                         }),
@@ -797,7 +819,7 @@ impl Bridge {
                         let folder = text(2).unwrap_or("");
                         let name = path.rsplit('/').next().unwrap_or(path);
                         let to = if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") };
-                        self.workspace.read_file(path, crate::drives::MAX_FILE).map_err(|e| sentence(&e)).and_then(|bytes| drive.write(&to, &bytes, None)).map(|_| {
+                        self.workspace.read_file(path, crate::apps::files::drives::MAX_FILE).map_err(|e| sentence(&e)).and_then(|bytes| drive.write(&to, &bytes, None)).map(|_| {
                             changed(id, &to);
                             json!({ "ok": true, "path": to })
                         })
@@ -807,7 +829,7 @@ impl Bridge {
             }),
             _ => Err("A drive is needed.".to_owned()),
         };
-        result.unwrap_or_else(|message| json!({ "ok": false, "conflict": message == crate::drives::CHANGED, "message": message }))
+        result.unwrap_or_else(|message| json!({ "ok": false, "conflict": message == crate::apps::files::drives::CHANGED, "message": message }))
     }
 
     /// The Messages app. Every answer is what was asked for or `{ ok: false, message }`. `send` is only ever the
@@ -1023,11 +1045,10 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
-    /// The Calendar app. Every answer is what was asked for or `{ ok: false, message }`.
-    pub(super) fn calendar_call(&self, method: &str, args: &[Value]) -> Value {
+    /// Calendar, on `cal`: the real calendars, or a way's. Every answer is what was asked for or `{ ok: false, message }`.
+    pub(super) fn calendar_call(&self, cal: &mobius_workspace::calendar::Calendar, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::calendar::Draft;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let cal = &self.calendar;
         let draft = || Draft::from_json(args.get(1).unwrap_or(&Value::Null));
         let accounts = &self.calendar_accounts;
         let changed_accounts = |result: Result<Value, String>| {
@@ -1110,7 +1131,7 @@ impl Bridge {
                     .filter_map(|s| {
                         // The team's busy-times folder isn't a calendar of its own.
                         s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
-                        let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
+                        let name = s["folder"].as_str()?.rsplit('/').next()?.to_owned();
                         Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();
@@ -1168,7 +1189,7 @@ fn made_file(workspace: &std::path::Path, file: &str) -> Result<(std::path::Path
     if name.contains(['/', '\\', ':']) || name.starts_with('.') {
         return Err(gone());
     }
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf")).ok_or_else(gone)?;
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| matches!(e.as_str(), "docx" | "xlsx" | "pptx" | "pdf" | "jpg" | "png" | "webp")).ok_or_else(gone)?;
     let path = workspace.join(file);
     let new = std::fs::symlink_metadata(&path).ok().filter(std::fs::Metadata::is_file).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 120);
     if new { Ok((path, ext)) } else { Err(gone()) }
@@ -1184,12 +1205,13 @@ mod made_file_tests {
         for d in ["Exports", "pdf/Saved", "docs"] {
             std::fs::create_dir_all(dir.path().join(d)).unwrap();
         }
-        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx"] {
+        for f in ["Exports/Plan.docx", "Exports/notes.md", "pdf/Saved/Plan.pdf", "docs/Plan.docx", "Exports/old.docx", "Exports/coast edited.jpg"] {
             std::fs::write(dir.path().join(f), "x").unwrap();
         }
         std::fs::File::options().write(true).open(dir.path().join("Exports/old.docx")).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)).unwrap();
         let ok = |f: &str| made_file(dir.path(), f).map(|(_, e)| e).ok();
         assert_eq!(ok("Exports/Plan.docx").as_deref(), Some("docx"));
+        assert_eq!(ok("Exports/coast edited.jpg").as_deref(), Some("jpg"));
         assert_eq!(ok("pdf/Saved/Plan.pdf").as_deref(), Some("pdf"));
         for f in ["docs/Plan.docx", "Exports/../docs/Plan.docx", "Exports/notes.md", "Exports/old.docx", "Exports/none.docx", "/etc/passwd"] {
             assert_eq!(ok(f), None, "{f}");

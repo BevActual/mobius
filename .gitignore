@@ -6,7 +6,6 @@ playwright-report
 *.log
 .DS_Store
 target
-crates/mobius-shell/gen
 target-side
 screenshots
 apps/desktop/screens

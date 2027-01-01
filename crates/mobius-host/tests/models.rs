@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mobius_host::models::Models;
+use mobius_host::model::models::Models;
 use mobius_host::{CoreProcess, Options, Status};
 use serde_json::{Value, json};
 
@@ -158,7 +158,7 @@ fn a_model_run_for_quick_jobs_does_not_become_the_chat_model() {
 #[test]
 fn a_model_says_what_it_holds_rests_when_told_and_the_window_hears() {
     let (m, _core, events) = models(ok_assistant());
-    assert_eq!(m.held(), Some(mobius_host::model_memory::Held { bytes: 7, idle: Some(Duration::from_secs(5)) }));
+    assert_eq!(m.held(), Some(mobius_host::model::model_memory::Held { bytes: 7, idle: Some(Duration::from_secs(5)) }));
     assert!(m.rest());
     assert_eq!(events.lock().unwrap().last().unwrap()["kind"], "runtime");
 }

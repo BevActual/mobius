@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CONTEXT_SIZES, DEFAULT_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
-import { usePreferences } from '../usePreferences';
+import { usePreferences } from '../common/basics/usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
 import { compactCount, fitText, formatBytes, hardwareSummary, modelTitle, paramsText, percent } from './models-format';
+import { useAgentSettings } from '../mobius/useAgentSettings';
 
 interface DownloadState {
   repo: string;
@@ -140,6 +141,10 @@ function useModels() {
     };
   }, [refreshLocal]);
 
+  // How each model fits changes once the engine turns out to find no graphics card.
+  const onProcessor = snapshot.runtime?.onProcessor === true;
+  useEffect(() => { if (onProcessor) void refreshLocal(); }, [onProcessor, refreshLocal]);
+
   const find = useCallback(async (query: string) => {
     setSearch({ state: 'searching' });
     const result = await window.mobius.models.discover(query);
@@ -155,7 +160,7 @@ function useModels() {
 
   const run = useCallback(async (id: string, context: number) => {
     setProblem(null);
-    const result = await window.mobius.models.start(id, context);
+    const result = await window.mobius.models.start(id, context, true);
     if (live.current && !result.ok) setProblem(result.error);
   }, []);
 
@@ -226,7 +231,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
       id = entry.model.id;
     } else id = choice.local.model.id;
     setStep('starting');
-    const started = await window.mobius.models.start(id, context);
+    const started = await window.mobius.models.start(id, context, true);
     if (!started.ok) return fail(started.error);
     void models.refreshLocal();
     setStep('done');
@@ -236,7 +241,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
 
 /**
  * First run: a free model on this computer, one press from the welcome. Shown only where Mobius can run one (an engine
- * for this system, and a graphics card a model fits on); the rest is under Settings › AI model › Models on this computer.
+ * for this system, and a graphics card a model fits on); the rest is under Settings › Models › Models on this computer.
  */
 export function LocalQuickSetup() {
   const models = useModels();
@@ -319,6 +324,28 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
     void models.find(query);
   };
 
+  // Whether the main model is one run here, running or not, and the server it took over from, to go back to in one press.
+  const [mainHere, setMainHere] = useState<{ before: { id: string; model: string } | null } | null>(null);
+  const { settings } = useAgentSettings();
+  const answering = runtime?.usingForAssistant === true && (settings === null || settings.baseUrl === runtime.baseUrl);
+  const mainAddress = settings?.baseUrl;
+  useEffect(() => {
+    let live = true;
+    void window.mobius.models.mainHere().then((m) => { if (live) setMainHere(m); });
+    return () => { live = false; };
+  }, [answering, mainAddress]);
+  const [backProblem, setBackProblem] = useState<string | null>(null);
+  const goBack = async (to: { id: string }) => {
+    const r = await window.mobius.agent.useServer?.(to.id);
+    setBackProblem(r && !r.ok ? r.error : null);
+  };
+  const before = mainHere?.before ?? null;
+  const goBackButton = before && <button type="button" className="link-btn" onClick={() => void goBack(before)}>Use {before.model} again</button>;
+  // The main model is one run here and nothing answers for it: how to go on, as the chat can't.
+  const mainStopped = mainHere !== null && settings !== null && runtime?.state !== 'starting'
+    && !(runtime?.baseUrl === settings.baseUrl && ['waking', 'ready', 'resting'].includes(runtime.state));
+  const mainEntry = mainStopped ? models.local.find((entry) => entry.model.file.replace(/\.gguf$/i, '') === settings.model) : undefined;
+
   const running = snapshot.runtime !== null && snapshot.runtime.state !== 'stopped' && snapshot.runtime.state !== 'failed';
   return (
     <>
@@ -360,7 +387,14 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
               </span>
               <button type="button" className="btn" onClick={() => void models.stop()}>Stop</button>
             </div>
-            {runtime.state === 'ready' && runtime.usingForAssistant && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.state === 'ready' && answering && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.onProcessor && (
+              <p className="srow-text">
+                It runs on the processor, so answers are slow.
+                {models.hardware !== null && models.hardware.vram_total > 0 && ' The engine is not using your graphics card. If this stays, choose Check for an update under Engine.'}
+              </p>
+            )}
+            {answering && before && <p className="srow-text">It took over from {before.model}, which is kept under Saved servers. {goBackButton}</p>}
             {runtime.state === 'resting' && <p className="srow-text">It isn’t using graphics memory. It loads again when you ask something.</p>}
             {runtime.state === 'ready' && runtime.instead && <p className="srow-text">There is too little memory for it right now, so {runtime.instead} answers in its place.</p>}
             <label className="switch-line">
@@ -376,10 +410,18 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
             )}
           </div>
         )}
+        {mainStopped && (
+          <p className="srow-text" role="note" aria-label="Your main model">
+            {settings.model} is your main model and isn’t running, so Mobius can’t answer.{' '}
+            {mainEntry && <button type="button" className="link-btn" disabled={snapshot.binary === null} onClick={() => void models.run(mainEntry.model.id, preferences.value.localContext)}>Start it</button>}
+            {before && <>{mainEntry && ' '}It took over from {before.model}, which is kept under Saved servers. {goBackButton}</>}
+          </p>
+        )}
+        {backProblem && <p className="field-error" role="alert">{backProblem}</p>}
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
-      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
+      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long thread but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
           choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
       </Row>

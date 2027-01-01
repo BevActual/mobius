@@ -22,6 +22,8 @@ and the others still run.
 - `describe`: count, blanks, mean, sd, min, q1, median, q3, max and sum of number columns; distinct and most common
   values of text columns, and the first and last date of date columns.
 - `group`: groups by one or more columns, with sum, mean, count, median, min, max or sd of the others; sorted if asked.
+- `compare`: whether groups' averages really differ (Welch's or a paired t-test for two, one-way ANOVA for more), with the
+  difference, its 95% interval and p value. Sheets has the same as Add, Compare groups ([sheets-excel.md](sheets-excel.md)).
 - `correlation`: Pearson or Spearman matrix, strongest pairs with n and p value.
 - `trend`: least-squares line of y against x (numbers, dates or row order): slope, intercept, r², the slope's standard
   error and p value.
@@ -48,9 +50,9 @@ chart kept, and it asks like any change.
 
 ## Code
 
-- `crates/mobius-host/src/data_stats.rs`: the arithmetic.
-- `crates/mobius-host/src/data_chart.rs`: the drawing.
-- `crates/mobius-host/src/data_tools.rs`: the tools, reading sources (`sheet_sql::query`, `Databases::query`).
+- `crates/mobius-host/src/data/data_stats.rs`: the arithmetic.
+- `crates/mobius-host/src/data/data_chart.rs`: the drawing.
+- `crates/mobius-host/src/data/data_tools.rs`: the tools, reading sources (`sheet_sql::query`, `Databases::query`).
 
 ## Next
 

@@ -1,32 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MobiusMark } from '../MobiusMark';
-import { Select } from '../ui';
+import { MobiusMark } from '../common/basics/MobiusMark';
+import { Segmented, Select, useKeyboardClaim } from '../ui';
+import { Websites } from './Websites';
+import { BackupEverything } from './BackupEverything';
+import { BackupPane } from './BackupFile';
+import { LockAway } from './LockAway';
+import { TakesSpace } from './TakesSpace';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
+import { MailModelRow } from './MailModel';
+import { ForesightUses } from './ForesightUses';
+import { Instructions } from './Instructions';
+import { ModelsHere } from './ModelsHere';
+import { speaksWith } from './Voice';
 import { SoftwareUpdate } from './SoftwareUpdate';
-import { keptLine, siteName } from '../site-permissions';
+import { keptLine, siteName } from '../apps/browser/site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
-import { APP_ICONS } from '../Rail';
-import { t } from '../i18n';
-import { appName } from '../apps';
-import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../MoreRows';
-import { relativeTime } from '../relative-time';
-import { openWebLink } from '../web-link';
-import { bringSearch, openBroughtTabs } from '../browser-import';
-import { BAR, OTHER, allFolders, barShown, cleanFolder, folderLabel, folderName, loadBarChoice, saveBarChoice } from '../bookmark-folders';
-import { readFallbacks, writeFallbacks } from '../launcher-fallbacks';
-import { readQuicklinks, writeQuicklinks } from '../launcher-commands';
-import { dateTimeLabel } from '../dates';
+import { APP_ICONS } from '../common/basics/Rail';
+import { t } from '../common/basics/i18n';
+import { appName, isAvailable, type AppId } from '../apps';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../common/library/MoreRows';
+import { relativeTime } from '../common/time/relative-time';
+import { openWebLink } from '../common/between/web-link';
+import { bringSearch, openBroughtTabs } from '../apps/browser/browser-import';
+import { BAR, OTHER, allFolders, barShown, cleanFolder, folderLabel, folderName, loadBarChoice, saveBarChoice } from '../apps/browser/bookmark-folders';
+import { readFallbacks, writeFallbacks } from '../launcher/launcher-fallbacks';
+import { readQuicklinks, writeQuicklinks } from '../launcher/launcher-commands';
+import { dateTimeLabel } from '../common/time/dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
 import { ProfilesPane } from './Profiles';
-import { applyOptions, backupName, makeBackup, readBackup, resetOptions, resetPreferences } from './backup';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
-import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
-import { Remembered } from '../Remembered';
-import type { Item } from '../conversation';
+import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../mobius/chat-mode';
+import { Remembered } from './Remembered';
+import type { Item } from '../mobius/conversation';
 import type { BrowserSettings, ClockChoice, StayAwake, WeekStartChoice } from '@mobius/shared';
-import { BROWSER_ZOOMS } from '@mobius/shared';
+import { BROWSER_ZOOMS, noticeOf, type NoticeApp, type NoticeHow } from '@mobius/shared';
+import { AppIcon } from './AppsPage';
 
 export interface SectionProps {
   subpage: string;
@@ -48,7 +58,7 @@ export interface SectionProps {
   onRefreshConversations: () => Promise<void>;
   coreStatus: CoreStatus;
   /** Open an app (Extensions) and leave Settings. */
-  onOpenApp?: (id: 'skills' | 'files') => void;
+  onOpenApp?: (id: 'skills' | 'files' | 'lab') => void;
   /** What the open chat has asked and waits on: a fact Mobius would like to remember is answered here too. */
   asking?: readonly Item[] | undefined;
   onAnswer?: ((requestId: number, approve: boolean) => void) | undefined;
@@ -111,7 +121,7 @@ function Slider({ label, value, range, step, onCommit, format }: { label: string
 
 /** Each theme's own frame, panel and ink, for its picture; System shows Light and Dark side by side. */
 const THEME_PICTURE: Record<Exclude<ThemeChoice, 'system'>, { frame: string; paper: string; ink: string }> = {
-  light: { frame: '#f4f3ef', paper: '#ffffff', ink: '#1b1b1a' },
+  light: { frame: '#f5f5f5', paper: '#ffffff', ink: '#1b1b1a' },
   mid: { frame: '#c9c9c5', paper: '#e3e3e0', ink: '#121211' },
   dark: { frame: '#09090a', paper: '#121214', ink: '#ededef' },
   cool: { frame: '#171b21', paper: '#1e232b', ink: '#e6eaf0' },
@@ -171,7 +181,7 @@ const DENSITIES: Array<{ id: Density; label: string }> = [{ id: 'comfortable', l
 const PERMISSION_CHOICES = PERMISSIONS.map((p) => ({ id: p.id, label: p.name }));
 /** The longer account of each permission, for What Mobius can do (Instrument, "Control 2: Permission"). */
 const PERMISSION_HELP: Record<Permission, string> = {
-  each: 'Mobius only reads without asking. It asks before every change, and you can choose to always allow a tool. Running commands, deleting files, reading secrets and clicking or typing on a web page are asked about every time.',
+  each: 'Mobius only reads without asking. It asks before every change, and you can choose to always allow a tool. Running commands, deleting files, reading secrets and what a website sends, pays or agrees to are asked about every time; filling in a website, once for the site and the task.',
   review: 'Mobius changes things in the app you are in without asking. What it changed shows dashed until you Keep it, Discard it or ask it to Try another way. Anything in another app, browsing, mail, running commands and deleting files still ask.',
   apply: 'Mobius changes things in the app you are in without asking, and its changes are kept at once. Undo and Rewind still take them back. Anything in another app, browsing, mail, running commands and deleting files still ask.',
   auto: 'Mobius does the work in any app you switched on, and your model checks each step first, approving what is clearly safe for that one time. A risky or unclear step stops as Needs you. Paying, sending, deleting for good and running commands still ask.',
@@ -191,14 +201,14 @@ const SIDEBAR_MODES: Array<{ id: SidebarMode; label: string }> = [{ id: 'attache
 const EFFORT_OPTIONS: Array<{ id: EffortChoice; label: string }> = [{ id: '', label: 'Default' }, { id: 'none', label: 'Off' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }];
 const TOOL_STEPS: Array<{ id: ToolSteps; label: string }> = [{ id: 'show', label: 'Show all' }, { id: 'hide-finished', label: 'Hide finished' }];
 
-export function AppearanceSection({ subpage, highlight, appearance, onAppearance }: SectionProps) {
+export function AppearanceSection({ subpage, highlight, appearance, onAppearance, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => rowPath('appearance', subpage, row);
   const percent = (v: number) => `${Math.round(v * 100)}%`;
   const set = (change: Partial<AppearanceSettings>) => void onAppearance(change);
   if (subpage === 'general') {
     return (
-      <Row path={path('resume-last')} title="Reopen the last conversation" description="When Mobius starts, open the conversation you were in instead of a blank one." highlight={highlight === 'resume-last'}>
-        <Toggle label="Reopen the last conversation" checked={appearance.resumeLast} onChange={(resumeLast) => set({ resumeLast })} />
+      <Row path={path('resume-last')} title="Reopen the last thread" description="When Mobius starts, open the thread you were in instead of a blank one." highlight={highlight === 'resume-last'}>
+        <Toggle label="Reopen the last thread" checked={appearance.resumeLast} onChange={(resumeLast) => set({ resumeLast })} />
       </Row>
     );
   }
@@ -208,11 +218,11 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
         <Row path={path('ui-zoom')} title="Interface zoom" description="Make everything in the window larger or smaller." highlight={highlight === 'ui-zoom'}>
           <Slider label="Interface zoom" value={appearance.zoom} range={ZOOM_RANGE} step={0.05} format={percent} onCommit={(zoom) => set({ zoom })} />
         </Row>
-        <Row path={path('chat-text')} title="Conversation text size" description="The size of text in the Mobius panel." highlight={highlight === 'chat-text'}>
-          <Slider label="Conversation text size" value={appearance.chatTextScale} range={CHAT_TEXT_RANGE} step={0.05} format={percent} onCommit={(chatTextScale) => set({ chatTextScale })} />
+        <Row path={path('chat-text')} title="Thread text size" description="The size of text in the Mobius panel." highlight={highlight === 'chat-text'}>
+          <Slider label="Thread text size" value={appearance.chatTextScale} range={CHAT_TEXT_RANGE} step={0.05} format={percent} onCommit={(chatTextScale) => set({ chatTextScale })} />
         </Row>
-        <Row path={path('chat-font')} title="Conversation font" description="The typeface used for messages." highlight={highlight === 'chat-font'}>
-          <Choice label="Conversation font" name="chat-font" value={appearance.chatFont} options={FONTS} onChange={(chatFont) => set({ chatFont })} />
+        <Row path={path('chat-font')} title="Thread font" description="The typeface used for messages." highlight={highlight === 'chat-font'}>
+          <Choice label="Thread font" name="chat-font" value={appearance.chatFont} options={FONTS} onChange={(chatFont) => set({ chatFont })} />
         </Row>
       </>
     );
@@ -220,7 +230,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
   if (subpage === 'layout') {
     return (
       <>
-        <Row path={path('sidebar-apps')} title="Pinned apps" description="The apps pinned at the top of Go (Ctrl+K), in order. Ctrl+1 to Ctrl+9 open the first nine. The others are under Applications." highlight={highlight === 'sidebar-apps'}>
+        <Row path={path('sidebar-apps')} title="Pinned apps" description="The apps at the top when you press Ctrl+K, in order. Ctrl+1 to Ctrl+9 open the first nine." highlight={highlight === 'sidebar-apps'}>
           <SidebarAppsEditor value={appearance.sidebarApps} onChange={(sidebarApps) => set({ sidebarApps })} />
         </Row>
         <Row path={path('right-sidebar')} title="Mobius panel" description="Docked keeps it beside the page. Floating shows it over the page when you move to the edge, and hides it again." highlight={highlight === 'right-sidebar'}>
@@ -230,7 +240,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
           <p className="srow-text">Now: {appearance.rightWidth} px.</p>
           <button type="button" className="btn" disabled={appearance.rightWidth === SIDEBAR_WIDTH.right.default} onClick={() => set({ rightWidth: SIDEBAR_WIDTH.right.default })}>Reset size</button>
         </Row>
-        <Row path={path('density')} title="List density" description="How tightly tabs and conversations are packed." highlight={highlight === 'density'}>
+        <Row path={path('density')} title="List density" description="How tightly tabs and threads are packed." highlight={highlight === 'density'}>
           <Choice label="List density" name="density" value={appearance.density} options={DENSITIES} onChange={(density) => set({ density })} />
         </Row>
         <Row path={path('panel-gaps')} title="Panels on the frame" description="Each panel is rounded and sits apart from the others on the window's frame. Off puts them flush, with one line between." highlight={highlight === 'panel-gaps'} tucked={appearance.panelGaps}>
@@ -248,7 +258,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
         <Row path={path('text-direction')} title="Text direction" description="Left to right, right to left, or decided by each message." highlight={highlight === 'text-direction'} tucked={appearance.textDirection === 'auto'}>
           <Choice label="Text direction" name="text-direction" value={appearance.textDirection} options={DIRECTIONS} onChange={(textDirection) => set({ textDirection })} />
         </Row>
-        <Row path={path('tool-steps')} title="Tool steps" description="Keep finished tool steps in the conversation, or show only the ones that need you." highlight={highlight === 'tool-steps'}>
+        <Row path={path('tool-steps')} title="Tool steps" description="Keep finished tool steps in the thread, or show only the ones that need you." highlight={highlight === 'tool-steps'}>
           <Choice label="Tool steps" name="tool-steps" value={appearance.toolSteps} options={TOOL_STEPS} onChange={(toolSteps) => set({ toolSteps })} />
         </Row>
       </>
@@ -273,28 +283,66 @@ function BestFit({ path, highlight, ready }: { path: string; highlight: boolean;
   );
 }
 
-export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
+/** "Only this computer": the engine keeps it and enforces it; this row only shows it and asks for it. */
+function OnlyHere({ path, highlight, settings }: { path: string; highlight: boolean; settings: AgentSettings }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const on = settings.onlyHere === true;
+  const turn = async (next: boolean) => {
+    setProblem(null);
+    const result = await window.mobius.agent.setOnlyHere?.(next);
+    if (!result?.ok) setProblem(result?.error ?? 'That cannot be set here.');
+  };
+  // Said under the switch once it is on, where there is room to read it.
+  const said = ['No AI model online is asked anything: not for answers, checks, suggestions, pictures or voice. Models on this computer answer, or Mobius says that none can. The web, mail and syncing still work.'];
+  if (on && settings.model !== '' && settings.chatHere === false) said.push(`${settings.model} is online, so it isn’t asked. The model you run on this computer answers in its place; choose one in Models on this computer.`);
+  if (on) said.push('A program on this computer that passes questions on to a service is one Mobius can’t see through.');
+  return (
+    <Row path={path} title="Only this computer" description={said.join(' ')} highlight={highlight}>
+      <Toggle label="Only this computer" checked={on} onChange={(next) => void turn(next)} />
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </Row>
+  );
+}
+
+/** Settings › Models: a card for each job with the model that does it, how Mobius picks among them, then the ones kept on this computer. */
+export function ModelSection({ subpage, highlight, settings, preferences, onPreferences, onGo, onOpenApp }: SectionProps) {
+  const [where, setWhere] = useState('');
+  if (subpage === 'here') return <ModelsHere {...(onGo ? { onGo } : {})} />;
   if (!settings) return <Placeholder />;
-  if (subpage === 'tasks') return (
+  const at = (row: string) => ({ path: rowPath('model', subpage, row), highlight: highlight === row });
+  if (subpage === 'jobs') return (
     <>
-      <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
-      <VideoModelRow path={rowPath('model', subpage, 'video-model')} highlight={highlight === 'video-model'} chosen={preferences.videoModel ?? ''} />
-      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
+      <MailModelRow {...at('mail-model')} chosen={preferences.mailModel} onChoose={(mailModel) => void onPreferences({ mailModel })} {...(onOpenApp ? { onLab: () => onOpenApp('lab') } : {})} />
+      <Row {...at('live-model')} title="Live" description="Answers while you talk with Mobius Live. A quick one that can see pictures is best.">
+        <QuickPopUp job="live" quick={preferences.liveModel} />
+      </Row>
+      <ForesightUses {...at('foresight-uses')} preferences={preferences} {...(onGo ? { onOpen: () => onGo('foresight') } : {})} />
     </>
+  );
+  if (subpage === 'main') return (
+    <div className="job-cards">
+      <Row {...at('chat-model')} job="talk" title="Talk and work" description={where}>
+        <ChatModelPopUp localContext={preferences.localContext} onWhere={setWhere} />
+      </Row>
+      <Row {...at('quick-model')} job="quick" title="Quick jobs" description="Checks a step before it runs. One on this computer also answers quick questions, free.">
+        <QuickPopUp quick={preferences.quickModel ?? ''} />
+      </Row>
+      <Row path={rowPath('model', subpage, 'voice')} job="voice" title="Voice" description={speaksWith(preferences).where}>
+        <button type="button" className="ui-select" onClick={() => onGo?.('voice')}><span className="sr-only">Voice: </span><span className="ui-select-value">{speaksWith(preferences).name}</span></button>
+      </Row>
+      <ImagesRow {...at('images')} chosen={preferences.imageModel ?? ''} />
+      <VideoModelRow {...at('video-model')} chosen={preferences.videoModel ?? ''} />
+      <HearingRow {...at('hearing')} chosen={preferences.hearingModel ?? ''} />
+    </div>
   );
   return (
     <>
-      <Row path={rowPath('model', subpage, 'chat-model')} title="Model Mobius uses" description="The one that answers you and does the work." highlight={highlight === 'chat-model'}>
-        <ChatModelPopUp localContext={preferences.localContext} />
-      </Row>
-      <Row path={rowPath('model', subpage, 'second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does." highlight={highlight === 'second-model'}>
+      <OnlyHere {...at('only-here')} settings={settings} />
+      <Row {...at('second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does.">
         <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
       </Row>
-      <Row path={rowPath('model', subpage, 'quick-model')} title="For quick jobs" description="A small, fast model for things like checking a step before it runs. One on this computer answers quick questions for free and stays loaded; your main model still checks steps." highlight={highlight === 'quick-model'}>
-        <QuickPopUp quick={preferences.quickModel ?? ''} />
-      </Row>
-      <BestFit path={rowPath('model', subpage, 'best-fit')} highlight={highlight === 'best-fit'} ready={(preferences.quickModel ?? '') !== ''} />
-      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard it is asked to think. Also in the message box. Only models that can reason use it." highlight={highlight === 'effort'}>
+      <BestFit {...at('best-fit')} ready={(preferences.quickModel ?? '') !== ''} />
+      <Row {...at('effort')} title="Effort" description="How hard it is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.">
         {/* A pop-up, like the other rows of this card: five choices side by side were the odd one out. */}
         <Select label="Effort" hideLabel value={preferences.reasoningEffort} onChange={(reasoningEffort: EffortChoice) => void onPreferences({ reasoningEffort })} choices={EFFORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
       </Row>
@@ -361,14 +409,14 @@ function ActivityList() {
 }
 
 /** Settings › Privacy: the last seven days, read from the activity log. Nothing here leaves this computer. */
-function PrivacyReport({ baseUrl }: { baseUrl: string }) {
+function PrivacyReport({ baseUrl, onlyHere }: { baseUrl: string; onlyHere: boolean }) {
   const load = useCallback(() => window.mobius.agent.activity(200), []);
   const { value, loaded } = useLoaded<ActivityEntry[]>(load, []);
   const rows = privacyReport(value, Date.now() - 7 * 24 * 60 * 60 * 1000);
   const times = (n: number) => (n === 0 ? '—' : n === 1 ? 'once' : `${n} times`);
   return (
     <>
-      <p className="srow-text">Requests are answered by: <strong>{whereItRuns(baseUrl)}</strong>.</p>
+      <p className="srow-text">Requests are answered by: <strong>{onlyHere ? 'On this computer' : whereItRuns(baseUrl)}</strong>.</p>
       {loaded && rows.length === 0 ? (
         <p className="srow-text">Mobius has not read or changed anything in the last seven days.</p>
       ) : (
@@ -398,6 +446,7 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'docs', label: 'Docs', help: { off: 'Mobius cannot open or change your documents.', ask: 'Mobius asks before it opens or changes a document.', read: 'Mobius opens your documents without asking, and asks before changing one.', act: 'Mobius opens and changes your documents without asking. You can still keep or discard each change.' } },
   { id: 'sheets', label: 'Sheets', help: { off: 'Mobius cannot open or change your workbooks.', ask: 'Mobius asks before it reads a workbook or changes one.', read: 'Mobius reads your workbooks without asking, and asks before changing a cell.', act: 'Mobius reads and changes your workbooks without asking. You can still keep or discard each change.' } },
   { id: 'mail', label: 'Mail', help: { off: 'Mobius cannot read your mail or draft replies.', ask: 'Mobius asks before it reads your mail. It may suggest drafts; only you send.', read: 'Mobius reads your mail without asking. It may suggest drafts; only you send.', act: 'Mobius reads your mail without asking. It may suggest drafts; only you send.' } },
+  { id: 'messages', label: 'Messages', help: { off: 'Mobius cannot read your chats.', ask: 'Mobius asks before it reads a channel or chat. Only you send.', read: 'Mobius reads your chats without asking. Only you send.', act: 'Mobius reads your chats without asking. Only you send.' } },
   { id: 'slides', label: 'Slides', help: { off: 'Mobius cannot open or change your decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your decks without asking, and asks before changing one.', act: 'Mobius opens and changes your decks without asking. You can still keep or discard what it changed.' } },
   { id: 'tasks', label: 'Tasks', help: { off: 'Mobius cannot see or change your task lists.', ask: 'Mobius asks before it reads or changes your tasks.', read: 'Mobius reads your task lists without asking, and asks before changing them.', act: 'Mobius reads and changes your task lists without asking.' } },
   { id: 'calendar', label: 'Calendar', help: { off: 'Mobius cannot see or change your calendars.', ask: 'Mobius asks before it reads your calendar or adds to it.', read: 'Mobius reads your calendars without asking, and asks before adding or changing an event.', act: 'Mobius reads your calendars and adds or changes events without asking. It never invites anyone.' } },
@@ -410,15 +459,19 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'video', label: 'Video', help: { off: 'Mobius cannot see or change your cuts.', ask: 'Mobius asks before it reads or changes a cut.', read: 'Mobius reads your cuts without asking, and asks before changing one.', act: 'Mobius changes your cuts without asking. Clips are never changed, and you can keep or discard each change.' } },
   { id: 'studio', label: 'Music', help: { off: 'Mobius cannot open or change your songs.', ask: 'Mobius asks before it opens or changes a song.', read: 'Mobius opens your songs without asking, and asks before changing one.', act: 'Mobius changes your songs without asking. It writes notes, never audio, and you can keep or discard each change.' } },
   { id: 'photo', label: 'Photo', help: { off: 'Mobius cannot see or change your photos’ edits.', ask: 'Mobius asks before it reads or changes a photo’s edits.', read: 'Mobius reads your photos’ edits without asking, and asks before changing them.', act: 'Mobius changes your photos’ edits without asking. The pictures themselves are never changed.' } },
+  { id: 'canvas', label: 'Paint', help: { off: 'Mobius cannot see or add to your pictures in Paint.', ask: 'Mobius asks before it looks at a picture or adds layers to it.', read: 'Mobius looks at your pictures without asking, and asks before adding layers.', act: 'Mobius adds layers to your pictures without asking. Your own layers are never changed, and you can keep or discard each.' } },
   { id: 'code', label: 'Code', help: { off: 'Mobius cannot open, change or test your projects.', ask: 'Mobius asks before it opens or changes a file. It may run the test command you chose.', read: 'Mobius opens your project files without asking, and asks before changing one. It may run the test command you chose.', act: 'Mobius opens and changes your project files without asking. You can still keep or discard each change.' } },
   { id: 'publish', label: 'Page layout', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
-  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
+  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes an animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
   { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
   { id: 'scene', label: '3D', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
   { id: 'circuits', label: 'Circuits', help: { off: 'Mobius cannot open or change your circuits.', ask: 'Mobius asks before it opens or changes a circuit.', read: 'Mobius opens and runs your circuits without asking, and asks before changing one.', act: 'Mobius opens and changes your circuits without asking. You can still keep or discard what it changed.' } },
   { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
   { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
-  { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
+  { id: 'lab', label: 'Lab', help: { off: 'Mobius cannot open or change your pages in Lab.', ask: 'Mobius asks before it opens or changes a page in Lab.', read: 'Mobius opens your pages in Lab without asking, and asks before changing one.', act: 'Mobius opens and changes your pages in Lab without asking.' } },
+  { id: 'maps', label: 'Maps', help: { off: 'Mobius cannot open or change your maps.', ask: 'Mobius asks before it opens or changes a map.', read: 'Mobius opens your maps without asking, and asks before changing one.', act: 'Mobius opens and changes your maps without asking. You can still keep or discard what it changed.' } },
+  { id: 'health', label: 'Health', help: { off: 'Mobius cannot open or change what you eat, train and track.', ask: 'Mobius asks before it opens or changes your health record.', read: 'Mobius opens your health record without asking, and asks before changing it.', act: 'Mobius opens and changes your health record without asking.' } },
+  { id: 'money', label: 'Finance', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
   { id: 'forms', label: 'Forms', help: { off: 'Mobius cannot open or change your forms.', ask: 'Mobius asks before it opens or changes a form.', read: 'Mobius opens your forms without asking, and asks before changing one.', act: 'Mobius opens and changes your forms without asking. You can still keep or discard what it changed.' } },
   { id: 'cards', label: 'Cards', help: { off: 'Mobius cannot open or change your card decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your card decks without asking, and asks before changing one.', act: 'Mobius opens and changes your card decks without asking. You can still keep or discard what it changed.' } },
   { id: 'type', label: 'Type', help: { off: 'Mobius cannot open or change your typefaces.', ask: 'Mobius asks before it opens or changes a typeface.', read: 'Mobius opens your typefaces without asking, and asks before changing one.', act: 'Mobius opens and changes your typefaces without asking. You can still keep or discard what it changed.' } },
@@ -458,6 +511,11 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const permission = permissionOf(preferences.approvalMode, apply);
   // The page lists the apps that do not follow the permission; every app comes up when asked for.
   const [everyApp, setEveryApp] = useState(false);
+  const [where, setWhere] = useState<'apps' | 'websites' | 'programs'>('apps');
+  // A setting that was searched for, or linked to, opens the part it is in.
+  useEffect(() => {
+    if (subpage === 'differs' && highlight) setWhere(highlight.startsWith('website-') ? 'websites' : highlight === 'computer-use' ? 'programs' : 'apps');
+  }, [subpage, highlight]);
   const levelOf = (id: keyof AppAccess): AccessLevel => preferences.appAccess[id] ?? 'follow';
   const different = ACCESS_APPS.filter((a) => levelOf(a.id) !== 'follow');
   const choosePermission = (id: Permission) => {
@@ -466,9 +524,10 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
     void onPreferences({ approvalMode: next.approval });
   };
   const path = (row: string) => rowPath('safety', subpage, row);
+  if (subpage === 'yours' || subpage === 'apps') return <Instructions apps={subpage === 'apps'} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'memory') {
     return (
-      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
+      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between threads, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
         <Remembered asking={asking} onAnswer={onAnswer} />
       </Row>
     );
@@ -485,8 +544,9 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
     return (
       <>
         <Row path={path('privacy-report')} title="Privacy report" description="What Mobius read and changed in the last seven days, by app, and where your requests are answered." highlight={highlight === 'privacy-report'}>
-          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} />
+          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} onlyHere={settings?.onlyHere === true} />
         </Row>
+        <LockAway path={path('lock-away')} highlight={highlight === 'lock-away'} preferences={preferences} onPreferences={onPreferences} />
         <Row path={path('key-storage')} title="Key storage" description="Whether your API key is stored encrypted by the system or only kept until you quit." highlight={highlight === 'key-storage'}>
           <p className="srow-text">{storage}</p>
         </Row>
@@ -496,13 +556,11 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
       </>
     );
   }
-  return (
+  if (subpage === 'differs') return (
     <>
-      <Row path={path('approval-mode')} title="Permission" description="How much Mobius does without asking. The same choice as Permission under the message box." highlight={highlight === 'approval-mode'}>
-        <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
-        <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
-      </Row>
-      <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
+      <div className="differs-where"><Segmented label="Where it differs" value={where} onChange={setWhere} choices={[{ value: 'apps', label: 'In apps' }, { value: 'websites', label: 'On websites' }, { value: 'programs', label: 'In other programs' }]} /></div>
+      {where === 'websites' && <Websites highlight={highlight} preferences={preferences} onPreferences={onPreferences} />}
+      {where === 'apps' && <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
         <button type="button" className="btn" aria-expanded={everyApp} onClick={() => setEveryApp((v) => !v)}>{everyApp ? 'Show fewer' : 'Choose for an app'}</button>
         {(everyApp || different.length > 0) && (
           <div className="access-grid">
@@ -526,17 +584,27 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
           </div>
         )}
         {(everyApp || different.length > 0) && <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>}
-      </Row>
-      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
+      </Row>}
+      {where === 'programs' && <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
-      </Row>
+      </Row>}
+    </>
+  );
+  if (subpage === 'kept') return (
+    <>
       <Row path={path('always-allowed')} title="Always allowed" description="Actions you chose to always allow. Remove one to be asked again." highlight={highlight === 'always-allowed'}>
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
       <Row path={path('each-time')} title="Asked every time" description="Some actions can only ever be allowed one use at a time." highlight={highlight === 'each-time'}>
-        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms ask each time, and cannot be set to always allow. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one chat. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
+        <p className="srow-text">Running commands, deleting files, reading secrets, and pressing anything on a website or in another program that sends, pays, deletes or agrees to something ask each time, and cannot be set to always allow. Filling in and clicking on a website asks once for the site and the task, and ends with it. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one thread. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
+  );
+  return (
+    <Row path={path('approval-mode')} title="Permission" description="How much Mobius does without asking. The same choice as Permission under the message box." highlight={highlight === 'approval-mode'}>
+        <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
+        <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
+      </Row>
   );
 }
 
@@ -1045,11 +1113,11 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
   const about = useLoaded<AboutInfo | null>(loadAbout, null).value;
   return (
     <>
-      <Row path={rowPath('sessions', subpage, 'saved-conversations')} title="Saved conversations" description="Open or delete earlier conversations." highlight={highlight === 'saved-conversations'}>
+      <Row path={rowPath('sessions', subpage, 'saved-conversations')} title="Saved threads" description="Open or delete earlier threads." highlight={highlight === 'saved-conversations'}>
         {conversations.length === 0 ? (
-          <Empty>No saved conversations yet.</Empty>
+          <Empty>No saved threads yet.</Empty>
         ) : (
-          <ul className="slist" aria-label="Saved conversations">
+          <ul className="slist" aria-label="Saved threads">
             {conversations.slice(0, drawn).map((conversation) => (
               <ConversationRow key={conversation.id} conversation={conversation} active={conversation.id === activeConversation} onOpen={() => onOpenConversation(conversation.id)} onDelete={() => onDeleteConversation(conversation.id)} />
             ))}
@@ -1057,7 +1125,7 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
           </ul>
         )}
       </Row>
-      <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Conversations are stored on this computer." highlight={highlight === 'data-location'}>
+      <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Threads are stored on this computer." highlight={highlight === 'data-location'}>
         {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
@@ -1090,6 +1158,7 @@ function ShortcutRow({ action, bindings, onChange, note }: { action: ShortcutAct
   const binding = bindings[action];
   const label = SHORTCUT_INFO[action].label;
 
+  useKeyboardClaim(capturing);
   useEffect(() => {
     if (!capturing) return undefined;
     // Before anything else sees the key, so pressing a shortcut here does not also run it.
@@ -1223,6 +1292,7 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
 export function NotificationsSection({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => rowPath('notifications', subpage, row);
   const set = (change: Partial<PreferencesSettings>) => void onPreferences(change);
+  if (subpage === 'by-app') return <NoticesByApp path={path} highlight={highlight} preferences={preferences} set={set} />;
   if (subpage === 'sounds') {
     return (
       <Row path={path('mute-sounds')} title="Mute notification sounds" description="Notifications arrive without a sound." highlight={highlight === 'mute-sounds'}>
@@ -1232,17 +1302,45 @@ export function NotificationsSection({ subpage, highlight, preferences, onPrefer
   }
   return (
     <>
-      <p className="srow-text">Mobius only tells you when it is in the background. The notice says what kind of thing happened, never what was asked or answered.</p>
+      <p className="srow-text">Mobius only tells you when it is in the background. A notice says what kind of thing happened or who wrote, never what was asked, answered or written.</p>
       <Row path={path('notify-needs-you')} title="When it needs you" description="Tell me when Mobius is waiting for my answer." highlight={highlight === 'notify-needs-you'}>
         <Toggle label="When it needs you" checked={preferences.notifyNeedsYou} onChange={(notifyNeedsYou) => set({ notifyNeedsYou })} />
       </Row>
       <Row path={path('notify-finished')} title="When a request finishes" description="Tell me when Mobius has finished or has stopped because of a problem." highlight={highlight === 'notify-finished'}>
         <Toggle label="When a request finishes" checked={preferences.notifyFinished} onChange={(notifyFinished) => set({ notifyFinished })} />
       </Row>
-      <Row path={path('notify-downloads')} title="When a download finishes" description="Tell me when a file has finished downloading." highlight={highlight === 'notify-downloads'}>
-        <Toggle label="When a download finishes" checked={preferences.notifyDownloads} onChange={(notifyDownloads) => set({ notifyDownloads })} />
-      </Row>
       <QuietHours path={path('quiet-hours')} highlight={highlight === 'quiet-hours'} from={preferences.quietFrom} to={preferences.quietTo} onChange={(quietFrom, quietTo) => set({ quietFrom, quietTo })} />
+    </>
+  );
+}
+
+const HOW: { value: NoticeHow; label: string }[] = [{ value: 'sound', label: 'With sound' }, { value: 'silent', label: 'Without sound' }, { value: 'off', label: 'Off' }];
+const NOTICES: { app: NoticeApp; row: string; when: string }[] = [
+  { app: 'calendar', row: 'notify-calendar', when: 'When an event’s alert comes' },
+  { app: 'mail', row: 'notify-mail', when: 'When mail comes' },
+  { app: 'messages', row: 'notify-messages', when: 'When a message comes' },
+  { app: 'tasks', row: 'notify-tasks', when: 'When a task with a time is due' },
+  { app: 'browser', row: 'notify-downloads', when: 'When a download finishes' },
+  { app: 'money', row: 'notify-money', when: 'When something you asked to be told about happens' },
+];
+
+/** How each app tells you something: with a sound, without one, or not at all. */
+function NoticesByApp({ path, highlight, preferences, set }: { path: (row: string) => string; highlight: string | null; preferences: PreferencesSettings; set: (change: Partial<PreferencesSettings>) => void }) {
+  const choose = (app: NoticeApp, how: NoticeHow) => set({ appNotices: { ...preferences.appNotices, [app]: how }, ...(app === 'browser' ? { notifyDownloads: how !== 'off' } : {}) });
+  return (
+    <>
+      {NOTICES.map(({ app, row, when }) => {
+        const how = noticeOf(preferences, app), name = appName(app as AppId);
+        return (
+          <Row key={app} path={path(row)} title={name} icon={<AppIcon id={app} />} description={when} highlight={highlight === row}>
+            <span className="notice-how">
+              {app === 'mail' && how !== 'off' && <Select label="Whose mail" hideLabel value={preferences.mailNoticesFrom ?? 'contacts'} choices={[{ value: 'contacts', label: 'People in my contacts' }, { value: 'everyone', label: 'Everyone' }]} onChange={(v) => set({ mailNoticesFrom: v as PreferencesSettings['mailNoticesFrom'] })} />}
+              {app === 'messages' && how !== 'off' && <Select label="Which messages" hideLabel value={preferences.messagesNoticesFrom ?? 'everyone'} choices={[{ value: 'everyone', label: 'Everything' }, { value: 'direct', label: 'Only to me' }]} onChange={(v) => set({ messagesNoticesFrom: v as PreferencesSettings['messagesNoticesFrom'] })} />}
+              <Select label={`${name} notifications`} hideLabel value={how} choices={HOW} onChange={(v) => choose(app, v as NoticeHow)} />
+            </span>
+          </Row>
+        );
+      })}
     </>
   );
 }
@@ -1349,7 +1447,7 @@ const isStayAwake = (v: string): v is StayAwake => STAY_AWAKE_CHOICES.some((c) =
 const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
 const isClock = (v: string): v is ClockChoice => CLOCK_CHOICES.some((c) => c.value === v);
 
-export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
+export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences, onGo }: SectionProps) {
   const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => setSteps(String(settings?.maxSteps ?? 500)), [settings?.maxSteps]);
@@ -1362,6 +1460,8 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   };
   if (subpage === 'other-apps') return <OtherApps subpage={subpage} highlight={highlight} />;
   if (subpage === 'profiles') return <ProfilesPane subpage={subpage} highlight={highlight} />;
+  if (subpage === 'space') return <TakesSpace highlight={highlight} onGo={onGo} />;
+  if (subpage === 'everything') return <BackupEverything highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'backup') return <BackupPane subpage={subpage} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'desktop') {
     return (
@@ -1404,64 +1504,6 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   );
 }
 
-/** Settings > Sync and backup > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
-function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpage: string; highlight: string | null | undefined; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
-  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
-  const [loaded, setLoaded] = useState<{ ok: boolean; text: string } | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [wasReset, setWasReset] = useState(false);
-  const picker = useRef<HTMLInputElement>(null);
-  const canSave = !!window.mobius.preferences.saveBackup;
-  const save = async () => {
-    setSaved(null);
-    const result = await window.mobius.preferences.saveBackup?.(JSON.stringify(makeBackup(preferences), null, 2), backupName());
-    if (result) setSaved(result.ok ? { ok: true, text: `Saved in Files as ${result.path}` } : { ok: false, text: result.message });
-  };
-  const load = async (file: File | undefined) => {
-    setLoaded(null);
-    if (!file) return;
-    if (file.size > 1_000_000) { setLoaded({ ok: false, text: 'That file is too large to be a settings backup.' }); return; }
-    const read = readBackup(await file.text());
-    if ('error' in read) { setLoaded({ ok: false, text: read.error }); return; }
-    await onPreferences(read.preferences);
-    applyOptions(read);
-    const count = Object.keys(read.preferences).length + read.options.length;
-    setLoaded({ ok: true, text: `Loaded ${count} setting${count === 1 ? '' : 's'}${read.skipped ? `; ${read.skipped} not used here were left out` : ''}.` });
-  };
-  const reset = async () => {
-    await onPreferences(resetPreferences());
-    resetOptions();
-    setAsking(false);
-    setWasReset(true);
-  };
-  return (
-    <>
-      <Row path={rowPath('sync', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
-        <span className="field-inline">
-          <button type="button" className="btn" disabled={!canSave} onClick={() => void save()}>Save a backup</button>
-          <button type="button" className="btn" onClick={() => picker.current?.click()}>Load a backup…</button>
-          <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Choose a settings backup" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void load(file); }} />
-        </span>
-        {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
-        {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
-      </Row>
-      <Row path={rowPath('sync', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
-        {!asking ? (
-          <>
-            <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
-            {wasReset && <span className="field-ok" role="status">Every setting is back as it came.</span>}
-          </>
-        ) : (
-          <span className="clist-confirm" role="group" aria-label="Confirm resetting settings">
-            <button type="button" className="btn danger" onClick={() => void reset()}>Yes, reset settings</button>
-            <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
-          </span>
-        )}
-      </Row>
-    </>
-  );
-}
-
 // ---- About ---------------------------------------------------------------------------------------------------
 
 /** A value still being read: a short grey bar, as Placeholder draws rows, never a bare "…". */
@@ -1497,7 +1539,7 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
           </tbody>
         </table>
       </Row>
-      <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and conversations are stored on this computer." highlight={highlight === 'data-folder'}>
+      <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and threads are stored on this computer." highlight={highlight === 'data-folder'}>
         {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
@@ -1509,7 +1551,7 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
 export function RemoveDataRow({ subpage, highlight }: { subpage: string; highlight: string | null | undefined }) {
   if (!window.mobius.app.removeData) return null;
   return (
-    <Row path={rowPath('privacy', subpage, 'remove-data')} title="Remove my data" description="Deletes conversations, settings, approvals, saved pages, downloaded models and saved API keys, and your Notes and every other file in the Mobius workspace. Mobius then closes. Files you downloaded with the browser are not touched." highlight={highlight === 'remove-data'}>
+    <Row path={rowPath('privacy', subpage, 'remove-data')} title="Remove my data" description="Deletes threads, settings, approvals, saved pages, downloaded models and saved API keys, and your Notes and every other file in the Mobius workspace. Mobius then closes. Files you downloaded with the browser are not touched." highlight={highlight === 'remove-data'}>
       <RemoveData />
     </Row>
   );
@@ -1594,7 +1636,7 @@ function NameSheet({ onCancel, onSave }: { onCancel: () => void; onSave: (name: 
 /** Show, hide and reorder the sidebar's apps. At least one stays, so the sidebar is never empty. */
 function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; onChange: (apps: SidebarApp[]) => void }) {
   // Search folded into Ctrl+K: a list saved before that may still name it, so it is left out here and dropped on the next change.
-  const value: SidebarApp[] = saved.filter((id) => id !== 'search');
+  const value: SidebarApp[] = saved.filter((id) => id !== 'search' && isAvailable(id as AppId));
   const hidden = SIDEBAR_APPS.filter((id) => id !== 'search' && !value.includes(id));
   const move = (id: SidebarApp, by: -1 | 1) => {
     const at = value.indexOf(id);
@@ -1614,15 +1656,15 @@ function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; on
             <label className="sidebar-app-show">
               <input type="checkbox" checked={shown} disabled={shown && value.length === 1}
                 onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((v) => v !== id))} />
-              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id]}</svg>
-              <span>{appName(id)}</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id as AppId]}</svg>
+              <span>{appName(id as AppId)}</span>
             </label>
             {shown && (
               <span className="sidebar-app-order">
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 12 4-4 4 4" /></svg>
                 </button>
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
                 </button>
               </span>

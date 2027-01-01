@@ -1,0 +1,925 @@
+/* The Code app (Instrument, a pro app): a tab bar of open files, a jump bar, the editor with its status line, Mobius's
+   change as removed and added lines, and the tests and console below. Every size, space, radius and colour comes from
+   tokens.css; code, readouts and the terminal use the mono face. All of Code's rules live here, none in styles.css. */
+
+/* Syntax colours: the shared palette mixed with ink, so the same rule reads on paper and on dark in every theme. */
+.code-page, .code-panel, .notebook-view {
+  --code-bg: var(--paper);
+  --code-gutter: var(--faint);
+  --tok-kw: color-mix(in srgb, var(--c-violet) 55%, var(--ink));
+  --tok-type: color-mix(in srgb, var(--c-teal) 55%, var(--ink));
+  --tok-param: color-mix(in srgb, var(--c-coral) 38%, var(--ink));
+  --tok-prop: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  --tok-const: color-mix(in srgb, var(--tok-num) 80%, var(--ink));
+  --tok-fn: color-mix(in srgb, var(--c-blue) 55%, var(--ink));
+  --tok-str: color-mix(in srgb, var(--c-coral) 60%, var(--ink));
+  --tok-num: color-mix(in srgb, var(--c-amber) 60%, var(--ink));
+  --tok-com: var(--muted);
+  /* Bracket pairs by depth: three colours that repeat, quieter than the words around them. */
+  --tok-b1: color-mix(in srgb, var(--c-amber) 70%, var(--ink));
+  --tok-b2: color-mix(in srgb, var(--c-pink) 65%, var(--ink));
+  --tok-b3: color-mix(in srgb, var(--c-blue) 65%, var(--ink));
+  --code-line: 20px;
+  --code-font: var(--fs-md)/var(--code-line) var(--font-mono);
+}
+.stage .code-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--code-bg); color: var(--ink); }
+.code-page.empty { align-items: center; justify-content: center; background: var(--paper); }
+.code-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.code-main > .note-empty { padding: var(--sp-6); }
+:is(.code-page, .notebook-view) .tok-kw { color: var(--tok-kw); font-weight: var(--fw-semibold); }
+:is(.code-page, .notebook-view) .tok-type { color: var(--tok-type); }
+:is(.code-page, .notebook-view) .tok-fn { color: var(--tok-fn); }
+:is(.code-page, .notebook-view) .tok-str { color: var(--tok-str); }
+:is(.code-page, .notebook-view) .tok-num { color: var(--tok-num); }
+:is(.code-page, .notebook-view) .tok-com { color: var(--tok-com); font-style: italic; }
+:is(.code-page, .notebook-view) .tok-b1 { color: var(--tok-b1); }
+/* Semantic colours (from the language server): parameters, properties and constants. */
+:is(.code-page, .notebook-view) .tok-param { color: var(--tok-param); font-style: italic; }
+:is(.code-page, .notebook-view) .tok-prop { color: var(--tok-prop); }
+:is(.code-page, .notebook-view) .tok-const { color: var(--tok-const); }
+:is(.code-page, .notebook-view) .tok-b2 { color: var(--tok-b2); }
+:is(.code-page, .notebook-view) .tok-b3 { color: var(--tok-b3); }
+
+/* A quiet button: text on the frame, a fill only under the pointer (Save before a change, Change, Commit…, Push). */
+.code-page .btn { height: var(--control-h); padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+
+/* One file icon everywhere: a grey line glyph, no coloured type tiles (colour is for git state and Mobius). */
+.code-glyph { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
+
+/* Tabs of open files */
+.code-page .code-tabs { flex: none; display: flex; align-items: stretch; height: var(--row-list); overflow-x: auto; scrollbar-width: none; background: var(--frame); border-bottom: var(--hairline-w) solid var(--line); }
+.code-page .code-tabs::-webkit-scrollbar { display: none; }
+.code-page .code-tab { position: relative; flex: 0 0 auto; display: flex; align-items: center; max-width: 220px; border-right: var(--hairline-w) solid var(--line); color: var(--muted); }
+.code-page .code-tab[data-current] { background: var(--code-bg); color: var(--ink); }
+.code-page .code-tab[data-current]::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(-1 * var(--hairline-w)); height: var(--hairline-w); background: var(--code-bg); }
+.code-page .code-tab:not([data-current]):hover { background: color-mix(in srgb, var(--sel) 50%, var(--frame)); }
+.code-page .code-tab-main { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: 100%; padding: 0 var(--sp-1) 0 var(--sp-3); font-size: var(--fs-md); color: inherit; }
+.code-page .code-tab[data-current] .code-tab-main { font-weight: var(--fw-medium); }
+.code-page .code-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-page .code-tab-folder { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
+.code-page .code-tab-close { position: relative; flex: none; width: var(--control-h); height: var(--control-h); margin-right: var(--sp-1); display: grid; place-items: center; border-radius: var(--radius-control); color: var(--muted); opacity: 0; }
+.code-page .code-tab-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.code-page .code-tab[data-current] .code-tab-close, .code-page .code-tab:hover .code-tab-close, .code-page .code-tab-close:focus-visible { opacity: 1; }
+.code-page .code-tab-close:hover { background: var(--sel); color: var(--ink); }
+/* Not saved: a dot, which turns into the close button under the pointer. */
+.code-page .code-tab-close[data-unsaved] { opacity: 1; }
+.code-page .code-tab-close[data-unsaved]::before { content: ''; position: absolute; width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--ink); }
+.code-page .code-tab-close[data-unsaved] svg { opacity: 0; }
+.code-page .code-tab-close[data-unsaved]:hover::before, .code-page .code-tab-close[data-unsaved]:focus-visible::before { opacity: 0; }
+.code-page .code-tab-close[data-unsaved]:hover svg, .code-page .code-tab-close[data-unsaved]:focus-visible svg { opacity: 1; }
+
+/* The jump bar: project › folder › file, then Revert and Save. */
+.code-page .code-file-head { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2) 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--code-bg); }
+.code-page .code-crumbs { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; overflow: hidden; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.code-page .code-crumbs > svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.code-page .code-crumbs .code-path { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: var(--fw-medium); }
+.code-page .code-dirty { white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.code-page .code-head-actions { margin-left: auto; display: flex; gap: var(--sp-1); }
+
+/* The editor: a text area over its coloured lines, the lit line, find's marks, the bar above and the status line. */
+.code-page .code-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+/* The editor draws its own lines (only those in view), selections and cursors over one scrolling sheet; a hidden
+   field at the cursor takes the keys. */
+.code-page .ed { flex: 1; min-height: 0; display: flex; position: relative; }
+.code-page .ed-gutter { flex-shrink: 0; overflow: hidden; position: relative; color: var(--code-gutter); font: var(--code-font); user-select: none; text-align: right; }
+.code-page .ed-gutter > div { position: relative; }
+.code-page .ed-gutter .ed-n { position: absolute; left: 0; right: 0; height: var(--code-line); }
+.code-page .ed-gutter .ed-n[data-current] { color: var(--ink); }
+.code-page .ed-scroll { flex: 1; min-width: 0; overflow: auto; position: relative; cursor: text; }
+.code-page .ed-content { position: relative; min-width: 100%; font: var(--code-font); white-space: pre; tab-size: 2; }
+.code-page .ed-measure { position: absolute; visibility: hidden; top: 0; left: 0; }
+.code-page .ed-line { position: absolute; left: 0; right: 0; height: var(--code-line); padding-left: 8px; }
+.code-page .ed-line[data-current] { background: color-mix(in srgb, var(--sel) 60%, transparent); }
+.code-page .ed-sel { position: absolute; height: var(--code-line); background: var(--sel); }
+.code-page .ed[data-focused] .ed-sel { background: color-mix(in srgb, var(--c-blue) 28%, transparent); }
+.code-page .ed-cursor { position: absolute; z-index: 1; width: 2px; height: var(--code-line); margin-left: -1px; background: var(--ink); pointer-events: none; animation: ed-blink calc(var(--dur-slow) * 2) steps(1, end) infinite; }
+@keyframes ed-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .code-page .ed-cursor { animation: none; } }
+/* The field that takes the keys sits at the cursor (so an input method's window opens there) and is never seen. */
+.code-page .ed-input { position: absolute; width: 1px; height: var(--code-line); margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; opacity: 0; font: inherit; white-space: pre; caret-color: transparent; pointer-events: none; }
+.code-page .ed-bracket { position: absolute; height: var(--code-line); box-sizing: border-box; border: var(--hairline-w) solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 2px; background: color-mix(in srgb, var(--ink) 6%, transparent); pointer-events: none; }
+.code-page .ed-same-word { position: absolute; height: var(--code-line); border-radius: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); pointer-events: none; }
+.code-page .ed-same-word[data-here] { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.code-page .ed-guide { position: absolute; width: 0; height: var(--code-line); border-left: var(--hairline-w) solid color-mix(in srgb, var(--ink) 10%, transparent); pointer-events: none; }
+/* Find and replace: the find row, and under it the replace row while it is shown. */
+.code-page .code-find { align-items: flex-start; padding-left: var(--sp-1); }
+.code-page .code-find-rows { display: flex; flex-direction: column; gap: var(--sp-1); }
+.code-page .code-find-row { display: flex; align-items: center; gap: var(--sp-1); }
+.code-page .code-find-row input { padding: 0 var(--sp-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.code-page .code-find-row input[aria-invalid] { box-shadow: inset 0 0 0 var(--hairline-w) var(--c-coral); }
+.code-page .code-find-row .btn { padding: 0 var(--sp-2); }
+.code-page .ed-gutter .ed-n { padding-right: calc(var(--sp-2) + 2ch); }
+.code-page .ed-fold { position: absolute; right: var(--sp-1); top: 2px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--code-gutter); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-page .ed-fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-page .ed-gutter:hover .ed-fold, .code-page .ed-fold[data-folded] { opacity: 1; }
+.code-page .ed-fold:hover { color: var(--ink); background: var(--sel); }
+/* Breakpoints (code-debug.ts): a click on a line's number sets one; a faint dot shows where on hover. The line a
+   stopped program is at is tinted, with an arrow where its dot would be. */
+.code-page .ed-gutter .ed-n[data-debug] { cursor: pointer; }
+.code-page .ed-bp { position: absolute; left: 5px; top: calc((var(--code-line) - 10px) / 2); width: 10px; height: 10px; border-radius: 50%; background: var(--c-coral); }
+.code-page .ed-gutter .ed-n[data-debug]:not([data-break]):hover::before { content: ""; position: absolute; left: 5px; top: calc((var(--code-line) - 10px) / 2); width: 10px; height: 10px; border-radius: 50%; background: var(--c-coral); opacity: 0.35; }
+.code-page .ed-n[data-paused] .ed-bp { background: none; border-radius: 0; width: 0; height: 0; left: 6px; top: calc((var(--code-line) - 10px) / 2); border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid var(--c-amber); }
+.code-page .ed-n[data-paused][data-break] .ed-bp { box-shadow: none; }
+.code-page .ed-n[data-paused][data-break]::after { content: ""; position: absolute; left: 3px; top: calc((var(--code-line) - 14px) / 2); width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--c-coral); }
+.code-page .ed-n[data-debug] .ed-run { left: calc(var(--sp-1) + 14px); }
+.code-page .ed-paused-line { position: absolute; left: 0; right: 0; height: var(--code-line); background: color-mix(in srgb, var(--c-amber) 16%, transparent); box-shadow: inset 2px 0 0 var(--c-amber); pointer-events: none; }
+/* Run buttons beside tests (code-run.ts): a play mark, then how the last run of that test went. */
+.code-page .ed-run { position: absolute; left: var(--sp-1); top: 2px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--c-green); cursor: pointer; }
+.code-page .ed-run svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-page .ed-run:not([data-result]) svg path { fill: currentColor; }
+.code-page .ed-run[data-result="failed"] { color: var(--c-coral); }
+.code-page .ed-run[data-result="running"] { color: var(--c-blue); animation: ed-run-pulse var(--dur-loop) var(--ease) infinite alternate; }
+.code-page .ed-run:hover:not(:disabled) { background: var(--sel); }
+.code-page .ed-run:disabled { cursor: default; }
+@keyframes ed-run-pulse { from { opacity: 0.4; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .code-page .ed-run[data-result="running"] { animation: none; } }
+.code-page .ed-fold-more { display: inline-block; margin-left: 1ch; padding: 0 0.6ch; line-height: calc(var(--code-line) - 6px); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--muted); cursor: pointer; }
+.code-page .ed-fold-more:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); color: var(--ink); }
+/* Sticky scroll: the lines that open the scopes above the view, held at its top, with their numbers in the gutter. */
+.code-page .ed-gutter-sticky { position: absolute; top: 0; left: 0; right: 0; z-index: 1; }
+.code-page .ed-gutter-sticky .ed-n { background: var(--code-bg); }
+.code-page .ed-sticky { position: sticky; top: 0; left: 0; z-index: 3; height: 0; }
+.code-page .ed-sticky-line { position: absolute; left: 0; right: 0; height: var(--code-line); padding-left: 8px; font: var(--code-font); white-space: pre; tab-size: 2; overflow: hidden; background: var(--code-bg); cursor: pointer; }
+.code-page .ed-sticky-line:last-child { box-shadow: 0 2px 4px -2px color-mix(in srgb, var(--ink) 30%, transparent); }
+.code-page .ed-sticky-line:hover { background: color-mix(in srgb, var(--sel) 70%, var(--code-bg)); }
+.code-page .code-found { position: absolute; height: var(--code-line); border-radius: var(--radius-small); background: color-mix(in srgb, var(--c-yellow) 40%, transparent); pointer-events: none; }
+.code-page .code-found[data-current] { background: color-mix(in srgb, var(--c-yellow) 80%, transparent); box-shadow: 0 0 0 var(--hairline-w) var(--c-amber); }
+.code-page .code-status { flex: none; display: flex; align-items: center; gap: var(--sp-4); height: var(--info-h); padding: 0 var(--sp-3); border-top: var(--hairline-w) solid var(--line); font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; }
+
+/* Find (Ctrl+F) and Go to line (Ctrl+G): a small raised bar over the editor's top right. */
+.code-page .code-bar { position: absolute; top: var(--sp-2); right: var(--sp-4); z-index: 3; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-sheet); box-shadow: var(--shadow-2); }
+.code-page .code-bar input { width: 200px; height: var(--control-h); border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.code-page .code-bar .strip-btn { min-width: var(--control-h); height: var(--control-h); border-radius: var(--radius-control); }
+.code-page .code-bar-count { min-width: 64px; text-align: right; padding-right: var(--sp-1); font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-bar-case { height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
+.code-page .code-bar-case[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+
+/* Mobius's change in the open file: removed and added lines with a 3px edge, kept or put back. */
+.code-page .code-lines { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2) 0 var(--sp-6); font: var(--code-font); }
+.code-page .code-line { display: grid; grid-template-columns: 48px 16px 1fr; white-space: pre; }
+.code-page .code-line .code-n { color: var(--code-gutter); text-align: right; padding-right: var(--sp-2); user-select: none; }
+.code-page .code-line .code-sign { text-align: center; font-weight: var(--fw-semibold); user-select: none; }
+.code-page .code-line[data-kind="add"] { background: var(--success-wash); box-shadow: inset 3px 0 0 var(--success); }
+.code-page .code-line[data-kind="add"] .code-sign { color: var(--success); }
+.code-page .code-line[data-kind="del"] { background: var(--danger-wash); box-shadow: inset 3px 0 0 var(--danger); }
+.code-page .code-line[data-kind="del"] .code-sign { color: var(--danger); }
+.code-page .code-line[data-kind="del"] .code-text { opacity: 0.7; }
+.code-page .code-line s { text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); }
+
+/* Nothing open yet: the project, recent files and what to do next, left-aligned at reading width. */
+.code-page .code-none { flex: 1; min-height: 0; overflow-y: auto; display: flex; padding: var(--sp-8) var(--sp-6); }
+.code-page .code-none-inner { width: min(760px, 100%); margin: auto; display: flex; flex-direction: column; gap: var(--sp-6); text-align: center; }
+.code-page .code-none-head { display: flex; flex-direction: column; gap: var(--sp-1); }
+.code-page .code-none-title { margin: 0; font-size: var(--fs-display); font-weight: var(--fw-semibold); color: var(--ink); }
+.code-page .code-none-sub { margin: 0; font-size: var(--fs-md); color: var(--muted); }
+.code-page .code-none-do { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.code-page .code-none .starts-row { grid-template-columns: repeat(auto-fit, minmax(170px, 220px)); gap: var(--sp-5); margin-top: var(--sp-3); }
+.code-page .code-none .starts-item-face { background: var(--code-bg); border-radius: var(--radius-panel); }
+.code-page .code-none .starts-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-page .code-none-face { display: block; height: 100%; padding: 6cqw; box-sizing: border-box; overflow: hidden; color: var(--ink); font: 4.4cqw/1.5 var(--font-mono); text-align: left; white-space: pre; }
+
+/* Quick open (Ctrl+P): a field and a list, raised over the editor. */
+.code-page .code-quick-wrap { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: calc(var(--bar-h, 56px) + var(--sp-4)); }
+.code-page .code-quick { width: min(560px, calc(100% - var(--sp-8))); max-height: 60%; display: flex; flex-direction: column; border-radius: var(--radius-sheet); overflow: hidden; box-shadow: var(--shadow-3); }
+.code-page .code-quick input { height: var(--control-h-lg); padding: 0 var(--sp-4); border: 0; border-bottom: var(--hairline-w) solid var(--line); outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-lg); }
+.code-page .code-quick ul { list-style: none; margin: 0; padding: var(--sp-1); overflow-y: auto; }
+.code-page .code-quick li { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2); border-radius: var(--radius-control); cursor: default; }
+.code-page .code-quick li[aria-selected="true"] { background: var(--sel); }
+.code-page .code-quick-name { font-size: var(--fs-md); }
+.code-page .code-quick li[aria-selected="true"] .code-quick-name { font-weight: var(--fw-medium); }
+.code-page .code-quick-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-quick-none { color: var(--muted); font-size: var(--fs-sm); }
+.code-page .code-refs { width: min(720px, calc(100% - var(--sp-8))); }
+.code-page .code-refs-head { display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) 0; }
+.code-page .code-refs-word { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--ink); }
+.code-page .code-refs-count { font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-refs li[data-first]:not(:first-child) { margin-top: var(--sp-1); }
+.code-page .code-refs-file { flex: 0 0 11rem; max-width: 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--ink); }
+.code-page .code-refs-folder { color: var(--muted); font-size: var(--fs-xs); }
+.code-page .code-refs-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-family: var(--font-mono); font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; font-size: var(--fs-sm); color: var(--ink); }
+.code-page .code-refs .code-quick-where { flex: none; }
+
+/* The panel under the file: Tests and Console */
+
+.code-panel.code-tests { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.code-panel .code-tests-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-list); padding: 0 var(--sp-3); }
+.code-panel .code-tests-summary { font-size: var(--fs-sm); color: var(--muted); }
+.code-panel .code-tests-summary[data-state="pass"] { color: var(--success); }
+.code-panel .code-tests-summary[data-state="fail"] { color: var(--danger); }
+.code-panel .code-tests-actions { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.code-panel .code-tests-command { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px var(--sp-2); border-radius: var(--radius-small); background: var(--field); font: var(--fs-xs)/var(--lh-body) var(--font-mono); }
+.code-panel .code-tests-form { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); }
+.code-panel .code-tests-form input, .code-panel .code-console-form input { flex: 1; min-width: 160px; height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: inherit; font: var(--fs-sm) var(--font-mono); }
+.code-panel .code-tests-note { margin: 0; padding: 0 var(--sp-3) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); flex-basis: 100%; }
+.code-panel .code-tests-form .code-tests-note { padding: 0; }
+.code-panel .code-tests-output { margin: 0; flex: 1; min-height: 60px; overflow: auto; padding: var(--sp-1) var(--sp-3) var(--sp-3); font: var(--fs-sm)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What failed, read out of the output, above it: one line each, a link to its place. */
+.code-panel .code-tests-failing { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-1); display: grid; gap: 1px; font: var(--fs-sm)/var(--lh-body) var(--font-mono); }
+.code-panel .code-tests-failing .code-tests-fail { display: block; width: 100%; text-align: left; padding: 1px var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--danger); font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.code-panel .code-tests-failing button.code-tests-fail { cursor: pointer; }
+.code-panel .code-tests-failing button.code-tests-fail:hover { background: var(--sel); }
+.code-panel .code-tests-failing button.code-tests-fail:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: -2px; }
+.code-panel .code-tests-output [data-kind="pass"] { color: var(--success); }
+.code-panel .code-tests-output [data-kind="fail"] { color: var(--danger); }
+
+.code-panel.code-console { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.code-panel .code-console-out { flex: 1; min-height: 60px; overflow: auto; padding: var(--sp-1) var(--sp-3); font: var(--fs-sm)/var(--lh-body) var(--font-mono); }
+.code-panel .code-console-out .code-tests-note { padding: 0; font-family: var(--font); }
+.code-panel .code-console-cmd { font-weight: var(--fw-semibold); margin-top: var(--sp-1); }
+.code-panel .code-console-run[data-by="assistant"] .code-console-cmd { color: var(--mobius); }
+.code-panel .code-console-run pre { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--muted); }
+.code-panel .code-console-form { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-2); font: var(--fs-sm) var(--font-mono); }
+.code-panel .code-keep { display: flex; align-items: center; gap: var(--sp-1); font: var(--fs-sm) var(--font); color: var(--muted); white-space: nowrap; }
+.code-panel .code-procs { list-style: none; margin: 0; padding: var(--sp-1) var(--sp-3) 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.code-panel .code-proc { border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); padding: var(--sp-1) var(--sp-2); font: var(--fs-sm)/var(--lh-body) var(--font-mono); }
+.code-panel .code-proc-head { display: flex; align-items: center; gap: var(--sp-2); }
+.code-panel .code-proc-head .code-console-cmd { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-panel .code-proc-dot { width: var(--sp-2); height: var(--sp-2); border-radius: 50%; background: var(--faint); flex-shrink: 0; }
+.code-panel .code-proc[data-running] .code-proc-dot { background: var(--success); }
+.code-panel .code-proc pre { margin: var(--sp-1) 0 0; max-height: 7.5em; overflow: auto; white-space: pre-wrap; color: var(--muted); font: inherit; }
+
+/* The sidebar: Projects, Changes and the file tree, all on the sidebar's one row height. */
+.code-side { display: flex; flex-direction: column; }
+.code-side .code-tree { flex: 1; min-height: 0; overflow: visible; }
+.code-side .code-tree ul { list-style: none; margin: 0; padding: 0; }
+.code-side .code-file { width: 100%; display: flex; align-items: center; gap: var(--sp-1); height: var(--row-side); padding-right: var(--sp-2); border-radius: var(--radius-control); font-size: var(--fs-md); text-align: left; color: var(--ink); }
+.code-side .code-file:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
+.code-side .code-file[aria-current="page"] { background: var(--sel); font-weight: var(--fw-medium); }
+.code-side .code-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-side .code-caret { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease); }
+.code-side .code-caret[data-open] { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .code-side .code-caret { transition: none; } }
+.code-side .code-folder { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
+.code-side .code-file:not([data-folder]) .code-glyph { margin-left: 16px; }
+.code-side .code-root + .code-root { margin-top: var(--sp-1); }
+.code-side .code-root-head { display: flex; align-items: center; border-radius: var(--radius-control); }
+.code-side .code-root-head:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
+.code-side .code-root-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); height: var(--row-side); padding: 0 var(--sp-1) 0 6px; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; color: var(--muted); }
+.code-side .code-root[data-current] .code-root-name { color: var(--ink); }
+.code-side .code-root-git { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
+.code-side .code-root-off { flex: none; width: var(--row-side); height: var(--row-side); color: var(--muted); opacity: 0; }
+.code-side .code-root-head:hover .code-root-off, .code-side .code-root-off:focus-visible { opacity: 1; }
+.code-side .code-root-off:hover { color: var(--ink); }
+.code-side .code-tree-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-side); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.code-side .code-confirm { margin: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-radius: var(--radius-panel); background: var(--field); font-size: var(--fs-sm); }
+.code-side .code-confirm p { margin: 0 0 var(--sp-2); }
+.code-side .code-confirm div { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.code-side .code-confirm .btn { height: var(--control-h); }
+
+/* Changes: the branch on one quiet line, then each changed file with git's letter, as plain rows. Commit… and Push
+   stay in view: they are the section's work, not a hover extra. */
+.ui-dock[data-dock="left"] .code-side .code-git .side-head .side-actions, .ui-dock[data-dock="left"] .code-side .side-actions:has(> .code-add-project) { opacity: 1; }
+.code-side .code-git { display: flex; flex-direction: column; }
+.code-side .code-git .side-actions { display: flex; gap: 0; }
+.code-side .code-git-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-side); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.code-side .code-git-branch { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--ink); font: var(--fs-sm) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-side .code-git-branch svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; }
+.code-side .code-git-count { flex: none; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.code-side .code-git-form { display: flex; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
+.code-side .code-git-form input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: inherit; font: inherit; }
+.code-side .code-git-change, .code-side .code-git-more, .code-side .code-git-review { gap: var(--sp-2); }
+.code-side .code-git-change:disabled .code-git-name { text-decoration: line-through; color: var(--muted); }
+.code-side .code-git-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-side .code-git-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.code-side .code-git-more { color: var(--muted); font-size: var(--fs-sm); }
+.code-side .code-git-review { color: var(--mobius); font-size: var(--fs-sm); }
+/* The branch: a quiet button that opens the branches below it (switch, or New branch… from here). */
+.code-side button.code-git-branch { flex: 0 1 auto; height: calc(var(--row-side) - 6px); margin-left: calc(-1 * var(--sp-1)); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
+.code-side button.code-git-branch:hover, .code-side button.code-git-branch[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.code-side button.code-git-branch > span { overflow: hidden; text-overflow: ellipsis; }
+.code-side .code-git-branch .code-git-caret { width: 12px; height: 12px; stroke-width: 1.6; }
+.code-side .code-git-branches { display: flex; flex-direction: column; margin: 0 var(--sp-1) var(--sp-2); padding: var(--sp-1) 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); }
+.code-side .code-git-branches .code-git-form { padding: var(--sp-1) var(--sp-2); }
+.code-side .code-git-branches .code-git-change[aria-current] .code-git-name { font-weight: var(--fw-semibold); }
+.code-side .code-git-new { color: var(--muted); font-size: var(--fs-sm); }
+/* A changed file's Discard: shown on hover, and asks once before it puts the file back. */
+.code-side .code-git-row { position: relative; }
+.code-side .code-git-discard { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: var(--raised); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-side .code-git-discard svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.code-side .code-git-row:hover .code-git-discard, .code-side .code-git-discard:focus-visible { opacity: 1; }
+.code-side .code-git-discard:hover { color: var(--ink); }
+.code-side .code-git-confirm { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--row-side); padding: 0 var(--sp-2); }
+.code-side .code-git-confirm .code-git-where { color: var(--ink); font-size: var(--fs-sm); }
+.code-side .code-git-confirm .btn.code-git-yes { color: var(--danger); }
+.code-side .code-git-confirm .btn { height: 22px; padding: 0 var(--sp-2); font-size: var(--fs-xs); }
+/* Git's letter: grey, and red only for deleted and in conflict, so red stays the one status colour. */
+.code-side .code-git-letter { flex: none; margin-left: auto; width: 16px; text-align: center; font: var(--fw-semibold) var(--fs-floor)/1 var(--font-mono); color: var(--muted); }
+.code-side .code-git-letter[data-letter="D"], .code-side .code-git-letter[data-letter="C"] { color: var(--danger); }
+/* Code shows the characters typed: no ligatures (=> stays two characters), so columns and find's marks line up. */
+.code-page :is(.ed-content, .code-lines, .ed-gutter) { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* Outline panel: what the open file defines */
+.code-outline { list-style: none; margin: 0; padding: var(--sp-1) 0; }
+.code-outline button { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; padding: 4px var(--sp-2); border: 0; background: none; color: var(--ink); font: inherit; text-align: left; border-radius: var(--radius-small); cursor: pointer; }
+.code-outline button:hover { background: var(--soft); }
+.code-outline-kind { color: var(--muted); font-size: var(--fs-xs); min-width: 56px; }
+.code-outline-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
+.code-outline-line { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.code-outline-empty { padding: var(--sp-3); margin: 0; }
+
+/* Language smarts: problems underlined, what the pointer rests on, completions, a rename, and the status line's parts. */
+.code-page .ed-problem { position: absolute; height: var(--code-line); pointer-events: none; --wave: var(--c-coral); background: radial-gradient(circle at 50% 0, transparent 1.6px, var(--wave) 1.7px, var(--wave) 2.3px, transparent 2.4px) 0 calc(100% - 1px) / 4px 3px repeat-x; }
+.code-page .ed-problem[data-severity="warning"] { --wave: var(--c-amber); }
+.code-page .ed-problem[data-severity="info"], .code-page .ed-problem[data-severity="hint"] { --wave: var(--c-blue); opacity: 0.7; }
+.code-page .ed-hover, .code-page .ed-complete { position: absolute; z-index: 4; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-2); font: var(--fs-sm)/var(--lh-tight) var(--font); color: var(--ink); white-space: normal; cursor: default; }
+.code-page .ed-hover { transform: translateY(-100%); max-width: min(520px, 70vw); max-height: 260px; overflow: auto; padding: var(--sp-2) var(--sp-3); }
+.code-page .ed-hover[data-below] { transform: none; }
+.code-page .ed-hover p { margin: 0 0 var(--sp-1); white-space: pre-wrap; }
+.code-page .ed-hover p:last-child { margin-bottom: 0; }
+.code-page .ed-hover-code { margin: 0 0 var(--sp-1); font: var(--fs-sm)/1.45 var(--font-mono); white-space: pre; }
+.code-page .ed-hover-code:last-child { margin-bottom: 0; }
+.code-page .ed-hover-problem { display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-page .ed-hover-mark, .code-panel .ed-hover-mark, .code-page .code-status-err, .code-page .code-status-warn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c-coral); }
+.code-page .ed-hover-problem[data-severity="warning"] .ed-hover-mark, .code-page .code-status-warn { background: var(--c-amber); }
+.code-page .ed-hover-problem[data-severity="info"] .ed-hover-mark, .code-page .ed-hover-problem[data-severity="hint"] .ed-hover-mark { background: var(--c-blue); }
+.code-page .ed-hover-source { color: var(--muted); }
+.code-page .ed-hover-actions { display: flex; gap: var(--sp-2); padding-top: var(--sp-1); }
+.code-page .ed-complete { display: flex; align-items: flex-start; overflow: hidden; }
+.code-page .ed-complete ul { list-style: none; margin: 0; padding: var(--sp-1); width: 320px; max-height: calc(10 * 24px); overflow: auto; }
+.code-page .ed-complete li { display: flex; align-items: center; gap: var(--sp-2); height: 24px; padding: 0 var(--sp-2); border-radius: var(--radius-control); font-family: var(--font-mono); white-space: nowrap; }
+.code-page .ed-complete li[aria-selected="true"] { background: var(--sel); }
+.code-page .ed-complete-kind { flex: none; width: 16px; text-align: center; font-size: var(--fs-xs); color: var(--muted); }
+.code-page .ed-complete-label { overflow: hidden; text-overflow: ellipsis; }
+.code-page .ed-complete-detail { margin-left: auto; padding-left: var(--sp-3); overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-xs); }
+.code-page .ed-complete-doc { width: 260px; max-height: calc(10 * 24px); overflow: auto; padding: var(--sp-2) var(--sp-3); border-left: var(--hairline-w) solid var(--line); white-space: pre-wrap; color: var(--muted); }
+.code-page .ed-rename { position: absolute; z-index: 4; width: 220px; height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line-strong); border-radius: var(--radius-control); background: var(--raised); color: var(--ink); font: var(--fs-sm) var(--font-mono); box-shadow: var(--shadow-2); }
+.code-page .code-status-btn { display: inline-flex; align-items: center; gap: var(--sp-1); height: 20px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.code-page .code-status-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.code-page .code-status-btn[aria-pressed="false"] { opacity: 0.7; }
+.code-page .code-status-btn[aria-pressed="true"] { color: var(--ink); }
+.code-page .code-status-options { margin-left: auto; }
+.code-page .code-status-warn { margin-left: var(--sp-1); }
+.code-page .code-status-note { color: var(--ink); }
+.code-panel.code-problems { overflow: auto; height: 100%; padding: var(--sp-1) 0; font-size: var(--fs-sm); }
+.code-panel.code-problems h3 { margin: var(--sp-2) var(--sp-3) var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.code-panel.code-problems ul { list-style: none; margin: 0; padding: 0; }
+.code-panel .code-problem { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-5); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-panel .code-problem:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.code-panel .code-problem .ed-hover-mark { align-self: center; }
+.code-panel .code-problem[data-severity="warning"] .ed-hover-mark { background: var(--c-amber); }
+.code-panel .code-problem[data-severity="info"] .ed-hover-mark, .code-panel .code-problem[data-severity="hint"] .ed-hover-mark { background: var(--c-blue); }
+.code-panel .code-problem-where { margin-left: auto; color: var(--muted); white-space: nowrap; font-size: var(--fs-xs); }
+.code-panel.code-problems li { position: relative; }
+.code-panel.code-problems li:has(.code-problem-fix) .code-problem { padding-right: calc(var(--sp-3) + 44px); }
+.code-panel .code-problem-fix { position: absolute; right: var(--sp-2); top: 50%; transform: translateY(-50%); padding: 1px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--ink); font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-panel.code-problems li:hover .code-problem-fix, .code-panel .code-problem-fix:focus-visible { opacity: 1; }
+.code-panel.code-history { overflow: auto; height: 100%; padding: var(--sp-1) 0; font-size: var(--fs-sm); }
+.code-panel.code-history ul { list-style: none; margin: 0; padding: 0; }
+.code-panel .code-commit, .code-panel .code-commit-file { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; padding: var(--sp-1) var(--sp-3); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-panel .code-commit:hover, .code-panel .code-commit-file:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.code-panel .code-commit-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-panel .code-commit-where { margin-left: auto; flex: none; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.code-panel .code-commit-where code { font: var(--fs-xs) var(--font-mono); }
+.code-panel .code-commit-tag { flex: none; padding: 0 var(--sp-1); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); font-size: var(--fs-xs); }
+.code-panel .code-commit-open { padding: 0 0 var(--sp-2) var(--sp-5); }
+.code-panel .code-commit-body { margin: 0 var(--sp-3) var(--sp-1) var(--sp-3); color: var(--muted); white-space: pre-wrap; }
+.code-panel .code-commit-file { font: var(--fs-sm) var(--font-mono); }
+.code-panel .code-commit-count { margin-left: auto; font-size: var(--fs-xs); white-space: nowrap; }
+.code-panel .code-commit-count [data-kind="add"] { color: var(--c-green); }
+.code-panel .code-commit-count [data-kind="del"] { color: var(--c-coral); }
+.code-panel.code-problems-empty { margin: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+
+/* Change marks against the last commit, in the gutter's left edge, and the look at what was there. */
+.code-page .ed-change { position: absolute; left: 0; z-index: 1; width: 4px; height: var(--code-line); padding: 0; border: 0; border-radius: 0 2px 2px 0; background: var(--c-blue); cursor: pointer; }
+.code-page .ed-change[data-kind="add"] { background: var(--c-green); }
+.code-page .ed-change[data-kind="delete"] { height: 8px; margin-top: -4px; width: 0; border-radius: 0; background: transparent; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid var(--c-coral); }
+.code-page .ed-change:hover { width: 6px; }
+.code-page .ed-change[data-kind="delete"]:hover { width: 0; }
+.code-page .ed-peek { position: absolute; left: 0; right: 0; z-index: 4; margin: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-2); font: var(--fs-sm)/var(--lh-tight) var(--font); color: var(--ink); white-space: normal; cursor: default; }
+.code-page .ed-peek-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); }
+.code-page .ed-peek-head > span { margin-right: auto; color: var(--muted); }
+.code-page .ed-peek-close { width: 24px; height: 24px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: var(--fs-lg); cursor: pointer; }
+.code-page .ed-peek-close:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.code-page .ed-peek-was { margin: 0; max-height: 240px; overflow: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); border-top: var(--hairline-w) solid var(--line); background: color-mix(in srgb, var(--c-coral) 10%, transparent); font: var(--code-font); white-space: pre; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--c-coral) 60%, transparent); }
+.code-page .code-status-missing { opacity: 0.8; }
+
+/* The preview's note under the file's head: the page's error or the element picked, with their actions. */
+.code-page .code-preview-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; min-height: 32px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
+.code-page .code-preview-note[data-kind="error"] { background: color-mix(in srgb, var(--c-coral) 8%, transparent); color: var(--ink); }
+.code-page .code-preview-note[data-kind="pick"] { color: var(--ink); }
+.code-page .code-preview-text { flex: 1 1 220px; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+/* Dismiss keeps to the note's top right corner, so the note's actions wrap only when the text needs the room. */
+.code-page .code-preview-note[data-kind] { position: relative; padding-right: 36px; }
+.code-page .ed-peek-code { margin: 0; max-height: 260px; overflow: auto; padding: var(--sp-1) 0 var(--sp-2); border-top: var(--hairline-w) solid var(--line); font: var(--code-font); white-space: pre; }
+.code-page .ed-peek-code > div { padding: 0 var(--sp-3) 0 0; }
+.code-page .ed-peek-code > div[data-here] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.code-page .ed-peek-num { display: inline-block; width: 4ch; margin-right: var(--sp-2); text-align: right; color: var(--muted); user-select: none; }
+.code-page .code-preview-note > .ed-peek-close { position: absolute; top: 4px; right: 4px; }
+
+/* Split: two editors side by side, each with its own head, find bar and status line. */
+.code-main[data-split] { flex-direction: row; }
+.code-main > .code-pane, .code-main > .code-pane-keys > .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.code-main[data-split] > .code-pane-side, .code-main > .code-pane-keys > .code-pane { border-left: var(--hairline-w) solid var(--line); }
+/* A third and fourth editor sit in a wrapper that only catches their Ctrl+P. */
+.code-main > .code-pane-keys { display: contents; }
+/* While an editor's tab is dragged: drop it on the edge for a new editor. */
+.code-main > .code-pane-new { flex: 0 0 96px; display: flex; align-items: center; justify-content: center; border: var(--hairline-w) dashed var(--line-strong); border-radius: var(--radius-control); margin: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+
+/* Compare: the last commit's file and now's side by side, each change with Put back. */
+.code-page .code-compare { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--sp-6); font: var(--code-font); outline: none; }
+.code-page .code-compare-head { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; padding: var(--sp-1) 0; background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-xs)/var(--lh-tight) var(--font); color: var(--muted); }
+.code-page .code-compare-head > span { padding-left: 56px; }
+.code-page .code-compare-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px minmax(0, 1fr); }
+.code-page .code-compare-row .code-n { color: var(--code-gutter); text-align: right; padding-right: var(--sp-2); user-select: none; }
+.code-page .code-compare-row .code-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: var(--sp-2); }
+.code-page .code-compare-row .code-n:nth-child(3) { border-left: var(--hairline-w) solid var(--line); }
+.code-page .code-compare-row[data-changed] .code-text:not([data-kind]) { background: repeating-linear-gradient(-45deg, transparent 0 4px, var(--line) 4px 5px); opacity: 0.5; }
+.code-page .code-compare-row .code-text[data-kind="add"] { background: var(--success-wash); }
+.code-page .code-compare-row .code-text[data-kind="del"] { background: var(--danger-wash); }
+.code-page .code-compare-change { display: flex; justify-content: flex-end; padding: var(--sp-1) var(--sp-2) 0; font-family: var(--font); }
+
+/* Changes: staged files above the rest, each row with Stage or Unstage beside Discard. */
+.code-side .code-git-sub { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-2) 2px; font-size: var(--fs-xs); color: var(--muted); }
+.code-side .code-git-all { padding: 0 var(--sp-1); border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--radius-small); }
+.code-side .code-git-all:hover, .code-side .code-git-all:focus-visible { color: var(--ink); }
+.code-side .code-git-stage { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: var(--raised); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-side .code-git-stage svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.code-side .code-git-row:hover .code-git-stage, .code-side .code-git-stage:focus-visible { opacity: 1; }
+.code-side .code-git-stage:hover { color: var(--ink); }
+.code-side .code-git-row:has(.code-git-stage) .code-git-discard { right: 52px; }
+
+/* Merges: the banner while git is in the middle of one, Merge on a branch, and a file's conflicts to settle. */
+.code-side .code-git-doing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-small); background: color-mix(in srgb, var(--c-amber) 10%, transparent); font-size: var(--fs-sm); }
+.code-side .code-git-doing-text { flex: 1 1 100%; color: var(--ink); }
+.code-side .code-git-merge { position: absolute; right: var(--sp-2); top: 50%; transform: translateY(-50%); padding: 0 var(--sp-2); height: 22px; border: 0; border-radius: var(--radius-small); background: var(--raised); color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast); }
+.code-side .code-git-row:hover .code-git-merge, .code-side .code-git-merge:focus-visible { opacity: 1; }
+.code-side .code-git-merge:hover { color: var(--ink); }
+.code-page .code-conflicts { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--sp-6); font: var(--code-font); outline: none; }
+.code-page .code-conflicts-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); color: var(--muted); }
+.code-page .code-conflicts-bar > span { flex: 1; }
+.code-page .code-conflicts-text, .code-page .code-conflict { padding-left: 56px; }
+.code-page .code-conflicts-line { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1lh; }
+.code-page .code-conflict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) var(--sp-2) 0; }
+.code-page .code-conflict-side { border-radius: var(--radius-small); padding: 0 var(--sp-2) var(--sp-2); }
+.code-page .code-conflict-side[data-side="ours"] { background: var(--success-wash); box-shadow: inset 3px 0 0 var(--success); }
+.code-page .code-conflict-side[data-side="theirs"] { background: color-mix(in srgb, var(--c-blue) 10%, transparent); box-shadow: inset 3px 0 0 var(--c-blue); }
+.code-page .code-conflict-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) 0; font: var(--fs-xs)/var(--lh-tight) var(--font); color: var(--muted); }
+.code-page .code-conflict-both { grid-column: 1 / -1; display: flex; justify-content: center; font-family: var(--font); }
+
+/* Search (left dock): the box with its three switches, Replace, files to include, and results by file. */
+.code-search { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; height: 100%; padding: var(--sp-2); font-size: var(--fs-sm); }
+.code-search-row { display: flex; align-items: center; gap: var(--sp-1); }
+.code-search-twist { flex: none; display: grid; place-items: center; width: 20px; height: 28px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: var(--radius-small); }
+.code-search-twist svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.code-search-field { position: relative; flex: 1; min-width: 0; }
+.code-search input { width: 100%; height: 28px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: inherit; }
+.code-search-field input { padding-right: 76px; }
+.code-search-flags { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); display: flex; gap: 1px; }
+.code-search-flags button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: var(--fs-xs)/1 var(--font-mono); cursor: pointer; }
+.code-search-flags button[aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.code-search-replace, .code-search-include { margin-left: 21px; }
+.code-search-include { width: calc(100% - 21px) !important; }
+.code-search-replace input { flex: 1; min-width: 0; }
+.code-search-note { margin: var(--sp-1) 0 0 21px; font-size: var(--fs-xs); color: var(--muted); }
+.code-search-results { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.code-search-results ul { margin: 0; padding: 0; list-style: none; }
+.code-search-file { position: relative; display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) 2px; }
+.code-search-file .code-git-name { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-search-file .code-git-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.code-search-count { font-size: var(--fs-xs); color: var(--muted); }
+.code-search-dismiss { width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.code-search-file:hover .code-search-dismiss, .code-search-dismiss:focus-visible { opacity: 1; }
+.code-search-hit { width: 100%; padding-left: var(--sp-4); text-align: left; }
+.code-search-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-xs)/1.6 var(--font-mono); color: var(--muted); }
+.code-search-text mark { background: color-mix(in srgb, var(--c-amber) 30%, transparent); color: var(--ink); border-radius: 2px; }
+
+/* Debugging (code-debug.ts): the bar while a program runs, the Debug panel and the Debug console. */
+.code-debug-bar { display: inline-flex; align-items: center; gap: 1px; padding: 1px; border-radius: var(--radius-small); background: var(--raised); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.code-debug-tool { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); cursor: pointer; }
+.code-debug-tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-debug-tool:first-child svg path { fill: color-mix(in srgb, var(--c-green) 85%, var(--ink)); stroke: none; }
+.code-debug-tool:first-child[aria-label="Pause"] svg path { fill: none; stroke: currentColor; stroke-width: 2; }
+.code-debug-tool:hover:not(:disabled) { background: var(--sel); }
+.code-debug-tool:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.code-debug-stop { color: var(--c-coral); }
+.code-debug-stop svg path { fill: currentColor; stroke: none; }
+.code-debug { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; height: 100%; overflow: auto; padding: var(--sp-2); font-size: var(--fs-sm); }
+.code-debug-head { display: flex; align-items: center; gap: var(--sp-2); }
+.code-debug-note { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.code-debug-note:empty { display: none; }
+.code-debug-title { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.code-debug-tree, .code-debug-tree ul, .code-debug-list { margin: 0; padding: 0; list-style: none; }
+.code-debug-scope, .code-debug-var { display: flex; align-items: baseline; gap: var(--sp-1); width: 100%; min-height: 22px; padding: 1px var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-debug-var { font: var(--fs-xs)/1.6 var(--font-mono); cursor: default; }
+.code-debug-var[aria-expanded] { cursor: pointer; }
+.code-debug-scope:hover, .code-debug-var:hover { background: var(--sel); }
+.code-debug-twist { flex: none; display: inline-grid; place-items: center; width: 14px; align-self: center; color: var(--muted); }
+.code-debug-twist svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.code-debug-name { flex: none; color: var(--tok-fn, var(--ink)); }
+.code-debug-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-debug-frame, .code-debug-break .list-row { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; text-align: left; }
+.code-debug-frame .code-debug-name { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-debug-frame .code-git-where, .code-debug-break .code-git-where { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
+.code-debug-frame[aria-current] { background: var(--sel); }
+.code-debug-break { position: relative; display: flex; align-items: center; }
+.code-debug-break:hover .code-search-dismiss, .code-debug-break .code-search-dismiss:focus-visible { opacity: 1; }
+.code-debug-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c-coral); align-self: center; }
+.code-debug-console { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.code-debug-console .code-tests-output { flex: 1; min-height: 0; margin: 0; }
+.code-debug-err { color: var(--c-coral); }
+.code-debug-ask { color: var(--muted); }
+.code-debug-input { flex: none; height: 28px; margin: var(--sp-1) var(--sp-2) var(--sp-2); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: var(--fs-xs) var(--font-mono); }
+
+/* Language tools (code_tools.rs): what Code uses for each language, and the person's own. */
+.code-tools { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; height: 100%; overflow: auto; padding: var(--sp-2); font-size: var(--fs-sm); }
+.code-tool { display: flex; flex-direction: column; gap: 1px; padding: var(--sp-1); border-radius: var(--radius-small); }
+.code-tool.code-debug-break { flex-direction: column; align-items: stretch; }
+.code-tool .code-search-dismiss { position: absolute; top: var(--sp-1); right: var(--sp-1); }
+.code-tool-name { color: var(--ink); }
+.code-tool-found { font: var(--fs-xs)/1.5 var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.code-tool-missing { font-size: var(--fs-xs); color: var(--c-coral); overflow-wrap: anywhere; }
+.code-tool-absent { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.code-tool-absent code { font: var(--fs-xs) var(--font-mono); color: var(--ink); user-select: all; }
+code.code-tool-missing { font-family: var(--font-mono); }
+.code-tool-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.code-tool-form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-small); background: var(--raised); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.code-tool-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--muted); }
+.code-tool-form :is(input, textarea) { padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: var(--fs-xs) var(--font-mono); resize: vertical; }
+.code-tool-form input { height: 28px; }
+/* Extensions from Open VSX, in Language tools. */
+.code-tool-summary { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.code-ext-search { display: flex; gap: var(--sp-1); }
+.code-ext-search input { flex: 1; min-width: 0; height: 28px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--fs-xs); }
+.code-ext-found { position: relative; align-items: flex-start; }
+.code-ext-found > :last-child { align-self: flex-start; }
+/* Signature help: the call's signature above the caret, the parameter being typed in bold. */
+.code-page .ed-signature { max-width: min(560px, 72vw); max-height: 200px; }
+.code-page .ed-signature-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-page .ed-signature-label { font: var(--fs-sm)/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-page .ed-signature-label strong { font-weight: var(--fw-semibold); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.code-page .ed-signature-count { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.code-page .ed-signature-count button { border: 0; background: none; color: inherit; padding: 0 3px; border-radius: var(--radius-small); cursor: pointer; font: inherit; }
+.code-page .ed-signature-count button:hover { background: var(--wash); color: var(--ink); }
+.code-page .ed-signature-param, .code-page .ed-signature-doc { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
+.code-page .ed-signature-doc { color: var(--body); }
+/* The uses of the symbol at the caret: a soft wash, a write (an assignment) a little stronger and outlined. */
+.code-page .ed-use { position: absolute; height: var(--code-line); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 9%, transparent); pointer-events: none; }
+.code-page .ed-use[data-write] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Edit with Mobius (Ctrl+I): the box by the lines, and Mobius's lines in its dashed edge until they are kept. */
+.code-page .ed-inline { position: absolute; z-index: 5; width: min(560px, calc(100% - 24px)); border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-2); font: var(--fs-sm)/var(--lh-tight) var(--font); color: var(--ink); white-space: normal; cursor: default; }
+.code-page .ed-inline[data-above] { transform: translateY(-100%); }
+.code-page .ed-inline-ask { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); }
+.code-page .ed-inline-ask input { flex: 1; min-width: 0; height: 26px; border: 0; background: transparent; color: var(--ink); font: inherit; outline: none; }
+.code-page .ed-inline-ask input:focus, .code-page .ed-inline-ask input:focus-visible { outline: none; box-shadow: none; border: 0; }
+.code-page .ed-inline-ask input::placeholder { color: var(--muted); }
+.code-page .ed-inline-status { margin: 0; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); }
+.code-page .ed-inline-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+.code-page .ed-inline-bar > span { margin-right: auto; color: var(--muted); }
+.code-page .ed-inline-was { max-height: calc(8 * 20px); border-radius: 0 0 var(--radius-panel) var(--radius-panel); }
+.code-page .ed-mobius-lines { position: absolute; left: 0; right: 0; pointer-events: none; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: var(--radius-small); background: color-mix(in srgb, var(--mobius) 6%, transparent); }
+
+/* Suggestions as you type: grey text at the cursor, and its further lines over the ones below until taken. */
+.code-page .ed-ghost { position: absolute; z-index: 2; height: var(--code-line); color: var(--muted); font-style: italic; pointer-events: none; }
+.code-page .ed-ghost[data-cover] { background: var(--code-bg); }
+.code-page .ed-ghost-after { font-style: normal; color: var(--ink); }
+.code-page .ed-ghost-more { right: 0; height: auto; padding-right: var(--sp-2); }
+
+/* A place in a command's output (src/a.ts:3:5): a link to that line. */
+.code-page .code-out-link, .code-panel .code-out-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.code-page .code-out-link:hover, .code-panel .code-out-link:hover { text-decoration-color: currentColor; }
+
+/* Inline blame: who last changed the cursor's line, quiet at its end. */
+.code-page .ed-blame { position: absolute; z-index: 1; height: var(--code-line); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 80%, transparent); font: var(--fs-sm)/var(--code-line) var(--font); white-space: pre; cursor: pointer; max-width: 60ch; overflow: hidden; text-overflow: ellipsis; }
+.code-page .ed-blame:hover { color: var(--ink); }
+.code-page .ed-hint { display: inline-block; box-sizing: border-box; height: var(--code-line); padding: 2px 1px; vertical-align: top; background: color-mix(in srgb, var(--ink) 6%, transparent); background-clip: content-box; border-radius: var(--radius-small); color: color-mix(in srgb, var(--muted) 90%, transparent); font: var(--fs-xs)/calc(var(--code-line) - 4px) var(--font-mono); text-align: center; white-space: pre; overflow: hidden; user-select: none; pointer-events: none; }
+.code-page .ed-lens { position: absolute; z-index: 1; height: var(--code-line); padding: 0; border: 0; background: none; color: color-mix(in srgb, var(--muted) 80%, transparent); font: var(--fs-xs)/var(--code-line) var(--font); white-space: pre; cursor: pointer; }
+.code-page .ed-lens:hover:not([data-none]) { color: var(--accent, var(--ink)); text-decoration: underline; text-underline-offset: 2px; }
+.code-page .ed-lens[data-none] { cursor: default; }
+/* History: the branch's commits, or one file's. */
+.code-history-modes { display: flex; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--line); }
+.code-history-modes .btn[aria-pressed="true"] { background: var(--sel); border-color: transparent; }
+.code-history-modes .btn { height: 24px; }
+
+/* Test coverage in the margin: a bar at the numbers' edge, green where the last run with coverage ran the line, red where
+   it did not. */
+.code-page .ed-n[data-cov="ran"] { box-shadow: inset -3px 0 0 color-mix(in srgb, var(--c-green) 70%, transparent); }
+.code-page .ed-n[data-cov="missed"] { box-shadow: inset -3px 0 0 color-mix(in srgb, var(--c-coral) 75%, transparent); }
+.code-panel .code-tests-coverage { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--hairline); color: var(--muted); font-size: var(--fs-sm); }
+.code-panel .code-tests-coverage strong { color: var(--ink); font-weight: var(--fw-semibold); }
+.code-panel .code-tests-coverage code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-panel .code-tests-coverage .code-status-btn { height: 22px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.code-panel .code-tests-coverage .code-status-btn[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* Vim keys: a block caret in Normal mode (on the character it is on), none in the Visual modes, whose selection shows
+   the place; the mode and the keys typed so far in the status line. */
+.code-page .ed[data-vim="normal"] .ed-cursor { width: var(--cw); margin-left: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); animation: none; }
+.code-page .ed[data-vim="visual"] .ed-cursor, .code-page .ed[data-vim="visual-line"] .ed-cursor { display: none; }
+.code-page .code-status-vim { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink); white-space: pre; }
+
+/* Notebooks: cells one under another on the editor's paper, code in a field over its coloured copy, outputs below. */
+.nb { flex: 1; min-height: 0; overflow: auto; background: var(--code-bg); }
+.nb-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--hairline); }
+.nb-bar-gap { flex: 1; }
+.nb-note { margin: var(--sp-2) var(--sp-4) 0; color: var(--muted); font-size: var(--fs-sm); }
+.nb-cells { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-2); }
+.nb-cell { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-radius: var(--radius-panel); }
+/* The chosen cell (Jupyter's command mode): a bar down its left edge; stronger while the cell itself has the focus. */
+.nb-cell { outline: none; }
+.nb-cell[data-chosen]::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: color-mix(in srgb, var(--accent, var(--ink)) 35%, transparent); }
+.nb-cell[data-chosen]:focus::before { background: var(--accent, var(--ink)); }
+.nb-cell:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, var(--ink)) 35%, transparent); }
+.nb-took { color: var(--muted); font: 10px/1 var(--font-mono); white-space: nowrap; }
+.nb-gutter { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; }
+.nb-run { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+.nb-run svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.nb-run:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.nb-cell[data-running] .nb-run { color: var(--c-coral); }
+.nb-count { min-height: 1em; color: var(--faint); font-size: var(--fs-xs); line-height: 1; font-variant-numeric: tabular-nums; }
+.nb-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.nb-edit { position: relative; min-height: calc(var(--code-line) + 12px); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 4%, var(--code-bg)); overflow-x: auto; }
+.nb-cell[data-type="code"] .nb-edit:focus-within { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--accent, var(--ink)) 55%, transparent); }
+.nb-cell[data-type="markdown"] .nb-edit { background: transparent; }
+.nb-colour, .nb-edit textarea { position: absolute; inset: 0; margin: 0; padding: 6px 10px; font: var(--code-font); tab-size: 4; white-space: pre; }
+.nb-colour { pointer-events: none; color: var(--ink); }
+.nb-edit textarea { width: 100%; height: 100%; box-sizing: border-box; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--ink); }
+.nb-cell[data-type="markdown"] .nb-edit textarea, .nb-cell[data-type="raw"] .nb-edit textarea { color: var(--ink); }
+.nb-cell[data-type="markdown"] .nb-colour, .nb-cell[data-type="raw"] .nb-colour { display: none; }
+.nb-edit textarea::placeholder { color: var(--faint, var(--muted)); }
+.nb-md { padding: 4px 10px; border-radius: var(--radius-control); cursor: text; outline: none; }
+.nb-md:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--ink)) 40%, transparent); }
+.nb-md h3 { font-size: var(--fs-2xl); line-height: 1.25; } .nb-md h4 { font-size: var(--fs-xl); } .nb-md h5 { font-size: var(--fs-lg); }
+.nb-md-empty { color: var(--muted); font-size: var(--fs-sm); }
+.nb-out { display: flex; flex-direction: column; gap: var(--sp-1); padding: 2px 10px; }
+/* The language isn't on this computer: said at the cell that needed it, with where to get it. */
+.nb-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 10px; }
+.nb-missing p { flex: 1 1 260px; margin: 0; }
+.nb-out pre { margin: 0; font: var(--fs-sm)/1.45 var(--font-mono); white-space: pre-wrap; word-break: break-word; color: var(--ink); }
+.nb-out pre.nb-error { color: var(--c-coral); }
+.nb-out pre.nb-error strong { font-weight: var(--fw-semibold); }
+.nb-out img { max-width: 100%; height: auto; align-self: flex-start; border-radius: var(--radius-small); background: #fff; }
+.nb-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-1) var(--sp-6); padding: var(--sp-1) 10px; }
+.nb-numbers .ui-slider { grid-template-columns: fit-content(50%) minmax(0, 1fr) minmax(min-content, 48px); gap: 0 var(--sp-3); }
+.nb-hidden { align-self: flex-start; padding: 2px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.nb-hidden:hover { color: var(--ink); }
+.nb-actions { position: absolute; top: 4px; right: 6px; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
+.nb-cell:hover .nb-actions, .nb-cell:focus .nb-actions, .nb-actions:focus-within, .nb-actions:has([aria-expanded="true"]) { opacity: 1; }
+.nb-actions button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--code-bg); color: var(--muted); cursor: pointer; }
+.nb-actions button:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, var(--code-bg)); }
+.nb-actions button:disabled { opacity: 0.35; cursor: default; }
+.nb-bad { padding: var(--sp-6); }
+
+/* Remote folders: the form that opens one, and the line saying where the open project lives. */
+.code-side .code-remote-form { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.code-side .code-remote-form input { height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); min-width: 0; }
+.code-side .code-remote-kinds { display: flex; gap: var(--sp-1); }
+.code-side .code-remote-kinds .btn[data-on] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.code-side .code-remote-note { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.code-side .code-remote-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.code-side .code-remote-open { height: auto; min-height: var(--control-h, 30px); margin: 0 var(--sp-2) var(--sp-2); }
+.code-side .code-remote { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-2) var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--fs-xs); color: var(--muted); }
+.code-side .code-remote-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }
+
+/* Checkpoints: Mobius's turns that changed this project, newest first, each one to go back to before. */
+.code-cp { display: flex; flex-direction: column; min-height: 0; }
+.code-cp-empty { margin: 0; padding: var(--sp-3); font-size: var(--fs-xs); }
+.code-cp-list { list-style: none; margin: 0; padding: var(--sp-1) 0; overflow: auto; }
+.code-cp-row { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.code-cp-row:last-child { border-bottom: 0; }
+.code-cp-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-cp-ask { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.code-cp-when { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.code-cp-meta { display: flex; align-items: center; gap: var(--sp-2); margin-top: 2px; font-size: var(--fs-xs); }
+.code-cp-meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.code-cp-gap { flex: 1; }
+.code-cp-files { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; white-space: nowrap; }
+.code-cp-files:hover { color: var(--ink); }
+.code-cp-meta .btn { white-space: nowrap; }
+.code-cp-paths { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.code-cp-paths button { display: block; width: 100%; padding: 2px var(--sp-2); border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-family: var(--font-mono); font-size: var(--fs-xs); text-align: left; cursor: pointer; }
+.code-cp-paths button:hover { background: var(--soft); }
+.code-cp-row .code-confirm { margin-top: var(--sp-2); }
+
+/* Local history: the open file's saved versions, and what one differs by from now. */
+.code-lh-pick { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
+.code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
+
+/* Keyboard shortcuts: each editor command and its keys, changed by pressing new ones. */
+.code-keys { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) 0; }
+.code-keys .side-search { margin: 0 var(--sp-2) var(--sp-2); }
+.code-keys-list { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.code-keys-row { display: flex; align-items: center; gap: var(--sp-2); padding: 3px var(--sp-3); }
+.code-keys-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-keys-keys { padding: 2px var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.code-keys-keys:hover { border-color: var(--line); color: var(--ink); }
+.code-keys-keys[data-changed] { color: var(--ink); }
+.code-keys-keys kbd { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-keys-take { width: 120px; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--accent, var(--ink)); border-radius: var(--radius-control); background: var(--bg); font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+/* Pull requests: the project's open ones, and one with its changes, line comments and conversation. */
+.code-pr { display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: auto; }
+.code-pr-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); background: var(--panel, var(--bg)); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); }
+.code-pr-list { list-style: none; margin: 0; padding: var(--sp-1) 0; }
+.code-pr-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.code-pr-row:hover { background: var(--soft); }
+.code-pr-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-pr-tag { margin-left: var(--sp-2); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-pill); font-size: var(--fs-xs); color: var(--muted); }
+.code-pr-meta { margin: 0; font-size: var(--fs-xs); }
+.code-pr-note { margin: var(--sp-2) var(--sp-3) 0; font-size: var(--fs-xs); }
+.code-pr-body { padding: var(--sp-2) var(--sp-3) var(--sp-4); }
+.code-pr-head { margin: var(--sp-1) 0 2px; font-size: var(--fs-md, 15px); font-weight: var(--fw-semibold); }
+.code-pr-desc, .code-pr-text { font-size: var(--fs-xs); }
+.code-pr-desc { margin-top: var(--sp-2); }
+.code-pr-sub { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.code-pr-add { color: var(--success); font-variant-numeric: tabular-nums; }
+.code-pr-del { color: var(--danger, #c33); font-variant-numeric: tabular-nums; }
+.code-pr-file { margin-bottom: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+.code-pr-file-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--soft); font-size: var(--fs-xs); }
+.code-pr-path { padding: 0; border: 0; background: none; color: var(--ink); font-family: var(--font-mono); font-size: var(--fs-xs); cursor: pointer; }
+.code-pr-path:hover { text-decoration: underline; }
+.code-pr-diff { font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); overflow-x: auto; }
+.code-pr-hunk { padding: 2px var(--sp-2); color: var(--muted); background: color-mix(in srgb, var(--ink) 5%, var(--code-bg)); }
+.code-pr-thread { margin: var(--sp-1) var(--sp-2) var(--sp-2) 64px; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); font-family: var(--font); font-size: var(--fs-xs); white-space: normal; }
+.code-pr-comment + .code-pr-comment { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.code-pr-talk { list-style: none; margin: 0; padding: 0; }
+.code-pr-talk .code-pr-comment { padding: var(--sp-2) 0; }
+.code-pr-reply, .code-pr-write { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); align-items: flex-end; }
+.code-pr-reply input, .code-pr-write textarea { flex: 1; min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
+.code-pr-reply input { height: var(--control-h); }
+.code-pr-write textarea { resize: vertical; }
+
+/* Diff rows in panels (Pull requests, Local history), which sit outside the editor's page. */
+.code-pr-diff .code-line, .code-lh-diff .code-line { display: grid; grid-template-columns: 40px 16px 1fr; white-space: pre; font-family: var(--font-mono); }
+.code-lh-diff .code-line { grid-template-columns: 16px 1fr; }
+.code-pr-diff .code-n { color: var(--code-gutter); text-align: right; padding-right: var(--sp-2); user-select: none; }
+.code-pr-diff .code-sign, .code-lh-diff .code-sign { text-align: center; user-select: none; }
+.code-pr-diff .code-line[data-kind="add"], .code-lh-diff .code-line[data-kind="add"] { background: var(--success-wash); }
+.code-pr-diff .code-line[data-kind="add"] .code-sign, .code-lh-diff .code-line[data-kind="add"] .code-sign { color: var(--success); }
+.code-pr-diff .code-line[data-kind="del"], .code-lh-diff .code-line[data-kind="del"] { background: var(--danger-wash, color-mix(in srgb, var(--danger, #c33) 12%, transparent)); }
+.code-pr-diff .code-line[data-kind="del"] .code-sign, .code-lh-diff .code-line[data-kind="del"] .code-sign { color: var(--danger, #c33); }
+.code-pr-bar a.btn { text-decoration: none; color: inherit; }
+/* SQL cells and tables (the Notebook app; Code shows a pandas table the same way). */
+.nb-kind { margin-top: 2px; padding: 0 4px; border-radius: var(--radius-small); font: var(--fw-semibold) 9px/14px var(--font-mono); letter-spacing: 0.04em; color: var(--muted); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.nb-table-out { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.nb-table-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
+.nb-table-bar { min-height: var(--button-h); }
+.nb-table-bar .ui-segmented { border-radius: var(--radius-pill); }
+.nb-table-bar .ui-segment { border-radius: var(--radius-pill); font-size: var(--fs-sm); }
+.nb-chart-of { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
+.nb-chart-ys { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2) calc(-1 * var(--sp-2)); }
+.nb-chart-ys button { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.nb-chart-ys button:hover { background: var(--field); }
+.nb-chart-ys button[aria-pressed="false"] { color: var(--muted); }
+.nb-chart-ys button[aria-pressed="false"] .ui-chart-key { background: var(--line); }
+.nb-table-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.nb-table-wrap { max-height: 360px; overflow: auto; }
+.nb-table { border-collapse: collapse; font: var(--fs-md)/1.5 var(--font); color: var(--ink); min-width: 100%; }
+.nb-table th, .nb-table td { padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; border-bottom: var(--hairline-w) solid var(--hairline); }
+.nb-table th { position: sticky; top: 0; background: var(--code-bg); font-weight: var(--fw-medium); color: var(--muted); }
+.nb-table [data-num] { text-align: right; font-variant-numeric: tabular-nums; }
+.nb-table td[data-null] { color: var(--faint, var(--muted)); }
+.nb-table tbody tr:last-child td { border-bottom: 0; }
+
+/* The overview beside the scrollbar: problems, found words, changes and the cursor over the whole file. */
+.code-page .ed-map { position: relative; flex: none; overflow: hidden; border-left: 1px solid var(--line); cursor: default; touch-action: none; }
+.code-page .ed-map canvas { display: block; }
+.code-page .ed-map-view { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--ink) 9%, transparent); transition: background var(--dur-fast) var(--ease); }
+.code-page .ed-map:hover .ed-map-view { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.code-page .ed-map:active .ed-map-view { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.code-page .ed-map-inks { position: absolute; visibility: hidden; color: var(--ink); }
+.code-page .ed-map-found { color: var(--c-yellow); }
+.code-page .ed-map + .ed-ruler { border-left: 0; }
+.code-page .ed-ruler { position: relative; flex: none; width: 10px; border-left: 1px solid var(--line); cursor: pointer; }
+.code-page .ed-ruler-mark { position: absolute; left: 1px; right: 1px; height: 3px; margin-top: -1.5px; border-radius: 1px; pointer-events: none; }
+.code-page .ed-ruler-mark[data-kind="error"] { background: var(--c-coral); left: 4px; }
+.code-page .ed-ruler-mark[data-kind="warning"] { background: var(--c-amber); left: 4px; }
+.code-page .ed-ruler-mark[data-kind="info"] { background: var(--c-blue); left: 4px; opacity: 0.6; }
+.code-page .ed-ruler-mark[data-kind="found"] { background: var(--c-yellow); right: 5px; }
+.code-page .ed-ruler-mark[data-kind="change-add"] { background: var(--c-green); right: 6px; }
+.code-page .ed-ruler-mark[data-kind="change-change"] { background: var(--c-blue); right: 6px; }
+.code-page .ed-ruler-mark[data-kind="change-delete"] { background: var(--c-coral); right: 6px; }
+.code-page .ed-ruler-mark[data-kind="caret"] { height: 2px; background: var(--muted); opacity: 0.7; }
+.code-git-more svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* Review Mobius's changes: every file its last turn changed in the project, one under another. */
+.code-page .code-turn { flex: 1; min-height: 0; overflow: auto; outline: none; padding-bottom: var(--sp-6); }
+.code-page .code-turn-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); }
+.code-page .code-turn-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-page .code-turn-add { color: var(--success); font-variant-numeric: tabular-nums; }
+.code-page .code-turn-del { color: var(--danger); font-variant-numeric: tabular-nums; }
+.code-page .code-turn-file { margin: var(--sp-3) var(--sp-3) 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); overflow: hidden; }
+.code-page .code-turn-file-head { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--raised); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); }
+.code-page .code-turn-fold { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding: 2px var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.code-page .code-turn-fold:hover { background: var(--soft); }
+.code-page .code-turn-fold svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.code-page .code-turn-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-page .code-turn-state { padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--soft); color: var(--muted); font-size: var(--fs-xs); }
+.code-page .code-turn-count { font-size: var(--fs-xs); white-space: nowrap; }
+.code-page .code-turn-diff { flex: none; overflow: visible; padding: var(--sp-1) 0; }
+.code-page .code-turn-gap { padding: 2px 0 2px 64px; color: var(--muted); font: var(--fs-xs)/var(--lh-tight) var(--font); background: var(--soft); }
+
+/* Background tasks: start one, and each running or done task with its review. */
+.code-tasks-new { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+.code-tasks-new textarea { resize: vertical; min-height: 44px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field, var(--bg)); color: var(--ink); font: var(--fs-sm)/var(--lh-body) var(--font); }
+.code-tasks-new-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); }
+.code-tasks-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); align-self: center; }
+.code-tasks-dot[data-state="working"] { background: var(--accent); animation: code-tasks-pulse var(--dur-loop) var(--ease) infinite; }
+.code-tasks-dot[data-state="needs-you"] { background: var(--warning, #c80); }
+.code-tasks-dot[data-state="done"] { background: var(--success); }
+.code-tasks-dot[data-state="failed"] { background: var(--danger); }
+@keyframes code-tasks-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .code-tasks-dot[data-state="working"] { animation: none; } }
+.code-tasks-detail { margin-top: 2px; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-tasks-acts { flex-wrap: wrap; }
+
+/* Breakpoints with a condition are a ring with a dot, log points a diamond; both stand out from a plain stop. */
+.code-page .ed-n[data-break="condition"]:not([data-paused]) .ed-bp, .code-debug-dot[data-kind="condition"] { background: radial-gradient(circle, var(--c-coral) 0 25%, transparent 30%); box-shadow: inset 0 0 0 2px var(--c-coral); }
+.code-page .ed-n[data-break="log"]:not([data-paused]) .ed-bp, .code-debug-dot[data-kind="log"] { border-radius: 1px; transform: rotate(45deg) scale(0.8); }
+.code-debug-break .code-search-dismiss svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.code-debug-when { padding: 0 var(--sp-2) var(--sp-1) calc(var(--sp-2) + 8px + var(--sp-2)); overflow-wrap: anywhere; }
+.code-debug-when code { font: var(--fs-xs) var(--font-mono); color: var(--ink); }
+.code-debug-watch { position: relative; display: flex; align-items: flex-start; }
+.code-debug-watch > ul { flex: 1; min-width: 0; }
+.code-debug-watch:hover > .code-search-dismiss, .code-debug-watch > .code-search-dismiss:focus-visible { opacity: 1; }
+.code-debug-watch[data-failed] .code-debug-value { color: var(--muted); }
+.code-debug .code-debug-watch-add { margin: 0; }
+
+/* Amend, staging one change in Compare, and what can be done with a commit in History. */
+.code-side .code-git-note { margin: 0; padding: 0 var(--sp-2) var(--sp-2); font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-compare-change { align-items: center; gap: var(--sp-2); }
+.code-page .code-compare-staged { font-size: var(--fs-xs); color: var(--muted); }
+.code-panel .code-commit-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0 var(--sp-3) var(--sp-1); }
+.code-panel .code-commit-do form { display: flex; gap: var(--sp-1); }
+.code-panel .code-commit-do input { width: 220px; }
+/* The lines that join commits: one svg per commit, as tall as it is when opened, so they never break. */
+.code-panel li[data-graph] { position: relative; }
+.code-panel li[data-graph] .code-commit { box-sizing: border-box; height: 26px; padding-left: var(--sp-1); }
+.code-panel li[data-graph] .code-commit-open { padding-left: var(--sp-1); }
+.code-panel .code-graph { position: absolute; top: 0; left: var(--sp-2); height: 100%; overflow: hidden; pointer-events: none; fill: none; stroke-width: 1.5; }
+.code-panel .code-commit-ref { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-xs); }
+.code-panel .code-commit-ref[data-kind="branch"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.code-panel .code-commit-ref[data-here] { font-weight: 600; border-color: var(--ink); color: var(--ink); }
+.code-panel .code-commit-ref[data-kind="tag"] { border-style: dotted; }
+.code-side .code-git-rebase { right: calc(var(--sp-2) + 52px); display: grid; place-items: center; width: 22px; padding: 0; }
+.code-side .code-git-rebase svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Zen mode: the first editor alone over everything, its text in a centred column. */
+.code-main[data-zen] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: row; justify-content: center; background: var(--bg); padding: var(--sp-4) 0 0; }
+.code-main[data-zen] > :not(.code-pane-main):not(.code-zen-leave) { display: none; }
+.code-main[data-zen] > .code-pane-main { flex: 0 1 110ch; }
+.code-main[data-zen] .code-tabs { display: none; }
+.code-zen-leave { position: absolute; top: var(--sp-2); right: var(--sp-3); z-index: 1; border: 0; background: transparent; color: var(--muted); font: var(--fs-sm) var(--font); opacity: 0; transition: opacity var(--dur-fast) var(--ease); cursor: pointer; }
+.code-main[data-zen]:hover > .code-zen-leave, .code-zen-leave:focus-visible { opacity: 1; }
+
+/* Next edit: the place Tab changes next, and what it will do, in the status line. */
+.code-page .ed-next-mark { position: absolute; z-index: 1; height: var(--code-line); border-radius: var(--radius-small); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+.code-page .code-status-next { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Markdown preview and pictures. */
+.code-page .code-md-preview { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--code-bg); }
+.code-page .code-picture { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.code-page .code-picture-stage { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: var(--sp-4); background: repeating-conic-gradient(var(--soft) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.code-page .code-picture-stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.code-page .code-picture figcaption { padding: var(--sp-1) var(--sp-3); border-top: var(--hairline-w) solid var(--line); font-size: var(--fs-xs); }
+
+/* The project's own tool servers, in Code's list. */
+.code-servers { margin: var(--sp-2) var(--sp-2) 0; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); font-size: var(--fs-xs); }
+.code-servers-ask { margin: 0 0 var(--sp-1); }
+.code-servers code { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.code-servers-what { margin: 0 0 var(--sp-2); padding-left: var(--sp-3); }
+.code-servers-acts, .code-servers-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.code-servers-head { justify-content: space-between; color: var(--muted); }
+.code-servers-list { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.code-servers-list li { display: flex; align-items: center; gap: var(--sp-2); padding: 2px 0; }
+.code-servers-list li .muted { margin-left: auto; }
+.code-servers-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.code-servers-dot[data-state="on"] { background: var(--success); }
+.code-servers-dot[data-state="failed"] { background: var(--danger); }
+.code-servers-problem { margin: 0 0 var(--sp-1); color: var(--danger); }
+
+/* A colour in a style sheet: a bar in its colour under the text, which opens the colour picker. */
+.code-page .ed-swatch { position: absolute; z-index: 2; height: 3px; padding: 0; border: 0; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); cursor: pointer; }
+.code-page .ed-swatch:hover { height: 5px; }
+.code-page .ed-colour-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---- On the one-row bar: the debugger's buttons over the editor, Save at the bar's end while there is something to save. */
+.code-debug-over { flex: none; display: flex; justify-content: center; min-height: 44px; align-items: center; background: var(--page); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.btn.code-save { height: 30px; padding: 0 var(--sp-3); margin-right: var(--sp-1); border-radius: 9px; }
+.app[data-one] .code-page .code-tabs { background: var(--page); border-bottom-color: color-mix(in srgb, var(--ink) 8%, transparent); }
+.code-row-hint { flex: none; padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.app[data-one] .stage .code-page { padding-top: var(--bar-h); }
+.app[data-one] .code-side :is(.code-file[aria-current="page"], .code-git-changes .code-git-change[aria-current]) { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+
+/* With the Desk on (docs/design/apps-and-the-desk.md): one capsule at the foot, over the code, and Mobius's changes
+   answered under their own lines. */
+.code-page[data-foot] { --foot-room: 96px; }
+.code-foot.ui-foot-tools { bottom: calc(var(--info-h) + var(--sp-2)); gap: var(--sp-1); }
+.code-foot.ui-foot-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-medium); white-space: nowrap; }
+.code-foot.ui-foot-tools .code-foot-run { display: inline-flex; border-radius: 18px; background: var(--ink); }
+.code-foot.ui-foot-tools .code-foot-run button { color: var(--paper); }
+.code-foot.ui-foot-tools .code-foot-run button:first-child { padding-right: var(--sp-2); }
+.code-foot.ui-foot-tools .code-foot-run button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--paper) 18%, transparent); }
+.code-foot.ui-foot-tools .code-foot-run button:focus-visible { outline-color: var(--paper); outline-offset: -3px; }
+.code-foot.ui-foot-tools .code-foot-run .code-foot-ways { min-width: 28px; padding: 0 6px 0 2px; }
+.code-foot-tests[data-state="failed"] svg { color: var(--danger); }
+.code-foot-tests[data-state="passed"] svg { color: var(--success); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] { color: var(--muted); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] svg { color: inherit; }
+.code-foot.ui-foot-tools .code-foot-terminal:not([aria-pressed="true"]) { color: var(--muted); }
+.code-page[data-foot] .code-status { border-top: 0; }
+.code-page[data-foot] :is(.code-lines, .code-turn, .code-compare, .code-conflicts, .code-none) { padding-bottom: var(--foot-room); }
+.code-page[data-foot] .code-compare-head { align-items: center; }
+.code-page[data-foot] .code-compare-head .btn { position: absolute; right: var(--sp-2); }
+.code-diff[data-placed] .change-float { position: sticky; left: 0; z-index: 1; margin: var(--sp-2) 0 var(--sp-3); font-family: var(--font); white-space: normal; }
+.code-diff[data-placed] .code-line[data-kind] { box-shadow: none; }

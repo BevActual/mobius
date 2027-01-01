@@ -13,14 +13,14 @@ const productionCsp = (connect = "'self'"): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => {
-  // The shell loads the interface from its own folder and lets the page talk to Rust over `ipc:`. Plain `vite` (dev) is for looking at the interface alone.
+  // The shell carries the interface inside itself, and the page talks to Rust at its own address. Plain `vite` (dev) is for looking at the interface alone.
   const tauri = mode === 'tauri';
   return {
     base: './',
-    plugins: [react(), productionCsp(tauri ? "'self' ipc: http://ipc.localhost media: http://media.localhost wss: ws://127.0.0.1:* ws://localhost:*" : "'self'")],
+    plugins: [react(), productionCsp(tauri ? "'self' media: http://media.localhost wss: ws://127.0.0.1:* ws://localhost:*" : "'self'")],
     build: {
       outDir: tauri ? 'dist/tauri' : 'dist/renderer', emptyOutDir: true,
-      // Source maps let e2e/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as
+      // Source maps let e2e/window/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as
       // the shell carries every file in dist/tauri inside itself.
       sourcemap: process.env.MOBIUS_SOURCEMAP !== '0', target: tauri ? 'es2022' : 'chrome140',
       // Fonts ship as files: inlined as data: URLs, the CSP (font-src falls back to 'self') refuses them.

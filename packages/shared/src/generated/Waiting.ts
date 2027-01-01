@@ -11,4 +11,8 @@ origin?: string,
 /**
  * `origin` was only read before the call (it sends, deletes or shares); its arguments did not come from there.
  */
-earlier?: boolean, };
+earlier?: boolean, 
+/**
+ * One yes lets Mobius use this site until the task ends, not for this one step alone.
+ */
+for_job?: boolean, };

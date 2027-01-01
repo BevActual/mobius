@@ -50,7 +50,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, sky: Res<SkyPicture>, ask
     }
 }
 
-fn turn(mut eye: ResMut<Eye>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, moved: Res<AccumulatedMouseMotion>, keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>) {
+fn turn(mut eye: ResMut<Eye>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, moved: Res<AccumulatedMouseMotion>, keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad, With<crate::input::Real>>) {
     let mut by = Vec2::ZERO;
     if mouse.any_pressed([MouseButton::Left, MouseButton::Right]) { by += moved.delta * 0.005 }
     for pad in &pads { let s = pad.right_stick(); if s.length() > 0.15 { by += Vec2::new(s.x, -s.y) * time.delta_secs() * 2.8 } }

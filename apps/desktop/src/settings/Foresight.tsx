@@ -2,12 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { FORESIGHT_LOOKS, type ForesightLook } from '@mobius/shared';
 import { Select } from '../ui';
 import { appName } from '../apps';
-import { dateTimeLabel, formatWith } from '../dates';
-import { LOOK_NOW_EVENT, changeForesight, unleave, useForesightState, type LastLook } from '../foresight';
-import { dollars, keyOf, nameOf, useForesightModels, usualOf } from '../foresight-models';
-import { useLooking } from '../useForesight';
-import { changeOnceOn, setChangeOnceOn } from '../change-once';
-import { secondLookOn, setSecondLookOn } from '../second-look';
+import { dateTimeLabel, formatWith } from '../common/time/dates';
+import { LOOK_NOW_EVENT, changeForesight, unleave, useForesightState, type LastLook } from '../apps/home/foresight';
+import { dollars, keyOf, nameOf, useForesightModels, usualOf } from '../apps/home/foresight-models';
+import { useLooking } from '../apps/home/useForesight';
+import { changeOnceOn, setChangeOnceOn } from '../common/work/change-once';
+import { secondLookOn, setSecondLookOn } from '../mobius/second-look';
 import { Placeholder, Row } from './primitives';
 import { settingPath } from './manifest';
 import { Toggle, type SectionProps } from './sections';
@@ -146,7 +146,7 @@ function Learned({ subpage, highlight }: SectionProps) {
       <button type="button" className="btn" aria-label="Remove how you write" onClick={() => changeForesight((s) => ({ ...s, rewrites: [] }))}>Remove</button>
     </Row>,
   );
-  return rows.length > 0 ? <>{rows}</> : <Row path={path('foresight-learned')} title="Nothing yet" description="Discard something on Home and say why, or change it before you keep it, and Mobius learns from that." highlight={highlight === 'foresight-learned'} />;
+  return rows.length > 0 ? <>{rows}</> : <Row path={path('foresight-learned')} title="Nothing yet" description="Discard something on the Desk and say why, or change it before you keep it, and Mobius learns from that." highlight={highlight === 'foresight-learned'} />;
 }
 
 function Last({ subpage, highlight, preferences }: SectionProps) {
@@ -154,7 +154,7 @@ function Last({ subpage, highlight, preferences }: SectionProps) {
   const full = ready.length >= preferences.foresightMost;
   const cost = last ? costSays(last.usd) : '';
   return (
-    <Row path={settingPath('foresight', subpage, 'foresight-last')} title={looking ? 'Looking now' : last ? dateTimeLabel(last.at) : 'Not yet'} description={[last ? lookSays(last) : 'It has not looked at anything.', cost && `${cost}.`, on && full ? 'Home has all it may show for now.' : ''].filter(Boolean).join(' ')} highlight={highlight === 'foresight-last'}>
+    <Row path={settingPath('foresight', subpage, 'foresight-last')} title={looking ? 'Looking now' : last ? dateTimeLabel(last.at) : 'Not yet'} description={[last ? lookSays(last) : 'It has not looked at anything.', cost && `${cost}.`, on && full ? 'The Desk has all it may show for now.' : ''].filter(Boolean).join(' ')} highlight={highlight === 'foresight-last'}>
       <button type="button" className="btn" disabled={!on || looking || full} onClick={() => window.dispatchEvent(new Event(LOOK_NOW_EVENT))}>Look now</button>
     </Row>
   );

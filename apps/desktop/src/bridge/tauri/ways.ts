@@ -11,7 +11,7 @@ export function waysCalls(): WaysBridge {
       show: (id) => call('ways', 'show', [id], none),
       real: (path) => call('ways', 'real', [path], none),
       plan: (id) => call('ways', 'plan', [id], none),
-      keep: (id, mine) => call('ways', 'keep', [id, mine], none),
+      keep: (id, mine, tell) => call('ways', 'keep', [id, mine, tell ?? []], none),
       leave: (id) => call('ways', 'leave', [id], none),
       again: (id) => call('ways', 'again', [id], none),
       remove: (id) => call('ways', 'remove', [id], none),

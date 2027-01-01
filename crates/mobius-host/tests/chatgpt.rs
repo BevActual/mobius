@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mobius_host::chatgpt::{ChatGpt, REGISTRATION, SECRET, expires_at};
-use mobius_host::secrets::{MemorySecrets, Secrets};
+use mobius_host::sign_in::chatgpt::{ChatGpt, REGISTRATION, SECRET, expires_at};
+use mobius_host::sign_in::secrets::{MemorySecrets, Secrets};
 use serde_json::{Value, json};
 
 pub fn jwt(claims: &Value) -> String {

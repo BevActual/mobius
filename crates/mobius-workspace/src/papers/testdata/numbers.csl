@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made for Mobius's tests, under Mobius's own licence: a numbered style in the manner of IEEE. -->
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" default-locale="en-GB">
+  <info><title>Mobius test, numbers</title><id>mobius-test-numbers</id><updated>2026-12-25T00:00:00+00:00</updated></info>
+  <citation>
+    <sort><key variable="citation-number"/></sort>
+    <layout delimiter=", "><group prefix="[" suffix="]" delimiter=", "><text variable="citation-number"/><group delimiter=" "><label variable="locator" form="short"/><text variable="locator"/></group></group></layout>
+  </citation>
+  <bibliography second-field-align="flush">
+    <layout>
+      <text variable="citation-number" prefix="[" suffix="]"/>
+      <group delimiter=" ">
+        <names variable="author" suffix=","><name and="text" initialize-with=". "/></names>
+        <text variable="title" suffix="."/>
+        <text variable="container-title" font-style="italic"/>
+        <date variable="issued" prefix="(" suffix=")."><date-part name="year"/></date>
+      </group>
+    </layout>
+  </bibliography>
+</style>

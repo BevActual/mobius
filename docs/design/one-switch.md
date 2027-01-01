@@ -8,7 +8,7 @@ asked for the connection to work like WireGuard. The guide is [Sync and teams](.
 The first computer runs the [Mobius server](mobius-server.md) inside Mobius, listening only to that computer
 (`mobius_server::run_here`). The others reach it over a line of their own (`crates/mobius-computers`). To the rest of
 sync the line looks like a server at an address on this computer, so rounds, merging and news are the same as with a
-server set up by hand (`crates/mobius-host/src/server_sync/home.rs`).
+server set up by hand (`crates/mobius-host/src/sync/server_sync/home.rs`).
 
 As in WireGuard:
 
@@ -46,4 +46,8 @@ The first computer is announced under its public key while the switch is on. The
 
 - The first computer must have Mobius open. Changes made elsewhere wait, and Settings counts them.
 - A network that keeps its devices apart (some guest and office Wi-Fi) hides the computers from each other.
+- The server inside Mobius has no limit on requests: only the person's own computers reach it, and a first round sends
+  every file.
+- Windows asks about the network the moment the switch goes on, in its own words. Settings says so beforehand. While it
+  isn't allowed there, other computers may not find this one.
 - To replace the first computer: turn the switch off there, turn it on at another, and join again with new codes.

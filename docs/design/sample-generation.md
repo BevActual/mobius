@@ -59,7 +59,7 @@ WebGPU-only today, so the GGML route is the one to build on.
    smallest model. This is a new workflow, so it is Builder's.
 3. **Download and run.** The hardware check reuses llama.cpp setup's. It handles the download with size, pinning and
    resume, then start, idle stop and Remove.
-   Built in `crates/mobius-host/src/sound_local.rs`. When Make finds no server, it offers **Set up**, which states
+   Built in `crates/mobius-center/src/sound/sound_local.rs`. When Make finds no server, it offers **Set up**, which states
    the size and "a graphics card with 8 GB or more". It then fetches the signed `mobius-sound` zip for this card
    (CUDA 12.4, with llama.cpp's pinned CUDA runtime, or Vulkan) and MOSS-SoundEffect 2.0 as GGUF
    (`ilintar/moss-soundeffect-gguf`, about 7 GB, Apache-2.0). Everything is checked against pinned SHA-256s and
@@ -69,7 +69,7 @@ WebGPU-only today, so the GGML route is the one to build on.
    `PROGRAMS`: about 0.4 GB for CUDA plus 0.4 GB of its runtime, or 31 MB for Vulkan, plus the 7 GB model.
 4. **Loops in time.** Make has a Sound | Loop choice. A loop takes words, bars (1 to 16) and takes, and is made in
    the song's tempo, key and time signature, which go into ACE-Step's request (`bpm`, `keyscale`, `timesignature`,
-   lyrics `[Instrumental]`). `crates/mobius-host/src/sound_loop.rs` talks to `ace-server`: `POST /lm` plans, `POST
+   lyrics `[Instrumental]`). `crates/mobius-host/src/apps/music/sound_loop.rs` talks to `ace-server`: `POST /lm` plans, `POST
    /synth` renders the plan, each a job polled at `GET /job?id=N` and fetched with `&result=1` (the take arrives as
    multipart/mixed, audio then latent). ACE-Step makes 10 s at the least, so the loop is asked for played over in
    whole loops past 10 s, and the first loop is cut out at exactly its bars, so it loops in time. The address is
@@ -91,8 +91,8 @@ WebGPU-only today, so the GGML route is the one to build on.
    `audio` (`sound_loop.rs` `rework`, bridge `music.reworkClip`). The whole sound comes back and is kept in
    `Samples/Made` as "<name> repainted" or "<name> extended"; the clip plays it, longer by what was added, up to the
    next clip. Everything Make puts in the arrangement is dashed with Keep and Discard until one is chosen
-   (`studio-make.ts`). A looped clip is not reworked.
-6. **Whole songs with singing** (`song_make.rs`, `bridge/songs.rs`; `StudioSung.tsx`, `song-made.ts`). On this computer
+   (`music-make.ts`). A looped clip is not reworked.
+6. **Whole songs with singing** (`song_make.rs`, `bridge/songs.rs`; `MusicSung.tsx`, `song-made.ts`). On this computer
    the same `ace-server` makes them: `/lm` with the words as `lyrics`, or empty for the planner to write them, and only
    the tempo, key, time and length that were asked for. A connected service can make them for money: Lyria 4 through
    OpenRouter (streamed chat completions with sound out) or Google Gemini (a background interaction). The WAV is saved

@@ -333,6 +333,23 @@ fn a_command_is_asked_about_in_manual_mode_and_still_when_approvals_are_off() {
     assert_eq!(run(&mut c)["result"]["status"], "needs_approval");
 }
 
+/// An app set to Off or Always ask is a rule on its folder. The core refused every such rule, and with it all the others
+/// sent with it, so no app kept its level once one that keeps files had one.
+#[test]
+fn a_rule_on_an_app_s_folder_is_kept_and_counts() {
+    let mut c = core();
+    let tool = |name: &str, capability: &str| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools.register_external", "params": { "name": name, "description": "", "capability": capability, "resource_arg": "path" } });
+    call(&mut c, tool("files.read", "files.read"));
+    let r = call(&mut c, json!({ "jsonrpc": "2.0", "id": 2, "method": "permissions.set_rules", "params": { "rules": [
+        { "capability": "files.read", "resource": "notes/*", "effect": "deny" }, { "capability": "files.read", "resource": "docs/*", "effect": "allow" }, { "capability": "demo.echo", "effect": "deny" }] } }));
+    assert_eq!(r["result"], json!({}), "{r}");
+    let read = |c: &mut Core, path: &str| call(c, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools.invoke", "params": { "principal": agent(), "tool": "files.read", "args": { "path": path } } }))["result"]["status"].clone();
+    assert_eq!(read(&mut c, "notes/Home/Plan.md"), "denied");
+    assert_ne!(read(&mut c, "docs/Home/Plan.md"), "denied");
+    let echo = call(&mut c, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools.invoke", "params": { "principal": agent(), "tool": "demo.echo", "args": {} } }));
+    assert_eq!(echo["result"]["status"], "denied");
+}
+
 #[test]
 fn rules_from_settings_let_the_agent_act_or_stop_it_and_bad_rules_are_refused() {
     let mut c = core();

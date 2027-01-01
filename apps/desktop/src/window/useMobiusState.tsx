@@ -1,38 +1,38 @@
 // The main window, part 4: what Mobius is told of the screen, and what it is doing now (the tray, the marks on what it changed).
-import { plainText } from '../terminal-ansi';
+import { plainText } from '../apps/code/terminal/terminal-ansi';
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { commentsOutline } from '../NoteComments';
+import { commentsOutline } from '../common/pages/NoteComments';
 import type { AppId } from '../apps';
-import { type SurfaceState, databaseOutline, tasksContext } from '../surface';
-import { trayShown, type TrayShown } from '../tray';
-import { useAgentSettings } from '../useAgentSettings';
-import { saveAll } from '../saveBeforeQuit';
-import { SyncGlyph } from '../Sync';
-import { pairFor } from '../sync-view';
-import { writeCut } from '../cut-format';
-import { editsPathFor } from '../photo-edit';
-import { sheetContext } from '../sheets-view';
-import { saveViewStateNow } from '../view-state-carry';
-import { channelLabel, chatItem, catchUpAsk } from '../messages-view';
-import { activityOf } from '../activity';
-import { mobiusWorks } from '../arrive';
-import { useLiveMarks } from '../liveMarks';
-import { useTurnChanges } from '../useTurnChanges';
-import { cardWords, keyOf } from '../contacts-logic';
-import { libraryWords } from '../media-format';
-import { deckTitle, liveTitle } from '../notes-state';
+import { type SurfaceState, databaseOutline, tasksContext } from '../mobius/surface';
+import { trayShown, type TrayShown } from './tray';
+import { useAgentSettings } from '../mobius/useAgentSettings';
+import { saveAll } from '../common/basics/saveBeforeQuit';
+import { SyncGlyph } from '../apps/files/Sync';
+import { pairFor } from '../apps/files/sync-view';
+import { writeCut } from '../common/media/cut-format';
+import { editsPathFor } from '../apps/photo/photo-edit';
+import { sheetContext } from '../apps/sheets/sheets-view';
+import { saveViewStateNow } from './view-state-carry';
+import { channelLabel, chatItem, catchUpAsk } from '../apps/messages/messages-view';
+import { activityOf } from '../mobius/activity';
+import { mobiusWorks } from '../common/basics/arrive';
+import { useLiveMarks } from '../common/work/liveMarks';
+import { useTurnChanges } from '../mobius/useTurnChanges';
+import { cardWords, keyOf } from '../common/people/contacts-logic';
+import { libraryWords } from '../apps/media/media-format';
+import { deckTitle, liveTitle } from '../common/library/notes-state';
 import { notebookText, albumSheet, WORK_WINDOW } from './parts';
 import type { WithOpenApp } from './useOpenApp';
 
 export function useMobiusState(w: WithOpenApp) {
   const {
     conversation, browser, bookmarks, docs, settingsOpen, app, inNotes, notes, inDocs, inSlides, slides, inDesign,
-    designs, inStudio, songs, inCanvas, boards, inPublish, publish, inMotion, motion, inModel, cad, inScene, scenes,
-    inRooms, homes, inCircuits, circuits, inNotebook, nbooks, inMoney, books, inForms, formsList, inCards, decks, inType, faces, inViews,
+    designs, inMusic, songs, inWhiteboard, boards, inPublish, publish, inMotion, motion, inCad, cad, inThreeD, scenes,
+    inRooms, homes, inCircuits, circuits, inNotebook, nbooks, inMoney, books, inHealth, health, inLab, lab, inMaps, maps, inForms, formsList, inCards, decks, inType, faces, inViews,
     views, inResearch, research, askingResearch, inReader, reading, inTerminal, lastTerminal, inDatabase, databases,
     inTasks, tasks, inMessages, chatSpaceSetup, chat, inFiles, files, inMail, mail, inVideo, video, inPhoto, photos,
-    inCode, code, inPaint, paint, inSheets, sheets, contacts, media, showBeside, openApp, liveOn, setOpened,
+    inCode, code, inPaint, paint, inSheets, sheets, contacts, media, openApp, liveOn, setOpened,
   } = w;
   const needsYou = conversation.list.reduce((sum, c) => sum + c.waiting, 0);
   const { settings, save: saveSettings, reload: reloadSettings } = useAgentSettings();
@@ -55,7 +55,7 @@ export function useMobiusState(w: WithOpenApp) {
     app,
     hasPage: active !== undefined && /^https?:/.test(active.url),
     pages: browser.tabs.filter((t) => /^https?:/.test(t.url)).length,
-    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: deckTitle(slides.text, slides.page.path, slides.page.title), text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inModel && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inScene && scenes.page ? { path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' } : inRooms && homes.page ? { path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' } : inCircuits && circuits.page ? { path: circuits.page.path, title: circuits.page.title, text: circuits.text, folder: 'circuits' } : inNotebook && nbooks.page ? { path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' } : inMoney && books.page ? { path: books.page.path, title: books.page.title, text: books.text, folder: 'money' } : inForms && formsList.page ? { path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' } : inCards && decks.page ? { path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' } : inType && faces.page ? { path: faces.page.path, title: faces.page.title, text: faces.text, folder: 'type' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.${databases.list.find((d) => d.name === databases.open)?.list ? 'list.json' : 'sqlite'}`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? [], databases.list.find((d) => d.name === databases.open)?.list), folder: 'databases' } : null,
+    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: deckTitle(slides.text, slides.page.path, slides.page.title), text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inMusic && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inWhiteboard && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inCad && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inThreeD && scenes.page ? { path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' } : inRooms && homes.page ? { path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' } : inCircuits && circuits.page ? { path: circuits.page.path, title: circuits.page.title, text: circuits.text, folder: 'circuits' } : inNotebook && nbooks.page ? { path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' } : inMoney && books.page ? { path: books.page.path, title: books.page.title, text: books.text, folder: 'money' } : inHealth && health.page ? { path: health.page.path, title: health.page.title, text: health.text, folder: 'health' }: inLab && lab.page ? { path: lab.page.path, title: lab.page.title, text: lab.text, folder: 'lab' } : inMaps && maps.page ? { path: maps.page.path, title: maps.page.title, text: maps.text, folder: 'maps' } : inForms && formsList.page ? { path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' } : inCards && decks.page ? { path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' } : inType && faces.page ? { path: faces.page.path, title: faces.page.title, text: faces.text, folder: 'type' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.${databases.list.find((d) => d.name === databases.open)?.list ? 'list.json' : 'sqlite'}`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? [], databases.list.find((d) => d.name === databases.open)?.list), folder: 'databases' } : null,
     tasks: inTasks ? tasksContext(tasks) : null,
     person: card ? { key: keyOf(card), name: card.name, text: cardWords(card) } : null,
     library,
@@ -78,10 +78,10 @@ export function useMobiusState(w: WithOpenApp) {
     for (const step of steps) {
       if (!(await tasks.add(list, step, null))) return 'Not every step could be added to Tasks.';
     }
-    // Beside the conversation in the Agent app; elsewhere Tasks opens, with the agent panel still at hand.
-    if (!showBeside('tasks')) openApp('tasks');
+    // Tasks opens, with the thread still at hand.
+    openApp('tasks');
     return null;
-  }, [conversation.list, conversation.id, tasks, showBeside, openApp]);
+  }, [conversation.list, conversation.id, tasks, openApp]);
   // The print in the menu bar or notification area follows what the agent is doing, even with the window away.
   // "Done" shows when work ended while the window was in the background, until you come back to it.
   const [finishedAway, setFinishedAway] = useState(false);
@@ -146,17 +146,6 @@ export function useMobiusState(w: WithOpenApp) {
     add('video', turnMarks.video); add('sheets', turnMarks.sheets); add('code', turnMarks.code); add('views', viewMarks);
     if (touched.length > 0) setOpened((was) => (touched.every((id) => was.has(id)) ? was : new Set([...was, ...touched])));
   }, [turnMarks, viewMarks]);
-  // A page the agent opens while you talk to it in the Agent app shows in the browser beside the conversation.
-  // Pages opened in earlier turns, or in a conversation just switched to, are already seen.
-  const seenPages = useRef<{ conversation: string; calls: Set<string> } | null>(null);
-  useEffect(() => {
-    const { conversation: id, items } = conversation.state;
-    const opened = items.flatMap((item) => (item.kind === 'tool' && item.name === 'browser.open' && item.status === 'done' ? [item.callId] : []));
-    if (seenPages.current?.conversation !== id) { seenPages.current = { conversation: id, calls: new Set(opened) }; return; }
-    const fresh = opened.filter((call) => !seenPages.current!.calls.has(call));
-    fresh.forEach((call) => seenPages.current!.calls.add(call));
-    if (fresh.length > 0) showBeside('browser');
-  }, [conversation.state, showBeside]);
   return {
     needsYou, settings, saveSettings, reloadSettings, active, onStartPage, saved, onDocComments, surface, driveTasks,
     quitAsk, setQuitAsk, workingTitles, activity, marksReading, turnMarks, syncedIn, liveMarks, viewMarks,

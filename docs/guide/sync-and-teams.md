@@ -8,7 +8,7 @@ server run by us, and no Mobius account.
 
 ## Keep your computers in step
 
-1. On the computer that is on most, open **Settings › Sync and backup** and turn on **Keep my computers in step**.
+1. On the computer that is on most, open **Settings › Computers and phones** and turn on **Keep my computers in step**.
 2. Choose **Show a code…** there. The code works once, for ten minutes.
 3. On the other computer, open the same page, choose **Join with a code…** and type it.
 
@@ -29,7 +29,7 @@ Good to know:
 With a [Mobius server](../developers/mobius-server.md), your computers stay in step from anywhere, and you can share
 folders. Running one takes some experience. A computer uses the switch or a server, not both.
 
-1. On the first computer, open **Settings › Sync and backup**, choose **Set up…** and **First computer**, then type the
+1. On the first computer, open **Settings › Computers and phones**, choose **Set up…** and **First computer**, then type the
    server's address and the invite code from whoever runs it.
 2. Mobius shows a **recovery key** once. Write it down: it is the only way back in if you lose your computers.
 3. On that computer, choose **Show pairing code…**. The code works once, for ten minutes.
@@ -45,18 +45,24 @@ are kept side by side. Code projects are left out, because git keeps those in st
 
 ## Connect a phone
 
-See what waits for you, ask Mobius, and send it a photo or a voice note. This needs no server and no account, only this
-computer on with Mobius open.
+Open your Desk, Mail, Calendar, Tasks and Notes on your phone, ask Mobius, and send it a photo or a voice note. This needs
+no server and no account, only this computer on with Mobius open. Your other apps stay on the computer for now.
 
-1. On the computer, open **Settings › Sync and backup** and choose **Connect a phone…**.
+1. On the computer, open **Settings › Computers and phones** and choose **Connect a phone…**.
 2. Point the phone's camera at the code and open the link.
 3. On an iPhone, choose **Share**, then **Add to Home Screen**. Open Mobius from there and scan the code again.
 
 Press **Tell me when something waits** there to get notifications. They never say what it is about.
 
-Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. When the computer can't be reached,
-what you add waits on the phone and goes when you next open Mobius there with the computer on. **Remove…** beside a phone
-ends its connection at once: do that if you lose it.
+Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. 
+
+The phone keeps a small copy of what you opened there and of today's mail, days, tasks and notes, for when the computer
+can't be reached. The page then says from when it is. What you write or add waits on the phone and goes when you next open
+Mobius there with the computer on. The copy has no lock of its own beside the phone's, and pages not opened for a month go.
+
+**Remove…** beside a phone ends its connection at once: do that if you lose it. The copy on it goes the next time Mobius is
+opened there and reaches the computer, or when you choose **Disconnect** on the phone. Until then the phone's own lock is
+what protects it, so erase a lost phone as its maker describes.
 
 ## Share a folder
 
@@ -69,7 +75,7 @@ History…** for its files and **Activity…** for what changed.
 ## Work as a team
 
 A team is a group of people with accounts on your server. Make one, join one from an invitation, or sign in under
-**Settings › Sync and backup › Team**. Then:
+**Settings › Computers and phones › Team**. Then:
 
 - **Files**: share a folder with someone by name, or with a group.
 - **Messages**: if the server has chat turned on, the team gets channels and direct messages, encrypted from end to
@@ -81,8 +87,8 @@ A team is a group of people with accounts on your server. Make one, join one fro
 ## Let the server do a job
 
 If the server also has a runner, the message box's **+** menu shows **Run on my server**. Mobius works on that request
-there, even with your computer shut. The result waits on Home to keep or discard, and a step that needs your OK
+there, even with your computer shut. The result waits on the Desk to keep or discard, and a step that needs your OK
 waits for you.
 
-**Settings:** **Settings › Sync and backup** (your computers, a server, your team, shared folders, the recovery key, and
+**Settings:** **Settings › Computers and phones** (your computers, a server, your team, shared folders, the recovery key, and
 turning sync off).

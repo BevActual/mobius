@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { FADE_MS, GROW_MS } from '../motion';
-import { arriveGap } from '../arrive';
+import { FADE_MS, GROW_MS } from '../common/basics/motion';
+import { arriveGap } from '../common/basics/arrive';
 import type { ContentColor } from './Bits';
 
 /**
@@ -39,6 +39,15 @@ export function chartTicks(min: number, max: number, count = 4): number[] {
   for (let v = start; v < hi + step - 1e-9; v += step) ticks.push(Math.round(v / step) * step);
   if (ticks[ticks.length - 1]! < hi - 1e-9) ticks.push(ticks[ticks.length - 1]! + step);
   return ticks;
+}
+
+/** Round ticks around the values: they need not begin at zero. */
+export function ticksAround(min: number, max: number, count: number): number[] {
+  if (min === max) { const by = Math.abs(min) || 1; return [min - by, min, min + by]; }
+  const raw = (max - min) / count, pow = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw * (1 - 1e-9))!;
+  const out: number[] = [];
+  for (let k = Math.floor(min / step + 1e-9); k * step < max + step * (1 - 1e-9); k += 1) out.push(Number((k * step).toPrecision(12)));
+  return out;
 }
 
 /** An axis figure: in full under 10,000, then 12K, 4.2M. */

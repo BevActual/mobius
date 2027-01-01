@@ -17,7 +17,9 @@ you're working".
 - **You can bring up pieces too.** Ctrl+K › "Show here", or Show beside from an item's menu. A project can open with
   its pieces already arranged.
 - **Mobius only shows pieces Mobius already has.** It picks from a fixed catalogue of pieces built for each app. It
-  never draws a new interface of its own. That keeps every piece as polished, fast and safe as the app it comes from.
+  never draws an interface of its own. It may choose which of these to put together for what is in hand, name them in the
+  person's words and say what they are of ([Made for you](made-for-you.md)). That keeps every piece as polished, fast
+  and safe as the app it comes from.
 - **Motion makes it feel calm, not busy.**
   - A piece arrives from the side it will sit on and leaves the same way.
   - What you are working on never moves and never loses the keyboard.
@@ -213,7 +215,7 @@ These follow the motion rules in [guide.md](guide.md) and the motion checklist.
 - **Fold to its header:** a piece, or any panel beside others in a side dock, folds to its header (the chevron, a
   double click on the header, or its menu), so the ones beside it have the room. Kept per app with its layout.
 
-Round 5: **Mobius shows on purpose.** Three host tools, `show.list`, `show.day` and `show.thread` (crates/mobius-host/src/show.rs), bring up a
+Round 5: **Mobius shows on purpose.** Three host tools, `show.list`, `show.day` and `show.thread` (crates/mobius-center/src/assistant/show.rs), bring up a
 task list, a day or a mail conversation when the person asks ("show me my errands beside this"). Each needs only its
 app's reading capability (`tasks.read`, `calendar.read`, `mail.read`), so the person's access level for that app decides
 it, and the window shows it only for the conversation open there. As the person asked for it, the piece is theirs: no

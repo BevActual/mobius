@@ -18,6 +18,19 @@ fn remote(base: &str, k: &VaultKey) -> HttpRemote {
 }
 
 #[test]
+fn more_files_than_the_server_takes_at_once_still_go_in_one_round() {
+    const FILES: usize = 700;
+    let k = VaultKey::generate().unwrap();
+    let (w, s) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::create_dir_all(w.path().join("notes")).unwrap();
+    for n in 0..FILES {
+        fs::write(w.path().join(format!("notes/{n}.md")), format!("{n}\n")).unwrap();
+    }
+    let sent = Device::open(w.path(), s.path(), k.clone()).unwrap().round(&remote(&start(None), &k), &RoundOptions::default()).unwrap().sent;
+    assert!(sent >= FILES, "{sent} sent");
+}
+
+#[test]
 fn two_devices_sync_through_the_server_and_strangers_are_kept_out() {
     let base = start(Some("let-me-in"));
     let k = VaultKey::generate().unwrap();
@@ -97,13 +110,16 @@ fn a_device_asking_too_fast_is_slowed_down() {
     r.join(None).unwrap();
     let mut slowed = false;
     for _ in 0..2000 {
-        if let Err(e) = r.changes(0) {
+        // A presence is news only now, so it never waits its turn.
+        if let Err(e) = r.send_presence(b"here") {
             assert!(e.contains("Too many"), "{e}");
             slowed = true;
             break;
         }
     }
     assert!(slowed, "never slowed");
+    // A round's question waits until it is let through.
+    r.changes(0).unwrap();
 }
 
 #[test]

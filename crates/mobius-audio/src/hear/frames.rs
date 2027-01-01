@@ -15,6 +15,11 @@ const HIGH_HZ: f64 = 11_000.0;
 /// Chroma reads 55 Hz (A1) to 5 kHz: below, bins are too wide to tell notes apart; above, it is mostly overtones.
 const CHROMA_LOW: f64 = 55.0;
 const CHROMA_HIGH: f64 = 5_000.0;
+/// Chords are read over a longer window than the rest: with `N` two low notes a semitone apart fall in one bin, so a
+/// bass or the lower half of a chord counted for its neighbors too.
+const NOTES_N: usize = 8_192;
+const NOTES_LOW: f64 = 65.0;
+const NOTES_HIGH: f64 = 2_100.0;
 
 /// From a frame's start to its window's centre, in seconds.
 pub const CENTRE: f64 = N as f64 / 2.0 / RATE;
@@ -103,6 +108,8 @@ pub struct Frames {
     pub bands: Vec<[f32; BANDS]>,
     /// Each frame's pitch classes (C first), summing to 1 where there is any.
     pub chroma: Vec<[f32; 12]>,
+    /// The same read more finely, for chords: only the notes' own peaks, the quiet ones heard beside a loud bass.
+    pub notes: Vec<[f32; 12]>,
     /// Onset strength: how much louder the bands got since the frame before (half-wave rectified, summed).
     pub flux: Vec<f32>,
     /// How far the music sits from A = 440 Hz, in cents (-50 to 50).
@@ -254,7 +261,69 @@ pub fn read(x: &[f32]) -> Frames {
             c
         })
         .collect();
+    out.notes = notes(x, count, tuning);
     out
+}
+
+/// Each frame's pitch classes for chords, with `tuning` (in semitones) taken out. Only the spectrum's peaks count, each
+/// at its own frequency between bins, so a strong note doesn't spill onto the ones beside it.
+fn notes(x: &[f32], count: usize, tuning: f64) -> Vec<[f32; 12]> {
+    let mut planner = RealFftPlanner::<f32>::new();
+    let fft = planner.plan_fft_forward(NOTES_N);
+    let mut input = fft.make_input_vec();
+    let mut spectrum = fft.make_output_vec();
+    let mut scratch = fft.make_scratch_vec();
+    let window: Vec<f32> = (0..NOTES_N).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / NOTES_N as f64).cos()) as f32).collect();
+    let bin_hz = RATE / NOTES_N as f64;
+    let (lo, hi) = ((NOTES_LOW / bin_hz).ceil() as usize, (NOTES_HIGH / bin_hz).floor() as usize);
+    let mut power = vec![0f32; NOTES_N / 2 + 1];
+    // Every second frame is read and stands for the next: the window is sixteen frames long.
+    let mut peaks: Vec<Vec<(f64, f32)>> = Vec::with_capacity(count.div_ceil(2));
+    for f in (0..count).step_by(2) {
+        // Around the frame's middle, with silence past either end.
+        let start = (f * HOP + N / 2) as i64 - (NOTES_N / 2) as i64;
+        for (i, v) in input.iter_mut().enumerate() {
+            *v = usize::try_from(start + i as i64).ok().and_then(|k| x.get(k)).copied().unwrap_or(0.0) * window[i];
+        }
+        let mut found = Vec::new();
+        if fft.process_with_scratch(&mut input, &mut spectrum, &mut scratch).is_ok() {
+            for (p, c) in power.iter_mut().zip(&spectrum) {
+                *p = c.norm_sqr();
+            }
+            let floor = power[lo..=hi].iter().copied().fold(0f32, f32::max) * 1e-3;
+            for k in lo..=hi {
+                let p = power[k];
+                if p > floor && p > power[k - 1] && p >= power[k + 1] {
+                    let (a, b, c) = (power[k - 1].max(1e-12).ln(), p.max(1e-12).ln(), power[k + 1].max(1e-12).ln());
+                    let d = 0.5 * (a - c) / (a - 2.0 * b + c);
+                    let d = if d.is_finite() { d.clamp(-0.5, 0.5) } else { 0.0 };
+                    let semi = 12.0 * (((k as f64 + f64::from(d)) * bin_hz) / 440.0).log2();
+                    // Loudness counts by its square root, so the quiet notes of a chord are heard beside a loud bass.
+                    let mag = p.sqrt().sqrt();
+                    found.push((semi, mag));
+                }
+            }
+        }
+        peaks.push(found);
+    }
+    (0..count)
+        .map(|f| {
+            let mut c = [0f32; 12];
+            for &(semi, mag) in &peaks[f / 2] {
+                let semi = semi - tuning;
+                // A is 9 semitones above C. A peak far between two semitones says little about either.
+                let class = ((semi.round() as i64 + 9).rem_euclid(12)) as usize;
+                c[class] += mag * (1.0 - 2.0 * (semi - semi.round()).abs()).max(0.0) as f32;
+            }
+            let total: f32 = c.iter().sum();
+            if total > 0.0 {
+                for v in &mut c {
+                    *v /= total;
+                }
+            }
+            c
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -4,9 +4,22 @@ use crate::show::Do;
 use bevy::prelude::*;
 use play_world::{Keys, State};
 
-pub fn plugin(app: &mut App) { app.add_systems(Update, (keys.run_if(|a: Res<crate::Asked>| a.film.is_none() && a.measure.is_none()), again).in_set(Do::Keys)); }
+/// A gamepad someone holds: a button of it was pressed, or a stick pushed and let go. Some keyboards and other things say
+/// they are gamepads, and one whose stick never rests would walk the player off by itself.
+#[derive(Component)]
+pub struct Real;
 
-fn keys(held: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, eye: Res<Eye>, mut keys: ResMut<Keys>) {
+pub fn plugin(app: &mut App) { app.add_systems(Update, (real, keys.run_if(|a: Res<crate::Asked>| a.film.is_none() && a.measure.is_none()), again).in_set(Do::Keys)); }
+
+fn real(mut commands: Commands, mut pushed: Local<Vec<Entity>>, pads: Query<(Entity, &Gamepad), Without<Real>>) {
+    for (e, pad) in &pads {
+        let far = pad.left_stick().length().max(pad.right_stick().length());
+        if far > 0.5 && !pushed.contains(&e) { pushed.push(e) }
+        if pad.get_just_pressed().next().is_some() || (far < 0.15 && pushed.contains(&e)) { commands.entity(e).insert(Real); }
+    }
+}
+
+fn keys(held: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad, With<Real>>, eye: Res<Eye>, mut keys: ResMut<Keys>) {
     let one = |a: KeyCode, b: KeyCode| f32::from(u8::from(held.any_pressed([a, b])));
     let mut go = Vec2::new(one(KeyCode::KeyD, KeyCode::ArrowRight) - one(KeyCode::KeyA, KeyCode::ArrowLeft), one(KeyCode::KeyW, KeyCode::ArrowUp) - one(KeyCode::KeyS, KeyCode::ArrowDown)).normalize_or_zero();
     let mut jump = held.pressed(KeyCode::Space);
@@ -25,6 +38,6 @@ fn again(world: &mut World) {
     let held = world.resource::<ButtonInput<KeyCode>>();
     let won = *world.resource::<State>() == State::Won;
     let mut asked = held.just_pressed(KeyCode::KeyR) || (won && held.just_pressed(KeyCode::Enter));
-    asked |= won && world.query::<&Gamepad>().iter(world).any(|p| p.just_pressed(GamepadButton::Start));
+    asked |= won && world.query_filtered::<&Gamepad, With<Real>>().iter(world).any(|p| p.just_pressed(GamepadButton::Start));
     if asked { play_world::start_again(world) }
 }

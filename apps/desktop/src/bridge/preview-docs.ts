@@ -55,6 +55,20 @@ Price holds until the end of the month. Ask about the cell warranty.
 
 Lead time is four weeks. They can ship a loaner controller.
 `,
+  'P2 build/Choosing the cells.md': `# Choosing the cells
+
+A short review of what is known about lithium cells, for the P2 pack.
+
+## What limits a cell
+
+The energy a cell can hold is set by its two electrodes and by what the electrolyte can stand [@goodenough2013]. Layered cathodes store the most, and lose the most when they are pushed [@whittingham2004, p. 4275].
+
+What a pack needs is not the best cell on paper but the one that ages well.
+
+## References
+
+<!-- references: apa -->
+`,
   'Personal/Reading list.md': `# Reading list
 
 - The Design of Everyday Things

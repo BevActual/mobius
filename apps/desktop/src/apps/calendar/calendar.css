@@ -1,0 +1,546 @@
+/*
+ * Calendar, in the manner of Apple's: a quiet grid, events as soft tinted blocks with a coloured edge, today in the
+ * accent, weekends a shade back. Everything is drawn from the theme's tokens, so light and dark both follow.
+ */
+
+/* The head: back, Today and forward at the start; the view in the middle; quick add and New event at the end. */
+/* A row that wraps rather than overlaps: in a narrow window the quick add and New event go to a second line. */
+/* Back, Today and Forward are one control, in the same capsule as the Browser's back and forward. */
+.cal-step { display: flex; align-items: center; gap: 2px; }
+/* Today: a quiet bordered button between the arrows. */
+.cal-step > .cal-today { height: var(--control-h); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--fill); box-shadow: none; font-weight: var(--fw-regular); color: var(--ink); }
+.cal-step > .cal-today:hover { background: var(--fill-hover); }
+
+/* Quick add: one line, said in words; what it will add shows underneath before Enter. */
+
+/* Day headings: the date large, today in an accent circle; a heading opens its day. */
+.calendar-page .cal-days { border-bottom: 1px solid var(--line); }
+.calendar-page .cal-day-head { display: flex; align-items: baseline; justify-content: flex-start; padding-left: 12px !important; gap: 6px; padding: 8px 6px; border: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; border-radius: 0; }
+.calendar-page .cal-day-head:disabled { cursor: default; color: var(--muted); }
+.calendar-page .cal-day-head:not(:disabled):hover b { background: var(--soft); }
+.calendar-page .cal-day-head b { display: inline-grid; place-items: center; min-width: var(--control-h); height: var(--control-h); padding: 0 var(--sp-1); border-radius: var(--radius-control); font-size: var(--fs-lg); font-weight: var(--fw-medium); color: var(--ink); }
+.calendar-page .cal-day-head[data-today] { color: var(--ink); }
+.calendar-page .cal-day-head[data-today] b, .calendar-page .cal-day-head[data-today]:not(:disabled):hover b { min-width: 0; width: var(--control-h); padding: 0; background: var(--ink); color: var(--on-ink); border-radius: 50%; font-weight: var(--fw-semibold); }
+
+/* The grid: hour lines, a fainter half-hour line, weekends a shade back, today a breath of accent. */
+.calendar-page .cal-column { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px); background-position: 0 0, 0 calc(var(--hour, 64px) / 2); background-size: 100% var(--hour, 64px); touch-action: none; }
+.calendar-page .cal-month-cell[data-weekend]:not([data-outside]) { background-color: color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+/* Outside working hours (the whole of a day off): the same quiet tint the weekend had, under the events and the clicks. */
+.calendar-page .cal-offhours { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--ink) 4%, transparent); pointer-events: none; }
+.calendar-page .cal-grid[data-dragging] { cursor: grabbing; user-select: none; }
+.calendar-page .cal-hour { font-size: var(--fs-xs); }
+
+/* Events: a soft tint of the calendar's colour with one 3px edge in it, the title in ink and the time quieter. */
+.calendar-page .cal-event { --event-tint: color-mix(in srgb, var(--event) var(--event-fill, 14%), var(--paper)); border: 0; border-left: 3px solid var(--event); border-radius: var(--radius-small); padding: 3px var(--sp-2) 3px 7px; background: var(--event-tint); color: var(--ink); font-size: var(--fs-sm); line-height: var(--lh-tight); transition: box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.calendar-page .cal-event b { font-weight: var(--fw-medium); }
+.calendar-page .cal-event span { color: var(--muted); }
+.calendar-page .cal-event:hover { background: color-mix(in srgb, var(--event) calc(var(--event-fill, 14%) + 8%), var(--paper)); }
+.calendar-page .cal-event[data-movable] { cursor: default; touch-action: none; user-select: none; }
+.calendar-page .cal-event[data-dragging] { z-index: 4; box-shadow: var(--shadow-2); opacity: 0.9; background: var(--event-tint); cursor: grabbing; }
+.cal-repeat { position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; opacity: 0.6; }
+.calendar-page .cal-event[data-compact] .cal-repeat { display: none; }
+/* Stretching: the bottom edge of a timed event. */
+.cal-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+.calendar-page .cal-column > .cal-event:hover .cal-resize::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 16px; height: 2px; margin-left: -8px; border-radius: 1px; background: color-mix(in srgb, var(--event) 70%, transparent); }
+
+/* A new event swept out on empty time. */
+.cal-sweep { position: absolute; z-index: 3; left: 2px; right: 4px; padding: 3px 7px; border-radius: var(--radius-small); border-left: 3px solid var(--accent); background: var(--sel); color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); pointer-events: none; overflow: hidden; }
+
+/* A day an event is being carried to. */
+.calendar-page [data-drop] { box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* Tasks with due dates: a ring to tick, like Reminders in Apple's Calendar. */
+.cal-task { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 1px var(--sp-1); border-radius: var(--radius-small); font-size: var(--fs-sm); line-height: 18px; cursor: pointer; }
+.cal-task:hover, .cal-task[data-lit] { background: var(--soft); }
+.cal-task-due { font-style: normal; color: var(--muted); }
+.cal-task input { appearance: none; flex: none; width: 13px; height: 13px; margin: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; cursor: pointer; }
+.cal-task input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--bg); }
+.cal-task input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cal-task span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-task[data-done] span { color: var(--muted); text-decoration: line-through; }
+
+/* Month: the date top right, the first of a month named, today in an accent circle. */
+.calendar-page .cal-month-head span { text-align: right; padding: 6px 10px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
+.calendar-page .cal-month-cell { gap: 2px; padding: 3px 4px 4px; }
+.calendar-page .cal-month-day { align-self: flex-end; min-width: 24px; height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius-control); background: transparent; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--ink); cursor: pointer; }
+.calendar-page .cal-month-day:hover { background: var(--soft); }
+.calendar-page .cal-month-cell[data-today] .cal-month-day { min-width: 0; width: 24px; padding: 0; background: var(--ink); color: var(--on-ink); border-radius: 50%; font-weight: var(--fw-semibold); }
+.calendar-page .cal-month-cell[data-outside] .cal-month-day { color: var(--muted); }
+.calendar-page .cal-month-cell .cal-event[data-compact]:not([data-all-day]) { background: transparent; border-left: 0; padding-left: 4px; color: var(--ink); }
+.calendar-page .cal-month-cell .cal-event[data-compact]:not([data-all-day])::before { content: ""; flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--event); }
+.calendar-page .cal-month-cell .cal-event[data-compact]:not([data-all-day]):hover { background: var(--soft); }
+.calendar-page .cal-month-cell .cal-event[data-suggested][data-compact] { color: var(--mobius); }
+.calendar-page .cal-more { font-weight: var(--fw-medium); }
+
+/* Undo, floating at the foot of the page like a toast. */
+
+/* The editor: title and place up top, then the times as one grouped inset list. */
+.cal-editor { gap: var(--sp-3); border-radius: var(--sheet-radius); }
+/* Inside the sheet, groups follow its corner: its radius less the padding that insets them. */
+.cal-editor .cal-editor-group { border-radius: calc(var(--sheet-radius) - var(--sp-4)); }
+.cal-editor .cal-editor-place { background: transparent !important; padding-left: 0 !important; color: var(--muted) !important; min-height: 24px !important; }
+.cal-editor .cal-editor-title { background: transparent !important; padding-left: 0 !important; font-size: var(--fs-xl) !important; border-radius: 0 !important; border-bottom: 1px solid var(--line) !important; }
+.cal-editor .cal-editor-title:focus-visible, .cal-editor .cal-editor-place:focus-visible { outline: none; border-bottom-color: var(--accent) !important; }
+/* A new event's title that says when: what it will be called, and the way back to the words as typed. */
+.cal-editor .cal-editor-said { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.cal-editor-said > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-editor-keep { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: default; }
+.cal-editor-keep:hover { text-decoration: underline; }
+.cal-editor .cal-editor-place { border-radius: 0 !important; border-bottom: 1px solid transparent !important; }
+.cal-editor-group { display: flex; flex-direction: column; border-radius: var(--radius-group); background: var(--field); }
+.cal-editor-group > .cal-editor-row { min-height: var(--row-list); padding: 4px 10px; }
+.cal-editor-group > .cal-editor-row + .cal-editor-row { border-top: 1px solid var(--line); }
+.cal-editor-group > .cal-editor-row > span { width: 72px; color: var(--ink); font-size: var(--fs-sm); }
+.cal-editor-group input:not([type="checkbox"]), .cal-editor-group select { background: var(--bg) !important; }
+.cal-editor-group > .cal-editor-check { justify-content: space-between; }
+/* The shared day and time fields: the day takes the room, the time keeps enough for "11:45 PM" and its length. */
+.cal-editor-row > .ui-date-field { flex: 1 1 0; min-width: 0; }
+.cal-editor-row > .ui-time-field { flex: 0 0 150px; }
+.cal-editor-row > .ui-field:has(.ui-select) { flex: 0 1 auto; min-width: 0; }
+.cal-editor-group > .ui-switch-row.cal-editor-row > label > span { width: auto; }
+/* All day as a switch. */
+@media (prefers-reduced-motion: reduce) { .calendar-page .cal-event { transition: none; } }
+
+/* The mini month in the sidebar. */
+
+/* One add button beside the quick-add field: a round +. */
+
+/* A suggestion opens beside its dashed event, as an event's popover does in Calendar. */
+.cal-suggest-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); font-size: var(--fs-sm); }
+.cal-suggest-pop-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--mobius); }
+.cal-suggest-pop-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.cal-suggest-pop-when { color: var(--muted); font-size: var(--fs-xs); }
+.cal-suggest-pop-fields { display: flex; flex-direction: column; gap: 6px; margin: 2px 0; }
+.cal-suggest-pop-fields > input { padding: 4px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: inherit; }
+.cal-suggest-pop-fields > input.cal-editor-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.cal-suggest-pop-fields > input:focus-visible { outline: none !important; box-shadow: none !important; border-bottom-color: var(--accent); }
+.cal-suggest-pop-fields .cal-editor-group { margin-top: 4px; }
+.cal-suggest-pop-fields .cal-editor-group > .cal-editor-row { display: flex; align-items: center; gap: 6px; }
+.cal-suggest-pop-fields .cal-editor-group > .cal-editor-row > span { width: 44px; }
+.cal-suggest-pop-fields .cal-editor-row > .ui-time-field { flex-basis: 118px; }
+.cal-suggest-pop .review-why { margin: 4px 0 0; }
+.cal-suggest-pop-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.cal-suggest-pop .cal-suggestion-actions { margin-top: 6px; display: flex; gap: 4px; justify-content: flex-end; }
+
+/* The event sheet's day and time, written as the person writes them, with a small month to pick from. */
+.cal-suggest-pop .review-why { white-space: normal; overflow: visible; text-overflow: clip; font-size: var(--fs-sm); color: var(--ink); }
+
+/* A suggestion kept turns solid where it is, then becomes the event. */
+.calendar-page .cal-event[data-suggested] { transition: background-color var(--dur-med) var(--ease), border-color var(--dur-med) var(--ease), color var(--dur-med) var(--ease); }
+.calendar-page .cal-event[data-suggested][data-keeping] { border-style: solid; border-width: 0 0 0 3px; border-color: var(--event); background: color-mix(in srgb, var(--event) 14%, var(--paper)); color: var(--ink); }
+/* An all-day event of several days is one bar across them: the days it joins have square ends that reach the cell edge, and its title shows once per week row. */
+.calendar-page .cal-month-cell { overflow: clip; overflow-clip-margin: 1px; }
+.calendar-page .cal-month-cell .cal-event[data-joins-before], .calendar-page .cal-month-cell .cal-event[data-joins-after] { position: relative; z-index: 1; }
+.calendar-page .cal-month-cell .cal-event[data-joins-before] { margin-left: -5px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.calendar-page .cal-month-cell .cal-event[data-joins-after] { margin-right: -5px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.calendar-page .cal-month-cell .cal-event[data-quiet] b { visibility: hidden; }
+.calendar-page .cal-all-day-cell .cal-event[data-joins-before] { margin-left: -3px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.calendar-page .cal-all-day-cell .cal-event[data-joins-after] { margin-right: -2px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.calendar-page .cal-all-day-cell .cal-event[data-quiet] b { visibility: hidden; }
+/* An event that is also a task in Tasks carries a small tick before its title. */
+.calendar-page .cal-from-tasks { display: inline-block; width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
+/* An event with times that runs over several days is drawn as a bar too, like an all-day one, not as a dot each day. */
+.calendar-page .cal-month-cell .cal-event[data-compact][data-span]:not([data-all-day]) { background: var(--event-tint); border-left: 3px solid var(--event); padding-left: 6px; }
+.calendar-page .cal-month-cell .cal-event[data-compact][data-span]:not([data-all-day])::before { display: none; }
+.calendar-page .cal-month-cell .cal-event[data-compact][data-span]:not([data-all-day]):hover { background: color-mix(in srgb, var(--event) 22%, var(--paper)); }
+
+/* An event opened from the grid edits in a popover beside it, as in Calendar: no dimmed window, the week stays in view. */
+.cal-pop-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.cal-pop-layer > .cal-editor[data-pop] { position: fixed; width: min(392px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; pointer-events: auto; box-shadow: var(--shadow-3); }
+/* The new event a popover is making, drawn where it will go. */
+.calendar-page .cal-sweep[data-pending] { box-shadow: var(--shadow-2); }
+
+/* The event picked out: a tint of its colour over the fill and an ink ring, so the selection is plain without a loud block. */
+.calendar-page .cal-event[data-selected], .calendar-page .cal-event[data-selected]:hover { background: color-mix(in srgb, var(--event) 22%, var(--paper)); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.calendar-page .cal-month-cell .cal-event[data-compact][data-selected]:not([data-all-day]) { background: var(--sel); }
+
+/* The current time: faint across the week, strong across today, and written in red in the hour column. */
+.calendar-page .cal-now-across { position: absolute; right: 0; height: 1px; background: var(--danger); opacity: 0.55; pointer-events: none; z-index: 1; }
+.calendar-page .cal-now-time { position: absolute; right: 4px; z-index: 2; transform: translateY(-50%); padding: 1px 3px; white-space: nowrap; border-radius: var(--radius-small); background: var(--paper); color: var(--danger); font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+/* Now is red, one hairline with a small dot at its start (Google Calendar, Fantastical). */
+.calendar-page .cal-now { height: 1px; background: var(--danger); z-index: 3; pointer-events: none; }
+.calendar-page .cal-now::before { left: -4px; top: -4px; width: 9px; height: 9px; background: var(--danger); }
+/* In the popover the row names take less room, so a whole date fits beside its time. */
+.cal-editor[data-pop] .cal-editor-group > .cal-editor-row > span { width: 56px; }
+/* The popover's title and place read as text being written, without a ring around them. */
+.cal-editor[data-pop] .cal-editor-title:focus, .cal-editor[data-pop] .cal-editor-place:focus { outline: none; box-shadow: none !important; }
+/* Undo keeps an edge in dark, where the page and the toast are the same colour. */
+/* The popover points at what opened it: a small arrow on the side the event is, level with it. */
+.cal-pop-layer > .cal-editor[data-pop] { overflow: visible; }
+.cal-editor[data-pop][data-side]::before { content: ""; position: absolute; top: calc(var(--arrow) - 8px); width: 16px; height: 16px; background: var(--bg); transform: rotate(45deg); box-shadow: -1px 1px 0 0 color-mix(in srgb, var(--line) 60%, transparent); }
+.cal-editor[data-pop][data-side="left"]::before { left: -8px; }
+.cal-editor[data-pop][data-side="right"]::before { right: -8px; transform: rotate(225deg); }
+/* Delete in the popover: plain red words, centred at its foot, as in Calendar. */
+.cal-pop-foot { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.cal-pop-foot .spacer { flex: 1; }
+.cal-pop-delete { margin-left: -10px; padding: 4px 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--danger); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; }
+.cal-pop-delete:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.cal-pop-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Different in the way of the space being tried (ways.css marks words the same). */
+.calendar-page .cal-event[data-way] { box-shadow: inset 0 0 0 1.5px var(--c-violet); }
+/* What Mobius's last turn added or changed waits dashed, as a proposed task does, until it is kept. */
+.calendar-page .cal-event[data-proposed], .calendar-page .cal-event[data-suggested]:not([data-keeping]) { outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; border-left-color: transparent; background: var(--paper); color: var(--mobius); }
+.calendar-page .cal-event[data-suggested]:not([data-keeping]) { border: 0; }
+.calendar-page :is(.cal-event[data-proposed], .cal-event[data-suggested]:not([data-keeping])) span { color: color-mix(in srgb, var(--mobius) 65%, var(--muted)); }
+.calendar-page > .cal-review { width: auto; max-width: none; margin: 0 var(--sp-3) var(--sp-2); }
+/* A search hit's day, in its calendar's colour, before its title. */
+.cal-hit-day { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 56px; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
+.cal-hit-day::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--event); }
+.calendar-row[data-proposed] { outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); outline-offset: -1px; border-radius: var(--row-radius); }
+/* The sidebar's calendars: plain rows, the calendar's colour as a small dot. A hidden calendar's dot is an empty ring
+   and its name fades; pressing the row brings it back. */
+/* The same square swatch as an event's edge, so the calendar and its events read as one thing. */
+.calendar-row .cal-dot { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-small); background: var(--swatch); box-shadow: inset 0 0 0 1.5px var(--swatch); }
+.calendar-row .cal-dot svg { width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.calendar-row .cal-dot[data-tasks] { --swatch: var(--muted); }
+.calendar-row[aria-pressed="false"] .cal-dot { background: transparent; }
+.calendar-row[aria-pressed="false"] .cal-dot svg { display: none; }
+.calendar-row[aria-pressed="false"] .ui-side-name { color: var(--faint); }
+.calendar-row .cal-lock { margin-left: auto; }
+.cal-dock svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cal-from-mobius { display: inline-grid; place-items: center; color: var(--mobius); }
+/* The all-day row: each item reads whole, on up to two lines, two a day, then "+N more". */
+/* Up to two lines each, so a title reads whole; three a day, then "+N more". */
+.calendar-page .cal-all-day-cell .cal-event b, .calendar-page .cal-all-day-cell .cal-task span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
+.calendar-page .cal-all-day-cell .cal-task { align-items: flex-start; line-height: 16px; }
+.calendar-page .cal-all-day-cell .cal-task input { margin-top: 1.5px; }
+.calendar-page .cal-done-count { padding: 0 4px; font-size: var(--fs-xs); color: var(--muted); }
+.calendar-page .cal-all-day-cell .cal-event[data-quiet] { min-height: 18px; }
+.calendar-page .cal-all-day-cell .cal-more { padding: 0 4px; font-weight: var(--fw-medium); }
+.calendar-page .cal-all-day > .cal-fewer { border: 0; background: none; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.calendar-page .cal-all-day-cell .cal-event[data-joins-before] { border-left-color: transparent; }
+/* While search reads the calendars: grey bars the shape of the rows to come, never a spinner. */
+.cal-loading { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.cal-loading-bar { height: 12px; border-radius: var(--radius-small); background: var(--sel); }
+.cal-loading-bar:nth-child(2) { width: 80%; }
+.cal-loading-bar:nth-child(3) { width: 60%; }
+
+/* Year view: the whole year on one screen, four months across and three down. A day with events carries a dot under its
+   number, past days are grey so today reads as the edge, and today is the ink badge. */
+.calendar-page .cal-year { flex: 1; min-height: 0; overflow: auto; container-type: inline-size; padding: var(--sp-5) var(--sp-6); }
+.calendar-page .cal-year-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: var(--sp-4) var(--sp-6); }
+@container (max-width: 720px) { .calendar-page .cal-year-months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 520px) { .calendar-page .cal-year-months { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.calendar-page .cal-year-month { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.calendar-page .cal-year-name { align-self: flex-start; height: 24px; padding: 0 var(--sp-1); margin-left: calc(-1 * var(--sp-1)); border: 0; border-radius: var(--radius-control); background: transparent; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); cursor: pointer; }
+.calendar-page .cal-year-name:hover { background: var(--sel); }
+.calendar-page .cal-year-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-variant-numeric: tabular-nums; }
+.calendar-page .cal-year-weekday { display: grid; place-items: center; height: 18px; font-size: var(--fs-floor); color: var(--muted); }
+.calendar-page .cal-year-day { position: relative; justify-self: center; width: 28px; max-width: 100%; height: 28px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; font: inherit; font-size: calc((var(--fs-xs) + var(--fs-sm)) / 2); color: var(--ink); cursor: pointer; }
+.calendar-page .cal-year-day:hover { background: var(--sel); }
+.calendar-page .cal-year-day[data-past] { color: var(--muted); }
+.calendar-page .cal-year-day[data-busy]::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
+.calendar-page .cal-year-day[data-today] { background: var(--ink); color: var(--on-ink); font-weight: var(--fw-semibold); }
+.calendar-page .cal-year-day[data-today]::after { background: var(--on-ink); }
+
+/* A task with a due time, at its hour in Day and Week: a thin line on paper, beside any event it falls inside. Its time is in its name and tooltip, as events in a month keep theirs. */
+/* A timed task is the same block as an event (tint, small radius), with its circle where an event has its edge. */
+.calendar-page .cal-task[data-timed] { position: absolute; z-index: 2; height: 22px; padding: 0 var(--sp-2) 0 5px; background: color-mix(in srgb, var(--muted) 12%, var(--paper)); border: 0; border-radius: var(--radius-small); font-size: var(--fs-sm); }
+.calendar-page .cal-task[data-timed]:hover, .calendar-page .cal-task[data-timed][data-lit] { background: color-mix(in srgb, var(--muted) 20%, var(--paper)); }
+.calendar-page .cal-task-repeat { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cal-meeting { align-self: flex-start; }
+.cal-invitees { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 0 2px; list-style: none; color: var(--muted); font-size: var(--fs-sm); }
+/* Going?: the person's answer to an invitation, as Google Calendar's Yes / No / Maybe, the chosen one filled. */
+.cal-going { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: var(--fs-sm); color: var(--muted); }
+.cal-going > span { margin-right: 4px; }
+.cal-going-btn { min-height: 26px; padding: 2px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; cursor: pointer; transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.cal-going-btn[aria-disabled="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .cal-going-btn { transition: none; } }
+.cal-going-from { margin: 0; padding: 0 2px; font-size: var(--fs-sm); color: var(--muted); }
+.cal-going-btn:hover { background: var(--soft); }
+.cal-going-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: var(--fw-semibold); }
+.cal-going-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* "More options": the popover's way to the Event panel, plain words at its foot. */
+.cal-dock { display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.cal-dock:hover { text-decoration: underline; }
+/* In the Event panel: the panel is the sheet, so the form fills it and the notes have room. */
+.cal-editor[data-docked] { width: auto; min-height: 100%; padding: var(--sp-3) var(--sp-4) var(--sp-4); border-radius: 0; background: transparent; box-shadow: none; }
+.cal-editor[data-docked] textarea { min-height: 160px; }
+/* Someone invited: a link-like name that opens the Person panel. */
+.cal-invitee { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; cursor: pointer; }
+.cal-invitee:hover { text-decoration-color: currentColor; }
+
+/* The small month at the top of the Calendars panel. */
+.cal-mini { padding: var(--sp-2) var(--sp-2) var(--sp-3); }
+.cal-mini-head { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1) var(--sp-1); }
+.cal-mini-head strong { flex: 1; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.cal-mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; }
+.cal-mini-weekday { font-size: var(--fs-xs); color: var(--muted); padding-bottom: 2px; }
+.cal-mini-day { height: 26px; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: default; }
+.cal-mini-day:hover { background: var(--soft); }
+.cal-mini-day[data-other] { color: var(--muted); }
+.cal-mini-day[data-shown] { background: var(--sel); border-radius: 0; }
+/* Today is an ink ring; the fill is kept for the day chosen. */
+.cal-mini-day[data-today] { justify-self: center; width: 26px; padding: 0; background: var(--ink); color: var(--on-ink); border-radius: 50%; font-weight: var(--fw-semibold); }
+.cal-mini-day[aria-pressed="true"] { color: var(--paper); background: var(--ink); border-radius: var(--radius-small); font-weight: var(--fw-semibold); }
+.cal-mini-day[data-today][aria-pressed="true"] { border-radius: 50%; }
+.cal-mini-day:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* A timed event an hour or longer has room for its title on two lines. */
+.calendar-page .cal-column > .cal-event[data-tall] b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+
+/* An event's second line: the time, then its place only when at least its first word fits (see Place). */
+.calendar-page .cal-event .cal-event-when { display: flex; flex-wrap: wrap; align-self: stretch; height: 1lh; overflow: hidden; }
+.calendar-page .cal-event .cal-place { display: flex; min-width: 0; max-width: 100%; white-space: pre; }
+.calendar-page .cal-event .cal-place > span { flex: none; white-space: pre; }
+.calendar-page .cal-event .cal-place > .cal-place-rest { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The Notes box grows with what is written, with no resize grip. */
+form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc(3lh + 12px); max-height: 40vh; }
+/* Narrow day columns: the weekday drops to one letter ("T 19"). */
+.calendar-page .cal-day-head { container-type: inline-size; min-width: 0; }
+.calendar-page .cal-day-head .cal-wd-one { display: none; }
+@container (max-width: 90px) {
+  .calendar-page .cal-day-head .cal-wd { display: none; }
+  .calendar-page .cal-day-head .cal-wd-one { display: inline; }
+}
+
+/* A narrow day column (the Mobius panel open beside a week): a short block keeps its title alone; one an hour or
+   longer has room for when it starts under two lines of title. The place waits for the tooltip and the popover. */
+.calendar-page .cal-column { container-type: inline-size; container-name: cal-day; }
+@container cal-day (max-width: 120px) {
+  .calendar-page .cal-column > .cal-event:not([data-tall]) .cal-event-when { display: none; }
+  .calendar-page .cal-column > .cal-event .cal-place { display: none; }
+}
+/* Two events side by side in a day: a block too narrow for a time keeps its title alone. */
+.calendar-page .cal-column > .cal-event { container-type: inline-size; container-name: cal-block; }
+@container cal-block (max-width: 76px) {
+  .calendar-page .cal-column > .cal-event .cal-event-when { display: none; }
+}
+/* Mobius's change in Day and Week: its floating bar under the event, above the hours. */
+.calendar-page .cal-change-float { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); pointer-events: auto; }
+.calendar-page .cal-change-float[data-edge="start"] { left: 2px; transform: none; }
+.calendar-page .cal-change-float[data-edge="end"] { left: auto; right: 2px; transform: none; }
+.calendar-page .cal-change-float .change-float { margin: 0; align-items: stretch; }
+/* Quick add: what was understood, as pills (Fantastical): when, where, which calendar. */
+:is(.cal-foot-said) .cal-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-panel); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; }
+:is(.cal-foot-said) .cal-pill[data-kind="calendar"] { color: var(--muted); }
+/* With more than one calendar the pill is a menu: the same pill, with a chevron, and a fill on hover. */
+:is(.cal-foot-said) button.cal-pill { gap: 4px; padding-right: 6px; border: 0; font: inherit; font-size: var(--fs-xs); cursor: default; }
+:is(.cal-foot-said) button.cal-pill:hover, :is(.cal-foot-said) button.cal-pill[aria-expanded="true"] { background: var(--line); color: var(--ink); }
+:is(.cal-foot-said) button.cal-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Month: an event across days is one bar per week row: the edge only where it truly starts, its title once. */
+.calendar-page .cal-month-cell .cal-event.cal-event[data-joins-before], .calendar-page .cal-month-cell .cal-event.cal-event[data-compact][data-span][data-joins-before]:not([data-all-day]) { border-left: 0; padding-left: 9px; }
+
+/* The Event panel: fields in a grouped card with hairlines, as in Settings; Notes a plain area; one row of actions. */
+.cal-editor:is([data-docked], [data-pop]) .cal-editor-group { background: var(--paper); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-group); }
+.cal-editor:is([data-docked], [data-pop]) .cal-editor-group input:not([type="checkbox"]), .cal-editor:is([data-docked], [data-pop]) .cal-editor-group select { background: transparent !important; }
+.cal-editor[data-docked] textarea { background: transparent; border: 0; box-shadow: none; padding: var(--sp-2) 2px; }
+.cal-editor[data-docked] textarea:focus-visible { outline: none; box-shadow: inset 0 -1px 0 var(--line); }
+.cal-editor-actions[data-docked] { flex-wrap: nowrap; align-items: center; gap: var(--sp-2); }
+.cal-editor-actions[data-docked] .cal-meeting { white-space: nowrap; background: none; box-shadow: none; border: var(--hairline-w) solid var(--line); }
+.cal-editor-calendar-name { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink); }
+.cal-swatch { flex: none; width: 10px; height: 10px; border-radius: var(--radius-small); background: var(--swatch); }
+.cal-editor-where { display: flex; align-items: center; gap: var(--sp-2); }
+.cal-editor-where > .cal-editor-place { flex: 1; min-width: 0; }
+.cal-join { flex: none; }
+.cal-editor-actions[data-docked] .cal-pop-delete { margin-left: 0; }
+.cal-editor[data-docked] { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+.cal-editor-actions[data-docked] .cal-meeting { min-width: 0; padding: 0 var(--sp-2); border: 0; color: var(--ink); }
+.cal-editor-actions[data-docked] .cal-meeting:hover { background: var(--soft); }
+.cal-editor-actions[data-docked] .cal-pop-delete { padding: 4px var(--sp-2); }
+
+/* Which times of a repeating event: a short list of choices, as calendars ask. */
+.cal-scope-list { display: grid; gap: var(--sp-1); }
+.cal-scope-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-h); padding: 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-2)); border-radius: var(--radius-control); font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
+.cal-scope-row input { margin: 0; accent-color: var(--ink); outline: none; }
+/* The library's ring, around the whole row rather than the small circle. */
+.cal-scope-row:has(input:focus-visible) { outline: var(--focus-w) solid var(--ink); outline-offset: var(--hairline-w); }
+.cal-scope-when { color: var(--muted); }
+/* The popover's notes are a plain area, as on the Event page. */
+.cal-editor[data-pop] textarea { background: transparent; border: 0; box-shadow: none; padding: var(--sp-2) 2px; }
+.cal-editor[data-pop] textarea:focus-visible { outline: none; box-shadow: inset 0 -1px 0 var(--line); }
+/* The docked Event panel's quiet word once its changes are kept. */
+.cal-editor-kept { font-size: var(--fs-sm); color: var(--muted); }
+/* A calendar of one's own: its ⋯ at the row's trailing edge, shown on hover or focus. */
+.calendar-row-item { position: relative; }
+.calendar-row-item .cal-row-more { position: absolute; top: 50%; right: var(--sp-1); transform: translateY(-50%); opacity: 0; }
+.calendar-row-item:hover .cal-row-more, .calendar-row-item .cal-row-more:focus-visible, .calendar-row-item .cal-row-more[aria-expanded="true"] { opacity: 1; }
+
+/* ── The Calendar day piece: one day as a list, beside any app ───────────────────────────────────────────────────────── */
+.cal-piece { display: flex; flex-direction: column; gap: var(--sp-2); height: 100%; box-sizing: border-box; padding: var(--sp-2) var(--sp-2) var(--sp-4); overflow: auto; }
+.cal-piece-bar { display: flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-1); }
+.cal-piece-day { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; }
+.cal-piece-day span { color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; }
+.cal-piece-today { width: auto; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.cal-piece-list { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.cal-piece-event { display: grid; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--event) 12%, transparent); box-shadow: inset 3px 0 0 var(--event); }
+.cal-piece-event[data-proposed] { background: none; box-shadow: none; outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; }
+.cal-piece-open { display: grid; gap: 2px; min-width: 0; padding: var(--sp-1) 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.cal-piece-open:disabled { cursor: default; opacity: 1; }
+.cal-piece-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.cal-piece-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.cal-piece-answer { display: flex; gap: var(--sp-2); padding-bottom: var(--sp-1); }
+.cal-piece-empty { margin: var(--sp-6) 0 0; color: var(--muted); text-align: center; font-size: var(--fs-md); }
+
+/* Custom repeat: Every [n] [unit], the week's days as chips, then when it ends. */
+.cal-repeat-dialog .ui-dialog-body { display: grid; gap: var(--sp-4); }
+.cal-repeat-every { display: grid; grid-template-columns: auto 72px 1fr; gap: var(--sp-2); align-items: start; }
+.cal-repeat-every > span { line-height: var(--control-h, 32px); color: var(--muted); font-size: var(--fs-sm); }
+.cal-repeat-days { display: flex; gap: var(--sp-1); }
+.cal-repeat-days .chip { flex: 1; justify-content: center; }
+.cal-repeat-days .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+
+/* Agenda: the coming weeks as a list, one row per day with something on it. */
+.calendar-page .cal-agenda { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-4) var(--sp-6); }
+.calendar-page .cal-agenda-empty { margin: var(--sp-6) auto; color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.calendar-page .cal-agenda-day { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); max-width: 880px; margin: 0 auto; }
+.calendar-page .cal-agenda-date { display: flex; align-items: center; white-space: nowrap; gap: 6px; align-self: start; padding: 4px 6px; border: 0; background: transparent; font: inherit; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; border-radius: var(--radius-control); text-align: left; transition: background var(--dur-fast) var(--ease); }
+.calendar-page .cal-agenda-date:hover { background: var(--soft); }
+.calendar-page .cal-agenda-num { display: inline-grid; place-items: center; min-width: 26px; height: 26px; font-size: var(--fs-lg); font-weight: var(--fw-medium); color: var(--ink); border-radius: 50%; }
+.calendar-page .cal-agenda-day[data-today] .cal-agenda-num { background: var(--ink); color: var(--on-ink); font-weight: var(--fw-semibold); }
+.calendar-page .cal-agenda-day[data-today] .cal-agenda-wd { color: var(--ink); }
+.calendar-page .cal-agenda-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.calendar-page .cal-agenda-event { display: grid; grid-template-columns: 10px 144px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer; border-radius: var(--radius-control); transition: background var(--dur-fast) var(--ease); }
+.calendar-page .cal-agenda-event:hover { background: var(--soft); }
+.calendar-page .cal-agenda-event[data-picked] { background: color-mix(in srgb, var(--event) 14%, transparent); }
+.calendar-page .cal-agenda-event[data-proposed] { outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; color: var(--mobius); }
+.calendar-page .cal-agenda-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--event); }
+.calendar-page .cal-agenda-when { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calendar-page .cal-agenda-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
+.calendar-page .cal-agenda-where { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.calendar-page .cal-agenda-task { padding-left: 8px; }
+
+/* View settings: week numbers and a second time zone. */
+.calendar-page .cal-corner { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; padding: 0 0 6px; min-width: 0; }
+.calendar-page .cal-corner .cal-week-no { padding-right: 6px; }
+.calendar-page .cal-week-no { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.calendar-page .cal-corner .cal-week-no { text-align: right; }
+.calendar-page .cal-zones { display: flex; justify-content: flex-end; gap: 0; font-size: var(--fs-floor); color: var(--muted); letter-spacing: 0.02em; }
+.calendar-page .cal-zones span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.calendar-page .cal-zones span:first-child { flex: 1; padding-right: 4px; }
+.calendar-page .cal-zones span:last-child { flex: none; width: 66px; padding-right: 6px; color: var(--ink); }
+.calendar-page .cal-hour-zone { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.calendar-page .cal-month-cell { position: relative; }
+.calendar-page .cal-month-cell > .cal-week-no { position: absolute; top: 8px; left: 8px; pointer-events: none; }
+.cal-view-settings { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }
+.cal-view-head { margin: var(--sp-2) 0 calc(var(--sp-1) * -1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); }
+.cal-view-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.cal-view-note { margin: calc(var(--sp-1) * -1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Team calendars (calendar-team.tsx): the shared mark on a row, and the New team calendar sheet. */
+.calendar-row .cal-shared { flex: none; width: 14px; height: 14px; margin-left: auto; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; }
+.calendar-row .cal-shared + .cal-lock { margin-left: 4px; }
+.cal-team-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cal-team-colours { display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-team-colour { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--swatch); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.cal-team-colours .cal-team-colour[aria-checked="true"] { background: var(--swatch); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+.cal-team-colour:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Free/busy (calendar-busy.tsx): a line under Invite, and Find a Time's day for everyone invited. */
+.cal-busy-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 22px; font-size: var(--fs-sm); }
+.cal-busy-then { color: var(--warning); }
+.cal-busy-then[data-free] { color: var(--muted); }
+.cal-find-open { flex: none; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.cal-find-open:hover { background: var(--sel); }
+.cal-find .ui-dialog-body { gap: var(--sp-3); }
+.cal-find-day { display: flex; align-items: center; gap: var(--sp-2); }
+.cal-find-date { min-width: 200px; font-weight: var(--fw-semibold); text-align: center; }
+.cal-find-grid { display: flex; flex-direction: column; gap: 6px; }
+.cal-find-row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: var(--sp-2); }
+.cal-find-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.cal-find-track { position: relative; height: 22px; border-radius: var(--radius-small); background: var(--soft); }
+.cal-find-hours .cal-find-track { height: 16px; background: none; }
+.cal-find-hour { position: absolute; top: 0; transform: translateX(-50%); color: var(--muted); font-size: var(--fs-floor); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cal-find-hour:first-child { transform: none; }
+.cal-find-hour:last-child { transform: translateX(-100%); }
+.cal-find-busy { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-small); background: var(--muted); opacity: 0.55; }
+.cal-find-free { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow-y: auto; }
+.cal-find-slot { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.cal-find-slot:hover, .cal-find-slot:focus-visible { border-color: var(--ink); }
+.cal-find-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Rooms (K3): a Room mark on the calendar's row; a booking that lost a race to another is striped in the danger
+   colour, and its details say which booking had the room first. */
+.calendar-row .cal-room-mark { flex: none; padding: 0 5px; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-xs); line-height: 16px; }
+.calendar-page .cal-event[data-clash] { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--danger) 18%, transparent) 6px 9px); box-shadow: inset 3px 0 0 var(--danger); }
+.calendar-page .cal-event[data-clash][data-selected] { box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1.5px var(--ink); }
+.cal-clash { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--danger) 10%, var(--paper)); color: var(--danger); font-size: var(--fs-sm); }
+
+/* ---- The new look (new-look.css): moving through time and the views stand over the calendar, with quick add under Add. */
+/* A new event in words: a pop-up out of New event, its field as large as a title, what was understood under it. */
+.app[data-one] .stage .calendar-page { padding-top: var(--bar-h); }
+/* An event opened to read: a little more room round it than the form has. */
+.cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }
+.cal-editor[data-reading] .cal-invitees { display: none; }
+.cal-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.cal-bar .cal-step { display: flex; flex-direction: row; align-items: center; }
+
+/* ---- With the Desk on (docs/design/calendar.md): today is the widest day, its free time is said in words, and an event
+   is added in the field at the foot. The hours and the lists end above that field. */
+.one-bar-field.cal-bar { max-width: none; padding: 0; }
+.one-bar-field.cal-bar .cal-step { flex: none; gap: 0; height: 38px; padding: 0 3px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.one-bar-field.cal-bar .cal-step > .cal-today { background: none; }
+.one-bar-field.cal-bar .cal-step > .cal-today:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.calendar-page[data-desk] .cal-scroll { padding-bottom: var(--foot-room); scroll-padding: var(--sp-6) 0 var(--foot-room); }
+.calendar-page[data-desk] :is(.cal-agenda, .cal-year) { padding-bottom: var(--foot-room); }
+.calendar-page[data-desk] .cal-month { padding-bottom: calc(var(--foot-room) - var(--sp-2)); }
+.calendar-page[data-desk] > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); }
+
+/* The days: the name, then the date, and beside today's when the day is free. */
+.calendar-page[data-desk] .cal-days { border-bottom: 0; }
+.calendar-page[data-desk] .cal-day-head { align-items: center; gap: var(--sp-2); min-height: 58px; font-weight: var(--fw-medium); }
+.calendar-page[data-desk] .cal-day-head b { min-width: 0; height: auto; padding: 0; font-size: 21px; font-weight: var(--fw-semibold); letter-spacing: -0.02em; }
+.calendar-page[data-desk] .cal-day-head[data-today] b, .calendar-page[data-desk] .cal-day-head[data-today]:not(:disabled):hover b { width: auto; height: auto; background: none; color: var(--ink); font-size: 34px; font-weight: 700; letter-spacing: -0.03em; border-radius: 0; }
+.calendar-page[data-desk] .cal-day-head:not(:disabled):hover { background: var(--soft); }
+.calendar-page[data-desk] .cal-day-head:not(:disabled):hover b { background: none; }
+.cal-free-after { min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-regular); color: var(--muted); }
+.calendar-page[data-desk] .cal-days, .calendar-page[data-desk] .cal-all-day { padding-right: 0; }
+
+.calendar-page[data-desk] .cal-day-head:disabled { opacity: 1; color: var(--muted); }
+.calendar-page[data-desk] .cal-day-head:disabled[data-today] { color: var(--ink); }
+
+/* Half a sentence says nothing: a day too narrow for it leaves it out. */
+@container (max-width: 230px) { .calendar-page .cal-day-head .cal-free-after { display: none; } }
+
+/* All day: one bar across its days, its name once and as long as the bar. */
+.calendar-page[data-desk] .cal-all-day-cell { gap: 3px; padding: 3px 4px 6px; border-left-color: transparent; }
+.calendar-page[data-desk] .cal-all-day-cell :is(.cal-event, .cal-lane) { box-sizing: border-box; flex: none; height: 26px; min-height: 0; border-radius: 9px; align-items: center; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event { padding: 0 9px; border-left: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event b { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-joins-before] { margin-left: -5px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-joins-after] { margin-right: -4px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-span]:not([data-quiet]) { position: relative; z-index: 1; overflow: visible; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-span]:not([data-quiet]) b { flex: none; max-width: calc(var(--run, 1) * 100%); pointer-events: none; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-task { align-items: center; min-height: 25px; padding: 0 6px; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-task input { width: 14px; height: 14px; margin: 0; }
+
+.calendar-page[data-desk] .cal-hour + .cal-all-day-cell .cal-event[data-joins-before] { margin-left: 0; }
+
+/* The hours: today is known by its width and its large date, no line between the days, the hours as calm as they can be. An event is a soft
+   ground of its calendar's color with its time in that color, and no edge. */
+.calendar-page[data-desk] .cal-column { border-left: 0; background-image: linear-gradient(color-mix(in srgb, var(--line) 62%, transparent) 1px, transparent 1px); background-size: 100% var(--hour, 64px); background-position: 0 0; }
+.calendar-page[data-desk] .cal-offhours { background: color-mix(in srgb, var(--ink) 1.5%, transparent); }
+.calendar-page[data-desk] .cal-column[data-today] .cal-offhours { background: none; }
+.calendar-page[data-desk] .cal-now { height: 2px; border-radius: 2px; }
+.calendar-page[data-desk] .cal-column > .cal-event { --event-fill: 17%; border-left: 0; border-radius: 12px; padding: 6px 10px 6px 11px; }
+.calendar-page[data-desk] .cal-column > .cal-event .cal-event-when { color: color-mix(in srgb, var(--event) 45%, var(--ink)); }
+.calendar-page[data-desk] .cal-column > .cal-event[data-selected] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.calendar-page[data-desk] .cal-column > .cal-event[data-clash] { box-shadow: inset 3px 0 0 var(--danger); }
+.calendar-page[data-desk] .cal-column > .cal-event:is([data-proposed], [data-suggested]:not([data-keeping])) { box-shadow: none; }
+.calendar-page[data-desk] .cal-column > .cal-event[data-compact] { align-items: center; padding-top: 0; padding-bottom: 0; }
+.calendar-page[data-desk] .cal-column > .cal-event b { font-weight: var(--fw-semibold); }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event { padding-left: 14px; font-size: 14px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event b { font-size: 15px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event:not([data-compact])[data-tall] { padding-top: 8px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event:has(.cal-event-faces) b { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.cal-free { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 16px; color: var(--muted); font-size: var(--fs-md); pointer-events: none; }
+.cal-free > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-page .cal-event .cal-event-faces { display: flex; align-items: center; margin-top: 6px; overflow: visible; }
+.calendar-page .cal-event-faces .face { flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: var(--fw-semibold); object-fit: cover; }
+.calendar-page .cal-event-faces .face + .face { margin-left: -6px; }
+.cal-event-faces em { margin-left: 6px; font-style: normal; font-size: var(--fs-sm); }
+.calendar-page .cal-event[data-joins] { padding-right: 76px !important; }
+.cal-event-join { position: absolute; z-index: 2; right: 12px; height: 28px; padding: 0 14px; border: 0; border-radius: 14px; translate: 0 calc(-100% - 6px); background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
+.cal-event-join:hover { filter: brightness(1.06); }
+.cal-event-join:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* The field at the foot: what was understood stands over it. */
+.calendar-page .ui-foot-field input:focus-visible { box-shadow: none; }
+.cal-foot-said { display: flex; align-items: center; gap: var(--sp-2); }
+.cal-foot-said > p { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.cal-foot-said > p b { color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.cal-more-to svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.cal-view-pick { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 12px; border-radius: 14px; }
+.cal-view-pick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

@@ -8,8 +8,8 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use mobius_host::google_drive::{App, CHANGED, Endpoints, GoogleDrive, NOT_SET_UP, SECRET};
-use mobius_host::secrets::{MemorySecrets, Secrets};
+use mobius_host::apps::files::google_drive::{App, CHANGED, Endpoints, GoogleDrive, NOT_SET_UP, SECRET};
+use mobius_host::sign_in::secrets::{MemorySecrets, Secrets};
 use serde_json::{Value, json};
 
 fn jwt(claims: &Value) -> String {

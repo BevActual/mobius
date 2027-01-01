@@ -3,30 +3,37 @@ import { shellStandsDown } from '../ui/keyboardClaim';
 import { useCallback, useRef, useEffect, useState } from 'react';
 import type { ContextItem } from '@mobius/shared';
 import { appName } from '../apps';
-import { useMorphIn } from '../motion';
-import { Resizer } from '../Resizer';
-import { useAutoHide } from '../useAutoHide';
-import { useCommentThreads, useOpenComments, useSuggestions } from '../Comments';
-import type { Side } from '../resize';
-import { RESEARCH_FOLDER } from '../Research';
-import { titleFor, startingPage, researchChoices, researchPrompt } from '../research-format';
-import { ownTab } from '../Browser';
-import { setChatMode } from '../chat-mode';
-import { expandSlash } from '../skill-format';
+import { useMorphIn } from '../common/basics/motion';
+import { Resizer } from '../common/basics/Resizer';
+import { useAutoHide } from './useAutoHide';
+import { useCommentThreads, useOpenComments, useSuggestions } from '../common/pages/Comments';
+import type { Side } from '../common/basics/resize';
+import { RESEARCH_FOLDER } from '../apps/docs/research/Research';
+import { titleFor, startingPage, researchChoices, researchPrompt } from '../apps/docs/research/research-format';
+import { ownTab } from '../apps/browser/Browser';
+import { setChatMode } from '../mobius/chat-mode';
+import { expandSlash } from '../apps/store/skill-format';
 import type { SendOptions } from '../composer/Composer';
-import { pageOf as workPageOf } from '../work-tabs';
-import { addressOf } from '../web-address';
+import { pageOf as workPageOf } from './work-tabs';
+import { addressOf } from '../apps/browser/web-address';
 import { pressIs } from '../ui/PanelLayout';
 import { useAnyMenuOpen, useTipOverPage } from '../ui';
-import { checkedLast } from '../checked-last';
-import { type NoteSort, noteSort } from '../note-sort';
+import { checkedLast } from '../common/work/checked-last';
+import { type NoteSort, noteSort } from '../common/library/note-sort';
 import { MOBIUS_KEYS } from './parts';
 import type { WithSpaces } from './useSpaces';
 import type { Later } from './later';
 
+/** How long a menu waits for the web page's picture before the page goes without one, in ms. */
+const PICTURE_WAIT = 200;
+/** How long the picture stays once the page is asked back, in ms: the page is drawn over it before it goes. */
+const PICTURE_STAY = 120;
+/** Once what was just drawn is on the screen: two frames, or a moment in a window that draws none. */
+const onceDrawn = () => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 60); });
+
 export function useMobiusPanel(w: WithSpaces, later: Later) {
   const {
-    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
+    setSideMode,    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
     handoffs, rightOpen, app, hideRight, skills, spaceInfo, spaceChat, projects, setFocusToken, hasRight, chatOpen,
     inSheets, sheets, inMail, mail, inNotes, notes, inDocs, inTasks, tasks, inCalendar, inBrowser, active, place,
     rightDock, rightFloating, rightWidth, setHovering, setDrag, appearance, shows, drag, hovering, splitDrag,
@@ -109,14 +116,14 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
-    // Spaces (docs/design/spaces.md): a chat begun on Home or beside the space's work while a space shows is that
+    // Spaces (docs/design/spaces.md): a chat begun on the Desk or beside the space's work while a space shows is that
     // space's thread from its first message, so the space's rules and memory are the ones Mobius works by. The
     // message box says so before it is sent.
     const thread = conversation.state.conversation;
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
   };
-  homeTab.current = () => { later.current.closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
+  homeTab.current = () => { later.current.closeSettings(); setSideMode('sessions'); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
   const toggleMobius = () => { if (rightOpen) { hideRight(); } else { hides.current += 1; setLearnOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); } };
   // Ctrl+Shift+M (Cmd on macOS) shows and hides Mobius beside the work, as its button does.
   const mobiusKey = useRef<(() => void) | null>(null);
@@ -188,19 +195,41 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Browser: the address bar's suggestions are open, so the page is covered by a picture of it.
   const [addressSuggesting, setAddressSuggesting] = useState(false);
-  // A menu over the page puts the page away at once, not when its picture arrives: a slow picture left a toolbar menu
-  // drawn under the page, cut off at its top edge. Hovers and drags wait for the picture, so the page never flashes.
+  // A menu over the page waits for the page's picture too, but not for long: a slow picture left a toolbar menu drawn
+  // under the page, cut off at its top edge. Put away before its picture was taken, the page gave Windows a black one.
+  // Hovers and drags wait for as long as it takes, so the page never flashes.
   // Any menu (Panels, an app's own, a row's) is open: the page steps aside, as it does for the menu bar.
   const anyMenu = useAnyMenuOpen();
   // A tooltip that falls over the page (one under the top bar): the page's picture stands in for it, as for a hover.
   const tipOverPage = useTipOverPage();
   const needCover = shows('browser') && (floatingShown || drag !== null || hovering || splitDrag !== null || selectionMenu || menuOpen || anyMenu || addressSuggesting || tipOverPage);
-  const [cover, setCover] = useState<{ url: string | null } | null>(null);
-  const menuOverPage = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
+  const [cover, setCover] = useState<{ url: string | null; /** It is on the screen, so the page can go from over it. */ drawn: boolean } | null>(null);
+  const menuOver = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
+  const [menuOverPage, setMenuOverPage] = useState(false);
+  const putAway = useRef(false);
+  putAway.current = menuOverPage;
   useEffect(() => {
-    if (!needCover) { setCover(null); return undefined; }
+    if (!menuOver) { setMenuOverPage(false); return undefined; }
+    const wait = window.setTimeout(() => setMenuOverPage(true), PICTURE_WAIT);
+    return () => window.clearTimeout(wait);
+  }, [menuOver]);
+  useEffect(() => {
+    // The page comes back over its picture, then the picture goes: without either, the window's grey shows for a frame.
+    if (!needCover) {
+      setCover((was) => was && { ...was, drawn: false });
+      const gone = window.setTimeout(() => setCover(null), PICTURE_STAY);
+      return () => window.clearTimeout(gone);
+    }
     let live = true;
-    void window.mobius.browser.snapshot().then((url) => { if (live) setCover({ url }); });
+    void (async () => {
+      const url = await window.mobius.browser.snapshot().catch(() => null);
+      if (url) { const picture = new Image(); picture.src = url; await picture.decode().catch(() => undefined); }
+      if (!live) return;
+      if (!url || putAway.current) { setCover({ url: null, drawn: true }); return; }
+      setCover({ url, drawn: false });
+      await onceDrawn();
+      if (live) setCover({ url, drawn: true });
+    })();
     return () => { live = false; };
   }, [needCover]);
   const rightAttached = (!rightFloating && rightOpen) || learnOpen;

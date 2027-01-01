@@ -1,4 +1,4 @@
-import { MobiusMark } from '../MobiusMark';
+import { MobiusMark } from '../common/basics/MobiusMark';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 /**
@@ -182,6 +182,10 @@ function Track({ tint, id, label, value, display = value, onChange, onCommit, mi
       // On a log scale a nudge is a twelfth of an octave (Shift above: half an octave), and at least one `step`.
       event.preventDefault();
       set(logNudge(value, by, 1 / 12, step));
+    } else if (by && display !== value) {
+      // While it glides to a value set from outside, a nudge counts from that value, not from where it is drawn.
+      event.preventDefault();
+      set(value + by * step);
     }
   };
   const style = { '--from': Math.min(at, from), '--to': Math.max(at, from), ...(tint ? { '--tinted': tint } : {}) } as CSSProperties;

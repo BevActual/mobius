@@ -6,6 +6,16 @@ use std::time::{Duration, Instant};
 use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
+// Beside this file, not test programs of their own.
+#[path = "bridge/drives.rs"]
+mod drives;
+#[path = "bridge/made.rs"]
+mod made;
+#[path = "bridge/models_for_jobs.rs"]
+mod models_for_jobs;
+#[path = "bridge/together.rs"]
+mod together;
+
 type Events = Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
 
 fn bridge() -> (Bridge, Arc<CoreProcess>) {
@@ -30,7 +40,7 @@ fn bridge_in(dir: tempfile::TempDir) -> (Bridge, Arc<CoreProcess>, Events, tempf
         std::thread::sleep(Duration::from_millis(20));
     }
     let emit: mobius_host::bridge::Emit = Arc::new(move |name, v| sink.lock().unwrap().push((name.to_owned(), v)));
-    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::secrets::MemorySecrets::new(true))), core, events, dir)
+    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true))), core, events, dir)
 }
 
 #[test]
@@ -228,7 +238,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -766,7 +776,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -815,6 +825,7 @@ mod browser {
         let (b, _core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
         assert!(b.page_key(0x4B, true, false, false), "ctrl+k");
         assert!(!b.page_key(0x4B, false, false, false), "k alone is typing");
+        assert!(!b.page_key(0x24, false, false, false), "home alone goes to the top of the page");
         assert!(!b.page_key(0x4A, true, false, false), "ctrl+j is not bound");
         assert!(!b.page_key(0x11, true, false, false), "a modifier alone");
         assert_eq!(events.lock().unwrap().clone(), vec![("mobius:shortcut".to_owned(), json!("launcher"))]);
@@ -892,7 +903,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             self.0.focused.load(std::sync::atomic::Ordering::SeqCst)
         }
-        fn show_notice(&self, notice: &mobius_host::notify::Notice) {
+        fn show_notice(&self, notice: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {
             self.0.shown.lock().unwrap().push(notice.title.clone());
         }
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
@@ -1116,14 +1127,14 @@ mod browser {
         let outside = outer.path().join("keep.txt");
         std::fs::write(&outside, "mine").unwrap();
         let (_other, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-        let secrets = Arc::new(mobius_host::secrets::MemorySecrets::new(true));
+        let secrets = Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true));
         let bridge = Bridge::new(core.clone(), data.clone(), Arc::new(|_, _| {}), secrets.clone());
         let quits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = quits.clone();
         bridge.set_quit(Arc::new(move || {
             counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }));
-        use mobius_host::secrets::Secrets;
+        use mobius_host::sign_in::secrets::Secrets;
         secrets.put("model-key", "sk-secret");
         call(&bridge, "agent", "configure", json!([{ "baseUrl": "http://a.example/v1", "model": "m", "apiKey": "sk-secret" }]));
         call(&bridge, "agent", "saveServer", json!(["Kept"]));
@@ -1148,6 +1159,21 @@ mod browser {
         assert!(is_safe_to_empty(std::path::Path::new("C:/Users/me/AppData/Roaming/mobius")));
         #[cfg(not(windows))]
         assert!(is_safe_to_empty(std::path::Path::new("/home/me/.local/share/mobius")));
+    }
+
+    #[test]
+    fn choosing_a_gateway_keeps_your_own_server_and_its_key() {
+        let (b, _core, _events, _d) = bridge_in(tempfile::tempdir().unwrap());
+        assert_eq!(call(&b, "agent", "configure", json!([{ "baseUrl": "https://mine.example/v1", "model": "big", "apiKey": "sk-mine" }]))["ok"], true);
+        for model in ["gpt-5", "gpt-5-mini"] {
+            assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-other"]))["ok"], true);
+            assert_eq!(call(&b, "providers", "use", json!(["openai", model]))["ok"], true);
+            // The gateway's own key is kept with the gateway, so only the first change keeps a server.
+            assert_eq!(call(&b, "agent", "savedServers", json!([])), json!([{ "id": "e-1", "name": "big", "baseUrl": "https://mine.example/v1", "model": "big", "hasKey": true }]));
+        }
+        assert_eq!(call(&b, "agent", "useServer", json!(["e-1"]))["ok"], true);
+        let settings = call(&b, "agent", "getSettings", json!([]));
+        assert_eq!((settings["model"].clone(), settings["hasKey"].clone()), (json!("big"), json!(true)));
     }
 
     #[test]
@@ -1213,6 +1239,33 @@ fn a_notes_comments_are_kept_beside_it_and_an_export_lands_in_exports() {
     assert_eq!(saved["saved"], "Exports/Plan.md", "{saved}");
     assert!(dir.path().join("workspace/Exports/Plan.md").is_file());
     assert_eq!(call(&b, "notes", "export", json!(["Work/Plan.md", "exe"]))["ok"], false);
+}
+
+#[test]
+fn a_file_goes_out_as_others_open_it_and_leaves_nothing_behind() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |file: &str, text: &str| {
+        let at = dir.path().join("workspace").join(file);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+    };
+    write("docs/Trips/Untitled.md", "# Lisbon\n\nDay one\n");
+    write("notes/Home/Diary.md", "# Diary\n\n<!-- mobius-locked: {\"v\":1,\"iter\":600000,\"salt\":\"a\",\"iv\":\"b\",\"data\":\"c\"} -->\n");
+    write("sheets/Budget/Sheet 1.csv", "Item,Cost\nTrain,40\n");
+    write("cad/Parts/Bracket files/Bracket.png", "abc");
+    let out = |path: &str, most: u64| call(&b, "files", "copyOut", json!([path, most]));
+    let doc = out("docs/Trips/Untitled.md", 1_000_000);
+    assert_eq!(doc["name"], "Lisbon.docx", "{doc}");
+    // Word and Excel files are zips: "PK".
+    assert!(doc["base64"].as_str().unwrap().starts_with("UEs"));
+    let book = out("sheets/Budget/Sheet 1.csv", 1_000_000);
+    assert_eq!(book["name"], "Budget.xlsx", "{book}");
+    assert!(book["base64"].as_str().unwrap().starts_with("UEs"));
+    assert_eq!(out("cad/Parts/Bracket files/Bracket.png", 3), json!({ "ok": true, "name": "Bracket.png", "base64": "YWJj" }));
+    for (path, most) in [("cad/Parts/Bracket files/Bracket.png", 2), ("notes/Home/Diary.md", 1_000_000), ("../secret.txt", 9), ("docs", 9), ("docs/Trips/Untitled.md", 10)] {
+        assert_eq!(out(path, most)["ok"], false, "{path}");
+    }
+    assert!(!dir.path().join("workspace/Exports").exists());
 }
 
 #[test]
@@ -1946,30 +1999,6 @@ fn the_quick_model_comes_from_a_gateway_and_goes_with_its_key() {
 }
 
 /// A thread started in a project tells the model which project it is in; other conversations say nothing of it.
-/// A model on this computer as the quick one: it runs without taking over the chat, and goes when it is not chosen.
-#[test]
-fn a_model_on_this_computer_can_be_the_quick_model_and_the_chat_keeps_its_own() {
-    let (b, c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-    let b = Arc::new(b);
-    b.enable_test_hooks();
-    b.start_models();
-    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:9/v1", "model": "first" }]));
-    let last = || c.call("test.last_configure", json!({}), Duration::from_secs(5)).unwrap();
-    assert_eq!(call(&b, "providers", "useQuick", json!(["local", "m"]))["ok"], true);
-    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "local|m");
-    assert_eq!(last()["quick"], json!({ "base_url": "http://127.0.0.1:1/v1", "model": "x", "here": true }));
-    assert_eq!(last()["model"], "first", "the chat model stays");
-    assert_eq!(call(&b, "providers", "useQuick", json!(["none"]))["ok"], true);
-    assert!(last().get("quick").is_none(), "{}", last());
-
-    // The chat's own model on this computer is not swapped for another one.
-    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:1/v1", "model": "x" }]));
-    let refused = call(&b, "providers", "useQuick", json!(["local", "another"]));
-    assert_eq!(refused["ok"], false);
-    assert!(refused["error"].as_str().unwrap().contains("only one runs at a time"), "{refused}");
-    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "");
-}
-
 #[test]
 fn a_project_thread_tells_the_model_its_project() {
     let (b, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
@@ -2002,7 +2031,7 @@ fn a_change_made_the_moment_a_turn_ends_is_not_the_turns() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let price = |name: &str| call(&b, "databases", "read", json!(["Data", format!("SELECT Price FROM hotels WHERE Name = '{name}'")])).to_string();
-    b.host_request("host.tool", &json!({ "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     // At once, as someone already at the keyboard does.
     call(&b, "databases", "query", json!(["Data", "UPDATE hotels SET Price = 250 WHERE Name = 'Amora'"]));
@@ -2030,20 +2059,20 @@ fn changes_after_a_turn_ends_do_not_join_it() {
     };
     // The turn's start is marked, then the turn writes its note and ends.
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "notes/Work/Turn.md", "content": "# Turn\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"][0]["ended"] == true);
     // The person writes their own doc afterwards, and in the turn's note, which can still be read as the turn left it.
     std::fs::write(ws.join("docs/Mine.md"), "# Mine\n").unwrap();
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n\nMore\n").unwrap();
-    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
-    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": null }));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
-    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Turn.md"]));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n\nMore\n").unwrap();
+    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
+    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": null }));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n").unwrap();
+    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Work/Turn.md"]));
     assert_eq!(call(&b, "changes", "undoFile", json!(["c-1", "docs/Mine.md"]))["ok"], false, "not the turn's to put back");
     let undone = call(&b, "changes", "undo", json!(["c-1"]));
     assert_eq!(undone["ok"], true, "{undone}");
-    assert!(!ws.join("notes/Turn.md").exists(), "the turn's note is put back");
+    assert!(!ws.join("notes/Work/Turn.md").exists(), "the turn's note is put back");
     assert_eq!(std::fs::read_to_string(ws.join("docs/Mine.md")).unwrap(), "# Mine\n", "the person's doc stays");
 }
 
@@ -2167,7 +2196,7 @@ fn a_turn_after_one_that_changed_no_files_starts_from_a_checkpoint_of_its_own() 
     assert_eq!(first["files"], json!([]), "{first}");
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "triage"]))["ok"], true);
     wait(&|| turns(&b).len() == 2);
-    std::fs::write(ws.join("tasks/Inbox.md"), "# Inbox\n\n- [ ] Reply to Sam\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "tasks/Inbox.md", "content": "# Inbox\n\n- [ ] Reply to Sam\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 2, "event": { "kind": "done" } }));
     wait(&|| turns(&b).iter().all(|t| t["ended"] == true));
     let second = call(&b, "changes", "lastTurn", json!(["c-1"]));
@@ -2226,7 +2255,7 @@ fn discarding_a_tidy_puts_the_folder_back_exactly() {
         }
     };
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    let moved = b.host_request("host.tool", &json!({ "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
+    let moved = b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
         { "from": "quote.md", "to": "Finance/Quotes/quote.md" },
         { "from": "setup.zip", "to": "Installers/setup.zip" },
         { "from": "plan.md", "to": "Documents/plan.md" },
@@ -2265,8 +2294,7 @@ fn a_skill_is_discarded_by_the_turn_that_wrote_it() {
     };
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write what I showed you"]))["ok"], true);
     wait(&|t| t.as_array().is_some_and(|t| t.len() == 1));
-    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
-    std::fs::write(&skill, "# Friday report\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "skills/friday-report/SKILL.md", "content": "# Friday report\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|t| t[0]["ended"] == true);
     let wrote = call(&b, "changes", "lastTurn", json!(["c-1"]));
@@ -2358,7 +2386,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
     let tool = |args: serde_json::Value| b.host_request("host.tool", &json!({ "tool": "images.generate", "arguments": args }));
-    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, AI model, Pictures"));
+    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "imageModels", json!([]))["choices"], json!([]));
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
@@ -2401,7 +2429,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
 /// maker, and xAI's.
 #[test]
 fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
-    use mobius_host::images::{Service, fill, generate};
+    use mobius_host::making::images::{Service, fill, generate};
     use std::io::{BufRead, BufReader, Read, Write};
     const JPG: &str = "/9j/4AAQSkZJRg==";
     let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2632,7 +2660,7 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     }
     let video = mobius_workspace::video::Video::new(dir.path().join("workspace"));
     let take = loop {
-        let take = mobius_host::shots::takes(&video, "Trip").unwrap().remove(0);
+        let take = mobius_host::making::shots::takes(&video, "Trip").unwrap().remove(0);
         if take["state"] != "making" {
             break take;
         }
@@ -2643,11 +2671,11 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     assert!(!project.join("Waves roll in 2.mp4").exists(), "kept once");
     assert_eq!(video.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 1);
     // Not wanted: out of the footage and off the list, but not gone.
-    mobius_host::shots::keep(&video, "Trip", "t9").unwrap();
-    assert_eq!(mobius_host::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
-    mobius_host::shots::forget(&video, "Trip", "t9").unwrap();
+    mobius_host::making::shots::keep(&video, "Trip", "t9").unwrap();
+    assert_eq!(mobius_host::making::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
+    mobius_host::making::shots::forget(&video, "Trip", "t9").unwrap();
     assert!(project.join("Discarded/Waves roll in.mp4").is_file() && !project.join("Waves roll in.mp4").exists());
-    assert!(mobius_host::shots::takes(&video, "Trip").unwrap().is_empty());
+    assert!(mobius_host::making::shots::takes(&video, "Trip").unwrap().is_empty());
 }
 
 /// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
@@ -2690,7 +2718,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
-    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "another-model"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));
@@ -2743,74 +2771,6 @@ fn a_model_calls_tokens_are_counted_for_settings_usage_and_the_window_is_told() 
 }
 
 #[test]
-fn dropbox_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "drives", "dropboxStatus", json!([]));
-    assert_eq!((status["setUp"].clone(), status["pending"].clone()), (json!(false), serde_json::Value::Null));
-    let add = call(&b, "drives", "addDropbox", json!([{ "folder": "Notes" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::dropbox::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "dropboxCancel", json!([]))["ok"], true);
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-}
-
-#[test]
-fn google_drive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "googleDrive", "status", json!([]));
-    assert_eq!((status["setUp"].clone(), status["signedIn"].clone()), (json!(false), json!(false)));
-    let open = call(&b, "googleDrive", "open", json!([]));
-    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::google_drive::NOT_SET_UP)));
-    assert_eq!(call(&b, "googleDrive", "links", json!([])), json!([]));
-    assert_eq!(call(&b, "googleDrive", "saveBack", json!(["a.md"]))["ok"], false);
-    assert_eq!(call(&b, "googleDrive", "linkOf", json!(["a.md"])), serde_json::Value::Null);
-}
-
-#[test]
-fn accounts_are_remembered_and_forgotten_and_say_when_a_provider_is_not_set_up() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    assert_eq!(call(&b, "accounts", "status", json!([]))["google"]["setUp"], false);
-    let ana = json!([{ "provider": "google", "email": "ana@gmail.com" }]);
-    assert_eq!(call(&b, "accounts", "remember", ana.clone())["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([{ "provider": "google", "email": "ana@gmail.com" }]));
-    assert_eq!(call(&b, "accounts", "forget", ana)["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    let sign_in = call(&b, "accounts", "signIn", json!([{ "provider": "google", "apps": ["calendar", "files"] }]));
-    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::calendar_sign_in::NOT_SET_UP)));
-    assert_eq!(call(&b, "accounts", "signIn", json!([{ "provider": "yahoo", "apps": ["calendar"] }]))["ok"], false);
-}
-
-#[test]
-fn onedrive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "onedriveStatus", json!([]))["setUp"], false);
-    let add = call(&b, "drives", "addOnedrive", json!([{ "link": "https://contoso.sharepoint.com/sites/Team" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::onedrive::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "onedriveCancel", json!([]))["ok"], true);
-}
-
-#[test]
-fn drives_are_listed_and_a_server_that_is_not_there_is_said_plainly() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let added = call(&b, "drives", "add", json!([{ "name": "Cloud", "server": address, "username": "ana", "password": "p" }]));
-    assert_eq!(added["ok"], false);
-    assert!(added["message"].as_str().unwrap().starts_with("Could not reach"), "{added}");
-    let missing = call(&b, "drives", "browse", json!(["nope", ""]));
-    assert_eq!((missing["ok"].clone(), missing["message"].clone(), missing["conflict"].clone()), (json!(false), json!("That drive is gone."), json!(false)));
-    assert_eq!(call(&b, "drives", "browse", json!([]))["message"], "A drive is needed.");
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    // Sync: nothing is paired until the person pairs a folder, and only with a drive that is there.
-    assert_eq!(call(&b, "drives", "syncPairs", json!([])), json!([]));
-    assert_eq!(call(&b, "drives", "syncAdd", json!(["notes", "nope", "Notes"]))["message"], "That drive is gone.");
-    assert_eq!(call(&b, "drives", "syncNow", json!(["nope"]))["message"], "That folder is not synced any more.");
-    assert_eq!(call(&b, "drives", "signIn", json!(["nope", "p"]))["message"], "That drive is gone.");
-}
-
-#[test]
 fn a_connector_at_an_address_that_asks_for_a_sign_in_says_so_and_offers_one() {
     // A connector that refuses everyone until they sign in, pointing at where its sign-in is described.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2855,6 +2815,40 @@ fn the_bass_and_pad_ask_finds_a_song_named_from_musics_folder() {
     assert!(done.is_ok(), "{done:?}");
     let song: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ws.join("studio/Songs/Demo.json")).unwrap()).unwrap();
     assert!(song["tracks"].as_array().unwrap().iter().any(|t| t["instrument"] == "bass"), "{song}");
+}
+
+/// A circuit Mobius writes is looked at as it is written: what that change left wrong comes back with the answer, once.
+#[test]
+fn a_circuit_mobius_writes_is_checked_by_itself() {
+    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |wires: serde_json::Value| {
+        let content = json!({ "version": 1, "parts": [{ "id": "J1", "kind": "supply", "value": 5 }, { "id": "R1", "kind": "resistor", "value": 330 }, { "id": "G1", "kind": "ground" }], "wires": wires }).to_string();
+        b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "circuits/Lights/Lamp.json", "content": content } })).unwrap().as_str().unwrap().to_owned()
+    };
+    let (up, back, ground) = (json!({ "id": "a", "from": "J1.+", "to": "R1.1" }), json!({ "id": "b", "from": "R1.2", "to": "J1.-" }), json!({ "id": "c", "from": "J1.-", "to": "G1.1" }));
+    assert!(!write(json!([up, back, ground])).contains("Circuit check"));
+    let short = json!([up, back, ground, { "id": "d", "from": "J1.+", "to": "J1.-" }]);
+    let said = write(short.clone());
+    assert!(said.contains("Circuit check") && said.contains("J1 is shorted"), "{said}");
+    assert!(!write(short).contains("Circuit check"), "it was so before this change");
+}
+
+/// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that
+/// read a file themselves too.
+#[cfg(unix)]
+#[test]
+fn a_folder_s_second_name_opens_nothing_in_any_tool() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let ws = dir.path().join("workspace");
+    std::fs::create_dir_all(ws.join("slides/Work")).unwrap();
+    std::fs::write(ws.join("slides/Work/Pitch.md"), "## One\n- a\n").unwrap();
+    std::os::unix::fs::symlink(ws.join("slides"), ws.join("other")).unwrap();
+    let look = |path: &str| b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": path } }));
+    assert!(look("slides/Work/Pitch.md").is_ok());
+    for path in ["other/Work/Pitch.md", "./other/Work/Pitch.md", "Slides./Work/Pitch.md"] {
+        let said = look(path).unwrap_err();
+        assert!(said.contains("use slides/") || path.starts_with("Slides."), "{path}: {said}");
+    }
 }
 
 /// Plan my day is worked out in code and made in one call: the task gets its time today, and its block and the
@@ -3050,10 +3044,10 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let sent = |log: &serde_json::Value| log.as_array().unwrap().iter().filter(|l| l["method"] == "agent.send").map(|l| l["params"]["text"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>();
     let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
     assert_eq!(texts.len(), 1, "the core runs the turn now: {texts:?}");
-    assert!(texts[0].starts_with("carry on") && texts[0].contains("Earlier in this chat, with Antigravity") && texts[0].contains("Antigravity: Antigravity heard you (1)."), "{}", texts[0]);
+    assert!(texts[0].starts_with("carry on") && texts[0].contains("Earlier in this thread, with Antigravity") && texts[0].contains("Antigravity: Antigravity heard you (1)."), "{}", texts[0]);
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "and again"]))["ok"], true);
     let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
-    assert!(!texts[1].contains("Earlier in this chat"), "told once: {}", texts[1]);
+    assert!(!texts[1].contains("Earlier in this thread"), "told once: {}", texts[1]);
     let listed = call(&b, "agent", "conversations", json!([]));
     assert_eq!(listed.as_array().unwrap().iter().filter(|r| r["id"] == "c-ag").count(), 1, "listed once: {listed}");
     call(&b, "providers", "use", json!(["antigravity", "auto"]));
@@ -3125,7 +3119,7 @@ fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
 
 #[test]
 fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
-    use mobius_host::page_menus::{Item, Menu};
+    use mobius_browser::page_menus::{Item, Menu};
     use std::sync::Mutex;
     let (b, _c, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let picked = Arc::new(Mutex::new(Vec::new()));
@@ -3185,7 +3179,7 @@ fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
     assert!(real("docs/Work/Plan.md").contains("14 January") && real("sheets/Budget/Sheet 1.csv").contains("1200"));
     // Another chat still has the real ones, and nothing else can be changed from this one.
     assert!(tool("c2", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("14 January"));
-    for (name, args) in [("tasks.add", json!({ "list": "Inbox", "title": "x" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
+    for (name, args) in [("calendar.suggest", json!({ "title": "x", "start": "2026-03-11", "weekday": "Wednesday", "why": "y" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
         assert!(tool("c1", name, args).unwrap_err().contains("In March"), "{name}");
     }
     let compared = tool("c1", "ways.compare", json!({ "facts": [{ "name": "Cost", "planned": "€1,200", "this": "€900" }] })).unwrap();
@@ -3222,4 +3216,141 @@ fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
 
     call(&b, "projects", "remove", json!([space]));
     assert_eq!(call(&b, "ways", "of", json!([space]))["ways"], json!([]));
+}
+
+/// The same for what a space holds of Slides, Design, Whiteboard and Tasks.
+#[test]
+fn a_spaces_deck_design_board_and_tasks_are_tried_another_way_too() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let put = |path: &str, text: &str| {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    };
+    let files = [
+        ("slides/Work/Pitch.md", "## Open in January\n\n- Four people\n"),
+        ("designs/Work/App.json", r##"{"version":1,"styles":[],"frames":[{"id":"f1","name":"Home","x":0,"y":0,"w":390,"h":844,"fill":"#ffffff","children":[{"id":"n1","type":"text","name":"Title","x":20,"y":20,"w":300,"h":40,"text":"Open in January","size":20}]}]}"##),
+        ("boards/Work/Ideas.json", r#"{"version":1,"items":[{"id":"s1","type":"sticky","x":0,"y":0,"w":160,"h":160,"color":"yellow","text":"Open in January"}]}"#),
+        ("tasks/Build.md", "# Build\n\n- [ ] Order the packs (due 2026-01-14)\n"),
+        ("tasks/Home.md", "# Home\n\n- [ ] Tea\n"),
+    ];
+    for (path, text) in files {
+        put(path, text);
+    }
+    let real = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let space = call(&b, "projects", "create", json!(["Boat house"]))["id"].as_str().unwrap().to_owned();
+    for (app, held) in [("slides", "Work/Pitch.md"), ("design", "Work/App.json"), ("board", "Work/Ideas.json")] {
+        call(&b, "projects", "addItem", json!([space, app, json!({ "app": app, "path": held }).to_string(), held]));
+    }
+    call(&b, "projects", "setDetails", json!([space, { "list": "Build" }]));
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let tool = |name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+
+    let started = tool("ways.start", json!({ "name": "In March" })).unwrap();
+    for held in ["slides/Work/Pitch.md", "designs/Work/App.json", "boards/Work/Ideas.json", "tasks/Build.md"] {
+        assert!(started.contains(held), "{held}: {started}");
+    }
+    tool("files.edit", json!({ "path": "slides/Work/Pitch.md", "old": "January", "new": "March" })).unwrap();
+    tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap();
+    tool("design.edit", json!({ "design": "Work/App", "update": [{ "id": "n1", "set": { "text": "Open in March" } }] })).unwrap();
+    tool("tasks.update", json!({ "list": "Build", "task": "Order the packs", "due": "2026-03-11" })).unwrap();
+    // A list the space does not hold is copied when it is first changed; one that is not there stays an error.
+    tool("tasks.add", json!({ "list": "Home", "tasks": [{ "text": "Coffee" }, { "text": "Milk" }] })).unwrap();
+    assert!(tool("tasks.update", json!({ "list": "Nowhere", "task": "Tea", "done": true })).is_err());
+    assert!(tool("design.edit", json!({ "design": "Work/None", "remove": ["n1"] })).unwrap_err().contains("no design"));
+    for (path, text) in files {
+        assert_eq!(real(path), text, "nothing real changes");
+    }
+    let all = tool("tasks.list", json!({})).unwrap();
+    assert!(all.contains("2026-03-11") && !all.contains("2026-01-14") && all.contains("Milk"), "{all}");
+    assert!(tool("tasks.list", json!({ "list": "Build" })).unwrap().contains("2026-03-11"));
+
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    let due = || call(&b, "tasks", "read", json!(["Build"]))["tasks"][0]["due"].clone();
+    assert_eq!(due(), "2026-01-14");
+    events.lock().unwrap().clear();
+    call(&b, "ways", "show", json!([way]));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:tasks-changed"), "what shows tasks reads them again");
+    assert_eq!(due(), "2026-03-11");
+    let lists = call(&b, "tasks", "lists", json!([]));
+    assert_eq!(lists.as_array().unwrap().iter().find(|l| l["name"] == "Home").unwrap()["open"], 3);
+    for (app, path) in [("slides", "Work/Pitch.md"), ("designs", "Work/App.json"), ("boards", "Work/Ideas.json")] {
+        let read = call(&b, app, "read", json!([path]));
+        assert!(read["content"].as_str().unwrap().contains("Open in March") && read["way"]["name"] == "In March", "{app}: {read}");
+    }
+    assert!(call(&b, "slides", "list", json!([])).to_string().contains("Pitch"));
+    for (method, args) in [("renameList", json!(["Build", "Barn"])), ("deleteList", json!(["Build"])), ("move", json!(["Build", 2, "Order the packs", "Inbox"]))] {
+        assert!(call(&b, "tasks", method, args)["message"].as_str().unwrap().contains("Switch to As planned"), "{method}");
+    }
+    assert!(call(&b, "designs", "saveSite", json!(["Work/App.json", "app", {}]))["message"].as_str().unwrap().contains("Switch to As planned"));
+    // Ticked off by the person, this way.
+    assert!(call(&b, "tasks", "update", json!(["Build", 2, "Order the packs", { "done": true }]))["tasks"].is_array());
+    assert_eq!(real("tasks/Build.md"), files[3].1);
+
+    let rows = call(&b, "ways", "compare", json!([way]))["rows"].clone();
+    let said = |path: &str| rows.as_array().unwrap().iter().find(|r| r["path"] == path).map(|r| (r["planned"].clone(), r["this"].clone())).unwrap();
+    assert_eq!(said("tasks/Build.md"), (json!("Order the packs, due January 14"), json!("Order the packs, due March 11, done")));
+    assert_eq!(said("designs/Work/App.json"), (json!("Open in January"), json!("Open in March")));
+    assert_eq!(said("tasks/Home.md"), (json!(""), json!("Coffee")));
+    let kept = call(&b, "ways", "keep", json!([way, []]));
+    assert_eq!(kept["written"].as_array().unwrap().len(), 5, "{kept}");
+    for path in ["slides/Work/Pitch.md", "designs/Work/App.json", "boards/Work/Ideas.json"] {
+        assert!(real(path).contains("Open in March"), "{path}");
+    }
+    assert!(real("tasks/Build.md").contains("- [x] Order the packs (due 2026-03-11)"), "{}", real("tasks/Build.md"));
+}
+
+/// Events are laid over the real calendar while a way is tried, and an email waits with it.
+#[test]
+fn a_spaces_events_are_tried_another_way_and_whoever_must_hear_of_it_is_written_to_in_drafts() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let space = call(&b, "projects", "create", json!(["Build"]))["id"].as_str().unwrap().to_owned();
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let tool = |name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+    let guests = json!([{ "name": "Mei", "email": "mei@example.com" }]);
+    let test = call(&b, "calendar", "add", json!(["Calendar", { "title": "Crash test", "start": "2027-01-14T09:00", "attendees": guests }]))["id"].as_str().unwrap().to_owned();
+    call(&b, "calendar", "add", json!(["Calendar", { "title": "Tea", "start": "2027-01-15T15:00" }]));
+    let file = root.join("calendar/Calendar.ics");
+    let before = std::fs::read_to_string(&file).unwrap();
+
+    tool("ways.start", json!({ "name": "In March" })).unwrap();
+    events.lock().unwrap().clear();
+    tool("calendar.update", json!({ "calendar": "Calendar", "id": test, "start": "2027-03-11T09:00" })).unwrap();
+    assert!(events.lock().unwrap().iter().any(|(n, v)| n == "mobius:calendar-changed" && v["calendar"] == "Calendar"));
+    assert!(tool("calendar.list", json!({ "from": "2027-03-11", "to": "2027-03-11" })).unwrap().contains("Crash test"));
+    assert!(tool("calendar.suggest", json!({ "title": "Prepare", "start": "2027-03-10", "weekday": "Wednesday", "why": "Before the test" })).is_err());
+    assert!(tool("mail.draft", json!({ "body": "Hi" })).unwrap_err().contains("whom"));
+    let said = tool("mail.draft", json!({ "to": "sled@example.com", "subject": "The sled", "body": "Could we move it to March 11?" })).unwrap();
+    assert!(said.contains("only if the person keeps"), "{said}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert_eq!(call(&b, "mail", "drafts", json!([])).as_array().unwrap().len(), 0);
+
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    events.lock().unwrap().clear();
+    call(&b, "ways", "show", json!([way]));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:calendar-changed"));
+    let march = ["2027-03-01", "2027-03-31"];
+    // Calendar shows this way; whatever else asks (an alert, an email's event) is told what is real.
+    assert_eq!(call(&b, "calendar", "shown", json!(["events", march[0], march[1]]))[0]["way"], true);
+    assert_eq!(call(&b, "calendar", "events", json!(march)).as_array().unwrap().len(), 0);
+    let made = call(&b, "calendar", "shown", json!(["add", "Calendar", { "title": "Collect the sled", "start": "2027-03-10" }]));
+    assert_eq!(made["title"], "Collect the sled");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+
+    let rows = call(&b, "ways", "compare", json!([way]))["rows"].clone();
+    assert_eq!((rows[0]["path"].clone(), rows[0]["planned"].clone(), rows[0]["this"].clone(), rows[0]["count"].clone()), (json!("calendar/Calendar.ics"), json!("Crash test, January 14"), json!("March 11"), json!(2)));
+    let plan = call(&b, "ways", "plan", json!([way]));
+    assert_eq!(plan["changes"][0]["said"], "1 event moves, 1 is new");
+    assert_eq!(plan["drafts"][0]["to"], "sled@example.com");
+    let kept = call(&b, "ways", "keep", json!([way, [], []]));
+    assert_eq!((kept["written"].clone(), kept["notDrafted"].clone()), (json!(["calendar/Calendar.ics"]), json!([])), "{kept}");
+    let real = call(&b, "calendar", "events", json!(march));
+    assert_eq!(real.as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Collect the sled", "Crash test"]);
+    // Mobius's own email, and one to the guest nobody wrote to: both only drafts.
+    let drafts = call(&b, "mail", "drafts", json!([]));
+    let mut to: Vec<&str> = drafts.as_array().unwrap().iter().map(|d| d["to"].as_str().unwrap()).collect();
+    to.sort_unstable();
+    assert_eq!(to, ["mei@example.com", "sled@example.com"], "{drafts}");
+    assert!(drafts.to_string().contains("Crash test moves to March 11"));
 }

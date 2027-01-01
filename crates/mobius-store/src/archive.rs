@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::file::{read_json, write_json};
 
 /// More than anyone puts away; a bound so the file cannot grow without end.
 pub const MAX_ARCHIVED: usize = 2000;
@@ -15,8 +14,8 @@ pub struct Archive {
 
 impl Archive {
     pub fn open(file: PathBuf) -> Archive {
-        let ids = read_json(&file)
-            .and_then(|v| v.get("archived").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect::<Vec<_>>()))
+        let ids = mobius_save::read_json(&file)
+            .and_then(|v: Value| v.get("archived").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect::<Vec<_>>()))
             .unwrap_or_default();
         let mut archive = Archive { file, ids: Vec::new() };
         for id in ids {
@@ -32,7 +31,7 @@ impl Archive {
     }
 
     fn save(&self) {
-        write_json(&self.file, &json!({ "archived": self.ids }));
+        mobius_save::keep(&self.file, &json!({ "archived": self.ids }));
     }
 
     /// Puts a conversation away or brings it back. Returns whether anything changed.

@@ -275,7 +275,7 @@ fn a_bad_setup_is_refused_and_a_key_never_comes_back() {
     let ok = d.call(3, "agent.configure", json!({ "base_url": "https://api.example.com/v1", "api_key": "sk-secret-123", "model": "m" }));
     assert!(!ok.to_string().contains("sk-secret-123"));
     let status = d.call(4, "agent.status", json!({}));
-    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 500, "fallback_model": null, "quick_model": null, "context_tokens": null }));
+    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 500, "fallback_model": null, "quick_model": null, "context_tokens": null, "only_here": false }));
 }
 
 #[test]
@@ -371,7 +371,12 @@ fn a_server_error_becomes_a_failed_turn_not_a_hang() {
     d.call(1, "agent.configure", json!({ "base_url": format!("http://{dead}/v1"), "model": "m" }));
     d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hi" }));
     let (_, failed) = d.until_event("failed");
-    assert!(failed["params"]["event"]["message"].as_str().unwrap().contains("cannot reach"));
+    let why = failed["params"]["event"]["message"].as_str().unwrap().to_owned();
+    assert!(why.starts_with(&format!("m isn't answering: nothing is running at {dead}")), "{why}");
+    // The question is still there to send again, with the reason.
+    let listed = d.call(3, "agent.conversations", json!({}))["result"][0].clone();
+    assert_eq!((listed["title"].as_str(), listed["retry"].as_str(), listed["why"].as_str()), (Some("hi"), Some("hi"), Some(why.as_str())));
+    assert_eq!(d.call(4, "agent.rewind", json!({ "conversation": "c1" }))["result"]["text"], "hi");
 }
 
 #[test]
@@ -384,6 +389,28 @@ fn a_second_message_while_busy_is_refused() {
     assert_eq!(r["error"]["data"]["kind"], "busy");
     assert_eq!(d.call(4, "agent.send", json!({ "conversation": "../x", "text": "hi" }))["error"]["data"]["kind"], "invalid_conversation");
     assert_eq!(d.call(5, "agent.send", json!({ "conversation": "c2", "text": "  " }))["error"]["data"]["kind"], "empty");
+}
+
+#[test]
+fn a_question_is_kept_when_the_daemon_is_closed_or_killed_right_after_it_is_asked() {
+    for killed in [false, true] {
+        let dir = temp_dir("cut-off");
+        let path = dir.join("conversations.db");
+        let path = path.to_str().unwrap();
+        let server = fake(vec![says(&["a", "b", "c", "d"], 500)]);
+        let mut d = Daemon::start(&["--conversations", path]);
+        configure(&mut d, &server);
+        d.call(2, "agent.send", json!({ "conversation": "trip", "text": "Plan a trip" }));
+        if killed { drop(d) } else { assert!(d.close_and_wait().success()) }
+
+        let mut d = Daemon::start(&["--conversations", path]);
+        let list = d.call(1, "agent.conversations", json!({}));
+        let trip = &list["result"][0];
+        assert_eq!((&trip["id"], &trip["title"], &trip["activity"], &trip["retry"]), (&json!("trip"), &json!("Plan a trip"), &json!("failed"), &json!("Plan a trip")), "killed: {killed}, {list}");
+        assert!(trip["why"].as_str().unwrap().starts_with("Mobius was closed before this was finished."), "{list}");
+        assert!(d.close_and_wait().success());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
 
 #[test]
@@ -796,6 +823,39 @@ fn best_fit_sends_a_short_question_to_the_quick_model_and_the_rest_to_the_chat_m
 }
 
 #[test]
+fn a_model_chosen_for_a_turn_has_all_of_it_and_the_chat_model_steps_in_when_it_refuses() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let live = fake(vec![calls("demo-echo", "{\"text\":\"1\"}"), calls("demo-echo", "{\"text\":\"2\"}"), calls("demo-echo", "{\"text\":\"3\"}"), calls("demo-echo", "{\"text\":\"4\"}"), says(&["Echoed."], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(5, "permissions.set_mode", json!({ "mode": "off" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "echo four times", "with": { "base_url": live.url(), "model": "live-model" } }));
+    d.until_event("done");
+    let asked = live.bodies.lock().unwrap().clone();
+    assert_eq!(asked.len(), 5, "every round is its own");
+    assert!(asked.iter().all(|b| b["model"] == "live-model"));
+    assert!(chat.bodies.lock().unwrap().is_empty());
+    // The next message without it is the chat model's, with what was said.
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "and now" }));
+    d.until_event("done");
+    let chatted = chat.bodies.lock().unwrap().clone();
+    assert_eq!((chatted.len(), chatted[0]["model"].as_str()), (1, Some("chat-model")));
+    assert!(chatted[0]["messages"].to_string().contains("Echoed."));
+    assert!(d.call(4, "agent.send", json!({ "conversation": "c1", "text": "x", "with": { "base_url": live.url(), "model": " " } }))["error"].is_object());
+}
+
+#[test]
+fn the_chat_model_answers_a_turn_whose_own_model_cannot() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello", "with": { "base_url": "http://127.0.0.1:9/v1", "model": "live-model" } }));
+    let (seen, _) = d.until_event("done");
+    assert_eq!(chat.bodies.lock().unwrap()[0]["model"], "chat-model");
+    assert!(seen.iter().any(|n| n.to_string().contains("fallback")), "the person is told: {seen:?}");
+}
+
+#[test]
 fn the_chat_model_takes_over_when_a_quick_turn_goes_on_or_fails() {
     // Four rounds wanted: the quick model has three, and the chat model finishes.
     let chat = fake(vec![says(&["All echoed."], 0), says(&["No such tool."], 0)]);
@@ -884,7 +944,7 @@ fn a_reviewer_that_cannot_answer_sends_the_question_to_the_person_unchanged() {
 
 #[test]
 fn the_effort_can_be_set_and_goes_to_the_model_and_only_known_values_are_accepted() {
-    let server = fake(vec![says(&["a"], 0), says(&["b"], 0), says(&["c"], 0)]);
+    let server = fake(vec![says(&["a"], 0), says(&["b"], 0), says(&["c"], 0), says(&["d"], 0)]);
     let mut d = Daemon::start(&[]);
     configure(&mut d, &server);
     assert!(d.call(5, "agent.set_effort", json!({ "effort": "medium" })).get("error").is_none());
@@ -898,13 +958,20 @@ fn the_effort_can_be_set_and_goes_to_the_model_and_only_known_values_are_accepte
     d.call(8, "agent.send", json!({ "conversation": "c1", "text": "again" }));
     d.until_event("done");
     assert!(server.bodies.lock().unwrap()[1].get("reasoning_effort").is_none());
+    assert_eq!(server.bodies.lock().unwrap()[1]["chat_template_kwargs"]["enable_thinking"], false, "a model on this computer answers straight away");
+    assert!(server.bodies.lock().unwrap()[0].get("chat_template_kwargs").is_none(), "and thinks when an effort was chosen");
     // Off: a model on this computer is told not to think, and no effort name is sent.
     assert!(d.call(9, "agent.set_effort", json!({ "effort": "none" })).get("error").is_none());
     d.call(10, "agent.send", json!({ "conversation": "c1", "text": "quick" }));
     d.until_event("done");
-    let off = &server.bodies.lock().unwrap()[2];
-    assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false);
-    assert!(off.get("reasoning_effort").is_none());
+    // A mode that wants little thinking (Mail's Triage) gets none there.
+    d.call(11, "agent.set_effort", json!({ "effort": "" }));
+    d.call(12, "agent.send", json!({ "conversation": "c1", "text": "triage", "effort": "low" }));
+    d.until_event("done");
+    for off in &server.bodies.lock().unwrap()[2..] {
+        assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false);
+        assert!(off.get("reasoning_effort").is_none());
+    }
 }
 
 #[test]
@@ -927,7 +994,7 @@ fn a_conversation_can_be_sent_with_its_own_instructions_and_model_and_bad_ones_a
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("\n\nToday is ") && system.contains("where the person is"), "{system}");
     }
-    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(16_001) })] {
+    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(30_001) })] {
         let mut params = json!({ "conversation": "z", "text": "hi" });
         params.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert!(d.call(4, "agent.send", params).get("error").is_some(), "{bad}");
@@ -979,10 +1046,128 @@ fn a_long_conversation_is_summarised_through_the_real_pipe_and_the_summary_is_ne
     assert!(bodies[1]["messages"].to_string().contains("checkpoint summary"));
     assert_eq!(bodies[1]["chat_template_kwargs"], json!({ "enable_thinking": false }), "a local server is asked not to reason");
     assert!(bodies[1]["max_tokens"].as_u64().is_some_and(|m| m <= 8_000));
-    assert!(bodies[2].get("max_tokens").is_none() && bodies[2].get("chat_template_kwargs").is_none(), "the real answer is not limited");
+    assert!(bodies[2].get("max_tokens").is_none(), "the real answer is not limited");
     assert!(bodies[2]["messages"][1]["content"].as_str().unwrap().contains("S-U-M"));
     let history = d.call(5, "agent.history", json!({ "conversation": "c1" }));
     assert_eq!(history["result"].as_array().unwrap().len(), 4, "the transcript keeps every message");
+}
+
+// ---- only this computer ------------------------------------------------------------------------------------------
+// A model named `…:cloud` is elsewhere although its server is here (Ollama passes the question on), which lets a test
+// see what would have gone out.
+
+fn failed_with(d: &mut Daemon) -> String {
+    let (_, failed) = d.until_event("failed");
+    failed["params"]["event"].to_string()
+}
+
+#[test]
+fn with_only_this_computer_on_nothing_that_asks_a_model_asks_one_elsewhere() {
+    let away = fake((0..20).map(|_| says(&["leaked"], 0)).collect());
+    let mut d = Daemon::start(&["--demo-tools"]);
+    let set_up = json!({ "base_url": away.url(), "model": "chat:cloud", "context_tokens": 4096, "fallback": { "base_url": away.url(), "model": "second:cloud" }, "quick": { "base_url": away.url(), "model": "quick:cloud" } });
+    assert_eq!(d.call(1, "agent.configure", set_up.clone())["result"], json!({}));
+    assert_eq!(d.call(2, "agent.only_here", json!({ "on": true }))["result"], json!({ "on": true }));
+    assert_eq!(d.call(3, "agent.status", json!({}))["result"]["only_here"], true);
+    d.call(4, "permissions.set_mode", json!({ "mode": "smart" }));
+    // The chat and Best fit's quick question, one long enough to be summarised, and an agent with a model of its own.
+    for (i, ask) in [
+        json!({ "conversation": "c1", "text": "hello" }),
+        json!({ "conversation": "c2", "text": "what time is it", "quick": true }),
+        json!({ "conversation": "c1", "text": "x".repeat(9_000) }),
+        json!({ "conversation": "c3", "text": "hello", "model": "own:cloud" }),
+    ].into_iter().enumerate() {
+        d.call(10 + i as u64, "agent.send", ask);
+        let why = failed_with(&mut d);
+        assert!(why.contains("Only this computer is on") && why.contains("nothing was sent"), "{why}");
+    }
+    d.call(20, "agent.warm_quick", json!({}));
+    // Many small questions, and a job with a model of its own at an address elsewhere.
+    for (id, job) in [(21, json!({ "job": "a", "conversation": "c1", "items": [{ "id": "1", "prompt": "sort this" }] })), (22, json!({ "job": "b", "conversation": "c1", "items": [{ "id": "1", "prompt": "sort this" }], "with": { "base_url": "https://api.example.com/v1", "model": "big", "api_key": "k" } }))] {
+        assert!(d.call(id, "agent.ask_each", job).get("error").is_none());
+        let asked = loop {
+            let note = d.notes.pop_front().unwrap_or_else(|| d.next_line(Duration::from_secs(20)).expect("an answer within 20s"));
+            if note["method"] == "agent.asked" { break note; }
+        };
+        assert!(asked["params"]["error"].as_str().unwrap().contains("Only this computer is on"), "{asked}");
+    }
+    // Set up again with the rule on, as when Mobius starts: a plan's program and services are not connected to at all.
+    for address in ["https://api.example.com/v1", "claude-code://subscription", "copilot://subscription", "chatgpt://subscription", "antigravity://subscription", "http://192.168.1.20:11434/v1"] {
+        assert_eq!(d.call(30, "agent.configure", json!({ "base_url": address, "model": "m", "only_here": true }))["result"], json!({}), "{address}");
+        d.call(31, "agent.send", json!({ "conversation": "c4", "text": "hello" }));
+        assert!(failed_with(&mut d).contains("Only this computer is on"), "{address}");
+    }
+    assert!(away.bodies.lock().unwrap().is_empty(), "{:?}", away.bodies.lock().unwrap());
+
+    // Off again, the same model answers.
+    let mut again = set_up;
+    again["only_here"] = json!(false);
+    d.call(40, "agent.configure", again);
+    d.call(41, "agent.send", json!({ "conversation": "c5", "text": "hello" }));
+    d.until_event("done");
+    assert_eq!(away.bodies.lock().unwrap()[0]["model"], "chat:cloud");
+}
+
+#[test]
+fn with_only_this_computer_on_a_model_here_answers_checks_and_sorts_in_the_chat_models_place() {
+    let away = fake((0..9).map(|_| says(&["leaked"], 0)).collect());
+    let here = fake(vec![calls("demo-echo", "{\"text\":\"hi\"}"), says(&["APPROVE"], 0), says(&["It echoed."], 0), says(&["sorted"], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": away.url(), "model": "chat:cloud", "fallback": { "base_url": here.url(), "model": "small" }, "quick": { "base_url": away.url(), "model": "quick:cloud" }, "only_here": true }));
+    d.call(2, "permissions.set_mode", json!({ "mode": "smart" }));
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "echo hi", "quick": true }));
+    let (seen, _) = d.until_event("done");
+    let told: Vec<_> = seen.iter().filter(|n| n["method"] == "agent.notice").collect();
+    assert_eq!(told.len(), 1, "said once a turn: {told:?}");
+    assert_eq!((&told[0]["params"]["model"], &told[0]["params"]["why"]), (&json!("small"), &json!("only models on this computer may answer")));
+    assert!(!seen.iter().any(|n| n["params"]["event"]["kind"] == "needs_approval"), "the step was checked here too");
+    // Kept with the question, so the chat still says so when it is opened again.
+    let kept = d.call(30, "agent.history", json!({ "conversation": "c1" }));
+    assert_eq!(kept["result"][0]["stood_in"], json!({ "model": "small", "why": "only models on this computer may answer" }), "{kept}");
+    d.call(4, "agent.ask_each", json!({ "job": "a", "conversation": "c1", "items": [{ "id": "1", "prompt": "sort this" }] }));
+    while here.bodies.lock().unwrap().len() < 4 {
+        d.next_line(Duration::from_secs(20)).expect("the sorting within 20s");
+    }
+    assert!(here.bodies.lock().unwrap().iter().all(|b| b["model"] == "small"));
+    assert!(away.bodies.lock().unwrap().is_empty());
+}
+
+#[test]
+fn once_the_month_is_used_a_model_that_costs_nothing_more_answers_until_it_is_not() {
+    let paid = fake(vec![says(&["paid"], 0)]);
+    let here = fake(vec![says(&["free"], 0)]);
+    let mut d = Daemon::start(&[]);
+    // No address in a test costs anything, so a name that leads nowhere stands for the service that does.
+    d.call(1, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big", "fallback": { "base_url": here.url(), "model": "small" }, "month_used": true }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello" }));
+    let (seen, _) = d.until_event("done");
+    let told: Vec<_> = seen.iter().filter(|n| n["method"] == "agent.notice").collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!((&told[0]["params"]["model"], &told[0]["params"]["why"]), (&json!("small"), &json!("this month's spending limit is reached")));
+    assert_eq!(here.bodies.lock().unwrap().len(), 1);
+    // With nothing else to ask, it says what to do and sends nothing.
+    d.call(3, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big" }));
+    d.call(4, "agent.send", json!({ "conversation": "c1", "text": "again" }));
+    let why = failed_with(&mut d);
+    assert!(why.contains("spending limit is reached") && why.contains("Raise the limit"), "{why}");
+    // One on this computer is asked as ever.
+    d.call(5, "agent.configure", json!({ "base_url": paid.url(), "model": "here" }));
+    d.call(6, "agent.send", json!({ "conversation": "c1", "text": "once more" }));
+    d.until_event("done");
+    assert_eq!(paid.bodies.lock().unwrap().len(), 1);
+    assert_eq!(d.call(7, "agent.month_used", json!({ "on": false }))["result"], json!({ "on": false }));
+}
+
+#[test]
+fn with_only_this_computer_on_a_chat_model_here_that_fails_is_not_replaced_by_one_elsewhere() {
+    let away = fake((0..9).map(|_| says(&["leaked"], 0)).collect());
+    let broken = fake(vec![]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": broken.url(), "model": "small", "fallback": { "base_url": away.url(), "model": "second:cloud" }, "only_here": true }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello" }));
+    let why = failed_with(&mut d);
+    assert!(!why.contains("Only this computer"), "what went wrong here is what is said: {why}");
+    assert!(away.bodies.lock().unwrap().is_empty());
 }
 
 // ---- the ChatGPT plan --------------------------------------------------------------------------------------------

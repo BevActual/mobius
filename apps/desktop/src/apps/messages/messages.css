@@ -1,0 +1,339 @@
+/* The Messages app. Comfortable density: sizes and colours come from tokens.css (Instrument). */
+.stage .messages-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--paper); font-size: var(--fs-md); }
+.messages-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); text-align: center; }
+.messages-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+.messages-none { color: var(--muted); margin: auto; }
+/* Messages stack against the box to write in, as in every chat: a short conversation sits at the bottom, not the top. */
+.messages-log > :first-child { margin-top: auto; }
+.messages-run { max-width: 680px; display: flex; flex-direction: column; gap: 2px; }
+.messages-run header { display: flex; gap: var(--sp-2); align-items: baseline; }
+.messages-run time { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.messages-day { display: flex; align-items: center; gap: var(--sp-2); max-width: 680px; margin: var(--sp-2) 0 calc(-1 * var(--sp-1)); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.messages-day::after { content: ""; flex: 1; height: 0.5px; background: var(--hairline); }
+.messages-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.messages-edited { color: var(--muted); font-size: var(--fs-sm); }
+.messages-reactions { display: flex; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.messages-reactions li { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-pill); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.messages-reactions li:has(button) { padding: 0; }
+.messages-reactions button { padding: 0 6px; border: 0; border-radius: var(--radius-pill); background: none; color: inherit; font: inherit; cursor: pointer; }
+.messages-reactions button:hover { background: var(--hover); }
+.messages-reactions li[data-mine] { border-color: var(--ink); background: var(--soft); }
+/* A thread under a message: a quiet button with who replied, the count in ink and when the last came, muted. */
+.messages-thread { display: inline-flex; align-items: center; gap: var(--sp-2); align-self: flex-start; margin: 4px 0 0 -6px; padding: 3px 8px 3px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.messages-thread:hover { background: var(--hover); }
+.messages-thread:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.messages-thread-who { display: inline-flex; }
+.messages-thread-who .ui-avatar { width: 18px; height: 18px; font-size: 8px; box-shadow: 0 0 0 1.5px var(--paper); }
+.messages-thread-who .ui-avatar + .ui-avatar { margin-left: -4px; }
+.messages-thread-count { font-weight: var(--fw-semibold); }
+.messages-thread-last { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* A mention of the person: a chip in ink on the soft tone, and a faint tint on the whole message. */
+.messages-mention { padding: 0 3px; border-radius: var(--radius-small); background: var(--soft); color: var(--ink); font-weight: var(--fw-semibold); }
+.messages-run[data-mention] { margin: 0 -8px; padding: 4px 8px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--sel) 45%, transparent); }
+
+/* Where the unread messages began when the conversation was opened. */
+.messages-new { display: flex; align-items: center; gap: var(--sp-2); max-width: 680px; color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.messages-new::before { content: ""; flex: 1; height: 1px; background: var(--ink); opacity: 0.5; }
+.messages-new span { order: 2; }
+.messages-new::after { content: ""; order: 1; width: 0; }
+
+/* A message's tools: on the pointer or the keyboard only, at its top right. */
+.messages-one { position: relative; }
+.messages-tools { position: absolute; top: -14px; right: 0; display: none; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line), 0 2px 6px rgba(0, 0, 0, 0.06); }
+.messages-one:hover > .messages-tools, .messages-one:has(:focus-visible) > .messages-tools, .messages-tools[data-open], .messages-tools:has([aria-expanded="true"]) { display: inline-flex; }
+.messages-tools .icon-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); cursor: pointer; }
+.messages-tools .icon-btn:hover { background: var(--sel); color: var(--ink); }
+.messages-tools svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The box to write in matches Message Mobius: a 1px edge, the send arrow inside at the bottom right, lit in ink once
+   there is something to send, and a quiet line under an empty box saying how Enter works. */
+.messages-compose { display: flex; flex-direction: column; gap: 4px; padding: var(--sp-2) var(--sp-5) var(--sp-3); }
+.messages-box { display: flex; align-items: flex-end; gap: var(--sp-2); max-width: 680px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
+.messages-box:has(textarea:focus-visible) { border-color: var(--line-strong); }
+.messages-box textarea { flex: 1; min-height: 24px; max-height: 200px; field-sizing: content; resize: none; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.45; }
+.messages-box textarea:focus, .messages-box textarea:focus-visible { outline: none; box-shadow: none; }
+.messages-send { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--soft); color: var(--muted); cursor: pointer; }
+.messages-send:not(:disabled) { background: var(--ink); color: var(--paper); }
+.messages-send:disabled { cursor: default; }
+.messages-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.messages-send svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.messages-hint { margin: 0; padding-left: 13px; color: var(--muted); font-size: var(--fs-xs, 11px); }
+.messages-thread-panel .messages-compose { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+
+/* No conversation open: the line points at the list while it shows; when it is hidden, a button brings it back. */
+.messages-page.empty .messages-with-list { margin-top: calc(-1 * var(--sp-2)); }
+.messages-page.empty .messages-without-list { margin-top: var(--sp-3); }
+.ui-panels[data-left] .messages-without-list, .ui-panels:not([data-left]) .messages-with-list { display: none; }
+
+/* Thread, the right panel: the message it hangs from and its replies, with a box to reply in. */
+.messages-thread-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.messages-thread-panel .messages-log { flex: 1; min-height: 0; }
+/* A sender's name opens the Person panel. */
+.messages-author { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.messages-author:hover strong { text-decoration: underline; text-underline-offset: 2px; }
+.messages-encrypted { margin: auto; padding: var(--sp-6); color: var(--muted); text-align: center; }
+
+/* Conversations: a # for a channel or group room, or the person's initials in the leading slot (icon at 10, name at 34), and an unread one with its
+   name in medium weight and its count in ink, so it is not missed. */
+.messages-side .list-row:has(.list-count) .ui-side-name { font-weight: var(--fw-semibold); color: var(--ink); }
+.ui-dock[data-dock] .messages-side .list-row .list-count { color: var(--ink); font-weight: var(--fw-semibold); }
+
+/* The quick reactions: one row of emoji, the person's own ones marked. */
+.ui-popover.messages-react-pick { display: flex; flex-direction: row; gap: 2px; width: auto; min-width: 0; padding: 4px; }
+.messages-react-pick button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: none; font-size: 18px; cursor: pointer; }
+.messages-react-pick button:hover { background: var(--sel); }
+.messages-react-pick button[aria-pressed="true"] { background: var(--soft); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* The rail down the left of Conversations (Discord): All, your Mobius space, then each account; the chosen one on the
+   selection grey with an ink bar at its edge. The list beside it scrolls on its own. */
+.ui-panel:has(.messages-side) > .ui-panel-head > .ui-panel-name { font-weight: var(--fw-semibold); color: var(--ink); }
+.messages-page .msg-space-setup { margin: auto; display: grid; justify-items: center; gap: var(--sp-3); width: min(380px, 100%); padding: var(--sp-4); text-align: center; }
+.messages-page .msg-space-setup .msg-space-status { width: 100%; justify-items: center; }
+.messages-page .msg-space-setup progress { width: 100%; }
+.msg-space-status .msg-space-size { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); }
+.msg-space-status { display: grid; gap: var(--sp-2); padding: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.msg-space-status p { margin: 0; }
+.msg-space-status[role="alert"] p { color: var(--ink); }
+.msg-space-status progress { width: 100%; height: 4px; appearance: none; border: 0; border-radius: 2px; background: var(--soft); overflow: hidden; }
+.msg-space-status progress::-webkit-progress-bar { background: var(--soft); }
+.msg-space-status progress::-webkit-progress-value { background: var(--ink); }
+.msg-space-status .btn { justify-self: start; }
+
+/* Rich text in a message: links, code and quotes, as the services show them. */
+.messages-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
+.messages-link:hover { text-decoration-color: currentColor; }
+.messages-code { padding: 1px 4px; border-radius: var(--radius-small); background: var(--soft); font-family: var(--font-mono); font-size: 0.9em; }
+.messages-block { margin: 4px 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--soft); white-space: pre-wrap; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; }
+.messages-quote { margin: 2px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+
+/* Find in conversation: a slim bar over the messages; each place found is marked, the one shown more strongly. */
+.messages-find { display: flex; align-items: center; gap: var(--sp-1); padding: 6px var(--sp-3); border-bottom: 1px solid var(--line); }
+.messages-find input { flex: 1; min-width: 0; height: 26px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel, transparent); color: var(--ink); font: inherit; }
+.messages-find input:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
+.messages-find-count { min-width: 64px; color: var(--muted); font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; }
+.messages-found { background: color-mix(in srgb, #f5c400 30%, transparent); color: inherit; border-radius: 2px; }
+.messages-one[data-found] .messages-found { background: color-mix(in srgb, #f5a000 60%, transparent); }
+.messages-one[data-found] { box-shadow: inset 2px 0 0 color-mix(in srgb, #f5a000 70%, transparent); }
+
+/* The list: a muted conversation is fainter; a draft not sent says so under its name. */
+.list-row[data-quiet] { opacity: 0.55; }
+.list-row[data-quiet][aria-current] { opacity: 1; }
+.msg-draft-mark { color: var(--accent); font-weight: var(--fw-medium, 500); }
+
+/* Writing: suggestions for @ and :, above the box; the box while one of the person's messages is being changed. */
+.messages-compose { position: relative; }
+.messages-suggest { position: absolute; left: var(--sp-3); bottom: calc(100% - 4px); z-index: 5; min-width: 220px; max-width: 320px; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-panel); background: var(--panel, var(--paper)); box-shadow: var(--shadow-menu); border: 1px solid var(--line); }
+.messages-suggest li { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2); border-radius: var(--radius-control); cursor: default; font-size: var(--fs-sm); }
+.messages-suggest li[aria-selected="true"] { background: var(--sel, var(--soft)); }
+.messages-suggest-emoji { width: 20px; text-align: center; font-size: 16px; }
+.messages-editing { display: flex; gap: var(--sp-2); margin: 0 0 4px; font-size: var(--fs-sm); font-weight: var(--fw-medium, 500); }
+.messages-editing span { color: var(--muted); font-weight: normal; }
+.messages-compose[data-editing] .messages-box { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.messages-earlier { display: flex; justify-content: center; padding: var(--sp-2) 0; }
+
+/* Files in a conversation (Matrix): the paperclip in the box, a drop on it, pictures in the log, other files as a card. */
+.messages-box:has(.messages-attach) { padding-left: 6px; }
+.messages-attach { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.messages-attach:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.messages-attach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.messages-attach svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.messages-compose[data-drop] .messages-box { border-color: var(--ink); border-style: dashed; }
+.messages-picture { margin: 4px 0 0; display: inline-flex; flex-direction: column; gap: 4px; max-width: min(360px, 100%); }
+.messages-picture img, .messages-picture-wait { display: block; align-self: flex-start; max-width: 100%; max-height: 280px; border-radius: var(--radius-control); border: var(--hairline-w, 1px) solid var(--hairline); object-fit: contain; background: var(--soft); }
+.messages-picture-wait { width: 240px; height: 160px; }
+.messages-picture figcaption { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.messages-picture figcaption > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.messages-file { margin-top: 4px; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: min(420px, 100%); padding: 6px 6px 6px 10px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: var(--paper); }
+.messages-file svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; }
+.messages-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.messages-file-size { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.messages-file-save { flex: none; height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
+/* What was just done with a message (saved, with Open): between the conversation and the box to write in, so it
+   covers no message. */
+.messages-notice { flex: none; display: flex; justify-content: center; padding: var(--sp-1) var(--sp-5) 0; }
+.messages-notice > .ui-undo { position: static; transform: none; animation: none; }
+
+/* Team chat: the "+" on a team's section, and the New channel / Message someone sheets (messages-team.tsx). */
+.messages-side .side-actions { display: flex; align-items: center; gap: 2px; }
+.messages-side .side-add { width: 22px; height: 22px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: var(--radius-control); cursor: pointer; }
+.messages-side .side-add:hover, .messages-side .side-add[data-popup-open] { background: var(--sel); color: var(--ink); }
+.messages-side .side-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.msg-team-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.msg-team-people { display: flex; flex-direction: column; gap: 1px; max-height: 280px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.msg-team-people button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.msg-team-people button[data-chosen] { background: var(--sel); }
+.msg-team-initial { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.msg-team-busy { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Team calls (messages-call.tsx): the call in the open conversation above its messages, everyone in it as tiles, and
+   Mute, Camera and Leave; a slim line in other conversations while this computer is in a call. */
+.messages-call { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
+.messages-call-ended { flex-direction: row; align-items: center; justify-content: space-between; color: var(--muted); font-size: var(--fs-sm); }
+.messages-call-joining { margin: 0; padding: var(--sp-5); text-align: center; color: var(--muted); }
+.messages-call-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.messages-call-tile { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-control); background: var(--soft); box-shadow: inset 0 0 0 2px transparent; transition: box-shadow var(--dur-fast) var(--ease); }
+.messages-call-tile[data-speaking] { box-shadow: inset 0 0 0 2px var(--success); }
+.messages-call-tile video { width: 100%; height: 100%; object-fit: cover; }
+.messages-call-name { position: absolute; left: var(--sp-2); bottom: var(--sp-2); display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 2 * var(--sp-2)); padding: 2px 6px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--paper) 82%, transparent); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.messages-call-name svg, .messages-call-sealed svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.messages-call-controls { display: flex; align-items: center; gap: var(--sp-2); }
+.messages-call-sealed { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-xs); }
+.messages-call-time { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.messages-call-spacer { flex: 1; }
+.messages-call-away { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--success-wash); color: var(--ink); font-size: var(--fs-sm); }
+.messages-call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+@media (prefers-reduced-motion: reduce) { .messages-call-tile { transition: none; } }
+
+/* "@Mobius" (messages-mobius.tsx): Mobius's answer in its dashed edge, said to be Mobius's, and a dashed line while it works. */
+.messages-one[data-mobius] { margin: 2px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: var(--radius-control); background: color-mix(in srgb, var(--mobius) 4%, transparent); }
+.messages-mobius-by { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px; font-size: var(--fs-xs, 11px); font-weight: 600; color: var(--muted); }
+.messages-mobius-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); }
+.messages-mobius-review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.messages-mobius-review-what { flex: 1 1 auto; min-width: 0; }
+.messages-mobius-review[data-done] { margin-top: 4px; }
+
+/* ---- The new look (new-look.css): the conversation is a column in the middle of its page, the box under it. */
+.app[data-one] .messages-page > .messages-log > * { width: 100%; max-width: 720px; margin-inline: auto; }
+.app[data-one] .messages-page > .messages-compose > * { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
+.app[data-one] .messages-page > .tasks-message { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
+.app[data-one] .messages-page { background: none; }
+.app[data-one] .messages-page > .messages-log { padding-top: calc(var(--bar-h) + 16px); }
+/* What stands over the conversation (a call going on elsewhere, find) starts under the bar, and the conversation under it. */
+.app[data-one] .messages-page > :first-child:not(.messages-log) { margin-top: calc(var(--bar-h) + var(--sp-2)); }
+.app[data-one] .messages-page > :not(.messages-log) ~ .messages-log { padding-top: 16px; }
+.app[data-one] .messages-box { border-radius: 14px; padding: 7px 7px 7px 16px; }
+
+/* ---- The conversation: faces down the left, what each person says in a bubble, yours on the right in the app's colour. */
+.messages-page .messages-log, .messages-thread-panel .messages-log { gap: 14px; }
+.messages-run { position: relative; gap: 3px; box-sizing: border-box; padding-left: 42px; }
+.messages-run > .messages-face { position: absolute; left: 0; bottom: 1px; }
+.messages-run > header { padding-left: 13px; font-size: var(--fs-sm); }
+.messages-run > header strong { font-weight: 600; }
+.messages-run > header .messages-author strong { color: color-mix(in srgb, oklch(0.6 0.15 var(--hue)) 65%, var(--ink)); }
+.messages-one { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; max-width: min(560px, 88%); }
+.messages-one:not([data-mobius]) > .messages-text { padding: 8px 13px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.messages-run > .messages-one:not([data-mobius]):not(:has(~ .messages-one)) > .messages-text { border-bottom-left-radius: 6px; }
+.messages-run[data-me] { padding-left: 0; }
+.messages-run[data-me] > header { align-self: flex-end; padding-right: 13px; }
+.messages-run[data-me] > header strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.messages-run[data-me] > .messages-one { align-items: flex-end; align-self: flex-end; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text { --mine: color-mix(in srgb, var(--one-tint, var(--app-messages)) 88%, #000); background: var(--mine); color: #fff; }
+.messages-run[data-me] > .messages-one:not([data-mobius]):not(:has(~ .messages-one)) > .messages-text { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-link, .messages-edited, .messages-quote) { color: inherit; }
+.messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-code, .messages-block, .messages-mention) { background: rgb(255 255 255 / 0.2); color: inherit; }
+.messages-one:not([data-mobius]) > .messages-text[data-emoji][data-emoji] { padding: 0 4px; background: none; font-size: 40px; line-height: 1.2; }
+.messages-one[data-mobius] { max-width: min(600px, 100%); border-radius: 18px; padding: 10px 14px; }
+.messages-one[data-found] { box-shadow: none; }
+.messages-one[data-found] > .messages-text { outline: 2px solid color-mix(in srgb, #f5a000 70%, transparent); outline-offset: 2px; }
+/* Said to you: the bubble has your colour's edge, not a band across the page. */
+.messages-run[data-mention] { margin-block: 0; padding: 0 0 0 42px; background: none; }
+.messages-run[data-mention] .messages-text:has(.messages-mention) { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--one-tint, var(--app-messages)) 60%, transparent); }
+.messages-text .messages-mention { background: color-mix(in srgb, var(--one-tint, var(--app-messages)) 16%, transparent); }
+.messages-reactions { margin: -3px 0 2px 8px; }
+.messages-reactions li, .messages-reactions li[data-mine] { padding: 0; border: 0; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 0.08); }
+.messages-reactions li[data-mine] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--one-tint, var(--app-messages)) 75%, transparent); }
+.messages-reactions button, .messages-reactions li:not(:has(button)) { padding: 1px 8px; }
+.messages-thread { margin: 2px 0 0 4px; }
+.messages-thread-who .face { box-shadow: 0 0 0 1.5px var(--paper); }
+.messages-thread-who .face + .face { margin-left: -5px; }
+.messages-tools { top: -24px; right: -8px; border-radius: var(--radius-pill); }
+.messages-run[data-me] .messages-tools { right: auto; left: -8px; }
+.messages-day { justify-content: center; margin: var(--sp-3) 0 0; font-weight: 500; }
+.messages-day::after { display: none; }
+.messages-new { color: color-mix(in srgb, var(--one-tint, var(--app-messages)) 80%, var(--ink)); }
+.messages-new::before, .messages-new::after { content: ''; flex: 1; width: auto; height: 1px; order: 0; background: currentColor; opacity: 0.35; }
+.messages-new span { order: 0; }
+.messages-beginning { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-5) 0 var(--sp-3); text-align: center; }
+.messages-beginning strong { margin-top: var(--sp-2); font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.01em; }
+.messages-beginning > span:last-child { color: var(--muted); font-size: var(--fs-sm); }
+.messages-faces { display: flex; }
+.messages-faces .face { box-shadow: 0 0 0 3px var(--paper); }
+.messages-faces .face + .face { margin-left: -10px; }
+
+/* ---- The Desk (design/looks/123): one list with everyone in it, what people say as plain words beside their face,
+   yours in a bubble, and the box to write in floating at the foot. */
+.messages-side[data-desk] { padding: 0 var(--sp-2) var(--sp-3); gap: 0; }
+.messages-side[data-desk] .msg-list-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) 0 var(--sp-2); background: inherit; }
+.messages-side[data-desk] .msg-list-top .side-search { flex: 1; min-width: 0; margin: 0; }
+.msg-list-shown { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: 0 var(--sp-2) var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.msg-list-shown button { flex: none; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: normal; cursor: pointer; }
+.msg-list-shown button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.msg-list-problem { margin: 0; padding: 0 var(--sp-2) var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.msg-list-problem strong { color: var(--ink); font-weight: var(--fw-semibold); }
+.msg-rows { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; align-items: center; width: 100%; height: auto; min-height: 64px; padding: 8px 12px; line-height: 1.35; font-weight: normal; border: 0; border-radius: 16px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row:hover { background: var(--group); }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row[aria-current] { background: var(--row-pick); }
+/* The list is on the page itself, as Mail's is: no ground of its own, no line beside it. */
+.app[data-one]:has(.messages-side[data-desk]) { --side: var(--page); }
+.app[data-one] .ui-dock[data-dock="left"] .messages-side[data-desk] .side-search { height: 36px; border: 0; border-radius: 18px; background-color: var(--soft); box-shadow: none; }
+.msg-rows .msg-row > :is(.face, .msg-tile) { grid-row: 1 / 3; }
+.msg-tile { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+[data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) { flex-flow: row wrap; column-gap: 8px; }
+[data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) > :is(.messages-text, .messages-offers) { flex: 0 0 100%; }
+.msg-tile svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.msg-row-name { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium, 500); }
+.msg-row-time { align-self: end; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.msg-row-said { grid-column: 2; align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.messages-side[data-desk][data-desk] .msg-row.msg-row > :is(.msg-row-time, .msg-row-said) { font-weight: normal; }
+.messages-side[data-desk] .msg-row[data-unread] .msg-row-name { font-weight: 650; }
+.msg-row[data-unread] .msg-row-said { color: var(--ink); }
+.msg-row-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.msg-row-dot { justify-self: end; width: 9px; height: 9px; border-radius: 50%; background: var(--one-tint, var(--app-messages)); }
+.msg-row-pin { justify-self: end; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; }
+
+:is(.messages-page, .messages-thread-panel)[data-desk] .messages-log { gap: 18px; }
+.messages-page[data-desk] .messages-beginning .messages-faces { display: none; }
+[data-desk] .messages-run, [data-desk] .messages-run[data-mention] { gap: 4px; padding-left: 46px; }
+[data-desk] .messages-run[data-me] { padding-left: 0; }
+[data-desk] .messages-run > .messages-face { top: 1px; bottom: auto; }
+[data-desk] .messages-run > header { padding-left: 0; font-size: var(--fs-md); }
+[data-desk] .messages-run > header .messages-author strong { color: var(--ink); }
+[data-desk] .messages-run > header time { font-size: var(--fs-sm); }
+[data-desk] .messages-run[data-me] > header { padding-right: 4px; }
+[data-desk] .messages-one { max-width: min(640px, 100%); }
+[data-desk] .messages-run[data-me] > .messages-one { max-width: min(560px, 88%); }
+[data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) > .messages-text:not([data-emoji]) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-desk] .messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text:not([data-emoji]) { --mine: color-mix(in srgb, var(--one-tint, var(--app-messages)) 17%, var(--page, var(--paper))); padding: 9px 15px; border-radius: 20px; color: var(--ink); }
+[data-desk] .messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-code, .messages-block, .messages-mention) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+[data-desk] .messages-run:not([data-me]) .messages-mention { padding: 0; background: none; }
+[data-desk] .messages-reactions { gap: 6px; margin: 4px 0 2px; }
+[data-desk] .messages-reactions li, [data-desk] .messages-reactions li[data-mine] { background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: none; }
+[data-desk] .messages-reactions li[data-mine] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--one-tint, var(--app-messages)) 75%, transparent); }
+[data-desk] .messages-reactions button, [data-desk] .messages-reactions li:not(:has(button)) { padding: 3px 10px; }
+[data-desk] .messages-thread { margin: 4px 0 0; padding: 4px 11px 4px 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+[data-desk] .messages-thread:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+
+/* What can be done about a message that asks for something. */
+.messages-offers { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 8px; }
+.messages-offers button { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 300px; height: 32px; padding: 0 14px 0 11px; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-weight: var(--fw-medium, 500); cursor: pointer; transition: background var(--dur-fast) var(--ease); }
+.messages-offers button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.messages-offers button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.messages-offers span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.messages-offers svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The foot: over the messages, which end above it. */
+.messages-foot { position: absolute; z-index: 4; inset: auto 0 0; display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-5) var(--sp-4); pointer-events: none; }
+.messages-foot > * { box-sizing: border-box; width: 100%; max-width: 720px; margin-inline: auto; pointer-events: auto; }
+.messages-foot > .messages-notice { width: auto; padding: 0; }
+.messages-foot > .tasks-message { margin-block: 0; border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--lit-edge); }
+.app[data-one] .messages-page[data-desk] > .messages-log { padding-bottom: calc(var(--messages-foot, var(--foot-room)) + var(--sp-4)); scroll-padding-bottom: var(--messages-foot, var(--foot-room)); }
+[data-desk] .messages-compose { padding: 0; }
+.messages-thread-panel[data-desk] .messages-compose { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+[data-desk] .messages-hint { display: none; }
+.app[data-one] [data-desk] .messages-box { align-items: flex-end; max-width: none; min-height: 48px; padding: 7px 7px 7px 20px; border: 0; border-radius: 24px; }
+.app[data-one] .messages-foot .messages-box { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.app[data-one] .messages-thread-panel[data-desk] .messages-box { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.app[data-one] [data-desk] .messages-box:has(.messages-attach) { padding-left: 7px; }
+[data-desk] .messages-box:focus-within { outline: 1.5px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -1px; }
+[data-desk] .messages-compose[data-drop] .messages-box { outline: 1.5px dashed var(--ink); outline-offset: -1px; }
+[data-desk] .messages-box textarea { min-height: 34px; padding: 6px 0; box-sizing: border-box; }
+[data-desk] :is(.messages-send, .messages-attach) { width: 34px; height: 34px; }
+[data-desk] .messages-attach { color: var(--ink); }
+[data-desk] .messages-attach svg { width: 17px; height: 17px; }
+.messages-attach-plus, [data-desk] .messages-attach-clip { display: none; }
+[data-desk] .messages-attach-plus { display: block; }
+[data-desk] .messages-editing { width: fit-content; margin: 0 0 6px 8px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--raised); }
+@media (forced-colors: active) { .messages-foot .messages-box { border: 1px solid CanvasText; } }
+@media (prefers-reduced-motion: reduce) { .messages-offers button { transition: none; } }

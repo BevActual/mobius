@@ -2,7 +2,7 @@ import type { PreferencesSettings } from '@mobius/shared';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Toggle } from './sections';
-import { useUpdates } from '../useUpdates';
+import { useUpdates } from './useUpdates';
 
 /** Settings › About › Software update: the version running, what the updater is doing, Check for updates, and the switch. */
 export function SoftwareUpdate({ highlight, preferences, onPreferences }: { highlight: string | null; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
@@ -14,7 +14,7 @@ export function SoftwareUpdate({ highlight, preferences, onPreferences }: { high
         <div className="inline-form">
           <span className="srow-text" role="status" data-update-state={info.state}>{info.status}</span>
           {info.state === 'ready'
-            ? <button type="button" className="btn primary" onClick={() => void restart()}>Restart to install</button>
+            ? <button type="button" className="btn primary" onClick={() => void restart()}>{info.problem ? 'Try again' : 'Restart to install'}</button>
             : <button type="button" className="btn" disabled={info.state === 'off' || busy} onClick={() => void check()}>Check for updates</button>}
         </div>
       </Row>

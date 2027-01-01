@@ -19,7 +19,7 @@
 <p>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5856D6?style=flat-square"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-5856D6?style=flat-square">
-  <img alt="Built with Rust, Tauri and React" src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Tauri%20%C2%B7%20React-5856D6?style=flat-square">
+  <img alt="Built with Rust, Chromium and React" src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Chromium%20%C2%B7%20React-5856D6?style=flat-square">
   <img alt="Status: early preview" src="https://img.shields.io/badge/status-early%20preview-8E8E93?style=flat-square">
 </p>
 
@@ -181,7 +181,9 @@ These have no picture here yet.
 | [**Media**](docs/apps/browse-and-find.md#media) | Films, shows, music, podcasts and audiobooks in one player |
 | [**PDF**](docs/apps/write-and-plan.md#pdf) | Read, mark up, fill in and sign PDFs, and put their pages in order |
 | [**Notebook**](docs/apps/write-and-plan.md#notebook) | Notes, code and charts on one page, in Jupyter's own format |
-| [**Money**](docs/apps/write-and-plan.md#money) | Accounts, spending, budgets and subscriptions, from the files your bank gives you |
+| [**Finance**](docs/apps/write-and-plan.md#finance) | Accounts, spending, budgets, subscriptions and shares, from the files your bank and broker give you |
+| [**Health**](docs/apps/write-and-plan.md#health) | Food, vitamins, workouts, sleep and weight, kept in files on your own computer |
+| [**Maps**](docs/apps/browse-and-find.md#maps) | Streets, the whole Earth, the planets and tonight’s sky, with your places and a sheet’s rows on them |
 | [**Forms**](docs/apps/write-and-plan.md#forms) | Surveys, sign-ups, quizzes and checklists |
 | [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |
 | [**Paint**](docs/apps/create.md#paint) | Painting and drawing in layers |
@@ -191,6 +193,7 @@ These have no picture here yet.
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
 | [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |
 | [**Circuits**](docs/apps/create.md#circuits) | Circuits drawn, checked and tried out |
+| [**Lab**](docs/apps/create.md#lab) | See how a small AI model picks each word, and change its mind |
 | [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
 | [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
 
@@ -270,7 +273,7 @@ to look around. Setup, tests and the end-to-end suite are in the [developer guid
 ### How it's put together
 
 Everything that isn't interface is Rust: the core owns permissions, tools, the event log and the model providers, and
-runs as its own process. The interface is React and TypeScript in a Tauri shell, drawn by Chromium (CEF)
+runs as its own process. The interface is React and TypeScript in a shell written in Rust, drawn by Chromium (CEF)
 on Windows and by the system web view on macOS and Linux. The [architecture overview](docs/developers/architecture.md) walks through it, and design decisions are recorded
 in [`docs/adr/`](docs/adr).
 

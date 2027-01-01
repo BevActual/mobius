@@ -1,0 +1,7 @@
+/* On a citation's card (CitePassage.tsx): the passage as it stands on the PDF's own page, and what is known of the paper. */
+.cite-passage { margin-top: var(--sp-3); }
+.cite-passage img { display: block; box-sizing: border-box; width: 100%; max-height: 240px; margin-bottom: var(--sp-3); border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: #fff; object-fit: contain; }
+.doc-cited .cite-says { display: flex; gap: var(--sp-2); margin: var(--sp-1) 0 0; color: var(--ink); }
+.cite-says svg { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.cite-look { height: 28px; margin-top: var(--sp-2); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.cite-look:hover { background: var(--sel); }

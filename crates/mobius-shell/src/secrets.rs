@@ -1,6 +1,6 @@
 //! API keys kept in the operating system's own store (Windows Credential Manager, the macOS keychain, the Linux secret
 //! service). If the store cannot be used, keys live in memory until the app closes.
-use mobius_host::secrets::Secrets;
+use mobius_host::sign_in::secrets::Secrets;
 
 const SERVICE: &str = "app.mobius.shell";
 

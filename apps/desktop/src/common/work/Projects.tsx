@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { conversationIdFor, DEFAULT_APP_ACCESS, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo } from '@mobius/shared';
+import { APPS, appName, isInstalled, type AppId } from '../../apps';
+import { APP_ICONS } from '../basics/Rail';
+import { ruleApps } from './projects-view';
+import './projects.css';
+import { changeTarget } from './actions';
+import { forgetPiecesOf } from '../between/pieces';
+
+
+/** The apps a project can set a level for: every one Settings has a level for. Levels use the composer's Permission names. */
+const RULE_APPS = APPS.map((a) => a.id).filter((id) => id in DEFAULT_APP_ACCESS);
+const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
+  { id: 'follow', name: 'As in Settings' },
+  { id: 'ask', name: 'Ask me first' },
+  { id: 'propose', name: 'Show me first' },
+  { id: 'act', name: 'Auto' },
+];
+
+/** A project's name being changed, or its deletion being confirmed, on the page. */
+interface Asking { id: string; kind: 'rename' | 'delete' }
+
+/** The projects, and the one open. */
+export function useProjects() {
+  const api = window.mobius.projects;
+  const [list, setList] = useState<ProjectInfo[]>([]);
+  // Whether the list has been read once: an empty list before then is not "no spaces".
+  const [read, setRead] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const got = await api?.list().catch(() => null);
+    if (Array.isArray(got)) { setList(got); setRead(true); }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => api?.onChanged(() => void load()), [api, load]);
+  // A bot's side thread that finishes reports back: its last answer is kept for the thread it was asked from.
+  const sides = useRef(list);
+  sides.current = list;
+  useEffect(() => window.mobius.agent.onNotification((n) => {
+    if (n.method !== 'agent.event' || !['done', 'failed'].includes(n.params.event.kind)) return;
+    const side = sides.current.flatMap((p) => p.sides ?? []).find((s) => s.conversation === n.params.conversation && !s.report);
+    if (!side) return;
+    void window.mobius.agent.history(side.conversation).then((history: Message[]) => {
+      const last = history.findLast((m) => m.role === 'assistant' && m.text.trim() !== '');
+      const text = last && last.role === 'assistant' ? last.text : n.params.event.kind === 'failed' ? 'It could not finish.' : 'Done.';
+      return api?.report(side.conversation, text);
+    }).then(() => load()).catch(() => undefined);
+  }), [api, load]);
+  const failed = (r: unknown): string | null => (r && typeof r === 'object' && 'ok' in r && (r as { ok: unknown }).ok === false ? String((r as { message?: unknown }).message ?? 'That could not be done.') : null);
+  const create = async (name: string) => {
+    const r = await api?.create(name).catch(() => null);
+    const why = r ? failed(r) : 'Spaces are not available here.';
+    setProblem(why);
+    if (!why && r && 'id' in r) await load();
+    return why === null;
+  };
+  /** Its status, target day or task list (an empty string clears one). */
+  const setDetails = async (id: string, details: ProjectDetails) => {
+    const r = await api?.setDetails?.(id, details).catch(() => null);
+    setProblem(r ? failed(r) : 'That cannot be set here.');
+    await load();
+  };
+  /** Post an update, change one (`update` is its id) or delete one; true when it was done. */
+  const postUpdate = async (id: string, text: ProjectUpdateText, update?: string) => {
+    const r = await (update ? api?.editUpdate?.(id, update, text) : api?.addUpdate?.(id, text))?.catch(() => null);
+    const why = r ? failed(r) : 'Updates are not available here.';
+    setProblem(why);
+    await load();
+    return why === null;
+  };
+  /** A milestone or link changed: true when it was done. */
+  const settle = async (r: Promise<unknown> | undefined) => {
+    const got = await r?.catch(() => null);
+    const why = got ? failed(got) : 'That cannot be done here.';
+    setProblem(why);
+    await load();
+    return why === null;
+  };
+  const addMilestone = (id: string, name: string, target?: string) => settle(api?.addMilestone?.(id, name, target));
+  const editMilestone = (id: string, milestone: string, change: { name?: string; target?: string; done?: boolean }) => settle(api?.editMilestone?.(id, milestone, change));
+  const removeMilestone = (id: string, milestone: string) => settle(api?.removeMilestone?.(id, milestone));
+  const addLink = (id: string, title: string, url: string) => settle(api?.addLink?.(id, title, url));
+  const removeLink = (id: string, link: string) => settle(api?.removeLink?.(id, link));
+  const addItem = (id: string, app: string, ref: string, label: string) => settle(api?.addItem?.(id, app, ref, label));
+  const removeItem = (id: string, item: string) => settle(api?.removeItem?.(id, item));
+  const editItem = (id: string, item: string, ref: string, label: string) => settle(api?.editItem?.(id, item, ref, label));
+  const removeUpdate = async (id: string, update: string) => { const r = await api?.removeUpdate?.(id, update).catch(() => null); setProblem(r ? failed(r) : 'Updates are not available here.'); await load(); };
+  const setRule = async (id: string, app: AppId, level: ProjectLevel | 'follow') => { setProblem(failed(await api?.setRule(id, app, level).catch(() => null))); await load(); };
+  const addThread = async (id: string, conversation: string) => { const r = await api?.addThread(id, conversation).catch(() => null); setProblem(failed(r)); await load(); return failed(r) === null; };
+  /** A thread leaves the project (with the side threads asked from it); the conversation itself is kept. */
+  const removeThread = async (id: string, conversation: string) => {
+    const r = await api?.removeThread?.(id, conversation).catch(() => null);
+    const why = r ? failed(r) : 'That cannot be done here.';
+    setProblem(why);
+    await load();
+    return why === null;
+  };
+  const rename = async (id: string, name: string) => { const r = await api?.rename(id, name).catch(() => null); const why = r ? failed(r) : 'Spaces are not available here.'; setProblem(why); await load(); return why === null; };
+  /** Ask a bot, from a project thread, to do something on the side: a conversation of its own, under the project's rules. */
+  const askBot = async (project: ProjectInfo, parent: string, bot: Bot, ask: string) => {
+    const conversation = conversationIdFor(bot.id, crypto.randomUUID());
+    const r = await api?.addSide(project.id, parent, conversation, bot.id, bot.name, ask).catch(() => null);
+    const why = r ? failed(r) : 'Spaces are not available here.';
+    setProblem(why);
+    if (why) return false;
+    await load();
+    const sent = await window.mobius.agent.send(conversation, ask).catch(() => null);
+    if (!sent || !sent.ok) { setProblem(sent && !sent.ok ? sent.error : 'The agent could not be asked.'); return false; }
+    return true;
+  };
+  /** Delete the project only: its threads, its folder in Files and its memory page in Knowledge are kept. */
+  const remove = async (id: string) => {
+    const r = await api?.remove(id).catch(() => null);
+    const why = r ? failed(r) : 'Spaces are not available here.';
+    setProblem(why);
+    if (!why) { setAsking(null); forgetPiecesOf(id); }
+    await load();
+    return why === null;
+  };
+  // Rename and Delete are asked for from the page's More menu or a sidebar row's menu, and answered on the page.
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const ask = (id: string, kind: Asking['kind']) => { setProblem(null); setAsking({ id, kind }); };
+  return { available: api !== undefined, read, list, create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, editItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+}
+export type ProjectsState = ReturnType<typeof useProjects>;
+
+/** An app's line glyph in a row: colour tiles are only for the launcher. */
+const AppTile = ({ app }: { app: string }) => <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS[app]}</svg>;
+
+/**
+ * Under the project's line, as Linear's project properties: its status, its target day and its progress from a Tasks
+ * list (done out of all, with a bar). Each is set in place; a list opens in Tasks.
+ */
+/** The Tasks lists, kept current: a project's progress is counted from its own. */
+export function useTaskLists() {
+  const [lists, setLists] = useState<TaskListInfo[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void window.mobius.tasks?.lists().then((got) => { if (live && Array.isArray(got)) setLists(got); }).catch(() => undefined);
+    load();
+    const off = window.mobius.tasks?.onChanged?.(load);
+    return () => { live = false; off?.(); };
+  }, []);
+  return lists;
+}
+
+
+
+
+
+
+/**
+ * In a project thread, above the conversation: the bots asked from it to do something on the side, and what each
+ * reported back. Ask a bot starts one.
+ */
+export function SideThreads({ projects, conversation, bots, onOpen }: { projects: ProjectsState; conversation: string; bots: readonly Bot[]; onOpen: (conversation: string) => void }) {
+  const project = projects.list.find((p) => p.threads.includes(conversation));
+  const [bot, setBot] = useState('');
+  const [ask, setAsk] = useState('');
+  const helpers = bots.filter((b) => b.id !== 'main');
+  if (!project) return null;
+  const sides = (project.sides ?? []).filter((s) => s.parent === conversation);
+  if (helpers.length === 0 && sides.length === 0) return null;
+  const chosen = helpers.find((b) => b.id === bot) ?? helpers[0];
+  return (
+    <section className="side-threads" aria-label="Side threads">
+      {sides.map((s) => (
+        <div key={s.conversation} className="side-thread" role="group" aria-label={`From ${s.botName}`} data-working={s.report ? undefined : true}>
+          <span className="side-thread-head">{s.report ? `From ${s.botName}` : `${s.botName} is working on it`} · “{s.ask}”</span>
+          {s.report && <p className="side-thread-report">{s.report}</p>}
+          <button type="button" className="review-btn" onClick={() => onOpen(s.conversation)}>Open</button>
+        </div>
+      ))}
+      {chosen && (
+        <form className="side-thread-ask" onSubmit={(e) => { e.preventDefault(); const t = ask.trim(); if (t) void projects.askBot(project, conversation, chosen, t).then((ok) => { if (ok) setAsk(''); }); }}>
+          <select aria-label="Agent" value={chosen.id} onChange={(e) => setBot(e.target.value)}>{helpers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+          <input aria-label="Ask an agent" placeholder={`Ask ${chosen.name} to do something on the side`} value={ask} onChange={(e) => setAsk(e.target.value)} />
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** The page of Notes that keeps what a space remembers. */
+export const memoryPage = (project: ProjectInfo) => `Projects/${project.name.trim().replace(/\.+$/, '')}.md`;
+
+
+/** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
+export function ProjectAbout({ projects, project, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; /** What the words call it: Space settings says "space". */ noun?: 'project' | 'space' }) {
+  const [text, setText] = useState(project.about ?? '');
+  useEffect(() => { setText(project.about ?? ''); }, [project.id, project.about]);
+  const keep = () => { if (text.trim() !== (project.about ?? '').trim()) void projects.setDetails(project.id, { about: text }); };
+  return (
+    <section className="proj-about" aria-label={`About this ${noun}`}>
+      <textarea className="proj-about-field" aria-label="Description" rows={Math.min(10, Math.max(2, text.split('\n').length + 1))} maxLength={20000}
+        placeholder={`What this ${noun} is for, and what done looks like`} value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
+        onKeyDown={(e) => { if (e.key === 'Escape') { setText(project.about ?? ''); e.currentTarget.blur(); } }} />
+    </section>
+  );
+}
+
+/** Links the project keeps at hand, as Linear's resources: a spec, a design, a site. Each opens in Browser. */
+export function ProjectLinks({ projects, project, onOpen }: { projects: ProjectsState; project: ProjectInfo; onOpen?: (url: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState('');
+  const [title, setTitle] = useState('');
+  const links = project.links ?? [];
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const typed = url.trim();
+    const address = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`;
+    void projects.addLink(project.id, title, address).then((ok) => { if (ok) { setUrl(''); setTitle(''); setAdding(false); } });
+  };
+  return (
+    <Group label="Links" heading="Links" link={{ label: 'Add link', run: () => setAdding(true), expanded: adding }}>
+      {links.length === 0 && !adding && <p className="proj-empty">No links yet. Keep the spec, the design or the site here.</p>}
+      {links.length > 0 && (
+        <ul className="proj-rows" role="list" aria-label="Links">
+          {links.map((l) => (
+            <li key={l.id} className="proj-link">
+              <button type="button" className="proj-row" title={l.url} onClick={() => (onOpen ? onOpen(l.url) : undefined)}>
+                <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L5 10.8A3 3 0 0 0 9.2 15l.8-.8" /></svg>
+                <span className="proj-row-text"><span className="proj-row-title">{l.title}</span><span className="proj-row-sub">{l.url.replace(/^https?:\/\/(www\.)?/, '')}</span></span>
+              </button>
+              <button type="button" className="proj-prop proj-clear" aria-label={`Remove ${l.title}`} title="Remove link" onClick={() => void projects.removeLink(project.id, l.id)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 6 6m0-6-6 6" /></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <form className="proj-add-row" aria-label="New link" onSubmit={add}>
+          <input autoFocus aria-label="Address" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAdding(false); }} />
+          <input aria-label="Title" placeholder="Title (optional)" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          <button type="submit" className="btn primary" disabled={!url.trim()}>Add</button>
+          <button type="button" className="btn" onClick={() => setAdding(false)}>Cancel</button>
+        </form>
+      )}
+    </Group>
+  );
+}
+
+/** A section of the page, as in Apple's grouped lists: a heading outside, with one link at its right, and a card. */
+function Group({ label, heading, link, children, tone, id }: { label: string; heading: string; link?: { label: string; run: () => void; expanded?: boolean }; children: ReactNode; tone?: 'attention'; id?: string }) {
+  return (
+    <section className="proj-group" aria-label={label} data-tone={tone} id={id}>
+      <div className="proj-group-head">
+        <h2 className="proj-group-title">{heading}</h2>
+        {link && <button type="button" className="btn link" aria-expanded={link.expanded} onClick={link.run}>{link.label}</button>}
+      </div>
+      <div className="proj-card">{children}</div>
+    </section>
+  );
+}
+
+
+/** The paths the project's threads made, asked again when a thread grows, since a finished turn may have made something. */
+export function useMade(project: ProjectInfo, conversations: readonly ConversationInfo[]) {
+  const [made, setMade] = useState<string[] | null>(null);
+  const growth = conversations.filter((c) => project.threads.includes(c.id)).reduce((n, c) => n + c.messages, 0);
+  // The page is keyed by the project, so a new project starts from nothing; a thread that grows asks again.
+  useEffect(() => {
+    let live = true;
+    void window.mobius.projects?.made?.(project.id).then((got) => { if (live) setMade(Array.isArray(got) ? got : []); }).catch(() => { if (live) setMade([]); });
+    return () => { live = false; };
+  }, [project.id, growth]);
+  return made === null ? null : made.map((path) => ({ path, target: changeTarget(path) })).filter((m) => m.target !== null).map((m) => ({ path: m.path, app: (m.target!.app === 'open' ? 'files' : m.target!.app) as AppId }));
+}
+
+/** A made item's name: the file's name without its kind, or the workbook for a sheet. */
+export function madeTitle(path: string): string {
+  const parts = path.replace(/\\/g, '/').split('/');
+  if (parts[0] === 'sheets' && parts[1]) return parts[1];
+  if (parts[0] === 'code' && parts[1]) return parts.slice(1).join('/');
+  return (parts.pop() ?? path).replace(/\.(md|json|csv|sqlite)$/i, '');
+}
+
+/** The project's rules, folded into one line until asked for: most projects keep what Settings says. */
+export function ProjectRules({ projects, project: p, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; noun?: 'project' | 'space' }) {
+  const apps = ruleApps(RULE_APPS, p.rules, isInstalled);
+  const changed = apps.filter((app) => (p.rules[app] ?? 'follow') !== 'follow');
+  const [open, setOpen] = useState(false);
+  const summary = changed.length === 0 ? 'Every app as in Settings' : changed.map((app) => `${appName(app)}: ${LEVELS.find((l) => l.id === p.rules[app])?.name ?? ''}`).join(' · ');
+  return (
+    <Group label={`Rules for this ${noun}`} heading="Rules" link={{ label: open ? 'Done' : 'Change', run: () => setOpen((o) => !o), expanded: open }}>
+      {!open && <p className="proj-row proj-rules-summary"><span className="proj-row-title">{summary}</span></p>}
+      {open && (
+        <>
+          <p className="proj-row-note">How much Mobius may do in each app here. Paying, sending, deleting and commands keep their own, stricter rules.</p>
+          <ul className="proj-rows proj-rules" role="list">
+            {apps.map((app) => (
+              <li key={app} className="proj-row">
+                <AppTile app={app} />
+                <span className="proj-row-title">{appName(app)}</span>
+                <select className="popup" aria-label={`${appName(app)} in ${p.name}`} value={p.rules[app] ?? 'follow'} onChange={(e) => void projects.setRule(p.id, app, e.target.value as ProjectLevel | 'follow')}>
+                  {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Group>
+  );
+}
+
+/**
+ * A project as a place: what waits on you, its threads and what they made first, then its memory (a Knowledge page)
+ * and its rules (how much Mobius may do in each app there), folded into one line.
+ */
+/** What the space's page on the Desk is given: the space, and where its threads, memory, files and links open. */

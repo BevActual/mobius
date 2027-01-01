@@ -1,8 +1,8 @@
 # Speed
 
-Mobius has speed budgets for four things a person feels: how long it takes to start, to switch apps, to open a long
-list, and how much memory it holds after long use. Every pull request measures them in the end-to-end suite
-(`apps/desktop/e2e/speed.spec.ts`) on the Windows CI machine. A figure over its budget fails the test.
+Mobius has speed budgets for what a person feels: how long it takes to start, to switch apps, to open a long
+list, to show a key that is typed, and how much memory it holds after long use. Every pull request measures them in the end-to-end suite
+(`apps/desktop/e2e/window/speed.spec.ts`) on the Windows CI machine. A figure over its budget fails the test.
 
 ## The measures
 
@@ -19,6 +19,10 @@ list, and how much memory it holds after long use. Every pull request measures t
 | interface memory growth over long use | That heap minus the heap before the 120 switches: memory a long session piles up |
 | DOM nodes after long use, and their growth | The same for the page's DOM nodes, which show views that are never let go |
 | core memory after long use, and its growth | The core process's working set, as the system counts it |
+| main program memory after long use, and its growth | The same for the program that holds every app's engine |
+| typing in a long document, and its slowest tenth | From a key to the frame that shows it, in a document of 1,000 paragraphs in Docs: the median and the 90th percentile of 66 keys, scaled by start time |
+| typing in a message to Mobius, and its slowest tenth | The same in Mobius's message box |
+| script read at start | The size of the interface's script that is read at every start, before any app that loads later |
 
 Switch times use the page's own clock: from the key event's time stamp to the first animation frame with the app's
 panel visible, so Playwright's polling is not part of the figure. An hour of use is compressed into 120 switches; what
@@ -41,6 +45,9 @@ panels. The budgets (19 November 2026) are about one and a half times the slower
 start 2.2 to 3.5 s, a 2,000-page notebook 0.25 to 0.35 s, a switch 145 ms at the median and 0.34 to 0.39 s at the
 slowest tenth (Notes and Calendar are the slowest to switch to, at 0.23 and 0.19 s), interface heap 25 MB growing
 11 MB over the 120 switches, 3,900 DOM nodes growing 860, core 12 MB.
+
+The main program's memory has a budget since 30 December 2026. Three runs on Windows came to 167 MB each, growing 0.7,
+1.8 and 1.9 MB over the 120 switches; the budgets are 230 MB, and 10 MB of growth as the core has.
 
 On 21 November 2026, after #711 and #709, the slowest app's median was 89 to 136 ms (Notes, then Calendar) and the
 slowest app got a budget of its own, 150 ms. Scaled by start time, the runs so far came to 97 to 127 ms on both the
@@ -159,6 +166,50 @@ on main; 589 ms with start 3,838 ms), while fast runners (start about 1.5 s) ope
 by start time like the slowest switch. Scaled, ten runs came to 142 to 245 ms, and the budget is 350 ms (about one and a
 half times the highest).
 
+## Work that has piled up
+
+The budgets above time small files. On 1 January 2027 every app was opened on a workspace with years in it (3,000
+contacts, 1,500 tasks, 60 weekly events, a document of 3,000 paragraphs, a sheet of 20,000 rows, a code file of 20,000
+lines), in the browser on Linux, where the figures compare before with after only:
+
+| | Before | After |
+| --- | --- | --- |
+| A key in a sheet of 20,000 rows | 3,640 ms | 50 ms |
+| Opening that sheet | 9,400 ms | 340 ms |
+| A key in a code file of 20,000 lines | 706 ms | 41 ms |
+| Calendar's Year view | 6,850 ms | 50 ms |
+| Opening Tasks | 2,090 ms | 210 ms |
+| Opening Contacts | 1,550 ms | no wait |
+| Opening a document of 3,000 paragraphs | 1,700 ms | 570 ms |
+| Opening a song of 41,000 notes | 5,720 ms | 860 ms |
+| Opening the list of 2,000 notes in 20 notebooks | 770 ms | no wait |
+
+What was behind them, to look for first in something new:
+
+- **A search inside a search.** Each row, block or event looked through all the others again: the table round a cell
+  (`regionAround`), where a Markdown block ends (`ownMarked`), which events stand on a day (`daysOfEvents`), which task
+  an event is for (`calendar-tasks.ts`). Index the list once (a `WeakMap` by the list itself), or look only as far as the
+  answer can be.
+- **Every row drawn.** A list that can grow goes through `common/library/LongRows.tsx`: up to 150 rows it draws as
+  before, past that only what is near the view.
+- **An element for each small mark.** A clip's notes in Music were 41,000 elements, laid out three times before the song
+  showed. They are one SVG path a clip now (`ClipNotes`).
+- **A hidden field with the whole file.** The browser lays out all a text field holds at each change, seen or not. Code's
+  field holds the lines round the cursor in a file of over 1,000 lines (`fieldPart`).
+- **Measuring at every key.** Reading a size makes the browser lay out the page there and then: return first when there is
+  nothing to place.
+
+`e2e/window/big-files.spec.ts` keeps watch: it types in such a sheet and code file, and counts what long lists draw. Quick
+already, so left alone: a database table of 100,000 rows, a film of 200 shots, a deck of 200 slides, 14,400 entries in
+Finance, a folder of 4,000 files. Memory levels off after going round eight apps again and again.
+
+## How long a file of code may be
+
+A file of code has 1,500 lines at most (`apps/desktop/src/file-size.test.ts`, part of `npm test`). A longer one is harder to change safely, for a
+person and for Mobius. The 47 files that were longer when the limit came are in `file-sizes.json` with a limit of
+their own, a little over what they had on 25 December 2026. Split a file that reaches its limit by what its parts do; when it has become shorter,
+bring its limit down with it. Raise a limit only with a reason in the pull request.
+
 ## What loads at start
 
 The creative apps (Music, Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene) load the first time they
@@ -166,6 +217,10 @@ are opened, through `apps/desktop/src/lazy-apps.tsx`; their screens stay plainly
 takes to arrive. On 8 December 2026 this took the main script from 5.5 MB to 3.1 MB and local start from about 690–760
 ms to 560–620 ms. A new app with a big screen should go there too: import its parts in `window/` from `lazy-apps`, and
 keep anything the window needs besides the components (constants, helpers, hooks) in a module of its own.
+
+The Guide is there too since January 2027: its pages (400 kB of words) were read and sorted at every start. Moving
+Settings, Code, Sheets and Database as well was tried on 1 January 2027 and left out: 1.1 MB less script (5.9 to 4.8 MB)
+took about 10 ms off a start of 600 ms and 8 MB off the memory, for an empty moment the first time each is opened.
 
 Builds keep source maps (the profile above needs them). A release leaves them out with `MOBIUS_SOURCEMAP=0`: the shell
 carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.

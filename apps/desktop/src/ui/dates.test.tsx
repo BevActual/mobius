@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { dayMonthOrder, setLocaleForTests, uses12Hour, weekStart } from '../dates';
+import { dayMonthOrder, setLocaleForTests, uses12Hour, weekStart } from '../common/time/dates';
 import { DateField, MonthPicker, TimeField, TimeRange, dateWords } from './DateField';
 import { lengthLabel, monthGrid, nextWeek, parseDate, parseTime } from './dateText';
 

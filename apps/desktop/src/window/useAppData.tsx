@@ -1,50 +1,49 @@
 // The main window, part 1: what each app holds (its files, lists and accounts), read once for the whole window.
 import { useMemo, useState, useEffect, useRef } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
-import { rememberTitles } from '../ReviewStrip';
+import { rememberTitles } from '../review/ReviewStrip';
 import { setInstalledApps, type AppId, isInstalled } from '../apps';
-import type { SideMode } from '../ConversationSidebar';
-import type { AgentView } from '../AgentPage';
-import { useBookmarks } from '../useBookmarks';
-import { useArchive } from '../useArchive';
-import { useBots } from '../useBots';
-import { useDownloads } from '../useDownloads';
-import { useBrowser } from '../useBrowser';
-import { useAppearance } from '../useAppearance';
-import { usePreferences } from '../usePreferences';
-import { useConversation } from '../useConversation';
-import { useCoreStatus } from '../useCoreStatus';
-import { useNotes } from '../useNotes';
-import { setLanguage } from '../i18n';
-import { useRailChoice } from '../Messages';
-import { useMessages } from '../useMessages';
-import { useMail } from '../useMail';
-import { useSheets } from '../useSheets';
-import { useCode } from '../useCode';
-import { useDatabases } from '../useDatabases';
-import { useTerminal } from '../useTerminal';
-import { useReview } from '../Review';
-import { useFiles } from '../Files';
-import { useProjects } from '../Projects';
-import { useWikiIncoming, useLearnedMemory, type WikiPlace } from '../Wiki';
-import { useSkills } from '../useSkills';
-import { useVideo } from '../useVideo';
-import { usePhotos } from '../usePhotos';
-import { usePaint } from '../usePaint';
-import { isoDay } from '../calendar-view';
-import { useBackgroundRuns } from '../background';
-import { useCodeTasks } from '../code-task';
-import { useNewLook } from '../new-look';
-import { useCardsDue } from '../cards-due';
-import { useMedia } from '../media-state';
-import { useRecorder } from '../recorder-state';
-import { usePasswords } from '../passwords-state';
-import { useContacts } from '../contacts-state';
-import { setRegion } from '../dates';
-import { isSpaceAccount } from '../messages-view';
-import { useTasks } from '../useTasks';
-import { useCalendar } from '../useCalendar';
-import { loadPanes } from '../split';
+import type { SideMode } from '../apps/home/ConversationSidebar';
+import type { AgentView } from '../apps/home/AgentPage';
+import { useBookmarks } from '../apps/browser/useBookmarks';
+import { useArchive } from './useArchive';
+import { useBots } from '../apps/home/useBots';
+import { useDownloads } from '../apps/browser/useDownloads';
+import { useBrowser } from '../apps/browser/useBrowser';
+import { useAppearance } from '../common/basics/useAppearance';
+import { usePreferences } from '../common/basics/usePreferences';
+import { useConversation } from '../mobius/useConversation';
+import { useCoreStatus } from '../common/basics/useCoreStatus';
+import { useNotes } from '../common/library/useNotes';
+import { setLanguage } from '../common/basics/i18n';
+import { useRailChoice } from '../apps/messages/Messages';
+import { useMessages } from '../apps/messages/useMessages';
+import { useMail } from '../apps/mail/useMail';
+import { useSheets } from '../apps/sheets/useSheets';
+import { useCode } from '../apps/code/useCode';
+import { useDatabases } from '../apps/database/useDatabases';
+import { useTerminal } from '../apps/code/terminal/useTerminal';
+import { useReview } from '../review/Review';
+import { useFiles } from '../apps/files/Files';
+import { useProjects } from '../common/work/Projects';
+import { useWikiIncoming, useLearnedMemory, type WikiPlace } from '../apps/notes/knowledge/Wiki';
+import { useSkills } from '../apps/store/useSkills';
+import { useVideo } from '../apps/video/useVideo';
+import { usePhotos } from '../apps/photo/usePhotos';
+import { usePaint } from '../apps/paint/usePaint';
+import { isoDay } from '../common/time/calendar-view';
+import { useBackgroundRuns } from '../mobius/background';
+import { useCodeTasks } from '../apps/code/code-task';
+import { useCardsDue } from '../apps/notes/cards/cards-due';
+import { useMedia } from '../apps/media/media-state';
+import { useRecorder } from '../apps/recorder/recorder-state';
+import { usePasswords } from '../apps/passwords/passwords-state';
+import { useContacts } from '../apps/contacts/contacts-state';
+import { setRegion } from '../common/time/dates';
+import { isSpaceAccount } from '../apps/messages/messages-view';
+import { useTasks } from '../apps/tasks/useTasks';
+import { useCalendar } from '../apps/calendar/useCalendar';
+import { loadPanes } from './split';
 import { ALONE } from './parts';
 
 export function useAppData() {
@@ -63,7 +62,6 @@ export function useAppData() {
   const [agentView, setAgentView] = useState<AgentView | null>(null);
   const [agentRun, setAgentRun] = useState<{ bot: string; text: string } | null>(null);
   const appearance = useAppearance();
-  const newLook = useNewLook();
   const downloads = useDownloads();
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
@@ -90,6 +88,9 @@ export function useAppData() {
   const circuits = useNotes('circuits', used('circuits'));
   const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
+  const health = useNotes('health', used('health'));
+  const lab = useNotes('lab', used('lab'));
+  const maps = useNotes('maps', used('maps'));
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
   const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
   const cardsDue = useCardsDue(decks.notebooks, used('cards') || used('notes'));
@@ -158,7 +159,7 @@ export function useAppData() {
   // Mobius sits in the right panel, beside the work, in every app (docs/design: five zones). The sidebar is always the
   // app's own; it no longer turns into Mobius.
   const [chatOpen, setChatOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'usage' | 'launcher' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'local' | 'usage' | 'launcher' | undefined>(undefined);
   // A short message about something done without the agent, such as a task made from a selection.
   const [toast, setToast] = useState<string | null>(null);
   // Pinned favourites: notes and task lists one click away in the sidebar.
@@ -169,8 +170,8 @@ export function useAppData() {
   const pinnedLists = useMemo(() => new Set(favourites.filter((f) => f.kind === 'list').map((f) => f.id)), [favourites]);
   return {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
-    setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
-    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks,
+    setAgentView, agentRun, setAgentRun, appearance, downloads, preferences, bookmarks, notes, docs,
+    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, maps, formsList, decks,
     cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,

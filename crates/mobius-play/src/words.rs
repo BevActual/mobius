@@ -78,9 +78,12 @@ fn hint(mut commands: Commands, time: Res<Time>, who: Query<&Player>, mut hints:
 fn say(mut commands: Commands, words: Res<Words>, time: Res<Time>, news: Res<News>, state: Res<State>, mut said: Query<(Entity, &mut Said, &Children)>, mut colours: Query<(&mut TextColor, &mut TextShadow)>) {
     let mut fresh = None;
     for what in &news.0 { if let What::Said(w) = what { fresh = Some(w.clone()) } }
-    if fresh.is_some() || (state.is_changed() && *state == State::Going) { for (e, ..) in &said { commands.entity(e).despawn() } }
+    if fresh.is_some() || (state.is_changed() && *state == State::Going) {
+        for (e, ..) in &said { commands.entity(e).despawn() }
+        if fresh.is_none() { return }
+    }
     if let Some(w) = fresh {
-        let column = Node { position_type: PositionType::Absolute, top: percent(14), left: px(0), right: px(0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(16), ..default() };
+        let column = Node { position_type: PositionType::Absolute, bottom: percent(12), left: px(0), right: px(0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(16), ..default() };
         commands.spawn((Said(0.0), column)).with_children(|on| {
             on.spawn(faded(&words.font, w.to_string(), 46.0, 0.0));
             if *state == State::Won { on.spawn((Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&words.font, "Press Enter to play again", 15.0)); }

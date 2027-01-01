@@ -1,0 +1,353 @@
+/*
+ * Notes' own styles, on the design guide's tokens only (docs/design/guide.md): no hand-set size, row height or colour.
+ * A note is a reading page: a --fs-display title over --fs-reading body text, in a column --reading-w wide.
+ */
+
+/* ── The page ─────────────────────────────────────────────────────────────────────────────────────── */
+/* The column holds the text at --reading-w; its padding sits outside that. */
+.note-editor { --note-col: calc(var(--reading-w) + 2 * var(--sp-8)); position: relative; }
+.stage .note-editor { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--paper); }
+.note-editor.empty { display: grid; place-items: center; }
+.note-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.note-scroll[hidden] { display: none; }
+.note-paper { flex: 0 0 auto; width: 100%; max-width: var(--note-col); margin: 0 auto; }
+
+/* The grey line under the title, as in Docs: when it was edited, words, comments, then its tags as plain grey words.
+   It is drawn in the page after the title; editing the Markdown itself, it sits over the text. */
+.note-scroll > .note-meta { box-sizing: border-box; width: 100%; max-width: var(--note-col); margin: 0 auto; padding: calc(var(--sp-8) + var(--sp-6)) var(--sp-8) 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.note-page .note-meta { margin: calc(-1 * var(--sp-2)) 0 var(--sp-6); user-select: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); color: var(--muted); font-family: var(--font); font-size: var(--fs-sm); line-height: var(--lh-body); font-variant-numeric: tabular-nums; }
+.note-meta > span + span::before { content: "·"; margin-right: var(--sp-2); }
+/* The tags are one group with no dot before it, so a wrapped line never starts with a separator. */
+.note-meta > span + .note-meta-tags::before { content: none; }
+.note-meta > .note-meta-tags { margin-left: var(--sp-1); }
+.note-meta-tags { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.note-meta-tag { height: auto; margin: 0 -2px; padding: 0 2px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; }
+.note-meta-tag:hover { background: var(--sel); color: var(--ink); }
+
+.note-page { padding: calc(var(--sp-8) + var(--sp-6)) var(--sp-8) var(--sp-6); outline: none; color: var(--ink); font-size: var(--fs-reading); line-height: var(--lh-body); -webkit-font-smoothing: antialiased; }
+.note-page:focus-visible { outline: none; }
+/* The title is the page heading: large, bold, tight. Headings under it step down the type scale. */
+.note-page h1 { margin: 0 0 var(--sp-3); font-size: var(--fs-display); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -0.02em; }
+.note-page h2 { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -0.01em; }
+.note-page h3 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.note-page p { margin: 0 0 var(--sp-3); }
+.note-page ul, .note-page ol { margin: 0 0 var(--sp-3); padding-left: var(--sp-6); }
+.note-page li p, .note-page td p, .note-page th p { margin: 0; }
+.note-page blockquote { margin: 0 0 var(--sp-3); padding-left: var(--sp-3); border-left: 3px solid var(--line); color: var(--muted); }
+.note-page a { color: var(--ink); }
+.note-page a[href$=".md"] { text-decoration: none; border-bottom: var(--hairline-w) solid var(--faint); cursor: pointer; }
+.note-page code { padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--field); font-family: var(--font-mono); font-size: var(--fs-sm); }
+.note-page pre { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-panel); background: var(--field); overflow: auto; }
+.note-page pre code { padding: 0; background: none; }
+/* Markdown kept as written (front matter, HTML, link definitions): dimmed, as it is in the file. */
+.note-page pre.note-kept { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); background: none; border: 1px dashed var(--line); color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre-wrap; }
+.note-page code.note-kept-inline { background: none; color: var(--muted); }
+.note-page .note-footnote-ref { color: var(--muted); font-size: 0.75em; padding: 0 1px; }
+.note-page .note-footnote-ref::before { content: '['; }
+.note-page .note-footnote-ref::after { content: ']'; }
+.note-page p.note-footnote { color: var(--muted); font-size: var(--fs-sm); }
+.note-page p.note-footnote::before { content: attr(data-footnote) '. '; }
+.note-page .ProseMirror-selectednode.note-kept, .note-page .ProseMirror-selectednode.note-kept-inline, .note-page .ProseMirror-selectednode.note-footnote-ref { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-page hr { margin: var(--sp-6) 0; border: 0; border-top: var(--hairline-w) solid var(--line); }
+.note-page ::selection { background: var(--sel); }
+.note-page .is-empty::before { content: attr(data-placeholder); float: left; height: 0; color: var(--muted); pointer-events: none; }
+/* A #tag in the text: grey words, with a soft fill under the pointer; no outline, so it never outweighs the text. */
+.note-page .note-tag { margin: 0 -2px; padding: 0 2px; border-radius: var(--radius-small); color: var(--muted); }
+.note-page .note-tag:hover { background: var(--sel); }
+
+/* Tables: a hairline grid, a grey semibold header, figures that line up. */
+.note-page table { width: 100%; margin: 0 0 var(--sp-4); table-layout: fixed; border-collapse: separate; border-spacing: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); overflow: hidden; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.note-page th, .note-page td { position: relative; padding: var(--sp-1) var(--sp-2); vertical-align: top; border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); }
+.note-page tr > :last-child { border-right: 0; }
+.note-page tr:last-child > td { border-bottom: 0; }
+.note-page th { background: var(--field); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
+.note-page .selectedCell::after { content: ""; position: absolute; inset: 0; background: var(--sel); opacity: 0.6; pointer-events: none; }
+
+/* Checklists: round boxes that fill with ink and a paper tick. */
+.note-page ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.note-page ul[data-type="taskList"] ul[data-type="taskList"] { margin: 0; padding-left: var(--sp-6); }
+.note-page ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.note-page ul[data-type="taskList"] > li > label { flex-shrink: 0; margin-top: 0.2em; }
+.note-page ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.note-page ul[data-type="taskList"] > li > div > p { transition: color var(--dur-med) var(--ease); }
+.note-page ul[data-type="taskList"] > li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.note-page ul[data-type="taskList"] > li > label input {
+  appearance: none; -webkit-appearance: none; display: grid; place-items: center; width: var(--sp-4); height: var(--sp-4); margin: 0;
+  border: 1.5px solid var(--faint); border-radius: 50%; background: transparent; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.note-page ul[data-type="taskList"] > li > label input:hover { border-color: var(--ink); }
+.note-page ul[data-type="taskList"] > li > label input:checked { background: var(--ink); border-color: var(--ink); }
+.note-page ul[data-type="taskList"] > li > label input:checked::after { content: ""; width: var(--sp-1); height: var(--sp-2); margin-top: -2px; border: solid var(--on-ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.note-page ul[data-type="taskList"] > li > label input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Pictures: as wide as the text at most; one that is missing says so. */
+.note-page .note-figure { margin: var(--sp-3) 0; }
+.note-page .note-figure img { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
+.note-page .note-figure[data-tall] img { max-height: none; }
+.note-page .note-figure img[hidden] { display: none; }
+.note-page .note-figure video { display: block; max-width: 100%; max-height: 520px; border-radius: var(--radius-panel); }
+.note-page .note-figure[data-film="voice"] video { width: 360px; height: 54px; }
+.note-page .note-figure[data-missing="true"] video { display: none; }
+.note-page .note-figure.ProseMirror-selectednode :is(img, video) { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+.note-page .note-figure[data-missing="true"] { display: inline-flex; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-panel); background: var(--field); color: var(--muted); font-size: var(--fs-sm); }
+.note-page .note-figure[data-missing="true"]::before { content: attr(title); }
+.note-page .note-figure[data-missing="true"] img { display: none; }
+
+/* The Markdown view: the same column, as a text box. */
+.note-text { flex: 1; box-sizing: border-box; width: 100%; max-width: var(--note-col); min-height: 60vh; margin: 0 auto; padding: var(--sp-4) var(--sp-8) var(--sp-8); border: 0; outline: none; resize: none; background: transparent; color: var(--ink); font-size: var(--fs-reading); line-height: var(--lh-body); }
+
+/* Changing page settles in rather than snapping. */
+@keyframes note-page-in { from { opacity: 0.35; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes note-sheet-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.note-scroll[data-entering] { animation: note-page-in var(--dur-med) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .note-scroll[data-entering], .note-history, .note-comment-composer { animation: none; }
+  .note-page ul[data-type="taskList"] > li > label input { transition: none; }
+}
+
+/* ── The toolbar ──────────────────────────────────────────────────────────────────────────────────── */
+/* Like Docs: Aa, Checklist, Link and + start the row, Share ends it. */
+.note-format { min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: var(--sp-2); }
+/* The tool row (panel look A1): centred, in small groups with a little room between them. */
+.note-tool-group { display: inline-flex; align-items: center; gap: 2px; }
+.note-format .note-style-btn { display: inline-flex; align-items: center; gap: 2px; min-width: 104px; justify-content: space-between; padding: 0 var(--sp-1) 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.note-format .note-style-btn svg { width: 14px; height: 14px; color: var(--muted); }
+.note-format .doc-tool:disabled { color: var(--faint, var(--muted)); opacity: 0.5; }
+/* Focus: the controls library's ring (ui/controls.css), rounded with the button, not the page's heavy default. */
+.note-format .doc-tool:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: var(--hairline-w); }
+.note-format .doc-tool { color: var(--body); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.note-format .doc-tool:hover { color: var(--ink); background: var(--sel); }
+.note-format .doc-tool[aria-pressed="true"], .note-format .doc-tool[aria-expanded="true"] { color: var(--ink); background: var(--sel); }
+.note-source[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+/* While dictating: Stop and the time, in red (record). */
+.note-insert-btn { height: var(--control-h); padding: 0 var(--sp-3); border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.note-insert-btn:hover { background: var(--sel); color: var(--ink); }
+.note-insert-btn[data-recording] { background: var(--red); color: var(--on-ink); }
+
+/* Clip and Link ask for an address at the top of the page, only while they are open. */
+.note-forms { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.note-clip { display: flex; gap: var(--sp-2); }
+.note-clip input { width: 240px; height: var(--control-h); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.note-clip input:focus { outline: none; border-color: var(--ink); }
+.note-link-form { position: relative; }
+/* Opened by typing [[: under the words, like a menu. */
+.note-link-float { position: fixed; z-index: var(--z-menu); padding: var(--sp-1); background: var(--raised); border-radius: var(--radius-sheet); box-shadow: var(--shadow-menu); }
+.note-link-pages { position: absolute; top: calc(100% + var(--sp-1)); left: 0; z-index: var(--z-menu); min-width: var(--menu-min-w); max-width: 420px; margin: 0; padding: var(--menu-pad); list-style: none; background: var(--raised); border-radius: var(--radius-sheet); box-shadow: var(--shadow-menu); }
+.note-link-pages li { display: flex; align-items: center; gap: var(--sp-2); height: var(--menu-row-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); cursor: default; }
+.note-link-pages li[aria-selected="true"] { background: var(--sel); }
+.note-link-title { font-weight: var(--fw-medium); }
+.note-link-book { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); }
+
+/* Aa: the text styles and marks in one panel under its button. It floats, so it is raised with a shadow. */
+
+/* The selection bar floats over the page. */
+.note-editor .selection-bar { background: var(--raised); box-shadow: var(--shadow-menu); }
+
+/* ── Under the page: Comments, then Linked from ──────────────────────────────────────────────────── */
+.note-comments, .note-backlinks { box-sizing: border-box; width: 100%; max-width: var(--note-col); margin: var(--sp-2) auto 0; padding: var(--sp-3) var(--sp-8) 0; }
+.note-backlinks { margin-bottom: var(--sp-8); }
+.note-comments h2, .note-backlinks h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.note-backlinks ul { display: grid; margin: 0; padding: 0; list-style: none; }
+/* Linked from: one row height, the title and one grey line. */
+.note-backlinks button { display: grid; align-content: center; width: calc(100% + 2 * var(--sp-2)); height: var(--row-reading); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border-radius: var(--radius-control); text-align: left; line-height: var(--lh-tight); }
+.note-backlinks button > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-backlinks button:hover { background: var(--sel); }
+/* Linked from N (panel look A5): one quiet grey line at the end of the page; opened, the notes that link here. */
+.note-backlinks .note-backlinks-line { display: inline-flex; align-items: center; gap: 2px; width: auto; height: 28px; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.note-backlinks .note-backlinks-line:hover { color: var(--ink); background: none; }
+.note-backlinks-line svg { width: 14px; height: 14px; transition: transform var(--dur-fast) var(--ease); }
+.note-backlinks-line[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* Comments (panel look A5): in the inspector's Comments panel, as Docs has them. */
+.note-comments-panel { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); }
+.note-comments-panel .note-comments { width: auto; margin: 0; padding: 0; border: 0; }
+.note-comments-panel .note-comment { flex-direction: column; align-items: stretch; gap: 2px; background: var(--bg); border-radius: var(--radius-panel); box-shadow: 0 0 0 1px var(--line); }
+.note-comments-panel .note-comment-tools { justify-content: flex-end; margin: 0 -4px -4px 0; }
+
+/* A commented passage: one soft warm tint and no underline, the same in Docs (--comment, with its own dark step). */
+/* A passage Mobius cited, when the note is opened from its answer: a soft grey tint that fades. Not Mobius's colour and not
+   dashed, because Mobius only read it. Under Reduce Motion it stays a moment, then goes without fading. */
+@keyframes note-cited-fade { 0%, 40% { background: var(--sel); } 100% { background: transparent; } }
+.note-page .note-cited { border-radius: var(--radius-small); animation: note-cited-fade calc(var(--dur-fade) * 10) var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .note-page .note-cited { animation-timing-function: steps(1, end); } }
+.note-page .note-commented { background: var(--comment, color-mix(in srgb, var(--c-yellow) 28%, transparent)); border-radius: var(--radius-small); }
+.note-comment-composer { position: absolute; z-index: var(--z-menu); width: var(--panel-w); display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius-sheet); background: var(--raised); box-shadow: var(--shadow-menu); animation: note-sheet-in var(--dur-med) var(--ease); }
+.note-comment-composer textarea { min-height: 60px; resize: vertical; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; }
+.note-comment-composer textarea:focus { outline: none; border-color: var(--ink); }
+.note-comment-actions { display: flex; align-items: center; gap: var(--sp-2); }
+.note-comment-actions .spacer { flex: 1; }
+.note-comment-quote { margin: 0; padding-left: var(--sp-2); border-left: 2px solid var(--ink); color: var(--muted); font-size: var(--fs-sm); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.note-comment-quote.gone { text-decoration: line-through; }
+.note-comments ul { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding: 0; list-style: none; }
+.note-comment { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-panel); background: var(--field); }
+.note-comment[data-flash] { box-shadow: 0 0 0 1.5px var(--line-strong); transition: box-shadow var(--dur-fast) var(--ease); }
+.note-commented { cursor: pointer; }
+.note-comment[data-resolved] { opacity: 0.65; }
+.note-comment[data-by="mobius"] { border: var(--hairline-w) dashed var(--mobius); }
+.note-comment-body { flex: 1; min-width: 0; display: grid; gap: var(--sp-1); text-align: left; }
+.note-comment-body:disabled { cursor: default; color: inherit; }
+.note-comment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-comment-who { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.note-comment-tools { display: flex; gap: var(--sp-1); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.note-comment:hover .note-comment-tools, .note-comment:focus-within .note-comment-tools { opacity: 1; }
+@media (hover: none) { .note-comment-tools { opacity: 1; } }
+.note-comment-tool { height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-xs); }
+.note-comment-tool:hover { background: var(--sel); color: var(--ink); }
+.note-comments-fold { padding: var(--sp-1) 0; color: var(--ink); font-size: var(--fs-xs); }
+.note-comments-none { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+/* Replies sit under the comment they answer, indented behind a hairline. */
+.note-comment-replies { display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 0 var(--sp-2); padding: 0 0 0 var(--sp-2); border-left: var(--hairline-w) solid var(--line); list-style: none; }
+.note-comment-reply { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+
+/* ── History: earlier versions down the side, the chosen one compared with the page now, and Restore ── */
+.note-history { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: note-sheet-in var(--dur-med) var(--ease); }
+.note-history-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+.note-history-head h2 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.note-history-head .btn { flex: none; white-space: nowrap; }
+.note-history-sub { color: var(--muted); font-size: var(--fs-sm); }
+.note-history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, var(--sidebar-w)) 1fr; }
+.note-history-list { display: grid; align-content: start; overflow: auto; padding: var(--sp-2); border-right: var(--hairline-w) solid var(--line); }
+.note-history-list h3 { margin: var(--sp-3) var(--sp-2) var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.note-history-list [role="group"]:first-child h3 { margin-top: 0; }
+/* One row height: the time, and why in one grey line. */
+.note-history-row { display: grid; align-content: center; width: 100%; height: var(--row-reading); padding: 0 var(--sp-2); border-radius: var(--radius-control); text-align: left; line-height: var(--lh-tight); }
+.note-history-row:hover { background: var(--sel); }
+.note-history-row[aria-current="true"] { background: var(--sel); font-weight: var(--fw-medium); }
+.note-history-time { font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.note-history-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.note-history-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.note-history-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); }
+.note-history-counts { color: var(--muted); font-variant-numeric: tabular-nums; }
+.note-history-view .seg-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); box-shadow: none; }
+.note-history-diff { margin-top: 0; }
+.note-history-page { flex: 1; box-sizing: border-box; width: 100%; max-width: var(--note-col); margin: 0 auto; padding: var(--sp-2) var(--sp-8) var(--sp-8); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fs-reading); line-height: var(--lh-body); }
+.note-history-empty { flex: 1; display: grid; place-content: center; gap: var(--sp-1); color: var(--muted); text-align: center; }
+.note-history-empty p { margin: 0; }
+.note-history-hint { max-width: 32ch; font-size: var(--fs-sm); }
+.note-history .spacer { flex: 1; }
+
+/* ── Notebooks: the panel of notebooks and their notes ──────────────────────────────────────────────────────────────────────── */
+/* One row height for every page, the two-line master-list height (56px comfortable, 48px compact): the title with its date at the end, and one grey line under it. Pin and
+   the delete confirm take the date's place on hover, so the row never changes height or shifts. */
+.notes-side[data-app="notes"] { --note-row: calc(var(--row-list) + var(--sp-4)); }
+.notes-side[data-app="notes"] .ui-side-row-trail { position: relative; }
+.side.notes-side[data-app="notes"] .ui-side-row-trail > .list-row { height: var(--note-row); min-height: var(--note-row); padding-block: var(--sp-2); padding-right: calc(2 * var(--sp-8) + var(--sp-2)); line-height: var(--lh-tight); }
+.notes-side[data-app="notes"] .ui-side-row-trail .ui-side-text { gap: var(--sp-1); }
+.notes-side[data-app="notes"] .note-side-when { position: absolute; top: var(--sp-2); right: var(--sp-2); line-height: calc(var(--fs-md) * var(--lh-tight)); pointer-events: none; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.notes-side .ui-side-row-trail:hover > .note-delete, .notes-side .ui-side-row-trail > .note-delete:focus-visible { opacity: 1; }
+.notes-side[data-app="notes"] .ui-side-row-trail > .note-delete { position: absolute; right: var(--sp-1); margin: 0; }
+.notes-side[data-app="notes"] .ui-side-row-trail > .note-pin[aria-pressed="true"] { opacity: 0; }
+.notes-side[data-app="notes"] .ui-side-row-trail:is(:hover, :has(:focus-visible)) > .note-pin { opacity: 1; }
+.notes-side[data-app="notes"] .ui-side-row-trail:is(:hover, :has(:focus-visible), :has(> .confirm)) > .note-side-when { visibility: hidden; }
+.notes-side[data-app="notes"] .ui-side-row-trail:has(> .confirm) > .note-pin { display: none; }
+.notes-side .ui-side-section + .ui-side-section, .notes-side .notes-new-group { margin-top: var(--sp-2); }
+.notes-new-group, .notes-side .notes-new-group { color: var(--muted); font-weight: var(--fw-regular); }
+.notes-new-group:hover, .notes-side .notes-new-group:hover { color: var(--ink); }
+/* While the list is read: grey placeholder bars the shape of the rows, not a spinner. */
+.notes-loading { display: grid; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3); list-style: none; }
+.notes-loading li { display: grid; gap: var(--sp-1); height: calc(var(--row-list) + var(--sp-4)); align-content: center; }
+.notes-loading li::before, .notes-loading li::after { content: ""; height: var(--sp-2); border-radius: var(--radius-small); background: var(--sel); }
+.notes-loading li::before { width: 70%; }
+.notes-loading li::after { width: 45%; opacity: 0.6; }
+
+/* ── Printing (and saving as a PDF) gives only the page ──────────────────────────────────────────── */
+@media print {
+  body * { visibility: hidden !important; }
+  .note-paper, .note-paper * { visibility: visible !important; }
+  .note-paper { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; }
+  .note-paper .note-page { padding: 0; color: var(--ink); }
+  .note-paper .note-tag, .note-paper .note-commented { border: 0; background: none; color: inherit; }
+}
+/* Mobius's changed-page dot sits in the trailing slot of the first line, as in Docs, and the time moves to its left. */
+.ui-dock .side.notes-side[data-app="notes"] .ui-side-row-trail > .list-row[data-proposed]::after { position: absolute; top: calc(var(--sp-2) + (var(--fs-md) * var(--lh-tight) - 6px) / 2); right: var(--sp-2); margin: 0; }
+/* On hover the row's actions take the place of its time and its Mobius dot, never on top of them (as in Tasks). */
+.ui-dock .side.notes-side[data-app="notes"] .ui-side-row-trail:is(:hover, :has(:focus-visible), :has(> .confirm)) > .list-row[data-proposed]::after { visibility: hidden; }
+.notes-side[data-app="notes"] .ui-side-row-trail:has(> .list-row[data-proposed]) > .note-side-when { right: calc(var(--sp-2) + 6px + var(--sp-2)); }
+/* Design, Whiteboard and Research: the date trails a one-line row. */
+.notes-side:not([data-app="notes"]) .note-side-when { align-self: center; padding-right: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The Text style menu (panel look review): each style's name in its own size and weight, as Apple Notes shows them. */
+.ui-menu[aria-label="Text style"] .ui-menu-item:nth-child(1) .ui-menu-label { font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.ui-menu[aria-label="Text style"] .ui-menu-item:nth-child(2) .ui-menu-label { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.ui-menu[aria-label="Text style"] .ui-menu-item:nth-child(3) .ui-menu-label { font-weight: var(--fw-semibold); }
+.ui-menu[aria-label="Text style"] .ui-menu-item:nth-child(5) .ui-menu-label { font-family: var(--font-mono, ui-monospace), monospace; }
+/* Renaming a notebook: the name field takes the notebook's place at the top of its list, at the panel's control height,
+   with a plain Rename beside it (Enter does the same, Esc puts the name back). */
+.notes-side .notes-rename { list-style: none; }
+.notes-side .notes-rename .notes-name { margin: 0 var(--sp-1) var(--sp-1); }
+/* The Trash's rows read as gone: grey titles, with where each came from and how long it stays in the grey line. */
+.notes-side .ui-side-section[aria-label="Trash"] .ui-side-name { color: var(--muted); }
+
+/* A note beside any app (NotePiece.tsx): the page as it reads, and a line at its foot to jot onto its end. */
+.note-piece { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+.note-piece-text { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-md); line-height: 1.5; overflow-wrap: anywhere; }
+.note-piece-text h1, .note-piece-text h2, .note-piece-text h3 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-lg); }
+.note-piece-text :is(h1, h2, h3):first-child, .note-piece-text > :first-child > :is(h1, h2, h3):first-child { margin-top: 0; }
+.note-piece-text p, .note-piece-text ul, .note-piece-text ol { margin: 0 0 var(--sp-2); }
+.note-piece-empty, .note-piece-gone { color: var(--muted); }
+.note-piece-gone { margin: var(--sp-6) var(--sp-3) 0; text-align: center; }
+.note-piece-add { flex: none; padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); }
+.note-piece-add input { width: 100%; height: 30px; border: 0; outline: none; background: transparent; font: inherit; color: inherit; }
+.note-piece-add input::placeholder { color: var(--faint); }
+.note-piece .field-error { margin: 0 var(--sp-3) var(--sp-2); }
+
+/* A highlighter over words (==words== in the file), and underlined words (++words++). */
+.note-page mark.note-highlight { background: color-mix(in srgb, #ffd60a 50%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Folding a section (note-fold.ts): a chevron in the margin before each heading, shown on hover or while folded. */
+.note-page :is(h2, h3, h4, h5, h6, h1) { position: relative; }
+.note-page .note-fold { position: absolute; left: -26px; top: 50%; width: 20px; height: 20px; margin-top: -10px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); opacity: 0; cursor: pointer; transition: opacity var(--dur-fast) var(--ease); }
+.note-page .note-fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transform: rotate(90deg); transition: transform var(--dur-fast) var(--ease); }
+.note-page .note-fold[aria-expanded="false"] svg { transform: none; }
+.note-page :is(h1, h2, h3, h4, h5, h6):hover > .note-fold, .note-page .note-fold:focus-visible, .note-page .note-fold[aria-expanded="false"] { opacity: 1; }
+.note-page .note-fold:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.note-page .note-folded { display: none; }
+.note-page .note-folded-head::after { content: ' …'; color: var(--muted); }
+
+/* View attachments: every note's pictures as a grid, other files as rows, each naming its note. */
+.note-attachments .note-attachments-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); max-height: 60vh; overflow: auto; }
+.note-attachments .note-attachments-pic { display: flex; flex-direction: column; gap: var(--sp-1); width: 100%; padding: 0; border: 0; background: none; text-align: left; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.note-attachments .note-attachments-pic :is(img, .note-attachments-missing) { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-small); background: var(--field); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.note-attachments .note-attachments-pic:hover :is(img, .note-attachments-missing) { box-shadow: 0 0 0 2px var(--line-strong); }
+.note-attachments .note-attachments-pic:hover { color: var(--ink); }
+.note-attachments .note-attachments-files { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-direction: column; }
+.note-attachments .note-attachments-file { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; height: var(--row-list, 32px); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.note-attachments .note-attachments-file:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.note-attachments :is(.note-attachments-from, .note-attachments-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-attachments .note-attachments-file .note-attachments-from { color: var(--muted); }
+
+/* A locked note (note-lock.ts): its title, a lock, and the password to open it, in the middle of the page. */
+.note-editor.locked { display: grid; place-items: center; min-height: 100%; }
+.stage .note-editor.locked { display: grid; }
+.note-locked { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); width: min(320px, 100% - 2 * var(--sp-6)); text-align: center; }
+.note-locked .note-locked-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--field); color: var(--muted); }
+.note-locked .note-locked-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.note-locked .note-locked-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.note-locked .note-locked-line { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+.note-locked .note-locked-field, .note-locked .btn { width: 100%; text-align: left; }
+.note-lock-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* Other people in a page of a shared folder: a caret in their colour with their name above it (shared-presence.ts). */
+.shared-caret { position: relative; display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom; border-left: 2px solid var(--who); margin-left: -1px; margin-right: -1px; pointer-events: none; }
+.shared-caret-name { position: absolute; bottom: 100%; left: -2px; padding: 1px 5px; border-radius: 4px 4px 4px 0; background: var(--who); color: #fff; font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; user-select: none; }
+.shared-selection { border-radius: 2px; }
+
+/* ---- The new look (new-look.css): the marks stand beside the chosen words. */
+.selection-marks { display: inline-flex; align-items: center; margin-right: var(--sp-1); padding-right: var(--sp-1); border-right: 1px solid color-mix(in srgb, var(--ink) 13%, transparent); }
+.selection-marks .selection-btn { display: grid; place-items: center; width: 30px; padding: 0; }
+.selection-marks .selection-btn[aria-pressed="true"] { background: var(--pick); color: var(--tint-ink); }
+.selection-marks svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.app[data-one] .stage .note-editor { padding-top: var(--bar-h); }
+.app[data-one] .stage .note-editor .note-page { padding-top: 28px; }
+/* A list that keeps several kinds of thing (guest-pages.ts) marks each row with its kind, in the row's own ink. */
+.ui-dock[data-dock="left"] .list-row > svg.side-kind { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .62; }
+.ui-dock[data-dock="left"] .list-row[aria-current="page"] > svg.side-kind { opacity: 1; }
+.side-new[data-others] { display: flex; align-items: center; }
+.side-new[data-others] > .side-new-row { flex: 1; min-width: 0; }
+.side-new-others { flex: none; margin-right: 2px; }
+.side-new-others svg { width: 12px !important; height: 12px !important; }
+
+/* A time or a phone number in the note (note-when.ts): the same line as a time in an email, quiet until pointed at. */
+.note-page .note-said { padding-bottom: 1px; border-radius: 3px; cursor: pointer; background: linear-gradient(90deg, #5b8cff, #9b6bff) 0 100% / 100% 1.5px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.note-page .note-said:hover { background: linear-gradient(90deg, rgba(91, 140, 255, 0.2), rgba(155, 107, 255, 0.2)); }
+@media (forced-colors: active) { .note-page .note-said { text-decoration: underline; } }
+@media print { .note-page .note-said, .note-paper .note-said { background: none; } }

@@ -85,7 +85,12 @@ fn with_legs_too() {
 }
 #[test]
 fn and_a_large_one() {
-    assert_eq!(says(&lay("many", &many(8))), Vec::<String>::new());
+    let file = many(8);
+    assert_eq!(says(&lay("many", &file)), Vec::<String>::new());
+    // Its wires still come in over the edge, though a header wants to be at one too.
+    let c = mobius_circuit::read(&file.to_string()).unwrap();
+    let v = board::complete(&file.to_string(), &c, Again::No).unwrap().solid("Many").unwrap();
+    assert!(v["openings"].as_array().unwrap().iter().any(|o| o["name"] == "J1" && o["side"] != "lid"), "{v}");
 }
 
 /// Everything in the drawing that lies on a side, with its net: middle line, half width.
@@ -192,4 +197,73 @@ fn the_makers_files_hold_every_hole_and_part() {
     assert!(text("-parts.csv").contains("10 kΩ,R1,0805 (2 × 1.25 mm),1"));
     assert_eq!(text("-places.csv").lines().count(), 1 + 8);
     assert!(text("-F_Cu.gtl").starts_with("%TF.") && text("-F_Cu.gtl").ends_with("M02*\n"));
+}
+
+/// The room each part takes, and the room its name takes: what is printed of it besides its outline.
+fn names_are_clear(name: &str, v: &Value) {
+    let f = |v: &Value| v.as_f64().unwrap();
+    let c = |v: &Value| [f(&v[0]), f(&v[1])];
+    let turned = |[x, y]: [f64; 2], turn: i64| match turn { 90 => [-y, x], 180 => [-x, -y], 270 => [y, -x], _ => [x, y] };
+    let parts = v["parts"].as_array().unwrap();
+    let rooms: Vec<[[f64; 2]; 2]> = parts.iter().map(|p| {
+        let all = p["body"].as_array().unwrap().iter().map(c).chain(p["pads"].as_array().unwrap().iter().flat_map(|q| { let (a, s) = (c(&q["at"]), c(&q["size"])); [[a[0] - s[0] / 2.0, a[1] - s[1] / 2.0], [a[0] + s[0] / 2.0, a[1] + s[1] / 2.0]] }));
+        all.map(|q| { let [x, y] = turned(q, p["turn"].as_i64().unwrap()); [x + f(&p["at"][0]), y + f(&p["at"][1])] }).fold([[f64::MAX; 2], [f64::MIN; 2]], |[a, z], q| [[a[0].min(q[0]), a[1].min(q[1])], [z[0].max(q[0]), z[1].max(q[1])]])
+    }).collect();
+    // Letters are the lines that lie wholly outside the part's own outline, or have a corner in them.
+    for (i, p) in parts.iter().enumerate() {
+        for l in p["print"].as_array().unwrap().iter().filter(|l| l.as_array().unwrap().len() > 2) { for q in l.as_array().unwrap().iter().map(c) {
+            for (k, [a, z]) in rooms.iter().enumerate() { assert!(k == i || !(q[0] > a[0] && q[0] < z[0] && q[1] > a[1] && q[1] < z[1]), "{name}: the name of {} lies under {}", p["id"], parts[k]["id"]); }
+        } }
+    }
+}
+#[test]
+fn no_name_lies_under_another_part() {
+    let mut legs = blinker();
+    legs["board"] = json!({ "by_hand": true });
+    for (name, file) in [("blinker", blinker()), ("legs", legs), ("many", many(8)), ("few", many(3))] { names_are_clear(name, &board::look(&file.to_string(), Again::No).unwrap()); }
+    // As small as it still goes together: a name either has room or is left out, and that is said.
+    let mut tight = many(4);
+    tight["board"] = json!({ "size": [44, 34], "screws": false });
+    names_are_clear("tight", &lay("tight", &tight));
+}
+
+#[test]
+fn a_case_is_told_how_high_things_are_and_what_must_be_reached() {
+    let mut file = blinker();
+    file["board"] = json!({ "by_hand": true });
+    let c = mobius_circuit::read(&file.to_string()).unwrap();
+    let v = board::complete(&file.to_string(), &c, Again::No).unwrap().solid("Blinker").unwrap();
+    if let Ok(dir) = std::env::var("MOBIUS_BOARDS") {
+        std::fs::write(format!("{dir}/case-legs.json"), v.to_string()).unwrap();
+        let mut open = many(3);
+        open["board"] = json!({ "screws": false });
+        for (name, f) in [("flat", blinker()), ("no-screws", open)] { let c = mobius_circuit::read(&f.to_string()).unwrap(); std::fs::write(format!("{dir}/case-{name}.json"), board::complete(&f.to_string(), &c, Again::No).unwrap().solid(name).unwrap().to_string()).unwrap(); }
+    }
+    let named = |list: &str, name: &str| v[list].as_array().unwrap().iter().find(|p| p["name"] == name).cloned().unwrap_or_default();
+    assert_eq!((v["holes"].as_array().unwrap().len(), &v["thick"], &named("parts", "C1")["high"], &named("parts", "C1")["under"]), (4, &json!(1.6), &json!(12.5), &json!(2.0)));
+    let light = named("openings", "D1");
+    assert_eq!((&light["side"], &light["kind"], &light["size"], &light["round"]), (&json!("lid"), &json!("light"), &json!([5.0, 5.0]), &json!(true)));
+    // The wires come in over the edge the terminal stands at.
+    assert!(named("openings", "J1")["side"] != "lid", "{v}");
+    assert!(named("openings", "R1").is_null());
+}
+#[test]
+fn a_terminal_that_looks_inward_opens_upward() {
+    let mut file = blinker();
+    file["board"] = json!({ "by_hand": true });
+    let v = board::look(&file.to_string(), Again::No).unwrap();
+    file["board"] = v["board"].clone();
+    let i = file["board"]["parts"].as_array().unwrap().iter().position(|p| p["id"] == "J1").unwrap();
+    file["board"]["parts"][i]["turn"] = json!((file["board"]["parts"][i]["turn"].as_i64().unwrap() + 180) % 360);
+    let c = mobius_circuit::read(&file.to_string()).unwrap();
+    let v = board::complete(&file.to_string(), &c, Again::No).unwrap().solid("Blinker").unwrap();
+    let plug = v["openings"].as_array().unwrap().iter().find(|p| p["name"] == "J1").unwrap();
+    assert_eq!((&plug["side"], &plug["kind"]), (&json!("lid"), &json!("plug")));
+}
+#[test]
+fn a_board_that_is_not_ready_has_no_case() {
+    let mut file = blinker();
+    file["board"] = json!({ "size": [12, 12] });
+    let c = mobius_circuit::read(&file.to_string()).unwrap();
+    assert!(board::complete(&file.to_string(), &c, Again::No).unwrap().solid("x").is_err());
 }

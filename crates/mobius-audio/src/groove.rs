@@ -1,6 +1,6 @@
 //! Grooves (Live 12 manual, 14 "Using Grooves"): a clip that names a groove in the song's Groove Pool plays its notes
 //! moved toward the groove's timing and velocity, as the clip's own notes stay where they are written. The same moves
-//! are in studio-groove.ts, where Commit writes them into the clip (14.1.2).
+//! are in music-groove.ts, where Commit writes them into the clip (14.1.2).
 use serde::Deserialize;
 
 use crate::song::{Note, Song};
@@ -116,7 +116,7 @@ impl Groove {
     }
 }
 
-/// A roll from 0 to 1 for a note, the same each time (studio-groove.ts `roll`).
+/// A roll from 0 to 1 for a note, the same each time (music-groove.ts `roll`).
 #[must_use]
 pub fn roll(pitch: u8, start: f64) -> f64 {
     let mut x = u64::from(pitch).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ ((start * 960.0).round() as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -125,7 +125,7 @@ pub fn roll(pitch: u8, start: f64) -> f64 {
     x ^= x >> 27;
     x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
     x ^= x >> 31;
-    // The top 24 bits, so studio-groove.ts can give the same roll with its doubles.
+    // The top 24 bits, so music-groove.ts can give the same roll with its doubles.
     (x >> 40) as f64 / f64::from(1u32 << 24)
 }
 

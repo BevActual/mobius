@@ -20,11 +20,12 @@ struct Itself(Bot);
 const WARM: f64 = 4.0;
 
 #[derive(Resource)]
-struct Watch { began: Instant, last: Instant, frames: Vec<f64>, steps: Vec<f64>, wins: usize, count: usize, won_for: f64, saved: usize }
+struct Watch { began: Instant, last: Instant, frames: Vec<f64>, steps: Vec<f64>, thought: f64, wins: usize, count: usize, won_for: f64, saved: usize }
 
 pub fn plugin(app: &mut App) {
     let now = Instant::now();
-    app.init_resource::<Itself>().insert_resource(Watch { began: now, last: now, frames: Vec::new(), steps: Vec::new(), wins: 0, count: 0, won_for: 0.0, saved: 0 });
+    app.init_resource::<Itself>().insert_resource(Watch { began: now, last: now, frames: Vec::new(), steps: Vec::new(), thought: 0.0, wins: 0, count: 0, won_for: 0.0, saved: 0 });
+    app.add_systems(Update, exact.run_if(|a: Res<Asked>, mut n: Local<u32>| { *n += 1; a.measure.is_some() && *n < 30 }));
     app.add_systems(Last, (measure.run_if(|a: Res<Asked>| a.measure.is_some()), film.run_if(|a: Res<Asked>| a.film.is_some())));
 }
 
@@ -42,14 +43,20 @@ pub fn steer(world: &mut World) {
 fn at(sorted: &[f64], part: f64) -> f64 { sorted.get(((sorted.len() as f64 * part) as usize).min(sorted.len().saturating_sub(1))).copied().unwrap_or(0.0) }
 fn round(v: f64) -> f64 { (v * 100.0).round() / 100.0 }
 
+/// The size asked for is in the screen's own dots, whatever it is scaled by, so that two computers can be compared.
+fn exact(asked: Res<Asked>, mut windows: Query<&mut Window, (With<PrimaryWindow>, Changed<Window>)>) {
+    let (w, h) = asked.size;
+    for mut window in &mut windows { if (window.physical_width(), window.physical_height()) != (w, h) { window.resolution.set_physical_resolution(w, h) } }
+}
+
 fn measure(world: &mut World) {
-    let step = world.resource::<StepTime>().0;
+    let StepTime { steps: step, thought } = *world.resource::<StepTime>();
     let won = *world.resource::<State>() == State::Won;
     let mut watch = world.resource_mut::<Watch>();
     let frame = watch.last.elapsed().as_secs_f64();
     watch.last = Instant::now();
     let since = watch.began.elapsed().as_secs_f64();
-    if since > WARM { watch.frames.push(frame * 1e3); watch.steps.push(step) }
+    if since > WARM { watch.frames.push(frame * 1e3); watch.steps.push(step); watch.thought = watch.thought.max(thought) }
     watch.won_for = if won { watch.won_for + frame } else { 0.0 };
     // Won: a moment to look, then from the beginning again.
     let again = watch.won_for > 6.0;
@@ -71,7 +78,7 @@ fn measure(world: &mut World) {
         "frames_a_second": round(frames.len() as f64 / (total / 1e3).max(1e-9)),
         "frame_ms": { "half": round(at(&frames, 0.5)), "95 in 100": round(at(&frames, 0.95)), "99 in 100": round(at(&frames, 0.99)), "longest": round(at(&frames, 1.0)) },
         "over_a_sixtieth": late, "step_ms": { "half": round(at(&steps, 0.5)), "99 in 100": round(at(&steps, 0.99)), "longest": round(at(&steps, 1.0)) },
-        "won": world.resource::<Watch>().wins, "stuck": world.resource::<Itself>().0.stuck,
+        "longest_thought_ms": round(world.resource::<Watch>().thought), "won": world.resource::<Watch>().wins, "stuck": world.resource::<Itself>().0.stuck,
     });
     let text = format!("{report:#}\n");
     if let Some(out) = &asked.out && let Err(e) = std::fs::write(out, &text) { eprintln!("{}: {e}", out.display()) }

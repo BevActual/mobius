@@ -131,7 +131,27 @@ fn is_comment_line(line: &str) -> bool {
 }
 
 pub fn title_of(content: &str, file_stem: &str) -> String {
-    content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
+    let heading = content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(without_look).filter(|t| !t.is_empty()));
+    heading.as_deref().unwrap_or(file_stem).chars().take(200).collect()
+}
+
+/// A title's words when the whole of it was given a look in Docs (italic, a color, a size): `*Plan*` is called "Plan".
+/// Marks inside it stay, since `snake_case` and `2 * 3` are words too.
+fn without_look(title: &str) -> String {
+    let mut t = title.trim();
+    'peel: loop {
+        if let Some(inner) = t.strip_prefix("<span style=\"").and_then(|r| r.split_once("\">")).and_then(|(_, r)| r.strip_suffix("</span>")).filter(|r| !r.contains("<span")) {
+            t = inner.trim();
+            continue;
+        }
+        for mark in ["**", "~~", "==", "++", "*", "_"] {
+            if let Some(inner) = t.strip_prefix(mark).and_then(|r| r.strip_suffix(mark)).filter(|r| !r.is_empty() && !r.trim_matches('*').contains(mark)) {
+                t = inner.trim();
+                continue 'peel;
+            }
+        }
+        return t.to_owned();
+    }
 }
 
 /// A new deck: one slide with nothing on it, or its title once it was given one.
@@ -148,8 +168,8 @@ fn deck_unnamed(stem: &str) -> bool {
 }
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
-/// `apps/desktop/src/notes-state.ts` says the same of the open one).
-fn deck_title(content: &str, stem: &str) -> String {
+/// `apps/desktop/src/common/library/notes-state.ts` says the same of the open one).
+pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
     found.unwrap_or_else(|| stem.to_owned()).chars().take(200).collect()
@@ -161,7 +181,7 @@ const MAX_LINKS: usize = 100;
 /// The other pages a page links to, as Markdown links that work in any editor: `[Plan](Plan.md)` in the same
 /// notebook, `[Plan](../Home/Plan.md)` in another, spaces written `%20`. Given as `notebook/page.md`, each once, in
 /// the order they come. Web links, pictures, files and links in code are not pages. The same rules as `linksIn` in
-/// `apps/desktop/src/note-links.ts`.
+/// `apps/desktop/src/common/pages/note-links.ts`.
 pub fn links_in(content: &str, from: &str) -> Vec<String> {
     let Some((notebook, _)) = from.split_once('/') else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
@@ -226,7 +246,7 @@ const MAX_TAGS: usize = 50;
 /// The `#tags` in a page, as Bear writes them: a `#` at the start of a word, then a letter, then letters, digits, `_`,
 /// `-` or `/` (`#kestrel/p2`). Headings (`# Title`), `\#`, links (`page#part`) and code are not tags. The first spelling
 /// is kept, a tag written twice in other case is one tag, and they come sorted. The same rules as `tagsIn` in
-/// `apps/desktop/src/note-tags.ts`.
+/// `apps/desktop/src/common/pages/note-tags.ts`.
 pub fn tags_in(content: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut fenced = false;
@@ -265,7 +285,7 @@ pub fn tags_in(content: &str) -> Vec<String> {
 }
 
 /// Whether a page is locked with a password: its words are sealed in a `<!-- mobius-locked: {...} -->` line under its
-/// title (`apps/desktop/src/note-lock.ts`), and only the window that knows the password reads them.
+/// title (`apps/desktop/src/common/library/note-lock.ts`), and only the window that knows the password reads them.
 pub fn is_locked(content: &str) -> bool {
     content.lines().any(|l| l.trim_start().starts_with("<!-- mobius-locked:"))
 }
@@ -284,6 +304,7 @@ pub fn preview_of(content: &str) -> String {
     if is_locked(content) {
         return "Locked".to_owned();
     }
+    let content = &crate::follow::linked::plain(content);
     let mut fenced = false;
     let mut titled = false;
     for line in content.lines().skip(front_matter_lines(content)) {
@@ -349,7 +370,7 @@ fn without_footnote_refs(line: &str) -> String {
     out
 }
 
-/// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/knowledge-page.ts`): one
+/// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/apps/notes/knowledge/knowledge-page.ts`): one
 /// lowercase word such as `person` or `topic`, or None.
 pub fn kind_of(content: &str) -> Option<String> {
     let n = front_matter_lines(content);
@@ -362,7 +383,7 @@ pub fn kind_of(content: &str) -> Option<String> {
 }
 
 /// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
-/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/note-kept.ts`.
+/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/common/pages/note-kept.ts`.
 fn front_matter_lines(content: &str) -> usize {
     let mut lines = content.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -415,30 +436,30 @@ fn modified_ms(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// What a new design holds: one empty phone-sized frame. See `apps/desktop/src/design-format.ts` for the format.
+/// What a new design holds: one empty phone-sized frame. See `apps/desktop/src/apps/design/design-format.ts` for the format.
 pub fn design_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"styles\": [],\n  \"frames\": [\n    { \"id\": \"f1\", \"name\": \"Frame 1\", \"x\": 0, \"y\": 0, \"w\": 393, \"h\": 852, \"fill\": \"#ffffff\", \"radius\": 0, \"children\": [] }\n  ]\n}\n".to_owned()
 }
 
-/// What a new Canvas board holds: nothing on it yet. See `apps/desktop/src/board-format.ts`.
+/// What a new Canvas board holds: nothing on it yet. See `apps/desktop/src/apps/whiteboard/board-format.ts`.
 pub fn board_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"items\": []\n}\n".to_owned()
 }
 
 /// What a new publication holds: one A4 page with margins and a text frame inside them, its story empty. See
-/// `apps/desktop/src/publish-format.ts` for the format.
+/// `apps/desktop/src/apps/docs/publish/publish-format.ts` for the format.
 pub fn publication_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"page\": {\"w\": 210, \"h\": 297, \"facing\": false, \"margins\": {\"top\": 15, \"bottom\": 15, \"inside\": 15, \"outside\": 15}, \"bleed\": 3},\n  \"pages\": [\n    {\"items\": [{\"id\": \"t1\", \"kind\": \"text\", \"story\": \"s1\", \"x\": 15, \"y\": 15, \"w\": 180, \"h\": 267}]}\n  ],\n  \"stories\": {\"s1\": \"\"}\n}\n".to_owned()
 }
 
 /// What a new composition holds: a 1920 by 1080 stage, four seconds at 30 frames a second, and no layers yet. See
-/// `apps/desktop/src/motion-format.ts` for the format.
+/// `apps/desktop/src/apps/video/motion/motion-format.ts` for the format.
 pub fn composition_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"stage\": {\"w\": 1920, \"h\": 1080, \"fps\": 30, \"duration\": 4, \"background\": \"#101418\"},\n  \"layers\": []\n}\n".to_owned()
 }
 
 /// What a new scene holds: Blender's start, a cube on the floor, a light and a camera looking at it. See
-/// `apps/desktop/src/scene-format.ts` for the format.
+/// `apps/desktop/src/apps/3d/scene-format.ts` for the format.
 pub fn scene_starter(_title: &str) -> String {
     concat!(
         "{\n  \"version\": 1,\n  \"world\": {\"colour\":\"#30343c\",\"strength\":1},\n  \"camera\": \"camera\",\n  \"objects\": [\n",
@@ -467,12 +488,17 @@ pub fn notebook_starter(title: &str) -> String {
     )
 }
 
+/// What a new page in Lab holds: a sentence to finish, and the model as it came. See `docs/agent/lab.md` for the format.
+pub fn lab_starter(_title: &str) -> String {
+    "{\n  \"version\": 1,\n  \"model\": \"qwen3-0.6b\",\n  \"text\": \"The capital of France is\",\n  \"changes\": []\n}\n".to_owned()
+}
+
 /// What a new circuit holds: nothing yet. See `docs/agent/circuits.md` for the format.
 pub fn circuit_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"parts\": [],\n  \"joints\": [],\n  \"wires\": []\n}\n".to_owned()
 }
 
-/// What a new home holds (as `starterHome` in apps/desktop/src/rooms-format.ts): one room of 6 by 4 metres with a door
+/// What a new home holds (as `starterHome` in apps/desktop/src/apps/rooms/rooms-format.ts): one room of 6 by 4 metres with a door
 /// and a window. See `docs/agent/rooms.md` for the format.
 pub fn rooms_starter(_title: &str) -> String {
     concat!(
@@ -492,7 +518,7 @@ pub fn rooms_starter(_title: &str) -> String {
 }
 
 /// What a new money book holds: one account and a few broad categories, as `starterBook` in
-/// `apps/desktop/src/money-format.ts` writes it (a test there checks the two agree). Its transactions go beside it,
+/// `apps/desktop/src/apps/money/money-format.ts` writes it (a test there checks the two agree). Its transactions go beside it,
 /// one CSV a year, in `<book> files/`.
 pub fn money_starter(_title: &str) -> String {
     concat!(
@@ -523,7 +549,7 @@ pub fn money_starter(_title: &str) -> String {
     .to_owned()
 }
 
-/// What a new deck holds: one plain card and one cloze card, as `starterDeck` in `apps/desktop/src/cards-format.ts`
+/// What a new deck holds: one plain card and one cloze card, as `starterDeck` in `apps/desktop/src/apps/notes/cards/cards-format.ts`
 /// writes it (a test there checks the two agree). Its reviews go beside it as `<deck> files/reviews.csv`.
 pub fn cards_starter(_title: &str) -> String {
     concat!(
@@ -538,7 +564,7 @@ pub fn cards_starter(_title: &str) -> String {
     .to_owned()
 }
 
-/// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/forms-format.ts` writes it
+/// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/apps/database/forms/forms-format.ts` writes it
 /// (a test there checks the two agree). Its answers go beside it as `<form> files/answers.csv`.
 pub fn forms_starter(_title: &str) -> String {
     concat!(
@@ -554,7 +580,7 @@ pub fn forms_starter(_title: &str) -> String {
 }
 
 /// What a new typeface holds: a space and the letters H, O, n and o to start from, as `starterFace` in
-/// `apps/desktop/src/type-format.ts` writes it (a test there checks the two agree). What it exports goes beside it in
+/// `apps/desktop/src/apps/design/type/type-format.ts` writes it (a test there checks the two agree). What it exports goes beside it in
 /// `<family> files/`.
 pub fn type_starter(_title: &str) -> String {
     concat!(
@@ -602,12 +628,12 @@ pub fn pdf_starter(title: &str) -> String {
     out
 }
 
-/// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
+/// What a new view holds: the tiles most people want first. See `apps/desktop/src/apps/database/views/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
 }
 
-/// What a new song holds: tempo, key and length, and no tracks yet. See `apps/desktop/src/song-format.ts`.
+/// What a new song holds: tempo, key and length, and no tracks yet. See `apps/desktop/src/apps/music/song-format.ts`.
 pub fn song_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tempo\": 112,\n  \"key\": \"A minor\",\n  \"bars\": 8,\n  \"tracks\": []\n}\n".to_owned()
 }
@@ -631,6 +657,17 @@ impl Notes {
     pub fn in_folder(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
         let workspace = workspace.into();
         Notes { root: workspace.join(folder), checkpoints: Checkpoints::new(checkpoint_store), workspace, named_by_file: false, takes_files: false, ext: "md", starter: markdown_starter, keeps_versions: true, keeps_devices: false, typed_versions: false, exports_in: None }
+    }
+
+    /// An app's own store by its folder, for the apps whose files can also be tried another way (ways.rs).
+    pub fn of_app(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>, folder: &str) -> Notes {
+        let notes = Notes::in_folder(workspace, checkpoint_store, folder);
+        match folder {
+            "slides" => notes.decks().with_files(),
+            "designs" => notes.of_files("json", design_starter).with_files().with_versions(),
+            "boards" => notes.of_files("json", board_starter).with_files(),
+            _ => notes,
+        }
     }
 
     /// Saves keep no versions of their own: the store's history comes from the workspace checkpoints alone.
@@ -796,12 +833,7 @@ impl Notes {
         {
             self.keep_version(path, &before, modified_ms(&file));
         }
-        let temp = file.with_extension("md.mobius-tmp");
-        fs::write(&temp, content).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, content).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "modified": modified_ms(&file) }))
     }
 
@@ -847,12 +879,7 @@ impl Notes {
         {
             return Err("changed elsewhere".into());
         }
-        let temp = file.with_extension(format!("{}.mobius-tmp", self.ext));
-        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "modified": modified_ms(&file) }))
     }
 
@@ -981,7 +1008,7 @@ impl Notes {
     }
 
     fn version_names(folder: &Path) -> serde_json::Map<String, Value> {
-        fs::read_to_string(folder.join(NAMES)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&folder.join(NAMES)).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
     /// Name a version so it is kept for good: the page as it is now (`when` left out), or one already kept. An empty name
@@ -1011,7 +1038,7 @@ impl Notes {
                     w += 1;
                 }
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                fs::write(folder.join(format!("{w}.{}", self.ext)), now).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(format!("{w}.{}", self.ext)), now).map_err(|e| e.to_string())?;
                 w
             }
         };
@@ -1021,7 +1048,7 @@ impl Notes {
             names.insert(when.to_string(), Value::String(name.clone()));
         }
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        fs::write(folder.join(NAMES), Value::Object(names).to_string()).map_err(|e| e.to_string())?;
+        mobius_save::whole(folder.join(NAMES), Value::Object(names).to_string()).map_err(|e| e.to_string())?;
         Ok(json!({ "whenMs": when, "name": name }))
     }
 
@@ -1035,7 +1062,7 @@ impl Notes {
         if kept.last().is_some_and(|last| when_ms.saturating_sub(*last) < KEEP_EVERY_MS) || folder.join(format!("{when_ms}.{}", self.ext)).exists() {
             return;
         }
-        if fs::create_dir_all(&folder).is_err() || fs::write(folder.join(format!("{when_ms}.{}", self.ext)), before).is_err() {
+        if fs::create_dir_all(&folder).is_err() || mobius_save::whole(folder.join(format!("{when_ms}.{}", self.ext)), before).is_err() {
             return;
         }
         kept.push(when_ms);
@@ -1046,7 +1073,8 @@ impl Notes {
 
     /// A text of a page put among its versions, whatever was kept a moment before: the one not chosen when the page was
     /// changed somewhere else while it was being typed in. Never for a locked page, whose words would lie there unsealed.
-    pub fn keep_text(&self, path: &str, text: &str) -> Res<Value> {
+    /// `replaces` is the one kept for the same question before, which the newer words take the place of.
+    pub fn keep_text(&self, path: &str, text: &str, replaces: Option<u64>) -> Res<Value> {
         let now = fs::read_to_string(self.page(path)?).map_err(|_| "that page is not there".to_owned())?;
         if !(self.ext == "md" || self.typed_versions) || !self.keeps_versions || is_locked(&now) || is_locked(text) {
             return Err("this page keeps no versions".into());
@@ -1060,8 +1088,11 @@ impl Notes {
         while folder.join(format!("{when}.{}", self.ext)).exists() {
             when += 1;
         }
+        if let Some(old) = replaces.filter(|old| folder.join(format!("{old}.{}", self.ext)).is_file()) {
+            when = old;
+        }
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        fs::write(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
+        mobius_save::whole(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
         Ok(json!({ "whenMs": when }))
     }
 
@@ -1241,12 +1272,7 @@ impl Notes {
         }
         let folder = self.files_folder(path).ok_or("that is not a page")?;
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let part = folder.join(format!(".{file}.part"));
-        fs::write(&part, text).map_err(|e| e.to_string())?;
-        fs::rename(&part, folder.join(file)).map_err(|e| {
-            let _ = fs::remove_file(&part);
-            e.to_string()
-        })?;
+        mobius_save::whole(folder.join(file), text).map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "path": path }))
     }
 
@@ -1279,7 +1305,7 @@ impl Notes {
                 if let Some(dir) = to.parent() {
                     fs::create_dir_all(dir)?;
                 }
-                fs::write(to, text)?;
+                mobius_save::whole(to, text)?;
             }
             fs::create_dir_all(&part)
         })();
@@ -1343,10 +1369,7 @@ impl Notes {
     pub fn comments(&self, path: &str) -> Res<Value> {
         self.page(path)?;
         let file = self.comments_file(path).ok_or("that is not a page")?;
-        match fs::read_to_string(&file) {
-            Ok(text) => serde_json::from_str::<Value>(&text).ok().filter(Value::is_array).map_or_else(|| Ok(json!([])), Ok),
-            Err(_) => Ok(json!([])),
-        }
+        Ok(mobius_save::read_json::<Vec<Value>>(&file).unwrap_or_default().into())
     }
 
     /// Keep a page's comments. Each is checked: a short id, the quoted words it is about, what was said, who said it.
@@ -1384,9 +1407,7 @@ impl Notes {
             }
         } else {
             fs::create_dir_all(file.parent().ok_or("that is not a page")?).map_err(|e| e.to_string())?;
-            let temp = file.with_extension("json.mobius-tmp");
-            fs::write(&temp, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            fs::rename(&temp, &file).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "path": path, "comments": kept }))
     }
@@ -1436,20 +1457,26 @@ impl Notes {
     }
 
     /// The page as a Word file to send, by name: "Build brief.docx". Its comments stay behind: they are not for whoever
-    /// it is sent to.
-    pub fn word_copy(&self, path: &str) -> Res<(String, Vec<u8>)> {
+    /// it is sent to. `look`: its paper, page numbers and drawn pictures, as `export` takes them.
+    pub fn word_copy(&self, path: &str, look: Option<&Value>) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
         if is_locked(&content) {
             return Err("That document is locked.".into());
         }
         let title = title_of(&content, page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled"));
-        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
+        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, look, &[])?))
+    }
+
+    /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
+    fn cited(&self, content: &str, mark: &str) -> Res<String> {
+        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(&crate::follow::linked::plain(content), mark) } else { Ok(content.to_owned()) }
     }
 
     fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {
         // A Word copy holds its pictures inside, read from the page's own files folder.
         let picture = |link: &str| self.asset_bytes(path, link);
+        let content = &self.cited(content, crate::docx::REFERENCE_LINE)?;
         let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
         // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
         let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
@@ -1482,7 +1509,7 @@ impl Notes {
         }
         let (body, ext) = match kind {
             "html" => (html.filter(|h| h.len() <= MAX_PAGE * 30).ok_or("there is nothing to export")?.to_owned(), "html"),
-            "md" => (content, "md"),
+            "md" => (self.cited(&content, "")?, "md"),
             _ => return Err("that kind of export is not known".into()),
         };
         let name = write_fresh(&folder, &title, ext, body.as_bytes())?;
@@ -1509,7 +1536,7 @@ impl Notes {
                 let from = files_folder_name(&stem).replace(' ', "%20");
                 let to = files_folder_name(made_stem).replace(' ', "%20");
                 let fixed = fs::read_to_string(folder.join(&name)).map_err(|e| e.to_string())?.replace(&format!("]({from}/"), &format!("]({to}/"));
-                fs::write(folder.join(&name), fixed).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(&name), fixed).map_err(|e| e.to_string())?;
             }
         }
         Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
@@ -1561,14 +1588,14 @@ impl Notes {
             if !read.pictures.is_empty() {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
                 for (picture, data) in &read.pictures {
-                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                    mobius_save::whole(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
             *word_comments.borrow_mut() = read.comments.clone();
             // The file's own look is kept beside the page, for when it goes back to Word.
             if let Some(look) = crate::docx::keep_look(&bytes) {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                fs::write(folder.join(WORD_LOOK), look).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(WORD_LOOK), look).map_err(|e| e.to_string())?;
             }
             // The page's title is its first heading: a Word file that starts with none gets its file name.
             let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty() && !is_comment_line(l)).is_some_and(|l| l.starts_with("# "));
@@ -1596,6 +1623,19 @@ impl Notes {
     /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
     /// its pictures are read from the deck's own files folder.
     pub fn export_pptx(&self, path: &str, deck: &str) -> Res<Value> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        let folder = self.exports()?;
+        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
+        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
+    /// The same as a file to hand on, its name and its bytes: nothing is left in Exports.
+    pub fn powerpoint_copy(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
+        let (stem, bytes) = self.pptx_bytes(path, deck)?;
+        Ok((format!("{}.pptx", file_name_for(&stem)), bytes))
+    }
+
+    fn pptx_bytes(&self, path: &str, deck: &str) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         if !page.is_file() {
             return Err("that deck is not there".into());
@@ -1607,10 +1647,7 @@ impl Notes {
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
         // A picture PowerPoint can't show (a drawing, WebP) comes drawn by the window, by its link.
         let picture = |link: &str| deck["pictures"][link]["png"].as_str().and_then(from_base64).or_else(|| self.asset_bytes(path, link));
-        let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
-        let folder = self.exports()?;
-        let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
-        Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
+        Ok((stem, crate::pptx::deck_to_pptx(&deck, &picture)?))
     }
 
     /// A PowerPoint file (base64) made into a new deck of `notebook`, named after the file, its pictures put in the
@@ -1637,7 +1674,7 @@ impl Notes {
             if !read.pictures.is_empty() {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
                 for (picture, data) in &read.pictures {
-                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                    mobius_save::whole(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
             Ok(read.markdown(&dir))
@@ -1905,6 +1942,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn comments_that_cannot_be_read_are_kept_when_new_ones_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = Notes::new(dir.path().join("work"), dir.path().join("store"));
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Plan").unwrap()["path"].as_str().unwrap().to_owned();
+        let one = json!([{ "id": "a", "quote": "", "text": "Blue?", "by": "you", "whenMs": 1, "resolved": false }]);
+        notes.set_comments(&path, &one).unwrap();
+        let file = notes.comments_file(&path).unwrap();
+        fs::write(&file, "[{ half").unwrap();
+        assert_eq!(notes.comments(&path).unwrap(), json!([]));
+        notes.set_comments(&path, &one).unwrap();
+        assert_eq!(notes.comments(&path).unwrap()[0]["text"], "Blue?");
+        let kept: Vec<_> = fs::read_dir(file.parent().unwrap()).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains(".unreadable-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "[{ half");
+    }
+
+    #[test]
+    fn a_documents_copies_say_its_citations_in_words_and_word_gets_a_bibliography() {
+        let dir = std::env::temp_dir().join(format!("mobius-cited-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let papers = crate::papers::Papers::new(&dir.join("workspace"));
+        crate::papers::tests::our_styles();
+        let paper = papers.add(&json!({ "type": "article-journal", "title": "Building better batteries", "author": [{ "family": "Armand", "given": "M." }, { "family": "Tarascon", "given": "J.-M." }], "issued": { "date-parts": [[2008]] }, "container-title": "Nature", "volume": "451" })).unwrap();
+        let key = paper["id"].as_str().unwrap();
+        let text = format!("# Cells\n\nThey age [@{key}].\n\n## References\n\n<!-- references: apa -->\n");
+        let docs = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "docs");
+        docs.create_notebook("Work").unwrap();
+        let path = docs.create_page("Work", "Cells").unwrap()["path"].as_str().unwrap().to_owned();
+        docs.save(&path, &text, None).unwrap();
+        let word = docs.word_bytes(&path, &text, "Cells", None, &[]).unwrap();
+        let back = crate::docx::docx_to_markdown(&word, "files").unwrap().markdown;
+        assert!(back.contains("They age (Armand & Tarascon, 2008).") && back.contains("*Nature*") && !back.contains("[@"), "{back}");
+        let mut doc = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(std::io::Cursor::new(word)).unwrap().by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+        assert_eq!(doc.matches("w:val=\"Bibliography\"").count(), 1, "{doc}");
+        // The document itself keeps the citation; so do pages that are not Docs'.
+        assert!(docs.read(&path).unwrap()["content"].as_str().unwrap().contains(&format!("[@{key}]")));
+        let notes = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "notes");
+        assert_eq!(notes.cited(&text, "").unwrap(), text);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn pdfs_are_kept_as_bytes_listed_by_name_and_saved_only_over_what_was_read() {
         let dir = std::env::temp_dir().join(format!("mobius-pdf-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -2120,6 +2201,12 @@ mod tests {
     fn the_title_is_the_first_heading_or_the_file_name() {
         assert_eq!(title_of("intro\n# Real title\n# Second", "file"), "Real title");
         assert_eq!(title_of("no heading", "file"), "file");
+        for looks in ["*Plan*", "***Plan***", "**Plan**", "_Plan_", "==Plan==", "<span style=\"color:#c00000\">*Plan*</span>", "*<span style=\"font-size:18pt\">Plan</span>*"] {
+            assert_eq!(title_of(&format!("# {looks}"), "file"), "Plan", "{looks}");
+        }
+        for kept in ["snake_case_name", "**Plan** and **more**", "2 * 3 * 4", "__init__ and __all__"] {
+            assert_eq!(title_of(&format!("# {kept}"), "file"), kept);
+        }
         assert_eq!(title_of("#   \n", "file"), "file");
         assert_eq!(deck_title("### Q4\n## Results\n\n---\n\n## Next\n", "Untitled deck 2"), "Results");
         assert_eq!(deck_title("<!-- slide -->\n\n---\n\n## Next\n", "Untitled deck"), "Untitled deck");
@@ -2279,11 +2366,13 @@ mod tests {
         let path = made["path"].as_str().unwrap().to_owned();
         notes.save(&path, "# Plan\none\n", None).unwrap();
         notes.save(&path, "# Plan\ntwo\n", None).unwrap();
-        notes.keep_text(&path, "# Plan\nmine\n").unwrap();
-        notes.keep_text(&path, "# Plan\ntheirs\n").unwrap();
+        let asked = notes.keep_text(&path, "# Plan\nmi\n", None).unwrap();
+        // Typed on while the question stands: it takes the place of the one kept for it.
+        notes.keep_text(&path, "# Plan\nmine\n", asked["whenMs"].as_u64()).unwrap();
+        notes.keep_text(&path, "# Plan\ntheirs\n", None).unwrap();
         let texts: Vec<String> = notes.versions(&path).unwrap().as_array().unwrap().iter().map(|v| v["content"].as_str().unwrap().to_owned()).collect();
         assert_eq!(texts[..2], ["# Plan\ntheirs\n", "# Plan\nmine\n"]);
-        assert!(notes.keep_text("Work/Gone.md", "x").is_err());
+        assert!(notes.keep_text("Work/Gone.md", "x", None).is_err());
     }
 
     #[test]

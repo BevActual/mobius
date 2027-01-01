@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DOCK_KEYS, DOCK_SIZE, PanelLayout, atLeast, clampDock, dockAt, panelShape, dockPlaces, parseLayout, placedPanels, pressIs, type PanelSpec } from './PanelLayout';
+import { DOCK_KEYS, DOCK_SIZE, PanelLayout, atLeast, clampDock, leastBottom, dockAt, panelShape, dockPlaces, parseLayout, placedPanels, pressIs, type PanelSpec } from './PanelLayout';
 
 const press = (key: string, over: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
 
@@ -21,6 +21,50 @@ describe('panels', () => {
     expect(html).toContain(`height:${DOCK_SIZE.bottom.initial}px`);
     expect(html).not.toContain('Hidden');
     expect(html).not.toContain('data-dock="right"');
+  });
+
+  it('stand a list beside the page from the start where there is room, and leave it folded away once it was', () => {
+    const was = (globalThis as { window?: unknown }).window;
+    const draw = (kept: string | null, innerWidth: number) => {
+      (globalThis as { window?: unknown }).window = { innerWidth, localStorage: { getItem: () => kept } };
+      return renderToStaticMarkup(
+        <PanelLayout app="tasks" panels={[{ id: 'list', name: 'All lists', dock: 'left', shown: true, over: 'Today', stands: true, render: () => <nav>Every list</nav> }]}>
+          <p>Content</p>
+        </PanelLayout>,
+      );
+    };
+    try {
+      expect(draw(null, 1200)).toContain('Every list');
+      expect(draw(null, 1200)).toContain('data-stands="true"');
+      expect(draw(JSON.stringify({ shown: { list: false } }), 1200)).not.toContain('Every list');
+      // Too narrow for both: it opens over the page when asked for.
+      expect(draw(null, 720)).not.toContain('Every list');
+    } finally {
+      (globalThis as { window?: unknown }).window = was;
+    }
+  });
+
+  it('leave one that opens over the page out of its dock until it is asked for, and put it there once kept open', () => {
+    const was = (globalThis as { window?: unknown }).window;
+    const draw = (kept: string | null) => {
+      (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => kept } };
+      return renderToStaticMarkup(
+        <PanelLayout app="docs" panels={[{ id: 'list', name: 'All documents', dock: 'left', shown: true, over: 'Documents/Brief.md', render: () => <nav>Every document</nav> }]}>
+          <p>Content</p>
+        </PanelLayout>,
+      );
+    };
+    try {
+      // Neither shown from the start nor by what was said about it as a side panel before.
+      expect(draw(null)).not.toContain('Every document');
+      expect(draw(JSON.stringify({ shown: { list: true } }))).not.toContain('Every document');
+      const html = draw(JSON.stringify({ kept: { list: true } }));
+      expect(html).toContain('data-dock="left"');
+      expect(html).toContain('Every document');
+      expect(html).toContain('aria-label="Hide All documents"');
+    } finally {
+      (globalThis as { window?: unknown }).window = was;
+    }
   });
 
   it('always draw a fixed panel, even when a layout kept from before hid it, with no button to hide it', () => {
@@ -96,6 +140,9 @@ describe('panels', () => {
     expect(clampDock('right', 900)).toBe(560);
     expect(clampDock('bottom', 50, 1000)).toBe(120);
     expect(clampDock('bottom', 900, 1000)).toBe(700);
+    const strip = { id: 'strip', name: 'Photos', dock: 'bottom' as const, min: { height: 84 }, render: () => null }, notes = { id: 'notes', name: 'Notes', dock: 'bottom' as const, render: () => null };
+    expect(clampDock('bottom', 88, 1000, leastBottom([strip]))).toBe(88);
+    expect(clampDock('bottom', 88, 1000, leastBottom([strip, notes]))).toBe(120);
   });
 
   it('read a kept layout, and treat anything unreadable as nothing kept', () => {

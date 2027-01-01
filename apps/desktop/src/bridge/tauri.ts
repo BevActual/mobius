@@ -1,5 +1,5 @@
 import type { MobiusBridge } from '@mobius/shared';
-import { chromiumDraws } from './transport';
+import { inMobius } from './transport';
 import { shellCalls } from './tauri/shell';
 import { browserCalls } from './tauri/browser';
 import { voiceCalls } from './tauri/voice';
@@ -13,6 +13,7 @@ import { calendarCalls } from './tauri/calendar';
 import { filesCalls } from './tauri/files';
 import { notesCalls } from './tauri/notes';
 import { sheetsCalls } from './tauri/sheets';
+import { labCalls } from './tauri/lab';
 import { mediaCalls } from './tauri/media';
 import { recorderCalls } from './tauri/recorder';
 import { codeCalls } from './tauri/code';
@@ -21,6 +22,7 @@ import { followCalls } from './tauri/follow';
 import { foresightCalls } from './tauri/foresight';
 import { phoneCalls } from './tauri/phone';
 import { waysCalls } from './tauri/ways';
+import { madeCalls } from './tauri/made';
 
 /**
  * The interface's side of the Tauri shell. Every call goes through the one Rust command, `bridge`, which decides what
@@ -43,6 +45,7 @@ export function createTauriBridge(): MobiusBridge {
     ...filesCalls(),
     ...notesCalls(),
     ...sheetsCalls(),
+    ...labCalls(),
     ...mediaCalls(),
     ...recorderCalls(),
     ...codeCalls(),
@@ -51,13 +54,14 @@ export function createTauriBridge(): MobiusBridge {
     ...foresightCalls(),
     ...phoneCalls(),
     ...waysCalls(),
+    ...madeCalls(),
   };
 }
 
-/** Installs the bridge when the page runs inside the Tauri shell and nothing else has provided one. */
+/** Installs the bridge when the page runs in a Mobius window and nothing else has provided one. */
 export function installTauriBridge(): boolean {
-  const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || (!w.__TAURI_INTERNALS__ && !chromiumDraws())) return false;
+  const w = window as unknown as { mobius?: MobiusBridge };
+  if (w.mobius || !inMobius()) return false;
   w.mobius = createTauriBridge();
   return true;
 }

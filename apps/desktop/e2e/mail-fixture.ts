@@ -1,22 +1,47 @@
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 
-/** A tiny IMAP server for the tests: one account, an INBOX of the messages given, and a Sent mailbox. */
-export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; close: () => Promise<void> }
-export interface FakeMessage { uid: number; flags: string; raw: string }
+/** Who is still connected to a server here. Mobius waits for new mail on a line of its own, and may be on it as a test
+ * ends: a server that is closed waits for everyone to hang up, so `shut` hangs up itself. */
+const lines = new WeakMap<net.Server, Set<net.Socket>>();
+function held(server: net.Server, socket: net.Socket): void {
+  const all = lines.get(server) ?? new Set<net.Socket>();
+  lines.set(server, all.add(socket));
+  socket.on('close', () => all.delete(socket));
+}
+const shut = (server: net.Server) => new Promise<void>((done) => {
+  server.close(() => done());
+  for (const socket of lines.get(server) ?? []) socket.destroy();
+});
 
-export async function startMailServers(password: string, messages: FakeMessage[]): Promise<MailFixture> {
+/** A tiny IMAP server for the tests: one account, an INBOX of the messages given, and a Sent mailbox. */
+export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; /** The password is another from now on, and who is signed in is put out. */ newPassword: (to: string) => void; close: () => Promise<void> }
+export interface FakeMessage { uid: number; flags: string; raw: string; /** Older than what Mobius keeps: only a search finds it. */ old?: boolean }
+
+/** Whether a message meets a search (`FROM "rui" TEXT "lamp" UNSEEN …`), as a mail server reads it. */
+function meets(m: FakeMessage, command: string): boolean {
+  const head = m.raw.slice(0, m.raw.indexOf('\r\n\r\n')), line = (name: string) => (new RegExp(`^${name}: (.*)$`, 'im').exec(head)?.[1] ?? '').toLowerCase();
+  const asked = [...command.matchAll(/(TEXT|FROM|SUBJECT|OR TO) "((?:[^"\\]|\\.)*)"/g)];
+  return asked.every(([, key, value]) => (key === 'TEXT' ? m.raw : line(key === 'OR TO' ? 'To' : key!)).toLowerCase().includes(value!.toLowerCase()))
+    && (!/ UNSEEN\b/.test(command) || !m.flags.includes('Seen')) && (!/ FLAGGED\b/.test(command) || m.flags.includes('Flagged')) && (!command.includes('multipart/mixed') || head.includes('multipart/mixed'));
+}
+
+export async function startMailServers(password: string, messages: FakeMessage[], /** What is in the account's Archive, when it has one. */ archive?: FakeMessage[]): Promise<MailFixture> {
   const sent: string[] = [];
   const commands: string[] = [];
   // What the app put in Sent itself (APPEND), as a mail server keeps it.
   const kept: FakeMessage[] = [];
+  const signedIn = new Set<net.Socket>();
   const imap = net.createServer((socket) => {
+    held(imap, socket);
+    signedIn.add(socket);
+    socket.on('error', () => undefined);
     socket.write('* OK fake IMAP ready\r\n');
     let box = 'INBOX';
     let buffer = '';
     // IDLE: says so when the mailbox holds more than it did.
     let idling: { tag: string; watch: NodeJS.Timeout } | null = null;
-    socket.on('close', () => { if (idling) clearInterval(idling.watch); });
+    socket.on('close', () => { signedIn.delete(socket); if (idling) clearInterval(idling.watch); });
     let coming: { tag: string; size: number } | null = null;
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
@@ -36,24 +61,30 @@ export async function startMailServers(password: string, messages: FakeMessage[]
         const command = rest.join(' ');
         commands.push(command);
         const upper = command.toUpperCase();
-        const list = box === 'INBOX' ? messages : kept;
+        const list = box === 'INBOX' ? messages : box === 'Archive' ? archive ?? [] : kept;
         if (upper.startsWith('LOGIN')) socket.write(command.includes(`"${password}"`) ? `${tag} OK logged in\r\n` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);
         else if (upper === 'CAPABILITY') socket.write(`* CAPABILITY IMAP4rev1 IDLE\r\n${tag} OK done\r\n`);
         else if (upper === 'IDLE') {
           let known = list.length;
           idling = { tag: tag ?? '', watch: setInterval(() => { if (list.length !== known) { known = list.length; socket.write(`* ${known} EXISTS\r\n`); } }, 100) };
           socket.write('+ idling\r\n');
-        } else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${tag} OK done\r\n`);
-        else if (upper.startsWith('EXAMINE') || upper.startsWith('SELECT')) { box = command.includes('"Sent"') ? 'Sent' : 'INBOX'; socket.write(`* ${list.length} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`); }
+        } else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${archive ? '* LIST (\\HasNoChildren \\Archive) "/" "Archive"\r\n' : ''}${tag} OK done\r\n`);
+        else if (upper.startsWith('EXAMINE') || upper.startsWith('SELECT')) { box = command.includes('"Sent"') ? 'Sent' : archive && command.includes('"Archive"') ? 'Archive' : 'INBOX'; socket.write(`* ${list.length} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`); }
         else if (upper.startsWith('UID SEARCH HEADER')) socket.write(`* SEARCH ${list.filter((m) => m.raw.includes(command.split('"')[1] ?? '?')).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('APPEND')) { coming = { tag: tag ?? '', size: Number(/\{(\d+)\}$/.exec(command)?.[1] ?? 0) }; socket.write('+ go ahead\r\n'); }
-        else if (upper.startsWith('UID SEARCH')) socket.write(`* SEARCH ${list.map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
+        else if (upper.startsWith('UID SEARCH')) socket.write(`* SEARCH ${list.filter((m) => (upper.startsWith('UID SEARCH SINCE') ? !m.old : meets(m, command))).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('UID FETCH')) {
           const wanted = (command.split(' ')[2] ?? '').split(',').map(Number);
           const parts: Buffer[] = [];
           list.forEach((m, i) => {
             if (!wanted.includes(m.uid)) return;
             const body = Buffer.from(m.raw, 'utf8');
+            if (!command.includes('BODY.PEEK[]')) {
+              // For a list: the headers, and the start of the words.
+              const at = body.indexOf('\r\n\r\n') + 4, head = body.subarray(0, at), words = body.subarray(at, at + 4096);
+              parts.push(Buffer.from(`* ${i + 1} FETCH (UID ${m.uid} FLAGS (${m.flags}) INTERNALDATE "08-Nov-2026 09:02:00 +0000" BODYSTRUCTURE ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 1 1) BODY[HEADER] {${head.length}}\r\n`), head, Buffer.from(` BODY[TEXT]<0> {${words.length}}\r\n`), words, Buffer.from(')\r\n'));
+              return;
+            }
             parts.push(Buffer.from(`* ${i + 1} FETCH (UID ${m.uid} FLAGS (${m.flags}) INTERNALDATE "08-Nov-2026 09:02:00 +0000" BODY[] {${body.length}}\r\n`), body, Buffer.from(')\r\n'));
           });
           parts.push(Buffer.from(`${tag} OK done\r\n`));
@@ -67,6 +98,7 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     socket.on('error', () => {});
   });
   const smtp = net.createServer((socket) => {
+    held(smtp, socket);
     socket.write('220 fake SMTP ready\r\n');
     let data = false;
     let message = '';
@@ -99,7 +131,8 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     smtpPort: (smtp.address() as AddressInfo).port,
     sent,
     commands,
-    close: async () => { await new Promise((r) => imap.close(() => r(null))); await new Promise((r) => smtp.close(() => r(null))); },
+    newPassword: (to) => { password = to; for (const socket of signedIn) socket.destroy(); },
+    close: async () => { await shut(imap); await shut(smtp); },
   };
 }
 
@@ -111,6 +144,7 @@ export async function startSieveServer(password: string, extensions = 'fileinto 
   let running = active;
   const quoted = (line: string): string[] => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\{\d+\+?\})/g)].map((m) => (m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1'));
   const server = net.createServer((socket) => {
+    held(server, socket);
     let buffer = Buffer.alloc(0);
     const say = (s: string) => socket.write(s + '\r\n');
     say(`"IMPLEMENTATION" "Fake"\r\n"SIEVE" "${extensions}"\r\n"SASL" "PLAIN"\r\nOK "Hello"`);
@@ -142,5 +176,5 @@ export async function startSieveServer(password: string, extensions = 'fileinto 
     socket.on('error', () => {});
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { port: (server.address() as AddressInfo).port, scripts, active: () => running, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { port: (server.address() as AddressInfo).port, scripts, active: () => running, close: () => shut(server) };
 }

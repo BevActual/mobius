@@ -3,8 +3,9 @@
 browser.tabs
 browser.open
 browser.read
-browser.click
-browser.type
+browser.look
+browser.act
+browser.commit
 files.list
 files.read
 files.search
@@ -22,6 +23,10 @@ tasks.add
 tasks.update
 contacts.search
 contacts.save
+health.foods
+health.log
+health.days
+maps.find
 photos.edit
 canvas.read
 canvas.add_layers
@@ -48,6 +53,9 @@ memory.remember
 memory.forget
 schedules.list
 schedules.add
+watch.add
+watch.page
+watch.list
 settings.read
 settings.change
 code.test
@@ -62,6 +70,7 @@ skills.read
 web.search
 web.read
 web.compare
+web.table
 code.start
 code.output
 code.stop
@@ -105,9 +114,12 @@ cad.export
 circuit.check
 circuit.run
 circuit.board
+circuit.case
 scene.check
 scene.look
 pdf.fill
+papers.find
+papers.add
 audio.analyze
 audio.picture
 audio.listen
@@ -115,3 +127,4 @@ audio.compare
 publish.check
 motion.check
 terminal.read
+show.card

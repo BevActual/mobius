@@ -1,5 +1,5 @@
-/* Keeps the page itself on the phone, so it opens with no connection. Nothing from the computer is ever kept here: what
- * the computer says comes over the sealed link and not through this. */
+/* Keeps the page itself on the phone, so it opens with no connection. Nothing from the computer is kept here: what
+ * the computer says comes over the sealed link, and the page's small copy of it is in src/keep.ts. */
 const KEPT = 'mobius-page';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
 });
 
 /* Something waits. The message is empty, so there is nothing to show but this. */
-self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('Mobius', { body: 'Something needs your answer', tag: 'waiting', icon: 'icon-192.png' })));
+self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('Mobius', { body: 'Something is waiting for you', tag: 'waiting', icon: 'icon-192.png' })));
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {

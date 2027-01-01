@@ -1,4 +1,4 @@
-import { starterView, writeView, type View } from '../views-format';
+import { starterView, writeView, type View } from '../apps/database/views/views-format';
 
 /** The preview's Views app: views kept in memory while the preview is open, so the dashboards can be tried without the core. */
 const now = Date.now();

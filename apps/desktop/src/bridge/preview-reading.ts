@@ -1,4 +1,4 @@
-import { articleFile } from '../reader-format';
+import { articleFile } from '../apps/browser/reader/reader-format';
 
 /**
  * The preview's Reader: articles kept in memory for as long as the preview is open, so Reader can be used and looked

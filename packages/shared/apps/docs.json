@@ -1,0 +1,23 @@
+{
+  "id": "docs",
+  "name": "Docs",
+  "group": "Business",
+  "things": [
+    { "kind": "document", "label": "Doc", "one": "document", "many": "documents", "folder": "docs", "ends": [".md"], "page": true, "calls": "docs", "tells": "path", "sync": true }
+  ],
+  "shows": [{ "id": "list", "can": "files.read", "takes": "place", "by": "person" }],
+  "takes": [
+    { "form": "picture", "as": "At the end", "new": "A new document" },
+    { "form": "lines", "as": "As a list", "new": "A new document" },
+    { "form": "words", "as": "At the end", "new": "A new document" },
+    { "form": "table", "as": "At the end", "new": "A new document" }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "docs/*" }],
+    "change": [{ "can": "files.write", "in": "docs/*" }],
+    "guideNone": "A document is plain Markdown, which the file tools say enough about",
+    "tools": { "own": ["comments"], "with": [] },
+    "checksNone": "The dates and sums in every page Mobius writes are checked, whichever app it is in"
+  },
+  "modes": [{ "id": "review" }]
+}

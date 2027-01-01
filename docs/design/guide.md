@@ -22,12 +22,12 @@ reviewer can apply to a screenshot.
 
 | # | Principle | What it means in Mobius | The test |
 | --- | --- | --- | --- |
-| 1 | **The work comes first.** | Controls sit around the content and stay quiet. One tool row. Calm panels. No help text in the frame. | Squint. Is the content the first thing you see? |
-| 2 | **Same place in every app.** | The app icon, File, the tabs, the title, Comments and the Mobius icon never move. | Flip between two apps. Does anything in the frame jump? |
-| 3 | **One obvious way.** | Each action has one home. Mobius has one icon. No second tool row, no duplicate New. | Can you find two controls that do the same thing? |
+| 1 | **The work comes first.** | Controls sit around the content and stay quiet. One bar. Calm panels. No help text in the frame. | Squint. Is the content the first thing you see? |
+| 2 | **Same place in every app.** | The way back, the app icon, Undo, Comments and Ask never move. | Flip between two apps. Does anything in the frame jump? |
+| 3 | **One obvious way.** | Each action has one home. Mobius has one icon. No second bar, no duplicate New. | Can you find two controls that do the same thing? |
 | 4 | **Familiar first. Spend the novelty on Mobius.** | Each app works the way its best rival does: Mail like Superhuman, Music like Ableton Live, Browser like Arc. New ideas go into what only Mobius does. | Could a user of the rival work here in the first minute? |
 | 5 | **The app shapes the tools. The frame holds.** | Apps differ in their tools, panels and views. Nothing else. | Is the difference inside a panel, or did the app redraw the frame? |
-| 6 | **Mobius is beside you, never in the way.** | Three sizes only: full (Home and the Agent app), beside (the Mobius panel, closed until asked for) and in place (verbs on a selection). Every app works fully with Mobius closed. | With Mobius open, can you still see and use everything you could before? |
+| 6 | **Mobius is beside you, never in the way.** | Three sizes only: full (a thread on the Desk), beside (the Mobius panel, closed until asked for) and in place (verbs on a selection). Every app works fully with Mobius closed. | With Mobius open, can you still see and use everything you could before? |
 | 7 | **You are the pilot.** | What Mobius is doing is always visible. What it changed is dashed until you Keep it. Why is one click away. Undo always works. | Can you tell what Mobius did, why, and how to put it back? |
 | 8 | **Plain and honest.** | The interface shows what is really there, drawn as simply as it can be. Nothing is decoration. | Can you remove it without losing meaning? If yes, remove it. |
 
@@ -39,7 +39,7 @@ three app fixes. It goes to the Builder.
 Mobius keeps gaining apps and features. It must not feel fuller each time (Andrew: "i dont want it to feel cluttered we
 need to maintain refinement as we keep building"). A new thing is held to these before it is built:
 
-- **A new app costs one icon**: in All apps and in the Store. It is not pinned, has no row on Home and no page of its own
+- **A new app costs one icon**: in All apps and in the Store. It is not pinned, has no row on the Desk and no page of its own
   in Settings' list until someone uses or pins it.
 - **A new feature goes where its kind already is**, and shows up when it is of use. Nothing new is always on screen in
   Home, the launcher, the left panel or the bar unless something there goes, or Andrew has seen it and said yes.
@@ -47,10 +47,16 @@ need to maintain refinement as we keep building"). A new thing is held to these 
   exceptions. Never one switch, one checkbox or one button for each app on a page.
 - **The row is the button.** The same button is not repeated down a list; a button stands in a row only where it does
   something other than open it.
-- **Show the first few.** A group on Home shows three rows, then "Show 4 more". A heading with nothing under it goes.
+- **Show the first few.** A group on the Desk shows three rows, then "Show 4 more". A heading with nothing under it goes.
 - **A line of explanation has to earn its place.** Leave it out where the name says it already. Otherwise it is one short
   line that is never cut off with "…"; longer help is behind it, not beside it.
 - **Judge it full.** Look at the screen with every app added, fifteen things open and a busy day, not with three.
+
+Three rules hold everywhere in Mobius, on any screen that shows a person their work (Andrew, 29 December 2026):
+
+1. **A person's own things never move or change size by themselves.** They move when the person moves, opens or pins them.
+2. **Mobius fills one spot only.** What it makes unasked has one place, and goes away unless it is kept.
+3. **Each thing is said once.** What is under Needs you is not repeated below it.
 
 Say in the pull request what the change adds to the screen at rest, and what it takes away.
 
@@ -77,8 +83,7 @@ Panels on the frame turns the gaps off for more room.
 
 ```
 +------------------------------------------------------------------+
-| [icon •] File ⌄  Home  View │ Table      Work › Q3 plan · Saved  ◌ Mobius · drafting in Mail |   title row
-| ↶ ↷ the chosen tab's tools ⋯       With Mobius… [Plan|3D] [suggestion] Comments  M |   tool row
+| ‹ [page ⌄] list  ↶ ↷  the tools        [Plan|3D]     Comments Ask |   the bar
 +---------+------------------------------------------+------+--------+
 | left    | content (the current view)               | right| Mobius |
 | panels  +------------------------------------------+ panel| (when  |
@@ -86,32 +91,8 @@ Panels on the frame turns the gaps off for more room.
 +---------+------------------------------------------+------+--------+
 ```
 
-The top bar is changing from two rows to one, an app at a time: most apps have
-[the new look](#the-new-look) and its one row. The drawing above and the two rows below are for the apps still on tabs.
-
-- **Title row:** the app icon (the open app's icon, a dot while something waits anywhere; it opens the command
-  window and is not a menu), **File ⌄**, the app's **tabs**, **View**, and a **contextual tab** after a divider while
-  something is selected. What is open sits in the middle with its folder in gray ("Work › Q3 plan") and its gray
-  save state; the app's name is not repeated there, the icon and the open tab show it. The title is a button where the app gives it
-  one: rename in place, Move to…, Versions, Duplicate, and a gray line with where it lives. At the right, only while
-  Mobius works somewhere other than what is open, a line with a small turning color ring says what and where
-  ("Mobius · drafting 2 replies in Mail") and goes there; it is still with reduced motion. Everything else in the row
-  is empty and drags the window.
-- **Tool row:** the chosen tab's tools **from the left edge**, with **Undo and Redo pinned at their start** in every
-  tab and app, so a tool stays where the hand expects it whichever tab or app is open (Andrew, 2026-12-09). In order:
-  the tools that make things, then those that change them, then the app's own commands as **⋯** (named after the app
-  for screen readers). At the right end: **With Mobius…** where the app has it, then how the work is shown (Plan/3D,
-  Solid/Lit, zoom) and tools about the whole item (Docs' Find and Share). `ToolbarControls` puts a group there with
-  `place` (`mobius`, `view`, `end`); groups named Mobius, Show, Look or Zoom go there by themselves. A tab's few main
-  tools (four or so, as Rooms' Select, Wall, Door, Window) show their name beside the icon; a row of many (Design's,
-  Paint's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
-  in the Inspector. When the row is short, tools fold into the ⋯ menu last first and less used first; Undo, the ⋯
-  commands and the view switches never fold.
-  At the trailing end one group, always last: the app's mode where it has one (Docs' "Suggesting", only while it is
-  on), Comments and Share where they apply, ⋯ only when a tool did not fit, then the Mobius button. Just before that
-  group sits Mobius's suggestion when it has one it is sure of: a dashed Mobius edge, taken with a click or Ctrl Enter,
-  × to dismiss.
-- **macOS:** the overlay title bar puts the traffic lights at the start of the title row. The system menu bar holds
+- **The bar** is one row and the window's title bar: see [the top bar](#the-top-bar). What is empty in it drags the window.
+- **macOS:** the overlay title bar puts the traffic lights at the start of the bar. The system menu bar holds
   Mobius, File, Edit, View, the app's own menu, Window and Help, so the window drops File ⌄ and its own window
   buttons. The rest is the same.
 - **Content:** the current view. It is the app's.
@@ -132,36 +113,30 @@ tooltip that says so.
 | --- | --- |
 | 1440px and up | Everything as placed |
 | 980 to 1439px | The right dock and Mobius share one column: whichever was brought forward last shows |
-| Under 1200px with Mobius open | An app's left panel starts hidden so the page keeps a readable column; Home keeps its Chats |
-| Under 1100px in the new look | The panels at the right slide over the page |
+| Under 1200px with Mobius open | An app's left panel starts hidden so the page keeps a readable column |
+| Under 1100px | The panels at the right slide over the page |
 | 720 to 979px | The left dock becomes an overlay; Mobius slides over the content and closes when the content is clicked |
 | Under 720px | One thing at a time: content, or one panel full width |
 
-The top bar gives way in this order: the left panel hides, the title moves aside and trims (its folder first), then
-tools fold into ⋯. The tabs never fold.
+The left panel hides first; then [the bar](#the-top-bar) folds its groups and its last tools.
 
 Folding for width never changes the saved layout.
 
 ## Open work and spaces
 
-People move between pieces of work, not between apps, so what is open is one list across every app
-([work tabs](work-tabs.md), [spaces](spaces.md)).
+People move between pieces of work, not between apps, so what is open is one list across every app, on the
+[Desk](desk.md) ([what is open](work-tabs.md), [spaces](spaces.md)). [An app and the Desk](apps-and-the-desk.md) says what is
+the app's and what is the Desk's.
 
-- **The list of open work is at the left**, above the app's own panel, as a browser's side tabs are. It can go to the
-  top or away (View). Each row is the app's tile and the thing's name; × closes it; pages in the Browser are rows too.
-- **A thing opens once.** Opened again, its tab comes forward, at the place you left it.
-- **A row with a dashed edge and a dot** holds a change of Mobius's that waits for you.
-- **A space** is a named set of things with its own tabs, chats and rules for Mobius. "Everything" shows all of it. A
-  space never hides work: search looks everywhere and says which space a result is in.
-- **Home in a space is its front page**: its name and how far it is, *Carry on* (what it holds, as cards that show what is
-  inside), *Needs you* beside *Coming up*, then links, threads and memory. Only what is the space's own is there; how much
-  waits elsewhere is said beside Show everything.
+- **A thing opens once.** Opened again it comes forward, at the place you left it.
+- **A space** is a named set of things with its own threads and rules for Mobius. The Desk also holds what is in no space.
+  A space never hides work: search looks everywhere and says which space a result is in.
 
 ## The suite
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
-**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
-**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
+**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media, Health, Maps), **Business** (Docs, Sheets, Slides, Whiteboard, Finance),
+**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database, Lab), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
 engineers, architects, developers, scientists, business owners, designers, film makers and musicians, or teachers and
@@ -197,22 +172,19 @@ A family changes where things are, never how they work.
 | Family | Apps | The layout |
 | --- | --- | --- |
 | Documents | Docs, Notes, Sheets, Slides, Notebook, Knowledge, Database, Forms, PDF | The page in the middle, its list aside once one is open, tools above |
-| Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short tool row |
+| Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short bar |
 | Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Circuits, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
 
 - The most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - Show what most people need first, and put the rest one step away: under ⋯, a closed section, or a tab. The main
   tools are never the ones put away.
 
-## The new look
+## The bar and the panels
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Every app has it, on from the start, but Code with Terminal, 3D, CAD, Motion, Whiteboard and the
-Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
-tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
-it off the list above in the same change.
+good"). Every app has it. The two rows and tabs that came before went on 31 December 2026 ("Yes, take both out").
 
-Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
+Settings has the same bar over every app.
 It is neutral gray, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
 comments and panels of the app underneath wait until it closes.
 
@@ -222,7 +194,7 @@ There is no More button. A tool has one home, and it is beside what it changes:
 
 | What it does | Where it is |
 | --- | --- |
-| Makes or puts in something | **Add**, first in the bar (or the one thing the app makes: Write in Mail, New chat in Home) |
+| Makes or puts in something | **Add**, first in the bar (or the one thing the app makes: Write in Mail) |
 | Used many times an hour | The bar, as an icon |
 | Changes the chosen words, picture or table | A small set of tools **beside it in the page**; the bar stays still |
 | Is done to one email, message or file now and then | That thing's own ⋯, and its right-click menu |
@@ -235,8 +207,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### The top bar
 
-- **One row** (`OneBarTools`). At the left: the app's tile, the name of what is open (its menu) and its save state, the
-  left panel's button. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
+- **One row** (`OneBarTools`). At the left: the way back and the app icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
+  button that folds the app's list. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
   the right, what is for the whole thing: Comments, Ask, Share, all icons of one size, no pills and no filled button.
 - **Icons alone.** A tool's name and its keys show when the pointer rests on it, and it is read aloud by name. An icon
   that people don't recognize without its word is the wrong icon, or belongs in a menu.
@@ -266,14 +238,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **It runs to the window's edge**, in the same calm grey in every app, with the app's list on it. No box around
   it. The app's color is in its icon and in what is picked, nowhere else, so going from one app to another changes the
   work and not the window.
-- **Open work is one row of app icons** at its top, and never a second row: +3 at its end lists the rest by name, and the
-  app showing is always among the icons. Each app has one icon, with a count when more than one thing is open there. Resting on one names what is open; pressing it goes there. A dot marks work of Mobius's that waits for you. An icon is dragged to its place, or
-  moved with Alt and the arrows; the names open below the icons, never over one. New tab is on
-  the space's row above; on a Home where nothing is begun it opens the launcher, as there is no newer Home to go to.
-- **The app's list stays under it**, also with something open. Its icons are grey, and what is picked
-  stands on a tint of the app's color with its words in ink, so they read in every theme.
-- **In the Browser that list is its pages by name**: New tab, search, Pinned, Today, Read later, feeds in Reader, and
-  Library (Bookmarks, History). The icons above count the pages; they don't name them a second time.
+- **Which apps have a list, and how it folds**, is in [An app and the Desk](apps-and-the-desk.md). Its icons are grey, and what
+  is picked stands on a tint of the app's color with its words in ink, so they read in every theme.
 
 ### Side panels
 
@@ -298,7 +264,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   in a one-line row, which has Cancel. Where the change is already in the work (a cell, a task), typing over it is the
   edit and there is no button. Discard never takes away what the person typed outside the change, and where there is an
   Undo it brings back their version.
-- **The message box on Home** keeps +, Show me first, talk, the microphone and Send. The rest is under +.
+- **The message box** keeps +, Show me first, talk, the microphone and Send. The rest is under +.
 
 ### Comments
 
@@ -341,7 +307,7 @@ later ([pieces.md](pieces.md)).
 - **Lists inside panels float:** no lines between rows; a selected row is a rounded gray fill.
 - **A short list ends with a quiet note** ("That's everything that matters", with counts), not an empty panel.
 - **Keys:** Ctrl \\ the left dock, Ctrl Alt \\ the right dock, Ctrl J the bottom dock, Ctrl Shift M Mobius.
-- **Layouts** are kept per app. Once a person moves a panel, their layout wins until View › Reset layout.
+- **Layouts** are kept per app. Once a person moves a panel, their layout wins until **Reset layout** in Ctrl+K.
 - An app's inspector-style panels (Inspector, Adjust, Outline, Details) go in its right dock; wide or long ones
   (timelines, filmstrips, mixers, terminals, speaker notes) go in the bottom dock. Never as a column drawn inside the
   content.
@@ -366,13 +332,13 @@ Names in use (a panel not here is in the app's spec):
 
 | Where | Names |
 | --- | --- |
-| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
+| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Finance), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
 | Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Paint) |
 | Bottom | Timeline, Filmstrip, Mixer, Presenter notes, Query, Tests, Console |
 
 Daily apps are comfortable. The apps in `COMPACT_APPS` (`apps.ts`) start compact.
 
-Every app also has Mobius at the right edge, closed until asked for, except Home and the Agent app, which are Mobius.
+Every app also has Mobius at the right edge, closed until asked for, except the Desk, where the thread is the page.
 
 ### What an app declares
 
@@ -406,7 +372,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   theme may only change token values; it never adds tokens.
 - The frame, the left panel and docked panels are solid; what lies over the work is glass (Light and depth, above). Each app's icon is white on
   its own flat color (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
-  open tabs. Inside an app, icons stay outlines. Home keeps the uncolored Mobius mark.
+  open tabs. Inside an app, icons stay outlines. Mobius keeps its uncolored mark.
 
 ### Mobius marks
 
@@ -420,7 +386,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 | The app icon (taskbar, tray, installer) | The same three loops in glass on near-black, every color once round the loop. Large, the loops cross as one band; at 64 px and below they keep the mark's gaps, a little wider |
 | Mobius working | The dashed edge moves along its path; still with Reduce Motion |
 
-In [the new look](#the-new-look) that edge is solid, 4px, at the start of the change, over one light tint. The dashed edge marks only what Mobius made or changed that waits for you, and comes first, color second, so it
+In [the bar and the panels](#the-bar-and-the-panels) that edge is solid, 4px, at the start of the change, over one light tint. The dashed edge marks only what Mobius made or changed that waits for you, and comes first, color second, so it
 reads at rest, beside colored content and for people who can't tell the colors apart.
 
 ## Type and density
@@ -445,7 +411,7 @@ and the person can change it.
 - **Side-panel rows are 28px in both densities**, as in Finder, Linear and Live: they hold short names with an outline
   icon, and the whole row is the target, so it still meets the 28px target size. Content lists keep their taller
   rows. This replaces the old 30px and 36px row minimums.
-- Reading pages (Home's conversation, a note, a message) use 15px text (`--fs-reading`) and 44px rows where rows are
+- Reading pages (a thread, a note, a message) use 15px text (`--fs-reading`) and 44px rows where rows are
   read.
 - No text is smaller than 11px, and nothing you must read to use the app is smaller than 12px.
 - One row height per density in a view. Rows never change height to fit decoration.
@@ -456,7 +422,7 @@ and the person can change it.
 | --- | --- |
 | A reading column: a mail, a note, a conversation in Messages, Tasks' list | 680px |
 | A settings page, search results | 720px |
-| Home and the Agent app's conversation | 760px |
+| A thread on the Desk | 760px |
 | A Docs page | 816px (a Letter page) |
 
 ## Shape, lines and shadows
@@ -479,29 +445,10 @@ and the person can change it.
 - **Focus** is a 2px ink ring with a 1px paper gap, in every theme, on the control's own shape.
 - Where content scrolls under a bar, fade it with the scroll-edge mask rather than a hard line.
 
-## Toolbars and tabs
+## Toolbars
 
-The top bar works as Word's ribbon does, kept to two rows: **tabs** in the title row, the chosen tab's **tools** in
-the row below. Usability beats the old one-row rules (Andrew, 2026-12-05). Home, Docs, Mail, Files and Messages have
-moved on to [the new look](#the-new-look).
+[The top bar](#the-top-bar) says what stands where. For every tool, there and in the page:
 
-- **Tabs.** An app with no tabs of its own has **Home**. An app's round gives it its own tabs from the tab plan
-  (`docs/design/toolbar`): Docs has Home, Insert, Layout, Review; Sheets adds Formulas and Data. **View** is the
-  shell's, the same in every app: its Panels (each panel by its own name, ticked when shown, then Reset layout),
-  Zoom, Window (split view, Floating Mobius, Today beside the work) and Bar (group names, hide tools) groups. An app may
-  add a View group of its own.
-- **Contextual tabs.** While something is selected that has tools of its own (a table, a picture, a chart), its tab
-  appears after a divider with a soft tint and a 2px blue underline, and is chosen; the tools cross-fade. When the
-  selection ends, the person goes back to the tab they were on. Reduced motion swaps them at once.
-- **Where the old menus went.** File is the one menu in the window (on macOS, the system menu bar keeps them all).
-  Undo and Redo are pinned; Cut, Copy, Paste and Select all are on their keys and the right-click menu; Find is in
-  Home. View is a tab. Go is the app icon (Ctrl K). Window is View's Window group; Help and Keyboard shortcuts are at
-  the foot of File. The app's own menu becomes its tabs; until its round, its items are a menu at the end of Home.
-- **Keys.** Holding Alt shows a letter on each tab, and Alt with that letter chooses it; F10 puts the keyboard on the
-  tabs, and the arrows move between them. Each app remembers its last tab. Double-clicking a tab hides the tool row;
-  the end group then moves up into the title row.
-- **Group names.** Every group of tools has a name. It shows as a small tag on hover, or under every group with View
-  › Group names on (the tool row is then 54px instead of 44px).
 - The tools are for what is open: Aa and Insert in an editor; Day, Week, Month and Today in Calendar; back, forward,
   reload and the address in the Browser; transport in Music. Don't add a second action row inside the content.
 - Group related icons with a gap between groups. Every icon has a tooltip with its name and key, and an accessible
@@ -520,7 +467,7 @@ moved on to [the new look](#the-new-look).
 ## Controls
 
 - **One of a few values:** a pop-up button showing the value with chevrons. A segmented control only to switch views,
-  and it looks one way everywhere: a gray track with the chosen view on paper (`ViewSwitch`). A pop-up in the tool row
+  and it looks one way everywhere: a gray track with the chosen view on paper (`ViewSwitch`). A pop-up in the bar
   has no box, like the tools beside it.
 - **Along a range:** the shared `Slider`: a thin track, a round knob, its fill in ink from where the range starts. Where the
   two ends mean a color (Warmth, from blue to amber), the track shows them instead of the fill (`tint`).
@@ -531,20 +478,21 @@ moved on to [the new look](#the-new-look).
 - **A chart says what its lines are above it.** `Chart` makes its own legend from two series up. Give it `legend` only when
   the names also choose what is drawn (a notebook's chart), with the `ui-chart-key` marks, so there is one list and not two.
 - **On or off:** a switch at the trailing edge of its row, with no "On" or "Off" next to it.
-- **Settings rows:** grouped cards. Name and one gray line on the left, the control on the right, controls sharing one
+- **Settings rows:** on the page's own ground with no box, a hairline between them, under a 17px heading. Name and one gray line on the left, the control on the right, controls sharing one
   width.
 - **Saving:** changes in Settings, a popover or an inspector are kept as made. Esc puts back what was there. A sheet
   that creates something can have Cancel and an action button.
 - **Destructive actions** are never a one-click inline icon: a context menu, the Delete key with Undo, or red text at
   the end of a sheet. What can't be undone asks first.
 - **Undo:** after a change Ctrl Z can take back, the shared Undo pill (`ui/UndoToast`): one line, Undo and ×, at the
-  bottom, never covering content and never taking focus.
+  bottom, never covering content and never taking focus. Something made in another place (“Added 3 tasks to
+  Inbox”) can have Open before Undo, never something already on screen; two actions is the most a pill has.
 - Use the shared controls in `apps/desktop/src/ui/`; don't draw your own.
 
 ## Lists, grids and empty states
 
 - **The content comes first** (Andrew, 23 December 2026: "Our other apps need modernization as well"). A page opens on
-  one clear thing, large: the month's spending in Money, the person in Contacts, the film in Media. Color comes from the
+  one clear thing, large: the month's spending in Finance, the person in Contacts, the film in Media. Color comes from the
   content, never from decoration. Space and size set parts apart; a box or a line is the last resort.
 - **A thing opens to be read, then changed.** An event, a contact or a sign-in opens as a page about it, not as a form.
   Pressing a part changes that part, and Edit (Enter) opens all of them.
@@ -575,7 +523,7 @@ moved on to [the new look](#the-new-look).
 
 ## Editors
 
-- Text editors use the tool row: **Aa** (styles, formats, lists), then a few inserts (checklist, table, link,
+- Text editors use the bar: **Aa** (styles, formats, lists), then a few inserts (checklist, table, link,
   picture), then history. Notes and Docs share the same Aa.
 - The page font is Inter unless the person picks a serif, which changes body and headings together.
 - A document's outline is a panel, not a list drawn inside the page.
@@ -583,11 +531,11 @@ moved on to [the new look](#the-new-look).
 
 ## Mobius
 
-- **Three sizes:** full (Home and the Agent app), beside (the Mobius panel) and in place (verbs on a selection, with
+- **Three sizes:** full (a thread on the Desk), beside (the Mobius panel) and in place (verbs on a selection, with
   the result dashed where it lands). There is no fourth.
 - **The Mobius panel starts closed in every app** (Andrew, 24 November 2026: "the mobius pannel should default to
   staying closed"). The Mobius icon, Ctrl Shift M or a Mobius action in the app opens it, docked right. It is just
-  Mobius: the chat, its cards and the composer, never an app's tabs.
+  Mobius: the thread, its cards and the composer, never an app's tabs.
 - **Once open, it is never an empty column**: it shows **Waiting for you** as real objects (the reply to Priya, the
   Pad idea) with Open or Review, then ideas as chips above the composer.
 - **The message box says what Mobius would look at** ("Ask about your mail"); with nothing in particular, "Message
@@ -618,7 +566,7 @@ moved on to [the new look](#the-new-look).
   written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
   the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
 - An action that opens a dialog ends in one ellipsis character, "…", never three dots.
-- Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
+- Dates and times go through `apps/desktop/src/common/time/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
 
@@ -637,8 +585,9 @@ moves.
   keep their full size while the dock's own size grows, and the app beside it gives up its room smoothly
   (`dockIn`, `dockOut`). Switching app does not slide docks: the whole app settles in instead. Opening or closing
   Settings settles in the same way.
-- A new page in the same place (a Settings section, another conversation in the Mobius panel) rises 4px out of a light
-  fade in 150ms, as System Settings turns a page (`pageIn`).
+- A new page in the same place (a Settings section, another conversation in the Mobius panel, another folder in Files,
+  another view of Finance, Health or Rooms) rises 4px out of a light fade in 150ms, as System Settings turns a page
+  (`pageIn`, `useTurn`).
 - The launcher grows in, and fades out in 120ms as it closes (`popOut`). The focus is back in the app at once, so the
   next keys never wait for it, and it takes no clicks on its way out.
 - **What Mobius has just made is seen arriving** (`arrive.ts`), in every app the same way. It grows from where it belongs:
@@ -714,7 +663,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 8. Is any word, line or button there that could go?
 9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/window/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why
@@ -723,6 +672,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 1 Jan 2027 | Settings stands on the page's own ground with no boxes; Models is a card for each job; Apps is a page of icons; What Mobius can do starts with the permission, then where it differs (Andrew said yes to the drawings) | Gray column, boxed rows of small text, one list for every model | The old page no longer matched the apps, and there was no clear place for a new model, app or website rule |
 | 24 Dec 2026 | One [floating Mobius](floating-mobius.md) over other programs: a field that grows into the answer | Little Mobius, the launcher's own window and the Live bar's card, each with its own look and place | Andrew: "our old little mobius seemed a bit out dated", and "Yes, as drawn" to one in their place |
 | 24 Dec 2026 | Home shows three rows in a group and Foresight's offer as one short card; the Store's rows say what an app is in a few words and show Open under the pointer; What Mobius can do lists only the apps that differ from the permission (Andrew: "Yes, all three") | Five rows, a tall offer, 27 Open buttons beside lines cut off with "…", and a switch for each of 32 apps | Nothing is taken away, and the screens stay calm with every app added |
 | 24 Dec 2026 | Undo and Redo are dimmed in every app while there is nothing to take back; + on a new Home opens the launcher; Changes lists each request with space round it and no card | Undo looked ready in an empty app; + did nothing you could see; a box round each request | A button that looks ready does something |

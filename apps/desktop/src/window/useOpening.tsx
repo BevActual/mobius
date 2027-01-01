@@ -1,21 +1,27 @@
 // The main window, part 10: opening things: the launcher, Settings, links, and whatever a search or Mobius points at.
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { type AppId, noteRecentItem } from '../apps';
-import { feeds as readerFeeds } from '../ReaderFeeds';
-import { openOnChanges } from '../open-on-changes';
-import { toolTarget } from '../actions';
-import { opened as workOpened } from '../work-tabs';
-import { sameUrl, type WebLink, WEB_LINK_EVENT } from '../web-link';
-import { type Beside, besideUrlOk, BESIDE_EVENT } from '../beside';
-import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../search-hub';
-import { type LauncherAbout, selectionNow } from '../launcher-ask';
-import { useClipboardHistory } from '../launcher-clipboard';
-import { useSystemSearch } from '../launcher-system';
-import { saveByMobius, followPane } from '../split';
-import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
-import { OPEN_SOURCE_EVENT } from '../second-look';
-import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
-import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
+import { feeds as readerFeeds } from '../apps/browser/reader/ReaderFeeds';
+import { openOnChanges } from './open-on-changes';
+import { toolTarget } from '../common/work/actions';
+import { opened as workOpened } from './work-tabs';
+import { sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
+import { type Beside, besideUrlOk, BESIDE_EVENT } from '../common/between/beside';
+import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../common/work/search-hub';
+import { type LauncherAbout, selectionNow } from '../launcher/launcher-ask';
+import { useClipboardHistory } from '../launcher/launcher-clipboard';
+import { useSystemSearch } from '../launcher/launcher-system';
+import { saveByMobius, followPane } from './split';
+import { landOnItem } from '../apps/whiteboard/board-landing';
+import { type EmailFile, EMAIL_FILE_EVENT } from '../common/between/email-file';
+import { appForFile, bringIn, openFile, type OpenFile, OPEN_FILE_EVENT } from '../common/between/open-file';
+import { MOST_BYTES } from '../common/between/file-out';
+import { ownerOf } from '../review/review-view';
+import { appOf, thingOf } from '../things';
+import { takeFilePastes } from '../common/between/file-paste';
+import { OPEN_SOURCE_EVENT } from '../mobius/second-look';
+import { type OpenPdf, OPEN_PDF_EVENT } from '../common/pages/save-pdf';
+import { ALL_APPS, focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
 import type { Later } from './later';
 
@@ -23,8 +29,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
-    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
+    publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, maps, formsList, decks, faces, pdfs, databases, reading,
+    setAskingResearch, research, songs, photos, paint, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
@@ -45,6 +51,13 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherShown.current = true;
     setLauncherOpen(true);
   }, []);
+  // All apps, from a menu: the Desk's own where the Desk is on screen (DeskBar), else the launcher, open on its apps.
+  const [launcherApps, setLauncherApps] = useState(0);
+  const openAllApps = useCallback(() => {
+    if (!window.dispatchEvent(new Event(ALL_APPS, { cancelable: true }))) return;
+    if (!launcherShown.current) openLauncher(true);
+    setLauncherApps((n) => n + 1);
+  }, [openLauncher]);
   // Ctrl+O in Notes: the launcher, narrowed to Notes.
   const [launcherScope, setLauncherScope] = useState<{ app: AppId; n: number } | undefined>(undefined);
   const openLauncherIn = useCallback((scopeApp: AppId) => {
@@ -54,10 +67,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     setLauncherAbout(undefined);
     setLauncherOpen(true);
   }, []);
-  const [hubOpen, setHubOpen] = useState(false);
   const [taskFocus, setTaskFocus] = useState(0);
-  const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
-  const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
   const closeLauncher = useCallback(() => {
     // At once, not at the next render: the launcher's key pressed right after it closes opens it again rather than
     // being taken for a second press while it is open.
@@ -111,19 +121,29 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(BESIDE_EVENT, on);
     return () => window.removeEventListener(BESIDE_EVENT, on);
   }, []);
-  /** Open something found in Search in the app it belongs to. */
-  /** A file Mobius changed, opened in its app (from Review). */
+  /** A file no app keeps (in Downloads, copied from a drive): a copy goes into the app that works on its kind. */
+  const openOutside = async (path: string) => {
+    const name = path.slice(path.lastIndexOf('/') + 1), app = appForFile(name)?.name;
+    const got = await window.mobius.files?.copyOut?.(path, MOST_BYTES).catch(() => null);
+    if (!got?.ok) { setToast(`${name} could not be opened${got ? `: ${got.error}` : ''}.`); return; }
+    // Named by what is in it too, so a newer file saved under the same name opens as itself and not as the older copy.
+    const inside = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(got.base64)));
+    const mark = Array.from(inside.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+    openFile({ name, base64: got.base64, from: `files:${path}:${mark}`, into: 'From Files', first: `This is a copy in ${app}. The file in ${path.split('/').at(-2) ?? 'Files'} stays as it is.` });
+  };
+  /** A file opened in its app, from Files or from Review. */
   const openChangedFile = (path: string) => {
+    if (!ownerOf(path) && appForFile(path) && window.mobius.files?.copyOut) { void openOutside(path); return; }
     const [top, ...rest] = path.split('/');
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'circuits' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
-      openTarget({ app, path: inner, title });
+    else if (thingOf(path)?.page) {
+      openTarget({ app: appOf(path), path: inner, title } as HubTarget);
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });
+    else if (top === 'canvas') { openTarget({ app: 'canvas', path: inner }); }
     else if (top === 'recordings') openTarget({ app: 'recorder', name: rest[0] ?? '' });
     else if (top === 'video') openTarget({ app: 'video', project: rest[0] ?? '' });
     else if (top === 'databases') openTarget({ app: 'database', name: title });
@@ -133,6 +153,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     // A saved web page opens as a Browser tab the agent may read, being the person's own file.
     else if (top === 'pages' && /\.html?$/i.test(path)) { openApp('browser'); void window.mobius.browser.openPage?.(path); }
   };
+  /** Open something found in Search in the app it belongs to. */
   const openTarget = (target: HubTarget, label?: string) => {
     // Kept for the launcher's Recent, which opens it again the same way (targetOfRef).
     const recentApp = targetApp(target);
@@ -153,7 +174,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'mail') { openApp('mail'); mail.setView({ kind: 'box', box: target.id.split('/')[1] === 'sent' ? 'sent' : 'inbox', category: 'all' }); void mail.read(target.id); }
     else if (target.app === 'tasks') { tasks.setView({ kind: 'list', name: target.list }); openApp('tasks'); if (target.task) focusTaskRow(target.task); }
     else if (target.app === 'design') { openApp('design'); void designs.open(target.path, target.title); }
-    else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
+    else if (target.app === 'board') { openApp('board'); if (target.item) landOnItem(target.path, target.item); void boards.open(target.path, target.title); }
     else if (target.app === 'publish') { openApp('publish'); void publish.open(target.path, target.title); }
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
@@ -161,6 +182,9 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'circuits') { openApp('circuits'); void circuits.open(target.path, target.title); }
     else if (target.app === 'rooms') { openApp('rooms'); void homes.open(target.path, target.title); }
     else if (target.app === 'notebook') { openApp('notebook'); void nbooks.open(target.path, target.title); }
+    else if (target.app === 'lab') { openApp('lab'); void lab.open(target.path, target.title); }
+    else if (target.app === 'health') { openApp('health'); void health.open(target.path, target.title); }
+    else if (target.app === 'maps') { openApp('maps'); void maps.open(target.path, target.title); }
     else if (target.app === 'money') { openApp('money'); void books.open(target.path, target.title); }
     else if (target.app === 'forms') { openApp('forms'); void formsList.open(target.path, target.title); }
     else if (target.app === 'cards') { openApp('cards'); void decks.open(target.path, target.title); }
@@ -171,6 +195,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
+    else if (target.app === 'canvas') { openApp('canvas'); void paint.openPicture(target.path.replace(/\.ora$/i, '')); }
+    else if (target.app === 'views') { openApp('views'); void views.open(target.path, target.title); }
     else if (target.app === 'recorder') { openApp('recorder'); recorder.openRecording(target.name || null); }
     else if (target.app === 'video') { openApp('video'); void video.open(target.project); }
     // Folders open together have one tab, named for the first: it goes back to the one last worked in.
@@ -201,6 +227,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, [conversation.state.turn, conversation.state.control]);
   const openTargetNow = useRef(openTarget);
   openTargetNow.current = openTarget;
+  // An app's notice was clicked: what it is about opens, in the main window.
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => { later.current.closeSettings(); if ('told' in open) return; openTargetNow.current(open as HubTarget); })), []);
   // Save to PDFs from Docs, Notes, Sheets or Slides: the PDF it made opens in the PDF app.
   useEffect(() => {
     const on = (e: Event) => {
@@ -212,8 +240,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title }) => {
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email in Share again.'); return; }
+  emailNow.current = async ({ file, title, files, handed }) => {
+    if ((files?.length || handed) && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files ?? [], handed && { ...handed, title });
+      later.current.closeSettings();
+      if (problem) { setToast(problem); return; }
+      openApp('mail');
+      return;
+    }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast(handed ? 'Add a mail account here, then choose “Use in…” again.' : 'Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');
@@ -224,6 +259,23 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(EMAIL_FILE_EVENT, on);
     return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
   }, []);
+  // An attachment opened from an email or a chat: put in the app that works on its kind, and opened there.
+  const openFileNow = useRef<(file: OpenFile) => Promise<void>>(async () => undefined);
+  openFileNow.current = async (file) => {
+    const got = await bringIn(file);
+    if ('problem' in got) { setToast(got.problem); return; }
+    const lists = { docs, slides, sheets, pdf: pdfs, photo: photos } as const;
+    if (got.target.app in lists) await lists[got.target.app as keyof typeof lists].refresh();
+    openTargetNow.current(got.target);
+    if (got.note) setToast(got.note);
+  };
+  useEffect(() => {
+    const on = (e: Event) => void openFileNow.current((e as CustomEvent<OpenFile>).detail);
+    window.addEventListener(OPEN_FILE_EVENT, on);
+    return () => window.removeEventListener(OPEN_FILE_EVENT, on);
+  }, []);
+  // A file copied in Files is pasted into any app as the file itself (file-paste.ts).
+  useEffect(() => takeFilePastes(setToast), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Second look opens the place that says something else.
   useEffect(() => {
     const on = (e: Event) => openTarget((e as CustomEvent<HubTarget>).detail);
@@ -266,8 +318,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     setFocused(chat);
   }, [conversation.state.items]);
   return {
-    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherWhole, launcherScope, openLauncherIn, hubOpen,
-    taskFocus, setTaskFocus, openHub, closeHub, closeLauncher, openSettings, showPage, openChangedFile, openTarget,
+    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherWhole, launcherScope, openLauncherIn,
+    taskFocus, setTaskFocus, launcherApps, openAllApps, closeLauncher, openSettings, showPage, openChangedFile, openTarget,
     launcherSources,
   };
 }

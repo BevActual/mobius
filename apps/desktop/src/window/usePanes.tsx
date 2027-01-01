@@ -2,12 +2,12 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { settleBindings, botOfConversation } from '@mobius/shared';
 import type { AppId } from '../apps';
-import { useActivityFeed } from '../ActivityApp';
-import { useSchedules } from '../AgentPage';
-import type { EventFor } from '../calendar-view';
-import { setShellBindings } from '../early-keys';
-import { type ExtensionPlace, useStoreItem } from '../Extensions';
-import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from '../split';
+import { useActivityFeed } from '../apps/home/ActivityApp';
+import { useSchedules } from '../apps/home/AgentPage';
+import type { EventFor } from '../common/time/calendar-view';
+import { setShellBindings } from '../common/basics/early-keys';
+import { type ExtensionPlace, useStoreItem } from '../apps/store/Extensions';
+import { deskMet, firstOnDesk, loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from './split';
 import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
 import type { WithAppData } from './useAppData';
 
@@ -16,6 +16,7 @@ export function usePanes(w: WithAppData) {
     preferences, conversation, setChatOpen, appearance, startedUp, tasks, setOpened, sideMode, agentView, bots, botIds,
     agentRun, setAgentRun,
   } = w;
+  const [firstDesk] = useState(() => !WORK_WINDOW && firstOnDesk());
   const [eventToken, setEventToken] = useState(0);
   const [meetWith, setMeetWith] = useState<EventFor>({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
@@ -31,7 +32,7 @@ export function usePanes(w: WithAppData) {
     startedUp.current = true;
     // The Mobius panel starts closed in every app (Andrew, 24 November 2026); the Mobius icon, its key or a Mobius
     // action opens it. Home is the conversation itself.
-    if (!appearance.value.resumeLast) conversation.startFresh();
+    if (!appearance.value.resumeLast || firstDesk) conversation.startFresh();
   }, [appearance.loaded, appearance.value, conversation]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Settings is an app of its own: its sections fill the sidebar, its page's name the title row.
@@ -40,7 +41,8 @@ export function usePanes(w: WithAppData) {
   // Split view: up to two apps side by side. `app` is the focused pane's app, so the toolbar and sidebar follow it.
   // A narrow window has room for one pane, so the other folds away until the window is wide again.
   const narrow = useNarrowWindow(980);
-  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(() => (ALONE ? [ALONE as AppId, null] : loadPanes()));
+  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(() => (ALONE ? [ALONE as AppId, null] : firstDesk ? ['agent', null] : loadPanes()));
+  useEffect(() => { if (!WORK_WINDOW) deskMet(); }, []);
   // What is on screen here is not what the main window opens on next time.
   useEffect(() => { if (!WORK_WINDOW) savePanes(panes); }, [panes]);
   const [focused, setFocused] = useState<0 | 1>(0);
@@ -65,8 +67,26 @@ export function usePanes(w: WithAppData) {
   // Set while the person opens an app from the sidebar (the rail).
   const fromSidebar = useRef(false);
   /** Open an app in the focused pane. If the other pane already shows it, go there instead. */
+  // With the Desk on, a thread is a page of the Desk or the panel beside an app, never a pane: the Desk has the window
+  // to itself, and a split it was opened from comes back with either of its apps.
+  const underDesk = useRef<readonly [AppId, AppId] | null>(null);
   const setApp = useCallback((id: AppId) => {
     const { panes: [a, b], focused: f } = panesNow.current;
+    if (!WORK_WINDOW) {
+      const kept = underDesk.current;
+      if (id === 'agent') {
+        if (b !== null && a !== 'agent' && b !== 'agent') underDesk.current = [a, b];
+        setPanes(['agent', null]);
+        setFocused(0);
+        return;
+      }
+      if ((f === 0 ? a : b) === 'agent') {
+        underDesk.current = null;
+        setPanes(kept?.includes(id) ? kept : [id, null]);
+        setFocused(kept?.[1] === id ? 1 : 0);
+        return;
+      }
+    }
     // Leaving a split Mobius opened beside the conversation goes to the app alone, with Mobius in its panel again.
     if (!following.current && leavesSplit([a, b], splitByMobius.current, id, fromSidebar.current)) {
       splitByMobius.current = false;
@@ -84,6 +104,11 @@ export function usePanes(w: WithAppData) {
     }
     setPanes(f === 0 ? [id, b] : [a, id]);
   }, []);
+  // The Desk just chosen, or Mobius opened again on a split it left beside the conversation.
+  const desk = !WORK_WINDOW;
+  useEffect(() => {
+    if (desk && panesNow.current.panes[1] !== null && panesNow.current.panes.includes('agent')) { setPanes((p) => [p[panesNow.current.focused] ?? p[0], null]); setFocused(0); }
+  }, [desk]);
   const [share, setShare] = useState(loadShare);
   // The floating Mobius: the conversation in its own window, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
@@ -152,15 +177,18 @@ export function usePanes(w: WithAppData) {
   const inMessages = app === 'messages';
   const inCode = app === 'code';
   const inDesign = app === 'design';
-  const inCanvas = app === 'board';
+  const inWhiteboard = app === 'board';
   const inPublish = app === 'publish';
   const inMotion = app === 'motion';
-  const inModel = app === 'cad';
-  const inScene = app === 'scene';
+  const inCad = app === 'cad';
+  const inThreeD = app === 'scene';
   const inRooms = app === 'rooms';
   const inCircuits = app === 'circuits';
   const inNotebook = app === 'notebook';
   const inMoney = app === 'money';
+  const inHealth = app === 'health';
+  const inLab = app === 'lab';
+  const inMaps = app === 'maps';
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';
@@ -173,7 +201,7 @@ export function usePanes(w: WithAppData) {
   const inFiles = app === 'files';
   const inPhoto = app === 'photo';
   const inPaint = app === 'canvas';
-  const inStudio = app === 'studio';
+  const inMusic = app === 'studio';
   const inVideo = app === 'video';
   const inSkills = app === 'skills';
   const [extPlace, setExtPlace] = useState<ExtensionPlace>('apps');
@@ -185,37 +213,25 @@ export function usePanes(w: WithAppData) {
   const shows = (id: AppId) => app === id || other === id;
   // Apps the agent (or another app) changed while you were elsewhere: a dot on them in the launcher until opened.
   const [changed, setChanged] = useState<ReadonlySet<AppId>>(new Set());
+  /** Those of them that Mobius changed, not new mail or a file saved elsewhere: Home and the Desk say so in words. */
+  const [mobiusChanged, setMobiusChanged] = useState<ReadonlySet<AppId>>(new Set());
   const here = useRef({ app, other, narrow });
   here.current = { app, other, narrow };
-  useEffect(() => { setChanged((s) => { if (!s.has(app)) return s; const n = new Set(s); n.delete(app); return n; }); }, [app]);
-  useEffect(() => { if (other) setChanged((s) => { if (!s.has(other)) return s; const n = new Set(s); n.delete(other); return n; }); }, [other]);
-  /**
-   * The agent made or changed something while you talk to it in the Agent app: show it in the second pane, beside the
-   * conversation, without taking focus away from it. A pane you chose for something else is never replaced.
-   */
-  const showBeside = useCallback((id: AppId): boolean => {
-    const { panes: [a, b], focused: f } = panesNow.current;
-    if (here.current.narrow) return false;
-    const focusedApp = f === 1 && b !== null ? b : a;
-    const otherApp = f === 1 ? a : b;
-    if (focusedApp !== 'agent') return false;
-    if (otherApp === id) return true;
-    if (otherApp !== null) return false;
-    splitByMobius.current = true;
-    saveByMobius(true);
-    setPanes([a, id]);
-    return true;
-  }, []);
+  useEffect(() => {
+    const seen = (s: ReadonlySet<AppId>) => (s.has(app) || (other && s.has(other)) ? new Set([...s].filter((id) => id !== app && id !== other)) : s);
+    setChanged(seen);
+    setMobiusChanged(seen);
+  }, [app, other]);
   return {
     eventToken, setEventToken, meetWith, setMeetWith, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen,
     settingsSlot, setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app,
     split, other, panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag,
     setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
     inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
-    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits,
-    inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
-    inFiles, inPhoto, inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
-    shows, changed, setChanged, here, showBeside,
+    inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
+    inNotebook, inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
+    inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
+    shows, changed, setChanged, mobiusChanged, setMobiusChanged, here,
   };
 }
 

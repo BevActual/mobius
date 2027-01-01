@@ -1,30 +1,34 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { slideChoices } from './ui/slide-choice';
 import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
-import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
-import { WindowBoundary } from './AppBoundary';
-import { FloatWindow, isFloatWindow } from './FloatWindow';
-import { LiveWindow, isLiveBarWindow } from './LiveWindow';
-import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
-import { RecorderPin, isRecorderPinWindow } from './RecorderPin';
-import { MotionRoot } from './motion';
-import { startKeepingEarlyKeys } from './early-keys';
-import { preloadPreferences } from './usePreferences';
-import { settleOpenViewState } from './viewState';
-import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
-import { noteEngine } from './clip-play';
-import { followSync } from './apart-id';
+import { WindowBoundary } from './window/AppBoundary';
+import { LockGate } from './window/LockGate';
+import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
+import { LiveWindow, isLiveBarWindow } from './live/LiveWindow';
+import { RecorderBar, isRecorderBarWindow } from './apps/recorder/RecorderBar';
+import { RecorderPin, isRecorderPinWindow } from './apps/recorder/RecorderPin';
+import { MotionRoot } from './common/basics/motion';
+import { startKeepingEarlyKeys } from './common/basics/early-keys';
+import { preloadPreferences } from './common/basics/usePreferences';
+import { settleOpenViewState } from './common/basics/viewState';
+import { carryOverViewState, keepViewStateCopy } from './window/view-state-carry';
+import { followKept } from './review/ReviewStrip';
+import { noteEngine } from './common/media/clip-play';
+import { followSync } from './common/basics/apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './tokens.css';
-import './editor-base.css';
+import './editor/editor-base.css';
 import './styles.css';
 import './app-tiles.css';
-import './live.css';
+import './live/live.css';
 import './new-look.css';
+import './foot.css';
+import './covers';
 
 declare global {
   interface Window {
@@ -32,8 +36,9 @@ declare global {
   }
 }
 
-// In the dev server with no shell around it, a stand-in bridge lets the interface be looked at alone.
-if (!installTauriBridge() && import.meta.env.DEV) installPreviewBridge();
+// In the dev server with no shell around it, a stand-in bridge lets the interface be looked at alone. It is
+// asked for only there, so its sample files (and the PDF library that makes them) are in no build.
+if (!installTauriBridge() && import.meta.env.DEV) (await import('./bridge/preview')).installPreviewBridge();
 
 // No web page's right-click menu (Back, Reload, Inspect) anywhere in the app: a desktop app's own menus are the only ones.
 // Text keeps it, for Cut, Copy and Paste: a field, editable text, or words the person has selected.
@@ -71,6 +76,8 @@ async function start(): Promise<void> {
 
   // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
   settleOpenViewState();
+  // What was kept of Mobius's changes, so no review is offered twice.
+  await followKept();
   if (mainWindow) keepViewStateCopy();
   // Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
   // Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.
@@ -90,13 +97,18 @@ async function start(): Promise<void> {
   if ((window as unknown as { __MOBIUS_SYSTEM__?: { reducedTransparency?: boolean } }).__MOBIUS_SYSTEM__?.reducedTransparency) document.documentElement.dataset.transparency = 'reduced';
 
   // The saved preferences first (a moment, from this computer), so the window opens with the person's shortcuts working.
-  await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  // Whether Mobius was locked when it was closed, so nothing shows before the cover does.
+  let locked = false;
+  await Promise.race([Promise.all([preloadPreferences(), window.mobius?.lock?.state().then((s) => { locked = s.locked; }, () => undefined)]), new Promise((resolve) => setTimeout(resolve, 1500))]);
 
+  slideChoices();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <WindowBoundary>
       <MotionRoot>
         {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+        {/* Recorder's bar has only its clock and its buttons, which stop a recording. */}
+        {!isRecorderBarWindow() && <LockGate locked={locked} small={!mainWindow} />}
       </MotionRoot>
       </WindowBoundary>
     </StrictMode>,

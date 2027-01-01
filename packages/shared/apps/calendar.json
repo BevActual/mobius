@@ -1,0 +1,18 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "group": "Communication",
+  "things": [
+    { "kind": "calendar", "label": "Calendar", "one": "calendar", "many": "calendars", "folder": "calendar", "ends": [".ics"], "page": false, "calls": "calendar", "tells": "calendar", "sync": true }
+  ],
+  "takes": [{ "form": "lines", "as": "As a new event", "new": "A new event" }],
+  "shows": [{ "id": "day", "can": "calendar.read", "takes": "day" }],
+  "mobius": {
+    "read": [{ "can": "calendar.read" }, { "can": "files.read", "in": "calendar/*" }],
+    "change": [{ "can": "calendar.write" }, { "can": "files.write", "in": "calendar/*" }],
+    "free": ["calendar.suggest"],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["calendar"], "with": ["tasks", "mail"] },
+    "checksNone": "The calendar tools take only what fits: a day that exists, a calendar that is there"
+  }
+}

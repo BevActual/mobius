@@ -8,8 +8,8 @@ import type { DeviceSoundStatus } from './voice';
 /** A file added beside a page; `ref` is the link to it from the page, `image` whether it shows in the page. */
 /** An image model Settings can offer: on a gateway with a key. */
 export interface ImageModelChoice { gateway: string; gatewayName: string; model: string; label: string; /** About what one picture costs, in US dollars. */ about?: number; /** How many pictures it can work from. */ references?: number }
-/** What can be made on this computer: pictures, or short shots without sound. */
-export type DeviceMaker = 'pictures' | 'clips';
+/** What can be made on this computer: pictures, short shots without sound, or 3D models from pictures. */
+export type DeviceMaker = 'pictures' | 'clips' | 'models';
 /** A model that makes shots: the lengths (seconds) and shapes it takes, about what a second costs in US dollars without sound and with it, and whether a shot can end on a picture. */
 export interface VideoModelChoice { gateway: string; gatewayName: string; model: string; label: string; seconds: number[]; shapes: string[]; silent: number; sound: number; ends: boolean }
 
@@ -43,6 +43,21 @@ export interface UsageQuery {
 }
 
 /** One day's use of one model through one gateway from one app, summed. */
+/** This month's spending, against the limit in Settings, Models, Usage. */
+export interface UsageMonth {
+  /** `2027-01`. */
+  month: string;
+  usd: number;
+  /** Some prices are not known and were counted as dear ones. */
+  guessed: boolean;
+  /** Dollars, or 0 for none. */
+  limit: number;
+  /** It is past the point at which the person wants to be told. */
+  near: boolean;
+  /** The limit is reached: what is paid for is not asked. */
+  used: boolean;
+}
+
 export interface UsageRow {
   day: string;
   /** The gateway's id (`openai`, `openrouter`), a plan's (`claude-code`, `chatgpt`, `copilot`), `local`, or the host of your own server. */
@@ -80,6 +95,8 @@ export interface RuntimeInfo {
   model: string;
   /** The smaller model that answers in its place while the computer has too little memory for it. */
   instead?: string | null;
+  /** It runs on the processor: the engine finds no graphics card it can use, or the card was needed for something else. */
+  onProcessor?: boolean;
   baseUrl: string;
   log: string[];
   /** The agent has been pointed at this server. */
@@ -174,15 +191,19 @@ export interface ModelsBridge {
     /** Resolves when the download is finished (or failed, or was cancelled). */
     download(repo: string, file: string): Promise<ModelsResult>;
     cancelDownload(): Promise<void>;
-    /** Starts a model from the local list, and points the agent at it once it is ready. */
-    /** Run a model on this computer. `context` is one of CONTEXT_SIZES; leave it out for the default. */
-    start(id: string, context?: number): Promise<ModelsResult>;
+    /**
+     * Run a model on this computer, and point the agent at it once it is ready. `context` is one of CONTEXT_SIZES; leave it
+     * out for the default. With `standIn`, an online model the chat has stays chosen while Only this computer is on.
+     */
+    start(id: string, context?: number, standIn?: boolean): Promise<ModelsResult>;
     stop(): Promise<ModelsResult>;
     /** The engine models run on, or null when the core cannot be asked. */
     engine(): Promise<EngineStatus | null>;
     /** Install or update Mobius's own llama.cpp. Resolves when done; progress arrives as `engine` events. */
     installEngine(): Promise<{ ok: true; upToDate: boolean } | { ok: false; error: string }>;
     cancelEngine(): Promise<void>;
+    /** Null unless your main model is one run here, running or not. `before` is your own server it took over from, kept under Saved servers. */
+    mainHere(): Promise<{ before: { id: string; model: string } | null } | null>;
     /** Whether the model run last time starts again when Mobius opens. */
     autostart(): Promise<{ enabled: boolean; modelId: string | null }>;
     setAutostart(on: boolean): Promise<ModelsResult>;
@@ -215,6 +236,8 @@ export interface ModelsBridge {
     useFallback?(id: string, model?: string): Promise<AgentResult>;
     /** The model for quick jobs, from a gateway (its address and key stay in the core); 'none' gives them to the chat model. */
     useQuick?(id: string, model?: string): Promise<AgentResult>;
+    /** The model that answers what is said to Live; 'none' for the chat's own. */
+    useLive?(id: string, model?: string): Promise<AgentResult>;
     /** The image models on gateways with a key (Settings, AI model, Pictures), and the one chosen (`gateway|model` or ''). */
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
@@ -243,6 +266,8 @@ export interface ModelsBridge {
   usage?: {
     /** The rows from `from` to `to` (local days, both included). */
     query(range: UsageQuery): Promise<UsageRow[]>;
+    /** How far this month has come, and whether its limit is reached. */
+    month?(): Promise<UsageMonth | null>;
     /** Forget the whole tally. */
     clear(): Promise<void>;
     /** Save a table the window made as `Exports/Usage <today>.csv` in the workspace; says where, relative to it. */

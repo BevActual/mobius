@@ -6,8 +6,8 @@ impl Bridge {
     /// overwrite a change made elsewhere also says `conflict: true` so the window can reload the page.
     /// The Notes app, and Docs, which keeps its documents the same way in another folder.
     /// A project's rules, sent to the core, which counts them for every call in the project's conversations.
-    pub(super) fn push_project_rules(&self, project: &crate::projects::Project) {
-        let _ = self.core.call("permissions.set_project_rules", json!({ "project": project.id, "rules": crate::projects::core_rules(project) }), Duration::from_secs(5));
+    pub(super) fn push_project_rules(&self, project: &crate::spaces::projects::Project) {
+        let _ = self.core.call("permissions.set_project_rules", json!({ "project": project.id, "rules": crate::spaces::projects::core_rules(project) }), Duration::from_secs(5));
     }
 
     /// The Projects app. A new project gets its files folder (`projects/<name>`) and its memory page in the Wiki
@@ -18,7 +18,7 @@ impl Bridge {
         let result: Result<Value, String> = match method {
             "list" => Ok(json!(p.list())),
             "create" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|name| p.create(name)).map(|project| {
-                let folder = crate::projects::folder_of(&project.name);
+                let folder = crate::spaces::projects::folder_of(&project.name);
                 let _ = std::fs::create_dir_all(self.data_dir.join("workspace").join("projects").join(&folder));
                 let _ = self.wiki.create_notebook("Projects");
                 if self.wiki.read(&format!("Projects/{folder}.md")).is_err() {
@@ -30,7 +30,7 @@ impl Bridge {
             "rename" => match (text(0), text(1)) {
                 (Some(id), Some(name)) => p.rename(id, name).map(|(before, after)| {
                     // Its folder and its memory page follow the name.
-                    let (old, new) = (crate::projects::folder_of(&before.name), crate::projects::folder_of(&after.name));
+                    let (old, new) = (crate::spaces::projects::folder_of(&before.name), crate::spaces::projects::folder_of(&after.name));
                     let root = self.data_dir.join("workspace").join("projects");
                     if old != new {
                         let _ = std::fs::rename(root.join(&old), root.join(&new));
@@ -60,7 +60,7 @@ impl Bridge {
                 }),
                 _ => Err("that cannot be set".to_owned()),
             },
-            "setDetails" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::projects::Details>(v).ok())) {
+            "setDetails" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::spaces::projects::Details>(v).ok())) {
                 (Some(id), Some(details)) => p.set_details(id, &details).map(|project| json!(project)),
                 _ => Err("that cannot be set".to_owned()),
             },
@@ -68,7 +68,7 @@ impl Bridge {
                 (Some(id), Some(name)) => p.add_milestone(id, name, text(2)).map(|project| json!(project)),
                 _ => Err("that milestone cannot be added".to_owned()),
             },
-            "editMilestone" => match (text(0), text(1), args.get(2).cloned().and_then(|v| serde_json::from_value::<crate::projects::MilestoneChange>(v).ok())) {
+            "editMilestone" => match (text(0), text(1), args.get(2).cloned().and_then(|v| serde_json::from_value::<crate::spaces::projects::MilestoneChange>(v).ok())) {
                 (Some(id), Some(m), Some(c)) => p.edit_milestone(id, m, &c).map(|project| json!(project)),
                 _ => Err("that milestone cannot be changed".to_owned()),
             },
@@ -97,11 +97,11 @@ impl Bridge {
                 (Some(id), Some(item)) => p.remove_item(id, item).map(|project| json!(project)),
                 _ => Err("that cannot be taken away".to_owned()),
             },
-            "addUpdate" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::projects::UpdateText>(v).ok())) {
+            "addUpdate" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::spaces::projects::UpdateText>(v).ok())) {
                 (Some(id), Some(u)) => p.add_update(id, &u).map(|project| json!(project)),
                 _ => Err("that update cannot be posted".to_owned()),
             },
-            "editUpdate" => match (text(0), text(1), args.get(2).cloned().and_then(|v| serde_json::from_value::<crate::projects::UpdateText>(v).ok())) {
+            "editUpdate" => match (text(0), text(1), args.get(2).cloned().and_then(|v| serde_json::from_value::<crate::spaces::projects::UpdateText>(v).ok())) {
                 (Some(id), Some(update), Some(u)) => p.edit_update(id, update, &u).map(|project| json!(project)),
                 _ => Err("that update cannot be changed".to_owned()),
             },
@@ -110,7 +110,7 @@ impl Bridge {
                 _ => Err("that update cannot be deleted".to_owned()),
             },
             "addSide" => match (text(0), text(1).filter(|c| agent::is_conversation_id(c)), text(2).filter(|c| agent::is_conversation_id(c)), text(3), text(4), text(5)) {
-                (Some(id), Some(parent), Some(conversation), Some(bot), Some(bot_name), Some(ask)) => p.add_side(id, crate::projects::Side { conversation: conversation.to_owned(), parent: parent.to_owned(), bot: bot.to_owned(), bot_name: bot_name.chars().take(60).collect(), ask: ask.to_owned(), report: None }).map(|project| json!(project)),
+                (Some(id), Some(parent), Some(conversation), Some(bot), Some(bot_name), Some(ask)) => p.add_side(id, crate::spaces::projects::Side { conversation: conversation.to_owned(), parent: parent.to_owned(), bot: bot.to_owned(), bot_name: bot_name.chars().take(60).collect(), ask: ask.to_owned(), report: None }).map(|project| json!(project)),
                 _ => Err("that side thread cannot be started".to_owned()),
             },
             "report" => match (text(0), text(1)) {
@@ -135,12 +135,14 @@ impl Bridge {
             "made" => text(0).ok_or_else(|| "that project is not there".to_owned()).and_then(|id| {
                 let project = p.list().into_iter().find(|x| x.id == id).ok_or("That project is not there.")?;
                 let conversations = project.threads.iter().chain(project.sides.iter().map(|s| &s.conversation));
-                let mut turns: Vec<crate::turn_history::Turn> = conversations.flat_map(|c| self.turn_history.turns(c)).collect();
+                let mut turns: Vec<crate::assistant::turn_history::Turn> = conversations.flat_map(|c| self.turn_history.turns(c)).collect();
                 turns.sort_by(|a, b| b.when.cmp(&a.when));
                 let mut made: Vec<String> = Vec::new();
                 for turn in turns.iter().take(60) {
-                    let Some(end) = &turn.end else { continue };
-                    for path in self.workspace.changed_between(&turn.start, end).unwrap_or_default() {
+                    if turn.end.is_none() {
+                        continue;
+                    }
+                    for path in hands::changes_of(&self.workspace, turn).map(|c| c.files()).unwrap_or_default() {
                         if made.len() < 40 && !made.contains(&path) {
                             made.push(path);
                         }
@@ -200,7 +202,7 @@ impl Bridge {
                 // Edit first: the person's own words for the line, if they changed it.
                 let line = text(1).map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&change.text).to_owned();
                 let before = page_text(&change.page).unwrap_or_default();
-                if let Err(e) = write(&change.page, &crate::wiki::with_line(&before, &line)) {
+                if let Err(e) = write(&change.page, &crate::apps::notes::wiki::with_line(&before, &line)) {
                     let _ = self.wiki_incoming.put_back(change);
                     return Err(e);
                 }
@@ -211,11 +213,11 @@ impl Bridge {
                 changed("person");
                 json!({ "ok": true, "change": change })
             }),
-            "undoChange" => match (args.first().cloned().and_then(|c| serde_json::from_value::<crate::wiki::Change>(c).ok()), text(1)) {
+            "undoChange" => match (args.first().cloned().and_then(|c| serde_json::from_value::<crate::apps::notes::wiki::Change>(c).ok()), text(1)) {
                 (Some(change), kept) => {
                     if let Some(line) = kept {
                         let now = page_text(&change.page).unwrap_or_default();
-                        let _ = write(&change.page, &crate::wiki::without_line(&now, line));
+                        let _ = write(&change.page, &crate::apps::notes::wiki::without_line(&now, line));
                     }
                     self.wiki_incoming.put_back(change).map(|()| {
                         changed("person");
@@ -229,59 +231,9 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
-    /// Reads the files a CAD part brought in (meshes, STEP), only from that part's own files, 64 MB each at most.
-    pub(super) fn cad_files<'a>(&'a self, part: Option<&'a str>) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
-        move |file| part.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())
-    }
-
-    /// A CAD part exported beside itself as `<name> files/<name>.<kind>`: STEP from the exact kernel, STL, OBJ or 3MF from
-    /// the mesh. Exported again, the new file takes the old one's place, as a CAD app's export does, so the folder keeps
-    /// one copy of each kind (and a link to it stays good). The window's Export and Mobius's `cad.export` both come here.
-    pub(super) fn cad_export(&self, path: &str, kind: &str, text: &str) -> Value {
-        let bytes = match kind {
-            "step" => mobius_workspace::cad::step(text, &self.cad_files(Some(path))),
-            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &self.cad_files(Some(path))).and_then(|built| {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
-                match kind {
-                    "stl" => Ok(mobius_workspace::cad::stl(&built, name)),
-                    "obj" => Ok(mobius_workspace::cad::obj(&built, name)),
-                    _ => mobius_workspace::cad::three_mf(&built, name),
-                }
-            }),
-            _ => Err("the kind is stl, obj, 3mf or step".to_owned()),
-        };
-        match bytes {
-            Ok(bytes) => {
-                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                let file = format!("{name}.{kind}");
-                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                    let _ = std::fs::remove_file(old);
-                }
-                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
-            }
-            Err(e) => cad_failed(e),
-        }
-    }
-
-    /// Toolpaths' G-code kept with the part's files, each file in the place of an earlier one with its name.
-    pub(super) fn save_gcode(&self, path: &str, files: &[(String, String)]) -> Value {
-        let title = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
-        let mut saved = Vec::new();
-        for (name, text) in files {
-            if !name.ends_with(".nc") || name.contains(['/', '\\']) { return cad_failed("G-code files are named .nc") }
-            if let Some(old) = self.cad.asset_file(path, &format!("{title} files/{name}")) {
-                let _ = std::fs::remove_file(old);
-            }
-            let got = self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(name), json!(mobius_workspace::photos::base64_encode(text.as_bytes()))]);
-            if got.get("ok") == Some(&Value::Bool(false)) { return got }
-            saved.push(got.get("ref").and_then(Value::as_str).unwrap_or(name).replace("%20", " "));
-        }
-        json!({ "ok": true, "saved": saved })
-    }
-
     /// Brings an Anki package in as decks of Cards, each with its pictures in its files folder.
     pub(super) fn bring_anki(&self, bytes: &[u8], folder: &str) -> Value {
-        let package = match crate::cards_anki::read_package(bytes) {
+        let package = match crate::apps::notes::cards_anki::read_package(bytes) {
             Ok(p) => p,
             Err(message) => return json!({ "ok": false, "message": message }),
         };
@@ -304,7 +256,7 @@ impl Bridge {
                 names.insert(name.clone(), format!("p{}.{ext}", i + 1));
             }
             let title = deck.name.rsplit("::").next().unwrap_or(&deck.name).trim();
-            let page = match self.cards.create_page_text(&folder, if title.is_empty() { "Anki" } else { title }, &crate::cards_anki::deck_text(deck, &names)) {
+            let page = match self.cards.create_page_text(&folder, if title.is_empty() { "Anki" } else { title }, &crate::apps::notes::cards_anki::deck_text(deck, &names)) {
                 Ok(v) => v,
                 Err(message) => return json!({ "ok": false, "message": message, "decks": made }),
             };
@@ -356,7 +308,7 @@ impl Bridge {
             // A page's earlier versions, a file added beside it, and one of those files to show.
             "versions" => text(0).ok_or_else(|| "a page is needed".to_owned()).and_then(|p| notes.versions(p)),
             "keepVersion" => match (text(0), text(1)) {
-                (Some(page), Some(words)) => notes.keep_text(page, words),
+                (Some(page), Some(words)) => notes.keep_text(page, words, args.get(2).and_then(Value::as_u64)),
                 _ => Err("a page and its text are needed".to_owned()),
             },
             "nameVersion" => match (text(0), text(1)) {
@@ -409,112 +361,6 @@ impl Bridge {
         }
     }
 
-    /// The Sheets app. Every answer is the sheet as it is now (typed and worked out) or `{ ok: false, message }`; a
-    /// change to a sheet that changed meanwhile also says `conflict: true`, so the window reloads it.
-    pub(super) fn sheets_call(&self, s: &mobius_workspace::sheets::Sheets, method: &str, args: &[Value]) -> Value {
-        let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let num = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let result = match method {
-            "list" => s.list(),
-            "read" => match (text(0), text(1)) {
-                (Some(w), Some(sh)) => s.read(w, sh),
-                _ => Err("a workbook and a sheet are needed".to_owned()),
-            },
-            "set" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
-                (Some(w), Some(sh), Some(cells)) => {
-                    let changes: Option<Vec<(usize, usize, String)>> = cells
-                        .iter()
-                        .map(|c| Some((usize::try_from(c.get("row")?.as_u64()?).ok()?, usize::try_from(c.get("col")?.as_u64()?).ok()?, c.get("text")?.as_str()?.to_owned())))
-                        .collect();
-                    // The window that has the sheet as it was asks for only what the change reached.
-                    let part = args.get(4).and_then(Value::as_bool).unwrap_or(false);
-                    changes.ok_or_else(|| "those cells cannot be set".to_owned()).and_then(|ch| s.change_cells(w, sh, &ch, text(3), part)).map(|c| match c {
-                        mobius_workspace::sheets::Changed::Part(v) | mobius_workspace::sheets::Changed::Whole(v) => v,
-                    })
-                }
-                _ => Err("those cells cannot be set".to_owned()),
-            },
-            "shift" => match (text(0), text(1), text(2), num(3), args.get(4).and_then(Value::as_bool)) {
-                (Some(w), Some(sh), Some(what), Some(at), Some(insert)) => s.shift(w, sh, what, at, insert),
-                _ => Err("that cannot be done".to_owned()),
-            },
-            "createWorkbook" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| s.create_workbook(n)),
-            "renameWorkbook" => match (text(0), text(1)) {
-                (Some(w), Some(n)) => s.rename_workbook(w, n),
-                _ => Err("a workbook and a name are needed".to_owned()),
-            },
-            "addSheet" => match (text(0), text(1)) {
-                (Some(w), Some(n)) => s.add_sheet(w, n),
-                _ => Err("a workbook and a name are needed".to_owned()),
-            },
-            "renameSheet" => match (text(0), text(1), text(2)) {
-                (Some(w), Some(sh), Some(n)) => s.rename_sheet(w, sh, n),
-                _ => Err("a name is needed".to_owned()),
-            },
-            "duplicateSheet" => match (text(0), text(1)) {
-                (Some(w), Some(sh)) => s.duplicate_sheet(w, sh),
-                _ => Err("a sheet is needed".to_owned()),
-            },
-            "moveSheet" => match (text(0), text(1), num(2)) {
-                (Some(w), Some(sh), Some(to)) => s.move_sheet(w, sh, to),
-                _ => Err("a sheet and a place are needed".to_owned()),
-            },
-            "charts" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
-                (Some(w), Some(sh), Some(asked)) => s.set_sheet_charts(w, sh, asked),
-                _ => Err("a sheet and its charts are needed".to_owned()),
-            },
-            "rules" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
-                (Some(w), Some(sh), Some(asked)) => s.set_sheet_rules(w, sh, asked),
-                _ => Err("a sheet and its rules are needed".to_owned()),
-            },
-            "styles" => match (text(0), text(1), args.get(2)) {
-                (Some(w), Some(sh), Some(asked)) => s.set_sheet_styles(w, sh, asked),
-                _ => Err("a sheet and its styles are needed".to_owned()),
-            },
-            "view" => match (text(0), text(1), args.get(2)) {
-                (Some(w), Some(sh), Some(asked)) => s.set_sheet_view(w, sh, asked),
-                _ => Err("a sheet and its view are needed".to_owned()),
-            },
-            "importXlsx" => match (text(0), text(1)) {
-                (Some(name), Some(data)) => s.import_xlsx(name, data),
-                _ => Err("the file's name and the file are needed".to_owned()),
-            },
-            "exportXlsx" => text(0).ok_or_else(|| "a workbook is needed".to_owned()).and_then(|w| s.export_xlsx(w)),
-            // Notebook's `%%sql sheet:<workbook>`: one read-only statement on the workbook's sheets (sheet_sql.rs).
-            "sql" => match (text(0), text(1)) {
-                (Some(w), Some(q)) => s.values(w).and_then(|v| crate::sheet_sql::query(&v, q, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5))),
-                _ => Err("a workbook and a statement are needed".to_owned()),
-            },
-            "names" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
-                (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
-                _ => Err("a sheet and its names are needed".to_owned()),
-            },
-            "filtered" => match (text(0), text(1), args.get(2).and_then(|h| serde_json::from_value::<Vec<(usize, usize)>>(h.clone()).ok())) {
-                (Some(w), Some(sh), Some(hidden)) => s.filtered(w, sh, &hidden),
-                _ => Err("a sheet and the rows its filter hides are needed".to_owned()),
-            },
-            "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
-                (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
-                _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
-            },
-            "removeSheet" => match (text(0), text(1)) {
-                (Some(w), Some(sh)) => s.remove_sheet(w, sh),
-                _ => Err("a sheet is needed".to_owned()),
-            },
-            _ => return json!({ "ok": false, "message": "unknown" }),
-        };
-        match result {
-            Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek" | "filtered") {
-                    let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
-                    (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "sheet": value.get("sheet"), "version": value.get("version"), "by": "person" }));
-                }
-                value
-            }
-            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
-        }
-    }
-
     /// The Database app: databases in `databases/`, their tables, and the person's queries.
     pub(super) fn databases_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or("");
@@ -560,7 +406,7 @@ impl Bridge {
                 self.databases.covers(text(0), text(1), text(2), &ids).unwrap_or_else(failed)
             }
             // A view's tile reads with this: whatever its statement says, nothing changes.
-            "read" => self.databases.query(text(0), text(1), false, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5)).unwrap_or_else(failed),
+            "read" => self.databases.query(text(0), text(1), false, crate::apps::database::database::PERSON_ROWS, std::time::Duration::from_secs(5)).unwrap_or_else(failed),
             "export" => self
                 .databases
                 .export(text(0), text(1), text(2))
@@ -568,7 +414,7 @@ impl Bridge {
                 .map(|saved| json!({ "ok": true, "saved": saved }))
                 .unwrap_or_else(failed),
             "query" => {
-                let result = crate::database::person_query(&self.databases, text(0), text(1));
+                let result = crate::apps::database::database::person_query(&self.databases, text(0), text(1));
                 if result["ok"] == true && (result["changed"].as_u64().unwrap_or(0) > 0 || result["columns"].as_array().is_some_and(Vec::is_empty)) {
                     changed(text(0));
                 }

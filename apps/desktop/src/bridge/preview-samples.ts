@@ -5,25 +5,25 @@
  *
  * It is plain data made with each app's own format code, so it is the same everywhere it is used: the preview bridge
  * (`npm run dev`, preview-store.ts) keeps it in memory, and the end-to-end screens write it into a test workspace
- * (e2e/screens.spec.ts, e2e/sample-data.spec.ts). Nothing here touches the DOM, so Node can run it too. Dates are worked
+ * (e2e/window/screens.spec.ts, e2e/window/sample-data.spec.ts). Nothing here touches the DOM, so Node can run it too. Dates are worked
  * out from `today`, so this month always has something in it. Every name, address and number is made up.
  */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { Contact, MediaFound, PasswordCheck, PasswordListed } from '@mobius/shared';
-import { STARTER_CATEGORIES, writeBook, writeYear, byYear, type Book, type Txn } from '../money-format';
-import { columnsOf, rowOf, writeCsv, writeForm, type Answers, type Form } from '../forms-format';
-import { writeDeck, writeReviews, type Deck, type Review } from '../cards-format';
-import { review, type Memory, type Rating } from '../fsrs';
-import { starterFace, writeFace, type Face, type Glyph } from '../type-format';
-import { serializeNotebook, withChart, type NbCell, type Notebook } from '../code-notebook';
-import { TEMPLATES } from '../publish-templates';
-import { writePublication } from '../publish-format';
-import { writeBoard, type Board, type BoardItem } from '../board-format';
-import { DOOR, WINDOW, WALL_THICKNESS, writeHome, type Home } from '../rooms-format';
-import { writeComposition, type Composition } from '../motion-format';
-import { writePart, type Part } from '../cad-format';
-import { DEFAULT_MATERIAL, writeScene, type SceneDoc } from '../scene-format';
-import { writeLibrary, type Library } from '../media-format';
+import { STARTER_CATEGORIES, writeBook, writeYear, byYear, type Book, type Txn } from '../apps/money/money-format';
+import { columnsOf, rowOf, writeCsv, writeForm, type Answers, type Form } from '../apps/database/forms/forms-format';
+import { writeDeck, writeReviews, type Deck, type Review } from '../apps/notes/cards/cards-format';
+import { review, type Memory, type Rating } from '../apps/notes/cards/fsrs';
+import { starterFace, writeFace, type Face, type Glyph } from '../apps/design/type/type-format';
+import { serializeNotebook, withChart, type NbCell, type Notebook } from '../apps/code/code-notebook';
+import { TEMPLATES } from '../apps/docs/publish/publish-templates';
+import { writePublication } from '../apps/docs/publish/publish-format';
+import { writeBoard, type Board, type BoardItem } from '../apps/whiteboard/board-format';
+import { DOOR, WINDOW, WALL_THICKNESS, writeHome, type Home } from '../apps/rooms/rooms-format';
+import { writeComposition, type Composition } from '../apps/video/motion/motion-format';
+import { writePart, type Part } from '../apps/cad/cad-format';
+import { DEFAULT_MATERIAL, writeScene, type SceneDoc } from '../apps/3d/scene-format';
+import { writeLibrary, type Library } from '../apps/media/media-format';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -191,7 +191,7 @@ function spendingNotebook(): string {
   const nb: Notebook = {
     raw: { metadata: { kernelspec: { name: 'python3', display_name: 'Python 3', language: 'python' }, language_info: { name: 'python' } }, nbformat: 4, nbformat_minor: 5 },
     cells: [
-      cell('markdown', '# Spending by month\n\nWhere the household money went this autumn, from the **Home budget** book in Money. Rent stays the same; groceries and eating out move most.'),
+      cell('markdown', '# Spending by month\n\nWhere the household money went this autumn, from the **Home budget** book in Finance. Rent stays the same; groceries and eating out move most.'),
       cell('code', 'import pandas as pd\n\ntx = pd.read_csv("../../money/Household/Home budget files/2026.csv")\nspent = tx[tx.amount < 0]\nprint(f"{len(spent)} payments, {-spent.amount.sum():,.2f} in all")', 1, [{ kind: 'text', text: '68 payments, 7,784.90 in all\n' }]),
       withChart(cell('code', 'by_month = (spent.assign(month=pd.to_datetime(spent.date).dt.strftime("%b"))\n    .groupby("month", sort=False).amount.sum().abs().round(2))\nsummary = pd.DataFrame({"spent": by_month, "rent": 1650.0}).reset_index()\nsummary', 2, [table]), { kind: 'column', x: 'month', y: ['spent', 'rent'] }),
       cell('markdown', '## What stands out\n\n- October was the dearest month: two dinners out and a new pair of shoes.\n- December is only half over.'),

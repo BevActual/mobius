@@ -1,0 +1,367 @@
+/* The Slides app (docs/design/instrument.md, comfortable density). Its controls are in the shared toolbar, the
+   thumbnails and the slide share the content, presenter notes are the bottom panel, and Format is a tab in the right
+   panel, before Mobius. Everything around the slide uses the tokens; the slide face itself (sized in em to scale with
+   the slide) and Play's black stage keep their own look. Rules name .slides-format as well as .slides-page because
+   the Format tab is drawn in the right panel, outside the page. */
+
+:is(.slides-page, .slides-format) {
+  /* What is picked is ringed in the app's own color, in the list and in Format alike. */
+  --slides-mark: var(--app-slides);
+  /* A pop-up that picks a value shows up-and-down chevrons. */
+  --chevrons-updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* The toolbar: Slides' tools in groups split by a hairline; Play is the one filled button, last. */
+.ui-toolbar-group[aria-label="Slides"] { gap: 2px; }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn { border-radius: var(--radius-control); color: var(--body); }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn:disabled { opacity: 0.35; }
+.ui-toolbar-group[aria-label="Slides"] .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A plain text button inside the page (the OK on a problem line). */
+.slides-page .slides-tool { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); }
+.slides-page .slides-tool:hover:not(:disabled) { background: var(--soft); }
+.slides-page .slides-problem { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--danger-wash); font-size: var(--fs-md); color: var(--ink); }
+.slides-page .slides-problem .slides-tool { margin-left: auto; }
+
+/* The content: the thumbnails and the slide side by side; the notes panel runs under both. */
+.stage .slides-page { container-type: inline-size; }
+.slides-page .slides-body > .ui-panels { flex: 1; min-width: 260px; }
+.slides-page .slides-work { display: flex; min-height: 0; }
+
+/* Thumbnails: a plain list, the number on the left, an ink outline on the picked slide. */
+.slides-page .slides-nav { flex: 0 0 188px; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) var(--sp-6) var(--sp-2); border-right: var(--hairline-w) solid var(--line); background: var(--bg); outline: none; }
+@container (max-width: 640px) { .slides-page .slides-nav { flex-basis: 132px; } }
+.slides-page .slides-thumb { position: relative; gap: var(--sp-1); padding: 3px var(--sp-1) 3px 0; border-radius: var(--radius-control); background: transparent; cursor: default; container-type: inline-size; }
+.slides-page .slides-thumb:focus-visible { outline: none; }
+.slides-page .slides-thumb .slide-face { border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: calc((100cqw - 22px) * 0.015); }
+.slides-page .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 2px var(--ink); }
+.slides-page .slides-thumb[aria-current="true"]:focus-visible .slide-face { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--sel); }
+.slides-page .slides-thumb[data-proposed] .slide-face { box-shadow: none; outline: 2px dashed color-mix(in srgb, var(--mobius) 70%, var(--bg)); outline-offset: 1px; }
+.slides-page .slides-num { width: 18px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--muted); font-variant-numeric: tabular-nums; }
+.slides-page .slides-thumb[aria-current="true"] .slides-num { color: var(--ink); font-weight: var(--fw-semibold); }
+.slides-page .slides-thumb[data-dragging] { opacity: 0.4; }
+.slides-page .slides-thumb[data-drop]::after { content: ''; position: absolute; left: 20px; right: 2px; height: 3px; border-radius: 2px; background: var(--ink); pointer-events: none; }
+.slides-page .slides-thumb[data-drop="before"]::after { top: -5px; }
+.slides-page .slides-thumb[data-drop="after"]::after { bottom: -5px; }
+/* A skipped slide stays in the list as a short, dimmed bar with its title and a crossed-out eye. */
+.slides-page .slides-thumb[data-skipped] .slide-face { aspect-ratio: auto; height: var(--control-h); justify-content: center; padding: 0 var(--sp-6) 0 var(--sp-2); background: var(--field); color: var(--muted); }
+.slides-page .slides-thumb[data-skipped] .slide-face > :not(.slide-title) { display: none; }
+.slides-page .slides-thumb[data-skipped] .slide-face[data-picture] { display: flex; }
+.slides-page .slides-thumb[data-skipped] .slide-face .slide-title { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slides-page .slides-skipped { position: absolute; right: var(--sp-2); top: 50%; translate: 0 -50%; display: grid; place-items: center; color: var(--muted); }
+.slides-page .slides-skipped svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The slide on its stage. */
+.slides-page .slides-main { padding: 0; gap: 0; background: var(--frame); align-items: stretch; overflow: hidden; }
+.slides-page .slides-stage { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-8); container-type: size; }
+.slides-page .slides-canvas { width: min(100cqw, calc(100cqh * 16 / 9), 1100px); }
+.slides-page .slides-canvas .slide-face { border-radius: var(--radius-small); box-shadow: var(--shadow-2); font-size: min(1.5cqw, 2.67cqh, 16px); }
+.slides-page .slides-canvas[data-dropping] .slide-face { outline: 3px solid var(--ink); outline-offset: 3px; }
+.slides-page .slide-face .slide-text-edit { font-size: 1.5em; line-height: 1.45; }
+.slides-page .slide-face :is(input, textarea)::placeholder { color: currentColor; opacity: 0.35; }
+/* Empty fields keep their place but show their hint only under the pointer or while typing, so the slide reads as it plays. */
+.slides-page .slides-canvas:not(:hover):not(:focus-within) .slide-face :is(input, textarea):placeholder-shown::placeholder { opacity: 0; }
+/* Where a table, chart or picture has their place, the hints would be read through it. */
+.slides-page .slides-canvas .slide-face[data-top] :is(.slide-bullets-edit, .slide-text-edit):placeholder-shown:not(:focus)::placeholder { opacity: 0; }
+/* A slide with nothing on it yet says where its title and bullets go. */
+.slides-page .slides-canvas[data-bare]:not(:hover):not(:focus-within) .slide-face :is(.slide-title, .slide-bullets-edit):placeholder-shown::placeholder { opacity: 0.35; }
+.slides-page .slide-face textarea.slide-title { field-sizing: content; min-height: 1.1em; }
+.slides-page .slide-face, .slide-play .slide-face, .slides-layout-face .slide-face { justify-content: safe center; }
+/* A title over a chart or a table stands at the top, clear of it (slides-format.ts titleAtTop). */
+:is(.slides-page, .slide-play, .starts-item-face) .slide-face[data-top] { justify-content: flex-start; padding-top: 3%; }
+
+/* Bullets keep their dots while typed: the list underneath sets the height and draws the dots, the field over it holds
+   the same lines in see-through text, so wrapped lines stay lined up. */
+.slide-face .slide-bullets-field { position: relative; margin-top: 0.4em; font-size: 1.7em; line-height: 1.45; }
+.slide-face .slide-bullets-field .slide-bullets { margin: 0; font-size: 1em; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.slide-face .slide-bullets-field li > span { color: transparent; }
+.slide-face .slide-bullets-field[data-empty] { min-height: 1.45em; }
+.slide-face .slide-bullets-field .slide-bullets-edit { position: absolute; inset: 0; height: 100%; overflow: hidden; font-size: 1em; line-height: inherit; padding: 0 0 0 1.1em; margin: 0; border-radius: 0.2em; white-space: pre-wrap; overflow-wrap: break-word; }
+
+/* A picture on a slide: beside the words (they keep the left, it takes the right), or filling a slide with no words. */
+.slide-face[data-picture="side"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); grid-auto-rows: min-content; align-content: safe center; column-gap: 6%; row-gap: 0.6em; }
+.slide-face[data-picture="side"] > :not(.slide-picture) { grid-column: 1; }
+.slide-face[data-picture="side"] > .slide-picture { grid-column: 2; grid-row: 1 / span 6; align-self: center; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.5em; }
+.slide-face[data-picture="full"] { position: relative; }
+.slide-face[data-picture="full"] > .slide-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slide-face[data-picture="full"] > :not(.slide-picture) { position: relative; }
+.slide-face > .slide-picture[data-cut] { object-fit: contain; border-radius: 0; }
+.slide-picture.missing { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+/* Presenter notes fill the bottom panel, under the thumbnails and the slide. */
+.slides-page textarea.slides-notes { display: block; width: 100%; height: 100%; padding: var(--sp-2) var(--sp-4); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.5; resize: none; outline: none; }
+
+/* The Format tab: a Slide | Deck control, then only what that choice holds, in sections split by hairlines. */
+.slides-format { display: flex; flex-direction: column; height: 100%; padding: var(--sp-3) var(--sp-3) var(--sp-4); overflow-y: auto; font-size: var(--fs-md); }
+.slides-format .slides-panes { display: flex; align-self: stretch; margin-bottom: var(--sp-1); border-radius: var(--radius-control); }
+.slides-format .slides-panes button { flex: 1; height: var(--control-h); padding: 0 var(--sp-3); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); }
+.slides-format .slides-panes button[aria-checked="true"] { background: var(--bg); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-weight: var(--fw-semibold); }
+.slides-format .slides-section { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 0; border-top: var(--hairline-w) solid var(--line); }
+.slides-format .slides-section:first-of-type { border-top: 0; }
+.slides-format .slides-section-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.slides-format .btn { align-self: stretch; height: var(--control-h); }
+/* Style and Layout: two up, each face drawn to scale above its name; the chosen one is ringed. */
+.slides-format :is(.slides-swatches, .slides-layout-grid) { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-2); }
+.slides-format :is(.slides-swatch, .slides-layout-pick) { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); padding: 3px; border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+.slides-format :is(.slides-swatch, .slides-layout-pick) .slide-face { border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.slides-format .slides-swatch .slide-face { padding: 0; align-items: center; justify-content: center; font-size: 6px; }
+.slides-format .slides-layout-pick .slide-face { text-align: left; }
+.slides-format :is(.slides-swatch, .slides-layout-pick):hover { color: var(--ink); }
+.slides-format :is(.slides-swatch, .slides-layout-pick):hover .slide-face { box-shadow: 0 0 0 2px var(--line-strong); }
+.slides-format :is(.slides-swatch[aria-checked="true"], .slides-layout-pick[aria-pressed="true"]) { color: var(--ink); font-weight: var(--fw-semibold); }
+.slides-format :is(.slides-swatch[aria-checked="true"], .slides-layout-pick[aria-pressed="true"]) .slide-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--slides-mark); }
+.slides-layout-face { display: block; width: 100%; container-type: inline-size; }
+.slides-layout-face .slide-face { font-size: 1.5cqw; }
+/* Picture and In Play: rows with the label on the left and the control on the right. */
+.slides-format .slides-pair { display: flex; gap: var(--sp-2); }
+.slides-format .slides-pair .btn { flex: 1; }
+.slides-format .slides-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h); color: var(--ink); }
+.slides-format .slides-popup { height: var(--control-h); padding: 0 var(--sp-6) 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: var(--field) var(--chevrons-updown) no-repeat right var(--sp-2) center / 8px 12px; appearance: none; font: inherit; font-size: var(--fs-md); color: var(--ink); }
+/* Deck: its length, and the jobs to hand Mobius as one list of rows. */
+.slides-format .slides-deck-facts { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+.slides-format .slides-tool-list { display: flex; flex-direction: column; }
+.slides-format .slides-ask { height: var(--row-list); padding: 0 var(--sp-2); border-radius: var(--radius-control); text-align: left; font-size: var(--fs-md); color: var(--ink); }
+.slides-format .slides-ask:hover:not(:disabled) { background: var(--soft); }
+.slides-format .slides-ask:disabled { opacity: 0.4; }
+
+/* A layout in the shared menu: its face drawn small at the left of its name. */
+.ui-menu .slides-layout-icon { flex: none; width: 48px; }
+.ui-menu .slides-layout-icon .slide-face { border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: 1.8px; pointer-events: none; }
+
+/* Play: the slide full screen on black, as a projector shows it, in every theme. */
+.slide-play { cursor: default; }
+.slide-play[data-idle] { cursor: none; }
+.slide-play-stage { animation: slide-in var(--dur-med) var(--ease); }
+@keyframes slide-in { from { opacity: 0; } }
+.slide-play-black { position: absolute; inset: 0; background: #000; }
+.slide-play-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, 0.08); }
+.slide-play-progress span { display: block; height: 100%; background: rgba(255, 255, 255, 0.45); transition: width var(--dur-med) var(--ease); }
+.slide-play-hint { transition: opacity var(--dur-slow); }
+.slide-play[data-idle] .slide-play-hint, .slide-play[data-idle] .slide-play-progress { opacity: 0; }
+.slide-play-typed { position: absolute; top: var(--sp-6); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.14); color: #fff; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.slide-play[data-presenter] .slide-play-hint { display: none; }
+/* The presenter's view: this slide, the next one, the notes and the clock. */
+.slide-presenter { width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: var(--sp-6); padding: var(--sp-8); box-sizing: border-box; color: #fff; }
+.slide-presenter .slide-play-stage { width: 100%; }
+.slide-presenter .slide-play-stage .slide-face { font-size: min(1vw, 1.8vh); border-radius: var(--radius-control); }
+.slide-presenter-now { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); min-width: 0; }
+.slide-presenter-side { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; min-height: 0; }
+.slide-presenter-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: rgba(255, 255, 255, 0.6); }
+.slide-presenter-next .slide-face { font-size: min(0.55vw, 1vh); border-radius: var(--radius-control); opacity: 0.9; }
+.slide-presenter-end { margin: 0; padding: var(--sp-4); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); font-size: var(--fs-md); }
+.slide-presenter-notes { flex: 1; min-height: 0; overflow-y: auto; margin: 0; font-size: var(--fs-2xl); line-height: 1.5; white-space: pre-wrap; color: #fff; }
+
+/* Play's transitions. Dissolve fades the slide in; Push slides the old one out as the new one comes in beside it;
+   Move in brings the new one over the old. Going back runs them the other way. None cuts. */
+.slide-play-frame { position: relative; display: grid; width: min(100vw, calc(100vh * 16 / 9)); overflow: hidden; }
+.slide-play-frame > .slide-play-stage { grid-area: 1 / 1; width: 100%; }
+.slide-play-stage[data-move="none"] { animation: none; }
+.slide-play-stage[data-move="push"]:not(.leaving) { animation: push-in var(--dur-slow) var(--ease); }
+.slide-play-stage[data-move="push"][data-back]:not(.leaving) { animation-name: push-in-back; }
+.slide-play-stage.leaving[data-move="push"] { animation: push-out var(--dur-slow) var(--ease) forwards; }
+.slide-play-stage.leaving[data-move="push"][data-back] { animation-name: push-out-back; }
+.slide-play-stage[data-move="move-in"]:not(.leaving) { position: relative; z-index: 1; animation: push-in var(--dur-slow) var(--ease); }
+.slide-play-stage[data-move="move-in"][data-back]:not(.leaving) { animation-name: push-in-back; }
+.slide-play-stage.leaving[data-move="move-in"] { animation: hold var(--dur-slow) linear forwards; }
+@keyframes push-in { from { transform: translateX(100%); } }
+@keyframes push-in-back { from { transform: translateX(-100%); } }
+@keyframes push-out { to { transform: translateX(-100%); } }
+@keyframes push-out-back { to { transform: translateX(100%); } }
+@keyframes hold { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .slide-play-stage, .slide-play-stage[data-move] { animation: none; }
+  .slide-play-progress span { transition: none; }
+}
+
+/* Free boxes: text boxes and shapes over the layout, placed in percent of the slide (slides-format.ts). */
+.slide-face { position: relative; }
+.slide-face .slide-boxes { position: absolute; inset: 0; pointer-events: none; }
+.slide-face .slide-box { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0.3em 0.5em; line-height: 1.25; text-align: center; overflow-wrap: break-word; }
+.slide-face .slide-box[data-kind="text"] { justify-content: flex-start; align-items: flex-start; text-align: left; padding: 0.1em 0.2em; }
+.slide-face .slide-box[data-kind="rect"] { border-radius: 0.3em; background: color-mix(in srgb, currentColor 16%, transparent); }
+.slide-face .slide-box[data-kind="ellipse"] { border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); }
+.slide-face .slide-box[data-kind="line"] { padding: 0; border-top: 0.15em solid currentColor; transform-origin: 0 0; }
+.slide-face .slide-box-text { white-space: pre-wrap; min-width: 0; }
+/* In the editor: a box can be picked, moved and sized; the picked one has a ring and a corner handle. */
+.slides-canvas .slide-boxes[data-editing] .slide-box { pointer-events: auto; cursor: move; outline: none; touch-action: none; }
+.slides-canvas .slide-boxes[data-editing] .slide-box[data-kind="line"] { padding: 0.4em 0 0; margin-top: -0.4em; background-clip: content-box; }
+.slides-canvas .slide-boxes[data-editing] .slide-box:hover:not([data-picked]) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel, #0a84ff) 70%, transparent); }
+.slides-canvas .slide-boxes[data-editing] .slide-box[data-picked] { box-shadow: 0 0 0 2px var(--sel, #0a84ff); }
+/* Boxes are picked and dragged, not selected as text (Shift+click picks more boxes); words are typed in their own box. */
+.slides-canvas .slide-boxes[data-editing] .slide-box { user-select: none; -webkit-user-select: none; }
+.slides-canvas .slide-boxes[data-editing] .slide-box textarea, .slides-canvas .slide-boxes[data-editing] .slide-box input, .slides-canvas .slide-boxes[data-editing] .slide-box [contenteditable] { user-select: text; -webkit-user-select: text; }
+.slides-canvas .slide-boxes[data-editing] .slide-box:focus-visible { box-shadow: 0 0 0 2px var(--sel, #0a84ff), 0 0 0 4px color-mix(in srgb, var(--sel, #0a84ff) 30%, transparent); }
+.slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
+.slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }
+.slides-canvas textarea.slide-box-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: text; }
+/* A chart box: drawn in the slide's own units, its words the slide's colour. */
+.slide-face .slide-box[data-kind="chart"] { padding: 0; }
+.slide-face .slide-box[data-kind="table"] { padding: 0; align-items: flex-start; }
+/* A clip: its first frame with a play mark while editing; its own controls in Play. */
+.slide-face .slide-box[data-kind="video"] { padding: 0; overflow: hidden; border-radius: 0.3em; background: #000; }
+/* A picture in a box of its own: whole inside the box, nothing cut off. */
+.slide-face .slide-box[data-kind="picture"] { padding: 0; overflow: hidden; background: none; }
+.slide-face .slide-box-picture { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.slide-face .slide-box-cropped { position: absolute; inset: 0; margin: auto; overflow: clip; pointer-events: none; }
+.slide-face .slide-box-cropped img { position: absolute; max-width: none; }
+.slides-canvas .slide-crop { position: absolute; z-index: 3; pointer-events: auto; touch-action: none; --ink: #1f2328; --paper: #fff; }
+.slides-canvas .slide-crop img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* What is cut away is faint by itself: a slide has any color, so nothing is laid over it. */
+.slides-canvas .slide-crop img[data-whole] { opacity: 0.35; }
+.slides-canvas .slide-crop .picture-keep { box-shadow: 0 0 0 3px var(--ink); }
+.slides-canvas .slide-crop .picture-grips { display: block; }
+.slide-face .slide-box-picture.missing { background: color-mix(in srgb, currentColor 8%, transparent); }
+.slide-face .slide-video, .slide-face .slide-video video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.slide-face .slide-video[data-still] { position: relative; }
+.slide-face .slide-video[data-still] video { pointer-events: none; }
+.slide-face .slide-video-mark { position: absolute; left: 50%; top: 50%; width: 2.4em; height: 2.4em; margin: -1.2em 0 0 -1.2em; border-radius: 50%; background: rgb(0 0 0 / 0.55); box-shadow: 0 0 0 0.12em rgb(255 255 255 / 0.85); }
+.slide-face .slide-video-mark::after { content: ''; position: absolute; left: 0.95em; top: 0.7em; border-style: solid; border-width: 0.5em 0 0.5em 0.8em; border-color: transparent transparent transparent #fff; }
+.slide-face .slide-video.missing { background: color-mix(in srgb, currentColor 10%, #000); }
+.slide-face .slide-video[data-elsewhere] { display: grid; place-items: center; }
+.slide-face .slide-video-elsewhere { font: inherit; font-size: max(12px, 0.5em); padding: 0.4em 0.9em; border: 0; border-radius: var(--radius-control); background: rgb(255 255 255 / 0.92); color: #111; cursor: pointer; }
+.slide-play .slide-box[data-kind="video"] { pointer-events: auto; }
+.slide-face .slide-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.6em; line-height: 1.3; text-align: left; }
+.slide-face .slide-table th, .slide-face .slide-table td { padding: 0.35em 0.6em; border-bottom: 0.06em solid color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; overflow-wrap: break-word; vertical-align: top; }
+.slide-face .slide-table th { font-weight: 600; }
+.slide-face .slide-table[data-header] tr:first-child { background: color-mix(in srgb, currentColor 10%, transparent); }
+.slide-face .slide-table[data-header] tr:first-child th { border-bottom-width: 0.1em; border-bottom-color: color-mix(in srgb, currentColor 45%, transparent); }
+.slides-canvas .slide-table-input { width: 100%; min-width: 0; margin: 0; padding: 0; border: none; background: transparent; color: inherit; font: inherit; outline: none; cursor: text; }
+.slides-canvas .slide-table-input:focus { box-shadow: 0 0.08em 0 0 var(--sel, #0a84ff); }
+.slide-face .slide-chart { width: 100%; height: 100%; overflow: visible; }
+.slide-face .slide-chart text { fill: currentColor; font-family: inherit; }
+.slide-face .slide-chart .slide-chart-grid { stroke: currentColor; stroke-opacity: 0.15; stroke-width: 1.5; }
+.slides-chart-table { width: 100%; min-height: 12em; box-sizing: border-box; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: var(--fs-sm) var(--font-mono); tab-size: 12; resize: vertical; }
+
+/* Theme, in the Format panel's Deck pane: palettes three up, each drawn as its four styles side by side. */
+.slides-format .slides-palettes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+.slides-format .slides-palette { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); padding: 3px; border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+.slides-format .slides-palette-face { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr 1fr; aspect-ratio: 16 / 9; border-radius: var(--radius-small); overflow: hidden; box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.slides-format .slides-palette-face > span:first-child { grid-row: 1 / span 3; display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.slides-format .slides-palette:hover { color: var(--ink); }
+.slides-format .slides-palette:hover .slides-palette-face { box-shadow: 0 0 0 2px var(--line-strong); }
+.slides-format .slides-palette[aria-checked="true"] { color: var(--ink); font-weight: var(--fw-semibold); }
+.slides-format .slides-palette[aria-checked="true"] .slides-palette-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--slides-mark); }
+.slides-format .slides-accents { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.slides-format .slides-accent { width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.slides-format .slides-accent[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+
+/* Play, on a slide that builds: bullets not yet in keep their place unseen; the newest one fades up into it. */
+.slide-play .slide-bullets li[data-build="later"] { visibility: hidden; }
+.slide-play .slide-bullets li[data-build="arriving"] { animation: slide-bullet-in var(--dur-slow) var(--ease); }
+@keyframes slide-bullet-in { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .slide-play .slide-bullets li[data-build="arriving"] { animation: none; } }
+
+/* While a box is dragged: the lines it has snapped to, across the whole slide. */
+.slide-face .slide-guide { position: absolute; z-index: 2; pointer-events: none; background: #ff2d55; /* as Design's guides */ }
+.slide-face .slide-guide[data-along="x"] { top: 0; bottom: 0; width: 1px; margin-left: -0.5px; }
+.slide-face .slide-guide[data-along="y"] { left: 0; right: 0; height: 1px; margin-top: -0.5px; }
+
+/* Play's laser pointer (L): a glowing red dot in place of the pointer. */
+.slide-play[data-laser] { cursor: none; }
+.slide-play-laser { position: fixed; z-index: 5; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none; background: #ff2d2d; box-shadow: 0 0 6px 3px rgb(255 45 45 / 0.6), 0 0 18px 6px rgb(255 45 45 / 0.3); }
+
+/* Print or save as PDF: a slide to a landscape page, edge to edge, in the deck's colours. */
+@media screen { .slides-print { display: none; } }
+@page slides { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body * { visibility: hidden !important; }
+  .slides-print, .slides-print * { visibility: visible !important; }
+  .slides-print { position: absolute; left: 0; top: 0; }
+  .slides-print-page { page: slides; width: 13.333in; height: 7.5in; break-after: page; overflow: hidden; container-type: inline-size; }
+  .slides-print-page .slide-face { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; font-size: calc(100cqw * 0.015); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* The new look (new-look.css): the slides are the left panel, on its color, and the bar shows a box's color. */
+.app[data-one] .slides-page .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 3px var(--one-tint); }
+.app[data-one] .slides-page .slides-thumb[data-proposed] .slide-face { outline: 0; box-shadow: -4px 0 0 #7480ff; }
+.slides-bar-swatch { display: block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
+.slides-bar-swatch[data-none] { background: conic-gradient(from 210deg, var(--red), var(--c-yellow), var(--c-green), var(--c-blue), var(--c-violet), var(--red)); }
+.slides-bar-colors { display: flex; flex-wrap: wrap; gap: 2px; }
+.slides-bar-colors button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: default; }
+.slides-bar-colors button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.slides-bar-colors button[aria-pressed="true"] { background: var(--pick); }
+.app[data-one] .stage .slides-page:not(.empty) { background: none; }
+/* The stage runs up under the bar in its own quiet grey, with the slide's colors spread softly under the slide. */
+.app[data-one] .ui-panels-content:has(.slides-stage) { --page: var(--frame); }
+.slides-page .slides-canvas { position: relative; isolation: isolate; }
+.slides-page .slide-glow { position: absolute; z-index: -1; inset: 6% 3% -3%; border-radius: 24px; background: var(--slide-light-bg, #fff8f0) center / cover; filter: blur(34px) saturate(1.3); opacity: 0.5; pointer-events: none; }
+.slide-glow[data-style="dark"] { background: var(--slide-dark-bg, #1d1a2e); }
+.slide-glow[data-style="warm"] { background: var(--slide-warm-bg, linear-gradient(160deg, #f2c29a, #8a6e8e)); }
+.slide-glow[data-style="accent"] { background: var(--slide-accent-bg, linear-gradient(160deg, #5856d6, #2c2a6e)); }
+.app[data-one] .slides-page .slides-canvas .slide-face { border-radius: var(--radius-control); }
+
+.wall-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }
+
+/* No side bar (docs/design/desk.md): the slides are a strip at the foot, under what to say. */
+.slides-page .slides-work[data-strip] .slides-main { background: none; }
+.slides-page .slides-work[data-strip] .slides-stage { overflow: visible; padding: var(--sp-4) var(--sp-8) var(--sp-3); }
+.slides-page .slides-work[data-strip] .slides-canvas { width: min(100cqw, calc(100cqh * 16 / 9), 1400px); }
+.slides-page .slides-work[data-strip] .slides-canvas .slide-face { font-size: min(1.5cqw, 2.67cqh, 21px); }
+.slides-page .slides-work[data-strip] .slides-notes { flex: none; box-sizing: border-box; align-self: center; width: min(100% - 2 * var(--sp-3), var(--slide-w, 860px) + 20px); height: auto; min-height: 32px; max-height: 32px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--body); font-size: var(--fs-md); line-height: 20px; text-align: left; field-sizing: content; resize: none; overflow: hidden; }
+.slides-page .slides-work[data-strip] .slides-notes:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.slides-page .slides-work[data-strip] .slides-notes:focus { max-height: 132px; background: var(--bg); box-shadow: 0 0 0 2px var(--ink); outline: none; overflow: auto; }
+.app[data-one] .slides-page .slides-nav[data-strip] { flex: none; flex-direction: row; align-items: center; justify-content: safe center; gap: 10px; padding: 8px var(--sp-4) 14px; border: 0; background: none; overflow: auto hidden; scrollbar-width: thin; }
+.slides-page .slides-nav[data-strip] .slides-thumb { flex: none; width: 118px; padding: 0; border-radius: 6px; }
+.slides-page .slides-nav[data-strip] .slides-num { display: none; }
+.slides-page .slides-nav[data-strip] .slides-thumb .slide-face { font-size: calc(100cqw * 0.015); border-radius: 6px; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-skipped] .slide-face { aspect-ratio: 16 / 9; height: auto; padding: 0 24px 0 8px; opacity: 0.6; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop]::after { top: 0; bottom: 0; left: auto; right: auto; width: 3px; height: auto; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop="before"]::after { left: -7px; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop="after"]::after { right: -7px; }
+.slides-page .slides-strip-add { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 4px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); cursor: default; }
+.slides-page .slides-strip-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.slides-page .slides-strip-add:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.slides-page .slides-strip-add svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.slides-page .slides-say { display: none; align-self: center; box-sizing: border-box; width: min(100% - 2 * var(--sp-3), var(--slide-w, 860px) + 20px); padding: 0 10px; color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+@container (max-width: 760px) { .slides-page .slides-say { display: block; } }
+
+/* The picked box's tools, beside it (SlidesBeside.tsx). Out of the way while the box is moved. */
+.slides-page .slides-canvas .slides-beside { position: absolute; z-index: 4; display: flex; align-items: center; gap: 1px; padding: 1px 3px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; /* solid: a slide is any color, in the light and the dark look alike */ color: var(--ink); font-size: var(--fs-md); white-space: nowrap; cursor: default; }
+.slides-page .slides-canvas:has(.slide-box[data-moving]) .slides-beside { visibility: hidden; }
+.slides-beside button:not(.one-tool) { min-width: 34px; height: 34px; padding: 0 9px; border: 0; border-radius: 17px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; cursor: default; }
+.slides-beside button:not(.one-tool):is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.slides-beside button.slides-beside-bold { font-weight: 700; }
+.slides-beside button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.slides-beside button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.slides-beside > .one-tool[aria-label="More"] svg { stroke-width: 2.4; }
+.slides-page .slides-work[data-strip] .slide-box[data-picked][data-picked] { box-shadow: 0 0 0 1.5px var(--slides-pick); }
+.slides-page .slides-work[data-strip] .slide-box[data-picked][data-picked]:focus-visible { box-shadow: 0 0 0 1.5px var(--slides-pick), 0 0 0 4px color-mix(in srgb, var(--slides-pick) 25%, transparent); }
+.slides-page .slides-work[data-strip] { --slides-pick: #3b7ff0; /* as Whiteboard's */ }
+.slides-page .slides-work[data-strip] .slide-box-handle { box-shadow: 0 0 0 1.5px var(--slides-pick); }
+/* Where the slide's own words would go is not said through the box in hand. */
+.slides-page .slides-work[data-strip] .slides-canvas:has(.slide-box[data-picked]) .slide-face :is(input, textarea):placeholder-shown:not(:focus)::placeholder { opacity: 0; }
+.app[data-one] .slides-page .slides-nav[data-strip] .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 2px var(--page, var(--bg)), 0 0 0 4px var(--ink); }
+.slides-beside .slides-bar-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent); }
+.slides-beside-count { padding: 0 10px; color: var(--muted); }
+
+/* Presenting with no side bar: the time over the slide, whether it is on time under it, and the slides at the foot. */
+.slide-presenter[data-strip] { grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-5) var(--sp-8); padding: var(--sp-4) var(--sp-8) var(--sp-6); }
+.slide-play:has(> .slide-presenter[data-strip]) { background: #161616; }
+.slide-presenter[data-strip] ~ .slide-play-progress { display: none; }
+.slide-presenter-top { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: rgba(255, 255, 255, 0.6); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.slide-presenter-top > span { display: flex; align-items: center; gap: 6px; white-space: pre; }
+.slide-presenter-top > :last-child { justify-content: flex-end; }
+.slide-presenter-top b { color: #fff; font-size: var(--fs-2xl); font-weight: var(--fw-semibold); }
+.slide-presenter-top button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 32px; padding: 0 7px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; cursor: default; }
+.slide-presenter-top > :first-child button { padding: 0 14px 0 9px; }
+.slide-presenter-top button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.slide-presenter-top button:disabled { opacity: 0.35; }
+.slide-presenter-top svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.slide-presenter[data-strip] .slide-presenter-now { justify-content: flex-start; gap: var(--sp-3); container-type: size; }
+.slide-presenter[data-strip] .slide-play-stage { width: min(100cqw, (100cqh - 48px) * 16 / 9); }
+.slide-presenter[data-strip] .slide-presenter-now .slide-face { font-size: min(1.5cqw, (100cqh - 48px) * 0.0267); }
+.slide-presenter-time { width: min(100cqw, (100cqh - 48px) * 16 / 9); height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.slide-presenter-time span { display: block; height: 100%; border-radius: 2px; background: #fff; }
+.slide-presenter-pace { margin: 0; color: rgba(255, 255, 255, 0.7); font-size: var(--fs-md); }
+.slide-presenter[data-strip] .slide-presenter-side { gap: var(--sp-3); }
+.slide-presenter[data-strip] .slide-presenter-next { container-type: inline-size; }
+.slide-presenter[data-strip] .slide-presenter-next .slide-face { font-size: 1.5cqw; }
+.slide-presenter-strip { grid-column: 1 / -1; display: flex; justify-content: safe center; gap: 10px; padding: 5px; overflow: auto hidden; scrollbar-width: none; }
+.slide-presenter-strip button { flex: none; width: 118px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; container-type: inline-size; cursor: default; }
+.slide-presenter-strip .slide-face { font-size: 1.5cqw; border-radius: 6px; }
+.slide-presenter-strip button[aria-current] .slide-face { box-shadow: 0 0 0 2px #161616, 0 0 0 4px #fff; }
+.slide-presenter-strip button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.slides-format .slides-minutes { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.slides-format .slides-minutes input { box-sizing: border-box; width: 76px; height: var(--control-h); padding: 0 8px; border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; text-align: right; }
+.slide-presenter[data-strip] .slide-presenter-notes { margin-top: var(--sp-3); }

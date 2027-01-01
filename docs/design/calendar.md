@@ -114,3 +114,46 @@ event tool carries its name ("Event"), as the tool row rule asks.
   unless it repeats or is on an account's calendar.
 - **Other apps** open a new event with `EventFor` (calendar-view.ts): a title kept word for word, a day, guests and what
   it goes with. Nothing is saved until Add.
+
+## Tasks on their days
+
+Agreed with Tasks and approved by Andrew on 25 December 2026, with the timeline in Tasks, which shows the same dates.
+
+- **A task is on the day it is planned for and on its deadline**, never on the days between: those are the timeline's.
+  Someday is no day, and with both on the same day it is there once, as due. A planned day that has passed keeps it.
+- **On its deadline** it has a gray "Due" when it is on another day too, and sits at its hour if it has one. On its
+  planned day it is always in the all-day row.
+- **In a full day** come events, then what is due, then what is planned. Pointing at one end lights up both, and the
+  tooltip gives both dates.
+- **Time set aside** for a task (an event that goes with it, or with the same words) stands for it on its planned day.
+
+## With the Desk on
+
+Drawn in `123-app-redesigns/calendar.png`: see today, find room. Without the Desk, Calendar is as it was. What is worked
+out for it is in `calendar-desk.ts`.
+
+- **Today is the widest day** of a week, more than twice another day; days gone are narrow and a weekend to come a
+  little narrower. A week without today is even. The wide day has room for who is coming, and Join on a meeting that is
+  not over.
+- **No line stands between days**, and today is lit through every hour. An event is a soft ground of its calendar's color
+  with its time in that color.
+- **Free time is said in words**, only for today and only what is true: beside the date, when the rest of the day is
+  free; between two events, how long. Less than 45 minutes is not said, nor anything over, and an invitation turned down
+  or a suggestion does not count as busy. A day with only an all-day event says nothing.
+- **An all-day event over several days** is one bar that keeps its row, with its name once.
+- **The bar** has back, Today, forward and the views. Adding is at the foot and what is done to an event is on its card,
+  so the bar has neither; Ctrl+K has both.
+- **The field at the foot** (Q) takes an event in a sentence. Over it stands what was understood (name, when, repeat,
+  place, calendar), and its hours are drawn on the day, before Enter or Add puts it in. Undo takes it back. Details…
+  opens the whole form with the same words.
+- **A bare hour from one to six is the afternoon's**: "lunch at 1" is 1 PM. "1am" and "01:00" are what they say.
+- **An event's card** stands beside it. Its ⋯ has what the bar had: Duplicate, Move, Use in… and the rest.
+- **A small window** (under 1000 px) shows Day with the next day beside it, and names the view in the bar, where a
+  press lists all five. Under 780 px back and forward leave the bar; the arrow keys and the small month have them.
+
+## Undo
+
+The last change can be taken back with Undo in the bar, Edit › Undo or Ctrl+Z: an event added (from the form, in words or
+at the foot), duplicated, moved or deleted. The line that says so goes after ten seconds; Undo stays until the next change. A
+change that cannot be put back whole (an edit in the form, some times of a repeating event) clears it, so Undo never
+takes back something older than what was last done.

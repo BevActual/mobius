@@ -8,22 +8,30 @@ A full web browser, with Mobius able to read and work on pages for you.
 
 - **The toolbar** has back (Alt+Left), forward (Alt+Right) and reload (Ctrl+R), the address (Ctrl+L; the site in full
   ink, the rest of the address in gray) and the star. Everything else about the page (Save to Read later, selected text,
-  pin to the Tabs panel) is in **⋯**. The address suggests open tabs, bookmarks and history as you type.
-- **The Tabs panel** holds New tab (Ctrl+T), a search for your tabs and bookmarks, then **Tabs**, **Pinned**, **Read
-  later** and **From Mobius**. Tabs live in this panel, as in Safari and Arc: each is a plain row whose buttons (pin, duplicate, close)
+  pin to the Tabs list) is in **⋯**. The address suggests open tabs, bookmarks and history as you type.
+- **The Tabs list**, at the left, holds New tab (Ctrl+T), a search for your tabs and bookmarks, then **Tabs**, **Pinned**, **Read
+  later** and **From Mobius**. Each tab is a plain row whose buttons (pin, duplicate, close)
   show when the pointer is on it, and right-clicking a tab gives the rest. Drag a tab to reorder it or across the line
   to pin it. The Mobius mark shows only on tabs Mobius opened or is using; **From Mobius › Opened for research** shows
   just those.
+- **The list folds away** as in Notes, Tasks and Files: the button after the app's icon, or **Alt+L**, hides it and brings it
+  back, and Mobius remembers which. While it is folded your pages stand in the bar. The open one is the address, with the site and
+  the page's title; the others are small tabs beside it, and pinned ones are their icon alone. Click one to show it,
+  middle-click to close it, right-click for the rest, and drag to reorder or pin. When they do not all fit, a number says
+  how many pages there are and opens the list of all of them. In a small window the list opens over the page. The icon at the start of the address
+  opens what you can do with the page: Reader, Find, zoom, split view, Copy link, Save as PDF, Print and more. The shield and
+  Reader show in the address when the pointer is on it. A page that is not encrypted says **Not secure**.
 - **A new tab** opens Mobius's start page: your favorites, other sites you visit most, and your reading list. It is drawn
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
 - **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
-  asks first, and clicking or typing on a page asks every time. When a page needs a sign-in, you sign in yourself.
+  asks first. Mobius can also [use a site for you](../guide/websites.md): it asks once for the site and the task, and
+  again before anything is sent, paid or agreed to. When a page needs a sign-in, you sign in yourself.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
-- **Your main browser**: **Settings › Browser › Default browser** makes links from other programs open in Mobius. **Bring
+- **Your main browser**: **Settings › Apps › Browser › Default browser** makes links from other programs open in Mobius. **Bring
   over from another browser**, under Bookmarks there, copies bookmarks and history from Chrome, Edge or Brave.
-- **Block ads and trackers** (off until you turn it on, in **Settings › Browser › Privacy**): pages load without adverts and
+- **Block ads and trackers** (off until you turn it on, in **Settings › Apps › Browser › Privacy**): pages load without adverts and
   without what follows you from site to site. The shield beside the address says how many were left out; press it to
   allow them on a site that needs them, and again to block them. What to block comes from EasyList and EasyPrivacy,
   which Mobius fetches from their makers every few days while this is on; the matching happens on your computer. The
@@ -44,12 +52,12 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Folders**: right-click a tab and choose **New folder with tab** to keep pinned tabs together, as in Arc. A folder opens and closes with a click; right-click it to rename or delete it.
 - **Zoom**: Ctrl+= and Ctrl+- zoom the page and Ctrl+0 resets it. Each site keeps its size; the address shows it, and a click resets it.
 - **Sound**: a speaker shows on a tab playing sound. Click it, or choose **Mute tab** from the tab's menu, to mute that tab.
-- **Idle tabs rest** (Windows): a page you have not looked at for two hours gives its memory back and its icon turns gray. Click the tab and it loads again, scrolled to where you were, with Back and Forward as before. Pinned and private tabs never rest, nor do pages that are playing sound, that may use your camera, microphone or notifications, or that you have typed into. Turn it off in **Settings › Browser › Rest idle tabs**.
+- **Idle tabs rest** (Windows): a page you have not looked at for two hours gives its memory back and its icon turns gray. Click the tab and it loads again, scrolled to where you were, with Back and Forward as before. Pinned and private tabs never rest, nor do pages that are playing sound, that may use your camera, microphone or notifications, or that you have typed into. Turn it off in **Settings › Apps › Browser › Rest idle tabs**.
 - **Air Traffic Control**: right-click a tab and choose **Always open <site> in <space>**, and links to that site open in that space from then on. Tabs options lists them.
 - **Peek**: Shift+click a link, or follow a link off a pinned tab's site, to see it in a card over the page. **Open as tab** keeps it; Escape closes it.
 - **Split view**: right-click a tab and choose **Open in split view** to show it beside the page you are on, or press **Ctrl+Shift+=**. Drag the divider to resize; **End split view** (or Ctrl+Shift+= again) goes back to one page.
 
-Settings: **Settings › Browser** (default browser, idle tabs, page zoom, spelling, cookies and other privacy choices, downloads,
+Settings: **Settings › Apps › Browser** (default browser, idle tabs, page zoom, spelling, cookies and other privacy choices, downloads,
 allowed sites, local addresses, bookmarks and history).
 
 ## Mail
@@ -62,10 +70,16 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **New mail shows as it comes.** Mobius keeps a quiet connection open to each account's server, which says when a message arrives. A server that can't is read every five minutes, and **Check for mail** reads it now. What you send is put in the account's own Sent mailbox, so it is there on your phone too.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
+- **Older email:** Mobius keeps about the last 45 days on this computer. For more, press **Show older email** at the end of the Inbox, Sent, Flagged or Done and go on scrolling. A search looks on your mail server too, through every word of each email, and shows what it finds under **Also on your mail server**. An older email can be read, answered and forwarded; it stays on the server as it is, unread ones too. Mobius can look there as well when you ask it to find an old email.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
 - **Conversations:** opening one shows its latest message, with the earlier ones folded above it; click one to read it. Done and Later act on the whole conversation. A conversation of three or more messages starts with one line from Mobius on what it is about and where it stands; it is made once by the quick model and kept, and stays away when no model is set up.
 - **Invitations:** a calendar invitation shows at the top of its message with what, when, where and who sent it, and **Accept**, **Maybe** and **Decline**. Your answer goes to the organizer (an iCalendar reply, from the account it came to) and the event goes in your Calendar, or comes out of it on Decline. You can change your answer later. An invitation that was called off says so.
-- **Attachments** are chips under the message with their size. Click one to save it to Downloads. Programs are never saved.
+- **Attachments** are chips under the message with their size. Click a picture, PDF, list (CSV) or text to look at it there; the
+  arrow keys go to the next. A Word, Excel or PowerPoint file opens in Docs, Sheets or Slides, as your own copy. Anything
+  else is saved to Downloads. Right-click for all of these. Programs are never opened or saved. In a message you write,
+  paste a picture to attach it, or choose **Attach** and then **From Mobius…** for a document, workbook or deck of yours.
+- **Deadlines** such as "by Wednesday" are underlined. Click one to make a task of what is asked, due that day. For any
+  email, **Make a task…** is under its ⋯.
 - **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from its ⋯ or its right-click menu. Labels are folded at the end of the list until you open them.
 - **The bar** has what you do all day, as icons: Write, Reply, Done, Later and Delete. The rest is under the **⋯** on the email itself: Reply all, Forward, Flag, Mark as unread, Print, moving it, and making a rule. Checking for mail, rules and the away reply are under the mailbox's name at the top left. Done, Later and Delete can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
 - **With nothing open**, the right side shows your day: what is on the calendar and what waits for a reply.
@@ -126,7 +140,7 @@ Everyone you know in one address book: the same one Mail offers names from and C
   also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
   adds everything the others have.
-- **Bring in contacts**, under the name Contacts at the top, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
+- **Bring in contacts**, under the app icon at the top left, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
   whose name is already in that book, is left out, so the same file twice adds nobody. **Export**, in the same menu, saves the chosen
   people (Ctrl or Shift click to choose more), or everyone shown, as one `.vcf` in `Exports`.
 - **Undo** puts back any change: an edit, a delete, a move, a merge or a bring in.
@@ -168,6 +182,8 @@ keep.
 - **Each fact from the web** has a small number after it, the same as its place in Sources. Hover the number for the
   page's title and site, or click it to open the page.
 - **Ask next** under the report suggests three follow-up questions. Choose one, or type your own below it.
+- **What has been studied**, beside **A report** when you start, sorts the papers about a subject into a grid, so that you see
+  which parts nobody has covered ([how it works](../guide/what-is-covered.md)).
 
 **Kept in:** `workspace/research/`, each report a Markdown file.
 
@@ -184,8 +200,9 @@ back to the page. Reader in Ctrl+K opens the same thing.
 
 ![The Reader app in Mobius](../readme/apps/reader.png)
 
-- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first. The article you are reading
-  shows as the current row.
+- **Read later**, in the Browser's Tabs panel, lists the articles you kept, newest first: twelve, then **Show all**. The
+  article you are reading shows as the current row. Ctrl+K finds any of them by name, and searching the panel also
+  finds the finished ones.
 - **The article** is set in a serif at reading width. Above its title, a quiet line says when you saved it and how many
   minutes are left; it opens where you stopped. The toolbar shows its title and the site it came from (click the site
   to open the original in the Browser).
@@ -213,6 +230,14 @@ Your whole workspace as a drive.
 
 ![The Files app in Mobius](../readme/apps/files.png)
 
+- Files opens on **Lately**: the latest things from anywhere in your workspace, as they look, standing on
+  one line, with when each changed and whether Mobius changed it. One click opens one. Then come the folders with how many
+  things each holds, then the rest, newest first until you choose an order. **Pictures** or **List** is at the right of the bar. The field at the foot
+  (Ctrl+F) finds any file or folder by the words in its name; a folder's path and Enter goes there, and inside a folder
+  you can look in that folder only. The app icon at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
+  drives and the tags you use, with **Go to folder** and **As columns**. The full list, with your Favorites, stands at the left; Alt+L
+  folds it away and brings it back. In a small window Alt+L opens it over the files. What follows
+  is the same either way, but for where these stand.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   is sorted from **Sort** over the files), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
@@ -220,16 +245,24 @@ Your whole workspace as a drive.
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
 - **The bar** has **Add** (a new folder, or files from this computer), and what you can do with what is picked. The open
-  folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
+  folder's name and how many items it holds come first in the menu of the app icon at the top left, and **Go to folder** is there too. Back and Forward,
   the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
   as a picture of what is in it, under its own title.
 - **The grid** shows what is inside each file: a picture or painting, a deck's first slide, a PDF's first page, the start
-  of a page or a sheet, a design, a whiteboard, a CAD part, a 3D scene, or a moment of a film in a Video project that Mobius
+  of a page or a sheet, a calendar's next events, a person's card, a design, a whiteboard, a CAD part, a 3D scene, or a moment of a film in a Video project that Mobius
   can play. Anything else keeps its icon. Recents, tags and a search everywhere have the grid too. **Space** looks at one
   file over the list, a PDF by its first page.
 - **Search**, at the top of the Places panel, narrows the open folder by name; type a
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
+- **Into other work.** Copy a file (Ctrl+C), here or in Recents, and paste it into a slide, a document or a message.
+  **Email…** in the right-click menu puts it on a new message in Mail, and nothing is sent until you press Send. A
+  document or a note goes as Word, a workbook as Excel, a deck as PowerPoint and anything else as it is; no copy is left
+  in Exports. A photo goes with its edits, and a locked note stays where it is.
+  In a space, **From Mobius…** and **Use in…** show what the space holds first.
+- **Files no app keeps**, such as one in Downloads or one opened from a drive: a Word, Excel or PowerPoint file opens
+  as a copy in Docs, Sheets or Slides, and a picture, a PDF or a text shows first, with **Open in Photo** or **Open in
+  PDF**. The copy goes in a folder named From Files, and the file itself stays as it is. Opened again, the same copy opens.
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
   at the foot of the page. **Ctrl+Z** takes back a delete, rename, move or copy too, one step at a time. The Trash is
   `workspace/.trash/`, hidden from Files' folders and from Mobius.
@@ -281,6 +314,29 @@ Your whole workspace as a drive.
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
   delete more than 10 files asks first. Right-click the folder for **Sync now** and **Stop syncing…**.
 
+## Maps
+
+One app that goes from your street to the stars. Choose **Street**, **Earth**, **Planets** or **Sky** at the foot, or go on zooming out.
+
+- **Search** finds your own places, a position, a city, people in Contacts who have an address, what the map shows near you ("cafe") and
+  planets, stars and constellations. Mobius knows 7,300 cities itself. For an address or a shop, choose **Look up** or press Enter,
+  and OpenStreetMap is asked.
+- **Press the map** to see what is there. **Keep** makes it a place of yours, with a name, a note and a color; drag its pin to move it.
+- **Where you are** is what you say it is. Maps never looks it up by itself.
+- **Your day**: the next thing in Calendar that is somewhere, with when to leave, how far it is on foot and the way there.
+- **On foot**: a way to anywhere within about five miles, worked out on this computer. It knows no hills and no closed gates, so its time is a guess.
+  There are no ways by car, bike or bus yet.
+- **Measure** a line or a field, or how far apart two planets are. **Keep the line** puts it on your map.
+- **Layers › A sheet's places…** shows the rows of a sheet as points, colored by a column of numbers. It follows the sheet.
+  **Day and night** shows where it is dark.
+- **Planets** has each where it is at the hour you choose. Press one for how far it is now; **Let the days run** sets them going.
+- **Sky** shows the stars, planets and constellations over where you are, at any hour. Drag to look round.
+
+The Earth, the planets and the sky need no internet. Streets are fetched for what you look at and kept, so they are there again without it.
+See [how it works](../guide/maps.md).
+
+**Kept in:** `workspace/maps/<folder>/<map>.json`, one plain file a map. See the agent guide, [docs/agent/maps.md](../agent/maps.md).
+
 ## Media
 
 Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in
@@ -324,9 +380,19 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   with a strong password already made; **Generate** makes another, as characters or as words, as long as you like.
 - **Show** a password to read it (it hides again by itself); the copy button puts it on the clipboard straight from
   the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
+- The logins used lately are first in the list, then the rest by name, and the chosen one is a card:
+  **Open and sign in**, then its user name, password, code (with the seconds it has left) and note, each with **Copy**.
+  Lock is at the right of the bar and Search beside Add. Your vaults, **Weak or used twice**, one-time codes and the
+  Recycle bin are under the app icon at the top left; groups open from **Vaults** there. In a small window the list
+  and the login take turns.
+- **Open and sign in** opens the login's website in a new tab and fills in the user name and password once the form is
+  there, by the same rules as [filling in the Browser](#passwords): only its own site, only over https. You press Sign in
+  on the page. If the page asks for the password on a second page, press the key in the address bar there.
+- **Used lately** means shown, copied or filled in. When that was is written inside the encrypted vault, in the fields
+  KeePass has for it, and nowhere else. It is written when the vault locks, or after two minutes without use.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
-- **Bring in from another app…** (under **Passwords** at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
+- **Bring in from another app…** (under the app icon at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
   Firefox, Safari, Bitwarden, 1Password, LastPass, KeePassXC, Dashlane, Proton Pass or NordPass) and choose the file.
   The list is read by Mobius's own process, not the page: you see each sign-in's name, user name, site and folder,
   never a password. They come in to a new group **From <app>**, with a group for each of its folders, and ones already

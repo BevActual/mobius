@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { pageIn } from '../motion';
+import { pageIn } from '../common/basics/motion';
 import { createPortal } from 'react-dom';
 import { SETTINGS, findSection, placeOf, searchSettings, sectionsUnder, type SectionId, type SettingsSubpage } from './manifest';
 import { isInstalled } from '../apps';
@@ -8,18 +8,20 @@ import { LocalModelsSection } from './LocalModels';
 import { ProvidersSection } from './ProviderKeys';
 import { ForesightSection } from './Foresight';
 import { SchedulesSection } from './Schedules';
+import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
-import { AppSidebar, IconButton, KeyCaps, ONE_BAR, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
+import { afterPaint } from '../ui/frame';
+import { AppSidebar, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls } from '../ui';
 import { SectionIcon } from './icons';
-import { GLYPH } from '../file-icons';
-import '../settings.css';
-import { MailAccountsSettings } from '../MailAccounts';
+import { GLYPH } from '../common/library/file-icons';
+import './settings.css';
+import { MailAccountsSettings } from '../apps/mail/MailAccounts';
 import { ConnectionsList } from './AccountsPage';
-import { CalendarAccountsSettings } from '../CalendarAccounts';
-import { ContactsAccountsSettings } from '../ContactsAccounts';
-import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { CalendarAccountsSettings } from '../apps/calendar/CalendarAccounts';
+import { ContactsAccountsSettings } from '../apps/contacts/ContactsAccounts';
+import { MessagesAccountsSettings } from '../apps/messages/MessagesAccounts';
 import { AppsSettings } from './AppsPage';
 import { LauncherSection } from './LauncherSettings';
 import { Phones } from './Phones';
@@ -70,7 +72,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   // Messages' accounts (from the Messages app).
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
   // Docs and Notes on every computer, through a Mobius server; and every setting in one file.
-  sync: (props) => (props.subpage === 'backup' ? <AdvancedSection {...props} /> : props.subpage === 'computers' ? <><YourComputers highlight={props.highlight} /><Phones highlight={props.highlight === 'phones'} /></> : <ServerSyncSettings highlight={props.highlight} />),
+  storage: AdvancedSection,
+  sync: (props) => (props.subpage === 'computers' ? <><YourComputers highlight={props.highlight} /><Phones highlight={props.highlight === 'phones'} /></> : <ServerSyncSettings highlight={props.highlight} />),
   apps: (props) => <AppsSettings {...props} />,
   launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
@@ -83,13 +86,17 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
 
 export function SettingsPage({ onClose, initial, initialSubpage, initialRow, initialDetail, initialKey, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** A setting to mark, and the app page it is on, as a search found it (the launcher). */ initialRow?: string; initialDetail?: string; /** Changes each time the same place is asked for again. */ initialKey?: number; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
   // Mail, Calendar, Contacts and Messages accounts are on their app's page (manifest FOLDED_INTO_APP).
-  const [first] = useState(() => placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled));
+  const [first] = useState(() => {
+    const left = settingsPlace();
+    return left ? placeOf(left.section, left.subpage, undefined, left.detail, isInstalled) : placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled);
+  });
   const [section, setSection] = useState<SectionId>(first.section);
   const [subpage, setSubpage] = useState<string>(() => first.subpage ?? findSection(first.section)?.subpages[0]?.id ?? '');
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState<string | null>(first.row ?? null);
   // An account's own page under Accounts, as System Settings opens one from Internet Accounts.
   const [detail, setDetail] = useState<string | null>(first.detail ?? null);
+  useEffect(() => keepSettingsPlace({ section, subpage, ...(detail ? { detail } : {}) }), [section, subpage, detail]);
   // Bumped on every move to a page, so the page is scrolled to even when it is the one already open.
   const [moved, setMoved] = useState(0);
   // Back and Forward, as in System Settings: every section visited, and where in that list Settings is now.
@@ -99,7 +106,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   const results = useRef<HTMLUListElement>(null);
   const current = findSection(section);
   const parent = current?.parent ? findSection(current.parent) : undefined;
-  const under = sectionsUnder(section, isInstalled);
+  const under = sectionsUnder(section, isInstalled).filter((s) => !current?.subpages.some((page) => page.leadsTo === s.id));
   const hits = useMemo(() => searchSettings(query), [query]);
   const View = VIEWS[section];
   // Another section, page or account turns the page: it rises out of a light fade, as System Settings does.
@@ -114,6 +121,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   // The app sidebar (zone 2), from the shared pieces: search, then the sections under their headings, as in System Settings.
   const nav = (
     <AppSidebar label="Sections">
+      <p className="settings-side-title" aria-hidden="true">Settings</p>
       <label className="settings-search">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
         <input type="search" aria-label="Search settings" title="Search settings (Ctrl+F)" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
@@ -138,7 +146,10 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   );
 
   useEffect(() => {
-    (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
+    const search = (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]');
+    search?.focus();
+    // Ctrl+K gives the keyboard back to where it was as it closes: here it was asked for Settings.
+    return afterPaint(() => { if (![sidebar, root.current].some((el) => el?.contains(document.activeElement))) search?.focus(); });
   }, [sidebar]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -250,18 +261,17 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
     if (next) next.focus();
     else if (e.key === 'ArrowUp') (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
   };
-
-  const one = useOneBar();
   const split = current?.linksAfter ?? current?.subpages.length;
   const group = (page: SettingsSubpage) => current && (
     <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
-    {(current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.label}</h3>}
+    {!page.bare && (current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.leadsTo ? <button type="button" className="settings-group-link" onClick={() => go(page.leadsTo!)}><span>{page.label}</span><svg className="settings-link-go" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.500 3 7.500 6 4.500 9" /></svg></button> : page.label}</h3>}
     <div className="settings-card"><PageBoundary key={`${section}.${page.id}`}><View subpage={page.id} highlight={highlight} onGo={(id, sub, row) => go(id, sub, row)} onOpen={(next) => { if (next) go(section, page.id, undefined, next); }} {...rest} /></PageBoundary></div>
   </section>
   );
   /** The rows that lead to the pages under this one. */
   const links = current && under.length > 0 && (
     <section className="settings-group" aria-label={`More in ${current.label}`}>
+      {current.linksLabel && <h3 className="settings-group-title">{current.linksLabel}</h3>}
       <ul role="list" className="settings-card settings-links">
         {under.map((item) => (
           <li key={item.id}>
@@ -282,19 +292,12 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   return (
     <section ref={root} className="settings-page" role="region" aria-label="Settings">
       {/* At the page's own corner: Settings has no tool row to put them in. */}
-      {one ? (
-        <ToolbarControls label="Settings" tab={ONE_BAR}>
+      <ToolbarControls label="Settings">
           <div className="one-group">
             <OneTool tool={{ label: 'Back', title: `Back (${MAC ? 'Cmd+[' : 'Alt+Left'})`, icon: BACK, disabled: trail.at === 0, run: () => step(-1) }} />
             <OneTool tool={{ label: 'Forward', title: `Forward (${MAC ? 'Cmd+]' : 'Alt+Right'})`, icon: FORWARD, disabled: trail.at >= trail.places.length - 1, run: () => step(1) }} />
           </div>
         </ToolbarControls>
-      ) : (
-        <div className="settings-steps" role="group" aria-label="Settings">
-          <IconButton label="Back" keys={MAC ? 'Cmd+[' : 'Alt+Left'} icon={BACK} disabled={trail.at === 0} onClick={() => step(-1)} />
-          <IconButton label="Forward" keys={MAC ? 'Cmd+]' : 'Alt+Right'} icon={FORWARD} disabled={trail.at >= trail.places.length - 1} onClick={() => step(1)} />
-        </div>
-      )}
       <div className="settings-body">
         {sidebar ? createPortal(nav, sidebar) : ownsNav ? null : nav}
         <div ref={content} className="settings-content">

@@ -68,7 +68,7 @@ function PairingCode({ code, until, onDone }: { code: string; until: number; onD
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(); }}>
         <div className="cal-editor" role="dialog" aria-modal="true" aria-label="Pairing code" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone(); } }}>
           <h2 className="cal-editor-heading">Add a computer</h2>
-          <p className="cal-editor-note">On the other computer, open Settings › Sync and backup, choose Set up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
+          <p className="cal-editor-note">On the other computer, open Settings › Computers and phones, choose Set up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
           <p className="sync-recovery-key" aria-label="Pairing code">{keyGroups(code).map((g, i) => <code key={i}>{g}</code>)}</p>
           <p className="cal-editor-note" role="status">{codeLeft(until, now)}</p>
           <div className="cal-editor-actions">

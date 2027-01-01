@@ -20,4 +20,10 @@ external: boolean,
  * The resource is the origin (scheme, host and port) of the address in `resource_arg`, so a person approves a
  * site rather than one page of it.
  */
-resource_origin: boolean, };
+resource_origin: boolean, 
+/**
+ * The app's folder (`circuits/`) that what the tool acts on is in. The resource is then always a path in it, whether
+ * `resource_arg` was given with the folder or without, or was left out (the folder itself), so the level the person
+ * set for that app counts for its tools as it does for its files.
+ */
+resource_folder?: string, };

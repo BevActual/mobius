@@ -61,7 +61,7 @@ fn pt100(pt: f64) -> i64 {
 }
 
 /// Words as runs, each bold or italic or plain, from Markdown marks (`**bold**`, `*italic*`), by the rules
-/// `apps/desktop/src/slides-marks.ts` reads them: a mark opens only before a letter that is not a space and closes
+/// `apps/desktop/src/apps/slides/slides-marks.ts` reads them: a mark opens only before a letter that is not a space and closes
 /// only after one, and a mark left open at the end is only its stars.
 pub fn word_runs(text: &str) -> Vec<(String, bool, bool)> {
     // Pieces: plain words, or a mark (bold or not) that opens or closes.
@@ -515,6 +515,8 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             let frame = (emu_x(x), emu_y(y), emu_x(w), emu_y(h));
             let colour = b.get("color").and_then(hex).unwrap_or_else(|| ink.clone());
             let size = num(b, "size", 1.0).clamp(0.3, 12.0);
+            // Its words' own font, or the deck's.
+            let own_font = b.get("font").and_then(Value::as_str).unwrap_or(&body_font);
             let words: String = text_of(b, "text")
                 .lines()
                 .map(|l| {
@@ -522,7 +524,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                     if l.is_empty() {
                         format!("<a:p><a:pPr algn=\"{algn}\"/><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(1.5 * EM_PT * size))
                     } else {
-                        format!("<a:p><a:pPr algn=\"{algn}\"/>{}</a:p>", marked_runs(l, 1.5 * EM_PT * size, &colour, &body_font))
+                        format!("<a:p><a:pPr algn=\"{algn}\"/>{}</a:p>", marked_runs(l, 1.5 * EM_PT * size, &colour, own_font))
                     }
                 })
                 .collect();
@@ -550,7 +552,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                         (0.15 * EM_PT * 12_700.0).round() as i64
                     ));
                 }
-                "table" => table_shape(&mut shapes, frame, b, &ink, &body_font, size),
+                "table" => table_shape(&mut shapes, frame, b, &ink, own_font, size),
                 "video" => {
                     // A clip goes in whole (PowerPoint plays MP4 and QuickTime), shown by the frame the window drew.
                     let link = text_of(b, "src");
@@ -1809,7 +1811,7 @@ mod tests {
         let deck = json!({ "title": "Offsite", "slides": [
             { "bg": { "from": "#5856d6", "to": "#2c2a6e", "angle": 160 }, "ink": "#ffffff", "heading": "Georgia", "body": "Arial", "kicker": "Offsite 2027", "title": "Lisbon, together", "bullets": [], "text": "", "notes": "Welcome everyone.\nThirty seconds.", "picture": "", "fit": "", "skip": false, "transition": "push", "boxes": [] },
             { "bg": { "from": "#fff8f0" }, "ink": "#1d1a2e", "heading": "Arial", "body": "Arial", "kicker": "", "title": "Plan & budget", "bullets": ["Three days", "Eight <people>"], "text": "Doors at 9", "notes": "", "picture": "Deck files/photo.png", "fit": "side", "skip": true, "transition": "dissolve",
-              "boxes": [ { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 12, "text": "Bring shoes", "size": 2 }, { "kind": "rect", "x": 60, "y": 20, "w": 30, "h": 30, "fill": "#ffcc00" }, { "kind": "line", "x": 5, "y": 5, "w": 20, "h": 0, "flip": true }, { "kind": "table", "x": 10, "y": 30, "w": 50, "h": 30, "fill": "#0a84ff", "table": { "header": true, "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]] } } ] },
+              "boxes": [ { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 12, "text": "Bring shoes", "size": 2, "font": "Georgia" }, { "kind": "rect", "x": 60, "y": 20, "w": 30, "h": 30, "fill": "#ffcc00" }, { "kind": "line", "x": 5, "y": 5, "w": 20, "h": 0, "flip": true }, { "kind": "table", "x": 10, "y": 30, "w": 50, "h": 30, "fill": "#0a84ff", "table": { "header": true, "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]] } } ] },
         ] });
         let png = tiny_png();
         let bytes = deck_to_pptx(&deck, &|link| (link == "Deck files/photo.png").then(|| png.clone())).expect("written");
@@ -1819,6 +1821,7 @@ mod tests {
         assert!(second.contains(" show=\"0\""), "a skipped slide is hidden");
         assert!(second.contains("Plan &amp; budget") && second.contains("Eight &lt;people&gt;"));
         assert!(second.contains("prst=\"roundRect\"") && second.contains("FFCC00"));
+        assert!(second.contains("typeface=\"Georgia\""), "the box in its own font");
         assert!(second.contains("<a:srcRect"), "the picture is cropped to fill its 4:3 frame");
         assert!(archive.by_name("ppt/media/image1.png").is_ok());
         assert!(archive.by_name("ppt/notesSlides/notesSlide1.xml").is_ok());

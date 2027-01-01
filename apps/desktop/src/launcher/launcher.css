@@ -1,0 +1,170 @@
+/* The launcher's rows across (pinned apps, places), Recent and the Go button (docs/design/panel-layouts.md). */
+
+.launcher[data-inline] { position: static; transform: none; display: flex; flex-direction: column; max-height: none; }
+.launcher-list { display: flex; flex-direction: column; gap: var(--sp-1); }
+.launcher-section { display: flex; flex-direction: column; }
+.launcher-mark { position: relative; display: inline-grid; place-items: center; flex: none; }
+.launcher-icon svg[data-place] { color: var(--muted); }
+
+/* Pinned apps: one row of tiles, the icon over the name. */
+.launcher-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-1); }
+.launcher-tile {
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); width: calc(var(--sp-8) * 2.25);
+  padding: var(--sp-2) var(--sp-1); border-radius: 14px; cursor: default; user-select: none; touch-action: none;
+}
+.launcher-tile .launcher-icon svg { width: var(--sp-8); height: var(--sp-8); padding: var(--sp-1); }
+.launcher-tile-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--ink); }
+.launcher-tile:is([aria-selected="true"], :hover) { background: var(--fill); }
+
+/* Something waiting there: one ink dot on the icon's corner, edged in the surface so it reads over the line icon. */
+.launcher-dot {
+  position: absolute; top: 0; right: 0; width: var(--sp-2); height: var(--sp-2); border-radius: var(--radius-pill);
+  background: var(--ink); box-shadow: 0 0 0 var(--focus-w) var(--raised);
+}
+
+/* Places at the foot: Home, Activity, Abilities, Settings, in a row above a hairline. */
+.launcher-places {
+  flex-direction: row; gap: var(--sp-1); margin-top: var(--sp-1); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line);
+}
+.launcher-places .launcher-tile { flex-direction: row; width: auto; flex: 1; justify-content: center; padding: var(--sp-1) var(--sp-2); }
+.launcher-places .launcher-icon svg { width: var(--sp-5); height: var(--sp-5); padding: 0; }
+.launcher-places .launcher-tile-name { color: var(--muted); }
+.launcher-places .launcher-tile[aria-selected="true"] .launcher-tile-name { color: var(--ink); }
+
+.launcher-option[data-kind="recent"] .launcher-detail, .launcher-option[data-kind="item"] .launcher-detail { font-variant-numeric: tabular-nums; }
+.launcher-status { position: absolute; width: var(--hairline-w); height: var(--hairline-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+
+
+/* With nothing typed it is as tall as what it holds; from the first letter it keeps one height, so nothing jumps as
+   results come and go. Its top never moves. */
+.launcher { height: auto; max-height: min(calc(var(--sp-8) * 17.5), 76vh); }
+.launcher[data-typed] { height: min(calc(var(--sp-8) * 17.5), 76vh); }
+/* Glass over the page, which stays itself behind it: no gray over the whole window. */
+html .launcher.launcher:not([data-inline]) { border-radius: 26px; background: var(--float-bg); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 40px 90px -20px rgba(20, 24, 40, 0.5); }
+/* Opened by its key: the field alone, a glass capsule, with three round buttons beside it. */
+html .launcher.launcher[data-alone] { flex-direction: row; gap: 10px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.launcher[data-alone] .launcher-search { flex: 1; min-width: 0; }
+.launcher[data-alone] :is(.launcher-search, .launcher-round) { border-radius: var(--radius-pill); background: var(--float-bg); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 26px 60px -18px rgba(20, 24, 40, 0.5); }
+.launcher-beside { display: flex; flex: none; gap: 10px; }
+.launcher-round { display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; color: var(--ink); cursor: default; }
+.launcher-round:hover { background: color-mix(in srgb, var(--ink) 8%, var(--float-bg)); }
+.launcher-round svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+html .launcher-backdrop { background: rgba(20, 24, 40, 0.06); }
+.launcher .launcher-search { height: 64px; padding: 0 var(--sp-5); border-bottom: 0; }
+.launcher .launcher-search input { font-size: 22px; letter-spacing: -0.01em; }
+.launcher .launcher-search > svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.launcher .launcher-list { padding: 0 var(--sp-3) var(--sp-3); }
+.launcher .launcher-option { border-radius: 10px; }
+.launcher .launcher-option[aria-selected="true"] { background: var(--fill); }
+.launcher[data-inline] { height: calc(var(--sp-8) * 17.5); }
+.launcher .launcher-list { flex: 1; min-height: 0; }
+/* Rows follow the density, as every list does. */
+.launcher .launcher-option { min-height: var(--row-h); padding-top: 0; padding-bottom: 0; }
+/* What was typed, drawn in ink wherever a name holds it. */
+.launcher-match { background: none; color: var(--ink); font-weight: var(--fw-semibold); }
+.launcher-label:has(.launcher-match), .launcher-tile-name:has(.launcher-match) { color: var(--muted); }
+.launcher-empty { padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.launcher-back {
+  height: var(--button-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none;
+  color: var(--muted); font: inherit; font-size: var(--fs-sm);
+}
+.launcher-back:hover { background: var(--sel); color: var(--ink); }
+.launcher-back:focus-visible { outline: var(--focus-w) solid var(--ink); }
+
+/* All apps: every app as a tile, a grid seven across, A to Z. Its tile at the end of Pinned is a plain grid mark. */
+.launcher-grid { display: grid; gap: var(--sp-1); padding: 0 var(--sp-1); }
+.launcher-grid .launcher-tile { width: auto; }
+.launcher-grid .launcher-icon svg { width: var(--sp-8); height: var(--sp-8); padding: var(--sp-1); }
+.launcher-tile .launcher-icon svg[data-all-apps] { width: var(--sp-8); height: var(--sp-8); padding: var(--sp-1); background: var(--field); color: var(--muted); }
+
+/* Narrowed to one app, or one row's actions: a chip before the words. Backspace on an empty field takes it away. */
+.launcher-scope {
+  display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; max-width: 40%; height: var(--button-h); padding: 0 var(--sp-1) 0 var(--sp-2);
+  border-radius: var(--radius-control); background: var(--sel); color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-medium);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.launcher-scope .launcher-icon svg { width: var(--sp-5); height: var(--sp-5); padding: 0; background: none; color: var(--muted); }
+.launcher-scope > svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.launcher-foot { gap: var(--sp-4); }
+/* Centred in the window, whatever opened it (Andrew, 19 November 2026); it grows in from the middle. */
+.launcher:not([data-inline])[open] { animation: launcher-grow var(--dur-fast) var(--ease); }
+@keyframes launcher-grow { from { opacity: 0; transform: translateX(-50%) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .launcher:not([data-inline])[open] { animation: none; } }
+/* Leaving: it fades out (popOut) and takes no more clicks; the focus is already back in the app. */
+.launcher[data-leaving] { pointer-events: none; }
+
+/* A quick answer: the result large, what it answers beside it in grey. */
+.launcher-option[data-kind="answer"] .launcher-label { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
+.launcher-icon svg[data-answer] { background: var(--field); color: var(--muted); }
+
+/* Sources that answer later: a thin line along the foot of the field while they do. No spinner. */
+.launcher-search { position: relative; }
+.launcher-finding { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
+.launcher-finding::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 30%; background: var(--muted); animation: launcher-finding var(--dur-loop) var(--ease) infinite; }
+@keyframes launcher-finding { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .launcher-finding::after { animation: none; width: 100%; opacity: 0.5; } }
+
+/* Wide enough for the list and a preview beside it (docs/design/launcher.md); the list takes it all when there is none. */
+.launcher:not([data-inline]) { width: min(calc(var(--sp-8) * 24), calc(100vw - var(--sp-8))); }
+.launcher-body { display: flex; flex: 1; min-height: 0; }
+.launcher-body > .launcher-list { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+.launcher-preview {
+  flex: none; display: flex; flex-direction: column; gap: var(--sp-1); width: calc(var(--sp-8) * 8.5); padding: var(--sp-3) var(--sp-4);
+  border-left: var(--hairline-w) solid var(--line); overflow: hidden; font-size: var(--fs-sm); color: var(--body);
+}
+.launcher-preview-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); overflow-wrap: anywhere; }
+.launcher-preview-meta { color: var(--muted); font-size: var(--fs-xs); }
+.launcher-preview-body { margin: var(--sp-1) 0 0; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.launcher-preview-rows { display: grid; gap: var(--sp-1); margin: var(--sp-2) 0 0; font-size: var(--fs-xs); }
+.launcher-preview-rows > div { display: grid; grid-template-columns: calc(var(--sp-8) * 2) minmax(0, 1fr); gap: var(--sp-2); }
+.launcher-preview-rows dt { color: var(--muted); }
+.launcher-preview-rows dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .launcher-preview { display: none; } }
+
+/* What a command read from the line: each part named, under the field, so a wrong reading shows before Enter. */
+.launcher-fields { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3) 0; }
+.launcher-field {
+  display: inline-flex; flex-direction: column; justify-content: center; min-width: calc(var(--sp-8) * 2); padding: var(--sp-1) var(--sp-2);
+  border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); line-height: 1.2;
+}
+.launcher-field small { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
+.launcher-field[data-empty] { color: var(--faint); }
+
+/* Ask inline: Mobius's answer, in its wash with the dashed edge, above the rows that carry it on. */
+.launcher-ans {
+  margin: var(--sp-1) var(--sp-1) var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-control);
+  background: var(--mobius-wash); border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 50%, transparent);
+  font-size: var(--fs-md); color: var(--ink); line-height: 1.5;
+}
+.launcher-ans-text { margin: 0; max-height: calc(var(--sp-8) * 6); overflow: auto; }
+.launcher-ans-text p { white-space: pre-line; }
+.launcher-ans-wait { color: var(--muted); }
+.launcher-ans[data-state="failed"] .launcher-ans-text { color: var(--muted); }
+.launcher-ans-src { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+.launcher-ans-src span { padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--raised); font-size: var(--fs-xs); color: var(--muted); }
+.launcher-ans-text > :first-child { margin-top: 0; }
+.launcher-ans-text > :last-child { margin-bottom: 0; }
+
+/* About this: the selection the AI commands work on, in a hairline chip under the field. */
+.launcher-about {
+  display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) 0; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); min-width: 0;
+}
+.launcher-about small { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); flex: none; }
+.launcher-about-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.launcher-about button {
+  flex: none; width: var(--sp-5); height: var(--sp-5); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); cursor: pointer;
+}
+.launcher-about button:hover { background: var(--sel); color: var(--ink); }
+
+/* Widgets: the day at a glance under the field while nothing is typed (launcher-widgets.ts), as plain words with no
+   boxes: its name small, the one thing worth a look large, and a few quiet words. */
+.launcher-widgets { display: grid; gap: var(--sp-1); padding: 0 0 var(--sp-2); }
+.launcher-widgets .launcher-tile { width: auto; min-width: 0; align-items: stretch; gap: 1px; padding: var(--sp-2); border-radius: 12px; }
+.launcher-widget-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.launcher-widgets .launcher-widget-title .launcher-icon svg { width: var(--sp-4); height: var(--sp-4); padding: 0; }
+.launcher-widget-value, .launcher-widget-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launcher-widget-value { margin-top: 2px; font-size: 18px; letter-spacing: -0.015em; font-weight: var(--fw-semibold); color: var(--ink); }
+.launcher-widget-detail { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.launcher-widgets .launcher-tile[data-quiet] .launcher-widget-value { font-weight: var(--fw-medium); color: var(--muted); }

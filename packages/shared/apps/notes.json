@@ -1,0 +1,23 @@
+{
+  "id": "notes",
+  "name": "Notes",
+  "group": "Essentials",
+  "things": [
+    { "kind": "note", "label": "Note", "one": "note", "many": "notes", "folder": "notes", "ends": [".md"], "page": true, "calls": "notes", "tells": "path", "sync": true }
+  ],
+  "takes": [
+    { "form": "picture", "as": "At the end", "new": "A new note" },
+    { "form": "lines", "as": "As a list", "new": "A new note" },
+    { "form": "words", "as": "At the end", "new": "A new note" },
+    { "form": "table", "as": "At the end", "new": "A new note" },
+    { "form": "film", "as": "At the end", "new": "A new note" },
+    { "form": "sound", "as": "At the end", "new": "A new note" }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "notes/*" }, { "can": "notes.read" }],
+    "change": [{ "can": "files.write", "in": "notes/*" }],
+    "guideNone": "It is plain Markdown, which the file tools say enough about",
+    "tools": { "own": ["notes"], "with": ["comments", "audio"] },
+    "checksNone": "The dates and sums in every page Mobius writes are checked, whichever app it is in"
+  }
+}

@@ -60,13 +60,13 @@ Each step is one PR or a short stack, and each is useful on its own.
   device of the person who brought it, and posts them to the channel when they are kept. The server never records.
 
 **Built first (2a):** `messages.askMobius(account, room, { ask, about, thread })` runs "@Mobius …" on the asker's
-own computer (`crates/mobius-host/src/room_ask.rs`). Messages calls it after the person's own message is sent; it is
+own computer (`crates/mobius-host/src/apps/messages/room_ask.rs`). Messages calls it after the person's own message is sent; it is
 never started by anyone else's message. Mobius is given that conversation's last 40 messages, as this person can read
 them (decrypted on their verified computer). The turn is an ordinary one, so steps that ask wait in the Mobius panel,
 and changes wait for Keep or Discard there. When the turn ends, its last words are posted in the asking message's thread
 as this person, with `org.mobius.agent: { conversation, changed }` in the content. Mobius's apps draw that as Mobius's
 answer (`ChatMessage.mobius`) and give the asker Keep and Discard for that conversation's changes. Other Matrix apps show
-a plain message. In Messages (`apps/desktop/src/messages-mobius.tsx`): Send checks the same rule as the host
+a plain message. In Messages (`apps/desktop/src/apps/messages/messages-mobius.tsx`): Send checks the same rule as the host
 (`asksMobius`). Asked in the conversation, the message's thread opens beside it, and "Mobius is working on it…" shows
 there and under the message until the answer is in its thread. The answer is dashed and marked "Mobius" ("Mobius for
 <name>" for everyone else). For the asker, the turn's waiting changes show under it with Discard and Keep, the same

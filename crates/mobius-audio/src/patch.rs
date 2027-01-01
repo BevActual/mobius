@@ -1,5 +1,5 @@
 //! Instrument devices: a Workbench device that plays a track's notes, as the track's instrument `device` with
-//! `"for": "instrument"` (apps/desktop/src/device-format.ts has the format and its checks). Each note runs the device's
+//! `"for": "instrument"` (apps/desktop/src/apps/music/device-format.ts has the format and its checks). Each note runs the device's
 //! parts on its own: oscillators and noise make the sound, filters, gain, drive and mix shape it on its way to the
 //! output, and envelopes and LFOs move the parts' settings (an envelope cabled to a gain is how a note fades in and
 //! out). Every setting is moved in its own units, as in a sound device.

@@ -90,7 +90,7 @@ pub fn call(number: &str) -> Result<(), String> {
 /// Tests (MOBIUS_TEST=1) open nothing: the file's path is written to the file MOBIUS_TEST_OPENED names.
 pub fn open_media(path: &std::path::Path) -> Result<(), String> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    if crate::media_lib::media_kind(name).is_none() || !path.is_file() {
+    if crate::apps::media::media_lib::media_kind(name).is_none() || !path.is_file() {
         return Err("Only a sound or film file can open in your player.".to_owned());
     }
     if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") {

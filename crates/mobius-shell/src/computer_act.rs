@@ -1,4 +1,4 @@
-//! Mobius acting in other programs on Windows (mobius_host::computer, docs/design/computer-control.md, C2).
+//! Mobius acting in other programs on Windows (mobius_host::computer_use::computer, docs/design/computer-control.md, C2).
 //!
 //! - Finding a control walks UI Automation's control view as reading does, matching the name the model gave.
 //! - A click uses the control's own action where it has one (Invoke, Toggle, Select, Expand), so it lands even if
@@ -19,9 +19,9 @@
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, described, elsewhere, focus, hwnd, with_menus};
-use mobius_host::computer::{Action, Button, CHOICES, Control, Hand, Mark, PAGE, Person, Target, not_a_field, only_words, takes_keys, takes_text};
+use mobius_host::computer_use::computer::{Action, Button, CHOICES, Control, Hand, Mark, PAGE, Person, Target, not_a_field, only_words, takes_keys, takes_text};
 use crate::computer_keys::{Burst, landed, mark, ours, typed};
-use mobius_host::watching::by_hand;
+use mobius_host::computer_use::watching::by_hand;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};

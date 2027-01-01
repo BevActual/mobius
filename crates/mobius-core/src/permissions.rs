@@ -101,7 +101,7 @@ impl Policy {
 
     /// Capabilities that can never be allowed standing: each use needs its own approval.
     pub fn default_floors() -> Self {
-        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write", "computer.commit"])
+        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.act", "browser.commit", "drives.write", "computer.commit"])
     }
 
     #[must_use]
@@ -158,7 +158,7 @@ impl Policy {
             return Verdict::Allow { consume: None };
         }
         let floor = self.is_floor(capability);
-        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && resource_matches(r.resource.as_deref(), resource));
+        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && (resource_matches(r.resource.as_deref(), resource) || (effect != RuleEffect::Allow && (is_the_folder(r.resource.as_deref(), resource) || is_on_the_site(r.resource.as_deref(), resource)))));
         let denied_by_rule = rule(RuleEffect::Deny);
         let always_ask = principal.kind == PrincipalKind::Agent && rule(RuleEffect::Ask);
         let mut standing = false;
@@ -233,6 +233,26 @@ pub fn is_workspace_reading(capability: &Capability) -> bool {
 #[must_use]
 pub fn is_reversible(capability: &Capability) -> bool {
     REVERSIBLE.contains(&capability.as_str())
+}
+
+/// Whether a call is on the very folder a rule is about (`notes` for `notes/*`): renaming all that is in it, say. Only a
+/// rule that refuses or asks reaches that far; what is allowed is what is in the folder.
+fn is_the_folder(pattern: Option<&str>, resource: Option<&str>) -> bool {
+    pattern.and_then(|p| p.strip_suffix("/*")).is_some_and(|folder| resource == Some(folder))
+}
+
+/// What the pattern of a rule for a whole website begins with: `site:claims.example`.
+pub const SITE: &str = "site:";
+/// Filling in and clicking on a website, and the step there that can't be taken back.
+pub const USE_A_SITE: &str = "browser.act";
+pub const FINISH_ON_A_SITE: &str = "browser.commit";
+
+/// Whether a call is on the website a rule is about: that host or one under it, whatever the scheme or the port. Only a
+/// rule that refuses or asks is written so; what is allowed names one exact origin.
+fn is_on_the_site(pattern: Option<&str>, resource: Option<&str>) -> bool {
+    let (Some(site), Some((_, rest))) = (pattern.and_then(|p| p.strip_prefix(SITE)), resource.and_then(|r| r.split_once("://"))) else { return false };
+    let host = rest.split(['/', ':']).next().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+    !site.is_empty() && (host == site || host.strip_suffix(site).is_some_and(|under| under.ends_with('.')))
 }
 
 /// `None` matches every resource. A pattern ending in `*` matches by prefix (write patterns as `https://host/*`,
@@ -334,12 +354,12 @@ mod tests {
             rule("tasks.write", None, Effect::Allow),
             rule("files.write", Some("notes/*"), Effect::Allow),
             rule("browser.navigate", None, Effect::Deny),
-            rule("browser.interact", None, Effect::Allow),
+            rule("browser.act", None, Effect::Allow),
         ]);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("tasks.write"), Some("Inbox")), Verdict::Allow { consume: None });
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), Some("notes/Plan.md")), Verdict::Allow { consume: None });
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), Some("drafts/x.md")), Verdict::Ask, "only under notes/");
-        assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.interact"), None), Verdict::Ask, "a floor is still asked");
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.act"), None), Verdict::Ask, "a floor is still asked");
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.navigate"), Some("https://a.example")), Verdict::Deny);
         let server = Principal::new(PrincipalKind::McpServer, "s").unwrap();
         assert_eq!(p.evaluate(&[], NOW, &server, &cap("tasks.write"), None), Verdict::Ask, "an allow rule is for the agent only");
@@ -359,6 +379,33 @@ mod tests {
         ];
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), Some("https://bank.example/login")), Verdict::Deny);
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), Some("https://news.example/")), Verdict::Allow { consume: None });
+    }
+
+    #[test]
+    fn a_rule_that_refuses_or_asks_covers_the_folder_itself() {
+        let agent = agent("assistant");
+        for (effect, on_folder) in [(RuleEffect::Deny, Verdict::Deny), (RuleEffect::Ask, Verdict::AskPerson), (RuleEffect::Allow, Verdict::Ask)] {
+            let mut p = policy();
+            p.set_rules(vec![Rule { capability: cap("files.write"), resource: Some("notes/*".into()), effect }]);
+            assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes")), on_folder, "{effect:?}");
+            assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes 2")), Verdict::Ask, "{effect:?}");
+        }
+    }
+
+    #[test]
+    fn a_rule_for_a_website_covers_all_of_it_and_nothing_that_looks_like_it() {
+        let who = agent("main");
+        for (effect, want) in [(RuleEffect::Deny, Verdict::Deny), (RuleEffect::Ask, Verdict::AskPerson), (RuleEffect::Allow, Verdict::Ask)] {
+            let mut p = Policy::default_floors();
+            p.set_rules(vec![Rule { capability: cap("browser.act"), resource: Some("site:claims.example".into()), effect }]);
+            let on = |site: &str| p.evaluate(&[], NOW, &who, &cap("browser.act"), Some(site));
+            for site in ["https://claims.example", "http://claims.example", "https://claims.example:8443", "https://www.claims.example", "https://claims.example."] {
+                assert_eq!(on(site), want, "{site}");
+            }
+            for site in ["https://myclaims.example", "https://claims.example.evil.test", "https://evil.test"] {
+                assert_eq!(on(site), Verdict::Ask, "{site}");
+            }
+        }
     }
 
     #[test]
@@ -397,11 +444,11 @@ mod tests {
     #[test]
     fn acting_inside_a_web_page_is_a_floor_but_reading_and_opening_are_not() {
         let a = agent("a");
-        let g = [grant(1, &a, "browser.interact", None, Effect::Allow, Duration::Always), grant(2, &a, "browser.read", None, Effect::Allow, Duration::Always)];
-        assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.interact"), None), Verdict::Ask, "clicking and typing are asked about every time");
+        let g = [grant(1, &a, "browser.act", None, Effect::Allow, Duration::Always), grant(2, &a, "browser.read", None, Effect::Allow, Duration::Always)];
+        assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.act"), None), Verdict::Ask, "what is pressed and typed is never allowed for good");
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), None), Verdict::Allow { consume: None });
-        let once = [grant(3, &a, "browser.interact", None, Effect::Allow, Duration::Once)];
-        assert_eq!(policy().evaluate(&once, NOW, &a, &cap("browser.interact"), None), Verdict::Allow { consume: Some(3) });
+        let once = [grant(3, &a, "browser.act", None, Effect::Allow, Duration::Once)];
+        assert_eq!(policy().evaluate(&once, NOW, &a, &cap("browser.act"), None), Verdict::Allow { consume: Some(3) });
     }
 
     #[test]
@@ -522,7 +569,7 @@ mod tests {
         let always = grant(1, &a, "browser.navigate", Some("https://x.example"), Effect::Allow, Duration::Always);
         assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[always], NOW, &a, &cap("browser.navigate"), Some("https://x.example")), Verdict::Allow { consume: None });
         assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.read"), None), Verdict::Ask);
-        assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.interact"), None), Verdict::Ask);
+        assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.act"), None), Verdict::Ask);
     }
 
     #[test]
@@ -532,8 +579,8 @@ mod tests {
         for name in ["browser.read", "browser.navigate", "demo.anything"] {
             assert_eq!(p.evaluate(&[], NOW, &a, &cap(name), None), Verdict::Allow { consume: None }, "{name}");
         }
-        // Running commands, deleting, secrets and clicking or typing in a page ask in every mode, Off too.
-        for name in ["browser.interact", "process.exec", "fs.delete", "secrets.read"] {
+        // Running commands, deleting, secrets and using a website ask in every mode, Off too.
+        for name in ["browser.act", "browser.commit", "process.exec", "fs.delete", "secrets.read"] {
             assert_eq!(p.evaluate(&[], NOW, &a, &cap(name), None), Verdict::Ask, "{name}");
         }
     }
@@ -561,7 +608,7 @@ mod tests {
     fn the_floors_are_the_same_list_in_both_modes() {
         for mode in [ApprovalMode::Manual, ApprovalMode::Smart, ApprovalMode::Off] {
             let p = in_mode(mode);
-            for floor in ["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write"] {
+            for floor in ["process.exec", "fs.delete", "secrets.read", "browser.act", "browser.commit", "drives.write"] {
                 assert!(p.is_floor(&cap(floor)), "{floor}");
             }
             assert!(!p.is_floor(&cap("browser.read")));

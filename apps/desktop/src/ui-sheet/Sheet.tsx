@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { dayLabel, timeLabel, weekdayLabel } from '../dates';
+import { dayLabel, timeLabel, weekdayLabel } from '../common/time/dates';
 import {
   Menu, Avatar, Button, Checkbox, Chip, Count, Dot, IconButton, ListRow, Meter, ParamCell, ParamGrid, Progress, Segmented, Select, Swatches, type ContentColor,
   Knob, EnvelopeGraph, FilterGraph, StepGrid, panLabel, hertzLabel, type Envelope, type FilterValue,
@@ -21,7 +21,7 @@ import {
   DotMatrix, DotCharacter,
   EmptyState, Busy,
 } from '../ui';
-import { GoButton, Launcher } from '../Launcher';
+import { Launcher } from '../launcher/Launcher';
 import type { AppId } from '../apps';
 
 /**
@@ -240,8 +240,7 @@ function LauncherDemo() {
   ];
   return (
     <div className="sheet-col">
-      <span className="sheet-note">The Go button leads the top bar; one dot while anything waits. It opens the launcher (Ctrl+K)</span>
-      <div className="sheet-row"><GoButton app="mail" waiting={4} keys="Ctrl+K" onOpen={noop} /><GoButton app="calendar" onOpen={noop} /></div>
+      <span className="sheet-note">The launcher (Ctrl+K)</span>
       <Launcher
         inline open now={now} onClose={noop} tabs={[]} onNewTab={noop} onActivateTab={noop} onOpenApp={noop} onAsk={noop}
         pinned={pinned} onPinned={setPinned} waiting={{ mail: 3, calendar: 1 }} recent={recent} onOpenRecent={noop}
@@ -473,8 +472,8 @@ function Composer() {
   const quiet = (text: string, label: string) => <Button kind="quiet" aria-label={label}>{text} <span aria-hidden="true">⌄</span></Button>;
   return (
     <div className="sheet-composer">
-      <Popover label="More for this chat" side="top" trigger={<IconButton label="More for this chat" icon={<Icon d={PLUS} />} />}>
-        <PopoverTitle>This chat</PopoverTitle>
+      <Popover label="More for this thread" side="top" trigger={<IconButton label="More for this thread" icon={<Icon d={PLUS} />} />}>
+        <PopoverTitle>This thread</PopoverTitle>
         <Switch label="Web search" checked={web} onChange={setWeb} />
         <Switch label="Knowledge" detail="Reads and adds to Knowledge" checked={know} onChange={setKnow} />
         <PopoverLink onClick={() => {}}>Manage in Store</PopoverLink>
@@ -781,7 +780,7 @@ export function Sheet() {
             <EmptyState kind="calendar">No events this week.</EmptyState>
             <EmptyState kind="files">This folder is empty.</EmptyState>
             <EmptyState kind="search">Nothing matches “harness q4”.</EmptyState>
-            <EmptyState kind="chats">Chats with Mobius show up here.</EmptyState>
+            <EmptyState kind="chats">Threads with Mobius show up here.</EmptyState>
             <EmptyState kind="done">That’s everything for today.</EmptyState>
           </div>
           <div className="sheet-row">

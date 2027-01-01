@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { APP_SETTINGS, appSettings, count, line, part } from './app-settings';
-import { UNDO_SEND_KEY, undoSendMs } from '../mail-prefs';
-import { readExportSettings } from '../photo-view';
+import { UNDO_SEND_KEY, undoSendMs } from '../apps/mail/mail-prefs';
+import { readExportSettings } from '../apps/photo/photo-view';
 
 const kept = new Map<string, string>();
 beforeEach(() => {

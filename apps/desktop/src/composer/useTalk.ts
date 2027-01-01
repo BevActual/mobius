@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { encodeWav, LISTENING_RATE } from '../bridge/wav';
 import { pauseFor, startTalk, talkStep, PEEK_MS, PRE_ROLL_MS, type TalkState } from './talk';
+import { heardFrom } from '../common/media/sound-devices';
 
 /** How often the microphone's level is read, in milliseconds. */
 const TICK_MS = 50;
@@ -76,7 +77,7 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, wo
     // The voice models on this computer start loading now, while the person draws breath.
     void window.mobius.voice?.warm?.().catch(() => undefined);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: heardFrom({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }) });
       // At the rate listening takes, where the computer can; otherwise the host asks for it converted.
       let context: AudioContext;
       try { context = new AudioContext({ sampleRate: LISTENING_RATE }); } catch { context = new AudioContext(); }

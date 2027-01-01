@@ -8,9 +8,10 @@ another. On a 12 GB card, the 9B model (6.8 GB) and the Studio voice (5.3 GB) al
 
 | Part | Where |
 | --- | --- |
-| The manager: who is loaded, who rests, who comes back | `crates/mobius-host/src/model_memory.rs` |
+| The manager: who is loaded, who rests, who comes back | `crates/mobius-center/src/model/model_memory.rs` |
 | The local AI model: rests, and loads when it is asked something | `crates/mobius-cored/src/local_server.rs` |
-| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-host/src/sound_local.rs` |
+| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-center/src/sound/sound_local.rs` |
+| Lab's Test, and the model chosen for sorting mail | `crates/mobius-host/src/apps/lab/{test,job}.rs` |
 | The sums: does it fit as usual, has another program come | `crates/mobius-runtime/src/room.rs` |
 
 The everyday voices run on the processor and aren't managed here.
@@ -50,6 +51,7 @@ The everyday voices run on the processor and aren't managed here.
 | Asked for | Used instead |
 | --- | --- |
 | Quick model | The chat model |
+| Live's own model, where one is chosen | The chat model. One model runs here at a time, so a different one than the chat or quick jobs already uses here can't be chosen |
 | Studio voice | The next voice in Settings; loaded anyway when there is none |
 | Change Voice, Sing, listening | The processor |
 | Songs and sounds | Nothing: they load with what there is, as before |
@@ -62,20 +64,22 @@ The everyday voices run on the processor and aren't managed here.
   loads, and a game isn't noticed.
 - A game is noticed within 15 seconds, by memory only: less than 1 GB free, and at least 384 MB taken since the models
   loaded.
-- What each needs is worked out from the size of its files, not measured. For pictures (6.4 GB) and shots (9.7 GB) it is the
-  largest part of the model and a guess at its working space.
+- What each needs is worked out from the size of its files, not measured. For pictures (6.4 GB) and shots (7.6 GB) it is the
+  largest part of the model and 2 GB to work in. On a 12 GB card a picture made from another took 6.3 GB, and a shot of 3
+  seconds 6.1 GB (2026-12-25). A shot of 5 seconds and a picture made from four others have not been measured.
+  For 3D models it is all of its parts (6.5 GB) and a guess of 3 GB to work in.
 - Of pictures and shots only one stays loaded, since each also holds up to 10 GB of ordinary memory.
 
 ## To check on a real graphics card
 
-None of this has run on one.
+The rules above have not run on one yet; only the picture and shot program has, by itself.
 
 1. Memory in `nvidia-smi` before a model rests, 5 seconds after, and once it is back. Seconds it takes to come back.
 2. It comes back at the same port on Windows, straight after a stop.
 3. A game takes the memory: the model is gone within 15 seconds or so, and back after the game.
 4. A shot while the quick model is loaded: the model rests, the shot is finished, the model comes back.
 5. A question to a chat model on this computer, a song and a picture, each while a shot is being made: the shot is finished
-   every time. Note the most memory a picture and a shot take, to replace the guesses.
+   every time. Note the most memory a shot of 5 seconds and a picture made from four others take.
 6. Listening and Change Voice with a full card use the processor.
 7. End Mobius in Task Manager with a song model or the picture model loaded: its program goes too.
 

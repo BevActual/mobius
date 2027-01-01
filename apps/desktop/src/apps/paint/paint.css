@@ -1,0 +1,352 @@
+/* Paint (docs/design/paint.md) in the panel look: the picture on the frame's grey, the tools in the window's toolbar,
+   the Pictures list at the left and Layers at the right. Sizes and colours come from tokens.css; the checkerboard and
+   the brush outline are drawn on the canvas itself. */
+
+.stage .paint-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--frame); }
+.paint-page svg, .paint-side svg, .paint-layers svg, :is(.paint-over) .paint-tool svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.paint-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+.paint-screen { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.paint-stage[data-tool="brush"] .paint-screen, .paint-stage[data-tool="eraser"] .paint-screen { cursor: none; }
+.paint-stage[data-tool="picker"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="hand"] .paint-screen { cursor: grab; }
+.paint-stage[data-panning] .paint-screen { cursor: grabbing; }
+.paint-foot {
+  display: flex; align-items: center; gap: var(--sp-4); margin: 0; height: var(--row-h); padding: 0 var(--sp-4); border-top: var(--hairline-w) solid var(--line);
+  background: var(--paper); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.paint-foot span:last-child { margin-left: auto; }
+.paint-message { position: absolute; left: 50%; bottom: calc(var(--row-h) + var(--sp-3)); transform: translateX(-50%); margin: 0; padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-pill); background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--ink); font-size: var(--fs-sm); }
+.paint-page > .empty-state { margin: auto; }
+
+/* Toolbar. */
+:is(.paint-over) .paint-tools { display: flex; gap: 2px; }
+:is(.paint-over) .paint-tool[aria-checked="true"] { background: var(--sel); color: var(--ink); }
+:is(.paint-over) .paint-slider { width: 196px; grid-template-columns: max-content minmax(64px, 1fr) 46px; font-size: var(--fs-sm); }
+:is(.paint-over) .paint-slider .ui-slider-name { color: var(--muted); }
+:is(.paint-over) .paint-tb-spacer { flex: 1; }
+:is(.paint-over) .paint-zoom { min-width: 52px; font-variant-numeric: tabular-nums; }
+
+/* Pictures. */
+.paint-side .paint-row { display: flex; align-items: center; gap: var(--sp-2); }
+.paint-side .paint-thumb { width: 32px; height: 24px; flex: none; display: grid; place-items: center; border-radius: var(--radius-small); background: var(--frame); overflow: hidden; }
+.paint-side .paint-thumb img { max-width: 100%; max-height: 100%; }
+.paint-side .paint-size { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.paint-rename { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); padding: 2px var(--sp-1); }
+
+/* New picture. */
+.paint-new .ui-dialog-body { display: grid; gap: var(--sp-3); }
+.paint-new-size { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+
+/* Layers. */
+.paint-layers { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.paint-layers-empty { margin: var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+.paint-layer-tools { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2) 0; }
+.paint-layer-new { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 var(--sp-2) 0 var(--sp-1); font-size: var(--fs-sm); white-space: nowrap; }
+.paint-layers .paint-layer-new svg { width: 16px; height: 16px; }
+.paint-layer-more { margin-left: auto; }
+.paint-layers .paint-layer-more svg { stroke-width: 2.4; }
+.paint-layer-tools .strip-btn:disabled { opacity: 0.4; }
+.paint-layer-list { list-style: none; margin: 0; padding: var(--sp-1); flex: 1; min-height: 0; overflow: auto; }
+.paint-layer { display: flex; align-items: center; gap: var(--sp-2); min-height: calc(var(--row-h) + 12px); padding: 0 var(--sp-2) 0 var(--sp-1); border-radius: var(--radius-control); cursor: default; user-select: none; }
+.paint-layer:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-layer[aria-selected="true"] { background: var(--sel); }
+.paint-layer[data-hidden] .paint-layer-name, .paint-layer[data-hidden] .paint-layer-thumb { opacity: 0.45; }
+.paint-eye { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
+.paint-eye:hover { color: var(--ink); }
+.paint-layer-thumb {
+  width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line);
+  background: repeating-conic-gradient(#e6e6e6 0 25%, #ffffff 0 50%) 0 0 / 8px 8px;
+}
+/* Where a row that is dragged would land. */
+.paint-layer-list > li { position: relative; }
+.paint-layer-list > li[data-drop='above']::before, .paint-layer-list > li[data-drop='below']::after { content: ''; position: absolute; left: var(--sp-1); right: var(--sp-1); height: 2px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.paint-layer-list > li[data-drop='above']::before { top: -1px; }
+.paint-layer-list > li[data-drop='below']::after { bottom: -1px; }
+.paint-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paint-layer-blend, .paint-layer-lock { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+/* Layer groups: a folder row, its layers set in under it. */
+.paint-group { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--row-h); padding: 0 var(--sp-2) 0 0; border-radius: var(--radius-control); cursor: default; user-select: none; font-weight: var(--fw-medium); }
+.paint-group:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-group[aria-selected="true"] { background: var(--sel); }
+.paint-group[data-hidden] .paint-layer-name, .paint-group[data-hidden] .paint-group-icon { opacity: 0.45; }
+.paint-group-fold { display: grid; place-items: center; width: 20px; height: 26px; flex: none; padding: 0; border: 0; background: none; color: var(--muted); }
+.paint-group-fold:hover { color: var(--ink); }
+.paint-group-fold svg, .paint-group-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.paint-group-icon { display: grid; place-items: center; flex: none; color: var(--muted); }
+.paint-layer[data-in-group] { margin-left: var(--sp-5); box-shadow: inset var(--hairline-w) 0 0 var(--line); }
+.paint-layer[data-group-hidden] .paint-layer-name, .paint-layer[data-group-hidden] .paint-layer-thumb { opacity: 0.45; }
+.paint-reference-note { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.paint-layer-props { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+
+/* Brush and colour pickers (round 2). */
+:is(.paint-over) .paint-brush-trigger { display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+:is(.paint-over) .paint-brush-trigger:hover, :is(.paint-over) .paint-brush-trigger[data-popup-open] { background: var(--sel); }
+:is(.paint-over) .paint-brush-trigger svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
+:is(.paint-over) .paint-color-trigger { width: 22px; height: 22px; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); cursor: pointer; }
+:is(.paint-over) .paint-color-trigger:hover, :is(.paint-over) .paint-color-trigger[data-popup-open] { box-shadow: 0 0 0 2px var(--sel), 0 0 0 calc(2px + var(--hairline-w)) var(--line); }
+.paint-brush-pop { width: 300px; max-height: min(640px, calc(100vh - 96px)); overflow-y: auto; }
+.paint-brush-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.paint-brush-row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.paint-brush-row:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.paint-brush-row[aria-checked="true"] { background: var(--sel); }
+.paint-brush-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+:is(.paint-over) .paint-brush-trigger .paint-brush-preview { width: 64px; height: 20px; box-shadow: none; background: none; }
+.paint-brush-preview { width: 100%; height: 36px; border-radius: var(--radius-small); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.paint-brush-preview[data-paper="light"] { background: #f4f1ea; }
+.paint-brush-preview[data-paper="dark"] { background: #26282d; }
+.paint-brush-settings { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.paint-brush-foot { display: flex; justify-content: flex-end; padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
+.paint-color-pop { width: 248px; }
+.paint-color-square { position: relative; height: 160px; border-radius: var(--radius-small); cursor: crosshair; touch-action: none; }
+.paint-color-hue { position: relative; height: 14px; margin: var(--sp-2) 0; border-radius: var(--radius-pill); background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; touch-action: none; }
+.paint-color-square:focus-visible, .paint-color-hue:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-color-thumb { position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgb(0 0 0 / 0.35); pointer-events: none; }
+.paint-color-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.paint-color-swatch { aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius-small); box-shadow: inset 0 0 0 var(--hairline-w) rgb(0 0 0 / 0.15); cursor: pointer; }
+.paint-color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3px var(--ink); }
+.paint-color-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Selections and transform (round 3). */
+.paint-stage[data-tool="select"] .paint-screen, .paint-stage[data-tool="wand"] .paint-screen, .paint-stage[data-tool="bucket"] .paint-screen, .paint-stage[data-tool="gradient"] .paint-screen { cursor: crosshair; }
+.paint-stage[data-tool="move"] .paint-screen, .paint-stage[data-grab="move"] .paint-screen { cursor: move; }
+.paint-stage[data-grab="rotate"] .paint-screen { cursor: alias; }
+.paint-stage[data-grab="nwse-resize"] .paint-screen { cursor: nwse-resize; }
+.paint-stage[data-grab="nesw-resize"] .paint-screen { cursor: nesw-resize; }
+.paint-stage[data-grab="ns-resize"] .paint-screen { cursor: ns-resize; }
+.paint-stage[data-grab="ew-resize"] .paint-screen { cursor: ew-resize; }
+.paint-transform-bar {
+  position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised);
+  box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-menu); font-size: var(--fs-sm);
+}
+.paint-transform-read { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Layer masks and sizes (round 4). */
+.paint-mask-thumb { display: grid; place-items: center; flex: none; padding: 0; border: 0; border-radius: var(--radius-small); background: none; cursor: pointer; }
+.paint-mask-thumb[data-off] .paint-layer-thumb { opacity: 0.4; }
+.paint-mask-thumb[aria-pressed="true"] .paint-layer-thumb, .paint-layer-thumb[data-target] { box-shadow: 0 0 0 2px var(--ink); }
+.paint-size-now { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.paint-anchor { display: grid; grid-template-columns: repeat(3, 28px); gap: 4px; }
+.paint-anchor-cell { width: 28px; height: 28px; padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); cursor: pointer; }
+.paint-anchor-cell[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.paint-anchor-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* Text being typed on the picture (round 4b). */
+.paint-typing {
+  position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed rgb(0 0 0 / 0.6); outline-offset: 2px;
+  background: transparent; resize: none; overflow: hidden; white-space: pre; caret-color: currentColor;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.5);
+}
+.paint-stage[data-tool="text"] .paint-screen { cursor: text; }
+.paint-stage[data-tool="clone"] .paint-screen { cursor: none; }
+
+/* Adjustment layers: an icon where the thumbnail would be (they have no pixels); their sliders above Opacity. */
+.paint-layer-adjust { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-small); background: var(--wash); color: var(--ink); }
+.paint-layer-adjust svg { width: 20px; height: 20px; }
+.paint-layer[data-hidden] .paint-layer-adjust { opacity: 0.45; }
+.paint-adjust { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); }
+/* A clipped layer sits in from the layer it shows through, with a hooked arrow down to it. */
+.paint-layer[data-clip] { padding-left: var(--sp-3); }
+/* Mobius's layers, until kept: dashed, as its changes are everywhere. */
+.paint-layer[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: -2px; }
+.paint-between-bar { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - var(--sp-3) * 2); gap: var(--sp-1) var(--sp-3); }
+.paint-between-bar .paint-between-mark { display: grid; color: var(--ink); }
+.paint-review-bar { box-shadow: var(--shadow-menu); border: var(--hairline-w) dashed var(--mobius); }
+.paint-layer-clip { display: grid; place-items: center; flex: none; width: 14px; margin-right: calc(var(--sp-1) * -1); color: var(--muted); }
+.paint-layer-clip svg { width: 14px; height: 14px; }
+
+/* Generative fill: what goes in the selection, asked in the bar over the picture, then Keep, Try another or Discard. */
+.paint-fill-form { display: flex; align-items: center; gap: var(--sp-2); }
+.paint-fill-ask { width: min(420px, 50vw); height: 30px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--wash); color: var(--ink); font: inherit; }
+.paint-fill-ask:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
+
+/* A filter's amount, beside its Cancel and Apply. */
+.paint-progress { width: 260px; height: 6px; accent-color: var(--ink); }
+.paint-filter-bar .ui-slider, .paint-filter-bar > :first-child { min-width: 240px; }
+
+/* Layer styles: the shadow's and outline's settings under the layer's own. */
+.paint-style { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line); }
+.paint-style-colour { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.paint-style-swatch { width: 16px; height: 16px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.paint-style-colour > :last-child { margin-left: auto; }
+
+/* The animation's timeline (PaintTimeline.tsx): a panel under the picture. A drawing is a card of paper, as wide as it
+   is held; the row being drawn on is taller, so its drawings can be told apart. */
+.paint-timeline { --tl-name: 168px; --tl-frame: 20px; --tl-paper: #f7f2ea; display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: var(--fs-sm); }
+.paint-tl-head { flex: none; display: flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-3); overflow-x: auto; scrollbar-width: none; }
+.paint-tl-head > * { flex: none; }
+.paint-tl-play { display: grid; place-items: center; width: 30px; height: 30px; margin-right: var(--sp-1); padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); cursor: pointer; }
+.paint-tl-play svg { width: 18px; height: 18px; fill: currentColor; }
+.paint-tl-head .strip-btn[aria-pressed='true'] { color: var(--app-canvas); }
+.paint-tl-at { height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.paint-tl-at:hover { background: var(--sel); }
+.paint-tl-at b { font-weight: var(--fw-medium); color: var(--ink); }
+.paint-tl-new { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 var(--sp-2) 0 var(--sp-1); }
+.paint-tl-end { display: inline-flex; align-items: center; gap: var(--sp-3); margin-left: auto; padding-left: var(--sp-3); }
+.paint-tl-set { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); white-space: nowrap; }
+.paint-tl-set[data-side='before'] > :first-child { color: color-mix(in srgb, #e23d3d 75%, var(--ink)); }
+.paint-tl-set[data-side='after'] > :first-child { color: color-mix(in srgb, #28aa5a 75%, var(--ink)); }
+.paint-tl-scroll { flex: 1; min-height: 0; overflow: auto; }
+.paint-tl-body { position: relative; min-width: 100%; min-height: 100%; }
+.paint-tl-ruler { position: sticky; top: 0; z-index: 4; display: flex; height: 24px; background: var(--page); }
+.paint-tl-corner, .paint-tl-name { position: sticky; left: 0; z-index: 3; flex: none; width: var(--tl-name); background: var(--page); }
+.paint-tl-marks { position: relative; flex: 1; touch-action: none; cursor: ew-resize;
+  background: repeating-linear-gradient(90deg, transparent 0 9.5px, var(--line) 9.5px 10.5px, transparent 10.5px var(--tl-frame)) 0 100% / 100% 5px no-repeat; }
+.paint-tl-mark, .paint-tl-chip { position: absolute; top: 2px; transform: translateX(-50%); font-size: var(--fs-floor); line-height: 15px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.paint-tl-chip { min-width: 22px; padding: 0 var(--sp-1); border-radius: var(--radius-small); background: var(--ink); color: var(--on-ink); text-align: center; font-weight: var(--fw-medium); }
+.paint-tl-row { display: flex; height: 30px; }
+.paint-tl-row[data-active] { height: 50px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.paint-tl-name { display: flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-2); cursor: default; }
+.paint-tl-row[data-active] .paint-tl-name { background: color-mix(in srgb, var(--ink) 4%, var(--page)); font-weight: var(--fw-medium); }
+.paint-tl-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paint-tl-track { position: relative; flex: 1; }
+.paint-tl-row[data-kind='drawings'] .paint-tl-track { background: repeating-linear-gradient(90deg, transparent 0 19px, var(--line-soft) 19px var(--tl-frame)); }
+.paint-tl-card, .paint-tl-draw, .paint-tl-still { position: absolute; top: 3px; bottom: 3px; border-radius: var(--radius-control); }
+.paint-tl-card { display: flex; align-items: center; padding: 0; border: 0; overflow: hidden; background: var(--tl-paper); box-shadow: 0 0 0 1px color-mix(in srgb, #1b1b1a 16%, transparent); cursor: grab; touch-action: none; }
+/* Its right edge: how long it is held. */
+.paint-tl-card::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 7px; cursor: ew-resize; }
+.paint-tl-card:hover { background: var(--tl-paper); }
+.paint-tl-card[aria-selected='true'] { z-index: 1; box-shadow: 0 0 0 2px var(--app-canvas); }
+/* Mobius's, until kept: the paper is light in every theme, so its dashes are dark. */
+.paint-tl-card[data-between] { background: #dddcf6; box-shadow: none; outline: 1px dashed #4a4690; outline-offset: -1px; }
+.paint-tl-card[data-between][aria-selected='true'] { box-shadow: 0 0 0 2px var(--app-canvas); }
+.paint-tl-card[data-drag] { z-index: 2; cursor: grabbing; }
+.paint-tl-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-tl-card[data-hidden], .paint-tl-row[data-hidden] .paint-tl-track { opacity: 0.4; }
+.paint-tl-thumb { flex: none; height: calc(100% - 4px); margin-left: 3px; object-fit: contain; object-position: 0 50%; }
+.paint-tl-held { position: absolute; right: 8px; left: 62px; top: 50%; height: 7px; margin-top: -3.5px; border-right: 1px solid #a89f92; background: linear-gradient(#a89f92, #a89f92) 0 50% / 100% 1px no-repeat; }
+.paint-tl-draw { display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 1px dashed var(--faint); background: none; color: var(--muted); font: inherit; overflow: hidden; cursor: pointer; }
+.paint-tl-draw svg, .paint-tl-add svg, .paint-tl-new svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
+.paint-tl-draw:hover { border-color: var(--ink); color: var(--ink); }
+.paint-tl-still { left: 0; background: color-mix(in srgb, var(--ink) 9%, transparent) 0 50% / auto 100% repeat-x; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
+.paint-tl-add { position: sticky; left: 0; display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 var(--sp-2) 0 10px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.paint-tl-add:hover { color: var(--ink); }
+/* Past the last frame. */
+.paint-tl-adds { position: sticky; left: 0; display: inline-flex; }
+.paint-tl-row[data-kind='sound'] { height: 40px; --tl-sound: var(--c-pink); }
+.paint-tl-row[data-voice] { --tl-sound: var(--c-teal); }
+.paint-tl-sound { position: absolute; top: 3px; bottom: 3px; padding: 0; border: 0; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--tl-sound) 24%, var(--page)); cursor: grab; touch-action: none; }
+.paint-tl-sound:active { cursor: grabbing; }
+.paint-tl-sound:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-tl-sound svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.paint-tl-sound path { fill: none; stroke: color-mix(in srgb, var(--tl-sound) 80%, var(--ink)); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+/* What is said, over where it is said: the voice's shape makes room under it. */
+.paint-tl-row[data-kind='sound'][data-words] { height: 50px; }
+.paint-tl-row[data-words] .paint-tl-sound svg { height: calc(100% - 13px); margin-top: 13px; }
+.paint-tl-word { position: absolute; top: 1px; overflow: hidden; color: var(--ink); font-size: var(--fs-floor); line-height: 14px; white-space: nowrap; pointer-events: none; }
+/* A line down the drawings where each beat falls; the first of a bar is stronger. */
+.paint-tl-beat { position: absolute; top: 24px; bottom: 0; z-index: 1; width: 1px; margin-left: -1px; background: color-mix(in srgb, var(--c-pink) 34%, transparent); pointer-events: none; }
+.paint-tl-beat[data-strong] { width: 2px; margin-left: -1.5px; background: color-mix(in srgb, var(--c-pink) 75%, transparent); }
+.paint-tl-after { position: absolute; top: 24px; right: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 5%, transparent); border-left: 1px solid var(--line); pointer-events: none; }
+.paint-tl-line { position: absolute; top: 18px; bottom: 0; left: -0.75px; z-index: 2; width: 1.5px; background: var(--ink); pointer-events: none; }
+/* The Mouths panel: a tile for each mouth to draw, then the voice they follow. */
+.paint-mouths { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; padding: var(--sp-3); overflow: auto; }
+.paint-mouths-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.paint-mouth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.paint-mouth { position: relative; display: grid; place-items: center; height: 64px; padding: var(--sp-3) 0 0; border: 0; border-radius: var(--radius-control); overflow: hidden; background: #fbfaf7; box-shadow: 0 0 0 1px color-mix(in srgb, #1b1b1a 16%, transparent); color: #1b1b1a; font: inherit; cursor: pointer; }
+.paint-mouth:hover { background: #f3f1ea; }
+.paint-mouth[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--app-canvas); }
+.paint-mouth:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.paint-mouth-name { position: absolute; top: var(--sp-1); left: var(--sp-2); color: #6b655c; font-size: var(--fs-floor); font-weight: var(--fw-medium); }
+.paint-mouth-empty { color: #8a8378; font-size: var(--fs-xs); }
+.paint-mouth .paint-tl-thumb { height: 40px; margin: 0; object-position: 50% 50%; }
+.paint-mouths-part { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.paint-mouths-said { display: flex; flex-direction: column; gap: var(--sp-1); }
+.paint-mouths-said textarea { padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); color: var(--ink); font: inherit; resize: vertical; }
+.paint-mouths-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.paint-mouths-row .paint-progress { flex: 1; width: auto; min-width: 0; }
+.paint-mouths-link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* The canvas turned on screen (4, 6; 5 straightens): the picture and its overlays turn together. */
+.paint-turn { position: absolute; inset: 0; transform-origin: 50% 50%; transition: transform var(--dur-fast) var(--ease); }
+.paint-export { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }
+.paint-export-row { display: flex; flex-direction: column; gap: var(--sp-1); }
+.paint-export-row > span { font-size: var(--fs-sm); font-weight: var(--fw-medium, 500); color: var(--muted); }
+
+/* The new look (new-look.css): how the tool in hand works, and the zoom, over the picture. */
+.app[data-one] .stage .paint-page { padding-top: var(--bar-h); }
+.paint-over { flex: none; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-4); background: var(--page); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); overflow-x: auto; scrollbar-width: none; font-size: var(--fs-sm); }
+.paint-over-item { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.paint-over-end { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; position: sticky; right: 0; background: var(--page); }
+/* The brush's settings, the picture and its facts stand on one surface, up under the bar. */
+.app[data-one] .stage .paint-page .paint-over { background: none; border: 0; }
+.app[data-one] .stage .paint-page .paint-foot { background: none; border: 0; }
+.app[data-one] .stage .paint-page .paint-over-end { background: var(--frame); }
+.app[data-one] .ui-panels-content:has(> .paint-page .paint-stage)::before { display: none; }
+
+/* With the Desk on (docs/design/paint.md): the picture to the window's edge under the bar, and over it two upright glass
+   capsules at the left (PaintHand.tsx), what the tool in hand needs at the foot, and the layers as a small card. */
+.app.app[data-one] .stage .paint-page[data-desk] { padding-top: 0; container: paint / size; --foot-at: var(--sp-3); }
+:is(.paint-hold, .paint-stroke).glass-over { position: absolute; z-index: 4; left: var(--sp-3); top: calc(var(--bar-h) + var(--sp-2)); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 44px; height: auto; padding: 4px; border-radius: 22px; color: var(--ink); }
+.paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2) + 8 * 38px + 6px + 10px); padding: 10px 4px 6px; }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger) { flex: none; display: grid; place-items: center; min-width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is([aria-pressed='true'], [aria-checked='true']) { background: var(--pick); color: var(--tint-ink); }
+:is(.paint-hold, .paint-stroke, .paint-now) button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+:is(.paint-hold, .paint-stroke, .paint-now) button:disabled { opacity: 0.4; }
+.paint-stroke .paint-color-trigger { flex: none; width: 28px; height: 28px; margin: 4px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); cursor: default; }
+.paint-upright { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 36px; padding-bottom: 4px; border-radius: 18px; touch-action: none; cursor: ns-resize; }
+.paint-upright:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.paint-upright[aria-disabled] { opacity: 0.35; cursor: default; }
+.paint-upright-track { position: relative; width: 4px; height: 72px; margin: 9px 0 6px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.paint-upright-track > span { position: absolute; left: 50%; width: 18px; height: 18px; margin: 0 0 -9px -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.35); }
+.paint-upright svg { width: 16px; height: 16px; }
+.paint-upright .paint-half { fill: currentColor; stroke: none; }
+.paint-upright-now.glass-over { position: absolute; left: calc(100% + 12px); top: 24px; height: 28px; padding: 0 var(--sp-3); border-radius: 14px; color: var(--ink); font-size: var(--fs-sm); line-height: 28px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.paint-now.glass-over { position: absolute; z-index: 4; left: 50%; bottom: var(--foot-at); translate: -50% 0; display: flex; align-items: center; gap: var(--sp-1); max-width: calc(100% - var(--sp-6)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); font-size: var(--fs-sm); overflow-x: auto; scrollbar-width: none; }
+.paint-now-part { flex: none; display: flex; align-items: center; gap: 2px; }
+.paint-now-part[data-words] { gap: var(--sp-3); padding: 0 var(--sp-3); }
+.paint-now-part + .paint-now-part { border-left: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); padding-left: 6px; margin-left: 2px; }
+.paint-now-part[data-words]:not(:first-child) { padding-left: var(--sp-3); }
+.paint-now-part[data-words] .ui-segmented { height: 30px; }
+.paint-now-part[data-words] .ui-segment[aria-checked='true'] { background: var(--pick); color: var(--tint-ink); box-shadow: none; }
+.paint-now .paint-slider { width: 190px; grid-template-columns: max-content minmax(56px, 1fr) 46px; }
+.paint-now .paint-slider .ui-slider-name { color: var(--muted); }
+
+/* In a smaller window the open thread slides over the page (new-look.css), and so would the layers' own column. Paint keeps
+   to the room the thread leaves, and the column stands beside the picture while there is room for both, so nothing of
+   the picture's lies under either. */
+@media (max-width: 1100px) {
+  .app[data-one] .ui-panels[data-app="canvas"] { margin-right: var(--covered, 0px); container: paint-room / inline-size; }
+  .ui-panels[data-app="canvas"] > * { --covered: 0px; }
+}
+@container paint-room (min-width: 640px) {
+  :root .app.app.app[data-one] .ui-panels[data-app="canvas"] > .ui-dock[data-dock="right"] { position: relative; z-index: auto; box-shadow: none; }
+}
+
+/* The layers: names and small pictures. What else a row has comes when it is pointed at. */
+.paint-layer-card { position: absolute; z-index: 5; right: var(--sp-3); bottom: var(--sp-3); box-sizing: border-box; display: flex; width: 224px; max-height: min(440px, calc(100% - var(--bar-h) - var(--sp-6))); border-radius: var(--radius-float); background: var(--page); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.45); overflow: hidden; }
+.paint-layers[data-card] { flex: 1; min-width: 0; height: auto; }
+.paint-layers[data-card] .paint-layer-list { flex: 0 1 auto; padding: 6px 6px 0; }
+.paint-layers[data-card] .paint-layer { position: relative; min-height: 46px; padding: 0 var(--sp-2) 0 6px; border-radius: 12px; font-size: var(--fs-md); }
+.paint-layers[data-card] .paint-layer-thumb { width: 44px; height: 32px; object-fit: cover; }
+.paint-layers[data-card] .paint-layer > .paint-eye { order: 9; margin-right: -4px; opacity: 0; }
+.paint-layers[data-card] .paint-layer:is(:hover, :focus-within, [data-hidden]) > .paint-eye { opacity: 1; }
+.paint-layers[data-card] .paint-layer-tools { flex: none; padding: 4px 6px 6px; }
+.paint-layers[data-card] .paint-layer-new { color: var(--muted); font-size: var(--fs-md); }
+.paint-layers[data-card] .paint-layer-props { flex: 0 1 auto; min-height: 0; margin-top: 6px; overflow: auto; }
+
+/* What matters while painting, at the lower left; the rest of the line is for screen readers. */
+.paint-notes { position: absolute; z-index: 4; left: var(--sp-3); bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); pointer-events: none; }
+.paint-zoom-now.glass-over { height: 28px; border-radius: 14px; color: var(--ink); opacity: 0; transition: opacity var(--dur-med) var(--ease); }
+.paint-zoom-now.glass-over:is([data-shown], :focus-within) { opacity: 1; pointer-events: auto; }
+.paint-zoom-now .paint-zoom { width: auto; min-width: 44px; height: 26px; padding: 0 var(--sp-2); color: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.app[data-one] .stage .paint-page .paint-notes .paint-foot { height: auto; min-height: 1px; padding: 0; color: #f4f5f7; }
+.paint-notes .paint-foot > span:not([data-note]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.paint-notes .paint-foot > [data-note] { margin: 0; padding: 5px 12px; border-radius: 14px; background: rgb(29 31 36 / 0.72); }
+.paint-page[data-desk] .paint-message { z-index: 6; bottom: calc(var(--foot-at) + 52px); }
+.paint-page[data-desk] .paint-transform-bar { z-index: 5; bottom: var(--foot-at); }
+
+/* A small view: the tools lie along the foot, the brush's own stay at the left. */
+@container paint (max-width: 760px) or (max-height: 700px) {
+  .paint-hold.glass-over { left: 50%; top: auto; bottom: var(--sp-3); translate: -50% 0; flex-direction: row; width: auto; height: 44px; }
+  .paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2)); }
+  .paint-now.glass-over { bottom: 64px; }
+  .paint-page[data-desk] .paint-transform-bar { bottom: 64px; }
+  .paint-page[data-desk] .paint-message { bottom: 116px; }
+  .paint-notes, .paint-layer-card { bottom: 64px; }
+  .paint-layer-card { max-height: calc(100% - var(--bar-h) - 76px); }
+}
+@container paint (max-height: 460px) { .paint-upright-track { height: 44px; } .paint-stroke.glass-over { gap: 0; } }
+@media print { .paint-hold, .paint-stroke, .paint-now, .paint-notes, .paint-layer-card { display: none; } }

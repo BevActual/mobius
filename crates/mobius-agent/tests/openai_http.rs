@@ -218,6 +218,17 @@ fn an_http_error_carries_the_servers_message_and_never_the_key() {
 }
 
 #[test]
+fn a_server_that_refuses_to_be_told_not_to_reason_is_asked_plainly() {
+    let refusal = json!({ "error": { "message": "Unknown field: chat_template_kwargs" } }).to_string();
+    let refused = Reply::Respond { status: 400, content_type: "application/json", location: None, pieces: vec![(refusal, 0)] };
+    let server = serve(vec![refused, sse(200, vec![(delta(json!({ "content": "hello" })), 0), (finish("stop"), 0)], true)]);
+    let provider = OpenAiProvider::new(&base(&server), None).unwrap();
+    assert_eq!(run(&provider).0.unwrap().text, "hello");
+    let asked = server.seen.lock().unwrap();
+    assert!(asked[0].body.contains("enable_thinking") && !asked[1].body.contains("enable_thinking"));
+}
+
+#[test]
 fn an_error_page_is_trimmed() {
     let page = format!("<html>{}</html>", "oops ".repeat(2000));
     let server = serve(vec![Reply::Respond { status: 500, content_type: "text/html", location: None, pieces: vec![(page, 0)] }]);
@@ -228,10 +239,14 @@ fn an_error_page_is_trimmed() {
 }
 
 #[test]
-fn a_server_that_is_not_there_is_a_network_error() {
+fn a_server_that_is_not_there_is_named_with_what_to_do() {
     let addr = { TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap() };
     let provider = OpenAiProvider::new(&format!("http://{addr}/v1"), None).unwrap();
-    assert!(matches!(run(&provider).0, Err(ProviderError::Network(_))));
+    let error = run(&provider).0.unwrap_err();
+    assert!(matches!(&error, ProviderError::NotThere { here: true, address, .. } if *address == addr.to_string()), "{error:?}");
+    let said = error.to_string();
+    assert!(said.contains(&format!("nothing is running at {addr} on this computer")) && said.contains("Settings, Models"), "{said}");
+    assert!(!said.contains("os error") && !said.contains("provider"), "{said}");
 }
 
 #[test]

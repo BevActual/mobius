@@ -17,7 +17,7 @@ type Res<T> = Result<T, String>;
 pub const FOLDER: &str = "video";
 pub const CUT: &str = "cut.json";
 const MAX_CUT: usize = 512 * 1024;
-/// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/film-words.ts).
+/// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/apps/video/film-words.ts).
 pub const WORDS: &str = "words.json";
 /// The shots Mobius made for the project: their words, model and cost, and the ones still being made (mobius-host's shots.rs).
 pub const MADE: &str = "made.json";
@@ -157,12 +157,7 @@ fn wav_duration(file: &mut fs::File, len: u64) -> Option<u64> {
 
 /// Puts `text` in place of the file's in one step, so it is never half written.
 fn replace(file: &Path, text: &str) -> Res<()> {
-    let temp = file.with_extension("json.mobius-tmp");
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, file).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(file, text).map_err(|e| e.to_string())
 }
 
 /// 1:05, or 1:02:03 for an hour or more.
@@ -198,7 +193,7 @@ fn name_ok(name: &str) -> bool {
 
 /// The agent's Video tool. It reads only; the agent changes a cut with the file tools, so each change can be reviewed.
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind, length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read",
+    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind, length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
         "input_schema": { "type": "object", "properties": { "project": { "type": "string", "description": "One project; all of them when left out." } } } })]
 }
 
@@ -253,6 +248,18 @@ impl Video {
         let file = dir.join(clip);
         if !file.is_file() || fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("that clip is not there".into());
+        }
+        Ok(file)
+    }
+
+    /// Where something Mobius made is: a clip, or a 3D model.
+    pub fn made_path(&self, project: &str, name: &str) -> Res<PathBuf> {
+        if !name.to_ascii_lowercase().ends_with(".glb") {
+            return self.clip_path(project, name);
+        }
+        let file = self.project(project)?.join(name);
+        if !name_ok(name) || !file.is_file() || fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("that model is not there".into());
         }
         Ok(file)
     }
@@ -383,7 +390,7 @@ impl Video {
 
     /// Takes a clip Mobius made out of the footage, into the project's `Discarded` folder.
     pub fn discard_clip(&self, project: &str, clip: &str) -> Res<()> {
-        let Ok(file) = self.clip_path(project, clip) else { return Ok(()) };
+        let Ok(file) = self.made_path(project, clip) else { return Ok(()) };
         let dir = self.project(project)?.join(DISCARDED);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut to = dir.join(clip);
@@ -445,7 +452,7 @@ impl Video {
             n += 1;
         }
         let file = dir.join(&chosen);
-        fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, bytes).map_err(|e| e.to_string())?;
         if lower.ends_with(".webm") {
             // The window's recorder leaves out how long a film is, so players could not show or move along it.
             let _ = crate::webm::finish_in_place(&file);

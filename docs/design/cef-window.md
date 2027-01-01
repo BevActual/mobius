@@ -17,20 +17,20 @@ should be.
 
 ## What does what
 
-- **Transport (both engines).** `apps/desktop/src/bridge/transport.ts` gives tauri.ts `invoke` and `listen`. In the
-  system web view (macOS and Linux) those are Tauri's own. When the page was served with `window.__MOBIUS_CEF__` (a key made for that window), a call is a
-  `POST <origin>/__ipc/<command>` carrying that key in `mobius-door`, and one without it is refused, so a page framed
-  in the window cannot call Rust: a JSON body, or raw bytes for `mp4_part` with its `mobius-*` headers. The answer is
-  JSON (200 for the value, 4xx for the error value, which the transport rejects with, as Tauri does) or
-  `application/octet-stream` for `mp4_finish`. `listen` asks Rust once per event name (`/__ipc/listen`,
-  `{ "event": name }`) and is handed each event as `window.__mobiusEmit(name, payload)`.
-- **`crates/mobius-shell/src/ui_ipc.rs` (no Chromium in it).** `UiIpc::new(app, window, label, sink)`, one for each
-  window, and then:
-  - `handle(command, header, body).await` turns one request into a `Reply`. It covers `bridge`, which runs the same
-    `bridge_call` Tauri's command does, `mp4_part`, `mp4_finish` and `listen`. Events sent to that window, or to every
+- **Transport (every system).** `apps/desktop/src/bridge/transport.ts` gives tauri.ts `invoke` and `listen`. What a
+  window's page runs first (`crates/mobius-shell/src/first.js`) leaves `window.__MOBIUS_DOOR__`, a key made for that
+  window, and `window.__MOBIUS_WINDOW__`, its name. A call is a `POST <origin>/__ipc/<command>` carrying the key in
+  `mobius-door`, and one without it is refused, so a page framed in the window cannot call Rust: a JSON body, or raw
+  bytes for `mp4_part` with its `mobius-*` headers. The answer is JSON (200 for the value, 4xx for the error value,
+  which the transport rejects with) or `application/octet-stream` for `mp4_finish`. `listen` asks Rust once per event
+  name (`/__ipc/listen`, `{ "event": name }`) and is handed each event as `window.__mobiusEmit(name, payload)`.
+- **`crates/mobius-shell/src/ui_ipc.rs` (nothing of what draws the window in it).** `UiIpc::new(app, window, label,
+  sink)`, one for each window, and then:
+  - `answer(command, asked).await` turns one request into a `Reply`. It covers `bridge` (`bridge_call`), `mp4_part`,
+    `mp4_finish`, `listen`, and `drag` and `maximize` for the title row. Events sent to that window, or to every
     window, reach its page; those sent to another window do not.
   - Events and answers reach the page by different ways. Each event has a number and each answer says how many were sent
-    before it (`mobius-events`), so the page takes those in first, as Tauri's order has it.
+    before it (`mobius-events`), so the page takes those in first.
   - `asset(path, first_script)` serves the interface's files from what is built into the program, with the page's own
     Content-Security-Policy. The first script is let in by a number used once.
   - `sink(script)` is the engine's: it runs the script in the window's page.
@@ -41,7 +41,7 @@ should be.
   the Browser's pages.
   - The interface has a Chromium profile of its own, beside the one web pages use. Only that profile answers
     `http://tauri.localhost` (the files and `/__ipc/`) and `http://media.localhost` (Video's clips). These are the
-    addresses Tauri uses on Windows, so nothing in the interface depends on the engine, and no scheme has to be registered in
+    addresses the interface had on Windows from the start (Tauri's), so what it keeps there stays, and no scheme has to be registered in
     every process. A web page asking for them gets nothing.
   - Its main page never goes anywhere else: a link to the web opens as a tab of the Browser.
   - Chromium draws with the graphics card when it draws the window, watched by `gpu_watch`.

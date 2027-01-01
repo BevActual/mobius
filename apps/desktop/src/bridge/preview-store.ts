@@ -4,7 +4,7 @@
  * memory for as long as the preview is open, so the apps can be used, not only looked at. Nothing is saved.
  */
 import { sampleContacts, sampleFiles, sampleMedia, samplePdfs, SAMPLE_CHECKS, SAMPLE_ENTRIES, SAMPLE_GROUPS, SAMPLE_MEDIA_FOLDERS, SAMPLE_SECRETS, SAMPLE_VAULT } from './preview-samples';
-import type { Contact, ContactDraft, ContactValue, ShotTake } from '@mobius/shared';
+import type { Contact, ContactDraft, ContactValue, ModelTake, ShotTake } from '@mobius/shared';
 
 type Answers = Record<string, (...args: never[]) => unknown>;
 const now = Date.now();
@@ -57,6 +57,9 @@ function samplesIn(all: Record<string, string>, folder: string): Record<string, 
 const ALL = sampleFiles();
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 const STORES: Answers = {
+  ...folderStore('lab', 'json', samplesIn(ALL, 'lab'), () => json({ version: 1, model: 'qwen3-0.6b', text: 'The capital of France is', changes: [] })),
+  ...folderStore('maps', 'json', samplesIn(ALL, 'maps'), () => json({ version: 1, places: [] })),
+  ...folderStore('health', 'json', samplesIn(ALL, 'health'), () => json({ version: 1, units: 'us', goals: {}, meals: [], routines: [], exercises: [], numbers: [] })),
   ...folderStore('money', 'json', samplesIn(ALL, 'money'), () => json({ version: 1, currency: 'USD', accounts: [{ id: 'a1', name: 'Everyday account', kind: 'checking', opening: 0 }], categories: [], rules: [] })),
   ...folderStore('forms', 'json', samplesIn(ALL, 'forms'), () => json({ version: 1, questions: [{ id: 'q1', kind: 'text', title: 'Your name' }] })),
   ...folderStore('cards', 'json', samplesIn(ALL, 'cards'), () => json({ version: 1, cards: [] })),
@@ -160,11 +163,11 @@ const MEDIA: Answers = {
 
 // ---- 3D's Finish this shot: the preview's "model" films the scene itself in warmer light, and says it is done --------
 
-const SCENE_TAKES = new Map<string, { takes: ShotTake[]; film: Map<string, Blob> }>();
+const SCENE_TAKES = new Map<string, { takes: (ShotTake | ModelTake)[]; film: Map<string, Blob> }>();
 let tellScene: (change: { path: string }) => void = () => undefined;
 const takesOf = (path: string) => { let got = SCENE_TAKES.get(path); if (!got) { got = { takes: [], film: new Map() }; SCENE_TAKES.set(path, got); } return got; };
 async function filmWarm(text: string): Promise<Blob> {
-  const [{ parseScene }, { recordScene }, { shapeOf }, { geometryCache }] = await Promise.all([import('../scene-format'), import('../scene-film'), import('../scene-modifiers'), import('../scene-view')]);
+  const [{ parseScene }, { recordScene }, { shapeOf }, { geometryCache }] = await Promise.all([import('../apps/3d/scene-format'), import('../apps/3d/scene-film'), import('../apps/3d/scene-modifiers'), import('../apps/3d/scene-view')]);
   const doc = parseScene(text);
   doc.world = { colour: '#e9b98a', strength: 1.4 };
   for (const o of doc.objects) { if (o.name === 'Floor' && o.material) o.material.colour = '#c98f5f'; if (o.light?.type === 'sun') o.light.colour = '#ffb46b'; }
@@ -182,6 +185,21 @@ const FINISHING: Answers = {
     void Promise.resolve((STORES['scene.read'] as (p: string) => { content: string })(path)).then((page) => filmWarm(page.content)).then((film) => { take.state = 'made'; take.clip = `Finished ${n}.mp4`; kept.film.set(take.clip, film); tellScene({ path }); })
       .catch((e: Error) => { take.state = 'failed'; take.message = e.message; tellScene({ path }); });
     return { ok: true, take };
+  }) as never,
+  // A model made from a picture: 3D's own explorer, a moment later.
+  'scene.makeModel': ((path: string, ask: { name: string; detail: string; few: boolean; bones: boolean }) => {
+    const kept = takesOf(path), n = kept.takes.length + 1;
+    const take: ModelTake = { kind: 'model', id: `t${n}`, state: 'making', words: ask.name, label: 'TRELLIS.2', detail: ask.detail, few: ask.few, bones: ask.bones, at: Date.now() };
+    kept.takes.unshift(take);
+    window.setTimeout(() => { take.state = 'made'; take.clip = `Model ${n}.glb`; tellScene({ path }); }, 1500);
+    return { ok: true, take };
+  }) as never,
+  'scene.modelFile': (async () => {
+    const [{ newFigure }, { toGlb }, { shapeOf }, { geometryCache }] = await Promise.all([import('../apps/3d/scene-figure'), import('../apps/3d/scene-gltf'), import('../apps/3d/scene-modifiers'), import('../apps/3d/scene-view')]);
+    const bytes = toGlb({ version: 1, world: { colour: '#30343c', strength: 1 }, objects: newFigure([]).objects }, geometryCache(shapeOf), 'Model');
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { ok: true, base64: btoa(bin) };
   }) as never,
   'scene.forgetTake': ((path: string, id: string) => { const kept = takesOf(path); kept.takes = kept.takes.filter((t) => t.id !== id); return { ok: true }; }) as never,
   'scene.clipUrl': ((path: string, clip: string) => { const film = takesOf(path).film.get(clip); return film ? URL.createObjectURL(film) : null; }) as never,

@@ -4,9 +4,10 @@ import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
-import { startDevBridge, tauriStandIn } from './dev-bridge';
+import { startDevBridge, shellStandIn } from './dev-bridge';
 import os from 'node:os';
 import path from 'node:path';
+import { APPS } from '../src/apps';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -107,9 +108,13 @@ export async function startFixture(): Promise<Fixture> {
 export type AppHandle = object;
 
 /** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
-export interface Launched { app: AppHandle; shell: Page; userData: string; close(options?: { keepUserData?: boolean }): Promise<boolean> }
+export interface Launched { app: AppHandle; shell: Page; userData: string; /** The program itself, on Windows: its window is drawn by processes of their own. */ pid?: number; /** Ends the program at once, as a crash or a power cut does: nothing gets to save. `close` still has to be called. */ endNow(): Promise<void>; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
-export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
+/** The test folders that start as Mobius comes, with no list kept at the side: every time, once asked for. */
+const startsOnDesk = new Set<string>();
+const listsKept = new Set<string>();
+
+export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start as Mobius comes; without it each app's list is kept open at the side. */ desk?: boolean; /** What this window has kept from before (localStorage), such as a panel that stays open: only where it has nothing kept yet. */ stored?: Record<string, unknown>; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask me first, so each tool the agent uses shows its approval, unless the test is about a new person,
@@ -130,24 +135,32 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
     }
   }
   const launched = LOCAL ? await launchLocal(userData, options.env ?? {}) : await launchTauri(startUrl, userData, options.env ?? {});
-  if (options.tabsAt === 'top') {
-    await launched.shell.evaluate(() => {
-      const key = 'mobius.toolbar.bar';
-      let was: Record<string, unknown> = {};
-      try { was = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>; } catch { /* none yet */ }
-      localStorage.setItem(key, JSON.stringify({ ...was, work: true, workAt: 'top' }));
-      window.dispatchEvent(new Event('mobius-bar-changed'));
-    });
+  if (options.desk) startsOnDesk.add(userData);
+  if (options.stored) {
+    await launched.shell.evaluate((kept) => {
+      for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    }, options.stored);
   }
-  if (options.lists === 'shown') {
-    await launched.shell.evaluate(() => {
-      for (const app of ['docs', 'notes', 'sheets']) {
+  // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the
+  // page. `desk: true` or `deskFrom` starts one as Mobius comes.
+  // Only at its first start: what a test folds away then stays away at the next one.
+  if (!startsOnDesk.has(userData) && !listsKept.has(userData)) {
+    listsKept.add(userData);
+    await launched.shell.evaluate((apps) => {
+      for (const app of apps) {
         const key = `mobius.layout.${app}`;
-        let was: { shown?: Record<string, boolean> } = {};
-        try { was = JSON.parse(localStorage.getItem(key) ?? '{}') as typeof was; } catch { /* none yet */ }
-        localStorage.setItem(key, JSON.stringify({ size: {}, ...was, shown: { ...was.shown, list: true } }));
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ size: {}, shown: {}, kept: { list: true } }));
       }
-    });
+    }, [...APPS.map((a) => a.id as string), 'canvas.edit']);
+    // The window starts on a page in the Browser, which had read what it keeps before this: it starts again with it.
+    const app = launched.shell.locator('.app');
+    await app.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+    if ((await app.first().getAttribute('data-app').catch(() => null)) === 'browser' && (await launched.shell.locator('.tab-title').count()) === 0) {
+      await launched.shell.reload();
+      await app.first().waitFor({ timeout: 20_000 });
+      await launched.shell.waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 }).catch(() => undefined);
+      if (!LOCAL) await launched.shell.locator('.tab-title').first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+    }
   }
   if (options.openMobius !== false && !setupScreens) {
     // The Mobius panel starts closed, so open it with its button, as a person would. An app with no Mobius button
@@ -173,7 +186,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open the thread|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -206,7 +219,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
     viewport: { width: 1440, height: 900 },
     bypassCSP: true,
   });
-  await context.addInitScript(tauriStandIn, { url: bridge.url, token: bridge.token });
+  await context.addInitScript(shellStandIn, { url: bridge.url, token: bridge.token });
   const shell = context.pages()[0] ?? await context.newPage();
   shell.on('console', (message) => { if (message.text().startsWith('[mobius]')) console.log(`[e2e app] ${test.info().titlePath.slice(1).join(' › ')}: ${message.text()}`); });
   await shell.goto(LOCAL_URL);
@@ -218,6 +231,10 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
     app: handle,
     shell,
     userData,
+    endNow: async () => {
+      bridge.process.kill('SIGKILL');
+      while (bridge.process.exitCode === null && bridge.process.signalCode === null) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     close: async (closeOptions = {}) => {
       await context.close();
       await bridge.stop();
@@ -259,12 +276,29 @@ export async function webPage(app: AppHandle): Promise<Page> {
   return page;
 }
 
+/**
+ * A second Mobius window with the whole interface, beside the main one: a work window of the shell's where Chromium draws
+ * the windows (Playwright can't make a page there), another page of the same interface where there is no shell.
+ */
+export async function windowBeside(app: AppHandle, open: { app: string; label: string }): Promise<Page> {
+  const { shell, chromiumPort } = tauriParts.get(app)!;
+  if (chromiumPort === undefined) {
+    const page = await shell.context().newPage();
+    await page.goto(shell.url());
+    return page;
+  }
+  await shell.evaluate((target) => (window as unknown as { mobius: { windows: { open(target: unknown): Promise<unknown> } } }).mobius.windows.open(target), open);
+  let found: Page | undefined;
+  await expect.poll(async () => { found = (await otherWindows(app))[0]; return found !== undefined; }, { timeout: 20_000 }).toBe(true);
+  return found!;
+}
+
 /** The main window's page, found anew: for a page that was loaded again after its process ended (Chromium draws it). */
 export async function mainWindowAgain(app: AppHandle): Promise<Page | undefined> {
   const { chromiumPort } = tauriParts.get(app)!;
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`);
   for (const page of browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().includes('tauri.localhost'))) {
-    const label = await page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => '');
+    const label = await page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => '');
     if (label === 'main') return page;
   }
   return undefined;
@@ -277,7 +311,7 @@ export async function otherWindows(app: AppHandle): Promise<Page[]> {
   if (chromiumPort === undefined) return ours(browser);
   // Drawn by Chromium: a window opened after Playwright connected is seen only by connecting again (see launchTauri).
   const now = ours(await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`));
-  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => 'main')));
+  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => 'main')));
   return now.filter((_, i) => labels[i] !== 'main');
 }
 
@@ -327,11 +361,10 @@ const testHook = async <T>(app: AppHandle, method: string, args: unknown[]): Pro
 const tauriHook = <T>(app: AppHandle, method: string, args: unknown[]): Promise<T> =>
   tauriParts.get(app)!.shell.evaluate(
     async ({ method, args }) => {
-      // Tauri's own call, or the one src/bridge/transport.ts makes when Chromium draws the window.
-      const w = window as unknown as { __MOBIUS_CEF__?: string; __TAURI_INTERNALS__: { invoke(c: string, a: unknown): Promise<unknown> } };
+      // As src/bridge/transport.ts asks.
       const callBridge = async (call: unknown): Promise<unknown> => {
-        if (!w.__MOBIUS_CEF__) return w.__TAURI_INTERNALS__.invoke('bridge', call);
-        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': w.__MOBIUS_CEF__ } });
+        const door = (window as unknown as { __MOBIUS_DOOR__: string }).__MOBIUS_DOOR__;
+        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': door } });
         const value: unknown = await reply.json();
         if (!reply.ok) throw value;
         return value;
@@ -458,6 +491,12 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     app: handle,
     shell,
     userData,
+    pid: child.pid,
+    endNow: async () => {
+      closed = true;
+      child.kill('SIGKILL');
+      while (child.exitCode === null && child.signalCode === null) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     close: async (closeOptions = {}) => {
       const closing = Date.now();
       closed = true;
@@ -499,6 +538,9 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
 
 /** The notices the app would have shown (the test window never has the focus, so they are recorded instead). */
 export const recordedNotices = <T = unknown>(app: AppHandle): Promise<T[]> => testHook<T[]>(app, 'notices', []);
+
+/** Clicks the last notice recorded, as the system does where it tells of clicks. */
+export const clickNotice = (app: AppHandle): Promise<void> => testHook<void>(app, 'clickNotice', []);
 
 /** Whether the app is holding the computer awake. */
 export const holdingAwake = (app: AppHandle): Promise<boolean> => testHook<boolean>(app, 'awake', []);
@@ -621,19 +663,35 @@ function leftFiles(folder: string): string[] {
   return out;
 }
 
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. `showsFirst` leaves the permission a new person has, Show me first, where the other tests ask each time. */
+export function deskFrom(userData: string, showsFirst = false): void {
+  const file = path.join(userData, 'preferences.json');
+  // With no choices yet, the ones `launch` would have written: it writes none where there are some.
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, ...(showsFirst ? {} : { approvalMode: 'manual' }), morningBrief: false, foresight: 'off' };
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(was));
+  startsOnDesk.add(userData);
+}
+
+/** Goes to the Desk itself, whatever a window that starts there opened to (one with setup behind it and nothing kept opens in the Browser). */
+// An app under the Desk keeps its own way back, unseen: only one that shows counts.
+export async function toDesk(shell: Page): Promise<void> {
+  const desk = shell.getByRole('region', { name: 'The Desk' }), back = shell.locator('.dk-back');
+  await expect(desk.or(back).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(async () => { if (!(await desk.isVisible())) await shell.keyboard.press('Alt+Home'); await expect(desk).toBeVisible({ timeout: 1_000 }); }).toPass({ timeout: 10_000 });
+}
+
 export function removeTestData(folder: string): void {
   // Node waits a little longer before each try (linear backoff): ten tries of 100 ms more each is about 5.5 s at most.
   try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left behind */ }
 }
 
-/** The Go button at the top bar's start: the open app's name, and the way to every other (the launcher). */
-export const goButton = (shell: Page) => shell.locator('.go-button');
-
-/** The launcher, opened from the Go button as a person would. */
-async function openLauncherFromGo(shell: Page) {
-  await goButton(shell).click();
-  const launcher = shell.getByRole('dialog', { name: 'Launcher' });
-  await expect(launcher).toBeVisible();
+/** Ctrl+K, as a person would: the launcher over an app, or the Desk's own field, with `words` typed in it. */
+export async function findBy(shell: Page, words: string): Promise<Locator> {
+  await shell.keyboard.press('Control+k');
+  const launcher = shell.getByRole('dialog', { name: 'Launcher' }), box = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
+  await expect(box).toBeFocused();
+  await box.fill(words);
   return launcher;
 }
 
@@ -645,49 +703,66 @@ const pointerAway = async (shell: Page) => {
   await shell.mouse.move(Math.round(width / 2), 6);
 };
 
-/** Opens an app as a person would: the Go button, its name typed, then its row. */
+const rowOf = (name: string) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`);
+
+/** Opens an app as a person would: Ctrl+K, its name typed, then its row. */
 export async function goTo(shell: Page, name: string): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
-  await launcher.getByRole('group', { name: 'Apps' }).getByRole('option', { name: new RegExp(`^${name}(,|$)`) }).first().click();
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('group', { name: 'Apps' }).getByRole('option', { name: rowOf(name) }).first().click();
   await expect(launcher).toBeHidden();
   await pointerAway(shell);
 }
 
-/** Opens one of the places at the launcher's foot: Home, Activity, Store or Settings. */
-export async function goToPlace(shell: Page, name: 'Home' | 'Activity' | 'Store' | 'Settings'): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('group', { name: 'Places' }).getByRole('option', { name, exact: true }).click();
+/** Opens one thing of an app by its name, as a person would: Ctrl+K, its name typed, then its row. */
+export async function openNamed(shell: Page, name: string): Promise<void> {
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('option', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`) }).first().click();
   await expect(launcher).toBeHidden();
   await pointerAway(shell);
 }
 
-/** Opens All apps (the app hub), from the launcher's commands. */
-export async function openAllApps(shell: Page): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('All apps');
-  await launcher.getByRole('group', { name: 'Commands' }).getByRole('option', { name: /^All apps/ }).first().click();
-  await expect(shell.getByRole('dialog', { name: 'Applications' })).toBeVisible();
+/** Opens one from an app's own page on the Desk, where an app with nothing open shows what it has. */
+export const fromPage = (shell: Page, app: string, name: string | RegExp): Promise<void> => shell.getByRole('dialog', { name: app, exact: true }).getByRole('button', { name }).first().click();
+
+/** Opens one of the places that are no app: the Desk, Activity, Store or Settings. */
+export async function goToPlace(shell: Page, name: 'Desk' | 'Activity' | 'Agents' | 'Store' | 'Settings'): Promise<void> {
+  if (name === 'Desk') return toDesk(shell);
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('option', { name: rowOf(name) }).first().click();
+  await expect(launcher).toBeHidden();
+  await pointerAway(shell);
 }
 
-/** The app on screen is `name`: the Go button carries its name. */
+/** Opens All apps, over whatever is open. */
+export async function openAllApps(shell: Page): Promise<Locator> {
+  const all = shell.getByRole('button', { name: 'All apps' });
+  if (!(await all.isVisible())) await shell.keyboard.press('Control+k');
+  await all.click();
+  const box = shell.getByRole('dialog', { name: 'All apps' }).or(shell.getByRole('group', { name: 'All apps' })).first();
+  await expect(box).toBeVisible();
+  return box;
+}
+
+/** The app on screen is `name`. */
 export async function expectOnApp(shell: Page, name: string): Promise<void> {
-  await expect(goButton(shell)).toHaveAccessibleName(new RegExp(`^${name}\\.`));
+  const id = APPS.find((a) => a.name === name)?.id;
+  if (!id) throw new Error(`No app is called ${name}`);
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', id);
 }
 
-/** Opens Settings as a person would: from the launcher's foot. */
+/** Opens Settings as a person would: from Ctrl+K. */
 export async function openSettings(shell: Page): Promise<void> {
   await goToPlace(shell, 'Settings');
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Browser: 'Apps', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {
   const under = UNDER_SECTION[name];
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: under ?? name, exact: true }).click();
-  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').filter({ has: shell.getByText(name, { exact: true }) }).click();
+  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').or(shell.locator('.settings-group-link, .app-wall button')).filter({ has: shell.getByText(name, { exact: true }) }).click();
 }
 
 /** Finds a setting by name with Settings' own search and goes to it: the way to a technical one, which its page leaves out
@@ -714,16 +789,18 @@ export async function choose(scope: Locator, name: string, option: string): Prom
 
 /** The one-row bar's tools (docs/design/guide.md, The top bar), and Share at its end. */
 export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
-export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
+export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').or(shell.locator('.one-bar').getByRole('button', { name: 'Share', exact: true })).first();
 /** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
-const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
+const TOOL_MENUS = [/^File: /, 'Add', 'Add to the note', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
 /** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
 export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
   const bar = shell.locator('.one-bar');
-  const direct = barTools(shell).or(shell.locator('.doc-tools')).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
+  const direct = barTools(shell).or(shell.locator('.doc-tools')).or(shell.getByRole('toolbar', { name: /^(Draw|Write)$/ })).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
   if (await direct.count() && await direct.first().isVisible()) { await direct.first().click(); return; }
   for (const menu of TOOL_MENUS) {
-    const opener = (menu === 'More for this email' ? shell : bar).getByRole('button', { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) }).first();
+    const named = { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) };
+    // Notes has its tools in a capsule at the foot of the page.
+    const opener = (menu === 'More for this email' ? shell.getByRole('button', named) : bar.getByRole('button', named).or(shell.getByRole('toolbar', { name: 'Write', exact: true }).getByRole('button', named))).first();
     if (!(await opener.isVisible())) continue;
     // Export is a menu in some apps and exports at once in others.
     if (menu === 'Export' && !(await opener.getAttribute('aria-haspopup'))) continue;
@@ -731,7 +808,8 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
     await expect(shell.locator('.ui-menu:visible, .ui-popover:visible')).toHaveCount(0);
     await opener.click();
     const box = shell.locator('.ui-menu:visible, .ui-popover:visible').last();
-    await box.waitFor();
+    // Style is a card beside the page in some apps, not a menu: put it away again.
+    if (!(await box.waitFor({ timeout: menu === 'Style' ? 1500 : undefined }).then(() => true, (e: unknown) => { if (menu !== 'Style') throw e; return false; }))) { await opener.click(); continue; }
     const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
     // Style keeps fonts, sizes and colors behind its last row.
     if (menu === 'Style' && !(await find().count()) && await box.locator('.doc-style-more').count()) await box.locator('.doc-style-more').click();

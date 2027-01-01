@@ -44,6 +44,14 @@ https://bitbucket.org/chromiumembedded/cef/src/master/LICENSE.txt. Chromium is C
 BSD 3-clause licence, and includes third-party components under their own licences; their full notices are inside the
 shipped files and open in the Browser at `chrome://credits`. The Rust bindings (`cef`, `cef-dll-sys`) are MIT or Apache-2.0.
 
+## NSIS and Tauri's installer script (the Windows installer)
+
+The Windows installer is made with [NSIS](https://nsis.sourceforge.io) 3.13 (zlib/libpng license), with the plug-in
+[nsis-tauri-utils](https://github.com/tauri-apps/nsis-tauri-utils) 0.5.3 (MIT or Apache-2.0). Its script,
+`crates/mobius-shell/windows/installer/`, comes from the bundler of [Tauri](https://github.com/tauri-apps/tauri)
+(Copyright 2019-2024 Tauri Programme within The Commons Conservancy), used under the
+[MIT license](https://github.com/tauri-apps/tauri/blob/dev/LICENSE_MIT), whose terms are those of Mobius's own LICENSE.
+
 ## Tuwunel (the local Mobius space's homeserver)
 
 The local Mobius space in Messages runs Tuwunel, a Matrix homeserver. Mobius doesn't bundle it in the installer: it downloads a build of it the first time the space opens, checks the download against a SHA-256 pinned in Mobius, and runs it on 127.0.0.1 only. The build comes from `.github/workflows/homeserver.yml`, at the commit pinned there.
@@ -86,6 +94,20 @@ and Simon Dalzell (Versilian Studios), cut, tuned, evened out and encoded as Opu
 Source: https://github.com/sgossner/VSCO-2-CE
 
 Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
+
+## MakeHuman (3D's people)
+
+The people of 3D (`apps/desktop/src/assets/people/`: the body, its shapes and bones, the skins, eyes, hair and clothes) are
+made by `scripts/people/body.py` from the files of MPFB, the MakeHuman plugin for Blender
+(https://github.com/makehumancommunity/mpfb2), and of MakeHuman's asset packs
+(https://static.makehumancommunity.org/assets/assetpacks.html), by the MakeHuman community and the authors named in them.
+Those files are dedicated to the public domain under CC0 1.0 Universal. None of MakeHuman's or MPFB's program code is used.
+
+## Quaternius Universal Animation Library (3D's ready moves)
+
+Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/moves.bin`, made by `scripts/people/moves.py`)
+come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
+CC0 1.0 Universal.
 
 ## A photograph (Photo's example)
 
@@ -133,6 +155,37 @@ Mobius reads MP3, M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC an
 (`crates/mobius-audio/src/hear/decode.rs`). Both are licensed under the Mozilla Public License 2.0
 (https://mozilla.org/MPL/2.0/); their source, unchanged, is at those addresses and on crates.io. Copyright the Symphonia
 and symphonia-opus authors.
+
+## hayagriva and citationberg (Docs' citations)
+
+Docs writes citations and reference lists with hayagriva (https://github.com/typst/hayagriva, version 0.10.1),
+citationberg and biblatex, Copyright the Typst project authors, each licensed under the MIT License or the Apache License
+2.0, used unchanged as libraries (`crates/mobius-workspace/src/papers.rs`).
+
+Mobius does not contain any citation styles: hayagriva is built without its own (its `archive` feature). The first time a
+style is used, Mobius downloads it and its words from the Citation Style Language project
+(https://github.com/citation-style-language/styles and /locales), and keeps the files unchanged on that computer. Their
+authors are named in each style, and they are licensed under the Creative Commons Attribution-ShareAlike 3.0 Unported
+license (https://creativecommons.org/licenses/by-sa/3.0/).
+
+## MapLibre GL JS and Astronomy Engine (Maps)
+
+Maps draws the Earth and its streets with MapLibre GL JS (https://github.com/maplibre/maplibre-gl-js), Copyright (c) 2023 MapLibre
+contributors and Copyright (c) 2020 Mapbox, licensed under the BSD 3-Clause License, and reads their tiles with Mapbox's vector-tile and
+pbf (BSD 3-Clause). Where the planets are is worked out with Astronomy Engine (https://github.com/cosinekitty/astronomy), Copyright (c)
+2019-2025 Don Cross, licensed under the MIT License. All are used unchanged as libraries.
+
+## The Earth, the cities and the stars (Maps)
+
+`apps/desktop/src/common/earth/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
+(https://www.naturalearthdata.com), which is in the public domain; the first by way of world-atlas, Copyright 2013-2019 Michael Bostock
+(ISC). `data/sky.json` is made from d3-celestial's stars, constellations and Milky Way (https://github.com/ofrohn/d3-celestial),
+Copyright (c) 2015 Olaf Frohn, licensed under the BSD 3-Clause License; the text is beside it, in `data/LICENSE-d3-celestial`.
+`scripts/maps-data.mjs` makes all three.
+
+Streets are not part of Mobius. They are fetched from OpenFreeMap (https://openfreemap.org) as they are looked at: © OpenMapTiles,
+data © OpenStreetMap contributors, under the Open Database License (https://www.openstreetmap.org/copyright). The map says so where it shows them.
+`apps/desktop/e2e/fixtures/monaco/` holds Monaco from the same data, for tests only.
 
 ## Test recordings
 

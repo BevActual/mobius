@@ -8,7 +8,7 @@ use crate::message::{Message, ToolCall};
 use std::io::Read;
 use std::time::Duration;
 
-use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason};
+use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason, unsent};
 use crate::sse::SseParser;
 
 /// Tool names contain dots (`browser.open`); the wire format allows only letters, digits, `_` and `-`.
@@ -74,13 +74,13 @@ pub fn build_request_body(request: &ChatRequest) -> Value {
 /// The body for a server on this computer (`local`) or elsewhere. Local servers (llama.cpp, vLLM) can be told not to
 /// reason through their chat template; a provider elsewhere might refuse a field it does not know.
 ///
-/// A local model working the computer does not reason unless the person chose an effort: on the PC (20 December) a
-/// 9B model thought for eight minutes, about 27k tokens, before its first step in a game. Each step there is one look
-/// and one act, and the picture after it says how it went.
+/// A local model does not reason unless an effort was chosen. llama.cpp has a model that can reason do so when it is
+/// told nothing. On the PC (31 December) Qwen3.5 9B got the harder everyday tasks about as often right without it
+/// (110 of 120, with it 34 of 36), in half the time, and with it sometimes ended with no answer at all. Working the
+/// computer it had thought for eight minutes before its first step in a game. Harder questions were not compared.
 pub fn body_for(request: &ChatRequest, local: bool) -> Value {
     let mut body = build_request_body(request);
-    let works_computer = request.effort.is_none() && request.tools.iter().any(|t| t.name.starts_with("computer."));
-    if local && (request.effort.as_deref() == Some(crate::provider::NO_REASONING) || works_computer) {
+    if local && request.effort.as_deref().is_none_or(|e| e == crate::provider::NO_REASONING) {
         body["chat_template_kwargs"] = json!({ "enable_thinking": false });
     }
     body
@@ -269,14 +269,17 @@ impl OpenAiProvider {
         let api_key = api_key.filter(|k| !k.is_empty());
         let base_url = base_url.trim().trim_end_matches('/').to_owned();
         let local = check_base_url(&base_url, api_key.is_some())?;
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(20 * 60)))
-            .build()
-            .into();
+            .timeout_global(Some(Duration::from_secs(20 * 60)));
+        if local {
+            // A proxy set for the internet would be sent what is meant for this computer.
+            config = config.proxy(None);
+        }
+        let agent: ureq::Agent = config.build().into();
         Ok(OpenAiProvider { base_url, api_key, agent, max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES, local })
     }
 
@@ -382,6 +385,14 @@ impl Provider for OpenAiProvider {
                 }
                 self.complete_body(&plain, on_text)
             }
+            // So is one that does not know how to be told not to reason.
+            Err(ProviderError::Http { status: 400 | 422, message }) if body.get("chat_template_kwargs").is_some() && ["chat_template_kwargs", "enable_thinking"].iter().any(|f| message.to_ascii_lowercase().contains(f)) => {
+                let mut plain = body;
+                if let Some(o) = plain.as_object_mut() {
+                    o.remove("chat_template_kwargs");
+                }
+                self.complete_body(&plain, on_text)
+            }
             // A server that refuses the request for the token count is asked again without it.
             Err(ProviderError::Http { status: 400, message }) if message.to_ascii_lowercase().contains("stream_options") => {
                 let mut plain = body;
@@ -397,12 +408,13 @@ impl Provider for OpenAiProvider {
 
 impl OpenAiProvider {
     fn complete_body(&self, body: &Value, on_text: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
+        let model = body["model"].as_str().unwrap_or("The model");
         let body = body.to_string();
         let mut call = self.agent.post(&format!("{}/chat/completions", self.base_url)).header("Content-Type", "application/json").header("Accept", "text/event-stream, application/json");
         if let Some(key) = &self.api_key {
             call = call.header("Authorization", &format!("Bearer {key}"));
         }
-        let mut response = call.send(body.as_bytes()).map_err(|e| ProviderError::Network(e.to_string()))?;
+        let mut response = call.send(body.as_bytes()).map_err(|e| unsent(&e, model, &self.base_url))?;
         let status = response.status().as_u16();
         let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
         let mut reader = response.body_mut().as_reader();
@@ -687,7 +699,7 @@ mod tests {
     }
 
     #[test]
-    fn a_local_model_working_the_computer_does_not_reason_unless_an_effort_was_chosen() {
+    fn a_local_model_does_not_reason_unless_an_effort_was_chosen() {
         let tool = |name: &str| crate::provider::ToolDef { name: name.into(), description: String::new(), input_schema: json!({ "type": "object" }) };
         let mut request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::user("play")], tools: vec![tool("files.read"), tool("computer.look")], effort: None, max_tokens: None, format: None };
         assert_eq!(body_for(&request, true)["chat_template_kwargs"], json!({ "enable_thinking": false }));
@@ -696,7 +708,7 @@ mod tests {
         assert!(body_for(&request, true).get("chat_template_kwargs").is_none(), "the person's choice stands");
         request.effort = None;
         request.tools = vec![tool("files.read")];
-        assert!(body_for(&request, true).get("chat_template_kwargs").is_none());
+        assert_eq!(body_for(&request, true)["chat_template_kwargs"], json!({ "enable_thinking": false }));
     }
 
     #[test]
@@ -710,7 +722,7 @@ mod tests {
     #[test]
     fn pictures_go_as_content_parts_after_the_words() {
         let picture = "data:image/png;base64,iVBORw0KGgo=".to_owned();
-        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None }], tools: vec![], effort: None, max_tokens: None, format: None };
+        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None, stood_in: None }], tools: vec![], effort: None, max_tokens: None, format: None };
         let body = body_for(&request, false);
         assert_eq!(body["messages"][0]["content"], json!([{ "type": "text", "text": "what is this?" }, { "type": "image_url", "image_url": { "url": picture } }]));
     }

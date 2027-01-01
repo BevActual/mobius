@@ -1,0 +1,48 @@
+/* Tell me when (docs/design/tell-me-when.md): the card that offers it, and the list of what is watched. */
+.watch-icon { box-sizing: border-box; flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.watch-offer { margin: 10px 0 6px; padding: 16px 18px 14px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-md); line-height: 20px; }
+.watch-offer h3 { margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; }
+.watch-what + h3 { margin-top: 14px; }
+.watch-what { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.watch-what > span, .watch-list li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.watch-what b, .watch-list li b { font-weight: 550; }
+.watch-offer small, .watch-list small { color: var(--muted); font-size: inherit; }
+.watch-saw { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--fill); }
+.watch-saw b { font-weight: 550; }
+.watch-saw svg, .watch-on svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.watch-saw[data-trouble], .watch-list small[data-trouble] { color: var(--danger); }
+.watch-steps { margin: 0 0 4px; padding: 4px 0 0; list-style: none; }
+.watch-steps li { padding: 8px 0; }
+.watch-steps li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
+.watch-how { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.watch-choice, .watch-until :is(button, [role="button"]) { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--fill); color: inherit; font: inherit; font-weight: 550; }
+.watch-choice:hover { background: var(--fill-hover); }
+.watch-choice svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.watch-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.watch-foot > small { flex: 1 1 180px; font-size: var(--fs-sm); }
+.watch-foot button, .watch-pill { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.watch-foot .watch-no, .watch-foot .watch-on { margin-left: auto; }
+.watch-foot .watch-no:hover { background: var(--fill); }
+.watch-foot .watch-yes { background: var(--ink); color: var(--on-ink); }
+.watch-foot .watch-yes:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.watch-on { display: inline-flex; gap: 6px; line-height: 32px; font-weight: 500; }
+.watch-on svg { margin-top: 8px; }
+.watch-gone { margin: 8px 0; color: var(--muted); }
+.watch-gone button { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.watch-offer button:focus-visible, .watch-list button:focus-visible, .watch-gone button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.watch-list { width: min(520px, calc(100vw - 40px)); }
+.watch-list .watch-new { position: absolute; top: 14px; right: 14px; }
+.watch-list ul { margin: 0; padding: 0; list-style: none; }
+.watch-list li { display: flex; align-items: center; gap: 14px; min-height: 58px; line-height: 20px; }
+.watch-list li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
+.watch-list li[data-quiet] b { color: var(--muted); }
+.watch-list li > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-list li small[data-trouble] { white-space: normal; }
+.watch-list h3 { margin: 14px 0 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.watch-pill { background: var(--fill); }
+.watch-pill:hover { background: var(--fill-hover); }
+.watch-dots { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.watch-dots svg { width: 18px; height: 18px; fill: currentColor; }
+.watch-dots:is(:hover, [aria-expanded="true"]) { background: var(--fill); color: var(--ink); }
+.watch-note { margin: 12px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 19px; }

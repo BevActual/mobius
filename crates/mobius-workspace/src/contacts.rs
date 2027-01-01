@@ -35,6 +35,15 @@ const MAX_GROUP: usize = 60;
 const MAX_PHOTO: usize = 400_000;
 const MAX_IMPORT: usize = 5000;
 
+/// The name on a person's card, read from its start: what the card goes by where files are listed.
+pub fn name_in(card: &str) -> Option<String> {
+    unfold(card).iter().find_map(|line| {
+        let (head, value) = line.split_once(':')?;
+        let key = head.split(';').next()?.rsplit('.').next()?;
+        (key.eq_ignore_ascii_case("FN") && !value.trim().is_empty()).then(|| unescape(value.trim()))
+    })
+}
+
 /// One person, as Mobius shows them. `id` is the file's name in its book, without `.vcf`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contact {
@@ -534,7 +543,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "contacts.search", "description": "Find people in the person's address book by name, email address, company or phone number, for addressing an email or an invite. Leave out the query to list everyone (up to the limit).", "capability": "contacts.read",
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "Words to look for, such as Priya or northway.example." }, "limit": { "type": "integer", "minimum": 1, "maximum": MAX_RESULTS } } } }),
-        json!({ "name": "contacts.save", "description": "Add a person to the address book, or change one: give the id from contacts.search to change it, with only the fields that change. Emails and phones replace the ones there.", "capability": "contacts.write", "resource_arg": "book",
+        json!({ "name": "contacts.save", "names": [], "description": "Add a person to the address book, or change one: give the id from contacts.search to change it, with only the fields that change. Emails and phones replace the ones there.", "capability": "contacts.write", "resource_arg": "book",
             "input_schema": { "type": "object", "properties": {
                 "book": { "type": "string", "description": "The address book: Contacts, unless the person names another or contacts.search says another for this person." },
                 "id": { "type": "string", "description": "The contact to change. Leave out to add a new one." },
@@ -904,12 +913,7 @@ fn split_cards(text: &str) -> Vec<String> {
 fn write(path: &Path, text: &str) -> Res<()> {
     let dir = path.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let temp = dir.join(format!(".{}.mobius-tmp", new_id()));
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, path).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(path, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

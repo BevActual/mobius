@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made for Mobius's tests, under Mobius's own licence: the few words its test styles write. -->
+<locale xmlns="http://purl.org/net/xbiblio/csl" version="1.0" xml:lang="en-US">
+  <info><updated>2026-12-25T00:00:00+00:00</updated></info>
+  <style-options punctuation-in-quote="true"/>
+  <date form="text"><date-part name="month" suffix=" "/><date-part name="day" suffix=", "/><date-part name="year"/></date>
+  <date form="numeric"><date-part name="month" form="numeric" suffix="/"/><date-part name="day" suffix="/"/><date-part name="year"/></date>
+  <terms>
+    <term name="and">and</term>
+    <term name="and" form="symbol">&amp;</term>
+    <term name="et-al">et al.</term>
+    <term name="page-range-delimiter">–</term>
+    <term name="page" form="short"><single>p.</single><multiple>pp.</multiple></term>
+  </terms>
+</locale>

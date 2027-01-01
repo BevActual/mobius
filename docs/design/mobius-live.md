@@ -49,7 +49,7 @@ speaks.
 The bar is shown without ever coming to the front (Chromium brings a window forward when it makes its page, unless the
 window may not be: `never_in_front` in cef_engine/chromium/interface.rs), and closing Live's card (Escape with nothing typed, its X, or its mark)
 brings the program you were in back to the front, so what you type next goes there (`back_from` in front.rs,
-e2e/front.spec.ts). The card opened from the mark leaves the keyboard where it is until you click in it; opened by its keys, its message box
+e2e/window/front.spec.ts). The card opened from the mark leaves the keyboard where it is until you click in it; opened by its keys, its message box
 has the keyboard as soon as Mobius is ready. Escape closes the floating Mobius with Live off too, except while Mobius works, when it is for Stop.
 
 ## How it moves

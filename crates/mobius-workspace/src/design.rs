@@ -1,5 +1,5 @@
 //! The agent's Design tool: layers added to, changed in and taken from a design, in one call, without rewriting the
-//! whole file. A design is `designs/<folder>/<design>.json` (see `apps/desktop/src/design-format.ts`); it is written
+//! whole file. A design is `designs/<folder>/<design>.json` (see `apps/desktop/src/apps/design/design-format.ts`); it is written
 //! back as the Design app writes it, one layer to a line, so a change shows as the lines of the layers it touched and
 //! the turn's checkpoint puts it back.
 use std::fs;
@@ -22,7 +22,7 @@ const FRAME_KEYS: [&str; 9] = ["name", "x", "y", "w", "h", "fill", "radius", "st
 
 pub fn tool_descriptions() -> Vec<Value> {
     let layer = json!({ "type": "object", "description": "A layer: type (rect, ellipse, text, line or instance), name, x, y, w, h (inside its frame), fill, radius, opacity (0 to 1), and for text: text, size, weight, color, align (left, center, right); stroke and strokeWidth draw a border inside the edge. A line runs corner to corner across its box (top left to bottom right, or bottom left to top right with flip: true; h 0 is flat, w 0 upright) in stroke and strokeWidth, with dash: true for dashed and ends \"end\" or \"both\" for arrowheads. An instance copies the component frame named by `of`, with overrides { <layer id>: { text, fill, color } }. Colours are #rrggbb or style:<name>." });
-    vec![json!({ "name": "design.edit", "description": "Change a design in the Design app in one call: add layers to a frame, change layers by id (only the fields given), remove layers, and add frames. Read the design first (files.read) to know its frames and layer ids. Each change waits for the person to keep it.", "capability": "files.write",
+    vec![json!({ "name": "design.edit", "description": "Change a design in the Design app in one call: add layers to a frame, change layers by id (only the fields given), remove layers, and add frames. Read the design first (files.read) to know its frames and layer ids. Each change waits for the person to keep it.", "capability": "files.write", "resource_arg": "design", "resource_folder": "designs/",
         "input_schema": { "type": "object", "properties": {
             "design": { "type": "string", "description": "The design as Folder/Design (its path under designs/, without .json)." },
             "add": { "type": "array", "description": "New layers, drawn after (on top of) the frame's others.", "items": { "type": "object", "properties": { "frame": { "type": "string", "description": "The frame's id or name." }, "layer": layer }, "required": ["frame", "layer"] } },
@@ -136,7 +136,7 @@ fn line(v: &Value) -> String {
 
 /// Written as the Design app writes it: the styles, then each frame's head on a line and each layer on a line of its own.
 /// Whatever else the design holds (its modes, text styles, pages, comments) is written back as it was read.
-fn write(doc: &Value) -> String {
+pub(crate) fn write(doc: &Value) -> String {
     let styles: Vec<String> = doc["styles"].as_array().into_iter().flatten().map(|s| format!("    {}", line(s))).collect();
     let mut lines = vec!["{".to_owned(), "  \"version\": 1,".to_owned()];
     lines.push(format!("  \"styles\": [{}],", if styles.is_empty() { String::new() } else { format!("\n{}\n  ", styles.join(",\n")) }));
@@ -268,12 +268,7 @@ impl Designs {
                 return Err(format!("there is no layer {id}"));
             }
         }
-        let temp = PathBuf::from(format!("{}.mobius-tmp", file.display()));
-        fs::write(&temp, write(&doc)).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, write(&doc)).map_err(|e| e.to_string())?;
         let mut said = Vec::new();
         for (n, what) in [(frames.len(), "frame"), (adds.len(), "layer added"), (updates.len(), "layer changed"), (removes.len(), "layer removed")] {
             if n > 0 {

@@ -11,7 +11,8 @@ function areaOf(capability: string, resource: string | null): string {
   if (capability.startsWith('mail.')) return 'Mail';
   if (capability.startsWith('files.')) return resource?.startsWith('notes/') ? 'Notes' : resource?.startsWith('docs/') ? 'Docs' : resource?.startsWith('slides/') ? 'Slides' : resource?.startsWith('sheets/') ? 'Sheets' : resource?.startsWith('tasks/') ? 'Tasks' : resource?.startsWith('calendar/') ? 'Calendar' : 'Files';
   if (capability.startsWith('memory.')) return 'Memory';
-  if (capability.startsWith('sessions.')) return 'Past conversations';
+  if (capability.startsWith('sessions.')) return 'Past threads';
+  if (capability.startsWith('watch.')) return 'Tell me when';
   if (capability.startsWith('schedules.')) return 'Schedules';
   if (capability.startsWith('mcp.')) return 'Connected apps';
   return 'Other';

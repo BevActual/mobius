@@ -3,14 +3,18 @@ import type { DeviceSoundStatus, ImageModelChoice, VideoModelChoice, ModelCatalo
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
 import { megabytes } from './voice-status';
-import { HereInSettings } from '../OnThisComputer';
-import { HERE } from '../photo-make';
+import { HereInSettings } from '../common/media/OnThisComputer';
+import { HERE } from '../common/media/photo-make';
 import { Button, Select, TextField } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
 const keyOf = (group: ModelGroup, model: string) => `${group.kind}|${group.id}|${model}`;
 /** Every gateway's models as choices, each under its gateway's name. */
 const grouped = (groups: readonly ModelGroup[]) => groups.flatMap((g) => g.models.map((m) => ({ value: keyOf(g, m.id), label: m.label, group: g.name })));
+
+/** The chosen model stays shown when its service lists nothing now: out of reach, or not asked with Only this computer on. */
+const andChosen = (choices: { value: string; label: string; group: string }[], value: string) =>
+  value.includes('|') && !choices.some((c) => c.value === value) ? [{ value, label: value.split('|').slice(2).join('|'), disabled: true }, ...choices] : choices;
 
 /** The model in use, as the pop-up shows it. */
 export function currentKey(catalog: ModelCatalog): string {
@@ -22,11 +26,18 @@ export function currentKey(catalog: ModelCatalog): string {
   return '';
 }
 
+/** Where a pop-up's choice runs: its service's name, or this computer. */
+const whereOf = (catalog: ModelCatalog, key: string): string => {
+  if (!catalog.groups.some((g) => g.models.length > 0)) return 'Add one in AI services below.';
+  const [kind, id] = key.split('|');
+  return kind === 'local' ? 'On this computer' : catalog.groups.find((g) => g.kind === kind && g.id === id)?.name ?? '';
+};
+
 /**
  * The chat model, as a pop-up of every model the connected gateways offer (and the ones on this computer). Choosing
  * one moves the agent to it, the same way the message box's model menu does. Connecting a service is in AI services.
  */
-export function ChatModelPopUp({ localContext, onChanged }: { localContext: number; onChanged?: () => void }) {
+export function ChatModelPopUp({ localContext, onChanged, onWhere }: { localContext: number; onChanged?: () => void; /** Told where the chosen model runs: this computer, or the service it is on. */ onWhere?: (where: string) => void }) {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -34,8 +45,11 @@ export function ChatModelPopUp({ localContext, onChanged }: { localContext: numb
     setCatalog(asCatalog(got));
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
+  const where = catalog ? whereOf(catalog, currentKey(catalog)) : '';
+  useEffect(() => { onWhere?.(where); }, [onWhere, where]);
   if (catalog === null) return <span className="srow-text" role="status">Loading models…</span>;
   const groups = catalog.groups.filter((g) => g.models.length > 0);
+  if (groups.length === 0 && onWhere) return <span className="srow-text job-none">None yet</span>;
   if (groups.length === 0) return <span className="srow-text">None yet. Add one in AI services below.</span>;
   const value = currentKey(catalog);
   const choose = async (key: string) => {
@@ -95,7 +109,7 @@ export function FallbackPopUp({ baseUrl, model, onChanged }: { baseUrl: string; 
   };
   return (
     <>
-      <Select label="Second model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'None' }, ...(value === 'other' ? [{ value: 'other', label: `${model} (Custom server)`, disabled: true }] : []), ...grouped(groups)]} />
+      <Select label="Second model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'None' }, ...(value === 'other' ? [{ value: 'other', label: `${model} (Custom server)`, disabled: true }] : []), ...andChosen(grouped(groups), value)]} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </>
   );
@@ -114,7 +128,7 @@ export function quickKey(catalog: ModelCatalog, quick: string): string {
  * The model for quick jobs, such as checking a step in Auto before it runs: a pop-up of the models the plans signed in
  * to and the connected gateways offer and the ones on this computer, or Same as chat. A small, fast model fits. Its address and key come from the gateway, in the core.
  */
-export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: () => void }) {
+export function QuickPopUp({ quick, onChanged, job = 'quick' }: { quick: string; onChanged?: () => void; /** Live's model is chosen the same way. */ job?: 'quick' | 'live' }) {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -124,20 +138,21 @@ export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: ()
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
   if (catalog === null) return <span className="srow-text" role="status">Loading models…</span>;
   // Plans signed in to come first, then gateways, then the models on this computer, which cost nothing to ask.
-  const groups = catalog.groups.filter((g) => g.kind !== 'server' && g.models.length > 0);
+  const groups = catalog.groups.filter((g) => g.kind !== 'server' && g.models.length > 0 && !(job === 'live' && g.id === 'antigravity'));
   const value = quickKey(catalog, quick);
   const choose = async (key: string) => {
     setProblem(null);
     const api = window.mobius.providers;
-    if (!api?.useQuick) { setProblem('That cannot be set here.'); return; }
+    const use = job === 'live' ? api?.useLive : api?.useQuick;
+    if (!use) { setProblem('That cannot be set here.'); return; }
     const [, id, ...rest] = key.split('|');
-    const result = key === 'none' ? await api.useQuick('none') : await api.useQuick(id ?? '', rest.join('|'));
+    const result = key === 'none' ? await use('none') : await use(id ?? '', rest.join('|'));
     if (!result.ok) setProblem(result.error);
     onChanged?.();
   };
   return (
     <>
-      <Select label="Quick model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...grouped(groups)]} />
+      <Select label={job === 'live' ? 'Model for Live' : 'Quick model'} hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...andChosen(grouped(groups), value)]} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </>
   );
@@ -157,10 +172,10 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     setUsed(got?.chosen ?? '');
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
-  const description = `Makes pictures for Photo, Design and Slides when you ask. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each picture may cost money on that service.'}`
-    // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
-    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
-  if (choices === null) return <Row path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+  const description = `For Photo, Design and Slides. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.'
+    // With no gateway that makes pictures, what to add says so here, where the card says where it runs.
+    : choices?.length === 0 ? 'Add a key for OpenAI, OpenRouter or xAI in AI services first.' : 'Each picture may cost money on that service.'}`;
+  if (choices === null) return <Row job="pictures" path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
     setProblem(null);
     const api = window.mobius.providers;
@@ -173,7 +188,7 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
   // A model its service has closed since it was chosen shows as the one used in its place.
   const value = [chosen, chosen && used].find((v) => choices.some((c) => `${c.gateway}|${c.model}` === v)) || 'none';
   return (
-    <Row path={path} title="Pictures" description={description} highlight={highlight}>
+    <Row job="pictures" path={path} title="Pictures" description={description} highlight={highlight}>
       <Select label="Image model" hideLabel value={value} onChange={(v) => void choose(v)}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
       <HereInSettings which="pictures" onReady={() => void load()} onRemoved={() => void load()} />
@@ -272,7 +287,8 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
   // Asked again when it changes elsewhere too (Make a shot in Video chooses here as well).
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const none = got?.choices.length === 0;
-  const description = `Makes shots for Video when you ask. ${got?.chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each second costs money on that service.'}${none ? ' Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : ''}`;
+  const description = got?.chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.'
+    : none ? 'Makes shots. Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : 'Each second costs money on that service.';
   const choose = async (key: string) => {
     const at = key.indexOf('|');
     const result = await window.mobius.providers?.useVideo?.(key.slice(0, at), key.slice(at + 1));
@@ -280,8 +296,8 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
     await load();
   };
   return (
-    <Row path={path} title="Video" description={description} highlight={highlight}>
-      {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text">None yet</span> : (
+    <Row job="video" path={path} title="Video" description={description} highlight={highlight}>
+      {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text job-none">None yet</span> : (
         <Select label="Video model" hideLabel value={got.chosen} onChange={(v) => void choose(v)} choices={got.choices.map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: c.gatewayName }))} />
       )}
       <HereInSettings which="clips" onReady={() => void load()} onRemoved={() => void load()} />
@@ -305,11 +321,11 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
   // Asked again when the choice changes: a model the person names joins the list.
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const gateway = chosen.split('|')[0] ?? '';
-  const description = `Listens to a recording when Mobius needs to know how it feels. ${
+  const description = `Listens to how a recording feels. ${
     ON_THIS_COMPUTER.has(gateway) ? 'It runs on this computer: free, and nothing is sent.'
       : gateway === OWN_SERVER ? 'The sound is sent to your own server.'
-      : 'The sound is sent to that service and may cost money there. With None, nothing is sent.'}`;
-  if (got === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+      : chosen ? 'The sound is sent to that service and may cost money there.' : 'With None, nothing is sent.'}`;
+  if (got === null) return <Row job="hearing" path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const { services = [], url = '' } = got;
   // A model just chosen shows at once, by its name, while the list with it is on its way.
   const [, ...named] = chosen.split('|');
@@ -332,7 +348,7 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
   const gateways = [...new Set(choices.map((c) => c.gatewayName))];
   const value = naming ? 'another' : choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
   return (
-    <Row path={path} title="Hearing" description={description} highlight={highlight}>
+    <Row job="hearing" path={path} title="Hearing" description={description} highlight={highlight}>
       <Select label="Hearing model" hideLabel value={value} onChange={choose}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g }))),
           ...(services.length ? [{ value: 'another', label: 'Another model…', group: 'Not listed' }] : [])]} />

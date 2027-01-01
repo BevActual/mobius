@@ -42,11 +42,23 @@ fn any_of(v: &Value) -> Any {
     }
 }
 
+/// Whether this is a whole number the CRDT sends as a float, as it does with every one past 31 bits. Every date kept in
+/// milliseconds is such a number: written back as `1798184257897.0`, an app that reads whole numbers can't read it.
+fn came_as_float(f: f64) -> bool {
+    f.fract() == 0.0 && f.abs() > f64::from(i32::MAX) && f.abs() < i64::MAX as f64
+}
+
+/// The value as it comes back from a document: what a file is compared as, so a number laid out another way is no change.
+pub fn as_kept(v: &Value) -> Value {
+    value_of_any(&any_of(v))
+}
+
 fn value_of_any(a: &Any) -> Value {
     match a {
         Any::Null | Any::Undefined => Value::Null,
         Any::Bool(b) => Value::Bool(*b),
         Any::Number(YNumber::Int(i)) => Value::Number((*i).into()),
+        Any::Number(YNumber::Float(f)) if came_as_float(*f) => Value::Number((*f as i64).into()),
         Any::Number(YNumber::Float(f)) => Number::from_f64(*f).map_or(Value::Null, Value::Number),
         Any::String(s) => Value::String(s.to_string()),
         Any::Buffer(_) => Value::Null,

@@ -5,16 +5,21 @@ import type { NotesFailure } from './notes';
  * One task in a list of the Tasks app: a checkbox line in `tasks/<list>.md`. `line` is where it is in the file.
  * `notes` are the lines indented under it; `parent` is the line of the task it sits under, when it is a subtask.
  */
-export interface TaskItem { line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null; /** The tasks of its list it comes after, by their words; absent when there are none. */ after?: string[]; /** Those of `after` still open: while there is one, the task waits. Worked out by the host. */ waiting?: string[] }
+export interface TaskItem { /** What it was made from; absent when nothing. */ from?: TaskFrom | null; line: number; text: string; done: boolean; due: string | null; /** HH:MM on the due date. */ time?: string | null; /** The line of the heading it is under, when it is under one. */ heading?: number; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; parent?: number | null; /** When it is planned for, as Things has it: a day (YYYY-MM-DD) or 'someday'. `due` is its deadline. */ when?: string | null; /** The day it was ticked off, for the Logbook. */ doneOn?: string | null; /** The tasks of its list it comes after, by their words; absent when there are none. */ after?: string[]; /** Those of `after` still open: while there is one, the task waits. Worked out by the host. */ waiting?: string[] }
+/** What a task was made from elsewhere in Mobius, for the way back to it. `id` is how its app finds it: a note's, a
+ *  document's or a board's path, an email's id, a page's address; for a message, its account, channel and id, each
+ *  through encodeURIComponent, joined with `/`; for an event, its day and its id as `YYYY-MM-DD/id`;
+ *  for one thing on a board, the board's path and the thing's id as `path#id`. */
+export interface TaskFrom { kind: 'mail' | 'note' | 'doc' | 'page' | 'message' | 'board' | 'event'; id: string; title: string }
 /** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
  *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
- *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/common/time/task-repeat.ts. */
 export type TaskRepeat = string;
 /** A heading in a list (`## Packing`): the tasks after it, up to the next one, are its section. */
 export interface TaskHeading { line: number; text: string }
 export interface TaskList { list: string; tasks: TaskItem[]; /** In file order; absent from an older host. */ headings?: TaskHeading[]; version: string }
 export interface TaskListInfo { name: string; open: number; done: number; /** The CalDAV account a list is kept on (its changes go there first); absent for the person's own lists. */ account?: string }
-export interface TaskChange { text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null; /** Every task it comes after, in place of the ones before. */ after?: string[] }
+export interface TaskChange { /** What it was made from, or null to forget it. */ from?: TaskFrom | null; text?: string; done?: boolean; due?: string | null; time?: string | null; repeat?: TaskRepeat | null; flagged?: boolean; notes?: string; /** A day, 'someday', or null to clear it. */ when?: string | null; /** Every task it comes after, in place of the ones before. */ after?: string[] }
 /** Where a task points: its line and its words, which must still match. */
 export interface TaskAt { line: number; expect: string }
 /** `by` says who changed it, so the window can show the agent's work without stealing focus. */
@@ -28,7 +33,7 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null; /** What it goes with elsewhere in Mobius: the email it came from, its document, its task. */ with?: CalendarWith[] }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null; /** What it goes with elsewhere in Mobius: the email it came from, its document, its task. */ with?: CalendarWith[]; /** Changed in the way of the space being tried (docs/design/both-ways.md), and nowhere real. */ way?: boolean }
 /** Something an event goes with. */
 export interface CalendarWith { kind: 'mail' | 'task' | 'doc' | 'note' | 'page'; /** An email's id, a document's name or a note's path, a web address; for a task, its list and its words as `list/words`. */ id: string; title: string }
 /** A team conversation an event's call is in: the team's chat account and the room. */
@@ -93,10 +98,12 @@ export interface CalendarBridge {
   tasks?: {
     lists(): Promise<TaskListInfo[] | NotesFailure>;
     read(list: string): Promise<TaskList | NotesFailure>;
+    /** A list as it really is, while another way of the space is shown (docs/design/both-ways.md). */
+    real?(list: string): Promise<TaskList | NotesFailure>;
     createList(name: string): Promise<{ name: string } | NotesFailure>;
     /** `under`: the task it goes under, as a subtask. */
     /** `heading`: the heading whose section it goes at the end of. With headings and neither, it goes above the first. */
-    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string }): Promise<TaskList | NotesFailure>;
+    add(list: string, text: string, due: string | null, options?: { flagged?: boolean; under?: TaskAt; heading?: TaskAt; time?: string; repeat?: TaskRepeat; when?: string; from?: TaskFrom }): Promise<TaskList | NotesFailure>;
     addHeading?(list: string, text: string): Promise<TaskList | NotesFailure>;
     renameHeading?(list: string, line: number, expect: string, to: string): Promise<TaskList | NotesFailure>;
     /** Its tasks stay, in the section above. */
@@ -115,6 +122,8 @@ export interface CalendarBridge {
     restoreList?(list: string, text: string): Promise<{ name: string } | NotesFailure>;
     clearDone(list: string): Promise<TaskList | NotesFailure>;
     onChanged(listener: (change: TasksChanged) => void): () => void;
+    /** A list's file was saved, by another program or by Mobius itself: the lists may read differently now. */
+    onDisk?(listener: () => void): () => void;
   };
   /** The address book: the Contacts app, and the person cards in Mail and Calendar. Only the Tauri shell has it. */
   contacts?: {
@@ -154,6 +163,9 @@ export interface CalendarBridge {
     calendars(): Promise<string[] | NotesFailure>;
     /** Between two days, both included. */
     events(from: string, to: string): Promise<CalendarEvent[] | NotesFailure>;
+    /** The same, as Calendar shows them: with another way of a space on screen (docs/design/both-ways.md), its events lie
+     * over the real ones and a change stays in it. Everything outside Calendar is about the real events. */
+    shown?: Pick<NonNullable<CalendarBridge['calendar']>, 'events' | 'add' | 'update' | 'remove'>;
     create(name: string): Promise<{ name: string } | NotesFailure>;
     /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
      * shared folder's id, for serverSync.teamShare / teamShareGroup. */
