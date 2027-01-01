@@ -31,6 +31,7 @@ async function over(selected: string, writes: boolean, events: readonly [from: s
       mobius = m;
       Object.assign(m.float!, {
         shows: () => Promise.resolve({ shows: 'field', keys: true, here: { app: 'Team chat', title: 'Dana Whitfield', selected, writes } }),
+        run: (chosen: unknown) => { sessionStorage.setItem('chosen', JSON.stringify(chosen)); return Promise.resolve(); },
         insert: (text: string) => { (window as unknown as { __put: string }).__put = text; return Promise.resolve({ ok: true }); },
       });
     } });
@@ -79,6 +80,19 @@ test('a time that is taken says what is on and offers the next; with no box in u
   await expect(card().getByText('Copied. Paste it where you answer.')).toBeVisible();
   expect(await shell().evaluate(() => navigator.clipboard.readText())).toMatch(/at 4:00 PM works for me\.$/);
   await shot('free-copied.png');
+});
+
+test('the time held opens in Calendar, in the main window', async () => {
+  await over('Thursday at 2pm?', true, [['1000', '1100', 'Design review']]);
+  await card().getByRole('button', { name: 'Hold it' }).click();
+  await card().getByRole('button', { name: 'Show in Calendar' }).click();
+  const chosen = await shell().evaluate(() => JSON.parse(sessionStorage.getItem('chosen')!) as unknown);
+  // The shell hands it to the main window, which opens it.
+  await shell().goto(LOCAL_URL);
+  await expect(shell().getByRole('button', { name: 'Back to Desk' })).toBeVisible({ timeout: 15_000 });
+  await shell().evaluate((chosen) => (window as unknown as { __mobiusEmit: (event: string, payload: unknown) => void }).__mobiusEmit('mobius:launch', chosen), chosen);
+  await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toContainText('Meeting', { timeout: 15_000 });
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'free-in-calendar.png') });
 });
 
 test('words that ask for no time show no card, and an empty calendar doesn’t say you are free', async () => {
