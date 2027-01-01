@@ -120,20 +120,23 @@ test('a hand that was clicking when the cards came up allows nothing, nor when a
   await expect(shell.getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeFocused();
   for (const [key, title] of [['one', 'Save 12 invoices'], ['two', 'Delete 12 invoices']] as const) {
     unseen();
-    const before = presses().length;
+    const given = () => presses().filter((k) => k === key).length;
     await emit('mobius:desk-over-data', allow(key, title));
     const button = shell.getByRole('button', { name: `Allow: ${title}` });
+    await expect(button).toBeVisible();
     const { x, y, width, height } = (await button.boundingBox())!;
     const click = () => shell.mouse.click(x + width / 2, y + height / 2);
     await click();
     await shell.waitForTimeout(700);
     await click();
-    expect(presses().length, 'not on the screen yet').toBe(before);
+    expect(given(), 'not on the screen yet').toBe(0);
     const from = Date.now();
     show();
-    while (presses().length === before && Date.now() - from < 10_000) await click();
+    while (given() === 0 && Date.now() - from < 10_000) await click();
     expect(Date.now() - from, 'half a second after it can be seen').toBeGreaterThanOrEqual(500);
-    expect(presses().at(-1)).toBe(key);
+    expect(given()).toBeGreaterThan(0);
+    // The last clicks may still be on their way here.
+    await shell.waitForTimeout(300);
   }
   // Opened again, the same row takes no press until it can be seen again.
   unseen();

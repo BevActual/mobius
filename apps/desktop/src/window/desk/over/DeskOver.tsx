@@ -132,7 +132,7 @@ export function DeskOver() {
   useEffect(() => window.mobius.deskOver?.onData((value) => { const next = dataOf(value); if (next) setData(next); }), []);
   useEffect(() => window.mobius.deskOver?.onShown(() => setOpened((n) => n + 1)), []);
   // Put away, it forgets: opened again, it waits for what is so then.
-  useEffect(() => window.mobius.deskOver?.onOpen((open) => { if (!open) setData(null); }), []);
+  useEffect(() => window.mobius.deskOver?.onOpen((open) => { if (open === false) setData(null); }), []);
   // Locked while it is open: it goes, and Mobius has its lock.
   useEffect(() => window.mobius.lock?.onChange((locked) => { if (locked) close(); }), []);
   useEffect(() => { document.documentElement.classList.add('over-window'); return () => document.documentElement.classList.remove('over-window'); }, []);
