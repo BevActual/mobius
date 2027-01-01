@@ -23,7 +23,7 @@ reviewer can apply to a screenshot.
 | # | Principle | What it means in Mobius | The test |
 | --- | --- | --- | --- |
 | 1 | **The work comes first.** | Controls sit around the content and stay quiet. One bar. Calm panels. No help text in the frame. | Squint. Is the content the first thing you see? |
-| 2 | **Same place in every app.** | The way back, the page icon, Undo, Comments and Ask never move. | Flip between two apps. Does anything in the frame jump? |
+| 2 | **Same place in every app.** | The way back, the app icon, Undo, Comments and Ask never move. | Flip between two apps. Does anything in the frame jump? |
 | 3 | **One obvious way.** | Each action has one home. Mobius has one icon. No second bar, no duplicate New. | Can you find two controls that do the same thing? |
 | 4 | **Familiar first. Spend the novelty on Mobius.** | Each app works the way its best rival does: Mail like Superhuman, Music like Ableton Live, Browser like Arc. New ideas go into what only Mobius does. | Could a user of the rival work here in the first minute? |
 | 5 | **The app shapes the tools. The frame holds.** | Apps differ in their tools, panels and views. Nothing else. | Is the difference inside a panel, or did the app redraw the frame? |
@@ -207,7 +207,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### The top bar
 
-- **One row** (`OneBarTools`). At the left: the way back and the page icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
+- **One row** (`OneBarTools`). At the left: the way back and the app icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
   button that folds the app's list. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
   the right, what is for the whole thing: Comments, Ask, Share, all icons of one size, no pills and no filled button.
 - **Icons alone.** A tool's name and its keys show when the pointer rests on it, and it is read aloud by name. An icon

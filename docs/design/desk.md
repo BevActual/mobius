@@ -107,7 +107,7 @@ finds one card in Made for you, on the Desk itself and not in a space, if anythi
   Home while the Desk is off. Ctrl+K stays find, everywhere. From Settings it leads back to the page of Settings left.
 - **The keys go back where they were**, so the arrows go on from the same cell or row without a click first.
 - **Esc** on the Desk with nothing typed or open goes back too.
-- **The corner** at the top left of every app is an arrow back, with a dot when something needs you, and a page icon. What is
+- **The corner** at the top left of every app is an arrow back, with a dot when something needs you, and the app's icon. What is
   open in the space, and the space itself, are the last rows of that icon's menu, so nothing depends on pointing
   ([the corner](apps-and-the-desk.md#the-corner)).
 - **The real thing moves.** A picture of the app as it was shrinks into its card, over a Desk that is all there from the

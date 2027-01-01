@@ -27,7 +27,7 @@ its own, and an app opened there shows that space's work.
 
 ## In an app
 
-Your work has the whole window. At the top left are an arrow and a page icon. The arrow goes back, to the Desk or a step
-inside the app. The page icon shows the name of what is open when you point at it; press it and the name comes first, then everything you
+Your work has the whole window. At the top left are an arrow and the app's icon. The arrow goes back, to the Desk or a step
+inside the app. The app icon shows the name of what is open when you point at it; press it and the name comes first, then everything you
 can do with the whole thing, then what else is open. These pages call that menu **under its name**. When something can't be saved,
 that is said right beside the icon.

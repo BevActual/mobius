@@ -329,7 +329,7 @@ html[data-leaving] { view-transition-name: none; }
 .dk-back[data-page] { gap: 8px; height: auto; border-radius: 0; background: none; }
 .dk-back[data-page] > button { box-sizing: border-box; height: 38px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 .dk-back[data-page] > button:is(:hover, [aria-expanded="true"]) { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--glass); }
-.dk-back[data-page] .dk-back-to { position: relative; flex: none; justify-content: center; width: 38px; }
+.dk-back[data-page] .dk-back-to { position: relative; flex: none; justify-content: center; width: 38px; padding: 0; }
 .dk-back[data-page] .dk-back-to > i { position: absolute; top: 7px; right: 7px; margin: 0; }
 .dk-back .one-page { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; }
 .dk-back button:is(:hover, [aria-expanded="true"]) { background: var(--fill-hover); }

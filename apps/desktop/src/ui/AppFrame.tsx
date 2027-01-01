@@ -10,7 +10,7 @@ import { barNow, onBar, type ToolList } from './one-bar';
 
 /**
  * The frame every app sits in (docs/design/guide.md, The top bar): one row at the top, the content, and Mobius at the
- * right edge. The row starts with the way back to the Desk and the page icon, whose menu names what is open; the app's
+ * right edge. The row starts with the way back to the Desk and the app icon, whose menu names what is open; the app's
  * own tools are in its middle, and Ask at its end.
  *
  * The shell owns the frame; an app fills it from its own files: `OneBarTools` (its tools), `useToolbarUndo`, and
