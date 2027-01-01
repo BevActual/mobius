@@ -21,7 +21,18 @@ export type When = { touches: { what: string; first_time?: boolean } } | { count
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
-export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number }; camera?: { back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
+/** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
+export type View = 'behind' | 'above' | 'side' | 'eyes';
+export const VIEWS: readonly { id: View; name: string; back: number; from: number; to: number; words: string }[] = [
+  { id: 'behind', name: 'From behind', back: 7.5, from: 2, to: 25, words: 'back' },
+  { id: 'above', name: 'From above', back: 15, from: 5, to: 50, words: 'up' },
+  { id: 'side', name: 'From the side', back: 13, from: 4, to: 40, words: 'away' },
+  { id: 'eyes', name: 'Through their eyes', back: 0, from: 0, to: 0, words: '' },
+];
+export const viewOf = (f: GameFile) => VIEWS.find((v) => v.id === f.camera?.view) ?? VIEWS[0]!;
+/** How wide one sees through somebody's eyes when the game does not say, from top to bottom in degrees. */
+export const EYES_WIDE = 65;
+export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
 /** A place of the game: the one it starts in is the game's own, the others have a folder in `levels/`. */
 export interface Level { id: string; name: string; start: V3; facing?: number; sky?: Sky; music?: string }
 export const FIRST = 'first';
@@ -243,7 +254,7 @@ export function differences(was: Game, now: Game): string[] {
   number('Jump', was.file.moves?.jump, now.file.moves?.jump, meters);
   number('Speed', was.file.moves?.speed, now.file.moves?.speed, (n) => `${meters(n)} a second`);
   if (JSON.stringify(was.file.sky) !== JSON.stringify(now.file.sky)) out.push('The light is different');
-  if (JSON.stringify(was.file.camera) !== JSON.stringify(now.file.camera)) out.push('It is seen from another place');
+  if (JSON.stringify(was.file.camera) !== JSON.stringify(now.file.camera)) out.push(viewOf(was.file).id === viewOf(now.file).id ? 'It is seen from another place' : `It is seen ${viewOf(now.file).name.toLowerCase()}`);
   if (was.file.music !== now.file.music) out.push(now.file.music ? `The music is ${lower(cap(now.file.music))}` : 'The music is gone');
   const everything = (g: Game) => [...g.all].flatMap(([level, things]) => things.map((t) => ({ kind: t.kind, id: `${level} ${t.id}`, is: JSON.stringify(bare(t as Thing & { in?: string })) })));
   const [had, has] = [everything(was), everything(now)], many = (all: typeof had, kind: string) => all.filter((t) => t.kind === kind).length;

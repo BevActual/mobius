@@ -64,6 +64,14 @@ pub fn go_to_start(world: &mut World) {
     (b.about, b.way, b.chosen, b.press) = (Vector::from(game.start), game.facing.to_radians(), None, None);
     b.far = (game.camera.back * 2.6).max(4.0);
 }
+/// The level as one sees it who begins it: how it is seen was changed, and that shows.
+pub fn as_seen(world: &mut World) {
+    let game = world.resource::<Playing>().0.game.clone();
+    let (from, way, down) = crate::camera::first(&game);
+    let far = game.camera.back.max(4.0);
+    let mut b = world.resource_mut::<Building>();
+    (b.about, b.way, b.down, b.far) = (from + crate::camera::looks(way, down) * far, way, down, far);
+}
 /// All of the level at once. What stands for its looks alone (clouds, far islands) may fall outside.
 pub fn over(world: &mut World) {
     let Playing(pack) = world.resource::<Playing>().clone();
@@ -106,15 +114,13 @@ fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f
     let Ok((things, kinds)) = state.get(world) else { return way };
     let own = things.iter().find(|(_, t, ..)| id == Some(&*t.id)).map(|(e, ..)| e);
     [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8].into_iter().map(|by| way + by).find(|way| {
-        let look = looks(*way, down);
+        let look = crate::camera::looks(*way, down);
         let from = middle - look * far;
         // Who is played is no thing of the game's squares, and stands about so high and wide.
         let stands = player.is_some_and(|at| [0.4, 1.2].iter().any(|up| { let to = at + Vector::new(0.0, 0.0, *up) - from; let along = to.dot(look); along < far && (to - look * along).length() < 1.4 }));
         !stands && nearest(&things, &kinds, from, look, &|e, _, _| Some(e) != own).is_none_or(|(_, at, _)| at > far)
     }).unwrap_or(way)
 }
-/// Which way the camera looks, turned so and so far down.
-fn looks(way: f64, down: f64) -> Vector { Vector::new(way.cos() * down.cos(), way.sin() * down.cos(), -down.sin()) }
 
 /// The pointer's line into the game, z up: where from, and which way.
 pub fn line(window: &Window, camera: (&Camera, &GlobalTransform), origin: Origin) -> Option<(Vector, Vector)> {
@@ -164,7 +170,7 @@ pub fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, counts
 }
 
 /// Presses, drags and lets go: what is chosen, and where a thing that is dragged goes.
-fn hold(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things) {
+fn hold(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things) {
     let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
     // A handle on the ground is dragged, and nothing else.
     if handles.by.is_some() || brush.on() { (b.press, b.put) = (None, None); return }
@@ -229,9 +235,9 @@ fn look_round(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::cr
     b.about = b.about + ahead * ((one(KeyCode::KeyW, KeyCode::ArrowUp) - one(KeyCode::KeyS, KeyCode::ArrowDown)) * much) + right * ((one(KeyCode::KeyD, KeyCode::ArrowRight) - one(KeyCode::KeyA, KeyCode::ArrowLeft)) * much);
 }
 
-fn stand_at(b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transform, With<Camera3d>>) {
+fn stand_at(b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transform, With<crate::camera::Sees>>) {
     let Ok(mut camera) = camera.single_mut() else { return };
-    let look = looks(b.way, b.down);
+    let look = crate::camera::looks(b.way, b.down);
     let from = b.about - look * b.far - origin.0;
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));
     *camera = Transform::from_translation(small(from)).looking_to(small(look), Vec3::Y);

@@ -51,6 +51,8 @@ pub enum Ask {
     Hear { sound: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
+    /// Says a small picture of the level as it begins, from each view it could be seen from, to choose by.
+    Views,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
     Choose { id: Option<String>, #[serde(default)] see: bool },
 }
@@ -120,7 +122,9 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
                 world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials)));
             }
             if another { play_world::back::forget(world) } else { play_world::back::again(world) }
+            let moved = building && !another && was.game.camera != pack.game.camera;
             renew(world, was, another);
+            if moved { crate::build::as_seen(world) }
             say(&json!({ "opened": pack.game.name, "changed": !another }));
         }
         Ask::Again => play_world::start_again(world),
@@ -138,6 +142,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Brush { with } => world.resource_mut::<crate::brush::Brush>().take(with),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
+        Ask::Views => world.resource_mut::<crate::camera::Glances>().ask(),
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
@@ -151,10 +156,11 @@ fn renew(world: &mut World, was: Arc<Pack>, another: bool) {
     world.insert_resource(Laid(now));
     world.run_schedule(crate::show::Renew);
 }
-/// The camera stands behind the one you play, whichever way that faces.
+/// The camera stands where it does for the one you play, whichever way that faces.
 fn face(world: &mut World) {
     let Some(facing) = world.query::<&play_world::Player>().iter(world).next().map(|p| p.facing) else { return };
-    if let Some(mut eye) = world.get_resource_mut::<crate::camera::Eye>() { eye.behind(facing) }
+    let game = world.resource::<Playing>().0.clone();
+    if let Some(mut eye) = world.get_resource_mut::<crate::camera::Eye>() { eye.begin(&game.game, facing) }
 }
 /// The game as what is drawn was made from it: another level of it has a sky, a song and counts of its own.
 #[derive(Resource)]

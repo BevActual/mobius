@@ -392,6 +392,11 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     return () => window.clearTimeout(t);
   }, [state, mode, texts, path, picture]);
 
+  // The small pictures of it from each view are taken again once something that is seen is other.
+  const looksLike = useMemo(() => (texts && game ? JSON.stringify([game.level, game.file.sky, game.file.start, game.file.facing, Object.entries(texts).filter(([p]) => !/^(game\.json|rules\.json|scripts\/)/.test(p))]) : ''), [texts, game]);
+  const pictured = useRef('');
+  const takeViews = useCallback(() => { if (state === 'going' && looksLike && pictured.current !== looksLike) { pictured.current = looksLike; ask({ do: 'views' }); } }, [state, looksLike, ask]);
+
   // ---- Changing it ----
   const thing = chosen && game?.things.find((t) => t.id === chosen.id) ? game.things.find((t) => t.id === chosen.id)! : null;
   useEffect(() => { if (chosen && game && !game.things.some((t) => t.id === chosen.id)) setChosen(null); }, [game, chosen]);
@@ -573,7 +578,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
                 <ThingPanel game={game} thing={thing} surfaces={surfaces} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
               </MindPanel>
             : thing ? <ThingPanel key={thing.id} game={game} thing={thing} surfaces={surfaces} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
-            : <GamePanel game={game} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+            : <GamePanel game={game} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>
