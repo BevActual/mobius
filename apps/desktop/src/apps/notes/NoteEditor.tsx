@@ -3,7 +3,8 @@ import { linesOf, listOf, useIn } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
 import { PagePreview } from '../../common/library/StartChoices';
 import { NOTE_STARTS } from '../../common/library/starts';
-import { notePlace, placeOf } from '../../common/pages/doc-places';
+import { placeOf } from '../../common/pages/doc-places';
+import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { openWebLink } from '../../common/between/web-link';
 import type { HubTarget } from '../../common/work/search-hub';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
@@ -623,16 +624,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   };
   // Back in Notes with the page already there: the editor is made with its text, so this is where it is put back.
   useEffect(() => { if (editor && scroller && placed.current === pageNow) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!scroller || !editor || !path || source) return undefined;
-    const keep = () => {
-      if (editor.isDestroyed || placed.current !== pageNow) return;
-      notePlace(`notes:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
-    };
-    scroller.addEventListener('scroll', keep, { passive: true });
-    editor.on('selectionUpdate', keep);
-    return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
-  }, [scroller, editor, path, pageNow, source]);
+  useKeptPlace({ editor: source ? null : editor, scroller, kind: 'notes', path, here: () => placed.current === pageNow, quiet: lockedHere });
   // Opened from a fact Mobius took from this note: the lines it came from are tinted and brought into view.
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || !path || placed.current !== pageNow || !notes.text) return;

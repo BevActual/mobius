@@ -35,6 +35,7 @@ import { ASK_HERE } from '../../mobius/AskBox';
 import { boxParcel, slideParcel, outEntry } from './slides-out';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { keepView, keptView } from '../../common/pages/doc-places';
+import { keepStop } from '../../common/pages/where-stopped';
 import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from '../../ui/find-box';
 import { CHART_ORDER, chartTicks } from '../../ui/Chart';
@@ -740,6 +741,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }
   useEffect(() => { if (path) keepView(`slides:${path}`, chosen); }, [path, chosen]);
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
+  useEffect(() => { if (path) keepStop(`slides/${path}`, at > 0 ? `Slide ${at + 1} of ${slides.length}` : null); }, [path, at, slides.length]);
   const [playing, setPlaying] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; i: number } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);

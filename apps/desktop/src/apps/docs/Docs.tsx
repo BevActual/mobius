@@ -2,7 +2,8 @@ import { listOf } from '../../common/between/handing';
 import { givePicked } from '../../common/between/from-page';
 import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
-import { notePlace, placeOf } from '../../common/pages/doc-places';
+import { placeOf } from '../../common/pages/doc-places';
+import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from '../../common/between/web-link';
 import { createPortal } from 'react-dom';
@@ -902,16 +903,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     return () => scroller.removeEventListener('scroll', look);
   }, [scroller, editor, outline]);
   // Where you are in the document is kept as you move (doc-places.ts), once the document is the one in the editor.
-  useEffect(() => {
-    if (!scroller || !editor || !path) return undefined;
-    const keep = () => {
-      if (editor.isDestroyed || placed.current !== key) return;
-      notePlace(`docs:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
-    };
-    scroller.addEventListener('scroll', keep, { passive: true });
-    editor.on('selectionUpdate', keep);
-    return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
-  }, [scroller, editor, path, key]);
+  useKeptPlace({ editor, scroller, kind: 'docs', path, here: () => placed.current === key });
   // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
   const counted = useWhenPaused(withoutFrom(docs.text), docs.page?.path);
   const stats = useMemo(() => docStats(counted), [counted]);

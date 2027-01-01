@@ -5,6 +5,7 @@ import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
 import { appName } from '../../apps';
 import { restOfToday } from '../../apps/home/home-apps';
+import { stopOf } from '../../common/pages/where-stopped';
 import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
 import { DeskWidgets, useWidgets } from './DeskWidgets';
@@ -65,16 +66,17 @@ const MailNews = ({ mail }: { mail: readonly MailMessage[] }) => (
 );
 
 /** A card that shows a thing and its name: the same one in both views. */
-export function ThingCard({ thing, w, open, small, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; /** A small picture with the name beside it. */ small?: boolean; mark?: ReactNode; children?: ReactNode }) {
+export function ThingCard({ thing, w, open, small, stopped, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; /** A small picture with the name beside it. */ small?: boolean; /** Says where the person stopped in it. */ stopped?: boolean; mark?: ReactNode; children?: ReactNode }) {
   const about = useContext(AboutContext);
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
+  const stop = stopped ? stopOf(thing.path) : null;
   const unread = thing.app === 'mail' && !thing.ref ? newMail(w.inbox) : NONE;
   if (small) {
     const where = thing.url !== undefined ? hostOf(thing.url) || appName(thing.app) : thing.conversation ? 'Thread' : appName(thing.app);
     return (
       <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
         <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
-        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{(thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
+        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop}>{stop}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
       </div>
     );
   }
@@ -82,6 +84,7 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
+      {stop && <p className="dk-stop" title={stop}>{stop}</p>}
     </div>
   );
 }
@@ -158,7 +161,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
   const carryOn = carry.length > 0 && (
     <section key="carry" className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
       <h2 data-glide="carry">Carry on</h2>
-      <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
+      <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} stopped open={() => open(t)} />)}</div>
     </section>
   );
   // Named, so each stays the same thing on the page when they change places.

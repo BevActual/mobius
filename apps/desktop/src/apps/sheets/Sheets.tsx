@@ -1,6 +1,7 @@
 import { saveBeforeQuit, saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
 import { RowMark } from '../../common/library/RowMark';
-import { noteView, viewOf } from '../../common/pages/doc-places';
+import { keepView, keptView, noteView, viewOf } from '../../common/pages/doc-places';
+import { keepStop } from '../../common/pages/where-stopped';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { SheetPreview } from '../../common/library/StartChoices';
 import { SHEET_STARTS } from '../../common/library/starts';
@@ -438,7 +439,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const putBack = useRef(false);
   useEffect(() => {
     if (!place || !gridEl) return;
-    const kept = viewOf<{ top: number; left: number; anchor: Pos; focus: Pos }>(`sheets:${place}`);
+    const kept = keptView<{ top: number; left: number; anchor: Pos; focus: Pos }>(`sheets:${place}`);
     shownAs.current = place;
     if (!kept) return;
     putBack.current = true;
@@ -515,6 +516,19 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const values = useFiltered(data, hidden);
   const units = useUnits(data?.cells, headerOn);
   const display = (r: number, c: number) => cellShown(raw(r, c), shown(r, c), formats[c], groupedCols.has(c));
+  // Kept over a restart once it rests, and said on the sheet's card on the Desk (Carry on): "D7: Rent, March".
+  const restPlace = useRef(() => {});
+  restPlace.current = () => {
+    const at = place && shownAs.current === place ? viewOf(`sheets:${place}`) : null;
+    if (!at) return;
+    keepView(`sheets:${place}`, at);
+    const { r, c } = focus, of = [c > 0 ? display(r, 0) : '', r > 0 ? display(0, c) : ''].map((t) => t.trim().slice(0, 30)).filter(Boolean).join(', ');
+    keepStop(`sheets/${place}.csv`, r || c ? `${cellName(r, c)}${of ? `: ${of}` : ''}` : null);
+  };
+  useEffect(() => { const t = window.setTimeout(() => restPlace.current(), 400); return () => window.clearTimeout(t); }, [place, anchor, focus]);
+  const leaving = useRef(restPlace.current);
+  useEffect(() => { leaving.current = restPlace.current; });
+  useEffect(() => () => leaving.current(), [place]);
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };

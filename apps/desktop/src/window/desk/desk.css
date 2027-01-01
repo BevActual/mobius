@@ -145,6 +145,8 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-name > span:not(.dk-waits) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .dk-name .dk-from { margin: 0 0 0 auto; font-style: normal; font-size: var(--fs-sm); max-width: 45%; }
 .dk-name .dk-dots { margin-left: auto; }
+/* Where you stopped in it, under its name and in line with it. */
+.dk-thing > .dk-stop { margin: -4px 0 0; padding-left: 28px; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .dk-pin { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .dk-waits { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-sm); font-weight: 550; }
 .dk-waits::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
