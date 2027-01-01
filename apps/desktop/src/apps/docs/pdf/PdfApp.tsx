@@ -227,7 +227,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       const file = pathNow.current, pages = docNow.current?.numPages ?? 0;
       if (!settled.current || !file) return;
       keepView(`pdf:${file}`, e.pageNumber);
-      keepStop(`${folderOf('pdf')}/${file}`, e.pageNumber > 1 ? `Page ${e.pageNumber} of ${pages}` : null);
+      keepStop(`${folderOf('pdf')}/${file}`, e.pageNumber > 1 ? { words: `Page ${e.pageNumber} of ${pages}`, part: String(e.pageNumber) } : null);
     });
     eventBus.on('annotationlayerrendered', () => {
       for (const img of container.current?.querySelectorAll<HTMLImageElement>('.annotationLayer img[src^="annotation-"]') ?? []) {

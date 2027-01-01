@@ -414,7 +414,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
 
   useAtRest(video.project, String(Math.round(t)), () => {
     keepView(`video:${video.project}`, Math.round(t * 10) / 10);
-    keepStop(`video/${video.project}`, t >= 1 && total > 0 ? `${timecode(Math.floor(t))} of ${timecode(Math.floor(total))}` : null);
+    keepStop(`video/${video.project}`, t >= 1 && total > 0 ? { words: `${timecode(Math.floor(t))} of ${timecode(Math.floor(total))}`, part: String(Math.round(t * 10) / 10) } : null);
   });
 
   // A shot's speed and loudness change as they are set, without waiting for the next cue.

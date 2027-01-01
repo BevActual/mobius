@@ -19,20 +19,23 @@ const DRAWN: Record<string, CoverKind> = { designs: 'designs', boards: 'boards',
 const WHOLE: readonly [RegExp, FileCover][] = [[/\.(png|jpe?g|gif|webp|svg|bmp|ora)$/i, 'picture'], [/\.pdf$/i, 'pdf'], [/\.(mp4|webm|mov|m4v)$/i, 'video']];
 
 /** What is inside, small: the work itself drawn, the picture, the first lines, or the file's icon. */
-export function Look({ path, modified: changed, part }: { path: string; /** Shown from here rather than from its start: a page's heading, a deck's slide from 0 (where-stopped.ts). */ part?: string | undefined; /** When it last changed; not known, it is drawn afresh each time it comes on screen. */ modified?: number }) {
+export function Look({ path, modified: changed, part }: { path: string; /** Shown from here rather than from its start: a page's heading, a deck's slide from 0, a PDF's page from 1, a film's second (where-stopped.ts). */ part?: string | undefined; /** When it last changed; not known, it is drawn afresh each time it comes on screen. */ modified?: number }) {
   const [now] = useState(() => Date.now());
   // A photo's edits are a file of their own, so its date says nothing of them: it is drawn afresh.
   const modified = path.startsWith('photos/') ? Math.max(now, changed ?? 0) : changed ?? now;
   const at = path.indexOf('/'), top = path.slice(0, Math.max(0, at)), kind = DRAWN[top];
   if (kind && /\.json$/i.test(path)) return <Drawn kind={kind} path={path} inside={path.slice(at + 1)} modified={modified} />;
   if (drawsItself(path)) return <Drawn kind="own" path={path} inside={path} modified={modified} />;
+  // A film is its project: what its cut shows.
+  const film = /^video\/([^/]+)(?:\/cut\.json)?$/.exec(path)?.[1];
+  if (film && !/\.(mp4|webm|mov|m4v)$/i.test(film)) return <Drawn kind="video" path={path} inside={`video/${film}/cut.json`} modified={modified} from={part} />;
   const whole = WHOLE.find(([like]) => like.test(path))?.[1];
-  if (whole) return <Drawn kind={whole} path={path} inside={path} modified={modified} />;
+  if (whole) return <Drawn kind={whole} path={path} inside={path} modified={modified} from={part} />;
   return <Peeked path={path} modified={modified} deck={top === 'slides' && /\.md$/i.test(path)} part={part} />;
 }
 
-function Drawn({ kind, path, inside, modified }: { kind: CoverKind | FileCover; path: string; inside: string; modified: number }) {
-  const { ref, url } = useCover(kind, inside, modified);
+function Drawn({ kind, path, inside, modified, from }: { from?: string | undefined; kind: CoverKind | FileCover; path: string; inside: string; modified: number }) {
+  const { ref, url } = useCover(kind, inside, modified, undefined, from);
   return <span ref={ref} className="files-recent-look" data-kind={kind} aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : <FileIcon path={path} type="file" />}</span>;
 }
 

@@ -340,6 +340,23 @@ async function onTheDesk(cut: unknown, options: Parameters<typeof startModel>[1]
 const card = () => shell().getByRole('complementary', { name: 'Inspector' });
 const filmTools = () => shell().getByRole('toolbar', { name: 'Edit the film' });
 
+test('a film left part way says where on the Desk, shows that moment, and opens there', async () => {
+  await onTheDesk(ROUGH);
+  await timeline().getByRole('option', { name: /^Shot 2: terrace/ }).click();
+  await expect.poll(() => shell().evaluate(() => localStorage.getItem('mobius.stops') ?? '')).toContain('0:02');
+  await shell().keyboard.press('Alt+Home');
+  const film = shell().getByRole('region', { name: 'Carry on' }).locator('.dk-thing').filter({ hasText: 'Offsite recap' });
+  await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
+  await expect(film.locator('img[src^="data:image"]')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'film-stop.png') });
+  await shell().reload();
+  await shell().keyboard.press('Alt+Home');
+  await film.locator('.dk-card').click();
+  await expect(timeline()).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
+});
+
 test('with the Desk on, the chosen shot has its settings beside the film, a page for each part, and the tools stand over the timeline', async () => {
   await onTheDesk(ROUGH);
   // Nothing chosen: only the film, play and the tools.
