@@ -47,7 +47,7 @@ const MAX_QUICK_TURNS: usize = 32;
 const QUICK_ROUNDS: u32 = 3;
 const MAX_SYSTEM_PROMPT_CHARS: usize = 8_000;
 /// What a conversation may use for its instructions: the usual ones and a bot's added to them.
-const MAX_TURN_SYSTEM_CHARS: usize = 16_000;
+const MAX_TURN_SYSTEM_CHARS: usize = 30_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

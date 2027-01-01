@@ -2,7 +2,7 @@
  * The bookmarks bar under the address (docs/design/main-browser.md, piece 4), as Chrome's: the "Bookmarks bar"
  * folder's folders, then its pages. A page opens in this tab (Ctrl or middle click: a new tab); a folder opens a menu
  * of what is in it. Pages can be dragged along the bar. Ctrl+Shift+B shows or hides it; Ctrl+Shift+O opens the
- * bookmarks manager (Settings › Browser › Bookmarks).
+ * bookmarks manager (Settings › Apps › Browser › Bookmarks).
  */
 import { useEffect, useMemo, useState, useSyncExternalStore, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import type { BookmarkEntry } from '@mobius/shared';

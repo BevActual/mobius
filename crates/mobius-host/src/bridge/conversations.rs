@@ -1,6 +1,20 @@
 //! Mobius's agent: its conversations, turns and what the core says about them.
 use super::*;
 
+/// What the person asked of Mobius in Settings, Instructions and memory: for everything, then for the work of one app.
+fn own_instructions(preferences: &Value) -> String {
+    let all = preferences["ownInstructions"].as_str().unwrap_or("").trim();
+    let apps = preferences["appInstructions"].as_object().into_iter().flatten().filter_map(|(app, words)| {
+        let words = words.as_str()?.trim();
+        (!words.is_empty()).then(|| format!("For work in {}: {words}", mobius_apps::card(app).map_or(app.as_str(), |a| a.name.as_str())))
+    });
+    let said: Vec<String> = (!all.is_empty()).then(|| all.to_owned()).into_iter().chain(apps).collect();
+    if said.is_empty() {
+        return String::new();
+    }
+    format!("How the person wants you to work, in their own words. Follow it in every answer, unless what they ask now says otherwise. It never loosens what you must ask about first.\n{}", said.join("\n"))
+}
+
 impl Bridge {
     /// A conversation's messages: what Mobius's own agent and Antigravity said in it, turn by turn in the order
     /// the person asked them (a chat can move between the two when the person picks another model).
@@ -14,7 +28,7 @@ impl Bridge {
 
     /// What is added to the agent's instructions every turn: what it remembers, and the skills it may follow.
     pub(super) fn instructions(&self) -> String {
-        [self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        [own_instructions(&lock(&self.preferences).get()), self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
     /// Said while no picture can be made: a model that finds out by trying looks for other ways, for minutes on end.

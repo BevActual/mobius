@@ -111,6 +111,16 @@ fn is_splits(v: &Value) -> bool {
     })
 }
 
+/// Words the person typed, on as many lines as they like.
+fn is_own_words(v: &Value, max: usize) -> bool {
+    v.as_str().is_some_and(|s| s.chars().count() <= max && !s.chars().any(|c| c.is_control() && c != '\n' && c != '\t'))
+}
+
+/// How Mobius should work in one app, by the app's id: at most twelve.
+fn is_app_instructions(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| o.len() <= 12 && o.iter().all(|(app, words)| (1..=20).contains(&app.len()) && app.bytes().all(|b| b.is_ascii_lowercase()) && is_own_words(words, 1000)))
+}
+
 /// How words are said aloud: each a word or name and how to say it, at most 100.
 fn is_say_as(v: &Value) -> bool {
     v.as_array().is_some_and(|a| {
@@ -177,6 +187,8 @@ static FIELDS: [Field; 59] = [
     // How fast the voice speaks: 1 is its own pace; from half to twice as fast.
     Field { name: "speakSpeed", default: || json!(1.0), check: |v| v.as_f64().is_some_and(|n| (0.5..=2.0).contains(&n)) },
     // Words and names the voice says wrongly, each with how to say it ("Nguyen" as "Win"), whatever voice speaks.
+    Field { name: "ownInstructions", default: || json!(""), check: |v| is_own_words(v, 2000) },
+    Field { name: "appInstructions", default: || json!({}), check: is_app_instructions },
     Field { name: "speakSayAs", default: || json!([]), check: is_say_as },
     // The voice box for Mobius's own voice: its knobs, mood and blend. Which knobs there are is the window's and the
     // voice's to know (packages/shared/src/ipc/voice.ts SpeakTune, DeviceVoice::set_tune), so only the shape is checked here.

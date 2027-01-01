@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { Select, useKeyboardClaim } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
+import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
 import { speaksWith } from './Voice';
 import { SoftwareUpdate } from './SoftwareUpdate';
@@ -500,6 +501,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
     void onPreferences({ approvalMode: next.approval });
   };
   const path = (row: string) => rowPath('safety', subpage, row);
+  if (subpage === 'yours' || subpage === 'apps') return <Instructions apps={subpage === 'apps'} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'memory') {
     return (
       <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between threads, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
@@ -1445,7 +1447,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   );
 }
 
-/** Settings > Sync and backup > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
+/** Settings > Storage and backup: one file with every setting in it, and a way back to how Mobius came. */
 function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpage: string; highlight: string | null | undefined; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
   const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
   const [loaded, setLoaded] = useState<{ ok: boolean; text: string } | null>(null);

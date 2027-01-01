@@ -470,3 +470,12 @@
 .settings-page .acct-row-button { padding-inline: 0; }
 .settings-page .acct-row-button:hover:not(:disabled) { background: none; }
 .settings-page .acct-row-button:hover:not(:disabled) .conn-account { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Instructions: what the person wrote, on the page as a quiet field of its own. */
+.settings-page .own-words { width: 100%; box-sizing: border-box; min-height: 88px; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--radius-sheet); background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-lg); line-height: 1.55; resize: vertical; field-sizing: content; }
+.settings-page .own-words:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.settings-page .settings-card .srow-body:has(> .own-words) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
+.settings-page .settings-card .app-words { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-2); }
+.app-words-head { display: flex; align-items: center; gap: var(--sp-3); }
+.app-words-head > .srow-title { flex: 1; }
+.settings-page .app-words .own-words { min-height: 56px; }

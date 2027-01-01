@@ -1,4 +1,4 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'foresight' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'foresight' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'storage' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
 
 import { appName, APPS, isInstalled, isListed } from '../apps';
 import { APP_SETTINGS } from './app-settings';
@@ -274,9 +274,9 @@ const SECTIONS: readonly SettingsSection[] = [
   // Mobius server someone runs (docs/design/mobius-server.md).
   {
     id: 'sync',
-    label: 'Sync and backup',
+    label: 'Computers and phones',
     description: 'Your files the same on every computer you use, and the phones you connect.',
-    keywords: ['server', 'phone', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
+    keywords: ['sync', 'sync and backup', 'server', 'phone', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'computers', label: 'Your computers', rows: [
         row('in-step', 'Keep my computers in step', 'Keep the same files on every computer you use, with no account and no server to set up. How it is going, Sync now and Pause.', 'sync', 'devices', 'computers', 'laptop', 'same files', 'pause', 'sync now', 'encrypted'),
@@ -293,7 +293,15 @@ const SECTIONS: readonly SettingsSection[] = [
         row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'backup'),
         row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
       ] },
-      { id: 'backup', label: 'Back up and reset', rows: [
+    ],
+  },
+  {
+    id: 'storage',
+    label: 'Storage and backup',
+    description: 'What Mobius keeps on this computer, and a copy of it somewhere safe.',
+    keywords: ['disk', 'space', 'backup', 'sync and backup'],
+    subpages: [
+      { id: 'backup', label: 'Settings only', rows: [
         row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
         row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, threads, accounts, keys and mail signatures stay.', 'conversation', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
       ] },
@@ -467,10 +475,16 @@ const SECTIONS: readonly SettingsSection[] = [
 
   {
     id: 'memory',
-    label: 'What Mobius remembers',
-    description: 'Short facts it keeps between threads. Change or forget any of them.',
-    keywords: ['memory'],
+    label: 'Instructions and memory',
+    description: 'What Mobius keeps in mind when it works for you.',
+    keywords: ['memory', 'what mobius remembers', 'remembers'],
     subpages: [
+      { id: 'yours', label: 'Your instructions', rows: [
+        row('own-instructions', 'Your instructions', 'How Mobius should work for you, in every thread and every app.', 'custom instructions', 'personalization', 'personality', 'tone', 'style', 'how to answer', 'rules', 'system prompt'),
+      ] },
+      { id: 'apps', label: 'In some apps only', rows: [
+        row('app-instructions', 'In some apps only', 'Instructions Mobius follows for the work of one app.', 'custom instructions', 'per app', 'rules for an app'),
+      ] },
       { id: 'memory', label: 'What Mobius remembers', rows: [
         row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between threads, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'conversation', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'journey', 'facts', 'personal', 'learned'),
       ] },
@@ -505,7 +519,7 @@ const SECTIONS: readonly SettingsSection[] = [
 const ORDER: ReadonlyArray<[SectionId, string]> = [
   ['general', 'This computer'], ['appearance', 'This computer'], ['notifications', 'This computer'], ['keyboard', 'This computer'],
   ['model', 'Mobius'], ['safety', 'Mobius'], ['voice', 'Mobius'], ['memory', 'Mobius'],
-  ['connections', 'Accounts and apps'], ['apps', 'Accounts and apps'], ['browser', 'Accounts and apps'], ['sync', 'Accounts and apps'],
+  ['connections', 'Accounts and apps'], ['apps', 'Accounts and apps'], ['sync', 'Accounts and apps'], ['storage', 'Accounts and apps'],
   ['privacy', 'Privacy and about'], ['about', 'Privacy and about'],
 ];
 
@@ -515,7 +529,7 @@ const UNDER: ReadonlyArray<[SectionId, SectionId]> = [
   ['foresight', 'safety'], ['schedules', 'safety'],
   ['launcher', 'keyboard'],
   ['sessions', 'general'], ['advanced', 'general'],
-  ['extensions', 'apps'], ['mail', 'apps'], ['calendar', 'apps'], ['contacts', 'apps'], ['messages', 'apps'],
+  ['extensions', 'apps'], ['browser', 'apps'], ['mail', 'apps'], ['calendar', 'apps'], ['contacts', 'apps'], ['messages', 'apps'],
 ];
 
 const sectionOf = (id: SectionId): SettingsSection => SECTIONS.find((x) => x.id === id)!;
@@ -539,7 +553,8 @@ const MOVED: Record<string, { section: SectionId; subpage: string }> = {
   'model.listening': { section: 'voice', subpage: 'listening' },
   'model.speaking': { section: 'voice', subpage: 'speaking' },
   'model.local': { section: 'local', subpage: 'local' },
-  'advanced.backup': { section: 'sync', subpage: 'backup' },
+  'sync.backup': { section: 'storage', subpage: 'backup' },
+  'advanced.backup': { section: 'storage', subpage: 'backup' },
 };
 
 export const settingPath = (section: string, subpage: string, row: string): string => `${section}.${subpage}.${row}`;
@@ -550,7 +565,7 @@ export const findSection = (id: string): SettingsSection | undefined => SETTINGS
  * Sections whose settings are an app's accounts, shown on that app's own page (Apps › Mail) rather than twice, in the
  * sidebar and under All apps. While the app is not added, the section still opens on its own, so accounts can be set.
  */
-export const FOLDED_INTO_APP: Partial<Record<SectionId, string>> = { mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages' };
+export const FOLDED_INTO_APP: Partial<Record<SectionId, string>> = { browser: 'browser', mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages' };
 
 /** Where a place in Settings is drawn: a folded section's place is its app's page, with the same setting marked. */
 export function placeOf(section: SectionId, subpage: string | undefined, row: string | undefined, detail: string | undefined, installed: (app: string) => boolean): { section: SectionId; subpage: string | undefined; row: string | undefined; detail: string | undefined } {
@@ -558,13 +573,13 @@ export function placeOf(section: SectionId, subpage: string | undefined, row: st
   if (moved) return { ...moved, row, detail };
   const app = FOLDED_INTO_APP[section];
   if (!app || !installed(app)) return { section, subpage, row, detail };
-  return { section: 'apps', subpage: findSection('apps')?.subpages[0]?.id, row: row ?? `${section}-accounts`, detail: app };
+  return { section: 'apps', subpage: findSection('apps')?.subpages[0]?.id, row: row ?? (section === 'browser' ? undefined : `${section}-accounts`), detail: app };
 }
 
 export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
 
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
-const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
+const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'storage', 'extensions', 'advanced', 'about'];
 
 /** The way to a setting in words: Models › AI services. A page named as its section is said once. */
 const whereOf = (section: SettingsSection, page: string): string =>

@@ -148,13 +148,13 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // Sections with icons in groups, search at the top of the sidebar.
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'Models', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'Models', 'What Mobius can do', 'Voice', 'Instructions and memory', 'Accounts', 'Apps', 'Computers and phones', 'Storage and backup', 'Privacy', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last thread' })).toBeVisible();
   await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
   await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Permission', 'Where it differs', 'More in What Mobius can do', 'Always allowed and always asked', 'What it did']);
-  await go('What Mobius remembers');
+  await go('Instructions and memory');
   await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
   await go('Models');
   await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['A model for each job', 'How it picks', 'Models on this computer', 'More in Models']);
@@ -264,7 +264,7 @@ test('Back and Forward go between the sections visited, and Escape while typing 
 test('settings back up to a file in Exports, a backup loads back, and Reset settings asks first', async () => {
   await start([]);
   await openSettings();
-  await go('Sync and backup', 'Back up and reset');
+  await go('Storage and backup', 'Settings only');
   await page().getByRole('button', { name: 'Save a backup' }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved in Files as Exports/Mobius settings' })).toBeVisible();
   // The file it saved loads back: every value in it is one Mobius knows.
@@ -494,7 +494,7 @@ test('the approvals page lists everything that is asked about every time, includ
   await start([]);
   await openSettings();
   await go('What Mobius can do');
-  const row = page().locator('[data-setting="safety.approvals.each-time"]');
+  const row = page().locator('[data-setting="safety.kept.each-time"]');
   await expect(row).toContainText('Running commands');
   await expect(row).toContainText('clicking or typing on a web page');
 });
@@ -982,4 +982,23 @@ test('Browser › Privacy and Downloads keep their choices, choose a folder and 
   await page().getByRole('button', { name: /Page zoom/ }).first().click();
   await expect(page().locator('[data-setting="browser.general.default-zoom"]')).toHaveAttribute('data-highlight', 'true');
   await expect(page().getByRole('switch', { name: 'Check spelling in web pages' })).toBeChecked();
+});
+
+test('your instructions go with every message, and an app\'s own with them', async () => {
+  await start([says(['Short.'])]);
+  await openSettings();
+  await go('Instructions and memory');
+  await page().getByRole('textbox', { name: 'Your instructions' }).fill('Write short.\nNo jargon.');
+  await page().getByRole('combobox', { name: 'Add instructions for an app' }).click();
+  await shell().getByRole('option', { name: 'Mail', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Instructions for Mail' }).fill('Sign off with my first name.');
+  await page().getByRole('heading', { name: 'Instructions and memory' }).click();
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.ownInstructions, p.appInstructions]))).toEqual(['Write short.\nNo jargon.', { mail: 'Sign off with my first name.' }]);
+  await shell().keyboard.press('Escape');
+  await expect(page()).toHaveCount(0);
+  await say('hello');
+  await expect(log()).toContainText('Short.', { timeout: 15_000 });
+  const told = JSON.stringify(model!.requests[0]);
+  expect(told).toContain('No jargon.');
+  expect(told).toContain('For work in Mail: Sign off with my first name.');
 });

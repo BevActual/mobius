@@ -753,13 +753,13 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Browser: 'Apps', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {
   const under = UNDER_SECTION[name];
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: under ?? name, exact: true }).click();
-  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').or(shell.locator('.settings-group-link')).filter({ has: shell.getByText(name, { exact: true }) }).click();
+  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').or(shell.locator('.settings-group-link, .app-wall button')).filter({ has: shell.getByText(name, { exact: true }) }).click();
 }
 
 /** Finds a setting by name with Settings' own search and goes to it: the way to a technical one, which its page leaves out

@@ -33,10 +33,10 @@ was typed or read. The [Activity app](../apps/assistant.md#activity) shows the s
 The rules that decide what Mobius may do are enforced by its core, not by the window, so a bug or a hostile page in the
 interface cannot get around them. See [Working with Mobius](working-with-mobius.md) for Mode and Permission, and these settings:
 
-- **Settings › Browser › Sites**: sites the agent may open without asking.
-- **Settings › Browser › Network › Local addresses**: off by default, so a web page cannot steer Mobius at your router
+- **Settings › Apps › Browser › Sites**: sites the agent may open without asking.
+- **Settings › Apps › Browser › Network › Local addresses**: off by default, so a web page cannot steer Mobius at your router
   or a service on your network.
-- **Settings › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
+- **Settings › Apps › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
 - **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.

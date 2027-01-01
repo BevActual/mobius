@@ -34,11 +34,11 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Models** | A card for each job with the model that does it, how Mobius picks among them, and the models on this computer. Leads to **AI services** and **Usage** | [AI models and services](models-and-gateways.md) |
 | **What Mobius can do** | The permission, where it differs (in an app, or in other programs), what you always allow, and a log of what it did. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md), [Second look](second-look.md) |
 | **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
-| **What Mobius remembers** | Short facts it keeps between conversations, to keep, change, share or forget | [Memory and Knowledge](memory-and-knowledge.md) |
+| **Instructions and memory** | How you want Mobius to work, for everything or for one app, and the short facts it keeps between threads | [Memory and Knowledge](memory-and-knowledge.md) |
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
-| **Apps** | The icons of the apps you added. Each opens its own page: its options, its accounts, and what Mobius may do in it. Leads to the **Store** | [Apps](../apps/README.md) |
-| **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |
-| **Sync and backup** | Keep your computers in step, connecting a phone, a Mobius server, your team, shared folders, a backup file of your settings, and Reset to defaults | [Sync and teams](sync-and-teams.md) |
+| **Apps** | The icons of the apps you added. Each opens its own page: its options, its accounts, and what Mobius may do in it. Bookmarks, privacy, downloads and sites are on **Browser**'s. Leads to the **Store** | [Apps](../apps/README.md) |
+| **Computers and phones** | Keep your computers in step, connecting a phone, a Mobius server, your team, shared folders | [Sync and teams](sync-and-teams.md) |
+| **Storage and backup** | A file of your settings, and Reset to defaults | This page |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
 | **About** | Software update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
@@ -47,6 +47,13 @@ add the app, they have a row of their own there.
 
 **Advanced** holds letting other apps use Mobius over MCP ([Store](abilities.md#mobius-for-other-apps)),
 and [profiles](privacy-and-profiles.md#profiles).
+
+## Your instructions
+
+**Settings › Instructions and memory** has a place for how you want Mobius to work: "Write short", "Times in 12-hour".
+It follows them in every thread and every app. Under **In some apps only** you can add more for one app, such as how to
+sign off in Mail. They never loosen what Mobius must ask you about first. A space keeps its own on its page, and a code
+project in its `AGENTS.md`.
 
 ## Accounts
 
