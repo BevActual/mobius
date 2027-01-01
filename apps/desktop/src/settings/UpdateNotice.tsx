@@ -27,3 +27,21 @@ export function NoCopyNotice() {
     </button>
   );
 }
+
+let lateHidden = false;
+/** Backups are on and there has been none for a week: a backup nobody knows has stopped is no backup. */
+export function NoBackupNotice() {
+  const [why, setWhy] = useState<string | null>(null);
+  useEffect(() => {
+    const look = () => void window.mobius.backup?.state().then((s) => setWhy(s.late && !lateHidden ? s.error ?? 'Mobius was not open at night.' : null)).catch(() => undefined);
+    look();
+    return window.mobius.backup?.onChange(look);
+  }, []);
+  if (why === null) return null;
+  return (
+    <button type="button" className="update-notice" title={`${why} Settings, Storage and backup, shows when the last one was made. Click to hide this.`} onClick={() => { lateHidden = true; setWhy(null); }}>
+      <span className="update-dot" aria-hidden="true" />
+      No backup for a week
+    </button>
+  );
+}

@@ -303,6 +303,11 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'What Mobius keeps on this computer, and a copy of it somewhere safe.',
     keywords: ['disk', 'space', 'backup', 'sync and backup'],
     subpages: [
+      { id: 'everything', label: 'Backup', rows: [
+        row('back-up-all', 'Back up everything', 'Files, threads, accounts\u2019 settings and what Mobius remembers, every night or every week. Never passwords or keys.', 'backup', 'back up', 'copy', 'nightly', 'safe', 'lost', 'disk'),
+        row('back-up-to', 'Where', 'The drive or folder the backup is kept on.', 'backup drive', 'folder', 'external drive', 'usb', 'location'),
+        row('go-back', 'Go back to a backup', 'See what is in it first. Nothing is replaced until you say so.', 'restore', 'recover', 'get back', 'undo', 'earlier', 'new computer', 'move to a new computer'),
+      ] },
       { id: 'backup', label: 'Settings only', rows: [
         row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
         row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, threads, accounts, keys and mail signatures stay.', 'conversation', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),

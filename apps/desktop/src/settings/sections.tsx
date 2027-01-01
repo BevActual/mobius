@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { Segmented, Select, useKeyboardClaim } from '../ui';
 import { Websites } from './Websites';
+import { BackupEverything } from './BackupEverything';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
@@ -1414,6 +1415,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   };
   if (subpage === 'other-apps') return <OtherApps subpage={subpage} highlight={highlight} />;
   if (subpage === 'profiles') return <ProfilesPane subpage={subpage} highlight={highlight} />;
+  if (subpage === 'everything') return <BackupEverything highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'backup') return <BackupPane subpage={subpage} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'desktop') {
     return (

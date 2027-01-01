@@ -198,6 +198,10 @@ export interface PreferencesSettings {
   appAccess: AppAccess;
   /** Filling in and clicking on websites: one yes covers a site for the job, or every step is asked about. */
   websiteUse: WebsiteUse;
+  /** How often everything is backed up: every night, every week, or never. */
+  backupWhen: '' | 'night' | 'week';
+  /** The folder or drive backups are kept on (an absolute path), or empty for none chosen. */
+  backupTo: string;
   /** Websites with a rule of their own, which can only be stricter than `websiteUse`. What is final asks anyway. */
   websiteRules: WebsiteRule[];
   /** The model for quick jobs (the Act mode's reviewer): `gateway|model`, or empty for the chat model. */
@@ -266,7 +270,7 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], backupWhen: '', backupTo: '', quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -320,6 +324,8 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
   websiteUse: oneOf<WebsiteUse>('job', 'ask'),
+  backupWhen: oneOf<PreferencesSettings['backupWhen']>('', 'night', 'week'),
+  backupTo: (v): v is string => typeof v === 'string' && v.length <= 1000 && (v === '' || /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(v)),
   websiteRules: isWebsiteRules,
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
@@ -336,6 +342,23 @@ export function parsePreferencesPatch(value: unknown): Partial<PreferencesSettin
 }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
+export interface BackupState {
+  to: string;
+  /** Whether that folder or drive is there now. */
+  there: boolean;
+  running: boolean;
+  /** The last one: when (ms), the person's files in it, their bytes, and how many could not be read. */
+  made: number | null;
+  files: number | null;
+  bytes: number | null;
+  missed: number | null;
+  /** Why the last try made none. */
+  error: string | null;
+  /** None for a week though they are on. */
+  late: boolean;
+}
+export interface BackupMade { id: string; made: number; version: string; files: number; bytes: number; root: string; computer: string }
+
 export interface SettingsBridge {
   appearance: {
     get(): Promise<AppearanceSettings>;
@@ -345,6 +368,24 @@ export interface SettingsBridge {
   /** Settings Mobius changed because the person asked (settings_tools.rs), for the Undo that is shown. */
   settingsByMobius?: {
     onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
+  };
+  /** Backing up everything, and going back to a backup (crates/mobius-save/src/backup.rs). */
+  backup?: {
+    state(): Promise<BackupState>;
+    /** Asks for a folder or drive with the system's picker, then backs up there. */
+    choose(): Promise<BackupState>;
+    now(): Promise<BackupState>;
+    /** The backups of this computer, newest first. */
+    list(): Promise<BackupMade[]>;
+    /** Asks for a folder and lists the backups in it, from this or another computer. Null when nothing was chosen. */
+    look(): Promise<{ ok: true; backups: BackupMade[] } | { ok: false; message: string } | null>;
+    /** Backs up what is here now and gets ready to go back; `restart` does it. */
+    goBack(root: string, id: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    restart(): Promise<void>;
+    open(root?: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What the last going back did, told once. */
+    went(): Promise<{ made: number; files: number } | { error: string } | null>;
+    onChange(listener: () => void): () => void;
   };
   preferences: {
     get(): Promise<PreferencesSettings>;

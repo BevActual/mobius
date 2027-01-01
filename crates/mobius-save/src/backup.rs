@@ -42,7 +42,7 @@ const VAULTS: &str = "passwords";
 const MADE_AGAIN: [&str; 4] = ["node_modules", ".venv", "__pycache__", ".mypy_cache"];
 /// In the data folder and not copied: how this computer is tied to others, with sign-ins in some. Going back must not
 /// undo what was synced since.
-const TIES: [&str; 8] = ["server-sync.json", "drive-sync.json", "browser-sync-base.json", "phones.json", "mcp-server.json", "messages-accounts.json", ASKED, WENT];
+const TIES: [&str; 9] = ["server-sync.json", "drive-sync.json", "browser-sync-base.json", "phones.json", "mcp-server.json", "messages-accounts.json", "backup.json", ASKED, WENT];
 const TIED: [&str; 2] = ["server-sync", "drive-sync"];
 
 /// Copies a database that is open elsewhere, whole.

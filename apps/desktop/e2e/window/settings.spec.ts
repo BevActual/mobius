@@ -20,9 +20,10 @@ test.afterEach(async () => {
   await fixture.close();
 });
 
-async function start(replies: ModelReply[], userData?: string): Promise<Launched> {
+async function start(replies: ModelReply[], userData?: string, env: Record<string, string> = {}): Promise<Launched> {
+  await model?.close();
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' }, ...(userData ? { userData } : {}) });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -1029,4 +1030,39 @@ test('a website has a rule of its own, and every website is asked about once for
   await page().getByRole('searchbox').or(shell().getByRole('searchbox', { name: 'Search settings' })).first().fill('only look');
   await page().getByRole('button', { name: /Websites with their own rule/ }).first().click();
   await expect(page().locator('[data-setting="safety.differs.website-rules"]')).toHaveAttribute('data-highlight', 'true');
+});
+
+test('everything is backed up to a folder, and Mobius goes back to it', async () => {
+  const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-drive-'));
+  await start([], undefined, { MOBIUS_TEST_BACKUP_FOLDER: drive });
+  const userData = mobius!.userData;
+  const plan = path.join(userData, 'workspace', 'docs', 'Plan.md');
+  fs.mkdirSync(path.dirname(plan), { recursive: true });
+  fs.writeFileSync(plan, '# As it was');
+  await openSettings();
+  await go('Storage and backup');
+  const row = (name: string) => page().getByRole('region', { name, exact: true });
+  // Turning it on asks where, and makes the first one.
+  await page().getByRole('combobox', { name: 'Back up everything' }).click();
+  await shell().getByRole('option', { name: 'Every night' }).click();
+  await expect(row('Where')).toContainText(/Last one: Today at/, { timeout: 30_000 });
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.backupWhen, p.backupTo]))).toEqual(['night', drive]);
+  fs.writeFileSync(plan, '# Spoiled');
+  await page().getByRole('button', { name: 'Choose…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Go back to a backup' });
+  await expect(dialog.getByRole('radio')).toHaveCount(1);
+  await shell().evaluate(() => { (window.mobius.backup as { restart: () => Promise<void> }).restart = () => Promise.resolve(); });
+  await dialog.getByRole('button', { name: 'Go back and restart' }).click();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'go-back.json')), { timeout: 30_000 }).toBe(true);
+  // Nothing is replaced while Mobius is open.
+  expect(fs.readFileSync(plan, 'utf8')).toBe('# Spoiled');
+  await mobius!.close();
+  await start([], userData, { MOBIUS_TEST_BACKUP_FOLDER: drive });
+  expect(fs.readFileSync(plan, 'utf8')).toBe('# As it was');
+  await openSettings();
+  await go('Storage and backup');
+  await expect(row('Go back to a backup').getByRole('status')).toContainText('Mobius went back to today at');
+  // What was there before going back is the newest backup now.
+  await page().getByRole('button', { name: 'Choose…' }).click();
+  await expect(dialog.getByRole('radio')).toHaveCount(2);
 });

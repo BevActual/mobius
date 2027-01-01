@@ -909,6 +909,8 @@ pub struct Bridge {
     antigravity: Arc<crate::model::antigravity::Antigravity>,
     /// This bridge, once it is shared: Antigravity's turns run on threads of their own and report back through it.
     me: OnceLock<std::sync::Weak<Bridge>>,
+    /// One backup at a time.
+    backing_up: std::sync::atomic::AtomicBool,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
@@ -1115,6 +1117,7 @@ impl Bridge {
             copilot_command: Mutex::new(None),
             antigravity: Arc::new(crate::model::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
             me: OnceLock::new(),
+            backing_up: std::sync::atomic::AtomicBool::new(false),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1355,6 +1358,7 @@ impl Bridge {
             ("circuits", _) => self.circuits_calls(method, args),
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
+            ("backup", _) => self.backup_calls(method, args),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),

@@ -433,6 +433,11 @@ pub(crate) async fn bridge_call(app: App, window: Window, label: String, namespa
             Err(error) => serde_json::json!({ "ok": false, "error": error }),
         });
     }
+    // Going back to a backup: it takes its place while nothing is open.
+    if namespace == "backup" && method == "restart" {
+        app.restart();
+        return Ok(serde_json::Value::Null);
+    }
     if namespace == "menu" && method == "set" {
         let mut before = shell.menu.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         return menu::set(&app, &mut before, &args);
@@ -751,6 +756,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     bridge.share_self();
     bridge.start_models();
     bridge.start_schedules();
+    bridge.start_backups();
     // The core may have become ready before the bridge existed.
     bridge.on_core_status(core.status());
     if test_mode {

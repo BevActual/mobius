@@ -22,6 +22,8 @@ pub fn opened_uncopied() -> bool {
 /// made, tells the person (`app.about`), and tries again the next time.
 #[must_use]
 pub fn look_after_update(data_dir: &Path, version: &str) -> bool {
+    // First, as the backup the person chose may be another version's, which the copy below is for.
+    mobius_save::backup::go_back(data_dir);
     match mobius_save::before_update::look(data_dir, version) {
         Ok(mobius_save::before_update::Found::Kept(_)) => {
             eprintln!("[update] {version} opens what another version kept; a copy is in {}", mobius_save::before_update::FOLDER);

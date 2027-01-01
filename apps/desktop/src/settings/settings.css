@@ -431,7 +431,6 @@
 
 /* The list at the left, as the other apps' lists. */
 .settings-side-title { margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
-.settings-side .ui-side-row { min-height: 36px; border-radius: 12px; font-size: var(--fs-md); }
 
 /* Models: a card for each job. The model's name is the pop-up that changes it, and its Change stands in the corner. */
 .settings-page .job-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 14px; }
@@ -485,3 +484,11 @@
 .settings-page .srow-says { color: var(--muted); font-size: var(--fs-md); white-space: nowrap; }
 .settings-page .website-add { display: flex; gap: var(--sp-2); }
 .settings-page .settings-card > .srow ~ .settings-group-title { margin-top: var(--sp-8); }
+
+/* Go back to a backup: each one a row, the chosen one on the soft ground. */
+.go-back-list { max-height: 320px; overflow: auto; margin: 0 calc(-1 * var(--sp-2)); }
+.go-back-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-3); border-radius: var(--radius-sheet); cursor: pointer; }
+.go-back-row:hover, .go-back-row:has(:checked) { background: var(--soft); }
+.go-back-when { flex: 1; font-size: var(--fs-md); }
+.go-back-pc { margin-left: var(--sp-2); color: var(--muted); }
+.go-back-size { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
