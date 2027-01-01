@@ -7,6 +7,7 @@ use crate::creature::on_screen;
 use crate::gl;
 use crate::live::say;
 use crate::show::{Do, Kinds, Origin, Shown, placed};
+use bevy::math::DVec2;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
@@ -58,6 +59,8 @@ struct Shapes {
     /// What rests on it, and where that is on the ground and was in the game.
     rests: Vec<(Entity, String, [f64; 2], Vector)>,
     start: Option<(Option<Entity>, [f64; 2], Vector)>,
+    /// Where the pointer last was: what rises under one that is still is no reason to go on along.
+    pointer: Vec2,
     other: bool, drawn: Instant, took: f64,
 }
 #[derive(Component)]
@@ -117,7 +120,7 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                 let begin = Vector::from(playing.0.game.start);
                 let start = rests(begin).map(|own| (player.iter().next().map(|p| p.0), own, begin));
                 let was = Ground::of(kind, &had);
-                Doing::Shapes(Box::new(Shapes { on: e, place: *place, size: size.0, kind: thing.kind, had, was, rests: on, start, other: true, drawn: Instant::now(), took: 0.0, now: Stroke { does, along: Vec::new(), wide: round(wide, 1000.0), by: round(by, 1000.0) } }))
+                Doing::Shapes(Box::new(Shapes { on: e, place: *place, size: size.0, kind: thing.kind, had, was, rests: on, start, pointer: Vec2::INFINITY, other: true, drawn: Instant::now(), took: 0.0, now: Stroke { does, along: Vec::new(), wide: round(wide, 1000.0), by: round(by, 1000.0) } }))
             }
         });
     }
@@ -126,7 +129,10 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
         None => {}
         Some(Doing::Shapes(s)) => {
             let mut still = true;
-            if held && let Some((_, at, _)) = hit {
+            let pointer = window.cursor_position().unwrap_or(s.pointer);
+            let went = pointer.distance(s.pointer) > 1.0;
+            if held && went && let Some((_, at, _)) = hit {
+                s.pointer = pointer;
                 let own = s.place.turn.inverse() * (at - s.place.at) / s.size;
                 let own = [round(own.x, 100.0), round(own.y, 100.0)];
                 let far = s.now.along.last().map_or(f64::INFINITY, |p| (p[0] - own[0]).hypot(p[1] - own[1]));
@@ -143,7 +149,8 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                 if to > s.now.by { (s.now.by, s.other) = (to, true) }
             }
             let end = !held;
-            if end { let by = round(s.now.by, 1000.0); s.other |= by != s.now.by; s.now.by = by }
+            // What was made is said once it is let go, and is drawn as it is said.
+            if end { (s.now.by, s.other) = (round(s.now.by, 1000.0), true) }
             // Drawn again as often as leaves time for the rest.
             if s.other && !s.now.along.is_empty() && (end || s.took == 0.0 || s.drawn.elapsed().as_secs_f64() > (s.took * 2.5).max(0.05)) {
                 let began = Instant::now();
@@ -151,6 +158,14 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                 all.push(s.now.clone());
                 let now = Ground::of(&playing.0.kinds[s.kind], &all);
                 let gone = |own: [f64; 2]| (now.up(own[0], own[1]) - s.was.up(own[0], own[1])) * s.size;
+                // Only what the stroke reached: the rest stays to the last thousandth where it was.
+                let reach = s.now.wide * 0.55;
+                let near = |own: &[f64; 2]| s.now.along.iter().zip(s.now.along.iter().skip(1).chain(s.now.along.last())).any(|(a, b)| {
+                    let (a, b, p) = (DVec2::from(*a), DVec2::from(*b), DVec2::from(*own));
+                    let long = (b - a).length_squared();
+                    p.distance(a + (b - a) * if long > 0.0 { ((p - a).dot(b - a) / long).clamp(0.0, 1.0) } else { 0.0 }) < reach
+                });
+                let gone = |own: [f64; 2]| if near(&own) { gone(own) } else { 0.0 };
                 let moved: Vec<(&String, Vector)> = s.rests.iter().filter_map(|(e, id, own, at)| {
                     let by = gone(*own);
                     let to = *at + s.place.turn * Vector::Z * by;
@@ -178,7 +193,7 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                     let from = at + Vector::new(a.cos() * r, a.sin() * r, b.wide.max(3.0));
                     let Some((e, far, out)) = nearest(&things, &kinds, from, Vector::NEG_Z, &is) else { continue };
                     let to = from - Vector::Z * far;
-                    if out.z < 0.7 || (to.z - at.z).abs() > b.wide || spots.iter().any(|s| s.distance(to) < *apart) { continue }
+                    if out.z < 0.7 || (to.z - at.z).abs() > 0.15 + r * 0.4 || spots.iter().any(|s| s.distance(to) < *apart) { continue }
                     if things.iter().any(|(_, t, p, s)| (p.at - to).truncate().length() < *apart * 0.6 && (p.at.z - to.z).abs() < 1.5 && !ground(&playing, &kinds, t, s.0)) { continue }
                     if (Vector::from(playing.0.game.start) - to).length() < 1.0 { continue }
                     let Ok((_, t, place, size)) = things.get(e) else { continue };

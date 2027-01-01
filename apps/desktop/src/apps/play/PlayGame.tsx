@@ -126,7 +126,8 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
   }, [has, texts, data, ask]);
   useEffect(() => { if (has) ask({ do: 'remember', on: true }); }, [has, ask]);
   useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
-  useEffect(() => { if (has) ask({ do: 'brush', with: building ? brush : null }); }, [has, building, brush, ask]);
+  const brushed = useRef(false);
+  useEffect(() => { if (has && (brush || brushed.current)) { brushed.current = true; ask({ do: 'brush', with: brush }); } }, [has, brush, ask]);
   useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
   useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
 

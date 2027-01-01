@@ -101,3 +101,17 @@ fn what_cannot_be_is_said() {
     assert!(Pack::read(&files("[]", r#","travels":{"by":[1,0,0],"seconds":2}"#)).is_ok());
     assert!(Pack::read(&files(r#"[{"do":"raise","along":[[0,0]]}]"#, r#","travels":{"by":[1,0,0],"seconds":2}"#)).expect_err("it travels").contains("stays where it is"));
 }
+
+/// A stroke somewhere else leaves every hill as it was, to less than a hair.
+#[test]
+fn one_more_stroke_leaves_the_others_as_they_are() {
+    let pack = Pack::read(&files("[]", "")).expect("a good game");
+    let kind = &pack.kinds[pack.kind("floor").expect("a floor")];
+    let hill = r#"{"do":"raise","along":[[1.26,-1.63]],"wide":2,"by":1.08}"#;
+    let of = |more: &str| Ground::of(kind, &strokes(&format!("[{hill}{more}]")));
+    let (one, two) = (of(""), of(r#",{"do":"path","along":[[-2.81,-1.19],[-1.07,1.37]],"wide":2},{"do":"raise","along":[[-5.3,5.17]],"wide":3.3}"#));
+    for n in 0..200 {
+        let (x, y) = (0.2 + f64::from(n % 20) * 0.11, -2.7 + f64::from(n / 20) * 0.21);
+        assert!((one.up(x, y) - two.up(x, y)).abs() < 1e-5, "{x} {y}: {} and {}", one.up(x, y), two.up(x, y));
+    }
+}

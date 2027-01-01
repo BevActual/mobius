@@ -84,8 +84,9 @@ impl Ground {
         if strokes.is_empty() { (low, high) = (Vec2::ZERO, Vec2::ZERO) }
         let size = high - low;
         let cell = fine.max(0.06).max((f64::from(size.x) * f64::from(size.y) / DOTS).sqrt() as f32);
-        let low = low - cell * 3.0;
-        let (wide, tall) = (((size.x / cell) as usize) + 7, ((size.y / cell) as usize) + 7);
+        // Its dots stand at the same places however far it reaches, so that one more stroke leaves the others as they are.
+        let low = ((low / cell).floor() - 3.0) * cell;
+        let (wide, tall) = (((size.x / cell) as usize) + 8, ((size.y / cell) as usize) + 8);
         let n = wide * tall;
         Ground { low, cell, wide, high: tall, up: vec![0.0; n], path: vec![0.0; n], grass: vec![0.0; n], wet: vec![0.0; n], level: vec![f32::NEG_INFINITY; n], done: Vec::new(), deep, top }
     }
