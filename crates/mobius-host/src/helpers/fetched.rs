@@ -15,7 +15,15 @@ impl Known {
 
 /// What happens while a model is fetched, and why the last try ended.
 #[derive(Default)]
-struct Getting { now: Option<(Arc<Progress>, Arc<AtomicBool>)>, failed: Option<String> }
+struct Getting {
+    now: Option<(Arc<Progress>, Arc<AtomicBool>)>,
+    failed: Option<String>,
+    /// What came so far goes once the fetching has ended: what needed it was turned off.
+    leave: bool,
+    /// Asked for again while the fetching that was stopped has not ended: it starts over then.
+    again: Option<Then>,
+}
+type Then = Box<dyn FnOnce() + Send>;
 
 pub struct Fetched { known: &'static Known, models: PathBuf, hub: String, stand_in: Option<PathBuf>, emit: Emit, event: &'static str, getting: Arc<Mutex<Getting>> }
 
@@ -62,11 +70,16 @@ impl Fetched {
         let (progress, stop) = (Arc::new(Progress::default()), Arc::new(AtomicBool::new(false)));
         {
             let mut getting = lock(&self.getting);
-            if getting.now.is_some() { return json!({ "ok": true }) }
-            *getting = Getting { now: Some((progress.clone(), stop.clone())), failed: None };
+            if let Some((_, stopped)) = &getting.now {
+                if stopped.load(Ordering::SeqCst) { getting.again = Some(Box::new(then)); getting.leave = false; }
+                return json!({ "ok": true })
+            }
+            *getting = Getting { now: Some((progress.clone(), stop.clone())), ..Getting::default() };
         }
         let (known, hub, models, emit, event, getting) = (self.known, self.hub.clone(), self.models.clone(), self.emit.clone(), self.event, self.getting.clone());
-        std::thread::spawn(move || {
+        let kept = self.kept();
+        let (mut progress, mut stop, mut then): (_, _, Then) = (progress, stop, Box::new(then));
+        std::thread::spawn(move || loop {
             let (ended, telling) = (Arc::new(AtomicBool::new(false)), emit.clone());
             let watch = { let ended = ended.clone(); std::thread::spawn(move || while !ended.load(Ordering::SeqCst) { telling(event, json!({})); std::thread::sleep(Duration::from_millis(500)); }) };
             let files: Vec<RepoFile> = known.files.iter().map(|(path, size, sha)| RepoFile { path: (*path).to_owned(), size: *size, sha256: Some((*sha).to_owned()) }).collect();
@@ -75,9 +88,19 @@ impl Fetched {
             ended.store(true, Ordering::SeqCst);
             let _ = watch.join();
             let came = got.is_ok();
-            *lock(&getting) = Getting { now: None, failed: got.err().and_then(|why| why_not(&why)) };
+            let mut held = lock(&getting);
+            if let Some(again) = held.again.take() {
+                (progress, stop, then) = (Arc::new(Progress::default()), Arc::new(AtomicBool::new(false)), again);
+                *held = Getting { now: Some((progress.clone(), stop.clone())), ..Getting::default() };
+                continue;
+            }
+            let leave = held.leave;
+            if leave { let _ = std::fs::remove_dir_all(&kept); }
+            *held = Getting { failed: got.err().and_then(|why| why_not(&why)), ..Getting::default() };
+            drop(held);
             emit(event, json!({}));
-            if came { then() }
+            if came && !leave { then() }
+            return;
         });
         json!({ "ok": true })
     }
@@ -85,6 +108,20 @@ impl Fetched {
     pub fn stop(&self) -> Value {
         if let Some((_, stop)) = &lock(&self.getting).now { stop.store(true, Ordering::SeqCst); }
         json!({ "ok": true })
+    }
+
+    /// Nothing needs it any more: it is removed, or as soon as the fetching that is under way has ended.
+    pub fn let_go(&self) {
+        {
+            let mut getting = lock(&self.getting);
+            if let Some((_, stop)) = &getting.now {
+                stop.store(true, Ordering::SeqCst);
+                getting.leave = true;
+                getting.again = None;
+                return;
+            }
+        }
+        self.remove();
     }
 
     /// Only what was fetched here is removed, never a folder a test named.
@@ -112,6 +149,40 @@ fn why_not(why: &DownloadError) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+
+    /// Hugging Face, sending a file a little at a time for as long as it is listened to.
+    fn slow_hub() -> String {
+        let hub = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", hub.local_addr().unwrap());
+        std::thread::spawn(move || for mut to in hub.incoming().flatten() {
+            std::thread::spawn(move || {
+                let _ = to.read(&mut [0; 4096]);
+                let _ = to.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 50000000\r\n\r\n");
+                while to.write_all(&[7; 2000]).is_ok() { std::thread::sleep(Duration::from_millis(5)); }
+            });
+        });
+        at
+    }
+
+    #[test]
+    fn turned_off_while_it_is_fetched_nothing_of_it_stays() {
+        static MODEL: Known = Known { repo: "a/b", revision: "0123456789012345678901234567890123456789", files: &[("m.onnx", 50_000_000, "00")] };
+        let dir = tempfile::tempdir().unwrap();
+        let fetched = Fetched::new(&MODEL, dir.path().join("helpers"), Arc::new(|_, _| {}), "e").hub(Some(slow_hub()));
+        let until = |what: &str, is: &dyn Fn() -> bool| { let from = std::time::Instant::now(); while !is() { assert!(from.elapsed() < Duration::from_secs(20), "{what}"); std::thread::sleep(Duration::from_millis(10)); } };
+        let coming = || fetched.state()["done"].as_u64().is_some_and(|n| n > 0) && fetched.kept().exists();
+        fetched.get(|| {});
+        until("some of it comes", &coming);
+        // Off and at once on again: it goes on coming.
+        fetched.let_go();
+        fetched.get(|| {});
+        until("it comes after all", &|| lock(&fetched.getting).again.is_none() && coming());
+        fetched.let_go();
+        until("the fetching ends", &|| fetched.state()["state"] == "missing");
+        assert!(!fetched.kept().exists(), "what came is gone");
+        assert!(fetched.state().get("message").is_none());
+    }
 
     #[test]
     fn says_why_a_model_did_not_come() {
