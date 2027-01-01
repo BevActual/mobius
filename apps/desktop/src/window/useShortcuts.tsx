@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { sendCommand } from '../common/basics/commands';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../common/between/email-file';
 import { type KeyPress, actionForPress } from '@mobius/shared';
-import type { AppId } from '../apps';
+import { isAvailable, type AppId } from '../apps';
 import { pinnedApps } from '../launcher/Launcher';
 import { pressOf, takeEarlyKeys } from '../common/basics/early-keys';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
@@ -215,7 +215,7 @@ export function useShortcuts(w: WithOpening) {
     ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: true, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
-  const createActions: StartAction[] = [
+  const allActions: StartAction[] = [
     { id: 'conversation', label: 'New thread', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); makeIn('notes', notes, 'Notes'); } },
     // Notes: today's dated page in the Journal notebook, opened if it was made already, otherwise made.
@@ -261,9 +261,12 @@ export function useShortcuts(w: WithOpening) {
     { id: 'skill', label: 'New skill', app: 'skills', run: () => { closeSettings(); openApp('skills'); setExtPlace('skills'); skills.close(); requestNewSkill(); } },
     { id: 'event', label: 'New event', app: 'calendar', run: () => { closeSettings(); openApp('calendar'); setEventToken((n) => n + 1); } },
   ];
+  // An app still in the Store: its page there opens, and nothing is made that it isn't here to show.
+  const createActions = allActions.map((a) => (isAvailable(a.app) ? a : { ...a, run: () => { closeSettings(); openApp(a.app); } }));
   /** Starts a new one from the Desk's shelf (desk/DeskShelf.tsx): empty, or from the start with this id. */
   const startFrom = (id: ShelfApp, from?: string): void => {
     closeSettings();
+    if (!isAvailable(id)) { openApp(id); return; }
     if (id === 'sheets') { const s = SHEET_STARTS.find((x) => x.id === from); openApp('sheets'); void (s ? sheets.startWorkbook(s) : sheets.createWorkbook('Workbook')); return; }
     const now = new Date(), into = [id === 'docs' ? docs : slides, id === 'docs' ? DEFAULT_FOLDER : 'Presentations'] as const;
     // One of the person's own templates, by its path.
