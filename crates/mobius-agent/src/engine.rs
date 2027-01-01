@@ -386,7 +386,7 @@ const TOOLS_SHARE: usize = 4;
 const FIXED_SHARE: usize = 65;
 /// Which kinds are held back first when the window is too small for all of them (`leave_room`): those a task can most
 /// often do without. Files' own are never held back.
-const FIRST_TO_GO: &[&str] = &["show", "look", "web", "memory", "mail", "calendar", "tasks"];
+pub(crate) const FIRST_TO_GO: &[&str] = &["show", "look", "web", "memory", "mail", "calendar", "tasks"];
 /// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on
 /// (its tools are only there then), and the MCP servers the person added themselves (`mcp.<server>.<tool>`).
 const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
@@ -591,8 +591,8 @@ pub struct Turn {
     cuts: HashMap<String, String>,
     /// The room an answer needs that the window had no more of, in tokens: 0 until one was cut short.
     answer_needs: usize,
-    /// The window got tight in this turn: it goes on with the tools it named or used, and adds others as it needs them.
-    light: bool,
+    /// The window got tight in this turn: so many of `FIRST_TO_GO` go without the turn having named or used them.
+    put_away: usize,
     /// The size of the last request, as this program counts it.
     sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
@@ -913,7 +913,7 @@ impl Engine {
             setup.reads.iter().filter(|(name, arguments)| !handed(name, arguments)).take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), answer_needs: 0, light: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), answer_needs: 0, put_away: 0, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -1454,12 +1454,12 @@ impl Engine {
     /// On a small window even the app's and the everyday tools can fill all of it: Home's with Sheets' came to 16,803
     /// tokens on a model with 16,384, whose server refused every question about a sheet. Then the kinds in
     /// `FIRST_TO_GO` are held back one after the other until the conversation has room. Those of the app the person is
-    /// in and those the conversation named or used stay. `light` holds back all the others, whatever they come to.
-    fn leave_room(&self, system: &str, app: Option<&str>, so_far: &[String], mut outside: Vec<Spec>, extra: Vec<Spec>, mut held: Vec<Spec>, light: bool) -> (Vec<Spec>, Vec<Spec>, Vec<Spec>) {
+    /// in and those the conversation named or used stay. The first `put_away` of them go whatever they come to.
+    fn leave_room(&self, system: &str, app: Option<&str>, so_far: &[String], mut outside: Vec<Spec>, extra: Vec<Spec>, mut held: Vec<Spec>, put_away: usize) -> (Vec<Spec>, Vec<Spec>, Vec<Spec>) {
         let own = own_kinds(app).unwrap_or_default();
         let around = compaction::tokens_of_text(system) + tokens_of_tools(&extra);
-        for kind in FIRST_TO_GO {
-            if !light && (around + tokens_of_tools(&outside)) * 100 <= self.budget.context_tokens * FIXED_SHARE {
+        for (i, kind) in FIRST_TO_GO.iter().enumerate() {
+            if i >= put_away && (around + tokens_of_tools(&outside)) * 100 <= self.budget.context_tokens * FIXED_SHARE {
                 break;
             }
             if own.contains(kind) || so_far.iter().any(|k| k == kind) {
@@ -1519,7 +1519,7 @@ impl Engine {
             let place = |t: &mobius_core::core::ToolSpec| so_far.iter().position(|k| *k == kind_of(&t.name));
             let (mut extra, held): (Vec<_>, Vec<_>) = rest.into_iter().partition(|t| place(t).is_some());
             extra.sort_by_key(place);
-            self.leave_room(&system, app, &so_far, outside, extra, held, turn.light)
+            self.leave_room(&system, app, &so_far, outside, extra, held, turn.put_away)
         } else {
             (outside, Vec::new(), Vec::new())
         };
