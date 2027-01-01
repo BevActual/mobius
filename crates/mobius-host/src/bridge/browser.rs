@@ -456,11 +456,12 @@ impl Bridge {
         let full = self.full_screen.load(std::sync::atomic::Ordering::SeqCst);
         let launcher = if full && preferences["leaveKeysInFullScreen"] != json!(false) { String::new() } else { launcher_binding_in(preferences) };
         let desk = if full { binding_in(preferences, "desk") } else { String::new() };
-        for (key, wanted) in [(&self.launcher_key, launcher), (&self.desk_key, desk)] {
+        for (name, key, wanted) in [("launcher", &self.launcher_key, launcher), ("Desk", &self.desk_key, desk)] {
             if let Some(key) = lock(key).as_mut()
                 && key.requested() != wanted
             {
-                key.set(&wanted);
+                let taken = key.set(&wanted);
+                eprintln!("[keys] the {name}'s, from anywhere: {}", if wanted.is_empty() { "let go".to_owned() } else { format!("{wanted} {}", if taken { "taken" } else { "refused" }) });
             }
         }
     }

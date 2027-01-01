@@ -178,6 +178,7 @@ test('a program that fills the screen keeps Ctrl+Space, and Alt+Home lays the De
   const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
   const shown = async (name: string) => (await windowsOnScreen(mobius.app))[name]?.visible ?? false;
   const other = anotherProgram(true);
+  let small: ReturnType<typeof anotherProgram> | undefined;
   try {
     await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
     // Mobius sees it within two seconds.
@@ -190,10 +191,13 @@ test('a program that fills the screen keeps Ctrl+Space, and Alt+Home lays the De
     await expect.poll(other.typed, 'the program has the keyboard, and the keys').toMatch(/b$/);
     expect(other.typed().length).toBeGreaterThan(typed.length);
     expect(await shown('float')).toBe(false);
-    // Gone again, the keys are Mobius's from anywhere.
+    // Gone again, the keys are Mobius's from anywhere. In Mobius itself they open its own search, so: from another program.
     other.close();
+    small = anotherProgram();
+    await expect.poll(() => { small!.press(); type('c'); return small!.typed(); }, { timeout: 20_000 }).toContain('c');
     await expect.poll(async () => { if (!(await shown('float'))) type('^ '); await new Promise((next) => setTimeout(next, 700)); return shown('float'); }, { timeout: 15_000 }).toBe(true);
   } finally {
+    small?.close();
     other.close();
     await mobius.close();
     await fixture.close();
