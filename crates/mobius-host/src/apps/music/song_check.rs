@@ -107,6 +107,13 @@ mod tests {
     }
 
     #[test]
+    fn what_the_guide_shows_plays_and_passes() {
+        let song = looked::tests::example(include_str!("../../../../../docs/agent/music.md"));
+        assert_eq!(after_change(&changed("studio/A/B.json", None, &song.to_string())), None);
+        assert!(song["key"].is_string() && mobius_audio::song::Song::parse(&song.to_string()).is_ok());
+    }
+
+    #[test]
     fn a_song_that_would_not_play_as_written_is_told() {
         let note = |pitch: u32, start: f64| json!({ "pitch": pitch, "start": start, "length": 1, "velocity": 0.8 });
         let song = json!({ "version": 2, "tempo": 120, "bars": 4, "tracks": [

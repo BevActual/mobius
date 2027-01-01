@@ -359,8 +359,9 @@ const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 const ROOMY_HOME_TOOLS: &[&str] = &["sheets"];
 const ROOMY_WINDOW: usize = 32_000;
 /// Offered in every app: the workspace's files (notes, docs, slides and boards are files), the search of the notes,
-/// what to remember, and checking what was made (look.check, facts.check).
-pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts"];
+/// what to remember, checking what was made (look.check, facts.check), and the guides to each app's files, which the
+/// instructions say to read before writing one (`skills.read app:circuits`).
+pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts", "skills"];
 /// Every tool is offered while they fill at most this part of the window; past it, only the app's.
 const TOOLS_SHARE: usize = 4;
 /// The most of the window, in percent, that the instructions and the tools may fill before some are held back. The
@@ -436,6 +437,8 @@ pub const FINISH_ON_CHANGES: &str = "This turn ends as soon as your changes are 
 /// Reads done before the model is first asked, with what they gave, kept with the person's message.
 pub const READS_OPEN: &str = "\n\n<reads>\nAlready read for this message (use these; read again only what is missing):\n";
 pub const READS_CLOSE: &str = "\n</reads>";
+/// The read that gives an app's guide, handed over with a message that asks for one of the app's things.
+pub const READ_GUIDE: &str = "skills.read";
 /// At most this many reads before a turn.
 pub const MAX_READS: usize = 6;
 
@@ -837,7 +840,10 @@ impl Engine {
         let reads: VecDeque<ToolCall> = if setup.plan_only {
             VecDeque::new()
         } else {
-            setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
+            // A guide handed over earlier in the conversation, and still sent to the model, is not handed over again.
+            let sent = &history[compaction.as_ref().map_or(0, |c| c.covers)..];
+            let handed = |name: &str, arguments: &Value| name == READ_GUIDE && sent.iter().any(|m| matches!(m, Message::User { text, .. } if text.contains(&format!("\n{name} {arguments}\n"))));
+            setup.reads.iter().filter(|(name, arguments)| !handed(name, arguments)).take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
         let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };

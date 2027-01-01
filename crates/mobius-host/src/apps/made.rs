@@ -1,6 +1,7 @@
 //! What a new file came to, in a few words: "It has 4 slides." A model that was asked for five can then see for itself
 //! that one is missing; a small one now and then says "5 slides" of the four it wrote. Said once, of a file that was not
-//! there before, and only of what people count.
+//! there before, and only of what people count. With it goes what keeps it from being found: a file outside any folder
+//! of its app, which the app does not list, and one named "board" or "form" after what it is.
 
 use super::Changed;
 use super::looked::{list, n};
@@ -11,7 +12,31 @@ pub fn said(c: &Changed) -> String {
     if c.before.is_some() {
         return String::new();
     }
-    count(c.path, c.now).map(|what| format!("\n\nIt has {what}.")).unwrap_or_default()
+    let told: Vec<String> = count(c.path, c.now).map(|what| format!("It has {what}.")).into_iter().chain(lost(c.path)).collect();
+    if told.is_empty() { String::new() } else { format!("\n\n{}", told.join(" ")) }
+}
+
+/// Why the person would not find a new file: every app lists `<its folder>/<folder>/<name>`, and a file's name is its title.
+fn lost(path: &str) -> Option<String> {
+    let (folder, inner) = path.split_once('/')?;
+    let (card, thing) = mobius_apps::cards().iter().flat_map(|c| c.things.iter().map(move |t| (c, t))).find(|(_, t)| t.folder == folder && t.page && !t.is_folder && t.tells == "path")?;
+    // Finance and Health keep books and logs of their own, and a PDF is not written by Mobius.
+    if matches!(folder, "money" | "health" | "pdf") || !thing.ends.iter().any(|e| inner.ends_with(e.as_str())) || inner.contains(" files/") {
+        return None;
+    }
+    let Some((inside, file)) = inner.split_once('/') else {
+        return Some(format!("{} does not show it there: it lists only what is in a folder. Move it to {folder}/{}/{inner} (files.move, or write it there and delete this one).", card.name, card.name));
+    };
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    let plain = |s: &str| s.to_lowercase().replace([' ', '-', '_'], "");
+    let after_its_kind = [&thing.one, &thing.label, &card.name].iter().any(|k| plain(k) == plain(stem)) && plain(inside) != plain(stem);
+    (after_its_kind && !file.ends_with(".md")).then(|| format!("Its title is the file's name, so the person sees it as \"{stem}\". If they gave it a name, that is the file's: {folder}/{inside}/<name>.{}.", file.rsplit_once('.').map_or("json", |(_, e)| e)))
+}
+
+/// Where it says how a file of this app is written, for a model whose file came out wrong.
+pub fn guide_for(path: &str) -> String {
+    let folder = path.split('/').next().unwrap_or_default();
+    mobius_apps::cards().iter().find(|c| c.guide_text.is_some() && c.things.iter().any(|t| t.folder == folder)).map(|c| format!("\n(How {} files are written: skills.read app:{}.)", c.name, c.id)).unwrap_or_default()
 }
 
 fn many(count: usize, one: &str) -> String {
@@ -70,6 +95,10 @@ mod tests {
         assert_eq!(count("boards/A/B.json", r#"{"items":[{"type":"sticky"},{"type":"sticky"},{"type":"text"}]}"#).unwrap(), "2 sticky notes, 1 text");
         for (path, text) in [("notes/A/B.md", "# B"), ("cards/A/B.json", r#"{"cards":[]}"#), ("cards/A/B.json", "no"), ("designs/A/B.json", "{}")] {
             assert_eq!(count(path, text), None, "{path}");
+        }
+        for (path, part) in [("forms/Club.json", Some("Move it to forms/Forms/Club.json")), ("boards/Retro/board.json", Some("sees it as \"board\"")), ("boards/Retro/whiteboard.json", Some("boards/Retro/<name>.json")), ("boards/Retro/Retro.json", None), ("docs/Plan.md", Some("docs/Docs/Plan.md")), ("docs/Work/Document.md", None), ("money/Home.json", None), ("code/app/form.json", None), ("forms/A/B files/answers.csv", None)] {
+            assert_eq!(lost(path).is_some(), part.is_some(), "{path}");
+            assert!(part.is_none_or(|p| lost(path).unwrap().contains(p)), "{:?}", lost(path));
         }
         assert_eq!(said(&changed("cards/A/B.json", Some("{}"), r#"{"cards":[{}]}"#)), "");
         assert_eq!(said(&changed("cards/A/B.json", None, r#"{"cards":[{}]}"#)), "\n\nIt has 1 card.");

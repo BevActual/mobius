@@ -4,6 +4,7 @@
   "group": "Business",
   "modeOf": "docs",
   "also": "Publish Layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF",
+  "asked": ["flyer", "brochure", "leaflet", "poster", "newsletter"],
   "things": [
     { "kind": "publication", "label": "Publication", "one": "publication", "many": "publications", "folder": "publish", "ends": [".json"], "page": true, "calls": "publish", "tells": "path", "sync": true }
   ],

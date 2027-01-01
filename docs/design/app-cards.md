@@ -147,6 +147,17 @@ app's own work (walls that do not meet, stickies on top of each other, two lines
 A new file's answer also says how much is in it ("It has 4 slides."), from `crates/mobius-host/src/apps/made.rs`: a small model said
 "with 5 slides" of the four it had written. An app whose files are made of things people count adds its words there.
 
+A file the person would not find is said too: one outside any folder of its app, or named "board" after what it is.
+
+## The guide that goes with a message
+
+A card's `asked` holds what people call the app's things when they ask for one ("flashcard", "circuit"). When a message asks
+for something to be made and has one of them, or "in Rooms", the app's guide goes with it before the model is asked
+(`workspace_guide.rs`, two apps at most, the first 7,000 characters of a long guide), once in a conversation. Before this a local
+model on the PC wrote a page for a form and slides for flashcards: 12 of 18 runs of six jobs made no file the app could open, and
+it read no guide in any of them, as `skills.read` was not among its tools. Words that other apps have too are joined with one
+more ("notebook+csv"). A check that finds something also says where the guide is.
+
 How a check that runs by itself behaves:
 
 - It runs after each change and reports only what that change made wrong. What was wrong before is the person's own work, and the

@@ -4,6 +4,7 @@
   "group": "Software and data",
   "modeOf": "database",
   "also": "Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform",
+  "asked": ["form", "survey", "questionnaire", "quiz", "sign-up"],
   "things": [
     { "kind": "form", "label": "Form", "one": "form", "many": "forms", "folder": "forms", "ends": [".json", ".csv"], "page": true, "calls": "forms", "tells": "path", "sync": true }
   ],

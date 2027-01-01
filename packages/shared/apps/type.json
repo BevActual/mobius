@@ -4,6 +4,7 @@
   "group": "Design and art",
   "modeOf": "design",
   "also": "Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont",
+  "asked": ["typeface"],
   "things": [
     { "kind": "typeface", "label": "Typeface", "one": "typeface", "many": "typefaces", "folder": "type", "ends": [".json"], "page": true, "calls": "type", "tells": "path", "sync": true }
   ],

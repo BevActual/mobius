@@ -4,6 +4,7 @@
   "group": "Essentials",
   "modeOf": "notes",
   "also": "Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS",
+  "asked": ["flashcard", "flash card"],
   "things": [
     { "kind": "deck", "label": "Deck", "one": "deck", "many": "decks", "folder": "cards", "ends": [".json", ".csv"], "page": true, "calls": "cards", "tells": "path", "sync": true }
   ],

@@ -3,6 +3,7 @@
   "name": "Music",
   "group": "Film and music",
   "also": "Studio songs",
+  "asked": ["song", "melody", "bassline", "chord progression"],
   "things": [
     { "kind": "song", "label": "Song", "one": "song", "many": "songs", "folder": "studio", "ends": [".json"], "page": true, "calls": "songs", "tells": "path", "sync": true }
   ],

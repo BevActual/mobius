@@ -4,6 +4,7 @@
   "group": "Software and data",
   "modeOf": "code",
   "also": "Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab",
+  "asked": ["jupyter", "notebook+csv", "notebook+chart", "notebook+python", "notebook+data"],
   "things": [
     { "kind": "notebook", "label": "Notebook", "one": "notebook", "many": "notebooks", "folder": "notebooks", "ends": [".ipynb"], "page": true, "calls": "notebooks", "tells": "path", "sync": true }
   ],

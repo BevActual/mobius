@@ -130,9 +130,10 @@ impl Bridge {
         if mobius_workspace::skills::is_skill_tool(tool) {
             // `app:<name>` is one of Mobius's own guides to an app's files, not one of the person's skills.
             if tool == "skills.read"
-                && let Some(guide) = args.get("name").and_then(Value::as_str).and_then(crate::assistant::workspace_guide::app_guide)
+                && let Some(name) = args.get("name").and_then(Value::as_str)
+                && let Some(guide) = if args.get("handed") == Some(&Value::Bool(true)) { crate::assistant::workspace_guide::guide_to_hand(name) } else { crate::assistant::workspace_guide::app_guide(name).map(str::to_owned) }
             {
-                return Ok(Value::String(guide.to_owned()));
+                return Ok(Value::String(guide));
             }
             return self.skills.run(tool, &args).map(Value::String);
         }
@@ -232,8 +233,10 @@ impl Bridge {
             if !checks.is_empty() && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
                 let change = crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now };
                 said.push_str(&crate::apps::made::said(&change));
-                for check in checks {
-                    said.push_str(&check(&change).unwrap_or_default());
+                let wrong: String = checks.iter().filter_map(|check| check(&change)).collect();
+                said.push_str(&wrong);
+                if !wrong.is_empty() {
+                    said.push_str(&crate::apps::made::guide_for(&path));
                 }
             }
             self.moved(&moved);

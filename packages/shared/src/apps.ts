@@ -51,6 +51,8 @@ export interface AppCard {
   own?: boolean;
   /** Other words it is found by. */
   also?: string;
+  /** What people call its things when they ask for one ("flashcard"), read by the engine: its guide then goes with their message. */
+  asked?: string[];
   things: AppThing[];
   /** What it can keep current inside a card Mobius makes (docs/design/made-for-you.md): asked for as `<app>/<id>`. */
   shows?: { id: string; can: string; takes: string; /** Kept from inside the app by the person; Mobius is not told of it. */ by?: 'person' }[];

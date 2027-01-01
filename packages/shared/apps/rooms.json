@@ -3,6 +3,7 @@
   "name": "Rooms",
   "group": "Engineering and architecture",
   "also": "Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D",
+  "asked": ["floor plan", "floorplan"],
   "things": [
     { "kind": "home", "label": "Home", "one": "home", "many": "homes", "folder": "rooms", "ends": [".json"], "page": true, "calls": "rooms", "tells": "path", "sync": true }
   ],

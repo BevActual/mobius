@@ -3,6 +3,7 @@
   "name": "Circuits",
   "group": "Engineering and architecture",
   "also": "Electronics Schematic Circuit diagram Simulator Resistor LED Arduino KiCad Fritzing Tinkercad SPICE LTspice Falstad EveryCircuit Multisim Eagle",
+  "asked": ["circuit", "schematic"],
   "things": [
     { "kind": "circuit", "label": "Circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": [".json"], "page": true, "calls": "circuits", "tells": "path", "sync": true }
   ],

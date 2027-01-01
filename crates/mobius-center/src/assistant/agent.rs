@@ -608,9 +608,10 @@ impl AgentService {
         if let Some(project) = &request.project {
             params.insert("project".into(), json!(project));
         }
-        // The mode's own reads, then the suggestion's.
+        // The mode's own reads, then the suggestion's, then how the apps the person names keep what they ask for.
         let mode_reads = request.mode.iter().flat_map(|m| &m.reads).map(|r| (r.tool.clone(), r.arguments.clone()));
-        let reads: Vec<Value> = mode_reads.chain(request.reads.iter().cloned()).take(6).map(|(tool, arguments)| json!({ "tool": tool, "arguments": arguments })).collect();
+        let guides = super::workspace_guide::reads_for(&request.text);
+        let reads: Vec<Value> = mode_reads.chain(request.reads.iter().cloned()).chain(guides).take(6).map(|(tool, arguments)| json!({ "tool": tool, "arguments": arguments })).collect();
         if !reads.is_empty() {
             params.insert("reads".into(), json!(reads));
         }

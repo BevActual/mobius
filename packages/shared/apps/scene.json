@@ -3,6 +3,7 @@
   "name": "3D",
   "group": "Design and art",
   "also": "Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D",
+  "asked": ["3d scene", "3d model"],
   "things": [
     { "kind": "scene", "label": "Scene", "one": "scene", "many": "scenes", "folder": "scene", "ends": [".json"], "page": true, "calls": "scene", "tells": "path", "sync": true }
   ],

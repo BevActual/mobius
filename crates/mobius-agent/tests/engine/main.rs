@@ -1024,6 +1024,21 @@ fn a_turns_first_reads_are_done_before_the_model_is_asked_and_go_with_the_messag
 }
 
 #[test]
+fn a_guide_handed_over_once_is_not_handed_over_again_while_the_model_still_has_it() {
+    let mut w = world(10);
+    w.core.register_tool(ToolSpec::new("skills.read", "Reads a guide.", "demo.read").unwrap(), Box::new(|_| Ok(json!("how a form is written")))).unwrap();
+    allow_always(&mut w, "skills.read");
+    let guide = json!({ "name": "app:forms", "handed": true });
+    let setup = || TurnSetup { reads: vec![("skills.read".into(), guide.clone())], ..TurnSetup::default() };
+    let provider = ScriptedProvider::new(vec![text("Made."), text("Changed.")]);
+    let (mut turn, _) = w.engine.start_with(&w.core, vec![], "make a form", 1, setup());
+    let step = w.engine.read_first(&mut turn, &mut w.core);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let (turn, step) = w.engine.start_with(&w.core, turn.messages().to_vec(), "add a question to the form", 2, setup());
+    assert!(!turn.has_reads() && matches!(step, Step::CallModel(_)), "the first message still holds it");
+}
+
+#[test]
 fn a_first_read_that_would_ask_or_does_not_only_read_is_left_for_the_model() {
     let mut w = reading_world();
     allow_always(&mut w, "demo.echo");
