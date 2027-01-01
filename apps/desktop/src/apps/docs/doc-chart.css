@@ -1,0 +1,3 @@
+/* Charts to put in a document, each as it would stand on the page (DocChart.tsx). */
+.doc-charts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.doc-charts .pick-mobius-tile img { display: block; width: 100%; aspect-ratio: 720 / 340; object-fit: contain; background: #fff; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 6px; }
