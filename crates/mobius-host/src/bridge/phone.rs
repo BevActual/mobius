@@ -29,6 +29,23 @@ struct Greeting {
     going: AtomicU32,
 }
 
+/// A call being answered, counted until it is let go: also when answering it panics, or the line would count it for ever
+/// and leave every later call to the service.
+struct Going<'a>(&'a AtomicU32);
+
+impl<'a> Going<'a> {
+    fn one_more(count: &'a AtomicU32) -> Self {
+        count.fetch_add(1, Ordering::Relaxed);
+        Self(count)
+    }
+}
+
+impl Drop for Going<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Lines {
     open: Mutex<HashMap<String, Open>>,
@@ -199,10 +216,10 @@ impl Bridge {
     fn take_call(self: &Arc<Self>, id: &str, greeting: &Greeting, call: Call) {
         let Some(hello) = lock(&greeting.sound).clone() else { return };
         let Some(line) = self.messages.phone_line(id) else { return };
-        greeting.going.fetch_add(1, Ordering::Relaxed);
+        let going = Going::one_more(&greeting.going);
         self.warm_voice();
         let mut kept = phone::answer(call, &greeting.name, &hello, &Here(self.clone()));
-        greeting.going.fetch_sub(1, Ordering::Relaxed);
+        drop(going);
         kept.line = line;
         if let Err(e) = self.messages.calls.keep(kept) {
             self.messages.set_problem(id, Some(e));
@@ -243,5 +260,22 @@ impl Bridge {
     /// The calls that wait for the person, from every line, for Needs you.
     pub(super) fn calls_waiting(&self) -> Value {
         Value::Array(self.messages.phones().into_iter().filter_map(|(id, _)| self.messages.phone_line(&id).map(|line| (id, line))).flat_map(|(id, line)| self.messages.calls.waiting(&id, &line)).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_panics_is_not_counted_for_ever() {
+        let count = AtomicU32::new(0);
+        let fell = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _going = Going::one_more(&count);
+            assert_eq!(count.load(Ordering::Relaxed), 1);
+            panic!("on a call");
+        }));
+        assert!(fell.is_err());
+        assert_eq!(count.load(Ordering::Relaxed), 0);
     }
 }
