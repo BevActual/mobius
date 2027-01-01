@@ -69,8 +69,9 @@ async function answer(what: string, key: 'n' | 'f' | null, words = ''): Promise<
   console.log(`[boxes] ${what}: ${JSON.stringify(there)}`);
   expect(there).toMatchObject({ over: 'Mobius Window', waits: true });
   type(key ? `%${key}${text(words)}{ENTER}` : '{ESC}');
-  if (key === 'f') {
-    // Enter goes into the folder that was typed, as Windows has it; the box's own button then takes it.
+  if (key) {
+    // Enter goes into the folder that was typed, as Windows has it, and where to save sometimes stays open after it; the
+    // box's own button then takes what was typed.
     await new Promise((r) => setTimeout(r, 1500));
     if (front().box) { const at = okAt(); press(at.x, at.y); }
   }
