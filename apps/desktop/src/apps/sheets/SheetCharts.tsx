@@ -70,7 +70,7 @@ export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, val
             <figcaption><strong>{said?.says ?? said?.about ?? name}</strong>{said?.says && <span>{said.about}</span>}</figcaption>
             {!drawn ? <p className="note-empty">No numbers in {c.range} to draw.</p>
               : said?.bars ? <Bars label={said.about} bars={said.bars} news={news} />
-                : <Chart label={name} kind={c.kind} categories={drawn.categories} series={drawn.series.length === 1 ? [{ ...drawn.series[0]!, color: 'green' }] : drawn.series} height={180} proposed={isNew} {...(news === undefined ? {} : { news })} />}
+                : <Chart label={name} kind={c.kind === 'bar' ? 'column' : c.kind} categories={drawn.categories} series={drawn.series.length === 1 ? [{ ...drawn.series[0]!, color: 'green' }] : drawn.series} height={180} proposed={isNew} {...(news === undefined ? {} : { news })} />}
           </figure>
         );
       })}

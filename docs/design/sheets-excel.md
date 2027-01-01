@@ -127,8 +127,8 @@ cells, never by a model; where nothing sure can be said, nothing is.
 - **A chart is a card over the grid's empty columns**, under a sentence on what it shows (`SheetCharts.tsx`). A share of
   the whole ("About two thirds of Cost is Battery packs") is only spoken of where the sheet itself adds that column up;
   a rise or fall only over days, months or years; else it names the highest. The chart's own name, or "Cost by Item",
-  stands under the sentence. One column of names is drawn as a row each, the small ones together as "Everything else"
-  in a column that adds up. In Excel it is still a column chart.
+  stands under the sentence. A bar chart is a row for each name, the small ones together as "Everything else" in a
+  column that adds up; a column chart stands, as in Excel. Bars take one short column of numbers. Mobius is told to use them there.
 - **It never lies over the table by itself.** With no room beside it (a wide table, a small window, Style at the side)
   "1 chart" stands at the foot and opens it. "Show charts" under the workbook's name puts the cards away.
 - **The foot has the sheet's own sums**: the row of totals, by its columns' names, and cells the person named

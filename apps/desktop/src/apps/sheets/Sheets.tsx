@@ -41,7 +41,7 @@ import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ChangeBar, TryAnotherContext, WhyThis } from '../../review/ReviewBar';
 import { SheetChartCards } from './SheetCharts';
 import { SelectionStats, SheetSums, SheetTabs } from './SheetFoot';
-import { changeSays, footSums, type ChangeSays } from './sheets-says';
+import { changeSays, chartSays, footSums, type ChangeSays } from './sheets-says';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
@@ -214,7 +214,7 @@ function functionAround(text: string, caret: number): (typeof FUNCTIONS)[number]
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 
-const CHART_KINDS: { id: SheetChart['kind']; label: string }[] = [{ id: 'column', label: 'Column' }, { id: 'line', label: 'Line' }, { id: 'area', label: 'Area' }];
+const CHART_KINDS: { id: SheetChart['kind']; label: string }[] = [{ id: 'bar', label: 'Bar' }, { id: 'column', label: 'Column' }, { id: 'line', label: 'Line' }, { id: 'area', label: 'Area' }];
 
 /**
  * The small bar at a block of chosen cells: the few things done most to a selection, and Ask Mobius. It sits under the
@@ -1354,6 +1354,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const around = rangeSize(sel) === 1 ? regionAround(data.cells, focus.r, focus.c) : null;
   const toChart = around ? { ...around, r1: around.r1 === footerAt && around.r1 - around.r0 > 1 ? around.r1 - 1 : around.r1 } : sel;
   const canChartSel = sheets.canChart && toChart.r1 > toChart.r0 && toChart.c1 > toChart.c0 && chartData(rangeName(toChart), data.values) !== null;
+  // Bars lie in rows, a name each, so they take one column of numbers, none below zero.
+  const barsFit = (range: string) => chartSays({ range, kind: 'bar' }, data.cells, data.values, display, formats)?.bars != null;
+  const canBars = canChartSel && barsFit(rangeName(toChart));
   const chart = chosenChart ? data.charts?.find((c) => c.at === chosenChart) ?? null : null;
   const addChart = (kind: SheetChart['kind']) => {
     if (!canChartSel) return;
@@ -1368,7 +1371,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     void sheets.setCharts([{ at: chart.at, kind: change.kind ?? chart.kind, range: change.range ?? chart.range, ...(chart.title ? { title: chart.title } : {}) }]);
   };
   // The one-row bar's lists (SheetsBar.tsx).
-  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose cells with numbers first' }), run: () => addChart(k.id) })) : [];
+  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, ...(!canChartSel ? { disabled: true, detail: 'Choose cells with numbers first' } : k.id === 'bar' && !canBars ? { disabled: true, detail: 'Choose one short column of numbers' } : {}), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
     ...addPicture,
     { label: 'PivotTable…', run: () => setMaking('pivot') },
@@ -1431,7 +1434,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
       <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
       <SheetsBar add={adds} style={cellStyles} number={[...formatEntries(sel.c0, sel.c1), ...unitsEntry(sel.c0)]} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
         chart={chart ? {
-          kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
+          kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, disabled: k.id === 'bar' && chart.kind !== 'bar' && !barsFit(chart.range), run: () => changeChart({ kind: k.id }) })),
           cells: [
             { label: `Show ${chart.range}`, run: () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } } },
             { label: `Draw ${rangeName(toChart)} instead`, disabled: !canChartSel || rangeName(toChart) === chart.range, run: () => changeChart({ range: rangeName(toChart) }) },
@@ -1713,6 +1716,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
       {making && <SheetMaking what={making} sheets={sheets} data={data} at={{ r: sel.r0, c: sel.c0 }} show={display} freshName={freshName} onHeading={(c, text) => void apply([{ row: 0, col: c, text }])}
+        onLand={(name, range) => { goingTo.current = name === null ? null : { sheet: name, range }; }}
         onGo={(r, c) => { setMaking(null); select({ r, c }); grid.current?.focus(); }} onClose={() => { setMaking(null); grid.current?.focus(); }} />}
       {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
         onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}
@@ -1764,7 +1768,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
           <button type="button" className="selection-btn" title="Copy the chosen cells (Ctrl+C)" onClick={back(() => copyRange(sel))}>Copy</button>
           {canQuick && <button type="button" className="selection-btn" title="Add them up, the total going under them" onClick={back(() => quick('SUM'))}>Sum</button>}
           <button type="button" className="selection-btn" title={`Sort by ${columnName(focus.c)}, smallest first`} onClick={back(() => sortBy(focus.c, true))}>Sort</button>
-          {canChartSel && <button type="button" className="selection-btn" title={`A column chart of ${rangeName(toChart)}`} onClick={() => addChart('column')}>Chart</button>}
+          {canChartSel && <button type="button" className="selection-btn" title={`A chart of ${rangeName(toChart)}`} onClick={() => addChart(canBars ? 'bar' : 'column')}>Chart</button>}
           <button type="button" className="selection-btn" title="Clear the chosen cells (Delete)" onClick={back(() => clearRange(sel))}>Clear</button>
           {onAsk && <button type="button" className="selection-btn" data-action="ask" title="Ask Mobius about these cells (Ctrl+Shift+J)" onClick={onAsk}>Ask Mobius</button>}
         </CellSelectionBar>
