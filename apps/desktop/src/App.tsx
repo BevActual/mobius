@@ -19,7 +19,7 @@ import { MobiusBar } from './apps/home/MobiusBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
 import { Launcher } from './launcher/Launcher';
-import { NoBackupNotice, NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
+import { MonthNotice, NoBackupNotice, NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
 import { CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
@@ -350,7 +350,7 @@ export function App() {
           : inBrowser && active && /^https?:/.test(active.url) ? hostOf(active.url) // Browser (marked): the page's site, grey after its title
           : undefined,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
-        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /><NoCopyNotice /><NoBackupNotice /></div></>,
+        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /><NoCopyNotice /><NoBackupNotice /><MonthNotice onOpen={() => openSettingsAt('usage')} /></div></>,
         edit: (command) => menuContext.do.edit(command),
         // The Browser's Back and Forward stand there; Home has nothing to take back.
         history: !inBrowser && !(settingsOpen || NO_UNDO_APPS.has(app)),

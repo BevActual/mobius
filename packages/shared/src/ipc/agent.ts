@@ -113,6 +113,8 @@ export interface AgentSettings {
   hasFallbackKey: boolean;
   /** Only models on this computer are asked anything. Kept and enforced by the engine. */
   onlyHere?: boolean;
+  /** The month's spending limit is reached and the main model is paid for by what it is asked, so it is not asked. */
+  monthUsed?: boolean;
   /** The main model is on this computer. */
   chatHere?: boolean;
 }

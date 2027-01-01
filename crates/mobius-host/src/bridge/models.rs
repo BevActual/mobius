@@ -184,10 +184,11 @@ impl Bridge {
         }
     }
 
-    /// With only this computer to answer and a chat model that is elsewhere, the model here that was run last is started,
+    /// With only this computer to answer, or the month's limit reached, and a chat model that may not be asked, the model here that was run last is started,
     /// so there is one to ask. The chat keeps the model that was chosen for it.
     pub(super) fn start_model_for_here(&self) {
-        if !self.only_here.is_on() || self.agent.settings()["chatHere"] == true {
+        let chat = self.agent.settings();
+        if !(self.only_here.is_on() && chat["chatHere"] != true || chat["monthUsed"] == true) {
             return;
         }
         let last = self.quick_here().map(Value::String).or_else(|| self.local_model().get("modelId").filter(|v| v.is_string()).cloned());
@@ -314,9 +315,9 @@ impl Bridge {
             }
             "start" => {
                 // Run from the list of models here (not chosen as the chat's) with only this computer to answer: it stands in
-                // for the online model the chat has, which is there again when the rule is off.
+                // for the online model the chat has, which is there again when the rule is off or the month is not used up.
                 let chat = self.agent.settings();
-                let stands_in = arg(2) == &json!(true) && self.only_here.is_on() && chat["baseUrl"] != "" && chat["chatHere"] == false;
+                let stands_in = arg(2) == &json!(true) && (self.only_here.is_on() || chat["monthUsed"] == true) && chat["baseUrl"] != "" && chat["chatHere"] == false;
                 let result = if stands_in { models.start_for_quick(arg(0), arg(1)) } else { models.start(arg(0), arg(1)) };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     self.save_local_model(&[("modelId", arg(0).clone()), ("context", arg(1).clone())]);
@@ -698,7 +699,7 @@ impl Bridge {
                     })
                 })
                 .collect();
-            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_ask(address, name) {
+            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_reach(address, name) {
                 Ok(()) => AgentService::models_at(address, key),
                 Err(_) => failed("Only this computer is on, so this one is not asked."),
             }))).collect();

@@ -101,6 +101,13 @@ to find one. Once you change it, it stays on its page until it is back as it cam
 
 **Settings › Models › Usage** shows what your model calls used, counted on this computer:
 
+- **Stop online models at:** the most they may cost in a month, or no limit. A bar shows how far this month has come. Once
+  the limit is reached, no model that is paid for by what it is asked is asked again until the next month or until you
+  raise it; an answer being written is finished first. Your plans, models on this computer and models on your own network go
+  on, and one of them answers in place of the one you chose when there is one. What models read and write is counted.
+  Pictures, film and speech made online are not counted, but they stop too. A model with no known price is counted as a
+  dear one.
+- **Tell me at:** how much of the limit is used before Mobius says so, in the strip at the top.
 - **Period:** the last 7, 30 or 90 days, or this month.
 - **Totals:** tokens (in and out), estimated cost, and requests, with how many tokens came from the server's cache.
 - **Tokens by day:** one bar per day. Point at a bar, or move to it with Tab, for that day's tokens, requests and cost.

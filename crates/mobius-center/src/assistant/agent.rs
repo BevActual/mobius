@@ -313,6 +313,7 @@ pub struct AgentService {
     quick: Mutex<Option<QuickModel>>,
     /// The person's rule that only models on this computer are asked (model/only_here.rs).
     only_here: std::sync::OnceLock<Arc<AtomicBool>>,
+    month_used: std::sync::OnceLock<Arc<AtomicBool>>,
 }
 
 fn ok() -> Value {
@@ -324,7 +325,7 @@ fn failed(message: impl Into<String>) -> Value {
 
 impl AgentService {
     pub fn new(core: Arc<CoreProcess>, settings_path: PathBuf, secrets: Arc<dyn Secrets>) -> AgentService {
-        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default(), only_here: std::sync::OnceLock::new() };
+        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default(), only_here: std::sync::OnceLock::new(), month_used: std::sync::OnceLock::new() };
         service.load();
         service
     }
@@ -336,6 +337,15 @@ impl AgentService {
 
     pub fn is_only_here(&self) -> bool {
         self.only_here.get().is_some_and(|on| on.load(Ordering::SeqCst))
+    }
+
+    /// Follow the month's limit: while it is reached, nothing that is paid for is asked.
+    pub fn keep_within(&self, used: Arc<AtomicBool>) {
+        let _ = self.month_used.set(used);
+    }
+
+    pub fn is_month_used(&self) -> bool {
+        self.month_used.get().is_some_and(|used| used.load(Ordering::SeqCst))
     }
 
     /// Tells the core the rule. It counts at once, for what is being answered too.
@@ -377,7 +387,7 @@ impl AgentService {
         let s = lock(&self.saved);
         json!({
             "baseUrl": s.base_url, "model": s.model, "system": s.system,
-            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "onlyHere": self.is_only_here(), "chatHere": mobius_agent::only_here::is_here(&s.base_url) && !mobius_agent::only_here::is_passed_on(&s.model), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
+            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "onlyHere": self.is_only_here(), "monthUsed": self.is_month_used() && mobius_agent::only_here::is_paid(&s.base_url), "chatHere": mobius_agent::only_here::is_here(&s.base_url) && !mobius_agent::only_here::is_passed_on(&s.model), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
             "keyStorage": if s.key.is_none() { "none" } else if s.persisted { "keychain" } else { "session" },
             "fallbackBaseUrl": s.fallback.as_ref().map_or("", |f| f.base_url.as_str()),
             "fallbackModel": s.fallback.as_ref().map_or("", |f| f.model.as_str()),
@@ -542,6 +552,7 @@ impl AgentService {
     fn params(&self, s: &Saved) -> Result<Value, String> {
         let mut p = core_params(s);
         p["only_here"] = json!(self.is_only_here());
+        p["month_used"] = json!(self.is_month_used());
         if let Some(quick) = lock(&self.quick).clone() {
             p["quick"] = self.model_params(quick);
         }

@@ -73,3 +73,39 @@ fn only_this_computer_lasts_and_nothing_goes_to_a_model_elsewhere() {
     assert_eq!(call(&b, "agent", "setOnlyHere", json!([false]))["ok"], true);
     assert_eq!(told("agent.configure")["only_here"], false);
 }
+
+#[test]
+fn at_the_months_limit_what_is_paid_for_is_not_asked_until_it_is_raised() {
+    let (b, core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let told = |on: bool| {
+        let start = Instant::now();
+        while core.call("test.log", json!([]), Duration::from_secs(5)).unwrap().as_array().unwrap().iter().rfind(|c| c["method"] == "agent.month_used").is_none_or(|c| c["params"]["on"] != on) {
+            assert!(start.elapsed() < Duration::from_secs(10), "the core is told {on}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-test-12345678"]))["ok"], true);
+    call(&b, "agent", "configure", json!([{ "baseUrl": "https://api.openai.com/v1", "model": "big" }]));
+    call(&b, "preferences", "set", json!([{ "imageModel": "openai|gpt-image-1", "monthLimit": 10 }]));
+    let used = |tokens: u64| b.on_core_notification("agent.usage", &json!({ "kind": "chat", "conversation": "c1", "endpoint": "https://api.openai.com/v1", "model": "nobody-knows-it", "input": tokens, "output": 0, "cached": 0 }));
+    // A price nobody knows is counted at $10 a million.
+    used(850_000);
+    let month = call(&b, "usage", "month", json!([]));
+    assert_eq!((&month["near"], &month["used"], &month["guessed"]), (&json!(true), &json!(false), &json!(true)), "{month}");
+    assert_eq!(call(&b, "agent", "getSettings", json!([]))["monthUsed"], false);
+    used(200_000);
+    told(true);
+    assert_eq!(call(&b, "usage", "month", json!([]))["used"], true);
+    assert_eq!(events.lock().unwrap().iter().rfind(|(n, _)| n == "mobius:agent-settings").unwrap().1["monthUsed"], true, "the window is told");
+    let picture = call(&b, "photos", "make", json!(["a lamp", "square", []])).to_string();
+    assert!(picture.contains("spending limit is reached"), "{picture}");
+    call(&b, "preferences", "set", json!([{ "monthLimit": 20 }]));
+    told(false);
+    assert_eq!(call(&b, "usage", "month", json!([]))["used"], false);
+    // What a plan or this computer answers never counts.
+    call(&b, "preferences", "set", json!([{ "monthLimit": 11 }]));
+    for endpoint in ["claude-code://subscription", "http://127.0.0.1:8080/v1", "http://192.168.1.20:11434/v1"] {
+        b.on_core_notification("agent.usage", &json!({ "kind": "chat", "conversation": "c1", "endpoint": endpoint, "model": "nobody-knows-it", "input": 9_000_000, "output": 0, "cached": 0 }));
+    }
+    assert_eq!(call(&b, "usage", "month", json!([]))["used"], false);
+}

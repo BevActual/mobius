@@ -43,6 +43,21 @@ export interface UsageQuery {
 }
 
 /** One day's use of one model through one gateway from one app, summed. */
+/** This month's spending, against the limit in Settings, Models, Usage. */
+export interface UsageMonth {
+  /** `2027-01`. */
+  month: string;
+  usd: number;
+  /** Some prices are not known and were counted as dear ones. */
+  guessed: boolean;
+  /** Dollars, or 0 for none. */
+  limit: number;
+  /** It is past the point at which the person wants to be told. */
+  near: boolean;
+  /** The limit is reached: what is paid for is not asked. */
+  used: boolean;
+}
+
 export interface UsageRow {
   day: string;
   /** The gateway's id (`openai`, `openrouter`), a plan's (`claude-code`, `chatgpt`, `copilot`), `local`, or the host of your own server. */
@@ -249,6 +264,8 @@ export interface ModelsBridge {
   usage?: {
     /** The rows from `from` to `to` (local days, both included). */
     query(range: UsageQuery): Promise<UsageRow[]>;
+    /** How far this month has come, and whether its limit is reached. */
+    month?(): Promise<UsageMonth | null>;
     /** Forget the whole tally. */
     clear(): Promise<void>;
     /** Save a table the window made as `Exports/Usage <today>.csv` in the workspace; says where, relative to it. */

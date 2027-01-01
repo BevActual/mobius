@@ -1032,6 +1032,31 @@ test('a website has a rule of its own, and every website is asked about once for
   await expect(page().locator('[data-setting="safety.differs.website-rules"]')).toHaveAttribute('data-highlight', 'true');
 });
 
+test('a limit for the month shows how far it has come, says so, and stops what is paid for', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-month-'));
+  const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // A model with no known price is counted at $10 for a million tokens read.
+  fs.writeFileSync(path.join(userData, 'usage.json'), JSON.stringify([{ day, gateway: 'openai', model: 'nobody-knows-it', app: 'agent', kind: 'chat', requests: 3, input: 1_650_000, output: 0, cached: 0 }]));
+  await start([], userData);
+  await openSettings();
+  await go('Usage');
+  const notice = () => shell().locator('.update-notice').filter({ visible: true });
+  await expect(page().getByRole('meter')).toHaveCount(0);
+  const pick = async (box: string, option: string) => { await page().getByRole('combobox', { name: box }).click(); await shell().getByRole('option', { name: option, exact: true }).click(); };
+  await pick('Stop online models at', '$20 a month');
+  await expect(page().getByRole('region', { name: 'This month' })).toContainText('About $16.50 of $20 this month');
+  await expect(notice()).toHaveText('About $16 of this month’s $20 is used');
+  await pick('Tell me at', '90%');
+  await expect(notice()).toHaveCount(0);
+  await pick('Stop online models at', '$10 a month');
+  await expect(page().getByRole('region', { name: 'This month' })).toContainText('are stopped until');
+  await expect(notice()).toHaveText('This month’s $10 is used · Online models are stopped');
+  await notice().click();
+  await expect(notice()).toHaveCount(0);
+  await pick('Stop online models at', 'No limit');
+  await expect(page().getByRole('meter')).toHaveCount(0);
+});
+
 test('everything is backed up to a folder, and Mobius goes back to it', async () => {
   const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-drive-'));
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-backup-'));

@@ -156,12 +156,14 @@ impl Bridge {
     /// Looks every ten minutes whether the night's backup was made. A night the computer was off is made up for the next
     /// time it is on, and a drive that was out is tried again until it is there.
     pub fn start_backups(self: &Arc<Self>) {
+        self.look_at_month();
         let weak = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-backups".into()).spawn(move || {
             loop {
                 // Not in the first minutes: Mobius starts quickly, and the disk is busy.
                 std::thread::sleep(Duration::from_secs(600));
                 let Some(bridge) = weak.upgrade() else { return };
+                bridge.look_at_month();
                 let (when, to) = { let p = lock(&bridge.preferences).get(); (p["backupWhen"].as_str().unwrap_or_default().to_owned(), p["backupTo"].as_str().unwrap_or_default().to_owned()) };
                 let last = mobius_save::read_json::<Value>(&bridge.data_dir.join(STATE)).and_then(|k| k["made"].as_i64()).unwrap_or_default();
                 if !to.is_empty() && due(&when, last, &chrono::Local::now()) {

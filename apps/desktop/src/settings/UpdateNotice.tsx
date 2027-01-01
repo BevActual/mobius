@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { UsageMonth } from '@mobius/shared';
 import { useUpdates } from './useUpdates';
 
 /** A small notice in the toolbar once an update is downloaded: Mobius never interrupts with a dialog for it. */
@@ -42,6 +43,28 @@ export function NoBackupNotice() {
     <button type="button" className="update-notice" title={`${why} Settings, Storage and backup, shows when the last one was made. Click to hide this.`} onClick={() => { lateHidden = true; setWhy(null); }}>
       <span className="update-dot" aria-hidden="true" />
       No backup for a week
+    </button>
+  );
+}
+
+const SAID = 'mobius.month-said';
+/** The month's spending has come to where the person wanted to hear of it, or to its limit. Each is said until it is pressed, once a month. */
+export function MonthNotice({ onOpen }: { onOpen: () => void }) {
+  const [month, setMonth] = useState<UsageMonth | null>(null);
+  const [said, setSaid] = useState(() => localStorage.getItem(SAID));
+  useEffect(() => {
+    const look = () => void window.mobius.usage?.month?.().then(setMonth).catch(() => undefined);
+    look();
+    return window.mobius.usage?.onChange(look);
+  }, []);
+  if (!month || !(month.near || month.used)) return null;
+  // Said again when the limit was raised and is reached once more.
+  const now = `${month.month} ${month.limit} ${month.used ? 'used' : 'near'}`;
+  if (said === now) return null;
+  return (
+    <button type="button" className="update-notice" title="Opens Usage, where the limit can be changed." onClick={() => { localStorage.setItem(SAID, now); setSaid(now); onOpen(); }}>
+      <span className="update-dot" aria-hidden="true" />
+      {month.used ? `This month’s $${month.limit} is used · Online models are stopped` : `About $${Math.floor(month.usd)} of this month’s $${month.limit} is used`}
     </button>
   );
 }

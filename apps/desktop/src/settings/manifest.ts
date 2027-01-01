@@ -471,6 +471,8 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Tokens used and what they may have cost, by day.',
     keywords: ['cost', 'spend', 'billing', 'tokens', 'money', 'price'],
     subpages: [{ id: 'usage', label: 'Usage', rows: [
+      row('month-limit', 'Stop online models at', 'The most online models may cost in a month. Models on this computer and plans go on answering.', 'limit', 'budget', 'spending', 'cap', 'month', 'money', 'maximum'),
+      row('month-tell', 'Tell me at', 'How much of the month’s limit is used before Mobius says so.', 'warn', 'alert', 'percent', 'budget'),
       row('usage-period', 'Period', 'Which days to show: the last 7, 30 or 90 days, or this month.', 'days', 'week', 'month', 'range'),
       row('usage-summary', 'Totals', 'Tokens, estimated cost and requests for the period.', 'tokens', 'cost', 'spend', 'total', 'money', 'billing'),
       row('usage-chart', 'Tokens by day', 'How many tokens each day used.', 'chart', 'daily', 'graph'),

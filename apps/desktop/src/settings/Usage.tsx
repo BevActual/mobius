@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { UsageRow } from '@mobius/shared';
+import type { UsageMonth, UsageRow } from '@mobius/shared';
 import { appName } from '../apps';
 import { dayLabel, systemLocale } from '../common/time/dates';
 import { settingPath } from './manifest';
 import { Empty, Placeholder, Row } from './primitives';
 import { Select } from '../ui';
+import { dollars } from '../apps/home/foresight-models';
 import type { SectionProps } from './sections';
 import { GROUP_OPTIONS, RANGE_OPTIONS, byDay, costText, gatewayName, groupBy, rangeDays, shortCount, toCsv, total, type UsageGroup, type UsageRange } from './usage-data';
 
@@ -21,11 +22,53 @@ const dayOfText = (day: string, weekday = false) => {
   return dayLabel(new Date(y, m - 1, d), weekday ? { weekday: 'short' } : {});
 };
 
+const LIMITS = [5, 10, 20, 50, 100, 200];
+const TELL = [50, 80, 90];
+const inOrder = (choices: number[], also: number) => [...new Set(also ? [...choices, also] : choices)].sort((a, b) => a - b);
+
+/** The most a month may cost, how much of it is gone, and when to say so. The engine keeps to it. */
+function MonthLimit({ subpage, highlight, preferences, onPreferences }: SectionProps) {
+  const [month, setMonth] = useState<UsageMonth | null>(null);
+  const limit = preferences.monthLimit ?? 0, tell = preferences.monthTellAt ?? 80;
+  useEffect(() => {
+    const look = () => void window.mobius.usage?.month?.().then(setMonth).catch(() => undefined);
+    look();
+    return window.mobius.usage?.onChange(look);
+  }, [limit, tell]);
+  if (!window.mobius.usage?.month) return null;
+  const spent = month?.usd ?? 0;
+  const said = `${spent > 0 && spent < 0.01 ? 'Less than $0.01' : `About ${dollars(spent)}`} of ${dollars(limit)} this month`;
+  const first = new Date();
+  first.setMonth(first.getMonth() + 1, 1);
+  const counted = limit > 0 ? ' What models read and write is counted; pictures, film and speech made online are not, but they stop too.' : '';
+  return (
+    <>
+      {limit > 0 && (
+        <section className="srow usage-month" aria-label="This month">
+          <div className="usage-month-bar" role="meter" aria-label="This month’s limit" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(spent, limit)} aria-valuetext={said}>
+            <i style={{ width: `${Math.min(100, (spent / limit) * 100)}%` }} />
+          </div>
+          <p className="srow-text">{said}{month?.used ? `. Online models that are paid for are stopped until ${dayLabel(first)}.` : ''}{month?.guessed ? `${month.used ? '' : '.'} Some prices aren’t known and are counted high.` : ''}</p>
+        </section>
+      )}
+      <Row path={settingPath('usage', subpage, 'month-limit')} title="Stop online models at" description={`Models on this computer and plans go on answering.${counted}`} highlight={highlight === 'month-limit'}>
+        <Select label="Stop online models at" hideLabel value={String(limit)} choices={[{ value: '0', label: 'No limit' }, ...inOrder(LIMITS, limit).map((n) => ({ value: String(n), label: `${dollars(n)} a month` }))]} onChange={(n) => void onPreferences({ monthLimit: Number(n) })} />
+      </Row>
+      {limit > 0 && (
+        <Row path={settingPath('usage', subpage, 'month-tell')} title="Tell me at" highlight={highlight === 'month-tell'}>
+          <Select label="Tell me at" hideLabel value={String(tell)} choices={[...inOrder(TELL, tell).map((n) => ({ value: String(n), label: `${n}%` })), { value: '0', label: 'Don’t tell me' }]} onChange={(n) => void onPreferences({ monthTellAt: Number(n) })} />
+        </Row>
+      )}
+    </>
+  );
+}
+
 /**
  * Settings › Usage: the tokens model calls used on this computer and what they may have cost, by day, and grouped by
  * model, service or app. Costs are estimates from a public price list; calls on a plan have no price of their own.
  */
-export function UsageSection({ subpage, highlight }: SectionProps) {
+export function UsageSection(props: SectionProps) {
+  const { subpage, highlight } = props;
   const api = window.mobius.usage;
   const [range, setRange] = useState<UsageRange>('7d');
   const [by, setBy] = useState<UsageGroup>('model');
@@ -64,6 +107,7 @@ export function UsageSection({ subpage, highlight }: SectionProps) {
 
   return (
     <>
+      <MonthLimit {...props} />
       <Row path={path('usage-period')} title="Period" description="Counted on this computer, from every model call Mobius makes." highlight={highlight === 'usage-period'}>
         <Select label="Period" hideLabel value={range} onChange={setRange} choices={RANGE_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
       </Row>
@@ -126,7 +170,7 @@ export function UsageSection({ subpage, highlight }: SectionProps) {
         </span>
         {note && <p className="srow-text" role="status">{note}</p>}
       </Row>
-      <Row path={path('usage-clear')} title="Clear usage" description="Forget every count kept so far. It starts again from the next model call." highlight={highlight === 'usage-clear'}>
+      <Row path={path('usage-clear')} title="Clear usage" description={`Forget every count kept so far. It starts again from the next model call${props.preferences.monthLimit ? ', and the month’s limit from nothing' : ''}.`} highlight={highlight === 'usage-clear'}>
         {clearing ? (
           <span className="clist-confirm" role="group" aria-label="Confirm clearing usage">
             <button type="button" className="btn danger" onClick={() => void api.clear().then(() => { setClearing(false); setNote(null); load(); })}>Clear all usage</button>

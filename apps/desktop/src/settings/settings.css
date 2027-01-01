@@ -117,6 +117,11 @@
 .settings-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* Usage: three totals as tiles, tokens by day as thin bars, and the breakdown as a plain table. */
+/* How much of the month's limit is gone. */
+.settings-page .settings-card .srow.usage-month { display: block; }
+.usage-month-bar { height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; }
+.usage-month-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width var(--dur-med) var(--ease); }
+.usage-month .srow-text { margin: 8px 0 0; }
 .usage-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .usage-tile { min-width: 0; padding: 10px 12px; border-radius: var(--radius-panel); background: var(--field); }
 .usage-tile dt { font-size: var(--fs-xs); color: var(--muted); }

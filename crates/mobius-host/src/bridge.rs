@@ -1050,6 +1050,7 @@ impl Bridge {
             only_here: {
                 let rule = crate::model::only_here::OnlyHere::open(data_dir.join("only-here.json"));
                 agent.keep_to(rule.shared());
+                agent.keep_within(rule.month());
                 rule
             },
             agent,
@@ -1593,6 +1594,10 @@ impl Bridge {
                 }
                 if before["computerUse"] != value["computerUse"] {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
+                }
+                if ["monthLimit", "monthTellAt"].iter().any(|k| before[k] != value[k]) {
+                    self.look_at_month();
+                    (self.emit)("mobius:usage-changed", json!({}));
                 }
                 if ["appAccess", "computerUse", "websiteUse", "websiteRules"].iter().any(|k| before[k] != value[k]) {
                     if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {

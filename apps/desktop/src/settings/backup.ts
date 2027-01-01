@@ -110,7 +110,7 @@ export function applyOptions(read: ReadBackup): void {
  * work, where everything is backed up, and the
  * websites with a rule of their own: putting the looks back must not open a site the person closed.
  */
-export const KEPT_ON_RESET = ['installedApps', 'mailSignatures', 'mailImagesFrom', 'mailSplits', 'websiteRules', 'ownInstructions', 'appInstructions', 'backupWhen', 'backupTo'] as const satisfies readonly (keyof PreferencesSettings)[];
+export const KEPT_ON_RESET = ['installedApps', 'mailSignatures', 'mailImagesFrom', 'mailSplits', 'websiteRules', 'ownInstructions', 'appInstructions', 'monthLimit', 'monthTellAt', 'backupWhen', 'backupTo'] as const satisfies readonly (keyof PreferencesSettings)[];
 
 export function resetPreferences(): Partial<PreferencesSettings> {
   const reset: Partial<PreferencesSettings> = { ...DEFAULT_PREFERENCES };

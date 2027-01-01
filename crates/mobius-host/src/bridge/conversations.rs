@@ -597,6 +597,7 @@ impl Bridge {
             output: n("output"),
             cached: n("cached"),
         });
+        self.look_at_month();
         (self.emit)("mobius:usage-changed", json!({}));
     }
 

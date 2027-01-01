@@ -1100,6 +1100,32 @@ fn with_only_this_computer_on_a_model_here_answers_checks_and_sorts_in_the_chat_
 }
 
 #[test]
+fn once_the_month_is_used_a_model_that_costs_nothing_more_answers_until_it_is_not() {
+    let paid = fake(vec![says(&["paid"], 0)]);
+    let here = fake(vec![says(&["free"], 0)]);
+    let mut d = Daemon::start(&[]);
+    // No address in a test costs anything, so a name that leads nowhere stands for the service that does.
+    d.call(1, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big", "fallback": { "base_url": here.url(), "model": "small" }, "month_used": true }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello" }));
+    let (seen, _) = d.until_event("done");
+    let told: Vec<_> = seen.iter().filter(|n| n["method"] == "agent.notice").collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!((&told[0]["params"]["model"], &told[0]["params"]["why"]), (&json!("small"), &json!("this month's spending limit is reached")));
+    assert_eq!(here.bodies.lock().unwrap().len(), 1);
+    // With nothing else to ask, it says what to do and sends nothing.
+    d.call(3, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big" }));
+    d.call(4, "agent.send", json!({ "conversation": "c1", "text": "again" }));
+    let why = failed_with(&mut d);
+    assert!(why.contains("spending limit is reached") && why.contains("Raise the limit"), "{why}");
+    // One on this computer is asked as ever.
+    d.call(5, "agent.configure", json!({ "base_url": paid.url(), "model": "here" }));
+    d.call(6, "agent.send", json!({ "conversation": "c1", "text": "once more" }));
+    d.until_event("done");
+    assert_eq!(paid.bodies.lock().unwrap().len(), 1);
+    assert_eq!(d.call(7, "agent.month_used", json!({ "on": false }))["result"], json!({ "on": false }));
+}
+
+#[test]
 fn with_only_this_computer_on_a_chat_model_here_that_fails_is_not_replaced_by_one_elsewhere() {
     let away = fake((0..9).map(|_| says(&["leaked"], 0)).collect());
     let broken = fake(vec![]);

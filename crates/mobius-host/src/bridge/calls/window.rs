@@ -79,6 +79,10 @@ impl Bridge {
                 }
                 Ok(self.usage.query(&from, &to, &self.prices.prices()))
             }
+            ("usage", "month") => {
+                self.look_at_month();
+                Ok(self.month())
+            },
             ("usage", "exportCsv") => {
                 let today = chrono::Local::now().format("%Y-%m-%d").to_string();
                 Ok(match crate::model::usage::export_csv(&self.data_dir.join("workspace"), arg(0).as_str().unwrap_or(""), &today) {
@@ -88,6 +92,7 @@ impl Bridge {
             }
             ("usage", "clear") => {
                 self.usage.clear();
+                self.look_at_month();
                 (self.emit)("mobius:usage-changed", json!({}));
                 Ok(ok(json!({})))
             }

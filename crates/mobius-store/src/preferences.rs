@@ -154,7 +154,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 65] = [
+static FIELDS: [Field; 67] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -234,6 +234,8 @@ static FIELDS: [Field; 65] = [
     Field { name: "foresightWriter", default: || json!(""), check: is_quick_model },
     Field { name: "appAccess", default: app_access_default, check: is_app_access },
     // On websites: one yes covers a site for the job, or every step is asked about; and the sites with a rule of their own.
+    Field { name: "monthLimit", default: || json!(0), check: |v| v.as_u64().is_some_and(|n| n <= 10_000) },
+    Field { name: "monthTellAt", default: || json!(80), check: |v| v.as_u64().is_some_and(|n| n <= 95) },
     Field { name: "backupWhen", default: || json!(""), check: |v| one_of(v, &["", "night", "week"]) },
     Field { name: "backupTo", default: || json!(""), check: |v| v.as_str().is_some_and(|p| p.is_empty() || (p.len() <= 1000 && std::path::Path::new(p).is_absolute())) },
     Field { name: "websiteUse", default: || json!("job"), check: |v| one_of(v, &["job", "ask"]) },
