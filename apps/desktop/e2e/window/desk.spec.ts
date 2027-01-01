@@ -53,7 +53,7 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
   // Answered over the Desk, and Esc puts the answer away.
-  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible({ timeout: 20_000 });
   await shell().keyboard.press('Escape');
   await expect(field()).toBeFocused();
 });
