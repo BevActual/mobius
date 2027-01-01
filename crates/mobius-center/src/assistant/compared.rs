@@ -426,8 +426,9 @@ fn signed(page: &Page, value: &str) -> Option<String> {
 
 /// Whether the page gives an amount as the most there may be: "Max 80 W" of a lamp is no bulb of 80 W.
 fn is_the_most(words: &str, value: &str) -> bool {
-    let words = words.to_lowercase();
-    let Some(at) = words.find(&value.to_lowercase()) else { return false };
+    // Both in lower case before anything is measured: a few signs change their length with it.
+    let (words, value) = (words.to_lowercase(), value.to_lowercase());
+    let Some(at) = words.find(&value) else { return false };
     let most = |w: &&str| matches!(*w, "max" | "maximum" | "maks" | "enintään");
     let bare = |w: &'_ str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
     // "Max 80 W", "Maximum bulb wattage: 80 W", "80 W max": not past another number, which the word would belong to.
