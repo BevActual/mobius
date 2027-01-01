@@ -127,9 +127,11 @@ test('a new tab shows the start page instead of a page view, and closing the las
   await start.getByRole('region', { name: 'Frequently visited' }).getByRole('button', { name: host }).click();
   await expect(start).toBeHidden();
   await expect.poll(async () => (await views(mobius.app)).filter((v) => v.visible).length).toBe(1);
-  await mobius.shell.getByRole('button', { name: 'Close Fixture home' }).first().click();
+  // In the list: the bar's own tabs show their close button only under the pointer.
+  const close = mobius.shell.locator('.tab').getByRole('button', { name: /^Close / });
+  await close.first().click();
   await expect(tabTitles()).toHaveCount(1);
-  await mobius.shell.getByRole('button', { name: /^Close (?!Mobius)/ }).click();
+  await close.click();
   await expect(tabTitles()).toHaveCount(1);
   await expect(mobius.shell.getByRole('region', { name: 'New tab' })).toBeVisible();
 });

@@ -205,10 +205,12 @@ test('Air Traffic Control: a site set to open in a space sends its new tabs ther
   await expect(titles()).toHaveText(['Fixture home']);
   await shell().keyboard.press('Control+Alt+ArrowRight');
   await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
+  // Nothing is open there yet, so its Desk shows, and Ctrl+T asks what to open.
   await shell().keyboard.press('Control+t');
-  await expect(address()).toBeFocused();
-  await address().fill(fixture.origin + '/second');
-  await address().press('Enter');
+  const asked = shell().getByRole('combobox', { name: /Find apps/ });
+  await expect(asked).toBeFocused();
+  await asked.fill(fixture.origin + '/second');
+  await asked.press('Enter');
   await expect(titles().filter({ hasText: 'Second page' })).toHaveCount(1);
   const host = new URL(fixture.origin).hostname;
   await shell().locator('.tab', { hasText: 'Second page' }).click({ button: 'right' });
