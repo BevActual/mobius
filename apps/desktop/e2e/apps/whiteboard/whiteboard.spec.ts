@@ -258,7 +258,9 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   const item = (name: RegExp) => board().getByRole('button', { name });
   const section = item(/^Section: Section$/);
   await expect(section).toBeVisible();
-  const s = await section.boundingBox();
+  // The board stands still: opening fits it to the page.
+  let s = await section.boundingBox();
+  await expect.poll(async () => { const was = s; s = await section.boundingBox(); return JSON.stringify(was) === JSON.stringify(s); }, { intervals: [250] }).toBe(true);
   // Pressed in its margin, left of the first sticky.
   await shell().mouse.move(s!.x + 12, s!.y + 12);
   await shell().mouse.down();
