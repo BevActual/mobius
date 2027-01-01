@@ -1483,7 +1483,7 @@ impl Workspace {
                     if planned.iter().any(|(f, _, _, _)| *f == from_rel || from_rel.starts_with(&format!("{f}/"))) {
                         return Err(format!("{from} is moved twice"));
                     }
-                    if let Some(why) = along::out_of_reach(&source, &from_rel, &to_rel) {
+                    if let Some(why) = along::out_of_reach(&source, &from_rel, &to_rel).or_else(|| along::leaves_its_app(folder, to, &from_rel, &to_rel)) {
                         return Err(why);
                     }
                     planned.push((from_rel, to_rel, source, target));

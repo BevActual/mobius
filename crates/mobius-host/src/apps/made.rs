@@ -12,7 +12,7 @@ pub fn said(c: &Changed) -> String {
     if c.before.is_some() {
         return String::new();
     }
-    let told: Vec<String> = count(c.path, c.now).map(|what| format!("It has {what}.")).into_iter().chain(lost(c.path).or_else(|| astray(c.path, c.now))).collect();
+    let told: Vec<String> = count(c.path, c.now).map(|what| format!("It has {what}.")).into_iter().chain(lost(c.path).or_else(|| astray(c.path, c.now)).or_else(|| in_place(c.path))).collect();
     if told.is_empty() { String::new() } else { format!("\n\n{}", told.join(" ")) }
 }
 
@@ -36,6 +36,12 @@ fn lost(path: &str) -> Option<String> {
     let after_its_kind = [&thing.one, &thing.label, &card.name].iter().any(|k| plain(k) == plain(stem)) && plain(inside) != plain(stem);
     let end = file.rsplit_once('.').map_or("json", |(_, e)| e);
     (after_its_kind && !file.ends_with(".md")).then(|| format!("Its title is the file's name, so the person sees it as \"{stem}\". Unless that is what they called it, give it its name. {}", moved(&format!("{inside}/{inside}.{end}"))))
+}
+
+/// A file its app shows where it is: a small model went on to move a right deck of cards to where none is shown.
+fn in_place(path: &str) -> Option<String> {
+    let (card, _) = mobius_apps::cards().iter().flat_map(|c| c.things.iter().map(move |t| (c, t))).find(|(_, t)| t.holds(path) && t.page && !t.is_folder && t.tells == "path" && t.ends.iter().any(|e| path.ends_with(e.as_str())))?;
+    ((path.ends_with(".json") || path.ends_with(".ipynb")) && !path.contains(" files/") && !["money", "health"].iter().any(|f| path.starts_with(f))).then(|| format!("It is where {} shows it: leave it there.", card.name))
 }
 
 /// The lists that tell an app's file by what is in it.
@@ -136,6 +142,6 @@ mod tests {
             assert_eq!(said(&changed(path, None, text)), "", "{path}");
         }
         assert_eq!(said(&changed("cards/A/B.json", Some("{}"), r#"{"cards":[{}]}"#)), "");
-        assert_eq!(said(&changed("cards/A/B.json", None, r#"{"cards":[{}]}"#)), "\n\nIt has 1 card.");
+        assert_eq!(said(&changed("cards/A/B.json", None, r#"{"cards":[{}]}"#)), "\n\nIt has 1 card. It is where Cards shows it: leave it there.");
     }
 }

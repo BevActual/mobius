@@ -27,6 +27,15 @@ fn what_mobius_writes_in_any_app_is_checked_by_itself() {
         assert!(said.contains("Check (Mobius looked at the result)") && said.contains(says), "{path}: {said}");
         assert!(!write(path, content).contains("Check ("), "{path}: it was so before this change");
     }
+    // Two tries at one file, then it is left and the rest is done; once it is right, it says so once.
+    let card = |n: u32, back: &str| write("cards/Words/French.json", &format!(r#"{{"version":1,"cards":[{{"id":"c{n}","front":"chat","back":"{back}"}}]}}"#));
+    assert!(card(1, "").contains("Put it right now") && card(2, "").contains("Put it right now"));
+    let third = card(3, "");
+    assert!(third.contains("You have tried 3 times, so leave this file as it is now") && third.contains("c3"), "{third}");
+    assert!(card(3, "cat").contains("it is right now. Don't write it again") && !card(3, "the cat").contains("Check ("));
+    // The guide a check names is found by the app's name alone too.
+    let guide = b.host_request("host.tool", &json!({ "tool": "skills.read", "arguments": { "name": "rooms" } })).unwrap();
+    assert!(guide.as_str().unwrap().contains("openings"));
     // What it comes to, and that nobody would find it, is said of apps with no check of their own too.
     assert!(write("slides/Work/Pitch.md", "## One\n\n---\n\n## Two\n").ends_with("It has 2 slides."));
     assert!(write("docs/Words/Spanish.json", r#"{"version":1,"cards":[{"id":"c1","front":"gato","back":"cat"}]}"#).contains("write it to cards/Words/Spanish.json"));

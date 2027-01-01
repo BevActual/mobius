@@ -381,18 +381,13 @@ impl Bridge {
                 let before = std::fs::read_to_string(workspace.root().join(&path)).ok();
                 let mut done = workspace.run(tool, &args);
                 if let Ok(said) = done.as_mut() {
-                    if path.ends_with(".md")
-                        && let Ok(now) = std::fs::read_to_string(workspace.root().join(&path))
-                        && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now)
-                    {
-                        said.push_str(&wrong);
-                    }
                     let now = std::fs::read_to_string(workspace.root().join(&path)).unwrap_or_default();
                     let change = crate::apps::Changed { root: workspace.root(), path: &path, before: before.as_deref(), now: &now };
+                    let sums = if path.ends_with(".md") { mobius_workspace::facts::after_change(&path, before.as_deref(), &now) } else { None };
+                    let checks = crate::apps::checks_after(tool, &path);
+                    let wrong: String = sums.into_iter().chain(checks.iter().filter_map(|check| check(&change))).collect();
                     said.push_str(&crate::apps::made::said(&change));
-                    for check in crate::apps::checks_after(tool, &path) {
-                        said.push_str(&check(&change).unwrap_or_default());
-                    }
+                    said.push_str(&self.again.say(id, &path, wrong, || checks.iter().all(|check| check(&crate::apps::Changed { before: None, ..change }).is_none())));
                     self.changed_here(&thing);
                 }
                 said(done)

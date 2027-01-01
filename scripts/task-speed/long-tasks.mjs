@@ -6,7 +6,12 @@
 /** What to read of each file an app would open, worked out here and not by Mobius, so that the two can disagree. */
 const json = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const rows = (text) => (text ?? '').trim().split(/\r?\n/).map((line) => [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, -1).concat(line.endsWith(',') ? [['', '']] : []).map((m) => m[1].replace(/^"|"$/g, '').replace(/""/g, '"').trim()));
-const number = (cell) => Number(String(cell ?? '').replace(/[,€$£\s]/g, ''));
+/** What a cell shows, for a plain amount, and for one written as a formula ("=385.50", "=ROUND(385.50, 2)"). */
+const number = (cell) => {
+  const text = String(cell ?? '').trim();
+  const alone = text.match(/^=\s*(?:ROUND\(\s*(-?[\d.]+)\s*,\s*2\s*\)|(-?[\d.]+))$/i);
+  return Number(alone ? alone[1] ?? alone[2] : text.replace(/[,€$£\s]/g, ''));
+};
 
 /** The rooms walls close round: their floor areas in m², the largest first. Worked out by filling a 10 cm grid. */
 export function roomAreas(walls) {

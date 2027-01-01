@@ -1,5 +1,6 @@
 //! Each app's own part of the engine, in a folder named as its folder in apps/desktop/src/apps.
 
+pub mod again;
 pub mod cad;
 pub mod calendar;
 pub mod circuits;

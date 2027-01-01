@@ -232,9 +232,48 @@ fn named(home: &Value, l: &Level, walls: &[Wall], rooms: &[Room], openings: &[Op
     }
 }
 
+/// A free place for something `size` wide and deep in a room, nearest to where it is: as it is turned now, or a quarter
+/// further. A small model told only that a bed is in a wall moved it from wall to wall for ten minutes.
+fn free_place(at: P, size: P, turn: f64, floor: &[P], taken: &[&Corners]) -> Option<(P, f64)> {
+    let span = |i: usize| floor.iter().map(|p| p[i]).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+    let ((x0, x1), (y0, y1)) = (span(0), span(1));
+    // Every 10 cm, or less closely in a hall.
+    let step = ((x1 - x0).max(y1 - y0) / 80.0).max(0.1);
+    let (across, down) = (((x1 - x0) / step) as u32, ((y1 - y0) / step) as u32);
+    let mut best: Option<(f64, P, f64)> = None;
+    for turn in [turn, (turn + 90.0) % 360.0] {
+        for (i, j) in (0..=across).flat_map(|i| (0..=down).map(move |j| (i, j))) {
+            let p = [x0 + f64::from(i) * step, y0 + f64::from(j) * step].map(|v| (v * 100.0).round() / 100.0);
+            let far = dist(p, at);
+            if best.is_some_and(|(b, ..)| far >= b) || !inside(p, floor) {
+                continue;
+            }
+            let box_ = corners(p, size[0], size[1], turn);
+            if out_of(&box_, floor).0 <= SLACK && !taken.iter().any(|t| overlap(&box_, t) > 0.05) {
+                best = Some((far, p, turn));
+            }
+        }
+    }
+    best.map(|(_, p, turn)| (p, turn))
+}
+
 fn furnished(home: &Value, l: &Level, walls: &[Wall], rooms: &[Room], openings: &[Opening], f: &mut Found) {
+    // The floor that stays free at each door: the wall itself and a step on both sides of it, as wide as the door less a little.
+    let doors: Vec<(&str, Corners)> = openings.iter().filter(|o| o.door).map(|o| {
+        let wall = &walls[o.wall];
+        let way = mul(sub(wall.b, wall.a), 1.0 / dist(wall.a, wall.b));
+        let mid = add(wall.a, mul(way, f64::midpoint(o.from, o.to)));
+        (o.id, corners(mid, o.to - o.from - 0.1, wall.thickness + 2.0 * STEP, way[1].atan2(way[0]).to_degrees()))
+    }).collect();
+    let pieces: Vec<&Value> = list(home, "furniture").iter().filter(|p| words(p, "level") == l.id).collect();
+    let box_of = |p: &Value| {
+        let (_, w, d) = FURNITURE.iter().find(|(k, ..)| *k == words(p, "kind"))?;
+        Some(corners(point(&p["at"])?, p["w"].as_f64().unwrap_or(*w), p["d"].as_f64().unwrap_or(*d), p["turn"].as_f64().unwrap_or(0.0)))
+    };
+    // Where the large ones stand, or go once they are moved as they are told here.
+    let mut stands: Vec<Option<Corners>> = pieces.iter().map(|p| if LARGE.contains(&words(p, "kind")) { box_of(p) } else { None }).collect();
     let mut large: Vec<(String, Corners)> = Vec::new();
-    for p in list(home, "furniture").iter().filter(|p| words(p, "level") == l.id) {
+    for (i, p) in pieces.iter().enumerate() {
         let (id, kind) = (words(p, "id"), words(p, "kind"));
         let who = format!("The {} {id}", kind.replace('-', " "));
         let Some((_, w, d)) = FURNITURE.iter().find(|(k, ..)| *k == kind) else {
@@ -245,38 +284,44 @@ fn furnished(home: &Value, l: &Level, walls: &[Wall], rooms: &[Room], openings: 
             f.wrong(format!("{who} has no point at, so it is left out."));
             continue;
         };
-        let (w, d) = (p["w"].as_f64().unwrap_or(*w), p["d"].as_f64().unwrap_or(*d));
+        let (w, d, turn) = (p["w"].as_f64().unwrap_or(*w), p["d"].as_f64().unwrap_or(*d), p["turn"].as_f64().unwrap_or(0.0));
         if LIGHT.contains(&kind) { continue; }
-        let box_ = corners(at, w, d, p["turn"].as_f64().unwrap_or(0.0));
-        match rooms.iter().filter(|r| inside(at, &r.outline)).min_by(|x, y| plan::area(&x.floor).total_cmp(&plan::area(&y.floor))) {
-            None if rooms.is_empty() => {}
-            None => f.open(format!("{who} at {} is in no room.", place(at))),
-            Some(r) => {
-                let (deep, push) = out_of(&box_, &r.floor);
-                if deep > SLACK {
-                    f.wrong(match push {
-                        Some(push) => format!("{who} stands {} m into a wall: move it to {}.", n((deep * 100.0).round() / 100.0), place(add(at, push).map(|v| (v * 100.0).round() / 100.0))),
-                        None => format!("{who} ({} × {} m, turn {}) does not fit where it is: it goes {} m into a wall. Move or turn it, or choose a smaller one.", n(w), n(d), n(p["turn"].as_f64().unwrap_or(0.0)), n((deep * 100.0).round() / 100.0)),
-                    });
-                }
-            }
+        let box_ = corners(at, w, d, turn);
+        let room = rooms.iter().filter(|r| inside(at, &r.outline)).min_by(|x, y| plan::area(&x.floor).total_cmp(&plan::area(&y.floor)));
+        let (deep, push) = room.map_or((0.0, None), |r| out_of(&box_, &r.floor));
+        let door = doors.iter().find(|(_, free)| overlap(&box_, free) > 0.05);
+        let is_large = LARGE.contains(&kind);
+        let other = if is_large { large.iter().find(|(_, o)| overlap(&box_, o) > 0.1) } else { None };
+        if room.is_none() && !rooms.is_empty() {
+            f.open(format!("{who} at {} is in no room.", place(at)));
         }
-        for o in openings.iter().filter(|o| o.door) {
-            let wall = &walls[o.wall];
-            let long = dist(wall.a, wall.b);
-            let way = mul(sub(wall.b, wall.a), 1.0 / long);
-            let mid = add(wall.a, mul(way, f64::midpoint(o.from, o.to)));
-            // The wall itself and a step on both sides of it, as wide as the door less a little.
-            let free = corners(mid, o.to - o.from - 0.1, wall.thickness + 2.0 * STEP, way[1].atan2(way[0]).to_degrees());
-            if overlap(&box_, &free) > 0.05 {
-                f.wrong(format!("{who} stands in front of the door {}: keep {} m free on both sides of it.", o.id, n(STEP)));
-            }
-        }
-        if LARGE.contains(&kind) {
-            if let Some((other, _)) = large.iter().find(|(_, o)| overlap(&box_, o) > 0.1) {
-                f.wrong(format!("{who} and {} stand in the same place: move one.", other.replacen("The", "the", 1)));
-            }
-            large.push((who, box_));
+        let trouble = if deep > SLACK {
+            let deep = n((deep * 100.0).round() / 100.0);
+            if push.is_some() { format!("{who} stands {deep} m into a wall") } else { format!("{who} ({} × {} m, turn {}) goes {deep} m into a wall", n(w), n(d), n(turn)) }
+        } else if let Some((door, _)) = door {
+            format!("{who} stands in front of the door {door}, where {} m has to be free on both sides", n(STEP))
+        } else if let Some((other, _)) = other {
+            format!("{who} and {} stand in the same place", other.replacen("The", "the", 1))
+        } else {
+            if is_large { large.push((who, box_)); }
+            continue;
+        };
+        // One place that clears all of it, so that putting one thing right does not bring the next.
+        let taken: Vec<&Corners> = doors.iter().map(|(_, c)| c).chain(stands.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, c)| c.as_ref())).collect();
+        let pushed = push.filter(|_| deep > SLACK).map(|by| add(at, by).map(|v| (v * 100.0).round() / 100.0)).filter(|to| {
+            let there = corners(*to, w, d, turn);
+            !taken.iter().any(|t| overlap(&there, t) > 0.05)
+        });
+        let to = pushed.map(|to| (to, turn)).or_else(|| free_place(at, [w, d], turn, &room?.floor, &taken));
+        f.wrong(match (to, room) {
+            (Some((to, way)), _) => format!("{trouble}: move it to {}{}.", place(to), if (way - turn).abs() > 0.1 { format!(" with turn {}", n(way)) } else { String::new() }),
+            (None, Some(_)) => format!("{trouble}, and no place in that room is free for it: leave it out, or choose a smaller one."),
+            (None, None) => format!("{trouble}: move it."),
+        });
+        let there = to.map_or(box_, |(to, way)| corners(to, w, d, way));
+        if is_large {
+            stands[i] = Some(there);
+            large.push((who, there));
         }
     }
 }
@@ -364,9 +409,29 @@ mod tests {
             { "id": "f6", "level": "l2", "kind": "bed", "at": [2, 3] },
         ]);
         let all = look(&home).wrong.join("\n");
-        for part in ["door o1 runs off the end of wall w1, which is 6 m long: at can be 0.45 to 5.55", "window o4 overlaps o3", "o5 is in wall \"w9\"", "sofa f1 stands 0.33 m into a wall: move it to [2, 3.47]", "wardrobe f2 stands in front of the door o2", "a \"television\", which Rooms does not have", "bed f5 and the sofa f1 stand in the same place", "f6 is on level \"l2\""] {
+        for part in ["door o1 runs off the end of wall w1, which is 6 m long: at can be 0.45 to 5.55", "window o4 overlaps o3", "o5 is in wall \"w9\"", "sofa f1 stands 0.33 m into a wall: move it to [", "wardrobe f2 stands in front of the door o2", "a \"television\", which Rooms does not have", "f6 is on level \"l2\""] {
             assert!(all.contains(part), "{part}\n{all}");
         }
+        // Each is told one place, and with all of them moved there nothing is left to say of them.
+        let mut moved = 0;
+        for said in look(&home).wrong {
+            let Some((who, to)) = said.split_once(": move it to ") else { continue };
+            let (at, turn) = to.trim_end_matches('.').split_once(" with turn ").unwrap_or((to.trim_end_matches('.'), ""));
+            let piece = home["furniture"].as_array_mut().unwrap().iter_mut().find(|p| who.contains(&format!(" {} ", p["id"].as_str().unwrap()))).unwrap();
+            piece["at"] = serde_json::from_str(at).unwrap();
+            if let Ok(turn) = turn.parse::<f64>() { piece["turn"] = json!(turn); }
+            moved += 1;
+        }
+        assert_eq!(moved, 3);
+        let left = look(&home).wrong.join("\n");
+        assert!(!left.contains("move it") && !left.contains("same place"), "{left}");
+        home["furniture"] = json!([{ "id": "f1", "level": "l1", "kind": "sofa", "at": [2, 3.8] }]);
+        assert!(look(&home).wrong.iter().any(|s| s == "The sofa f1 stands 0.33 m into a wall: move it to [2, 3.47]."), "{:?}", look(&home).wrong);
+        home["furniture"] = json!([{ "id": "f1", "level": "l1", "kind": "sofa", "at": [2, 3.4] }, { "id": "f2", "level": "l1", "kind": "bed", "at": [2, 2.7] }]);
+        assert!(look(&home).wrong.iter().any(|s| s.contains("bed f2 and the sofa f1 stand in the same place: move it to [")), "{:?}", look(&home).wrong);
+        // A bed that fits nowhere in its room is not sent round it.
+        home["furniture"] = json!([{ "id": "f1", "level": "l1", "kind": "double-bed", "at": [2, 2], "w": 3.9, "d": 3.9 }]);
+        assert!(look(&home).wrong.iter().any(|s| s.contains("no place in that room is free for it: leave it out")), "{:?}", look(&home).wrong);
     }
 
     #[test]

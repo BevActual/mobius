@@ -304,6 +304,7 @@ impl Bridge {
                         // A project's conversation: its rules count for this turn, in the core.
                         r.project = self.projects.project_of(&r.conversation);
                         self.turn_way_now(&r.conversation);
+                        self.again.start(&r.conversation);
                         let bot = self.bot_for(&r.conversation);
                         // Antigravity writes files with its own program, which would change the real ones.
                         if let Some(way) = self.way_of_turn(&r.conversation)

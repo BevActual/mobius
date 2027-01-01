@@ -168,6 +168,9 @@ How a check that runs by itself behaves:
   model is not sent to repair it.
 - Its answer is short: the worst first, about five things.
 - Something unfinished is a note, not an error. A half-built circuit or part is normal.
+- It speaks at most twice about one file in a turn. After a third try the model is told to leave the file, do the rest and tell the
+  person what is still not right (`apps/again.rs`). Without that, one floor plan was written eleven times in ten minutes.
+- It names one place or value that puts all of it right, so mending one thing does not bring the next.
 - What the checks are worth is measured with the longer jobs of the task suite, run with and without them (`run.mjs --long`,
   `--no-checks`; [task-speed-suite.md](task-speed-suite.md)).
 

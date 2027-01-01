@@ -728,6 +728,8 @@ pub struct Bridge {
     brought: crate::spaces::apart::Brought,
     /// The card Mobius made that waits in each space's spot.
     made: crate::assistant::made::Made,
+    /// How often a check spoke of each file since the person's message, by chat.
+    again: crate::apps::again::Again,
     /// What was compared on the web in each thread, which its card there is drawn from.
     compared: crate::assistant::compared::Compared,
     /// What moved lately, for a call that still names it by its old path (bridge/moved.rs).
@@ -1084,6 +1086,7 @@ impl Bridge {
             turn_marks: Arc::new(Mutex::new(mobius_save::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
             step_marks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             hands: Arc::default(),
+            again: crate::apps::again::Again::default(),
             marking: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mark_queue: {
                 let (queue, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();

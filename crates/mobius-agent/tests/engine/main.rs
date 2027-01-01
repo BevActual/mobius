@@ -1134,6 +1134,20 @@ fn on_a_small_window_the_tools_leave_the_conversation_room() {
 }
 
 #[test]
+fn a_window_half_full_of_instructions_still_holds_the_work_of_a_turn() {
+    let mut w = world(10);
+    w.engine.set_context_window(Some(32_768));
+    let setup = TurnSetup { system: Some("s".repeat(64_000)), ..TurnSetup::default() };
+    let asked_for_a_summary = |tokens: usize| {
+        let history = vec![Message::user("Draw the flat."), Message::Assistant { text: "w".repeat(tokens * 4), tool_calls: Vec::new() }];
+        let (_, step) = w.engine.start_with(&w.core, history, "Add the door.", 1, setup.clone());
+        request_of(&step).tools.is_empty()
+    };
+    assert!(!asked_for_a_summary(5_000), "a guide and a plan are no reason to sum up");
+    assert!(asked_for_a_summary(10_000), "a quarter of the window stays free for the answer");
+}
+
+#[test]
 fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
     let mut w = world(10);
     let refused = || Err(ProviderError::Http { status: 400, message: "request (16803 tokens) exceeds the available context size (16384 tokens), try increasing it".into() });

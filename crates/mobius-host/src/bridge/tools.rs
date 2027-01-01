@@ -135,7 +135,11 @@ impl Bridge {
             {
                 return Ok(Value::String(guide));
             }
-            return self.skills.run(tool, &args).map(Value::String);
+            // "rooms" for "app:rooms": a small model leaves the first part out. A skill of the person's comes first.
+            return self.skills.run(tool, &args).or_else(|why| match args["name"].as_str().and_then(|n| crate::assistant::workspace_guide::app_guide(&format!("app:{n}"))) {
+                Some(guide) if tool == "skills.read" => Ok(guide.to_owned()),
+                _ => Err(why),
+            }).map(Value::String);
         }
         if crate::assistant::made::is_made_tool(tool) {
             return self.make_card(&args, conversation).map(Value::String);
@@ -228,17 +232,18 @@ impl Bridge {
             };
             // Mobius looks at what it made, and checks its dates and sums: what the change got wrong comes back with
             // the result, to fix in the same turn.
-            if checked && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now) {
-                said.push_str(&wrong);
-            }
             if written && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
                 let change = crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now };
-                said.push_str(&crate::apps::made::said(&change));
-                let wrong: String = checks.iter().filter_map(|check| check(&change)).collect();
-                said.push_str(&wrong);
+                let sums = if checked { mobius_workspace::facts::after_change(&path, before.as_deref(), &now) } else { None };
+                let mut wrong: String = checks.iter().filter_map(|check| check(&change)).collect();
                 if !wrong.is_empty() {
-                    said.push_str(&crate::apps::made::guide_for(&path));
+                    wrong.push_str(&crate::apps::made::guide_for(&path));
                 }
+                said.push_str(&crate::apps::made::said(&change));
+                said.push_str(&self.again.say(conversation, &path, format!("{}{wrong}", sums.unwrap_or_default()), || {
+                    let whole = crate::apps::Changed { before: None, ..change };
+                    checks.iter().all(|check| check(&whole).is_none()) && (!checked || mobius_workspace::facts::after_change(&path, None, &now).is_none())
+                }));
             }
             self.moved(&moved);
             let result = result.map(Value::String);

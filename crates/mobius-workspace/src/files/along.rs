@@ -55,6 +55,22 @@ fn take(from: &Path, to: &Path) {
     }
 }
 
+/// Why Mobius may not move a file there: an app that shows it now would not any more, or the path was written from the
+/// workspace while moves are inside `folder`. A small model that had put a song in its place went on moving it, one
+/// folder deeper each time. Out of the apps' folders, and by the person, anything may be moved.
+pub(super) fn leaves_its_app(folder: &str, to: &str, from_rel: &str, to_rel: &str) -> Option<String> {
+    // The app that shows a file at this path: one file a thing, in a folder of the app.
+    let shown = |path: &str| thing_at(path).filter(|(t, inner)| t.page && !t.is_folder && inner.split('/').count() == 2 && !inner.contains(" files/") && ends(t, inner).is_some()).map(|(t, _)| t);
+    let data = |path: &str| [".json", ".ipynb"].iter().any(|e| path.to_lowercase().ends_with(e));
+    let to = to.trim_matches('/');
+    if !folder.is_empty() && data(to) && let Some(thing) = shown(to) && shown(to_rel).is_none() {
+        return Some(format!("Nothing was moved: to is a path inside {folder}, so this would go to {to_rel}. If it should go to {to}, leave folder empty and give both paths from the workspace: {{\"folder\": \"\", \"moves\": [{{\"from\": \"{from_rel}\", \"to\": \"{to}\"}}]}}. If {} shows it already, leave it where it is.", thing.label));
+    }
+    let thing = shown(from_rel).filter(|_| data(from_rel))?;
+    let (new, _) = thing_at(to_rel)?;
+    (shown(to_rel).is_none_or(|t| t.folder != thing.folder) && (new.folder == thing.folder || new.page)).then(|| format!("Nothing was moved: {from_rel} is where its app shows it, and at {to_rel} nothing would. A file there is {}/<folder>/<name>. Leave it where it is, or give it another name or folder of that shape.", thing.folder))
+}
+
 /// Why a workbook may not go to `to`: Sheets would not find it in a folder there. None when it may, or was in one before.
 pub(super) fn out_of_reach(source: &Path, from: &str, to: &str) -> Option<String> {
     let (thing, inner) = thing_at(to)?;

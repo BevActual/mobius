@@ -1504,7 +1504,10 @@ impl Engine {
         // alone, every turn after the first would ask for a summary of a conversation of a few lines. So the
         // conversation always gets at least a tail's worth of room beyond them.
         let fixed = compaction::tokens_of(&request.system, &[], &request.tools);
-        let limit = self.budget.limit().max(fixed + self.budget.tail());
+        // And where they leave it little (17,000 tokens of 32,768), it gets three, as far as a quarter of the window stays
+        // free for the answer: with one, a guide and a floor plan filled it, and every step began with a summary.
+        let room = (fixed + 3 * self.budget.tail()).min(self.budget.context_tokens * 3 / 4);
+        let limit = self.budget.limit().max(fixed + self.budget.tail()).max(room);
         if !force && size <= limit {
             return None;
         }

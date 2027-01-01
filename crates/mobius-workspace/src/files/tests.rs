@@ -522,6 +522,29 @@ fn an_edit_says_which_lines_it_took_out() {
 }
 
 #[test]
+fn a_file_an_app_shows_is_not_moved_to_where_none_would() {
+    let (_dir, ws) = setup();
+    for path in ["cards/Spanish/Lesson 4.json", "music/Porch/song.json", "cards/loose.json"] {
+        let full = ws.root().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, "{}").unwrap();
+    }
+    let go = |folder: &str, from: &str, to: &str| call(&ws, "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] }));
+    // Written from the workspace, inside another folder: it went one folder deeper at every try.
+    let why = go("music", "Porch/song.json", "studio/Porch/song.json").unwrap_err();
+    assert!(why.contains("would go to music/studio/Porch/song.json") && why.contains(r#"{"folder": "", "moves": [{"from": "music/Porch/song.json", "to": "studio/Porch/song.json"}]}"#), "{why}");
+    assert!(go("", "music/Porch/song.json", "studio/Porch/song.json").is_ok());
+    for (folder, from, to) in [("cards", "Spanish/Lesson 4.json", "Spanish/Cards/Lesson 4.json"), ("cards", "Spanish/Lesson 4.json", "Lesson 4.json"), ("", "cards/Spanish/Lesson 4.json", "docs/Spanish/Lesson 4.json"), ("", "cards/Spanish/Lesson 4.json", "forms/Spanish/Lesson 4.json")] {
+        let why = go(folder, from, to).unwrap_err();
+        assert!(why.contains("cards/Spanish/Lesson 4.json is where its app shows it"), "{why}");
+    }
+    // Renamed, put where it is shown, or taken out of the apps' folders.
+    assert!(go("cards", "loose.json", "Spanish/Lesson 3.json").is_ok());
+    assert!(go("cards", "Spanish/Lesson 4.json", "Spanish 1/Four.json").is_ok());
+    assert!(go("", "cards/Spanish 1/Four.json", "Downloads/Four.json").is_ok());
+}
+
+#[test]
 fn files_move_by_a_word_in_their_names() {
     let (_d, ws) = setup();
     for f in ["Receipt Acme.pdf", "hotel receipt.pdf", "Boarding pass.pdf"] {
