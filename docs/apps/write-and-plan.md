@@ -370,6 +370,8 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+A new database opens on its first table, named after it, with **Name** and **Notes** to begin with.
+
 The page is the table alone:
 
 - **With more than one table**, they stand at the left. The button after the name (or Alt+L) folds them away.
@@ -387,7 +389,7 @@ The rest of this page is the same either way.
 
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
   a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
-  **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
+  **Board** opens grouped by the states, each lane in its color (with no states, by a column whose values come again), and **Calendar** colors each card the same way. Only the
   drawing changes: the database keeps the values as they are. To choose the names and colors yourself, right-click the
   column's heading and choose **Make a pick list**.
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
@@ -396,7 +398,8 @@ The rest of this page is the same either way.
   In a table you can change, double-click a cell to type a new value (Enter keeps it, Escape puts it back), and
   **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
-  the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
+  the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter, F2 or a letter types into a cell, Tab goes on
+  to the next one while typing (Shift+Tab back), Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
 - **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a

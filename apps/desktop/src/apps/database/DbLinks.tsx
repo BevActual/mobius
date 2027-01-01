@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbLinked, type DbLinkRow } from '@mobius/shared';
 import { Button, Checkbox, Dialog } from '../../ui';
+import type { Along, Step } from './DbParts';
 
 /** The rowid a link cell holds, or null for an empty one or anything that is not a row's number. */
 export function linkId(v: DbCell): number | null {
@@ -18,8 +19,8 @@ export function LinkChip({ label, gone, unfound }: { label: string; gone?: boole
  * A link cell being changed: the other table's rows listed under it by name, narrowed as you type (the core searches).
  * Up and Down move, Enter picks a row, Escape puts the cell back, and Empty clears the link.
  */
-export function LinkInput({ database, to, start, onDone }: { database: string; to: string; start: number | null; onDone: (rowid: number | null | undefined, byKey: boolean) => void }) {
-  const [typed, setTyped] = useState('');
+export function LinkInput({ database, to, start, typed: first, steps, onDone }: Along & { database: string; to: string; start: number | null; onDone: (rowid: number | null | undefined, byKey: boolean, step?: Step) => void }) {
+  const [typed, setTyped] = useState(first ?? '');
   const [found, setFound] = useState<DbLinkRow[]>([]);
   const [at, setAt] = useState(0);
   const done = useRef(false);
@@ -39,8 +40,8 @@ export function LinkInput({ database, to, start, onDone }: { database: string; t
   }, [database, to, typed]); // eslint-disable-line react-hooks/exhaustive-deps
   const options: ({ kind: 'pick'; row: DbLinkRow } | { kind: 'clear' })[] = [...found.map((row) => ({ kind: 'pick' as const, row })), ...(start !== null && !typed ? [{ kind: 'clear' as const }] : [])];
   // `undefined`: nothing changes; null: the link is cleared.
-  const finish = (rowid: number | null | undefined, byKey = false) => { if (!done.current) { done.current = true; onDone(rowid, byKey); } };
-  const take = (o: (typeof options)[number] | undefined, byKey: boolean) => finish(!o ? undefined : o.kind === 'pick' ? o.row.rowid : null, byKey);
+  const finish = (rowid: number | null | undefined, byKey = false, step?: Step) => { if (!done.current) { done.current = true; onDone(rowid, byKey, step); } };
+  const take = (o: (typeof options)[number] | undefined, byKey: boolean, step?: Step) => finish(!o ? undefined : o.kind === 'pick' ? o.row.rowid : null, byKey, step);
   const pickAt = Math.min(at, options.length - 1);
   return (
     <div className="db-choose">
@@ -52,6 +53,7 @@ export function LinkInput({ database, to, start, onDone }: { database: string; t
           if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(options.length - 1, i + 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
           else if (e.key === 'Enter') { e.preventDefault(); take(options[pickAt], true); }
+          else if (e.key === 'Tab' && (steps || typed.trim())) { if (steps) e.preventDefault(); take(typed.trim() ? options[pickAt] : undefined, !!steps, steps ? (e.shiftKey ? -1 : 1) : undefined); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(undefined, true); }
         }} />
       <ul className="db-choose-list" id={list} role="listbox" aria-label={`Rows of ${to}`}>
