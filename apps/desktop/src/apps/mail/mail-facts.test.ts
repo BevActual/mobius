@@ -50,4 +50,11 @@ describe('an email at a glance', () => {
   it('leaves an email with little in it alone', () => {
     expect(worthLaying(factsIn('Lunch on Thursday at 12:30? It is €12.', sent, cities, sent))).toBe(false);
   });
+  it('reads a statement of thousands of payments without holding the window, and still finds its total', () => {
+    const text = `${Array.from({ length: 3000 }, (_, i) => `March ${1 + (i % 28)}, 2027  Shop ${i}  €${i + 1}.00`).join('\n')}\n\nTotal: €4,501,500.00\n`, began = performance.now();
+    const facts = factsIn(text, sent, cities, sent);
+    expect(facts.sums).toHaveLength(6);
+    expect(facts.sums.at(-1)!.words).toBe('€4,501,500.00');
+    expect(performance.now() - began).toBeLessThan(1000);
+  });
 });
