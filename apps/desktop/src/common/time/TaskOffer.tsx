@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TaskFrom } from '@mobius/shared';
 import { isoDay, localDate } from './calendar-view';
 import { dueWords, makeTasks, type MadeTasks } from './make-tasks';
+import { DEFAULT_LIST_NAME } from './tasks-view';
 import type { HubTarget } from '../work/search-hub';
 import { AnchoredPopover, Button, DateField } from '../../ui';
 import './task-offer.css';
@@ -35,7 +36,7 @@ export function TaskOffer({ words, due = null, from, where, onClose, onShow }: {
   };
   return (
     <AnchoredPopover label="Make a task" where={where} onClose={onClose} className="task-offer">
-      <div className="task-offer-head"><b>{made ? text : 'Make a task'}</b><span role="status">{made ? ['Added', dueWords({ due: day })].filter(Boolean).join(', ') : ''}</span></div>
+      <div className="task-offer-head"><b>{made ? text : 'Make a task'}</b><span role="status">{made ? [made.list === DEFAULT_LIST_NAME ? 'Added' : `Added to ${made.list}`, dueWords({ due: day })].filter(Boolean).join(', ') : ''}</span></div>
       {!made && <>
         <input className="task-offer-name" aria-label="Task" value={name} maxLength={500} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
         <DateField label="Deadline" placeholder="None" value={day ? localDate(day) : null} onChange={(d) => setDay(d ? isoDay(d) : null)} />

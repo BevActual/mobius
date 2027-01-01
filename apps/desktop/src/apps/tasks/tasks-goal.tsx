@@ -151,6 +151,10 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
   );
 }
 
+/** The space a list can become the list of: one with none yet, or whose list was deleted. */
+export const spaceForList = (space: ProjectInfo | null, tasks: { loaded: boolean; lists: readonly { name: string }[] }): ProjectInfo | null =>
+  space && (!space.list || (tasks.loaded && !tasks.lists.some((l) => l.name === space.list))) ? space : null;
+
 /** In a space that has no Tasks list yet, the list on screen can become the one that holds its work. */
 export function TasksGoalOffer({ space, onUse }: { space: string; onUse: () => void }) {
   return <button type="button" className="side-space tasks-goal-offer" title={`Keep ${space}'s goal, target day and milestones at the head of this list`} onClick={onUse}>Use this list for {space}</button>;

@@ -228,7 +228,8 @@ test('a new list is ready for its first task, says it is empty, and is the space
   await expect(empty).toBeVisible();
   await expect(page()).not.toContainText('All done');
   const box = async (at: Locator) => (await at.boundingBox())!;
-  expect(Math.abs((await box(empty)).x - (await box(page().getByRole('heading', { level: 1 }))).x)).toBeLessThan(1);
+  // The list may still be sliding in.
+  await expect.poll(async () => Math.abs((await box(empty)).x - (await box(page().getByRole('heading', { level: 1 }))).x)).toBeLessThan(1);
   await shot('new-list');
 
   // It is the space's from the start, and can be taken out again.
@@ -272,4 +273,39 @@ test('a new list is ready for its first task, says it is empty, and is the space
   await expect(page().getByRole('heading', { level: 1 })).toHaveText('Later');
   await expect(field()).toBeFocused();
   await shot('new-list-small');
+});
+
+test('tasks made from a note a space holds go to the space’s list, which stays its own under another name', async () => {
+  aDay();
+  put('notes/Work/Plan.md', '# Plan\n\nCall the printer about the posters.\n');
+  put('notes/Work/Other.md', '# Other\n\nBuy new tires.\n');
+  const item = { id: 'i1', app: 'notes', ref: JSON.stringify({ app: 'notes', path: 'Work/Plan.md', title: 'Plan' }), label: 'Plan' };
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [], list: 'P2 build', items: [item] }]));
+  await start();
+  const space = () => (JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { list?: string }[])[0];
+  const lists = shell().getByRole('navigation', { name: 'Lists' });
+  await lists.getByRole('button', { name: /^P2 build/ }).click();
+  await lists.getByRole('button', { name: 'More for P2 build' }).click({ force: true });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  await shell().getByRole('textbox', { name: 'New name for P2 build' }).fill('Kestrel parts');
+  await shell().keyboard.press('Enter');
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Kestrel parts');
+  await expect.poll(() => space()?.list).toBe('Kestrel parts');
+  await expect(page().getByRole('region', { name: 'Goal of Kestrel P2' })).toBeVisible();
+
+  const makeFrom = async (note: string, words: string) => {
+    await shell().getByRole('navigation', { name: 'Places in Notes' }).getByRole('button', { name: /^All notes/ }).click();
+    await shell().getByRole('region', { name: 'All notes' }).getByRole('button', { name: new RegExp(`^${note}, `) }).click();
+    await shell().getByRole('textbox', { name: 'Note text' }).getByText(words).click({ clickCount: 3 });
+    await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Make a task' }).click();
+  };
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await expect(shell().getByRole('option', { name: /^Notes/ }).first()).toBeVisible();
+  await shell().keyboard.press('Enter');
+  await makeFrom('Plan', 'Call the printer about the posters.');
+  await expect(shell().getByRole('status').filter({ hasText: 'Added to Kestrel parts' })).toBeVisible();
+  await expect.poll(() => read('Kestrel parts')).toContain('- [ ] Call the printer about the posters.');
+  await makeFrom('Other', 'Buy new tires.');
+  await expect(shell().getByRole('status').filter({ hasText: 'Added to Inbox' })).toBeVisible();
 });

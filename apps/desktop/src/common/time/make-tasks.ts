@@ -25,9 +25,16 @@ export function dueWords(task: Pick<SaidTask, 'due' | 'time'>, now: Date = new D
   return `due ${day}${task.time ? ` at ${timeWords(task.time, now)}` : ''}`;
 }
 
+/** The list of the space that holds what a task is made from; null when none does. The window knows the spaces (App.tsx). */
+type PlaceOf = (from: TaskFrom) => string | null;
+let placeOf: PlaceOf = () => null;
+export const setTaskPlace = (of: PlaceOf): void => { placeOf = of; };
+
+/** Into `list`, else into the list of the space that holds what they are made from, else into Inbox. */
 export async function makeTasks(said: readonly TaskToMake[], options: { list?: string; from?: TaskFrom; /** What those with no other day are planned for. */ when?: string; heading?: TaskAt } = {}): Promise<MadeTasks> {
   const api = window.mobius.tasks;
-  const list = options.list ?? DEFAULT_LIST_NAME;
+  const source = options.from ?? said[0]?.from;
+  const list = options.list ?? (source && placeOf(source)) ?? DEFAULT_LIST_NAME;
   const added: TaskToMake[] = [];
   let problem: string | null = said.length ? null : 'There are no words to make a task of.';
   for (const task of said) {
