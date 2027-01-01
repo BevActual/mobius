@@ -123,8 +123,12 @@ export function keepPiecesWith(id: string): number {
 export function forgetPiecesOf(id: string): void {
   try { localStorage.removeItem(projectKey(id)); } catch { /* Nothing kept. */ }
 }
-/** Opening the project: its pieces come beside the work, with any already there (the oldest go past the limit). */
+let entered = '';
+/** Going into the project ('' for none): its pieces come beside the work, with any already there (the oldest go past the
+ * limit). Coming back to it from one of its own things brings nothing again, so a piece put away meanwhile stays away. */
 export function bringPiecesOf(id: string): void {
+  if (id === entered) return;
+  entered = id;
   const kept = projectPieces(id);
   if (kept.length === 0) return;
   set(kept.reduce((open, p) => withPiece(open, { ...p, by: 'you' }), pieces));

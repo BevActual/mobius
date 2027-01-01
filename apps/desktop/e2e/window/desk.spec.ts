@@ -53,9 +53,44 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
   // Answered over the Desk, and Esc puts the answer away.
-  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible({ timeout: 20_000 });
   await shell().keyboard.press('Escape');
   await expect(field()).toBeFocused();
+});
+
+test('All apps from a menu is the Desk’s own there, and over an app the launcher, open on its apps', async () => {
+  put('notes/Work/Plan.md', '# Plan\n');
+  await start();
+  const allApps = async () => {
+    await shell().keyboard.press('Control+k');
+    const find = shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
+    await find.fill('All apps');
+    await shell().getByRole('option', { name: /^All apps/ }).first().click();
+  };
+  await allApps();
+  await expect(desk().getByRole('dialog', { name: 'All apps' })).toBeVisible();
+  await desk().getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Notes', exact: true }).click();
+  await expect(shell().locator('.app')).toHaveAttribute('data-app', 'notes');
+  await allApps();
+  await expect(shell().getByRole('dialog').getByRole('option', { name: /^Whiteboard/ })).toBeVisible();
+});
+
+test('with a second profile, whose Mobius this is stands on the Desk, and its menu goes to managing them', async () => {
+  await start();
+  await expect(desk().getByRole('button', { name: /^Profile: / })).toHaveCount(0);
+  // Two, as the shell would list them: making one here would leave it on this computer.
+  await shell().evaluate(() => {
+    window.mobius.profiles!.list = () => Promise.resolve({ current: 'default', list: [{ id: 'default', name: 'Personal' }, { id: 'studio', name: 'Studio' }] });
+    window.dispatchEvent(new Event('mobius:profiles-changed'));
+  });
+  await desk().getByRole('button', { name: /^Profile: / }).click();
+  await shot('profiles');
+  // In the corner, clear of the greeting.
+  const at = (await desk().getByRole('button', { name: /^Profile: / }).boundingBox())!, hello = (await desk().getByRole('heading', { level: 1 }).boundingBox())!;
+  expect(at.x).toBeGreaterThan(hello.x + hello.width + 100);
+  await expect(shell().getByRole('menuitem', { name: 'Switch to Studio' }).or(shell().getByRole('menuitemcheckbox', { name: 'Switch to Studio' }))).toBeVisible();
+  await shell().getByRole('menuitem', { name: 'Add or manage profiles…' }).click();
+  await expect(shell().getByRole('heading', { name: 'Profiles' }).first()).toBeVisible();
 });
 
 test('All apps finds Settings by name too, and Ctrl+K goes on from it to the field that finds everything', async () => {

@@ -1,6 +1,6 @@
 import './music-desk.css';
 import { useEffect, useRef } from 'react';
-import { BAR_ICONS as I, barIcon, IconButton, ONE_BAR, OneBarEnd, OneBarTools, OneTool, Popover, Switch, ToolbarControls, type BarTool, type MenuEntry } from '../../ui';
+import { BAR_ICONS as I, barIcon, IconButton, OneBarEnd, OneBarTools, OneTool, Popover, Switch, ToolbarControls, type BarTool, type MenuEntry } from '../../ui';
 import { COMPUTER_KEYS } from './MusicFoot';
 import { SONG_ICONS } from './MusicBar';
 import { COUNT_IN_KEY } from './editor/parts';
@@ -78,7 +78,7 @@ export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip 
       ]}
       tools={[{ label: 'Music', entries: [{ label: 'Play', icon: SONG_ICONS.play, run: playOrStop }, { label: 'Stop', icon: SONG_ICONS.stop, run: stopOrRewind }, ...[recordTool, looped, metronome, automation, split, session, captureTool, keys, mixerTool, allTools].map(row)] }, { label: 'Finish the song', entries: finishEntries },
         { label: 'View', entries: [{ label: 'Session', checked: live, run: () => setView('session') }, { label: 'Arrange', checked: !live, run: () => setView('arrange') }] }, { label: 'Song', entries: sections }, { label: 'Export', entries: exportEntries }]} />
-    {!floats && <ToolbarControls label="Playing" tab={ONE_BAR}><div className="one-bar-field studio-capsule-place" data-least={full ? 460 : 360}><MusicCapsule w={w} /></div></ToolbarControls>}
+    {!floats && <ToolbarControls label="Playing"><div className="one-bar-field studio-capsule-place" data-least={full ? 460 : 360}><MusicCapsule w={w} /></div></ToolbarControls>}
     <OneBarEnd last>
       {full && <OneTool align="end" tool={mixerTool} />}
       <OneTool align="end" tool={{ label: 'Export', title: exporting ? 'Exporting…' : 'Export: the song, every track on its own, or MIDI', icon: I.share, disabled: exporting, menu: exportEntries }} />

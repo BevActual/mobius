@@ -1,3 +1,4 @@
+import { withSteps } from '@mobius/shared';
 import { useEffect, useState } from 'react';
 import { Button } from '../../ui';
 import { AskLine } from './HealthFoot';
@@ -42,7 +43,7 @@ export function NutrientCard({ id, record, happened, date, range, onGoal, onAsk 
       {from.length > 0 && <section><h4>Where it came from</h4><dl>{from.slice(0, 5).map((f) => <div key={f.name}><dt>{f.name}</dt><dd>{amountWords(f.amount)} {n.unit}</dd></div>)}</dl></section>}
       {rich.length > 0 && <section><h4>Foods with a lot</h4><p className="health-chips">{rich.map((f) => <span key={f.name} title={`${amountWords(f.amount)} ${n.unit} in ${f.one}`}>{f.name}</span>)}</p></section>}
       {unknown > 0 && <p className="health-small">{unknown === 1 ? '1 food' : `${unknown} foods`} you ate {unknown === 1 ? 'has' : 'have'} no number for {n.name.toLowerCase().replace(/ ([a-z]\d*)$/, (x) => x.toUpperCase())}, so the real amount may be higher.</p>}
-      <AskLine example="A dinner with more of this" onAsk={(words) => onAsk(`${words}\n\nThis is about ${n.name} in my food: ${amountWords(l.amount)} of ${amountWords(l.goal)} ${n.unit} on an average day.`)} />
+      <AskLine example="A dinner with more of this" onAsk={(words) => onAsk(withSteps(words, `This is about ${n.name} in my food: ${amountWords(l.amount)} of ${amountWords(l.goal)} ${n.unit} on an average day.`))} />
       {changing ? <div className="health-goal"><label>Amount a day<Amount label="Amount a day" value={l.goal} onSet={(v) => onGoal(v && v !== n.daily ? v : undefined)} />{n.unit}</label>{l.goal !== n.daily && <Button kind="quiet" onClick={() => onGoal(undefined)}>As on food labels</Button>}</div>
         : <footer><button type="button" className="health-link" onClick={() => setChanging(true)}>Change the goal</button><span>Food facts: USDA</span></footer>}
     </div>

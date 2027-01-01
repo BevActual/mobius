@@ -121,8 +121,8 @@ export function bands(p: Part): string[] {
 
 interface View { x: number; y: number; k: number }
 /** The page with the board on it. */
-export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, root, one, foot, wide, onProblem }: {
-  state: BoardState; circuit: Circuit; chosen: ReadonlySet<string>; onChoose: (ids: ReadonlySet<string>) => void; /** Seen from below. */ back: boolean; /** Without the parts, to see the copper. */ bare: boolean; root: RefObject<HTMLElement | null>; one: boolean; /** Tools stand at its foot, and a card at its right when it is wide. */ foot: boolean; wide: boolean; onProblem: string | null;
+export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, root, wide, onProblem }: {
+  state: BoardState; circuit: Circuit; chosen: ReadonlySet<string>; onChoose: (ids: ReadonlySet<string>) => void; /** Seen from below. */ back: boolean; /** Without the parts, to see the copper. */ bare: boolean; root: RefObject<HTMLElement | null>; wide: boolean; onProblem: string | null;
 }) {
   const { look } = state;
   const svg = useRef<SVGSVGElement>(null);
@@ -142,9 +142,9 @@ export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, roo
   const [w, h] = look?.size ?? [40, 30];
   const fit = useCallback(() => {
     if (size[0] < 2) return;
-    const top = one ? barHeight(svg.current) + 16 : 24, under = foot ? 128 : 64, room = foot && wide ? size[0] - 300 : size[0], k = Math.max(2, Math.min(30, (room - 80) / w, (size[1] - top - under) / h));
+    const top = barHeight(svg.current) + 16, under = 128, room = wide ? size[0] - 300 : size[0], k = Math.max(2, Math.min(30, (room - 80) / w, (size[1] - top - under) / h));
     setView({ k, x: room / 2 - (w * k) / 2, y: top + (size[1] - top - under + 16) / 2 - (h * k) / 2 });
-  }, [size, w, h, one, foot, wide]);
+  }, [size, w, h, wide]);
   useEffect(() => { if (following.current) fit(); }, [fit]);
   const v = view ?? { x: 40, y: 80, k: 12 };
   const vNow = useRef(v);

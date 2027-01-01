@@ -1,4 +1,4 @@
-// The profile switcher at the top of the open-work list, as in other browsers: the open profile's initial, and a menu
+// The profile switcher at the top of the Desk, as in other browsers: the open profile's initial, and a menu
 // that switches to another (Mobius starts again with it: each profile has its own data, Chromium sign-ins and
 // extensions), adds one or manages them in Settings. Shown once there is more than one profile.
 import { useEffect, useState } from 'react';
@@ -28,7 +28,9 @@ export function ProfileButton({ onManage }: { onManage: () => void }) {
   const [switching, setSwitching] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    const read = () => void api?.list().then((s) => { if (live) setState(s); }).catch(() => undefined);
+    // Only the newest asking counts: an older answer that comes late is out of date.
+    let asked = 0;
+    const read = () => { const mine = ++asked; void api?.list().then((s) => { if (live && mine === asked) setState(s); }).catch(() => undefined); };
     read();
     window.addEventListener(PROFILES_CHANGED, read);
     return () => { live = false; window.removeEventListener(PROFILES_CHANGED, read); };

@@ -170,10 +170,10 @@ describe('an answer given in the launcher', () => {
 
 describe('the launcher opened by its key', () => {
   const props = { ...base, inline: false, fieldAlone: true, pinned: ['notes' as const], places: { home: () => {}, activity: () => {}, settings: () => {} } };
-  it('is the field alone, with All apps, Home and Activity beside it, and nothing chosen', () => {
+  it('is the field alone, with All apps, the Desk and Activity beside it, and nothing chosen', () => {
     const html = renderToStaticMarkup(<Launcher {...props} />);
     expect(html).toContain('data-alone');
-    expect([...html.matchAll(/launcher-round" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(['All apps', 'Home', 'Activity']);
+    expect([...html.matchAll(/launcher-round" aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(['All apps', 'Desk', 'Activity']);
     expect(html).not.toContain('role="option"');
     expect(html).not.toContain('aria-activedescendant');
   });

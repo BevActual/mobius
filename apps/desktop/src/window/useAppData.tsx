@@ -34,7 +34,6 @@ import { usePaint } from '../apps/paint/usePaint';
 import { isoDay } from '../common/time/calendar-view';
 import { useBackgroundRuns } from '../mobius/background';
 import { useCodeTasks } from '../apps/code/code-task';
-import { useNewLook } from '../new-look';
 import { useCardsDue } from '../apps/notes/cards/cards-due';
 import { useMedia } from '../apps/media/media-state';
 import { useRecorder } from '../apps/recorder/recorder-state';
@@ -63,7 +62,6 @@ export function useAppData() {
   const [agentView, setAgentView] = useState<AgentView | null>(null);
   const [agentRun, setAgentRun] = useState<{ bot: string; text: string } | null>(null);
   const appearance = useAppearance();
-  const newLook = useNewLook();
   const downloads = useDownloads();
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
@@ -171,7 +169,7 @@ export function useAppData() {
   const pinnedLists = useMemo(() => new Set(favourites.filter((f) => f.kind === 'list').map((f) => f.id)), [favourites]);
   return {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
-    setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
+    setAgentView, agentRun, setAgentRun, appearance, downloads, preferences, bookmarks, notes, docs,
     setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, maps, formsList, decks,
     cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,

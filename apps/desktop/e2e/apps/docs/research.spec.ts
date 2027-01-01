@@ -75,7 +75,7 @@ test('a question becomes a report with its sources, written by Mobius from the w
   await expect(sources.getByRole('link')).toContainText('Casa Amora');
   await expect(sources.getByRole('link')).toContainText('rooms and breakfast');
   // The count of sources sits in the window's toolbar, with Edit.
-  await expect(shell.getByRole('group', { name: 'Report' })).toContainText('1 source · 1 fact marked from the web');
+  await expect(shell.locator('.one-bar').getByText('1 source · 1 fact marked from the web')).toBeVisible();
   // What Mobius did folds into one row; the fact is numbered as in Sources; and the next questions are offered.
   await expect(report1.locator('summary')).toHaveText('Read 1 source · 1 search');
   await expect(report1.getByRole('link', { name: /^Source 1: Casa Amora/ })).toBeVisible();
@@ -112,15 +112,7 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   const shell = mobius.shell;
   const box = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(box).toBeEnabled({ timeout: 15_000 });
-  // From the Browser (which puts Mobius away and back as it was) to Home, with Mobius closed beside: the report still
-  // shows Mobius, so its approvals can be answered.
-  await shell.keyboard.press('Control+k');
-  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
-  await shell.keyboard.press('Enter');
-  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'browser');
-  await shell.keyboard.press('Control+k');
-  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Home');
-  await shell.keyboard.press('Enter');
+  // From the Browser, in the thread beside it.
   // Agent, Ask, Plan, then Research.
   await box.click();
   for (let i = 0; i < 3; i++) await box.press('Shift+Tab');
@@ -139,7 +131,7 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   const file = path.join(userData, 'workspace', ...doc.split('/'));
   await expect.poll(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8')).toContain('> Boutique hotels in Principe Real?');
   await expect(shell.locator('.doc-editor').getByRole('textbox', { name: 'Document text' })).toContainText('Boutique hotels in Principe Real');
-  // Mobius shows beside the report (it was the Home page a moment ago), with its approvals in view.
+  // Mobius shows beside the report (it was beside the Browser a moment ago), with its approvals in view.
   await expect(shell.locator('.doc-editor')).toBeVisible();
   const log = shell.getByRole('log', { name: 'Conversation' });
   await expect(log.getByRole('group', { name: 'Approval needed: web.search' })).toBeVisible();

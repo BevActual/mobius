@@ -119,15 +119,7 @@
 .pub-master-bar { position: sticky; top: -32px; z-index: 3; align-self: stretch; display: flex; align-items: center; gap: var(--sp-3); margin: -32px -40px 0; padding: 8px 16px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-bottom: 0.5px solid var(--hairline); font-size: 13px; }
 .pub-master-bar input { width: 160px; }
 .pub-master-bar .pub-master-note { flex: 1; color: var(--muted); }
-.pub-masters { display: grid; gap: 4px; margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
-.pub-masters > strong { padding: 0 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.pub-master-btn { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font-size: 12px; text-align: left; }
-.pub-master-btn { white-space: nowrap; }
-.pub-master-btn svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .pub-thumb-row[data-dragging] { opacity: 0.4; }
-.pub-master-btn:hover, .pub-master-btn[aria-pressed="true"] { background: var(--soft); }
-.pub-master-btn b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-small); background: var(--soft); font-size: 11px; }
-.pub-thumb-master { font-size: inherit; color: var(--muted); opacity: 0.8; }
 .pub-page[data-master-edit] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent), 0 2px 12px rgb(0 0 0 / 0.12); }
 .pub-item[data-from-master] { pointer-events: none; }
 .pub-view .pub-item[data-from-master][data-kind="text"] { outline: 0; }
@@ -166,7 +158,6 @@
 .pub-template-pic { display: grid; place-items: center; height: 150px; }
 .pub-template-pic svg { height: 150px; width: auto; max-width: 100%; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.15)); }
 .pub-template-pic[data-wide] svg { height: auto; width: 100%; }
-.pub-crop > button { grid-column: 1 / -1; }
 
 /* On the one-row bar the desk runs up under it, and the zoom stands on the desk's corner. */
 .app[data-one] .pub-desk { margin-top: calc(-1 * var(--bar-h)); padding-top: calc(var(--bar-h) + 24px); background: color-mix(in srgb, var(--ink) 5%, var(--page)); }

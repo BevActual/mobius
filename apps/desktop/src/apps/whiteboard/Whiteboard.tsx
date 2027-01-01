@@ -8,17 +8,17 @@ import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkW
 import { useFileReview } from '../../review/useFileReview';
 import { useUndo } from '../../common/basics/useUndo';
 import {
-  BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
+  BOARD_COLORS, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowRoute, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, leanOf, ownName, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { barHeight, AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
-import { WhiteboardBar, BoardChosen, BoardFoot, BoardPaint, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
+import { barHeight, AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { WhiteboardBar, BoardChosen, BoardFoot, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
 import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templates';
 import { boardSvg } from './board-export';
 import { BoardCard } from './BoardCard';
-import { BoardTimer, TIMER_MINUTES } from './board-timer';
+import { TIMER_MINUTES } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn, type NoteGroup } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from '../paint/paint-quickshape';
@@ -138,16 +138,13 @@ export function WhiteboardEditor(props: BoardProps) {
 }
 
 function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
-  const onBar = useOneBar(), noSide = useNoSide();
-  /** The Desk is on: the tools stand at the foot of the board. */
-  const foot = onBar && noSide;
   const parsed = useMemo(() => (boards.page ? parseBoard(boards.text) : null), [boards.page, boards.text]);
   const board = parsed && 'board' in parsed ? parsed.board : null;
   const [tool, setTool] = useState<Tool>('select');
   const [shape, setShape] = useState<ShapeKind>('rect');
   const [paint, setPaint] = useState<BoardColor>('yellow');
   /** How the next arrow runs. */
-  const [route, setRoute] = useState<ArrowRoute>(foot ? 'curve' : 'straight');
+  const [route, setRoute] = useState<ArrowRoute>('curve');
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -204,12 +201,12 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     if (!view.current) return;
     const { width, height: whole } = view.current.getBoundingClientRect();
     // The board runs up behind the one-row bar: what is fitted stands clear of it.
-    const bar = onBar ? barHeight(view.current) : 0, height = whole - bar - (foot ? 44 : 0);
+    const bar = barHeight(view.current), height = whole - bar - 44;
     if (!b) { setZoom(1); setPan({ x: width / 2, y: bar + height / 2 }); return; }
     const z = Math.round(Math.max(0.1, Math.min(most, (width - margin) / (b.w || 1), (height - margin) / (b.h || 1))) * 100) / 100;
     setZoom(z);
     setPan({ x: (width - b.w * z) / 2 - b.x * z, y: bar + (height - b.h * z) / 2 - b.y * z });
-  }, [onBar, foot]);
+  }, []);
   const fit = useCallback(() => { if (board) fitTo(boardBounds(board), 120, 1.5); }, [board, fitTo]);
   // A board opens fitted to the window.
   const fitted = useRef<string | null>(null);
@@ -218,7 +215,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   }, [board, boards.page, fit]);
 
   /** Who a new note is by: the name this person shares with, when they gave one. */
-  const signed = useCallback((): { by?: string } => { const by = foot ? ownName() : ''; return by ? { by } : {}; }, [foot]);
+  const signed = useCallback((): { by?: string } => { const by = ownName(); return by ? { by } : {}; }, []);
   const add = useCallback((type: 'sticky' | 'shape' | 'text' | 'section', at: { x: number; y: number }) => {
     if (!board) return;
     const size = type === 'sticky' ? { w: 180, h: 180 } : type === 'shape' ? { w: 200, h: 120 } : type === 'section' ? { w: 640, h: 420 } : { w: 320, h: 40 };
@@ -277,7 +274,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         const target = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-item]')?.dataset.item;
         if (target && target !== gesture.from && board.items.some((x) => x.id === target && isBoxed(x))) {
           const id = freshItemId(board, 'arrow');
-          change((b) => { b.items.push({ id, type: 'arrow', from: gesture.from, to: target, text: '', ...(foot && route !== 'straight' ? { route } : {}) }); });
+          change((b) => { b.items.push({ id, type: 'arrow', from: gesture.from, to: target, text: '', ...(route !== 'straight' ? { route } : {}) }); });
           setSelected([id]);
           setTool('select');
         }
@@ -294,7 +291,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
-  }, [gesture, zoom, change, toBoard, board, paint, foot, route]);
+  }, [gesture, zoom, change, toBoard, board, paint, route]);
 
   const pressItem = (e: ReactPointerEvent, item: BoardItem) => {
     if (e.button !== 0 || editing === item.id) return;
@@ -389,7 +386,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     if (left) setNote(`The first ${MOST_NOTES} are here; ${left} more did not fit.`);
     // Gone to when some of it is out of sight.
     const r = view.current?.getBoundingClientRect();
-    if (r && (pan.x + box.x * zoom < 0 || pan.y + box.y * zoom < 60 || pan.x + (box.x + box.w) * zoom > r.width || pan.y + (box.y + box.h) * zoom > r.height - (foot ? 84 : 60))) fitTo(box, 200, 1);
+    if (r && (pan.x + box.x * zoom < 0 || pan.y + box.y * zoom < 60 || pan.x + (box.x + box.w) * zoom > r.width || pan.y + (box.y + box.h) * zoom > r.height - 84)) fitTo(box, 200, 1);
   };
 
   const pressedHere = useRef(false);
@@ -601,7 +598,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const boxStyle = (item: Boxed): CSSProperties => {
     const r = moved(item);
     const c = item.type === 'text' || item.type === 'image' ? null : BOARD_COLORS[item.color];
-    return { left: r.x, top: r.y, width: r.w, height: r.h, ...(c ? { '--item-fill': c.fill, '--item-edge': c.edge } as CSSProperties : {}), ...(item.type === 'text' ? { fontSize: item.size } : {}), ...(foot && item.type === 'sticky' && editing !== item.id && !selected.includes(item.id) ? { rotate: `${leanOf(item.id)}deg` } : {}) };
+    return { left: r.x, top: r.y, width: r.w, height: r.h, ...(c ? { '--item-fill': c.fill, '--item-edge': c.edge } as CSSProperties : {}), ...(item.type === 'text' ? { fontSize: item.size } : {}), ...(item.type === 'sticky' && editing !== item.id && !selected.includes(item.id) ? { rotate: `${leanOf(item.id)}deg` } : {}) };
   };
   const marquee = gesture?.kind === 'marquee' ? { x: Math.min(gesture.x0, gesture.x1), y: Math.min(gesture.y0, gesture.y1), w: Math.abs(gesture.x1 - gesture.x0), h: Math.abs(gesture.y1 - gesture.y0) } : null;
   const linkFrom = gesture?.kind === 'link' ? board.items.find((x) => x.id === gesture.from) : null;
@@ -647,10 +644,10 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const hint = tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw, and hold still at the end to make it a shape or an arrow.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.';
   /** What the capsule beside the chosen things offers, and where they are; nothing while they are being moved. */
   const chosen = (): Chosen | null => {
-    if (!onBar || tool !== 'select' || !picked.length || voting || presenting !== null || (gesture && gesture.kind !== 'pan' && !('dx' in gesture && !gesture.dx && !gesture.dy))) return null;
+    if (tool !== 'select' || !picked.length || voting || presenting !== null || (gesture && gesture.kind !== 'pan' && !('dx' in gesture && !gesture.dx && !gesture.dy))) return null;
     const boxes = picked.flatMap((x): Rect[] => { if (x.type !== 'arrow') { const r = boundsOf(x); return r ? [r] : []; } const run = arrowPath(board, x); return run ? [{ x: run.mid.x, y: run.mid.y, w: 0, h: 0 }] : []; });
     if (!boxes.length) return null;
-    const x0 = Math.min(...boxes.map((r) => r.x)), y0 = Math.min(...boxes.map((r) => r.y)) - (picked.some((x) => x.type === 'section') ? (foot ? 46 : 30) : 0), x1 = Math.max(...boxes.map((r) => r.x + r.w)), y1 = Math.max(...boxes.map((r) => r.y + r.h));
+    const x0 = Math.min(...boxes.map((r) => r.x)), y0 = Math.min(...boxes.map((r) => r.y)) - (picked.some((x) => x.type === 'section') ? 46 : 0), x1 = Math.max(...boxes.map((r) => r.x + r.w)), y1 = Math.max(...boxes.map((r) => r.y + r.h));
     const colored = picked.flatMap((x) => ('color' in x ? [x.color] : []));
     return {
       at: { x: pan.x + x0 * zoom, y: pan.y + y0 * zoom, w: (x1 - x0) * zoom, h: (y1 - y0) * zoom }, count: picked.length, boxes: picked.filter(isBoxed).length, votes: picked.some(votable),
@@ -715,73 +712,13 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     { label: 'Present', disabled: !sections.length, ...(sections.length ? {} : { detail: 'Add a section first' }), run: () => show(0) },
     ...things,
   ];
-  const ink = (c: BoardColor) => (foot && c === 'ink' ? 'var(--ink)' : BOARD_COLORS[c].edge);
+  const ink = (c: BoardColor) => (c === 'ink' ? 'var(--ink)' : BOARD_COLORS[c].edge);
 
   return (
-    <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-desk={foot || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
+    <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one data-desk data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
-      {onBar ? <WhiteboardBar foot={foot} timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
-        name={[{ label: foot ? 'Boards as pictures' : 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={foot ? [...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things] : templates} /> :
-      <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
-        <div className="canvas-tools" role="radiogroup" aria-label="Tool">
-          {TOOLS.map((x) => (
-            <button key={x.id} type="button" role="radio" aria-checked={tool === x.id} className="canvas-tool" aria-label={x.label} title={`${x.label} (${x.key.toUpperCase()})`} onClick={() => setTool(x.id)}>
-              <svg viewBox="0 0 20 20" aria-hidden="true">{x.icon}</svg>
-            </button>
-          ))}
-        </div>
-        {tool === 'shape' && (
-          <select className="canvas-shape" aria-label="Shape kind" value={shape} onChange={(e) => setShape(e.target.value as ShapeKind)}>
-            {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        )}
-        <div className="canvas-colours" role="radiogroup" aria-label="Color">
-          {COLOR_NAMES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={paint === c} className="canvas-swatch" aria-label={c} title={c} style={{ background: BOARD_COLORS[c].fill, borderColor: BOARD_COLORS[c].edge }} onClick={() => recolor(c)} />
-          ))}
-        </div>
-        {one?.type === 'arrow' && (
-          <>
-            <select className="canvas-shape" aria-label="Line" value={one.line ?? 'solid'} onChange={(e) => setArrow(one.id, 'line', e.target.value)}>
-              {(['solid', 'dashed'] as ArrowLine[]).map((v) => <option key={v} value={v}>{v === 'solid' ? 'Solid' : 'Dashed'}</option>)}
-            </select>
-            <select className="canvas-shape" aria-label="Route" value={one.route ?? 'straight'} onChange={(e) => setArrow(one.id, 'route', e.target.value)}>
-              {ARROW_ROUTES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-            <select className="canvas-shape" aria-label="Arrow heads" value={one.heads ?? 'end'} onChange={(e) => setArrow(one.id, 'heads', e.target.value)}>
-              {(['end', 'both', 'none'] as ArrowHeads[]).map((v) => <option key={v} value={v}>{v === 'end' ? 'Arrow at the end' : v === 'both' ? 'Arrows at both ends' : 'No arrows'}</option>)}
-            </select>
-          </>
-        )}
-        {one?.type === 'arrow' && (
-          <input className="canvas-label" aria-label="Arrow label" placeholder="Label" value={one.text} maxLength={200} onChange={(e) => setText(one.id, e.target.value)} />
-        )}
-        {one?.type === 'shape' && (
-          <select className="canvas-shape" aria-label="Shape kind" value={one.shape} onChange={(e) => setKind(one.id, e.target.value as ShapeKind)}>
-            {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        )}
-        {one?.type === 'text' && (
-          <select className="canvas-shape" aria-label="Text size" value={String(one.size)} onChange={(e) => setSize(one.id, Number(e.target.value))}>
-            {[14, 20, 28, 40, 64].map((s) => <option key={s} value={s}>{s === 14 ? 'Small' : s === 20 ? 'Body' : s === 28 ? 'Heading' : s === 40 ? 'Title' : 'Huge'}</option>)}
-          </select>
-        )}
-        <span className="canvas-bar-gap" />
-        {selected.length > 0 && <span className="canvas-count" aria-live="polite">{selected.length} selected</span>}
-        {board.items.filter((x) => selected.includes(x.id) && isBoxed(x)).length > 1 && <button type="button" className="btn" title="Line them up in a grid" onClick={() => change((b) => tidyItems(b, new Set(selected)))}>Tidy up</button>}
-        {selected.length > 0 && <button type="button" className="btn" aria-haspopup="menu" title="Arrange, align and lock" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.left, y: r.bottom + 4 }); }}>Arrange</button>}
-        {selected.length > 0 && <button type="button" className="btn" onClick={remove}>Delete</button>}
-        <button type="button" className="btn" aria-pressed={voting} title="Dot voting: click an idea to give it a dot, Shift-click to take one back" onClick={toggleVoting}>Vote</button>
-        {sections.length > 0 && <button type="button" className="btn" title="Show the sections one at a time, in order (arrow keys to move, Esc to stop)" onClick={() => show(0)}>Present</button>}
-        <BoardTimer onDone={() => setNote("Time's up.")} />
-        <button type="button" className="strip-btn" aria-label="Add picture" title="Add a picture from this computer (or paste one)" onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="m3.5 13 4-4 3 3 2-2 4 4" /><circle cx="13" cy="7.5" r="1" /></svg></button>
-        <button type="button" className="strip-btn" aria-label="Templates" aria-haspopup="menu" title="Add a ready-made layout: Kanban, retro, mind map…" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTemplatesAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1" /><rect x="11" y="11" width="5.5" height="5.5" rx="1" /></svg></button>
-        <button type="button" className="strip-btn" aria-label="Export" aria-haspopup="menu" title="Export the board as a picture (PNG) or drawing (SVG)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setExportAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12V3.5M6.5 7 10 3.5 13.5 7M4.5 11.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" /></svg></button>
-        <button type="button" className="strip-btn" aria-label="Zoom out" onClick={() => zoomBy(-1)}>−</button>
-        <span className="design-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="strip-btn" aria-label="Zoom in" onClick={() => zoomBy(1)}>+</button>
-        <button type="button" className="btn" onClick={fit}>Fit</button>
-      </div>}
+      <WhiteboardBar timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
+        name={[{ label: 'Boards as pictures', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={[...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things]} />
       <div
         className="canvas-view"
         ref={view}
@@ -857,7 +794,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
                 data-proposed={changed.has(it.id) || undefined}
                 role="button"
                 tabIndex={-1}
-                aria-label={`${NAMES[it.type]}: ${it.text || 'empty'}${foot && it.type === 'sticky' && it.by ? `, by ${it.by === ownName() ? 'you' : it.by}` : ''}`}
+                aria-label={`${NAMES[it.type]}: ${it.text || 'empty'}${it.type === 'sticky' && it.by ? `, by ${it.by === ownName() ? 'you' : it.by}` : ''}`}
                 style={fresh.includes(it.id) ? { ...boxStyle(it), '--nth': fresh.indexOf(it.id) } as CSSProperties : boxStyle(it)}
                 onPointerDown={(e) => pressItem(e, it)}
                 onDoubleClick={(e) => { e.stopPropagation(); setSelected([it.id]); setEditing(it.id); }}
@@ -883,7 +820,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
                 ) : it.type === 'image' ? (it.text ? <span className="canvas-caption">{it.text}</span> : null) : (
                   <span className={it.type === 'section' ? 'canvas-section-title' : 'canvas-text'}>{it.text}</span>
                 )}
-                {foot && it.type === 'sticky' && it.by && <span className="board-by">{it.by === ownName() ? 'You' : it.by}</span>}
+                {it.type === 'sticky' && it.by && <span className="board-by">{it.by === ownName() ? 'You' : it.by}</span>}
                 {one?.id === it.id && !isEditing && !it.locked && <span className="canvas-handle" aria-hidden="true" style={{ width: 10 / zoom, height: 10 / zoom, right: -6 / zoom, bottom: -6 / zoom }} onPointerDown={(e) => { e.stopPropagation(); setGesture({ kind: 'resize', id: it.id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); }} />}
               </div>
             );
@@ -909,7 +846,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         {voting && (
           <div className="canvas-voting" role="group" aria-label="Voting" onPointerDown={(e) => e.stopPropagation()}>
             <span>Click an idea to give it a dot. Shift-click takes one back.</span>
-            {foot && <button type="button" className="btn" aria-haspopup="menu" onClick={() => setTimerAt(atFoot())}>Timer</button>}
+            <button type="button" className="btn" aria-haspopup="menu" onClick={() => setTimerAt(atFoot())}>Timer</button>
             {voteResults(board).length > 0 && <button type="button" className="btn" onClick={() => change(clearVotes)}>Clear votes</button>}
             <button type="button" className="btn btn-primary" onClick={() => setVoting(false)}>Done</button>
           </div>
@@ -924,14 +861,13 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
           </div>
         )}
         <span className="sr-only" role="status">{gesture?.kind === 'ink' && gesture.made ? sketchSays(gesture.made) : ''}</span>
-        {beside && <BoardChosen room={foot ? 76 : 60} chosen={beside} shapes={SHAPES} arrange={arrangeEntries()} ask={askEntries()} onDelete={remove} onColor={recolor} onTidy={() => change((b) => tidyItems(b, new Set(selected)))}
+        {beside && <BoardChosen room={76} chosen={beside} shapes={SHAPES} arrange={arrangeEntries()} ask={askEntries()} onDelete={remove} onColor={recolor} onTidy={() => change((b) => tidyItems(b, new Set(selected)))}
           onVote={(by) => change((b) => { for (const x of picked) vote(b, x.id, by); })} onLabel={(text) => one && setText(one.id, text)}
           onShape={(v) => one && setKind(one.id, v)} onSize={(v) => one && setSize(one.id, v)} onArrow={(key, v) => one && setArrow(one.id, key, v)} />}
-        {foot && !voting && presenting === null && <BoardFoot tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} more={more} shapes={SHAPES} shape={shape} paint={paint} route={route} onShape={setShape} onColor={setPaint} onRoute={setRoute} />}
-        {foot && toDo && presenting === null && <BoardToDo notes={board.items.filter((x) => x.type === 'sticky').length} found={toDo} onAdd={addToDo} onLeave={() => { setToDo(null); focusView(); }} />}
-        {onBar && !foot && tool !== 'select' && <BoardPaint tool={tool} hint={hint} shapes={SHAPES} shape={shape} paint={paint} onShape={setShape} onColor={setPaint} />}
-        {onBar && presenting === null && <BoardZoom zoom={zoom} onZoom={zoomBy} onFit={fit} />}
-        <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null || (onBar && (tool !== 'select') !== foot) ? '' : hint}</div>
+        {!voting && presenting === null && <BoardFoot tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} more={more} shapes={SHAPES} shape={shape} paint={paint} route={route} onShape={setShape} onColor={setPaint} onRoute={setRoute} />}
+        {toDo && presenting === null && <BoardToDo notes={board.items.filter((x) => x.type === 'sticky').length} found={toDo} onAdd={addToDo} onLeave={() => { setToDo(null); focusView(); }} />}
+        {presenting === null && <BoardZoom zoom={zoom} onZoom={zoomBy} onFit={fit} />}
+        <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null || (tool !== 'select') !== true ? '' : hint}</div>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
       {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={pointEntries()} />}
@@ -939,9 +875,9 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       {timerAt && <PointMenu x={timerAt.x} y={timerAt.y} label="Timer" onClose={() => setTimerAt(null)} entries={TIMER_MINUTES.map((m) => ({ label: m === 1 ? '1 minute' : `${m} minutes`, run: () => { setTimerAt(null); startTimer.current(m); } }))} />}
       {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name="Inspector" shown={false} beside={null} title={foot && one ? label(one) : undefined}
+      <PanelTab id="inspector" name="Inspector" shown={false} beside={null} title={one ? label(one) : undefined}
         onSay={onAsk && one ? (words) => onAsk(`On this board, change the item with id ${one.id}: "${words}". Leave everything else as it is.`, true) : undefined}>
-        <WhiteboardInspector few={foot} onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
+        <WhiteboardInspector onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
       </PanelTab>
     </section>
   );
@@ -961,9 +897,7 @@ function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board;
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));
 
 /** The Inspector panel: what the one selected item is and where it sits, or what the board holds. */
-export function WhiteboardInspector({ few = false, onChange, board, selected, onText, onBox }: {
-  /** The card beside the board: what an item is changed by most, the rest behind All settings. */
-  few?: boolean;
+export function WhiteboardInspector({ onChange, board, selected, onText, onBox }: {
   onChange?: (fn: (b: Board) => void) => void;
   board: Board;
   selected: readonly string[];
@@ -972,7 +906,7 @@ export function WhiteboardInspector({ few = false, onChange, board, selected, on
 }) {
   const one = selected.length === 1 ? board.items.find((x) => x.id === selected[0]) ?? null : null;
   const [all, setAll] = useState(false);
-  if (few && one && onChange && !all && one.type !== 'arrow') return <BoardCard key={one.id} board={board} item={one} onChange={onChange} onAll={() => setAll(true)} />;
+  if (one && onChange && !all && one.type !== 'arrow') return <BoardCard key={one.id} board={board} item={one} onChange={onChange} onAll={() => setAll(true)} />;
   if (!one) {
     const counts = (Object.keys(NAMES) as BoardItem['type'][]).map((t) => [t, board.items.filter((x) => x.type === t).length] as const).filter(([, n]) => n > 0);
     return (
@@ -1025,7 +959,7 @@ export function WhiteboardInspector({ few = false, onChange, board, selected, on
           </>
         )}
       </dl>
-      {few && one.type !== 'arrow' && <AllSettings all onAll={setAll} />}
+      {one.type !== 'arrow' && <AllSettings all onAll={setAll} />}
     </div>
   );
 }

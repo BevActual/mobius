@@ -9,7 +9,7 @@ import { useUndoKeys } from '../../common/basics/undo-keys';
 import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import type { NotesState } from '../../common/library/useNotes';
 import type { HubTarget } from '../../common/work/search-hub';
-import { AppMenu, Button, Dialog, ONE_BAR, OneBarTools, Popover, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type BarTool, type MenuEntry } from '../../ui';
+import { Button, Dialog, OneBarTools, Popover, Segmented, ToolbarControls, ToolbarUndoFrom, type BarTool, type MenuEntry } from '../../ui';
 import { EarthView, type DrawnLine, type EarthApi, type MapPoint, type Pressed, type View } from './EarthView';
 import { newId, near, type Place, type Spot } from './maps-format';
 import { along, area, areaWords, cityOfClock, distanceWords, findCities, isPlain, metres, readCities, readSpot, spotWords, type City } from './maps-geo';
@@ -50,7 +50,7 @@ function useDark(): boolean {
 
 export function MapsView({ maps: notes, onOpen, onAsk }: { maps: NotesState; onOpen: (t: HubTarget, label?: string) => void; onAsk?: (prompt: string) => void }) {
   const { map, problem, change, undo, redo, canUndo, canRedo, note, setNote } = useMap(notes);
-  const [kept] = useState(read), dark = useDark(), one = useOneBar();
+  const [kept] = useState(read), dark = useDark();
   const [space, setSpace] = useState<Space>(kept.space), [view, setView] = useState(kept.view), [look, setLook] = useState(kept.look), [saidHome, setSaidHome] = useState(kept.home), [dayNight, setDayNight] = useState(kept.day), [planetLayers, setPlanetLayers] = useState(kept.planets), [skyLayers, setSkyLayers] = useState(kept.sky);
   const [cities, setCities] = useState<City[]>([]), [sky, setSky] = useState<SkyData | null>(null), [open, setOpen] = useState<Open>(null), [focus, setFocus] = useState(0), [reached, setReached] = useState(true);
   const [line, setLine] = useState<Spot[]>([]), [pair, setPair] = useState<BodyId[]>([]), [measuring, setMeasuring] = useState(false), [wayTo, setWayTo] = useState<(Spot & { name: string }) | null>(null);
@@ -171,7 +171,8 @@ export function MapsView({ maps: notes, onOpen, onAsk }: { maps: NotesState; onO
   return (
     <section className="maps-view" aria-label="Maps" data-space={space ?? undefined} data-dark={space || dark ? '' : undefined} {...(space ? { 'data-under': 'dark', 'data-to-edge': '' } : {})} onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { if (measuring) measure(); else if (open || wayTo) { setOpen(null); setWayTo(null); } else { setThing(null); setPlanet(null); } } }}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
-      {one ? <><OneBarTools app="maps" fixed={tools} name={menu} /><ToolbarControls label="Search" tab={ONE_BAR}><div className="one-bar-field maps-bar" data-least={200}>{search}</div></ToolbarControls></> : <><ToolbarControls label="Search" place="view">{search}</ToolbarControls><AppMenu label="Maps" entries={[...layers, ...menu]} /></>}
+      <OneBarTools app="maps" fixed={tools} name={menu} />
+      <ToolbarControls label="Search"><div className="one-bar-field maps-bar" data-least={200}>{search}</div></ToolbarControls>
       <div className="maps-under" hidden={!!space}>
         <EarthView ref={earth} dark={dark} start={kept.view} places={visible} home={home ?? undefined} chosen={open?.is === 'place' ? open.id : null} lines={lines} points={dots} chosenPoint={open?.is === 'point' ? open.key : null} cities={cities} day={nightAt} drawing={measuring}
           onView={setView} onPress={press} onPlace={(id) => { if (measuring || id === 'goal') return; setWayTo(null); setPutAway(true); setOpen(id === 'home' ? { is: 'here' } : { is: 'place', id }); }} onPoint={(key) => { setWayTo(null); setPutAway(true); setOpen({ is: 'point', key }); }} onMove={(id, to) => { if (id === 'goal') { setOpen({ is: 'pressed', spot: to }); setWayTo(null); return; } change((m) => ({ ...m, places: m.places.map((p) => (p.id === id ? { ...p, lat: near(to.lat), lon: near(to.lon) } : p)) })); }} onOut={() => goSpace('planets')} onReach={setReached} />

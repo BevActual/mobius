@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, launch, removeTestData, resizeWindow, runTool, type Launched } from '../harness';
+import { goTo, launch, openNamed, removeTestData, resizeWindow, runTool, type Launched } from '../harness';
 
 /** What a document says that can be worked out again before it is shared: p values, papers, and numbers that came from
  *  a sheet. doi.org and Crossref are played by a server here. */
@@ -40,7 +40,7 @@ test.beforeEach(async () => {
   });
   await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r); });
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  mobius = await launch('about:blank', { userData, lists: 'shown', openMobius: false, env: { MOBIUS_PAPERS_URL: origin } });
+  mobius = await launch('about:blank', { userData, openMobius: false, env: { MOBIUS_PAPERS_URL: origin } });
   await resizeWindow(mobius.app, 1440, 900);
 });
 test.afterEach(async () => {
@@ -82,7 +82,7 @@ test('a p value is worked out again, and cited papers are looked up when asked',
 });
 
 test('a number pasted from a sheet keeps up with it, once kept', async () => {
-  await goTo(shell(), 'Sheets');
+  await openNamed(shell(), 'P2 budget');
   await shell().getByRole('gridcell', { name: 'C2', exact: true }).click();
   await shell().keyboard.press('Control+c');
   await goTo(shell(), 'Docs');

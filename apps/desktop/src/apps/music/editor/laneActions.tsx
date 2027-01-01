@@ -9,7 +9,7 @@ import type { WithSavingSong } from './savingSong';
 export function laneActions(w: WithSavingSong) {
   const {
     pageKeys, capture, exportWav, view, recordJam, record, setShowAuto, track, setTrack, setLoop, showAuto, editing,
-    detail, noSide, aside, setDraw, lanePick, setLanePick, laneKey, drumView, others, setFocusOthers, setClick, setEditing, setDetail,
+    detail, aside, setDraw, lanePick, setLanePick, laneKey, drumView, others, setFocusOthers, setClick, setEditing, setDetail,
     setView, page, range, timeCommand, timePiece, clip, clipAt, duplicateClip, deleteClip, groupChosen, chosenRows,
     song, ungroupChosen, deleteGroupNamed, setGroup, duplicateTrack, deleteTrack, openNotes, autoLane, autoLine,
     setAutoLane, setAutoLine, bw, cycle, perBar, total, setLaneCopy, laneCopy, setSelected, setMenu, draw,
@@ -36,7 +36,7 @@ export function laneActions(w: WithSavingSong) {
     // Clip View and Device View (Live 12, 23.1: Ctrl+Alt+3 and Ctrl+Alt+4), for the selected track.
     if (mod && e.altKey && !e.shiftKey && (e.code === 'Digit3' || e.code === 'Digit4') && track) { setEditing(true); setDetail(e.code === 'Digit3' ? 'notes' : 'device'); return true; }
     // The mixer, where it is one of the foot's places; on its second press the chosen track's sound is back.
-    if (noSide && !aside.mixer && mod && e.altKey && !e.shiftKey && k === 'm') { setEditing(true); setDetail((d) => (d === 'mixer' ? 'sound' : 'mixer')); return true; }
+    if (!aside.mixer && mod && e.altKey && !e.shiftKey && k === 'm') { setEditing(true); setDetail((d) => (d === 'mixer' ? 'sound' : 'mixer')); return true; }
     if (e.altKey && !mod && !e.shiftKey && (e.key === '1' || e.key === '2')) { setView(e.key === '1' ? 'session' : 'arrange'); return true; }
     if (e.key === 'Tab' && !e.shiftKey && !mod && !e.altKey && (t === page.current || t.classList.contains('studio-arrange'))) { setView((v) => (v === 'session' ? 'arrange' : 'session')); return true; }
     // Shift+Tab switches the bottom area between the chosen track's notes and its devices, opening it if it's shut.
@@ -148,7 +148,7 @@ export function laneActions(w: WithSavingSong) {
     else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) act.clear(); else return false;
     return true;
   };
-  const ticks = Math.max(1, [1, 2, 4, 8, 16].find((n) => n * perBar * bw >= (noSide ? 110 : 56)) ?? 16);
+  const ticks = Math.max(1, [1, 2, 4, 8, 16].find((n) => n * perBar * bw >= 110) ?? 16);
   return {
     lanesOf, lineOf, showLanes, moreLines, setLane, laneGrid, laneDo, laneMenu, ticks,
   };

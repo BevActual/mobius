@@ -18,11 +18,10 @@ import { MusicWorkbench } from '../MusicBench';
 import { toggleClipLoop, setClipLoop, position, setVelocity, setChance, setWord, removeNotes, stepsPerBar, stepCells, stepNotes, stepMark, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, setRowStep, nudgeVelocity, panText } from '../music-view';
 import { tempoChanges, tempoAt } from '../music-tempo';
 import { autoChoices, toLane, fromLane, envelopeChoices, setUnlinked, setEnvelope, laneEmpty } from '../music-auto';
-import { Mark, markOf } from '../MusicMarks';
 import { ROLL_FOLDS } from '../music-fold';
 import { type PanelSpec, Select, IconButton, NumberField, Button, Segmented, Menu, Slider, StepGrid, AutomationLane, TapTempo, TOOL_ICONS, Readout, type PanelsOfApp } from '../../../ui';
 import { newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument } from '../MusicPlugin';
-import { LENGTH_CHOICES, Icon, ICONS, FOLLOW_CHOICES, DETAIL_VIEWS, STEP_VIEWS, GRID_CHOICES, OCTAVE_CHOICES, transformEntries, VEL_H, ENV_H, EXPR_LANES, EXPR_NAMES, exprText, UNIT_CHOICES, KEY_CHOICES } from './parts';
+import { LENGTH_CHOICES, Icon, ICONS, FOLLOW_CHOICES, STEP_VIEWS, GRID_CHOICES, OCTAVE_CHOICES, transformEntries, VEL_H, ENV_H, EXPR_LANES, EXPR_NAMES, exprText, UNIT_CHOICES, KEY_CHOICES } from './parts';
 import { MusicDevice } from './MusicDevice';
 import type { WithSoundDrops } from './soundDrops';
 import type { Detail } from './deskParts';
@@ -34,7 +33,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   const {
     shellPanels, openNotes,
     mixerReveal, song, track, setSelected, setTrack, change, mixSource, playing, grooveReveal, midiLearning,
-    setMidiLearning, lastControl, listPanels, makeReveal, applyLibraryItem, songs, applySample, makeArrange, making,
+    setMidiLearning, lastControl, makeReveal, applyLibraryItem, songs, applySample, makeArrange, making,
     madeSong, onServices, pluginList, applyPlugin, browserTemplates, startFromTemplate, wordsReveal, beat, seek, made,
     setMade, tryMade, editing, view, clip, detail, detailReveal, setEditing, setEditorEl, deviceDrop, clipAt, setClip,
     perBar, arrClip, editClips, span, setGrooveReveal, setDetail, setChips, drumView, setDrumView, stepBar, spanBars,
@@ -46,7 +45,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
     roll, onRollKey, setScrollX, inner, keysW, rbw, rows, rowH, onRollDown, onRollMove, onRollUp, setGesture, setBox,
     heldPitches, dragShift, dragStretch, echoes, box, scrollX, onVelMove, onVelUp, setVelDrag, shownVelocity,
     onVelDown, exprLane, setExprLane, envLane, setEnvLane, pos, setSignature, keyboard, keyOctave, keyVelocity,
-    heldName, setKeyboard, page, sessionTake, stop, start, noSide, aside, setAside, hear, unhear,
+    heldName, setKeyboard, page, sessionTake, stop, start, aside, setAside, hear, unhear,
     sessionNow, setMakeReveal, finishEntries, finishing,
   } = w;
   /** The chosen track's devices, at the foot or at the side. */
@@ -76,8 +75,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   };
   const mixer = <MusicMixer song={song} selected={track?.id ?? null} onSelect={setSelected} setTrack={setTrack} setSong={change} source={mixSource} playing={playing} />;
   // With the Desk on the mixer is one of the foot's places, or stands open at the side; hiding it there puts it back in the foot.
-  const mixerPanel: PanelSpec | null = !noSide ? { id: 'mixer', name: 'Mixer', dock: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => mixer }
-    : aside.mixer ? { id: 'mixer-side', name: 'Mixer', dock: 'right', keys: 'mod+alt+m', shown: true, size: 420, reveal: mixerReveal, onHide: () => { setAside('mixer', false); page.current?.focus(); }, render: () => <div className="studio-aside">{mixer}</div> } : null;
+  const mixerPanel: PanelSpec | null = aside.mixer ? { id: 'mixer-side', name: 'Mixer', dock: 'right', keys: 'mod+alt+m', shown: true, size: 420, reveal: mixerReveal, onHide: () => { setAside('mixer', false); page.current?.focus(); }, render: () => <div className="studio-aside">{mixer}</div> } : null;
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
     <MusicGrooves song={song} setSong={change} />
   ) };
@@ -85,9 +83,8 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
     <MusicMidiMap song={song} setSong={change} track={track} learning={midiLearning} onLearn={setMidiLearning} last={lastControl} />
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
-  const songsList = listPanels[0];
-  const libraryPanel: PanelSpec = { id: 'library', name: noSide ? 'Sounds and loops' : 'Browser', dock: 'left', size: noSide ? 280 : 420, keys: 'mod+alt+b', ...(noSide ? { over: songs.page?.path ?? '', overWidth: 300, stands: true } : { shown: true, reveal: makeReveal }), render: () => (
-    <MusicLibrary slim={noSide} songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={noSide ? undefined : songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={noSide ? () => setMakeReveal(0) : undefined} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
+  const libraryPanel: PanelSpec = { id: 'library', name: 'Sounds and loops', dock: 'left', size: 280, keys: 'mod+alt+b', over: songs.page?.path ?? '', overWidth: 300, stands: true, render: () => (
+    <MusicLibrary slim songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={() => setMakeReveal(0)} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
@@ -109,19 +106,18 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   ) } : null;
   const benchOpen = !!(benchInstrument || benchMidi || (benchFx && benchDevice));
   // What stands open at the side is not at the foot too; an effect opened up in the Workbench has the foot's room meanwhile.
-  const foot: Detail = !noSide ? detail : detail === 'mixer' ? (aside.mixer ? 'sound' : 'mixer') : benchOpen && aside.device ? 'device' : detail === 'device' && aside.device ? 'sound' : detail;
+  const foot: Detail = detail === 'mixer' ? (aside.mixer ? 'sound' : 'mixer') : benchOpen && aside.device ? 'device' : detail === 'device' && aside.device ? 'sound' : detail;
   const footPlaces: Detail[] = ['sound', 'notes', ...(aside.device && !benchOpen ? [] : ['device' as const]), ...(aside.mixer ? [] : ['mixer' as const])];
   const FOOT_SIZE: Record<Detail, [number, number]> = { sound: [204, 178], notes: [340, 260], device: [420, 300], mixer: [320, 280] };
-  const devicePanel: PanelSpec | null = noSide && aside.device && track ? { id: 'device-side', name: 'Effects', dock: 'right', shown: true, size: 420, onHide: () => { setAside('device', false); page.current?.focus(); }, render: () => <div className="studio-aside" data-devices>{devices()}</div> } : null;
-  const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && foot === 'notes') ? { id: noSide ? 'foot' : 'detail', name: noSide ? 'Sound' : detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: noSide ? FOOT_SIZE[foot][0] : foot === 'notes' ? 340 : 440, ...(noSide ? { min: { height: FOOT_SIZE[foot][1] } } : {}), reveal: detailReveal, ...(noSide && view === 'arrange' ? {} : { onHide: () => setEditing(false) }), render: () => (
+  const devicePanel: PanelSpec | null = aside.device && track ? { id: 'device-side', name: 'Effects', dock: 'right', shown: true, size: 420, onHide: () => { setAside('device', false); page.current?.focus(); }, render: () => <div className="studio-aside" data-devices>{devices()}</div> } : null;
+  const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && foot === 'notes') ? { id: 'foot', name: 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: FOOT_SIZE[foot][0], min: { height: FOOT_SIZE[foot][1] }, reveal: detailReveal, ...(view === 'arrange' ? {} : { onHide: () => setEditing(false) }), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
-      {noSide && <FootBar track={track} detail={foot} tabs={footPlaces} onDetail={(to) => { if (to === 'notes' && view === 'arrange') { const here = track.clips.find((c) => beat >= c.start && beat < c.start + c.length); openNotes(track.id, here ? beat : track.clips[0]?.start ?? 0, here?.id ?? null); } else setDetail(to); }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} onSounds={() => shellPanels.current?.toggle('library')}
+      <FootBar track={track} detail={foot} tabs={footPlaces} onDetail={(to) => { if (to === 'notes' && view === 'arrange') { const here = track.clips.find((c) => beat >= c.start && beat < c.start + c.length); openNotes(track.id, here ? beat : track.clips[0]?.start ?? 0, here?.id ?? null); } else setDetail(to); }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} onSounds={() => shellPanels.current?.toggle('library')}
         chips={foot === 'device' && !aside.device ? setChips : undefined} side={foot === 'mixer' ? () => { setAside('mixer', true); setDetail('sound'); } : foot === 'device' && !benchOpen ? () => { setAside('device', true); setDetail('sound'); } : undefined}
         onHide={() => { if (view === 'arrange') shellPanels.current?.toggle('foot'); else setEditing(false); }}>
         {foot === 'mixer' && <Menu label="Finish the song" entries={finishEntries} trigger={<Button kind="quiet" disabled={finishing} title={finishing ? 'Listening to the song…' : 'Build it from a loop, balance the tracks, make it loud enough'}>Finish the song</Button>} />}
-      </FootBar>}
-      {(!noSide || foot === 'notes') && <div className="studio-roll-bar" role="toolbar" aria-label={foot === 'notes' ? 'Notes' : 'Sound'}>
-        {!noSide && <span className="studio-roll-title"><span className="studio-roll-mark" aria-hidden="true"><Mark kind={markOf(track)} /></span>{track.name}</span>}
+      </FootBar>
+      {foot === 'notes' && <div className="studio-roll-bar" role="toolbar" aria-label={foot === 'notes' ? 'Notes' : 'Sound'}>
         {clip && clipAt !== null && foot === 'notes' && <>
           <input className="studio-clip-title" aria-label="Clip name" value={clip.name} maxLength={60} onChange={(e) => setClip(track.id, clipAt, (c) => { c.name = e.target.value; }, `clip-name:${track.id}:${clipAt}`)} />
           <Select inline label="Clip length" value={String(clip.bars)} choices={LENGTH_CHOICES} onChange={(b) => setClip(track.id, clipAt, (c) => { c.bars = Number(b); c.notes = c.notes.filter((n) => n.start < c.bars * perBar); })} />
@@ -184,8 +180,6 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
             </span>
           );
         })()}
-        {!noSide && <Segmented label="Show" value={foot === 'notes' ? 'notes' : 'device'} choices={DETAIL_VIEWS} onChange={setDetail} />}
-        {!noSide && detail === 'device' && <span ref={setChips} className="studio-roll-chips" />}
         {foot === 'notes' && (view === 'arrange' || clip) && !arrClip?.audio && <>
         <Segmented label="View" value={drumView} choices={STEP_VIEWS} onChange={setDrumView} />
         {drumView === 'steps' ? (

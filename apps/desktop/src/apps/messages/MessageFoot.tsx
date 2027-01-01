@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
  * What stands at the foot of a conversation: a line about something done, and the box to write in. On the Desk it floats
  * over the messages, and says how tall it is (`--messages-foot`), so the newest one ends above it.
  */
-export function MessageFoot({ floats, children }: { floats: boolean; children: ReactNode }) {
+export function MessageFoot({ children }: { children: ReactNode }) {
   const foot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = foot.current;
@@ -16,6 +16,6 @@ export function MessageFoot({ floats, children }: { floats: boolean; children: R
     const watch = new ResizeObserver(tell);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [floats]);
-  return floats ? <div ref={foot} className="messages-foot">{children}</div> : <>{children}</>;
+  }, []);
+  return <div ref={foot} className="messages-foot">{children}</div>;
 }

@@ -7,6 +7,7 @@
  * name and heights (TypeSpacing.tsx). The words are set in the font itself, compiled as you draw, so what they show is
  * what the exported font will do.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { newItemIn } from '../../../common/library/NotesSidebar';
 import { TYPE_WORDS } from '../../../common/people/guest-words';
@@ -14,7 +15,7 @@ import { EmptyState } from '../../../common/basics/EmptyState';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, ValueRow, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, barIcon, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, TextRow, ToolbarUndoFrom, useStepBack, ValueRow, type BarTool, type MenuEntry } from '../../../ui';
 
 const SELECT = barIcon('M5 3.500 15 9l-4.500 1.200L13 15.500l-1.800.8-2.400-5.200L5 14z');
 const PEN = barIcon('m4 16 1.200-5L11.500 4.500l4 4L9 14.800zM4 16l4.500-4.500');
@@ -51,9 +52,6 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => parseFace(notes.text), [notes.text]);
   const face = 'face' in parsed ? parsed.face : null;
-  const one = useOneBar();
-  /** The Desk is on: the drawing tools stand at the letter's foot, and its settings beside it. */
-  const foot = useNoSide();
   const [view, setView] = useState<View>('letters');
   const [tool, setTool] = useState<Tool>('select');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -81,7 +79,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
   useUndoKeys('.type-view', undo, redo);
   const letterOpen = view === 'letters' && !!face?.glyphs.some((g) => g.name === chosen);
-  useStepBack('type', foot && letterOpen ? { label: 'Letters', run: () => setChosen(null) } : null);
+  useStepBack('type', letterOpen ? { label: 'Letters', run: () => setChosen(null) } : null);
 
   if (!notes.page || !path) {
     return (
@@ -189,7 +187,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
     setChosen(made[0]!.name);
     setView('letters');
   };
-  const askFor = (words: string) => onAsk?.(typePrompt(words, path, face));
+  const askFor = (words: string) => onAsk?.(withSteps(words, typePrompt(words, path, face)));
   const tidy = () => { if (glyph) setGlyph(glyph.name, { ...glyph, contours: correctDirections(glyph.contours) }); };
 
   const tools: BarTool[] = [
@@ -219,49 +217,25 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   return (
     <section className="type-view" aria-label={`Type: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one && <>
-        <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
-          {...(foot && glyph ? {} : { modes: { label: 'Show', now: view, choose: (v: string) => { setView(v as View); setChosen(null); }, items: [{ id: 'letters', label: 'Letters' }, { id: 'spacing', label: 'Spacing' }, { id: 'about', label: 'About' }] } })}
-          groups={glyph && !foot ? [tools] : []} tools={glyph && foot ? [{ label: 'Draw', entries: tools.map((t) => ({ label: t.label, icon: t.icon, checked: !!t.pressed, run: t.run! })) }] : []}
+      <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
+          {...(glyph ? {} : { modes: { label: 'Show', now: view, choose: (v: string) => { setView(v as View); setChosen(null); }, items: [{ id: 'letters', label: 'Letters' }, { id: 'spacing', label: 'Spacing' }, { id: 'about', label: 'About' }] } })}
+          groups={[]} tools={glyph ? [{ label: 'Draw', entries: tools.map((t) => ({ label: t.label, icon: t.icon, checked: !!t.pressed, run: t.run! })) }] : []}
           name={menu.filter((m) => m.label !== 'Add glyphs…')} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: install the font, or export it', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
-      </>}
-      {!one && <>
-      <ToolbarControls label="Add">
-        <button type="button" className="strip-btn bar-tool-btn" title="Add glyphs for the characters you type" onClick={() => setAdding(true)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Glyph</span>
-        </button>
-        {glyph && <Segmented<Tool> label="Tool" value={tool} onChange={setTool} choices={[{ value: 'select', label: 'Select' }, { value: 'pen', label: 'Pen' }]} />}
-        <button type="button" className="strip-btn bar-tool-btn" title="Export a TrueType font (.ttf) beside the typeface; ⋯ has .otf" onClick={() => { void exportFont('ttf'); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12" /></svg><span>Export</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Install the font on this computer, for you, so every app can use it" onClick={() => { void installFont(); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 15.5h12M7 4h6l1 8H6z" /><path d="M10 7v3" /></svg><span>Install</span>
-        </button>
-      </ToolbarControls>
-      <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={(v) => { setView(v); setChosen(null); }} choices={[{ value: 'letters', label: 'Letters' }, { value: 'spacing', label: 'Spacing' }, { value: 'about', label: 'About' }]} />
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Mobius draws glyphs in your style, or kerns pairs" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Type" entries={menu} />
-      </>}
 
       <div className="type-main">
         {view === 'spacing' ? <TypeSpacing face={face} onChange={change} onRest={onAsk && (() => askFor('Add kerning for the common pairs that need it, and leave the pairs already set as they are'))} />
           : view === 'about' ? <TypeAbout face={face} path={path} familyHint={familyOf({ ...face, family: undefined }, path)} onChange={change} />
           : glyph ? (
-            <div className="type-letter-page" data-foot={foot || undefined}>
+            <div className="type-letter-page" data-foot>
               <div className="type-letter">
-                {!foot && <button type="button" className="type-back" title="All letters" onClick={() => setChosen(null)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.500 7 10l5.500 5.500" /></svg>All letters</button>}
-                <GlyphEditor key={glyph.name} face={face} glyph={glyph} tool={tool} behind={behind} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} onTool={setTool} onClose={() => setChosen(null)} foot={foot && <FootTools label="Draw" tools={tools} />} />
+                <GlyphEditor key={glyph.name} face={face} glyph={glyph} tool={tool} behind={behind} onChange={(g, typing) => setGlyph(glyph.name, g, typing)} onTool={setTool} onClose={() => setChosen(null)} foot={<FootTools label="Draw" tools={tools} />} />
                 <div className="type-foot">
                   <LetterGrid face={face} chosen={glyph.name} onChoose={open} onAdd={addGlyph} size={52} />
                   <WordsLine face={face} family={family} words={words} onWords={setWords} size={44} least={20} />
                 </div>
               </div>
-              {foot ? <PanelTab id="inspector" name="Inspector" shown beside={glyphWords(glyph)}>{settings(glyph)}</PanelTab> : settings(glyph)}
+              <PanelTab id="inspector" name="Inspector" shown beside={glyphWords(glyph)}>{settings(glyph)}</PanelTab>
             </div>
           ) : (
             <div className="type-letters-page">
@@ -274,7 +248,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       {note && <p className="type-note" role="status">{note}</p>}
       {accenting && <AccentsDialog face={face} onClose={() => setAccenting(false)} onMake={(chars) => { setAccenting(false); makeAccents(chars); }} onDraw={(chars) => { setAccenting(false); addMarks(chars); }} />}
       <AddDialog open={adding} onOpenChange={setAdding} onAdd={(chars) => { setAdding(false); addGlyph(chars); }} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(typePrompt(words, path, face)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, typePrompt(words, path, face))); }} />
     </section>
   );
 }

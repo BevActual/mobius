@@ -57,7 +57,6 @@
 .browser-side .tab[data-drop="after"]::after { bottom: -1px; }
 
 /* The toolbar's middle: back, forward and reload, the address, then the star. The address takes the room. */
-.ui-toolbar-slot:has(.browser-chrome) { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
 .ui-toolbar-group:has(> .browser-chrome) { flex: 1; min-width: 0; container-type: inline-size; }
 .browser-chrome .address { min-width: 64px; }
 /* In a narrow toolbar the address keeps its room: the star and the selection menu step out (both are in ⋯ too). */
@@ -197,7 +196,6 @@
 .browser-side .space-head { display: flex; align-items: center; gap: var(--sp-1); height: var(--panel-head-h, 36px); padding: 0 var(--sp-1) 0 var(--sp-2); }
 .browser-side .space-name { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--control-h); padding: 0 var(--sp-1); margin-left: calc(-1 * var(--sp-1)); border-radius: var(--radius-control); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .browser-side .space-saved { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
-.browser-side .saved-empty { margin: var(--sp-1) 0 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
 .browser-side .space-name:hover, .browser-side .space-name[aria-expanded="true"] { background: var(--side-hover); }
 .browser-side .space-name svg { flex: none; width: var(--sp-3); height: var(--sp-3); fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .browser-side .space-options { margin-left: auto; display: inline-flex; }
@@ -256,9 +254,6 @@
 
 /* The foot: Ask about this page as a quiet field-like button, then the spaces (a letter each, + to add) and downloads. */
 .browser-side .tabs-foot { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-1); border-top: var(--hairline-w) solid var(--line-soft); }
-.browser-side .ask-page { display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--row-side) - 2px); padding: 0 var(--sp-2); border-radius: var(--radius-control); background: var(--field); box-shadow: inset 0 0 0 var(--hairline-w) var(--line-soft); font-size: var(--fs-md); color: var(--muted); }
-.browser-side .ask-page:hover { color: var(--ink); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
-.browser-side .ask-page svg { flex: none; color: var(--mobius); }
 .browser-side .spaces-bar { display: flex; align-items: center; justify-content: space-between; }
 .browser-side .spaces { display: flex; align-items: center; gap: var(--sp-1); }
 .browser-side .space-letter { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-small); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
@@ -267,7 +262,6 @@
 .browser-side .space-letter svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 /* The tool row: back, forward and reload, then the address centred at about 520px, the star inside its end, then Reader. */
-.context-strip[data-titled] > .ui-toolbar-slot:has(.browser-chrome) { min-width: 0; width: min(720px, calc(100vw - 320px)); }
 .ui-toolbar-group:has(> .browser-chrome) { flex: 1 1 auto; }
 .browser-chrome { justify-content: center; }
 .browser-chrome .address { flex: 1 1 520px; max-width: 520px; }
@@ -282,11 +276,6 @@
 .ui-panel:has(.browser-side) .app-side-body, .ui-panel:has(.browser-side) .side { flex: 1 1 auto; min-height: 0; }
 .browser-chrome .address { position: relative; }
 .browser-chrome .address:not([data-editing]) input { padding-right: calc(var(--control-h) + var(--sp-2)); }
-.browser-chrome .address-star { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: var(--control-h); height: var(--control-h); color: var(--muted); }
-:has(> .address-star) .address-rest { padding-right: calc(var(--control-h) + var(--sp-1)); }
-.browser-chrome .address-star:hover { color: var(--ink); }
-.browser-chrome .address-star[aria-pressed="true"] { background: none; color: var(--ink); }
-.browser-chrome .address-star[aria-pressed="true"] svg { fill: currentColor; }
 /* Under the shared head the rows line up with every other app's: the panel's own inset, sections as they are elsewhere. */
 .browser-side[data-plain] .tab-lists { padding: 0; }
 .browser-side[data-plain] .side-head { height: 28px; margin: var(--sp-2) 0 2px; }

@@ -1,6 +1,5 @@
 /* Video without a side bar (docs/design/apps-and-the-desk.md): the film large, the chosen shot's card beside it, play and
    the tools over a timeline that stands on the page itself. */
-.video-row { display: contents; }
 .video-page[data-foot] { --beside: 0px; container: video-page / inline-size; }
 .video-page[data-foot] .video-viewer { gap: var(--sp-3); padding: var(--sp-2) var(--sp-5) var(--sp-1); }
 .video-page[data-foot] .video-frame { box-shadow: var(--shadow-2), 0 18px 48px -24px color-mix(in srgb, #000 45%, transparent); }

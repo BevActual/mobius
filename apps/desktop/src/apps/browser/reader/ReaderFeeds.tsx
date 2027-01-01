@@ -5,7 +5,7 @@ import { saveToReader } from './Reader';
 import { READING_LIST, articleFile, articleTitle } from './reader-format';
 import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, noFeeds, parseFeedXml, readFeeds, readOpml, refreshFeed, unreadOf, writeFeeds, writeOpml, type Feed, type FeedItem, type Feeds, type ListedItem } from './reader-feeds';
 import type { NotesState } from '../../../common/library/useNotes';
-import { BAR_ICONS, ONE_BAR, OneTool, PointMenu, ToolbarControls, useOneBar, type BarTool } from '../../../ui';
+import { BAR_ICONS, OneTool, PointMenu, ToolbarControls, type BarTool } from '../../../ui';
 import { isNotesFailure } from '@mobius/shared';
 
 // ---- the store, shared by the tabs panel and the page --------------------------------------------------------------
@@ -217,7 +217,6 @@ export function FeedsView({ reading, tab }: { reading: NotesState; tab: { url: s
     if (why) setProblem(why); else setAddress('');
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (address.trim()) void follow(address); };
-  const one = useOneBar();
   const none = s.feeds.feeds.length === 0;
   const tools: BarTool[] = [
     { label: 'Follow', title: 'Follow a site or newsletter', icon: <PlusGlyph />, run: () => feeds.startFollowing() },
@@ -229,10 +228,8 @@ export function FeedsView({ reading, tab }: { reading: NotesState; tab: { url: s
   const open = (item: ListedItem) => { setBusy(true); void feeds.open(reading, item).finally(() => setBusy(false)); };
   return (
     <section className="reader-page reader-feeds" aria-label="Reader">
-      <ToolbarControls label="Reader" {...(one ? { tab: ONE_BAR } : {})}>
-        {one ? tools.map((tool) => <OneTool key={tool.label} tool={tool} />) : tools.map(({ label, title, icon, run, disabled }) => (
-          <button key={label} type="button" className="strip-btn bar-tool-btn" disabled={disabled} title={title} onClick={run}>{label === 'Follow' && icon}<span>{label}</span></button>
-        ))}
+      <ToolbarControls label="Reader">
+        {tools.map((tool) => <OneTool key={tool.label} tool={tool} />)}
         <input ref={opmlPicker} type="file" accept=".opml,.xml,text/x-opml,text/xml" hidden aria-hidden="true" data-opml onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && f.size <= 4_000_000) void f.text().then((t) => setNote(feeds.importOpml(t))); else if (f) setNote('That file is too big.'); }} />
       </ToolbarControls>
       {(s.following || s.feeds.feeds.length === 0) && (

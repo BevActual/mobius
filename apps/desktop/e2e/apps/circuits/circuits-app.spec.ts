@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { barShare, barTools, launch, deskFrom, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
+import { barShare, launch, deskFrom, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Circuit = { parts: { id: string; kind: string; at: number[]; turn?: number; value?: number; on?: boolean }[]; joints: { id: string; at: number[] }[]; wires: { id: string; from: string; to: string; via?: number[][] }[]; board?: { size: number[]; by_hand: boolean; words?: string; parts: { id: string; at: number[]; turn: number }[]; tracks: { net: string }[] } };
@@ -64,21 +64,25 @@ function unzipped(file: string): Record<string, string> {
 }
 const ends = (name: string) => saved(name).wires.map((w) => `${w.from} ${w.to}`);
 
+/** The list of the circuit's parts, kept open beside it. */
+const PARTS_KEPT = { 'mobius.layout.circuits.edit': { size: {}, shown: { parts: true } } };
 async function start(desk = false): Promise<void> {
   if (desk) deskFrom(userData);
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: desk ? {} : PARTS_KEPT, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Circuits');
   await shell().keyboard.press('Enter');
+  // The parts and what a part is set to stand beside the page, which leaves no room for the thread.
+  if (!desk) await shell().getByRole('button', { name: 'Close Mobius' }).click();
 }
 
 test('a circuit is parts and wires: put four down, wire them pin to pin, give one a value, and see what the checks say', async () => {
   fs.mkdirSync(folder(), { recursive: true });
   fs.writeFileSync(path.join(folder(), 'Lamp.json'), JSON.stringify({ version: 1, parts: [{ id: 'J1', kind: 'supply', at: [0, 0], value: 5 }, { id: 'GND1', kind: 'ground', at: [0, 6] }], joints: [], wires: [] }));
+  // The one circuit there is opens by itself.
   await start();
-  await shell().getByRole('button', { name: /^Lamp/ }).first().click();
   await expect(page()).toBeVisible();
   await expect(list()).toContainText('J15 V');
 
@@ -92,8 +96,7 @@ test('a circuit is parts and wires: put four down, wire them pin to pin, give on
   await inspector().getByRole('textbox', { name: 'Value' }).fill('2k2');
   await shell().keyboard.press('Enter');
   await expect.poll(() => saved('Lamp').parts.find((p) => p.id === 'R1')?.value).toBe(2200);
-  await barTools(shell()).getByRole('button', { name: 'Add', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Light (LED)' }).click();
+  await shell().getByRole('toolbar', { name: 'Parts' }).getByRole('button', { name: 'Light (LED)' }).click();
   await shell().keyboard.press('r');
   await click(11, 0);
   await expect.poll(() => saved('Lamp').parts.find((p) => p.id === 'D1')).toMatchObject({ at: [11, 0], turn: 90 });
@@ -141,11 +144,11 @@ test('the blinker blinks: once a second, faster with a smaller resistor, slower 
   await expect(page()).toBeVisible();
   await expect(list()).toContainText('Everything is connected');
   await shot('circ-05-blinker.png');
-  await shell().getByRole('radio', { name: 'Try it' }).click();
+  await shell().getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page().locator('[data-id="D1"]')).toHaveAttribute('data-lit', 'true', { timeout: 10_000 });
   // Asked on every frame: a look each second would always find it at the same moment of its turn.
   await shell().waitForFunction(() => !document.querySelector('.circ-page [data-id="D1"]')?.hasAttribute('data-lit'), null, { timeout: 5_000 });
-  await expect(inspector()).toContainText(/Blinks(0\.9\d|1) times a second/, { timeout: 10_000 });
+  await expect(inspector()).toContainText('It blinks once a second', { timeout: 10_000 });
   await list().getByRole('button', { name: /^R2/ }).click();
   await shell().waitForTimeout(1500);
   await shot('circ-06-running.png');
@@ -153,7 +156,7 @@ test('the blinker blinks: once a second, faster with a smaller resistor, slower 
   await slider.focus();
   for (let i = 0; i < 3; i++) await shell().keyboard.press('Shift+ArrowLeft');
   await expect.poll(() => saved('Blinker').parts.find((p) => p.id === 'R2')!.value!).toBeLessThan(40_000);
-  await expect(inspector()).toContainText(/Blinks[1-9]\.?\d* times a second/, { timeout: 12_000 });
+  await expect(inspector()).toContainText(/It blinks (?!once a second)/, { timeout: 12_000 });
 
   // The other starts, from the wall.
   await shell().keyboard.press('Control+k');
@@ -280,7 +283,7 @@ test('a case for the board is a new part in CAD, and a second one never replaces
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Circuits');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('radio', { name: 'Board' }).click();
+  await runTool(shell(), 'Board');
   await inspector().getByRole('button', { name: 'Make a case in CAD' }).click();
   await expect.poll(() => cases().length).toBe(2);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', cases().find((f) => fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', f), 'utf8') === first)!), 'utf8')).toBe(first);

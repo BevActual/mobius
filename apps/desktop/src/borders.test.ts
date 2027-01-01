@@ -13,13 +13,12 @@ import { describe, expect, it } from 'vitest';
 /** What common/ still takes from an app. */
 const COMMON_USES: Record<string, string> = {
   'between/file-out.ts': 'photo slides',
-  'library/FilesRecent.tsx': 'sheets slides',
+  'library/FileLook.tsx': 'sheets slides',
   'library/NotesSidebar.tsx': 'notes',
   'library/file-cover.ts': 'photo',
   'library/starts.ts': 'sheets',
   'library/work-cover-draw.ts': '3d cad circuits design whiteboard',
   'media/video-export.ts': 'paint',
-  'work/Projects.tsx': 'notes',
   'work/actions.ts': 'database',
 };
 
@@ -33,7 +32,7 @@ const APP_USES: Record<string, string> = {
   database: 'money',
   docs: 'notes',
   health: 'money',
-  home: 'mail messages money store',
+  home: 'messages money',
   mail: 'files sheets tasks',
   messages: 'browser mail',
   music: 'notes',

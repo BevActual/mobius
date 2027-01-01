@@ -15,7 +15,7 @@ were.
 - **Words that match nothing.** The launcher offers to ask Mobius or search the web. Choose what it offers, and in what
   order, in **Settings › Keyboard and shortcuts › Launcher › Fallbacks**.
 
-Ctrl+K opens just the field, with **All apps**, **Home** and **Activity** beside it. Press the down arrow for the rest: your
+Ctrl+K opens just the field, with **All apps**, **Desk** and **Activity** beside it. Press the down arrow for the rest: your
 next event, tasks due today, unread mail, what waits for you, and your pinned apps. The open app's icon at the top left
 opens it with all of that showing. Model use can be added in **Settings › Keyboard and shortcuts › Launcher ›
 Widgets**.

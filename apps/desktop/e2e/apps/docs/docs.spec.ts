@@ -30,17 +30,20 @@ const BRIEF = '# Offsite brief\n\n## Why we are going\n\nWe have been talking fo
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
   await shell().keyboard.press('Enter');
+  // With no document yet, Docs shows what can be started.
+  const starts = shell().getByRole('dialog', { name: 'Docs', exact: true });
+  await expect(editor().or(starts).first()).toBeVisible();
+  if (await starts.isVisible()) await starts.getByRole('button', { name: 'New document', exact: true }).click();
   await expect(editor()).toBeVisible();
 }
 
 test('a new document is written on the page with formatting and kept as Markdown, with its outline beside it', async () => {
   await start();
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
   await expect(page()).toBeVisible();
   await expect.poll(() => fs.existsSync(file('Documents/Untitled.md'))).toBe(true);
   await page().click();
@@ -690,61 +693,6 @@ test('asked to, Mobius shows a document beside the work, and it stays as the per
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
 });
 
-test('with the new look off, the top bar’s tabs: View swaps the tools, a table brings the Table tab, and leaving the table goes back', async () => {
-  await start();
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
-  await expect(page()).toBeVisible();
-  await runTool(shell(), 'New look');
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  const format = shell().getByRole('toolbar', { name: 'Format' });
-  // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
-  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'Layout', 'Review', 'View']);
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // View: the panels, Zoom and Window; Docs' own tools step aside but stay where they were.
-  await tabs.getByRole('tab', { name: 'View', exact: true }).click();
-  await expect(format).toBeHidden();
-  await expect(shell().getByRole('group', { name: 'Zoom' })).toBeVisible();
-  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
-  // Alt and the tab's letter choose it; the tab is remembered when Docs is opened again.
-  await shell().keyboard.press('Alt+h');
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // A table: the Table tab comes after a divider and is chosen, with its rows and columns as buttons.
-  await page().click();
-  await expect(page()).toBeFocused();
-  // The editor puts its selection back a moment after it takes the keyboard: the title was still chosen in it.
-  await shell().waitForTimeout(100);
-  await shell().keyboard.press('Control+End');
-  await shell().keyboard.type('Before the table');
-  await expect(page()).toContainText('Before the table');
-  await format.getByRole('button', { name: 'Table' }).click();
-  await expect(page().locator('table')).toHaveCount(1);
-  const table = tabs.getByRole('tab', { name: 'Table' });
-  await expect(table).toHaveAttribute('aria-selected', 'true');
-  await expect(table).toHaveAttribute('data-contextual', 'true');
-  await shell().getByRole('toolbar', { name: 'Table' }).getByRole('button', { name: 'Row below' }).click();
-  await expect(page().locator('table tr')).toHaveCount(4);
-  // Out of the table, the Table tab goes and Home is back.
-  await page().getByText('Before the table').click();
-  await expect(table).toHaveCount(0);
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // Insert and Layout have their own tools.
-  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
-  await expect(shell().getByRole('group', { name: 'Blocks' }).getByRole('button', { name: 'Divider' })).toBeVisible();
-  await tabs.getByRole('tab', { name: 'Layout', exact: true }).click();
-  await expect(shell().getByRole('group', { name: 'Page' }).getByRole('button', { name: 'Page setup…' })).toBeVisible();
-  if (process.env.MOBIUS_SCREENS) {
-    for (const t of ['Home', 'Insert', 'Layout', 'Review']) {
-      await tabs.getByRole('tab', { name: t, exact: true }).click();
-      await shell().waitForTimeout(400);
-      await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `docs-${t.toLowerCase()}.png`) });
-    }
-  }
-});
-
 test('a document goes out as a Word file, and a Word file opens as a new document with its words and lists', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
@@ -828,7 +776,7 @@ for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as 
     fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
     fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
     model = await startModel([]);
-    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
@@ -860,7 +808,7 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
     fs.writeFileSync(path.join(userData, 'workspace', p), text);
   }
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // A Mobius server, stood in for: docs/Work is shared by this person already.
   await shell().evaluate(() => {

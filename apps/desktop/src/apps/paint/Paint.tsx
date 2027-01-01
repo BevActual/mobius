@@ -3,12 +3,12 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { SideNew } from '../../common/library/SideNew';
-import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, useNoSide, PanelLayout, useListPlace } from '../../ui';
+import { ToolbarUndoFrom, AppMenu, Button, Slider, Segmented, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, PanelLayout, useListPlace } from '../../ui';
 import { roomIn, SIZES, MAX_SIDE } from './paint-doc';
 import { PaintBetween, PaintPlaced } from './PaintBetween';
 import { PaintMouths } from './PaintMouths';
@@ -41,18 +41,8 @@ import { usePaintKeys } from './canvas/usePaintKeys';
 import { toolSettings } from './canvas/toolSettings';
 import type { Later } from './canvas/later';
 
-/** The pictures, newest first, each with a small picture of itself. */
-const PAINT_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'select', label: 'Select', key: 'S' }, { id: 'adjust', label: 'Adjust', key: 'A' }, { id: 'image', label: 'Image', key: 'I' }] as const;
 
-function PaintTabs() {
-  useToolbarTabs(PAINT_TABS);
-  return null;
-}
 
-const barText = (label: string, title: string, onClick: () => void, disabled = false, pressed?: boolean) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled}
-    {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function PaintSidebar({ paint }: { paint: PaintState }) {
   const [query, setQuery] = useState('');
@@ -163,23 +153,20 @@ function useLayersAt(): [LayersAt, (at: LayersAt) => void] {
 export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
   const animated = !!paint.open?.animation;
   const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
-  const desk = useNoSide();
   const [layersAt, setLayersAt] = useLayersAt();
   const putAt = useRef(setLayersAt);
   putAt.current = setLayersAt;
-  const layersPanel: PanelSpec = useMemo(() => ({ ...(desk ? { id: 'layers-side', onHide: () => putAt.current('card'), hideLabel: 'Back to a small card' } : { id: 'layers' }), name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated, desk]);
+  const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers-side', onHide: () => putAt.current('card'), hideLabel: 'Back to a small card', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated]);
   const voice = useVoiceWords(paint);
   const { reveal } = paint.mouthsPanel;
   const mouths: PanelSpec = useMemo(() => ({ id: 'mouths', name: 'Mouths', dock: 'right', size: 280, group: 'paint-side', reveal, render: () => <PaintMouths paint={paint} voice={voice} onOpenVoice={onOpenVoice} /> }), [paint, voice, onOpenVoice, reveal]);
   // A picture open is Paint's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
-  // In the new look the list stays: the left panel is there anyway, with the open work.
-  const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open && (!desk || layersAt === 'side') ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} layersAt={layersAt} onLayers={setLayersAt} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...listPanels, ...(paint.open && layersAt === 'side' ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} layersAt={layersAt} onLayers={setLayersAt} /></PanelLayout>;
 }
 
 function PaintPage({ paint, toVideo, onPictures, layersAt, onLayers }: { paint: PaintState; toVideo?: ToVideo; layersAt: LayersAt; onLayers: (at: LayersAt) => void; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
-  const listAt = useListPlace(), desk = useNoSide() && !!paint.open;
+  const listAt = useListPlace(), desk = !!paint.open;
   /** The picture is behind the bar, so the glass on it turns dark (new-look.css). */
   const [covered, setCovered] = useState(false);
   const [making, setMaking] = useState(false);
@@ -248,9 +235,9 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
   const w = { ...w9, ...toolSettings(w9) };
   Object.assign(later, w);
   const {
-    one, desk, part, setPart, tool, setTool, hold, anim, setSizing, videoRow, sel, layer, lifting, grid, setExporting,
+    part, setPart, tool, setTool, hold, anim, setSizing, videoRow, sel, layer, lifting, grid, setExporting,
     zoomRows, filt, startFilter, paintingRow, selectCmd, lastSel, setFillMade, setFillAsk, fillBusy, setGrid,
-    toggleAnimation, settings, zoomTools, host, shownTool, grabHint, pan, angle, screen, open, onDown, onMove, onUp,
+    toggleAnimation, zoomTools, host, shownTool, grabHint, pan, angle, screen, open, onDown, onMove, onUp,
     typingRef, stroke, pointer, redraw, typing, view, setTyping, commitTyping, fillAsk, fillMade, fillCmd, runFill,
     filterCmd, setFilt, repaint, endRepaint, setRepaint, startRepaint, lift, cancelLift, commitLift, sizing, sending,
     setSending, exporting, onMask, playing, frameNow,
@@ -277,10 +264,9 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
   return (
     <>
       <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
-      {one ? <>
-        <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
+      <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
           tool={toolOf} layers={layers} guides={{ words: guideWords, on: symmetry !== 'off' || persp.kind !== 'off', rows: guideRows }}
-          over={desk ? (selection) => <PaintHand tool={tool} tools={toolOf} hold={hold} brush={brush} setBrush={setBrush} onColor={setColor} size={size} settings={ownSettings} selection={selection} has={!!sel} busy={footTaken} /> : null}
+          over={(selection) => <PaintHand tool={tool} tools={toolOf} hold={hold} brush={brush} setBrush={setBrush} onColor={setColor} size={size} settings={ownSettings} selection={selection} has={!!sel} busy={footTaken} />}
           add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: !roomIn(paint.layers), run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: !roomIn(paint.layers), run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: !roomIn(paint.layers), run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }, { label: 'Mouths…', run: () => paint.showMouths() }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
@@ -292,94 +278,6 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
             adjust: { run: selectCmd.adjust, off: !roomIn(paint.layers) }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
             transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
             canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
-        {!desk && <div className="paint-over" role="toolbar" aria-label="Tool settings">
-          {(part === 'draw' || part === 'select') && settings}
-          <span className="paint-over-end">{zoomTools}</span>
-        </div>}
-      </> : <>
-      <ToolbarControls label="Pictures">
-        {barText('Pictures', 'Show your pictures, to open another one', onPictures)}
-      </ToolbarControls>
-      <ToolbarControls label="Paint">
-        <ToolbarItem priority="keep">
-          <div className="paint-tools" role="radiogroup" aria-label="Tool">
-            {TOOLS.map((t) => (
-              <button key={t.id} type="button" role="radio" aria-checked={tool === t.id} className="strip-btn paint-tool" aria-label={t.name} title={`${t.name} (${t.key})`} onClick={() => setTool(t.id)}><Icon d={t.icon} /></button>
-            ))}
-          </div>
-        </ToolbarItem>
-        {settings}
-        <span className="paint-tb-spacer" aria-hidden="true" />
-        <ToolbarItem priority="low" menu={zoomRows}>
-          {zoomTools}
-        </ToolbarItem>
-      </ToolbarControls>
-      <PaintTabs />
-      {/* Select: what is picked, and what to do with it. */}
-      <ToolbarControls label="Selection" tab="select">
-        {barText('Select all', 'Select all (Ctrl+A)', selectCmd.all)}
-        {barText('Deselect', 'Deselect (Ctrl+D)', selectCmd.none, !sel)}
-        {barText('Reselect', 'Reselect (Ctrl+Shift+D)', selectCmd.again, !!sel || !lastSel.current)}
-        {barText('Invert', 'Invert selection (Ctrl+Shift+I)', selectCmd.invert)}
-      </ToolbarControls>
-      <ToolbarControls label="With the selection" tab="select">
-        {barText('Fill with color', 'Fill with the brush color (Alt+Backspace)', selectCmd.fill)}
-        {barText('Clear', 'Clear what is selected (Delete)', selectCmd.clear, !sel)}
-        {barText('Generative fill…', 'Fill the selection with what you describe, or remove what is there', () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, !sel || fillBusy)}
-        {barText(sel ? 'Layer via copy' : 'Duplicate layer', sel ? 'Copy the selection to a new layer (Ctrl+J)' : 'Duplicate the layer (Ctrl+J)', selectCmd.copyToLayer)}
-        {barText('Crop to selection', 'Crop the picture to the selection', selectCmd.crop, !sel)}
-      </ToolbarControls>
-      {/* Adjust: filters on the layer, and adjustment layers. */}
-      <ToolbarControls label="Filters" tab="adjust">
-        {FILTERS.map((f) => <Fragment key={f.kind}>{barText(`${f.name}…`, `${f.name} the layer${sel ? ', inside the selection' : ''}`, () => startFilter(f.kind), !!filt || !layer || !!layer.adjust)}</Fragment>)}
-      </ToolbarControls>
-      <ToolbarControls label="Layers" tab="adjust">
-        {barText('Adjustment layer', 'A new adjustment layer: levels, color and more, changeable later', selectCmd.adjust, !roomIn(paint.layers))}
-        {barText(layer?.clip ? 'Release clip' : 'Clip to below', layer?.clip ? 'Release clipping mask (Ctrl+Alt+G)' : 'Clip to the layer below (Ctrl+Alt+G)', selectCmd.clip, !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1)}
-      </ToolbarControls>
-      {/* Image: turn, flip and size the picture; grid and frames. */}
-      <ToolbarControls label="Transform" tab="image">
-        {barText(lifting ? 'Apply transform' : 'Free transform', lifting ? 'Apply transform (Enter)' : 'Free transform (Ctrl+T)', selectCmd.transform)}
-        {barText('Flip across', 'Flip horizontal', selectCmd.flipH)}
-        {barText('Flip down', 'Flip vertical', selectCmd.flipV)}
-        {barText('Rotate right', 'Rotate 90° clockwise', () => selectCmd.turn(1))}
-        {barText('Rotate left', 'Rotate 90° anticlockwise', () => selectCmd.turn(-1))}
-      </ToolbarControls>
-      <ToolbarControls label="Size" tab="image">
-        {barText('Canvas size…', 'Change the canvas around the picture', () => setSizing('canvas'))}
-        {barText('Image size…', 'Scale the whole picture', () => setSizing('image'))}
-      </ToolbarControls>
-      <ToolbarControls label="Show" tab="image">
-        {barText('Pixel grid', 'Show the pixel grid when zoomed in', () => setGrid(!grid), false, grid)}
-        {barText('Animation', 'Draw frame by frame, on a timeline', toggleAnimation, false, !!anim)}
-      </ToolbarControls>
-      <AppMenu label="Paint" entries={[
-        ...fileEntries(paint, onNew, onOpen, () => setExporting(true)),
-        { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
-        { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },
-        { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: !!sel || !lastSel.current, run: selectCmd.again },
-        { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: selectCmd.invert },
-        { label: 'Fill with color', keys: 'Alt+Backspace', separated: true, run: selectCmd.fill },
-        { label: 'Clear selection', keys: 'Delete', disabled: !sel, run: selectCmd.clear },
-        { label: 'Generative fill…', disabled: !sel || fillBusy, run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); } },
-        { label: sel ? 'Layer via copy' : 'Duplicate layer', keys: 'Ctrl+J', run: selectCmd.copyToLayer },
-        { label: 'New adjustment layer', disabled: !roomIn(paint.layers), run: selectCmd.adjust },
-        { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
-        ...FILTERS.map((f, i): MenuEntry => ({ label: `${f.name}…`, separated: i === 0, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })),
-        paintingRow,
-        { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
-        { label: 'Canvas size…', run: () => setSizing('canvas') },
-        { label: 'Image size…', run: () => setSizing('image') },
-        { label: 'Pixel grid', checked: grid, separated: true, run: () => setGrid(!grid) },
-        { label: 'Animation', checked: !!anim, run: toggleAnimation },
-        ...(anim ? [{ label: 'Export animation to Photo', run: () => void paint.exportAnimation() }, ...videoRow] : []),
-        { label: lifting ? 'Apply transform' : 'Free transform', keys: lifting ? 'Enter' : 'Ctrl+T', separated: true, run: selectCmd.transform },
-        { label: 'Flip horizontal', run: selectCmd.flipH },
-        { label: 'Flip vertical', run: selectCmd.flipV },
-        { label: 'Rotate 90° clockwise', run: () => selectCmd.turn(1) },
-        { label: 'Rotate 90° anticlockwise', run: () => selectCmd.turn(-1) },
-      ]} />
-      </>}
       <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
         <div className="paint-turn" style={angle ? { transform: `rotate(${angle}deg)` } : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}
@@ -469,7 +367,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       {sending && anim && <PaintToVideo name={open.name} sound={(open.sounds ?? []).some((s) => !s.muted)} fps={anim.fps} seconds={lengthOf(paint.layers, anim.length) / anim.fps} onSave={paint.save} to={toVideo!} onSay={paint.setMessage} onClose={() => setSending(false)} />}
       {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
-      {desk ? <div className="paint-notes"><ZoomNow zoom={view.zoom} turned={angle !== 0}>{zoomTools}</ZoomNow>{foot}</div> : foot}
+      <div className="paint-notes"><ZoomNow zoom={view.zoom} turned={angle !== 0}>{zoomTools}</ZoomNow>{foot}</div>
     </>
   );
 }

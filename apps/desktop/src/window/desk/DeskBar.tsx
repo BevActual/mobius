@@ -5,6 +5,7 @@ import { UNASKED } from '../../launcher/unasked';
 import { LivingTrefoil } from '../../ui';
 import { canMove, leaveBehind } from './desk-glide';
 import { DeskIcon } from './DeskParts';
+import { ALL_APPS } from '../parts';
 import type { DeskWindow } from './DeskLayer';
 import type { DeskThing } from './desk-view';
 import { showShelf, useShelf, type ShelfApp } from './desk-shelf';
@@ -47,6 +48,12 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
     setAll(false); setQuery('');
   }, [setAll]);
   const allApps = useCallback(() => { setTyping(false); setAll(true); }, [setAll]);
+  // All apps, asked for from a menu.
+  useEffect(() => {
+    const on = (e: Event) => { e.preventDefault(); allApps(); };
+    window.addEventListener(ALL_APPS, on);
+    return () => window.removeEventListener(ALL_APPS, on);
+  }, [allApps]);
   const close = (back = true) => { shut(); if (back) allButton.current?.focus(); };
   const openApp = (app: AppId) => { if (launch.openApp(app) !== 'shelf') shut(); };
   const start = (from?: string) => { const app = shelf; if (!app) return; shut(); w.startFrom(app, from); };

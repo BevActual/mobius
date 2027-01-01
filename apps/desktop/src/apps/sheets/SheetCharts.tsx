@@ -1,18 +1,36 @@
-import type { CSSProperties, KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { arriveGap } from '../../common/basics/arrive';
+import { FADE_MS, GROW_MS } from '../../common/basics/motion';
 import type { SheetChart } from '@mobius/shared';
 import { Chart } from '../../ui';
 import { chartSays, type ChartBar } from './sheets-says';
 import { chartData, type NumberFormat } from './sheets-view';
 
-/** One value for each name, a row each: the name, its bar, its figure. */
-function Bars({ label, bars }: { label: string; bars: readonly ChartBar[] }) {
+/** One value for each name, a row each: the name, its bar, its figure. What Mobius just added grows in, once; a bar that was there glides (sheets.css). */
+function Bars({ label, bars, news }: { label: string; bars: readonly ChartBar[]; news: object | null | undefined }) {
   const top = Math.max(...bars.map((b) => b.value));
+  const list = useRef<HTMLUListElement>(null);
+  const seen = useRef<ReadonlySet<Element>>(new Set());
+  const played = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    const all = [...(list.current?.querySelectorAll<HTMLElement>('i') ?? [])];
+    const came = all.map((bar, i) => ({ bar, i })).filter(({ bar }) => !seen.current.has(bar));
+    seen.current = new Set(all);
+    if (!news || played.current === news) return;
+    played.current = news;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const { bar, i } of came) {
+      if (calm) { bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' }); continue; }
+      bar.style.transformOrigin = 'left';
+      bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: GROW_MS, delay: i * arriveGap(all.length), easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' });
+    }
+  });
   return (
-    <ul className="sheet-bars" role="list" aria-label={label}>
+    <ul ref={list} className="sheet-bars" role="list" aria-label={label}>
       {bars.map((b, i) => (
         <li key={`${b.name}${i}`}>
           <span title={b.name}>{b.name}</span>
-          <i aria-hidden="true" style={{ ['--part' as string]: top > 0 ? b.value / top : 0 } as CSSProperties} />
+          <i aria-hidden="true" data-at={i} style={{ ['--part' as string]: top > 0 ? b.value / top : 0 } as CSSProperties} />
           <b>{b.text}</b>
         </li>
       ))}
@@ -51,7 +69,7 @@ export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, val
           <figure key={idOf(c)} className="sheet-chart" data-proposed={isNew || undefined} data-chosen={chosen === c.at || undefined} tabIndex={0} aria-label={`Chart: ${name}`} onClick={() => onChoose(c.at)} onKeyDown={key}>
             <figcaption><strong>{said?.says ?? said?.about ?? name}</strong>{said?.says && <span>{said.about}</span>}</figcaption>
             {!drawn ? <p className="note-empty">No numbers in {c.range} to draw.</p>
-              : said?.bars ? <Bars label={said.about} bars={said.bars} />
+              : said?.bars ? <Bars label={said.about} bars={said.bars} news={news} />
                 : <Chart label={name} kind={c.kind} categories={drawn.categories} series={drawn.series.length === 1 ? [{ ...drawn.series[0]!, color: 'green' }] : drawn.series} height={180} proposed={isNew} {...(news === undefined ? {} : { news })} />}
           </figure>
         );

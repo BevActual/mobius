@@ -103,9 +103,7 @@ export function usePaintKeys(w: WithSelectCommands) {
     window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, [paint, fit, zoomTo, tool, brush, setBrush, redraw, undo]);
-  return {
-
-  };
+  return {};
 }
 
 export type WithPaintKeys = WithSelectCommands & ReturnType<typeof usePaintKeys>;

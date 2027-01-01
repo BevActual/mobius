@@ -17,11 +17,6 @@
 .ui-toolbar-group[aria-label="Slides"] .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
 .ui-toolbar-group[aria-label="Slides"] .strip-btn:disabled { opacity: 0.35; }
 .ui-toolbar-group[aria-label="Slides"] .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.ui-toolbar-group[aria-label="Slides"] .slides-more { min-width: var(--sp-4); padding: 0 2px; margin-left: -2px; }
-.ui-toolbar-group[aria-label="Slides"] .slides-more svg { width: var(--sp-3); height: var(--sp-3); }
-.slides-play-btn { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
-.slides-play-btn svg { width: var(--sp-3); height: var(--sp-3); fill: currentColor; stroke: none; }
-.slides-play-btn:hover { filter: brightness(1.06); }
 
 /* A plain text button inside the page (the OK on a problem line). */
 .slides-page .slides-tool { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); }
@@ -153,13 +148,9 @@
 .slide-presenter-now { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); min-width: 0; }
 .slide-presenter-side { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; min-height: 0; }
 .slide-presenter-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: rgba(255, 255, 255, 0.6); }
-.slide-presenter-clock { align-self: flex-end; font-family: var(--font-mono); font-size: var(--fs-display); font-variant-numeric: tabular-nums; color: #fff; }
 .slide-presenter-next .slide-face { font-size: min(0.55vw, 1vh); border-radius: var(--radius-control); opacity: 0.9; }
 .slide-presenter-end { margin: 0; padding: var(--sp-4); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); font-size: var(--fs-md); }
 .slide-presenter-notes { flex: 1; min-height: 0; overflow-y: auto; margin: 0; font-size: var(--fs-2xl); line-height: 1.5; white-space: pre-wrap; color: #fff; }
-.slide-presenter-go { display: flex; gap: var(--sp-2); }
-.slide-presenter-go button { flex: 1; height: var(--control-h-lg); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.12); color: #fff; font-size: var(--fs-md); }
-.slide-presenter-go button:disabled { opacity: 0.35; }
 
 /* Play's transitions. Dissolve fades the slide in; Push slides the old one out as the new one comes in beside it;
    Move in brings the new one over the old. Going back runs them the other way. None cuts. */
@@ -183,9 +174,6 @@
   .slide-play-progress span { transition: none; }
 }
 
-/* Play tab: how long the deck runs, beside its buttons. */
-.slides-play-facts { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
-
 /* Free boxes: text boxes and shapes over the layout, placed in percent of the slide (slides-format.ts). */
 .slide-face { position: relative; }
 .slide-face .slide-boxes { position: absolute; inset: 0; pointer-events: none; }
@@ -207,10 +195,6 @@
 .slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
 .slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }
 .slides-canvas textarea.slide-box-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: text; }
-/* (Named apart from the Format panel's Style swatches, which these rules would squash into circles.) */
-.strip-btn.slides-colour, .strip-btn.slides-colour:hover, .strip-btn.slides-colour[aria-pressed="true"] { background: var(--swatch); }
-.slides-colour { width: calc(var(--control-h) - 8px); height: calc(var(--control-h) - 8px); border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
-.slides-colour[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 /* A chart box: drawn in the slide's own units, its words the slide's colour. */
 .slide-face .slide-box[data-kind="chart"] { padding: 0; }
 .slide-face .slide-box[data-kind="table"] { padding: 0; align-items: flex-start; }
@@ -289,12 +273,6 @@
 }
 
 /* The new look (new-look.css): the slides are the left panel, on its color, and the bar shows a box's color. */
-.slides-side { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.slides-side > :last-child { flex: 1; min-height: 0; }
-.slides-side-turn { flex: none; display: flex; align-items: center; gap: 6px; height: var(--row-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
-.slides-side-turn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.slides-side-turn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; transform: rotate(90deg); }
-.app[data-one] .slides-page .slides-side .slides-nav { flex: 1; border: 0; background: none; padding: var(--sp-2) var(--sp-2) var(--sp-6) 0; }
 .app[data-one] .slides-page .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 3px var(--one-tint); }
 .app[data-one] .slides-page .slides-thumb[data-proposed] .slide-face { outline: 0; box-shadow: -4px 0 0 #7480ff; }
 .slides-bar-swatch { display: block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }

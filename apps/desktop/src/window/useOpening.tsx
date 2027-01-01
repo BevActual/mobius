@@ -21,7 +21,7 @@ import { appOf, thingOf } from '../things';
 import { takeFilePastes } from '../common/between/file-paste';
 import { OPEN_SOURCE_EVENT } from '../mobius/second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../common/pages/save-pdf';
-import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
+import { ALL_APPS, focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
 import type { Later } from './later';
 
@@ -51,6 +51,13 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherShown.current = true;
     setLauncherOpen(true);
   }, []);
+  // All apps, from a menu: the Desk's own where the Desk is on screen (DeskBar), else the launcher, open on its apps.
+  const [launcherApps, setLauncherApps] = useState(0);
+  const openAllApps = useCallback(() => {
+    if (!window.dispatchEvent(new Event(ALL_APPS, { cancelable: true }))) return;
+    if (!launcherShown.current) openLauncher(true);
+    setLauncherApps((n) => n + 1);
+  }, [openLauncher]);
   // Ctrl+O in Notes: the launcher, narrowed to Notes.
   const [launcherScope, setLauncherScope] = useState<{ app: AppId; n: number } | undefined>(undefined);
   const openLauncherIn = useCallback((scopeApp: AppId) => {
@@ -60,10 +67,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     setLauncherAbout(undefined);
     setLauncherOpen(true);
   }, []);
-  const [hubOpen, setHubOpen] = useState(false);
   const [taskFocus, setTaskFocus] = useState(0);
-  const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
-  const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
   const closeLauncher = useCallback(() => {
     // At once, not at the next render: the launcher's key pressed right after it closes opens it again rather than
     // being taken for a second press while it is open.
@@ -311,8 +315,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     setFocused(chat);
   }, [conversation.state.items]);
   return {
-    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherWhole, launcherScope, openLauncherIn, hubOpen,
-    taskFocus, setTaskFocus, openHub, closeHub, closeLauncher, openSettings, showPage, openChangedFile, openTarget,
+    launcherAgain, launcherAbout, clipboardHistory, systemSearch, openLauncher, launcherWhole, launcherScope, openLauncherIn,
+    taskFocus, setTaskFocus, launcherApps, openAllApps, closeLauncher, openSettings, showPage, openChangedFile, openTarget,
     launcherSources,
   };
 }

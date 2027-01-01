@@ -4,6 +4,7 @@ import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { describeAction } from '../../common/work/actions';
+import { memoryPage } from '../../common/work/Projects';
 import { whenLabel } from '../../common/time/home-view';
 import { FORESIGHT, KIND_APP, changeForesight, discard, kept as keptReady, leave, putBack, reasons, foresightState, useForesightState, type Ready } from '../../apps/home/foresight';
 import { keepWork } from '../../apps/home/foresight-keep';
@@ -97,9 +98,25 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       more: [{ label: 'Open the thread', run: () => conversation.select(c.id) }, { label: 'Put away', run: () => kept.done(failedKey(c)) }] };
   };
 
+  // ---- What Mobius learned in a space's threads: each line is kept on the space's memory page, or discarded, from here.
+  const learnedIn = (page: string) => projects.list.find((p) => memoryPage(p) === page);
+  const lines = wikiIncoming.waiting.filter((c) => { const p = learnedIn(c.page); return p && ours(p.id); });
+  const settleLine = (c: typeof lines[number], keep: boolean) => hold(`line:${c.id}`, async () => {
+    const wiki = window.mobius.wiki, r = await (keep ? wiki?.keepChange?.(c.id) : wiki?.declineChange?.(c.id))?.catch(() => null);
+    if (!r?.ok) { setToast(r ? r.message : 'That could not be done.'); return; }
+    await wikiIncoming.load();
+    const line = 'line' in r ? String(r.line) : null;
+    setUndo({ text: `${keep ? 'Kept in the memory of' : 'Discarded for'} ${learnedIn(c.page)?.name ?? 'the space'}`, undo: async () => { await wiki?.undoChange?.(c, line)?.catch(() => null); await wikiIncoming.load(); } });
+  });
+  const lineNeed = (c: typeof lines[number]): Need => {
+    const open = () => { setWikiPlace({ kind: 'shared' }); openApp('wiki'); };
+    return { key: `line:${c.id}`, app: 'wiki', title: c.text, line: 'Learned for this space, not kept yet', space: nameOf(learnedIn(c.page)?.id), verb: 'Keep', here: true, open, act: () => settleLine(c, true),
+      more: [{ label: 'Edit in Notes', run: open }, { label: 'Discard', separated: true, run: () => void settleLine(c, false) }] };
+  };
+
   // ---- The inbox: mail to answer, invitations, updates due, suggested changes; tasks due go under Today.
   const { inbox } = w;
-  const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: inbox, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
+  const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting.filter((c) => !learnedIn(c.page)), learned: learnedMemory, mail: inbox, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
   const spaceOf = (i: InboxItem) => (i.project ?? (i.task ? projects.list.find((p) => p.list === i.task!.list)?.id : undefined)) ?? null;
   const foresight = !space && preferences.value.foresight === 'on';
   const answered = new Set(foresight ? ready.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])) : []);
@@ -116,7 +133,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   };
   const aside = (item: InboxItem): MenuEntry[] => LATER.map((l, i) => ({ label: i === 0 ? 'Later today' : l.label, separated: i === 0, run: () => kept.later(item.key, laterUntil(l.id, new Date())) }));
   const inboxNeed = (item: InboxItem): Need => ({
-    key: item.key, ...(item.kind === 'reply' ? { at: item.at } : {}), app: item.app, title: item.name, line: item.text, space: nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
+    key: item.key, ...(item.kind === 'reply' ? { at: item.at } : {}), app: item.app, title: item.name, line: item.text, space: item.kind === 'update' ? undefined : nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
     open: () => openItem(item), act: item.task ? () => finish(item) : () => openItem(item),
     more: [...(item.task ? [{ label: 'Open', run: () => openItem(item) }] : [{ label: 'Done', run: () => void finish(item) }]), ...aside(item)],
   });
@@ -227,6 +244,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
       return { key: `noreply:${f.messageId}`, app: 'mail', title: f.subject || '(no subject)', line: `No reply from ${waitingOn(f.to)}`, verb: 'Open', open, act: open, more: [{ label: 'Stop waiting', run: () => void follow.set(f.messageId, null) }] };
     }),
+    ...lines.map(lineNeed),
     ...shown.filter((i) => i.kind !== 'task').map(inboxNeed),
     // Finished with nothing to answer or keep: said, but below what waits.
     ...finished.map((r) => { const n = runNeed(r); return finished.length > 1 ? { ...n, more: [...n.more, { label: `Put away all ${finished.length} finished`, separated: true, run: () => { for (const f of finished) handoffs.drop(f.conversation); } }] } : n; }),
@@ -238,8 +256,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const drafting = preferences.value.foresight === 'on' ? ready : [], drafted = new Set(drafting.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])));
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
-  const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
+  const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + lines.length + all.length);
 
   // What happened while the person was away is on its own card on the Desk, and not said twice.
   const { rest, ...gone } = splitAway(needs, space ? null : away);

@@ -20,7 +20,6 @@
 .ct-edit-head { display: flex; align-items: center; gap: var(--sp-4); }
 .ct-many h2, .ct-dupes h2 { margin: 0; font-size: var(--fs-xl); }
 .ct-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
-.ct-more { min-width: 32px; justify-content: center; }
 .ct-fields { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--sp-4); margin: 0; }
 .ct-fields > div { display: contents; }
 .ct-fields dt { color: var(--muted); font-size: var(--fs-sm); padding-top: 1px; }
@@ -113,9 +112,7 @@
 .app[data-one] .ct-list { padding-top: var(--bar-h); }
 .app[data-one] :is(.ct-pane > :not(.ct-card), .ct-suggest, .ct-dupes) { padding-top: calc(var(--bar-h) + var(--sp-3)); }
 .app[data-one] .ct-poster { padding-top: calc(var(--bar-h) + var(--sp-2)); }
-.app[data-one][data-app="contacts"] :is(.stage, .ui-panels-content):has(.ct-view[data-poster])::before { background: none; }
 /* White over the picture; with Mobius's panel beside it, the window's buttons stand over the panel instead. */
-.app[data-one][data-app="contacts"]:has(.ct-view[data-poster]):not(:has(.dock:is(.right, .inspector):not([data-floating], [hidden]))) .window-btn { color: #fff; }
 .app[data-one] .ct-letter { top: 0; }
 
 /* ---- With the Desk on (docs/design/contacts-app.md, The card): a calm card in one column, its main button and the chosen row

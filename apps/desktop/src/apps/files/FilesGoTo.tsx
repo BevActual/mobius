@@ -16,7 +16,7 @@ export async function folderTyped(typed: string, shownAs: (name: string) => stri
   for (const part of parts) {
     const names = await foldersIn(at);
     const found = names ? folderNamed(names, part, at ? undefined : shownAs) : null;
-    if (!found) return { problem: `There is no folder “${part}” in ${at ? at.split('/').map((p, i) => (i === 0 ? shownAs(p) : p)).join(' › ') : 'Workspace'}.` };
+    if (!found) return { problem: `There is no folder “${part}” in ${at ? at.split('/').map((p, i) => (i === 0 ? shownAs(p) : p)).join(' › ') : 'All files'}.` };
     at = at ? `${at}/${found}` : found;
   }
   return { path: at };

@@ -15,7 +15,7 @@ export function useShownScene(had: WithSceneFile, later: Later) {
   const {
     doc, through, geometry, cam, size, saved, finish, setThrough, trial, trialAt, editing, sculpting, filming, taking,
     stroke, modal, drawn, picked, setCutting, setEditing, setPicked, setSculpting, editMode, canvas, view, setGlFailed,
-    path, look, rendered, chosen, desk, pictureOf, picturesIn, solids,
+    path, look, rendered, chosen, pictureOf, picturesIn, solids,
   } = had;
   const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
   // Turned from there, the view goes round what the camera looks at, near or far.
@@ -28,7 +28,7 @@ export function useShownScene(had: WithSceneFile, later: Later) {
   const viewCam = camObject ? throughCamera(camObject, reach) : cam;
   /** A camera the view stands at (3D opens there with the Desk on): not drawn over the scene, nor pressed in place of it. */
   const eye = eyeOf(viewCam), way = sub3(viewCam.target, eye), long = Math.hypot(...way) || 1;
-  const standing = doc?.objects.find((o) => { if (!desk || o.kind !== 'camera' || o.id === chosen.at(-1)) return false; const at = sub3(o.at, eye), on = lookOf(o); return Math.hypot(...at) < long * 0.6 && (way[0] * on[0] + way[1] * on[1] + way[2] * on[2]) / long > 0.999; })?.id ?? null;
+  const standing = doc?.objects.find((o) => { if (o.kind !== 'camera' || o.id === chosen.at(-1)) return false; const at = sub3(o.at, eye), on = lookOf(o); return Math.hypot(...at) < long * 0.6 && (way[0] * on[0] + way[1] * on[1] + way[2] * on[2]) / long > 0.999; })?.id ?? null;
   const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
   /** The camera films are taken through. */
   const camera = saved?.objects.find((o) => o.id === (saved.camera ?? saved.objects.find((x) => x.kind === 'camera')?.id)) ?? null;

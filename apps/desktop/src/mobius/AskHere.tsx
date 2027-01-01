@@ -37,7 +37,7 @@ export function pickedNow(): Picked | null {
   // Cells in a sheet: the grid's chosen cells themselves, and the range's name from the name box.
   const cells = [...document.querySelectorAll<HTMLElement>('.stage [role="gridcell"][aria-selected="true"]')];
   if (cells.length > 0) {
-    const name = document.querySelector('.stage [aria-label="Selected cell"]')?.textContent?.trim() || cells.map((c) => c.getAttribute('aria-label')).filter(Boolean).join(', ');
+    const name = document.querySelector('.app [aria-label="Selected cell"]')?.textContent?.trim() || cells.map((c) => c.getAttribute('aria-label')).filter(Boolean).join(', ');
     const rows = new Map<Element, string[]>();
     for (const cell of cells) {
       const row = cell.parentElement ?? cell;

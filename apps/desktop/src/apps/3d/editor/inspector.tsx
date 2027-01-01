@@ -285,8 +285,8 @@ export function Modifiers({ o, editOne, onApply, onTakeOut, problem }: { onTakeO
   );
 }
 
-export function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onBevel, onMerge, onDelete, onLeave, bare }: {
-  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onBevel: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void; /** The bar has the tools. */ bare: boolean;
+export function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onBevel, onMerge, onDelete, onLeave }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onBevel: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
 }) {
   const set = new Set(picked);
   const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
@@ -302,11 +302,6 @@ export function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrud
       <p className="muted">{picked.length ? `Chosen: ${picked.length} corner${picked.length === 1 ? '' : 's'}, ${edges} edge${edges === 1 ? '' : 's'}, ${faces} face${faces === 1 ? '' : 's'}.` : `Click a ${mode === 'corner' ? 'corner' : mode === 'edge' ? 'edge' : 'face'} to choose it; Shift+click for more; A for all.`}</p>
       {mid && <Triple legend="Middle of chosen" unit="m" value={mid.map((v) => Math.round(v * 1e4) / 1e4) as Vec3} onChange={onMiddle} />}
       <div className="scene-row">
-        {!bare && <><Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
-        <Button disabled={!faces} onClick={onInset}>Inset</Button>
-        <Button disabled={edges !== 1} onClick={onLoopCut}>Loop cut</Button>
-        <Button disabled={!edges} onClick={onBevel}>Bevel</Button>
-        <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button></>}
         <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
       </div>
       <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>

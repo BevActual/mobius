@@ -53,7 +53,7 @@ export function byUse<T extends { key: string }>(things: readonly T[], used: rea
 }
 
 /** One thing on a card: something open (`tab`), or something kept that is not open now. */
-export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string; /** A message being written: its words so far. */ writing?: string; /** The space it is kept in, said on the Desk, which shows every space's. */ space?: string }
+export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; /** Open in a window of its own, which choosing it brings forward. */ away?: boolean; path: string | null; conversation?: string; url?: string; /** A message being written: its words so far. */ writing?: string; /** The space it is kept in, said on the Desk, which shows every space's. */ space?: string }
 
 const refOf = (ref: string): Record<string, unknown> => { try { return ref ? JSON.parse(ref) as Record<string, unknown> : {}; } catch { return {}; } };
 
@@ -84,9 +84,9 @@ const onlyLooked = (t: WorkItem): boolean => !t.ref && !t.pinned && !WHOLE.has(t
 
 /** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing, nor is an empty page. */
 export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string): DeskThing[] {
-  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t) && !onlyLooked(t));
+  const real = tabs.filter((t) => !(t.app === 'agent' && !t.ref) && !blankPage(t) && !onlyLooked(t));
   const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
-  return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
+  return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}), ...(t.away ? { away: true } : {}) }));
 }
 
 /** With the space each is kept in, by name; one in no space says nothing. */

@@ -32,7 +32,7 @@ export function useMobiusState(w: WithOpenApp) {
     inRooms, homes, inCircuits, circuits, inNotebook, nbooks, inMoney, books, inHealth, health, inMaps, maps, inForms, formsList, inCards, decks, inType, faces, inViews,
     views, inResearch, research, askingResearch, inReader, reading, inTerminal, lastTerminal, inDatabase, databases,
     inTasks, tasks, inMessages, chatSpaceSetup, chat, inFiles, files, inMail, mail, inVideo, video, inPhoto, photos,
-    inCode, code, inPaint, paint, inSheets, sheets, contacts, media, showBeside, openApp, liveOn, setOpened,
+    inCode, code, inPaint, paint, inSheets, sheets, contacts, media, openApp, liveOn, setOpened,
   } = w;
   const needsYou = conversation.list.reduce((sum, c) => sum + c.waiting, 0);
   const { settings, save: saveSettings, reload: reloadSettings } = useAgentSettings();
@@ -78,10 +78,10 @@ export function useMobiusState(w: WithOpenApp) {
     for (const step of steps) {
       if (!(await tasks.add(list, step, null))) return 'Not every step could be added to Tasks.';
     }
-    // Beside the conversation in the Agent app; elsewhere Tasks opens, with the agent panel still at hand.
-    if (!showBeside('tasks')) openApp('tasks');
+    // Tasks opens, with the thread still at hand.
+    openApp('tasks');
     return null;
-  }, [conversation.list, conversation.id, tasks, showBeside, openApp]);
+  }, [conversation.list, conversation.id, tasks, openApp]);
   // The print in the menu bar or notification area follows what the agent is doing, even with the window away.
   // "Done" shows when work ended while the window was in the background, until you come back to it.
   const [finishedAway, setFinishedAway] = useState(false);
@@ -146,17 +146,6 @@ export function useMobiusState(w: WithOpenApp) {
     add('video', turnMarks.video); add('sheets', turnMarks.sheets); add('code', turnMarks.code); add('views', viewMarks);
     if (touched.length > 0) setOpened((was) => (touched.every((id) => was.has(id)) ? was : new Set([...was, ...touched])));
   }, [turnMarks, viewMarks]);
-  // A page the agent opens while you talk to it in the Agent app shows in the browser beside the conversation.
-  // Pages opened in earlier turns, or in a conversation just switched to, are already seen.
-  const seenPages = useRef<{ conversation: string; calls: Set<string> } | null>(null);
-  useEffect(() => {
-    const { conversation: id, items } = conversation.state;
-    const opened = items.flatMap((item) => (item.kind === 'tool' && item.name === 'browser.open' && item.status === 'done' ? [item.callId] : []));
-    if (seenPages.current?.conversation !== id) { seenPages.current = { conversation: id, calls: new Set(opened) }; return; }
-    const fresh = opened.filter((call) => !seenPages.current!.calls.has(call));
-    fresh.forEach((call) => seenPages.current!.calls.add(call));
-    if (fresh.length > 0) showBeside('browser');
-  }, [conversation.state, showBeside]);
   return {
     needsYou, settings, saveSettings, reloadSettings, active, onStartPage, saved, onDocComments, surface, driveTasks,
     quitAsk, setQuitAsk, workingTitles, activity, marksReading, turnMarks, syncedIn, liveMarks, viewMarks,

@@ -108,9 +108,7 @@ export function useSceneKeys(had: WithGroupsAndCopies, later: Later) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-  return {
-
-  };
+  return {};
 }
 
 export type WithSceneKeys = WithGroupsAndCopies & ReturnType<typeof useSceneKeys>;

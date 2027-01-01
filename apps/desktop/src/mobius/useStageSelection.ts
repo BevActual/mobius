@@ -6,7 +6,7 @@ export interface StageSelection {
   now: string | null;
 }
 
-const cellsNow = () => document.querySelector('.stage [aria-label="Selected cell"]')?.textContent?.trim() || null;
+const cellsNow = () => document.querySelector('.app [aria-label="Selected cell"]')?.textContent?.trim() || null;
 
 /**
  * What is chosen in the open app right now: cells in a sheet (as "D2" or "B2:D9") or words in a note or document.

@@ -69,11 +69,9 @@ export function People({ img, faces, known, onFind, onChange }: { img: HTMLImage
   const list = 'photo-people-known';
   return (
     <Popover label="People" align="center" side="top" className="photo-people" onOpenChange={(o) => { if (o && faces === undefined) find(); }}
-      trigger={
-        <button type="button" className="photo-keywords-open" aria-label={names.length ? `People: ${names.join(', ')}` : 'People'} title={names.length ? names.join(', ') : 'Who is in this photo'}>
+      trigger={<button type="button" className="photo-keywords-open" aria-label={names.length ? `People: ${names.join(', ')}` : 'People'} title={names.length ? names.join(', ') : 'Who is in this photo'}>
           <Icon d={PERSON} />{names.length > 0 && <span>{names.length === 1 ? names[0] : `${names.length} people`}</span>}
-        </button>
-      }>
+        </button>}>
       <PopoverTitle>People</PopoverTitle>
       {busy ? <p className="photo-keyword-none" role="status">Looking for faces…</p>
         : faces === undefined ? null

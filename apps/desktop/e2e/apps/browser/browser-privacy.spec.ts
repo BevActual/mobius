@@ -70,7 +70,7 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   test.setTimeout(SETTLE_MS + 90_000);
   fixture = await startFixture();
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-netlog-')), 'net.json');
-  mobius = await launch(`${fixture.origin}/`, { tabsAt: 'top', env: { MOBIUS_CEF_SWITCHES: `log-net-log=${log} net-log-capture-mode=Default use-fake-device-for-media-stream use-fake-ui-for-media-stream` } });
+  mobius = await launch(`${fixture.origin}/`, { env: { MOBIUS_CEF_SWITCHES: `log-net-log=${log} net-log-capture-mode=Default use-fake-device-for-media-stream use-fake-ui-for-media-stream` } });
   await expect(mobius.shell.locator('.tab-title')).toHaveText(['Fixture home'], { timeout: 20_000 });
   // Typing in a field of Mobius's own window: until 0.1.45 its fields were asked about at Google (Chromium's autofill).
   const address = mobius.shell.getByRole('textbox', { name: 'Address or question' });

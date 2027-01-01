@@ -24,7 +24,9 @@ import { DeskThread, ThreadBar } from './DeskThread';
 import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, withSpaces, type DeskThing, type DeskView } from './desk-view';
+import { ProfileButton } from '../../ui/ProfileButton';
 import { useInbox } from './useInbox';
+import { addressOf } from '../../apps/browser/web-address';
 import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
 import { useMadeSpot } from '../../common/made/useMadeSpot';
@@ -123,6 +125,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   // A space's events are under Coming up, and are said once.
   const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : withSpaces(all, work.tabs, workProjects), readUsed());
   const open = (t: DeskThing) => {
+    // In a window of its own: that one comes forward, and the Desk stays as it is.
+    if (t.away && t.tab !== undefined) { w.chooseWork(t.tab); return; }
     if (shape !== 'none') handLeaving();
     growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
@@ -137,7 +141,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   };
   const ask = (text: string, about?: MadeCard) => {
     if (!text.trim()) return;
-    if (settings?.configured !== true) { UNASKED.current = text.trim(); setSetup('open'); return; }
+    // An address needs no model: it opens as a page (sendAsked).
+    if (settings?.configured !== true && !addressOf(text)) { UNASKED.current = text.trim(); setSetup('open'); return; }
     UNASKED.current = '';
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.
@@ -188,7 +193,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const addable = useAddWidgets(space, spaceInfo?.name ?? 'Widgets', needs, w.setToast), [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const addHere = () => { choose('overview'); const at = page.current?.closest('.dk')?.querySelector('.dk-space')?.getBoundingClientRect(); if (at) window.setTimeout(() => setAdding({ x: at.left, y: at.bottom + 6 }), 0); };
   // What is kept beside the work in a space comes back with it.
-  useEffect(() => { if (space) bringPiecesOf(space); }, [space]);
+  useEffect(() => { bringPiecesOf(space); }, [space]);
   const beside = usePieces().filter((p) => p.by === 'you').length, keptBeside = projectPieces(space).length;
   const way = waysChoice(w.ways);
   const spaceRows: MenuEntry[] = [
@@ -224,6 +229,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             {empty ? <h1 className="dk-hello">{homeGreeting(now)}</h1> : (
               <h1>{adding && <PointMenu x={adding.x} y={adding.y} label="Add a widget" entries={addable} onClose={() => setAdding(null)} />}<Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
             )}
+            <ProfileButton onManage={() => w.openSettingsAt('profiles')} />
             {!empty && view === 'open' && things.length > 0 && (
               <button type="button" className="dk-shape" aria-pressed={rows} aria-label="Compact list" title={rows ? 'Show cards' : 'Show a compact list'} onClick={() => chooseRows(!rows)}>
                 <svg viewBox="0 0 20 20" aria-hidden="true">{rows ? <><rect x="3.500" y="3.500" width="5" height="5" rx="1" /><rect x="11.500" y="3.500" width="5" height="5" rx="1" /><rect x="3.500" y="11.500" width="5" height="5" rx="1" /><rect x="11.500" y="11.500" width="5" height="5" rx="1" /></> : <path d="M3.500 5.500h13M3.500 10h13M3.500 14.500h13" />}</svg>

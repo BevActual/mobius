@@ -10,16 +10,16 @@ import { writeSamples } from '../samples';
 // would otherwise open blank reads its sample back through the real host: [app, its id, the sample's name in its list,
 // words the opened sample shows].
 const APPS: Array<[string, string, string, string]> = [
-  ['Finance', 'money', 'Home budget', 'Northway Payroll'],
+  ['Finance', 'money', 'Home budget', 'Maple Lettings'],
   ['Forms', 'forms', 'Offsite feedback', 'Which session was most useful?'],
   ['Cards', 'cards', 'Spanish basics', 'Show answer'],
   ['Type', 'type', 'Harbour Sans', '12 of 74'],
   ['Notebook', 'notebook', 'Spending by month', 'What stands out'],
-  ['Page layout', 'publish', 'Riverside news', 'This publication'],
+  ['Page layout', 'publish', 'Riverside news', 'The Mill Lane News'],
   ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
-  ['Rooms', 'rooms', 'Garden flat', '5 rooms'],
+  ['Rooms', 'rooms', 'Garden flat', 'Living room'],
   ['Motion', 'motion', 'Launch sting', 'Accent bar'],
-  ['3D', 'scene', 'Product shot', 'Key light'],
+  ['3D', 'scene', 'Product shot', 'Product shot: all threads'],
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 
@@ -60,7 +60,10 @@ test('the sample content opens in each app that would otherwise start blank', as
   for (const [name, id, sample, shows] of APPS) {
     await goTo(shell, name);
     await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', IN[id] ?? id);
-    await shell.getByText(sample, { exact: true }).first().click();
-    await expect(shell.getByText(shows).first(), `${name} shows ${sample}`).toBeVisible({ timeout: 10_000 });
+    // One thing alone may be open already; the rest are on the app's page or in its list.
+    const open = shell.getByRole('button', { name: new RegExp(`^File: ${sample}`) }), listed = shell.getByRole('button', { name: new RegExp(`^${sample}`) }).or(shell.getByText(sample, { exact: true })).first();
+    await expect(open.or(listed).first()).toBeVisible();
+    if (!(await open.isVisible())) await listed.click();
+    await expect(shell.getByText(shows).or(shell.getByRole('button', { name: shows, exact: true })).first(), `${name} shows ${sample}`).toBeVisible({ timeout: 10_000 });
   }
 });

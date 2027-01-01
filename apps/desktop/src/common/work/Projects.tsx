@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { conversationIdFor, DEFAULT_APP_ACCESS, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { conversationIdFor, DEFAULT_APP_ACCESS, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo } from '@mobius/shared';
 import { APPS, appName, isInstalled, type AppId } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
-import { ContextMenu } from '../basics/ContextMenu';
-import { PointMenu, ToolbarControls, useOneBar } from '../../ui';
-import { progressOf, projectThreads, ruleApps, threadLine } from './projects-view';
+import { ruleApps } from './projects-view';
 import './projects.css';
-import type { WikiIncoming } from '../../apps/notes/knowledge/Wiki';
 import { changeTarget } from './actions';
-import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from '../between/pieces';
+import { forgetPiecesOf } from '../between/pieces';
 
 
 /** The apps a project can set a level for: every one Settings has a level for. Levels use the composer's Permission names. */
@@ -128,8 +124,6 @@ export function useProjects() {
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 
-const Chevron = () => <svg className="proj-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>;
-const ThreadGlyph = () => <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5z" /></svg>;
 /** An app's line glyph in a row: colour tiles are only for the launcher. */
 const AppTile = ({ app }: { app: string }) => <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS[app]}</svg>;
 
@@ -150,24 +144,10 @@ export function useTaskLists() {
   return lists;
 }
 
-/** How far a project has come, from its linked list: null without one (or before the lists are read). */
-const projectProgress = (project: ProjectInfo, lists: readonly TaskListInfo[] | null) => progressOf(project.list ? lists?.find((l) => l.name === project.list) : undefined);
 
 
 
 
-/** Move a thread that is in no project into this one: from then on, the project's rules count in it. */
-function MoveHere({ projects, project, conversations }: { projects: ProjectsState; project: ProjectInfo; conversations: readonly ConversationInfo[] }) {
-  const taken = new Set(projects.list.flatMap((x) => x.threads));
-  const free = conversations.filter((c) => !taken.has(c.id) && c.messages > 0);
-  if (free.length === 0) return null;
-  return (
-    <select className="popup proj-move" aria-label={`Move a thread into ${project.name}`} value="" onChange={(e) => { if (e.target.value) void projects.addThread(project.id, e.target.value); }}>
-      <option value="">Move a thread here…</option>
-      {free.map((c) => <option key={c.id} value={c.id}>{c.title || 'A thread'}</option>)}
-    </select>
-  );
-}
 
 /**
  * In a project thread, above the conversation: the bots asked from it to do something on the side, and what each
@@ -201,65 +181,9 @@ export function SideThreads({ projects, conversation, bots, onOpen }: { projects
   );
 }
 
-/** New thread in the tool row while a space's Home shows. */
-function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThread: () => void }) {
-  // The one-row bar has New thread itself (HomeBar).
-  if (useOneBar()) return null;
-  return (
-    <ToolbarControls label="Space">
-      <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
-    </ToolbarControls>
-  );
-}
-
-/**
- * At the end of the space's heading on Home: its Tasks list with how far it has come (where its goal is), and the ⋯
- * with The making of, Space settings, the folder in Files, the memory page in Knowledge, and the pieces kept beside the work.
- */
-export function SpaceTools({ project, onMakingOf, onTryAnother, onSettings, onOpenFiles, onOpenMemory, onOpenList }: { project: ProjectInfo; /** Starts the question that tries something another way (docs/design/both-ways.md); left out while one is being tried. */ onTryAnother?: () => void; onMakingOf: () => void; onSettings: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void }) {
-  const lists = useTaskLists();
-  // Pieces kept with the space (pieces.ts): the menu says how many, and offers to forget them.
-  const beside = usePieces().filter((p) => p.by === 'you').length;
-  const [kept, setKept] = useState(() => projectPieces(project.id).length);
-  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
-  const progress = projectProgress(project, lists);
-  return (
-    <span className="proj-head-actions">
-      {project.list && (
-        <button type="button" className="link-btn proj-head-list" aria-label={`Tasks: ${project.list}${progress && progress.total > 0 ? `, ${progress.done} of ${progress.total} done` : ''}`} title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
-          {progress && progress.total > 0
-            ? <><span className="space-bar" aria-hidden="true"><span style={{ width: `${progress.percent}%` }} /></span>{progress.done} of {progress.total} done</>
-            : project.list}
-        </button>
-      )}
-      <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
-        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
-      </button>
-      {more && (
-        <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
-          ...(onTryAnother ? [{ label: 'Try it another way…', run: onTryAnother }] : []),
-          { label: 'The making of…', run: onMakingOf },
-          { label: 'Space settings…', run: onSettings },
-          { label: 'Show the folder in Files', run: onOpenFiles },
-          { label: 'Open its memory in Notes', run: onOpenMemory },
-          { label: 'Keep what’s beside with this space', separated: true, disabled: beside === 0, run: () => setKept(keepPiecesWith(project.id)) },
-          ...(kept > 0 ? [{ label: kept === 1 ? 'Forget its piece' : `Forget its ${kept} pieces`, run: () => { forgetPiecesOf(project.id); setKept(0); } }] : []),
-        ]} />
-      )}
-    </span>
-  );
-}
-
-/** The project's memory page, as Markdown in the Wiki. */
+/** The page of Notes that keeps what a space remembers. */
 export const memoryPage = (project: ProjectInfo) => `Projects/${project.name.trim().replace(/\.+$/, '')}.md`;
 
-/** While a list loads: three quiet placeholder bars, never a spinner. */
-const Loading = ({ label }: { label: string }) => (
-  <div className="proj-loading" role="status" aria-label={label}>
-    <span /><span /><span />
-  </div>
-);
 
 /** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
 export function ProjectAbout({ projects, project, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; /** What the words call it: Space settings says "space". */ noun?: 'project' | 'space' }) {
@@ -330,61 +254,6 @@ function Group({ label, heading, link, children, tone, id }: { label: string; he
   );
 }
 
-/**
- * What the project knows: its memory page's lines, and what Mobius proposed for it in the project's threads, dashed
- * until kept (Keep adds the line to the page; Discard drops it).
- */
-function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectInfo; incoming: WikiIncoming; onOpen: () => void; /** Nothing is drawn until there is something to show. */ quiet?: boolean }) {
-  const page = memoryPage(project);
-  const [lines, setLines] = useState<string[] | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const proposed = incoming.waiting.filter((c) => c.page === page);
-  const load = useCallback(async () => {
-    const got = await window.mobius.wiki?.read(page).catch(() => null);
-    const content = got && 'content' in got ? got.content : '';
-    setLines(content.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#')).map((l) => l.replace(/^[-*]\s+/, '')));
-  }, [page]);
-  useEffect(() => { void load(); }, [load, incoming.waiting.length]);
-  useEffect(() => window.mobius.wiki?.onChanged(() => void load()), [load]);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
-  const act = async (c: WikiChange, keep: boolean, text?: string) => {
-    const api = window.mobius.wiki;
-    const r = await (keep ? api?.keepChange?.(c.id, text) : api?.declineChange?.(c.id))?.catch(() => null);
-    setProblem(r && r.ok ? null : r && !r.ok ? r.message : 'That could not be done.');
-    if (r?.ok) setEditing(null);
-    await incoming.load();
-    await load();
-  };
-  if (quiet && (lines ?? []).length === 0 && proposed.length === 0) return null;
-  return (
-    <Group label="Space memory" heading="Memory" link={{ label: 'Open in Notes', run: onOpen }}>
-      {problem && <p className="field-error proj-row-note" role="alert">{problem}</p>}
-      <ul className="proj-rows" role="list" aria-label="What this space knows">
-        {(lines ?? []).map((l, i) => <li key={`${i}-${l}`} className="proj-row proj-fact"><span className="proj-row-title">{l}</span></li>)}
-        {proposed.map((c) => (
-          <li key={c.id} className="proj-row proj-fact" data-proposed aria-label={`${c.text}, proposed by ${c.from}`}>
-            {editing?.id === c.id ? (
-              <form className="proj-fact-edit" onSubmit={(e) => { e.preventDefault(); void act(c, true, editing.text); }}>
-                <input autoFocus aria-label="Edit the line" value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }} />
-                <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
-                <button type="submit" className="btn primary" disabled={!editing.text.trim()}>Keep</button>
-              </form>
-            ) : <>
-            <span className="proj-row-text"><span className="proj-row-title">{c.text}</span><span className="proj-row-sub">Proposed by {c.from}</span></span>
-            <span className="proj-row-actions">
-              <button type="button" className="btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit</button>
-              <button type="button" className="btn" onClick={() => void act(c, false)}>Discard</button>
-              <button type="button" className="btn primary" onClick={() => void act(c, true)}>Keep</button>
-            </span>
-            </>}
-          </li>
-        ))}
-      </ul>
-      {lines === null && proposed.length === 0 && <Loading label="Loading what this space knows" />}
-      {lines !== null && lines.length === 0 && proposed.length === 0 && <p className="proj-empty">Nothing yet. What Mobius learns in this space's threads waits here for you to keep.</p>}
-    </Group>
-  );
-}
 
 /** The paths the project's threads made, asked again when a thread grows, since a finished turn may have made something. */
 export function useMade(project: ProjectInfo, conversations: readonly ConversationInfo[]) {
@@ -440,75 +309,4 @@ export function ProjectRules({ projects, project: p, noun = 'project' }: { proje
  * A project as a place: what waits on you, its threads and what they made first, then its memory (a Knowledge page)
  * and its rules (how much Mobius may do in each app there), folded into one line.
  */
-/** What the space's page on Home is given: the space, and where its threads, memory, files and links open. */
-interface SpacePageProps {
-  projects: ProjectsState;
-  project: ProjectInfo;
-  /** A space's link, opened in Browser. */
-  onOpenLink?: (url: string) => void;
-  /** Delete a conversation Mobius was asked in for a draft, and drop it from the lists. */
-  onForget?: (conversation: string) => void;
-  incoming: WikiIncoming;
-  conversations: readonly ConversationInfo[];
-  onOpenThread: (conversation: string) => void;
-  onNewThread: (project: string) => void;
-  onOpenMemory: (project: ProjectInfo) => void;
-}
-
-/** One project's page. On Home it is the overview of the space the window is in (`SpaceOverview`). */
-function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenLink }: SpacePageProps) {
-  // The page is lean: what waits, the threads, and what has something in it. The rest is in Space settings and Tasks.
-  const now = Date.now();
-  const threads = projectThreads(p, conversations);
-  const sides = p.sides ?? [];
-  const [threadMenu, setThreadMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
-  // Opening the project brings back the pieces kept with it (keyed by project, so once each time it is opened).
-  useEffect(() => { bringPiecesOf(p.id); }, [p.id]);
-  return (
-    <section className="skills-page project-page" aria-label={p.name}>
-      <SpaceToolbar project={p} onNewThread={() => onNewThread(p.id)} />
-      {(p.links ?? []).length > 0 && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
-      <Group label="Threads" heading="Threads">
-        {threads.length === 0 && (
-          <p className="proj-empty">No threads yet. A message to Mobius below starts one here.</p>
-        )}
-        <ul className="proj-rows" role="list" aria-label="Threads">
-          {threads.map((t) => (
-            <li key={t.id} onContextMenu={(e) => { e.preventDefault(); setThreadMenu({ x: e.clientX, y: e.clientY, id: t.id, title: t.info?.title || 'New thread' }); }}>
-              <button type="button" className="proj-row" onClick={() => onOpenThread(t.id)}>
-                <ThreadGlyph />
-                <span className="proj-row-text"><span className="proj-row-title">{t.info?.title || 'New thread'}</span><span className="proj-row-sub">{threadLine(t.info, now)}</span></span>
-                <Chevron />
-              </button>
-              {sides.filter((s) => s.parent === t.id).map((s) => (
-                <button key={s.conversation} type="button" className="proj-row project-side" data-working={s.report ? undefined : true} onClick={() => onOpenThread(s.conversation)}>
-                  <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="7" width="11" height="8.5" rx="2.5" /><path d="M10 7V4.5M8 11h.01M12 11h.01" /></svg>
-                  <span className="proj-row-text"><span className="proj-row-title">{s.botName}</span><span className="proj-row-sub">{s.report ? 'Reported back' : 'Working'} · {s.ask}</span></span>
-                  <Chevron />
-                </button>
-              ))}
-            </li>
-          ))}
-        </ul>
-        {projects.problem && !projects.asking && <p className="field-error proj-row-note" role="alert">{projects.problem}</p>}
-        <MoveHere projects={projects} project={p} conversations={conversations} />
-      </Group>
-      {threadMenu && createPortal(
-        <ContextMenu x={threadMenu.x} y={threadMenu.y} label={threadMenu.title} onClose={() => setThreadMenu(null)} items={[
-          { action: 'open', run: () => onOpenThread(threadMenu.id) },
-          { action: 'move', label: 'Remove from space', separated: true, run: () => void projects.removeThread(p.id, threadMenu.id) },
-        ]} />,
-        document.body,
-      )}
-      <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} quiet />
-    </section>
-  );
-}
-
-/**
- * The space the window is in, on Home: its links, its threads and what it remembers, once there is
- * any. What it holds, what waits and what is coming up are above it (Home.tsx, SpaceCards.tsx).
- */
-export function SpaceOverview(props: SpacePageProps) {
-  return <OpenProject key={props.project.id} {...props} />;
-}
+/** What the space's page on the Desk is given: the space, and where its threads, memory, files and links open. */
