@@ -222,3 +222,19 @@
 .play-made input:checked + span { outline: 2px solid var(--app-play); outline-offset: 2px; }
 .play-made label:has(input:checked) { color: var(--ink); font-weight: var(--fw-semibold); }
 .play-made input:focus-visible + span { outline: 3px solid var(--app-play); outline-offset: 2px; }
+
+/* A flat game: what is drawn, the ground it is painted with, and the drawings of what one does. */
+:is(.play-drawn, .play-patch) { display: grid; flex: none; place-items: center; width: 16px; height: 16px; overflow: hidden; }
+.play-drawn i { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; }
+.play-patch { border-radius: 4px; }
+.play-view .ui-foot-tools :is(.play-drawn, .play-patch) { width: 26px; height: 20px; }
+.play-view .ui-foot-tools .play-patch { width: 22px; }
+.play-view .ui-foot-tools .play-far { background-size: cover !important; }
+.play-drawings { gap: 14px; }
+.play-drawings .play-fact > span { font-weight: var(--fw-semibold); }
+.play-fact .play-more { min-height: 0; }
+.play-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 8px; padding: 0; border: 0; border-radius: 10px; background: none; }
+.play-drawn.play-cell { width: 100%; height: 40px; padding: 3px; box-sizing: border-box; border-radius: 8px; background: var(--soft); }
+.play-strip:hover .play-cell { background: var(--hover); }
+.play-strip[aria-pressed="true"] .play-cell { box-shadow: 0 0 0 1.5px var(--app-play); }
+.play-strip:focus-visible { outline: 2px solid var(--app-play); outline-offset: 3px; }

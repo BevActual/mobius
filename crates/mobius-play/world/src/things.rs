@@ -6,7 +6,7 @@ use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::minds::{self, Mind};
 use crate::drive::{self, Car, Roads};
-use crate::{DT, doors, files, race, shapes, squares};
+use crate::{DT, doors, flat, files, race, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
@@ -113,8 +113,9 @@ pub fn start_near(world: &mut World, id: &str) -> bool {
     // What stands there is known once what touches has gone a step.
     step(world);
     let physics = world.resource::<Physics>();
-    let (still, shape) = (physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_sensors()), player::shape(0.0));
-    let found = [1.5, 0.5, -1.0, -2.5].into_iter().map(|more| (sees + more).max(1.6)).flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::TAU / 16.0))).find_map(|(far, way)| {
+    let (still, shape) = (physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_sensors()), flat::Figure::of(&pack).shape(0.0));
+    let flat = pack.game.flat.is_some();
+    let found = [1.5, 0.5, -1.0, -2.5].into_iter().map(|more| (sees + more).max(1.6)).flat_map(|far| (0..if flat { 2 } else { 16 }).map(move |i| (far, f64::from(i) * std::f64::consts::TAU / if flat { 2.0 } else { 16.0 }))).find_map(|(far, way)| {
         let top = at + Vector::new(libm::cos(way) * far, libm::sin(way) * far, 2.0);
         let (_, hit) = still.cast_ray_and_get_normal(&Ray::new(top, -Vector::Z), 4.0, true)?;
         let foot = top - Vector::Z * (hit.time_of_impact - 0.05);
@@ -152,6 +153,7 @@ pub(crate) fn enter(world: &mut World) {
     world.insert_resource(squares::Squares::default());
     world.insert_resource(Roads::default());
     world.insert_resource(doors::Doors::default());
+    flat::stand(world);
     player::enter(world, &pack);
     squares::all_near(world);
     race::begin(world);
@@ -297,7 +299,7 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     if falls { e.insert((Falls, Was(place))); }
     let travelling = stands.travels.map(|t| Travelling { from: place.at, by: Vector::from(t.by), seconds: t.seconds });
     if let Some(t) = travelling { e.insert((t, Was(place))); }
-    if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place), Was(place))); }
+    if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place, pack.game.flat.is_some()), Was(place))); }
     if changed.lit { e.insert(Lit); }
     if !stands.ground.is_empty() { e.insert(Shaped(stands.ground.as_slice().into())); }
     let e = e.id();
@@ -318,10 +320,11 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
         kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| Some((Pose::IDENTITY, g.solid(o, stands.size)?))).chain(roads).collect::<Arc<[_]>>()
     });
     let parts = if let Some(parts) = shaped { parts } else { world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone() };
-    let tag = u128::from(e.to_bits());
+    let tag = if kind.body.from_below { flat::through(u128::from(e.to_bits())) } else { u128::from(e.to_bits()) };
+    let on_sheet = pack.game.flat.is_some();
     let pose = Pose::from_parts(place.at, place.turn);
     let mut physics = world.resource_mut::<Physics>();
-    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
+    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05).enabled_translations(true, !on_sheet, true).enabled_rotations(!on_sheet, true, !on_sheet) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
     let body_stays = !falls && travelling.is_none() && kind.mind.is_none();
     let handle = physics.0.insert_body(body.pose(pose));
     let kg = kind.body.kg.unwrap_or(10.0).clamp(1e-3, 1e9) * stands.size.powi(3) / parts.len().max(1) as f64;

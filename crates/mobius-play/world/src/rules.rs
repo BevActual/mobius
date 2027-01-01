@@ -206,13 +206,13 @@ impl Touching {
     pub fn had(&self, id: &Arc<str>) -> bool { self.done.iter().any(|(_, t)| t.as_ref() == Some(id)) }
 }
 
-pub fn touch(physics: Res<Physics>, rules: Res<Rules>, mut touching: ResMut<Touching>, who: Query<(&Place, &Solid, &Player, Option<&crate::drive::Car>)>, things: Query<(&Thing, &Place, Option<&Mind>)>) {
+pub fn touch(physics: Res<Physics>, figure: Res<crate::flat::Figure>, rules: Res<Rules>, mut touching: ResMut<Touching>, who: Query<(&Place, &Solid, &Player, Option<&crate::drive::Car>)>, things: Query<(&Thing, &Place, Option<&Mind>)>) {
     let mut now = BTreeSet::new();
     let (mut landed, mut again) = (Vec::new(), false);
     for (place, solid, p, car) in &who {
         again |= p.just_unsafe();
         let query = physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_rigid_body(solid.0));
-        let (stands, shape) = match car { None => (Pose::from_translation(place.at), rapier3d_f64::prelude::SharedShape::new(player::shape(TOUCH))), Some(c) => (Pose::from_parts(place.at, place.turn) * Pose::from_translation(c.build.middle), c.build.shape(TOUCH)) };
+        let (stands, shape) = match car { None => (Pose::from_translation(place.at), rapier3d_f64::prelude::SharedShape::new(figure.shape(TOUCH))), Some(c) => (Pose::from_parts(place.at, place.turn) * Pose::from_translation(c.build.middle), c.build.shape(TOUCH)) };
         for (_, collider) in query.intersect_shape(stands, &*shape) {
             let Some(e) = Entity::try_from_bits(collider.user_data as u64) else { continue };
             let Ok((thing, at, mind)) = things.get(e) else { continue };

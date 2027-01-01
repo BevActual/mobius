@@ -56,6 +56,7 @@ fn get_out(world: &mut World, id: &Arc<str>) {
     let Some((place, car)) = world.query_filtered::<(&Place, &Car), With<Player>>().iter(world).next().map(|(p, c)| (*p, c.clone())) else { return };
     if car.speed.abs() > SLOW { return }
     let b = &car.build;
+    let figure = *world.resource::<crate::flat::Figure>();
     let own = world.query_filtered::<&Solid, With<Player>>().iter(world).next().map(|s| s.0);
     let physics = world.resource::<Physics>();
     let filter = QueryFilter::default().exclude_sensors();
@@ -66,7 +67,7 @@ fn get_out(world: &mut World, id: &Arc<str>) {
         let top = place.at + place.turn * (Vector::new(b.middle.x + x, b.middle.y + y, 0.0)) + Vector::Z * 1.6;
         let (_, far) = still.cast_ray(&Ray::new(top, -Vector::Z), 4.0, true)?;
         let foot = top - Vector::Z * (far - 0.05);
-        still.intersect_shape(Pose::from_translation(foot + Vector::Z * 0.1), &player::shape(0.0)).next().is_none().then_some(foot)
+        still.intersect_shape(Pose::from_translation(foot + Vector::Z * 0.1), &figure.shape(0.0)).next().is_none().then_some(foot)
     });
     let foot = found.unwrap_or(place.at + Vector::Z * (b.middle.z + b.half.z + 0.1));
     {

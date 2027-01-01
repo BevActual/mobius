@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { BAR_ICONS, FootTools, Menu, barIcon, type BarTool, type MenuEntry } from '../../ui';
 import { FIRST, addLevel, connect, hardness, mapOf, removeLevel, renameLevel, timeWords, ways, waysOn, wentWords, type Game, type Patch, type Texts, type Went } from './play-format';
+import { levelSheet } from './play-flat';
 
 const ICONS = { connect: barIcon('M7.500 16c0-3 5-3.500 5-6.500S8.500 7 8.500 4'), flag: barIcon('M6 16.500v-13M6 4h8.500l-2 3 2 3H6') };
 /** What a level's own files say: once it is other, its picture and how it went are of another level. */
@@ -95,7 +96,7 @@ export function PlayLevels({ path, title, game: g, texts, onOpen, onChange, onSh
   const more = (copy: boolean) => {
     let n = g.levels.length + 1;
     while (g.levels.some((l) => l.name === `Level ${n}`)) n++;
-    const { id, patch } = addLevel(texts, g, `Level ${n}`, chosen, !copy);
+    const { id, patch: made } = addLevel(texts, g, `Level ${n}`, chosen, !copy), patch = { ...made, ...levelSheet(texts, g, chosen, id, !copy) };
     onChange(patch);
     setChosen(id);
     setNaming(id);

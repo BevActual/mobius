@@ -17,11 +17,13 @@ mod build;
 mod camera;
 mod creature;
 mod drive;
+mod flat;
 mod input;
 mod live;
 mod look;
 mod measure;
 mod model;
+mod paint;
 mod roads;
 mod show;
 mod sky;
@@ -159,6 +161,7 @@ fn start(asked: Asked) -> Result<(), String> {
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
+    app.add_plugins((flat::plugin, paint::plugin));
     app.run();
     Ok(())
 }

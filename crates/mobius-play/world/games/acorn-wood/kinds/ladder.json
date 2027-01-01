@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "name": "Ladder",
+ "look": {
+  "ground": {
+   "picture": "pictures/ladder.png",
+   "squares": [
+    1,
+    1
+   ]
+  }
+ },
+ "body": {
+  "climb": true
+ }
+}

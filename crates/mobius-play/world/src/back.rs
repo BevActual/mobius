@@ -183,7 +183,7 @@ pub fn on_it(world: &mut World, id: &str) -> Vec<Arc<str>> {
         let mut filter = QueryFilter::only_fixed().exclude_sensors();
         if let Some(own) = own { filter = filter.exclude_rigid_body(*own) }
         let hit = physics.query_pipeline_with_filter(filter).cast_ray(&Ray::new(Vector::from(t.at) + Vector::Z * 0.25, -Vector::Z), 0.8, true)?;
-        (physics.colliders[hit.0].user_data == u128::from(e.to_bits())).then(|| id.clone())
+        (physics.colliders[hit.0].user_data as u64 == e.to_bits()).then(|| id.clone())
     }).collect()
 }
 

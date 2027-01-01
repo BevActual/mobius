@@ -15,13 +15,13 @@ export function colourOf(g: Game, kind: string): string | null {
 }
 
 /** What is in the game: who you play, what the rules are about, and the rest of the world. */
-export function InThisGame({ game: g, chosen, onChoose, onGame }: { game: Game; chosen: string | null; onChoose: (kind: string) => void; onGame: () => void }) {
+export function InThisGame({ game: g, look, chosen, onChoose, onGame }: { game: Game; /** A small picture to know a kind by, where it is drawn. */ look: (kind: string) => ReactNode; chosen: string | null; onChoose: (kind: string) => void; onGame: () => void }) {
   const { you, who, find, world } = listed(g);
   const row = (kind: string, icon?: ReactNode) => {
     const n = howMany(g, kind), name = nameOf(g, kind), colour = colourOf(g, kind);
     return (
       <li key={kind}><button type="button" className="play-row" aria-pressed={chosen === kind} onClick={() => (kind === you ? onGame() : onChoose(kind))}>
-        {icon ?? <span className="play-dot" style={colour ? { background: colour } : undefined} />}<span className="play-row-name">{n > 1 ? several(name) : name}</span>{n > 1 && <span className="play-row-count">{n}</span>}
+        {icon ?? (look(kind) || <span className="play-dot" style={colour ? { background: colour } : undefined} />)}<span className="play-row-name">{n > 1 ? several(name) : name}</span>{n > 1 && <span className="play-row-count">{n}</span>}
       </button></li>
     );
   };
@@ -128,8 +128,8 @@ function Which({ game: g, thing: t, onGo }: { game: Game; thing: Thing; onGo: (i
 }
 
 /** One thing of the game: where it stands, how large it is, and whether it goes there and back. */
-export function ThingPanel({ game: g, thing: t, surfaces, car, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What its kind is made of. */ surfaces?: ReactNode; /** Who is at its wheel and how it goes, when it has wheels. */ car?: ReactNode; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
-  const turn = t.turn ?? [0, 0, 0];
+export function ThingPanel({ game: g, thing: t, surfaces, car, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What its kind is made of, or how it is drawn. */ surfaces?: ReactNode; /** Who is at its wheel and how it goes, when it has wheels. */ car?: ReactNode; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
+  const turn = t.turn ?? [0, 0, 0], flat = g.file.flat !== undefined;
   const [draft, setDraft] = useState<Partial<Thing> | null>(null);
   useEffect(() => setDraft(null), [t]);
   const now = { ...t, ...draft }, travels = now.travels;
@@ -140,12 +140,12 @@ export function ThingPanel({ game: g, thing: t, surfaces, car, mind, onMind, onS
   const rows = (
     <>
       <Amount label="Size" value={t.size ?? 1} min={0.2} max={5} step={0.05} scale="log" format={(v) => `${Math.round(v * 100)}%`} onSet={(v) => onSet({ size: rounded(v) === 1 ? undefined : rounded(v) } as Partial<Thing>)} />
-      <Amount label="Turned" value={((turn[2] % 360) + 540) % 360 - 180} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onSet({ turn: [turn[0], turn[1], Math.round(v)] })} />
-      <div className="play-group"><h3>Where it stands</h3>{spot(0, 'Across')}{spot(1, 'Along')}{spot(2, 'Height')}</div>
+      {!flat && <Amount label="Turned" value={((turn[2] % 360) + 540) % 360 - 180} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onSet({ turn: [turn[0], turn[1], Math.round(v)] })} />}
+      <div className="play-group"><h3>Where it stands</h3>{spot(0, 'Across')}{!flat && spot(1, 'Along')}{spot(2, 'Height')}</div>
       <div className="play-group">
         {!travels && !car && !GROUND.test(t.kind) && <Switch label="Moves by itself" checked={!!mind} onChange={onMind} />}
-        {!mind && !(car && g.kinds.get(t.kind)?.drive) && <Switch label="Goes there and back" checked={!!t.travels} onChange={(on) => onSet({ travels: on ? { by: [0, 4, 0], seconds: 8 } : undefined } as Partial<Thing>)} />}
-        {travels && <>{way(0, 'Across')}{way(1, 'Along')}{way(2, 'Up')}<ValueRow label="There and back takes" value={travels.seconds} min={0.5} max={600} step={0.5} unit="s" onChange={(v, live) => to({ travels: { ...travels, seconds: v } }, live)} /></>}
+        {!mind && !(car && g.kinds.get(t.kind)?.drive) && <Switch label="Goes there and back" checked={!!t.travels} onChange={(on) => onSet({ travels: on ? { by: flat ? [4, 0, 0] : [0, 4, 0], seconds: 8 } : undefined } as Partial<Thing>)} />}
+        {travels && <>{way(0, 'Across')}{!flat && way(1, 'Along')}{way(2, 'Up')}<ValueRow label="There and back takes" value={travels.seconds} min={0.5} max={600} step={0.5} unit="s" onChange={(v, live) => to({ travels: { ...travels, seconds: v } }, live)} /></>}
       </div>
       {surfaces}
     </>

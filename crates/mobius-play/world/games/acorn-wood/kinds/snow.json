@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "name": "Snow",
+ "look": {
+  "ground": {
+   "picture": "pictures/snow.png",
+   "squares": [
+    5,
+    5
+   ]
+  }
+ },
+ "body": {
+  "ground": "snow"
+ }
+}

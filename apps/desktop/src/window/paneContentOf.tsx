@@ -159,7 +159,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' })]);
         }} />;
       case 'play':
-        return <PlayView games={games} listPanels={listFor('play')} review={conversation.state.conversation} busy={conversation.state.busy} onAsk={(prompt, about) => {
+        return <PlayView games={games} listPanels={listFor('play')} onPaint={(name) => openTarget({ app: 'canvas', path: `${name}.ora` }, name)} review={conversation.state.conversation} busy={conversation.state.busy} onAsk={(prompt, about) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready) { startWithMobius(prompt); return; }

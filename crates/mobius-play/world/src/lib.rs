@@ -9,6 +9,7 @@ pub mod code;
 pub mod doors;
 pub mod drive;
 pub mod files;
+pub mod flat;
 pub mod ground;
 pub mod many;
 pub mod minds;
