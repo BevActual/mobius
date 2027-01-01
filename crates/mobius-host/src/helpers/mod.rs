@@ -127,9 +127,8 @@ impl Helpers {
     /// Nothing uses a model any more: it is not fetched on, and its room on the disk is given back.
     pub fn let_go(&self, kind: Kind) {
         let fetched = self.fetched(kind);
-        fetched.stop();
         match kind { Kind::Words => *lock(&self.open) = None, Kind::Photos => { *lock(&self.look) = None; *lock(&self.asked) = None } }
-        fetched.remove();
+        fetched.let_go();
     }
 }
 
