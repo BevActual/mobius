@@ -119,6 +119,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Mobius's window on Chromium](cef-window.md) | Chromium draws the window | In, on Windows |
 | [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
 | [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
+| [App cards](app-cards.md) | Each app says once what it is, and the rest of Mobius reads it | Plan |
 | [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Plan |
 
 ## Adding a page

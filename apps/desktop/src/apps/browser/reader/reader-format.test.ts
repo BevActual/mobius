@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHighlight, articleFile, articleTitle, highlightsOf, notesOf, parseArticle, readingMinutes, removeHighlight, setNote, neighbour, savedWhen, stepSize, timeLeft } from './reader-format';
+import { addHighlight, articleFile, articleTitle, highlightsOf, notesOf, parseArticle, readingMinutes, removeHighlight, setNote, neighbour, savedWhen, stepSize, timeLeft, toRead } from './reader-format';
 import { setLocaleForTests } from '../../../dates';
 
 describe('reader', () => {
@@ -76,5 +76,19 @@ describe('reader look and place', () => {
     expect(stepSize('m', 1)).toBe('l');
     expect(stepSize('xl', 1)).toBe('xl');
     expect(stepSize('xs', -1)).toBe('xs');
+  });
+});
+
+describe('pages still to read', () => {
+  const page = (path: string, modified: number) => ({ path, modified });
+  it('come from every list but the Archive, newest first', () => {
+    const lists = [
+      { name: 'Archive', pages: [page('Archive/Done.md', 9)] },
+      { name: 'Reading', pages: [page('Reading/Old.md', 1)] },
+      { name: 'Reading list', pages: [page('Reading list/New.md', 5)] },
+      { name: 'Reading list 2', pages: [page('Reading list 2/Between.md', 3)] },
+    ];
+    expect(toRead(lists).map((p) => p.path)).toEqual(['Reading list/New.md', 'Reading list 2/Between.md', 'Reading/Old.md']);
+    expect(toRead([])).toEqual([]);
   });
 });

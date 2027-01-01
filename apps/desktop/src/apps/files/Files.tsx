@@ -2,7 +2,8 @@ import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
 import { FilesRecent, Look } from './FilesRecent';
-import { firstPage } from './file-cover';
+import { firstPage, lookAt } from './file-cover';
+import { appForFile } from '../../open-file';
 import { RichText } from '../../mobius/RichText';
 import { useUndoKeys } from '../../undo-keys';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
@@ -645,13 +646,13 @@ function FileTile({ path, type, modified }: { path: string; type: FileEntry['typ
 }
 
 /** Space's look at a file, over the list: Markdown drawn, other text as it is, a picture fitted; Space or Esc closes. */
-function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => void; /** Left out when no app of Mobius's opens it: the preview is all there is. */ onOpen?: () => void }) {
+function FilePeekView({ path, onClose, onOpen, inApp }: { path: string; onClose: () => void; /** Left out when no app of Mobius's opens it: the preview is all there is. */ onOpen?: () => void; /** The app it opens in, for a file kept in no app's folder. */ inApp?: string | undefined }) {
   const [peek, setPeek] = useState<FilePeek | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     setPeek(null);
-    void window.mobius.files?.peek?.(path).then((got) => { if (live) setPeek(got); });
+    void lookAt(path).then((got) => { if (live) setPeek(got); }).catch(() => undefined);
     return () => { live = false; };
   }, [path]);
   useEffect(() => { box.current?.focus(); }, []);
@@ -663,7 +664,7 @@ function FilePeekView({ path, onClose, onOpen }: { path: string; onClose: () => 
         <header className="files-peek-head">
           <FileIcon path={path} type="file" />
           <span className="files-peek-name">{name}</span>
-          {onOpen && <Button kind="quiet" onClick={onOpen}>Open</Button>}
+          {onOpen && <Button kind="quiet" onClick={onOpen}>{inApp ? `Open in ${inApp}` : 'Open'}</Button>}
           <IconButton label="Close preview" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>} onClick={onClose} />
         </header>
         <div className="files-peek-body"><PeekBody peek={peek} name={name} rest="The rest is in the file. Press Enter to open it." /></div>
@@ -921,11 +922,13 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const proposed = new Set(files.made.files);
   const open = (path: string, type: FileEntry['type']) => {
     if (type === 'folder') files.setPlace({ kind: 'folder', path });
-    // A picture or a PDF beside an app's work (a render in CAD's folder) is shown itself: its folder's app can't open it.
-    else if (appOf(path) && !ownerOf(path) && window.mobius.files?.peek) setPeeking(path);
+    // A file no app keeps (a render beside a CAD part, anything in Downloads) is looked at here. A Word, Excel or
+    // PowerPoint file has nothing to look at, so it opens at once.
+    else if (!ownerOf(path) && !/\.(docx|xls[xm]|pptx|[ct]sv)$/i.test(path) && !path.startsWith('pages/') && window.mobius.files?.peek) setPeeking(path);
     else onOpenFile(path);
   };
-  const peekView = peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} {...(appOf(peeking) && !ownerOf(peeking) ? {} : { onOpen: () => { setPeeking(null); onOpenFile(peeking); } })} />;
+  const peekView = peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} inApp={ownerOf(peeking) ? undefined : appForFile(peeking)?.name}
+    {...(ownerOf(peeking) || appForFile(peeking) ? { onOpen: () => { setPeeking(null); onOpenFile(peeking); } } : {})} />;
   // An app's own folder (notes/, docs/...) holds that app: it can be opened, never renamed or thrown away from here.
   const fixed = (path: string) => !path.includes('/') && appOf(path) !== null;
   const changeable = (path: string) => files.can.change && !fixed(path);
@@ -1083,7 +1086,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
                 const what = describeChange(path);
                 return (
                   <div key={path} role="option" tabIndex={-1} aria-selected={selected === path} className="files-row" data-proposed aria-label={`${what.name}, from Mobius`}
-                    onClick={() => setSelected(path)} onDoubleClick={() => onOpenFile(path)} onKeyDown={(e) => { if (e.key === 'Enter') onOpenFile(path); }}
+                    onClick={() => setSelected(path)} onDoubleClick={() => open(path, 'file')} onKeyDown={(e) => { if (e.key === 'Enter') open(path, 'file'); }}
                     onContextMenu={(e) => { e.preventDefault(); setSelected(path); setMenu({ path, type: 'file', x: e.clientX, y: e.clientY }); }}>
                     <span className="files-cell files-name"><FileIcon path={path} type="file" /><span className="files-label">{what.name}</span></span>
                     <span className="files-cell files-kind">{what.kind}</span>
@@ -1095,6 +1098,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
           </>
         )}
         {fileMenu}
+        {peekView}
       </section>
     );
   }
@@ -1285,7 +1289,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       )}
       {syncLayer}
       {bars}
-      {one && here === '' && !files.query.trim() && !files.problem && <><FilesRecent onOpen={onOpenFile} version={files.entries} /><h2 className="files-all">Everything here</h2></>}
+      {one && here === '' && !files.query.trim() && !files.problem && <><FilesRecent onOpen={(path) => open(path, 'file')} version={files.entries} /><h2 className="files-all">Everything here</h2></>}
       {files.problem && <p className="field-error" role="alert">{files.problem}</p>}
       {!files.problem && files.loading && (
         <div className="files-loading" role="status" aria-label="Loading this folder">{['46%', '32%', '58%', '38%', '50%'].map((w) => <span key={w} style={{ '--w': w } as React.CSSProperties} />)}</div>

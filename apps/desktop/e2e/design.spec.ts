@@ -58,7 +58,10 @@ async function start(replies: ModelReply[] = [], list = true): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Design');
   await shell().keyboard.press('Enter');
   if (!list) return;
-  // A design is open already, so the list of designs has stepped aside: its name's menu brings it back.
+  // A design is open already, so the list of designs has stepped aside: its name's menu brings it back. The button for it
+  // is there once the design has opened.
+  await expect(canvas()).toBeVisible();
+  await expect(shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true })).toBeHidden();
   await runTool(shell(), /^Designs$/);
   await shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();

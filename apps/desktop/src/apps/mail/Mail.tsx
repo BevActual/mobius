@@ -531,13 +531,19 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     </>}
     {checking && createPortal(<SecondLookCard title="Before you send" checks={checking.checks} goText="Send" anywayText="Send anyway" onFix={putRight} onUndo={putBack} onLeave={(c) => second.leave(c.key)}
       onGo={() => { const go = checking.go; setChecking(null); if (go) go(); else void sendNow(); }} onClose={() => { setChecking(null); body.current?.focus(); }} />, document.body)}
-    <form ref={form} className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
+    <form ref={form} className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => e.preventDefault()}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void attach([...e.dataTransfer.files]); } }}
       // A picture or files on the clipboard go with the message. Words copied from Word or Excel carry a picture of themselves: the words are meant.
       onPasteCapture={(e) => { const files = [...e.clipboardData.files]; if (files.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); e.stopPropagation(); void attach(files); } }}
       onKeyDown={(e) => {
+        // Enter in To, Cc or Subject takes what was typed and no more: only Send and Ctrl+Enter send.
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.defaultPrevented && (e.target as HTMLElement).closest('.mail-field')) {
+          e.preventDefault();
+          if (!sending && latest.current.to.trim()) send();
+          return;
+        }
         if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement).closest('.mail-later-menu')) return;
         e.preventDefault();
         // A new message left as it opened (its signature, or a quote) goes without asking; nothing is kept of it.
@@ -579,7 +585,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
         </div>
       ) : (
         <div className="mail-compose-bar">
-          <button type="submit" className="btn primary" disabled={sending || !d.to.trim()}>{sending ? 'Sending…' : 'Send'}</button>
+          {/* Not a submit button: with one, Enter in To or Subject would press it and send a message not finished yet. */}
+          <button type="button" className="btn primary" disabled={sending || !d.to.trim()} onClick={() => send()}>{sending ? 'Sending…' : 'Send'}</button>
           {/* Close sits next to Send: Send later appears once the draft is saved, and must not move Close under the pointer. */}
           <button type="button" className="btn" title="Close (Esc)" onClick={close}>Close</button>
           {window.mobius.mail?.attach && <>

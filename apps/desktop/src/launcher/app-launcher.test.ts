@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CalendarEvent, CalendarPerson, ChatChannel, Contact, MailMessage, NoteHit } from '@mobius/shared';
-import { bodyHits, channelsMatching, eventsMatching, mailRows, pagesMatching, peopleRows, quickTask, quickTaskDetail } from './app-launcher';
+import type { FoundEntry, CalendarEvent, CalendarPerson, ChatChannel, Contact, MailMessage, NoteHit } from '@mobius/shared';
+import { bodyHits, channelsMatching, eventsMatching, fileRows, mailRows, pagesMatching, peopleRows, quickTask, quickTaskDetail } from './app-launcher';
 
 const ev = (id: string, title: string, start: string, extra: Partial<CalendarEvent> = {}): CalendarEvent => ({ id, calendar: 'Work', title, start, end: start, allDay: false, location: '', notes: '', repeats: false, ...extra });
 
@@ -101,5 +101,31 @@ describe('launcher previews', () => {
     expect(row!.preview.body).toBe('The revised numbers');
     expect(row!.preview.meta).toContain('Maya');
     expect(row!.preview.rows).toEqual([['Attached', 'q.pdf']]);
+  });
+});
+
+describe('files found by name', () => {
+  const file = (path: string, modified = 1): FoundEntry => ({ path, name: path.split('/').pop()!, type: 'file', modified });
+  const folder = (path: string): FoundEntry => ({ path, name: path.split('/').pop()!, type: 'folder', modified: 1 });
+  const rows = (entries: FoundEntry[], q: string) => fileRows(entries, q).map((r) => [r.id, r.app, r.label, r.detail, r.opens]);
+
+  it('opens each in its app, a workbook and a film by their folder', () => {
+    expect(rows([folder('sheets/Beds')], 'beds')).toEqual([['s:Beds', 'sheets', 'Beds', 'Sheets', true]]);
+    expect(rows([folder('video/Beds')], 'beds')).toEqual([['video:Beds', 'video', 'Beds', 'Video', true]]);
+    expect(rows([file('studio/Songs/Harbour.json')], 'harbour')).toEqual([['studio:Songs/Harbour.json', 'studio', 'Harbour', 'Music › Songs', true]]);
+    expect(rows([file('photos/Lisbon/Tram.jpg')], 'tram.jpg')).toEqual([['photo:Lisbon/Tram.jpg', 'photo', 'Tram.jpg', 'Photo › Lisbon', true]]);
+    expect(rows([file('canvas/Fox.ora')], 'fox')).toEqual([['canvas:Fox.ora', 'canvas', 'Fox', 'Paint', true]]);
+  });
+  it('shows a file no app opens in its folder', () => {
+    expect(rows([file('README.md')], 'readme')).toEqual([['file:README.md', 'files', 'README.md', 'Files', false]]);
+    expect(rows([file('cad/Parts/Bracket.png')], 'bracket')).toEqual([['file:cad/Parts/Bracket.png', 'files', 'Bracket.png', 'Files › cad › Parts', false]]);
+    expect(rows([file('studio/Songs/Harbour.mp3')], 'harbour')).toMatchObject([['file:studio/Songs/Harbour.mp3', 'files', 'Harbour.mp3', 'Files › studio › Songs', false]]);
+  });
+  it('leaves out what apps keep beside their work, a workbook’s only sheet, and files inside code', () => {
+    expect(rows([file('photos/Lisbon/Tram.jpg.edits.json'), file('sheets/Beds/Sheet 1.csv'), file('video/Beds/cut.json'), file('code/site/beds.ts'), folder('docs/Beds'), file('notes/.comments/Beds.json')], 'b')).toEqual([]);
+  });
+  it('puts the very name first, then names that start with it, the latest first', () => {
+    const found = [file('docs/Work/Old beds.md', 9), file('docs/Work/Beds plan.md', 2), file('docs/Work/Beds list.md', 5), file('docs/Work/Beds.md', 1)];
+    expect(fileRows(found, 'beds').map((r) => r.label)).toEqual(['Beds', 'Beds list', 'Beds plan', 'Old beds']);
   });
 });

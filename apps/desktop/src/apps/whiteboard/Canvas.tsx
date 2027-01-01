@@ -661,9 +661,10 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       { label: 'Ask something else…', separated: true, run: () => onAsk(`About ${which} on this board: `, false) },
     ];
   };
+  const bare = !boardBounds(board);
   const exports: MenuEntry[] = [
-    canEmail ? { label: 'Email as picture', run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
-    { label: 'PNG picture', separated: true, run: () => void exportAs('png') }, { label: 'SVG drawing', run: () => void exportAs('svg') },
+    canEmail ? { label: 'Email as picture', disabled: bare, ...(bare ? { detail: 'The board is empty' } : {}), run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
+    { label: 'PNG picture', separated: true, disabled: bare, run: () => void exportAs('png') }, { label: 'SVG drawing', disabled: bare, run: () => void exportAs('svg') },
   ];
   const templates: MenuEntry[] = CANVAS_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => insertTemplate(t.id) }));
   const beside = chosen();

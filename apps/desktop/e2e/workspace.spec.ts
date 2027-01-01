@@ -87,6 +87,39 @@ test('Ctrl+K finds notes, words inside them and tasks, and opens each in its own
   await expect(shell().getByRole('textbox', { name: 'Note text' })).toContainText('tulips before the frost');
 });
 
+test('Ctrl+K finds any app’s file by its name before that app has been opened, and opens it there', async () => {
+  const put = (file: string, data: string | Buffer) => { const at = path.join(userData, 'workspace', ...file.split('/')); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, data); };
+  put('sheets/Bed sizes/Sheet 1.csv', 'Bed,Width\nNorth,120\n');
+  put('studio/Songs/Harbour lights.json', JSON.stringify({ version: 1, title: 'Harbour lights', tempo: 96, tracks: [] }));
+  put('photos/Lisbon/Yellow tram.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  put('Kiln manual.txt', 'Warm it slowly.\n');
+  await start();
+  const launcher = shell().getByRole('dialog', { name: 'Launcher' });
+  // By its key, also pressed while it is still leaving from the last choice.
+  const choose = async (words: string, row: RegExp) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
+    await expect(launcher.getByRole('option', { name: row })).toHaveCount(1);
+    await expect(launcher.getByRole('option', { name: /Start a task/ })).toHaveCount(0);
+    await launcher.getByRole('option', { name: row }).click();
+  };
+  await choose('Bed sizes', /^Bed sizes/);
+  await onApp('Sheets');
+  await expect(shell().getByText('North', { exact: true }).first()).toBeVisible();
+  await choose('Harbour lights', /^Harbour lights/);
+  await onApp('Music');
+  await choose('Yellow tram.png', /^Yellow tram/);
+  await onApp('Photo');
+  // A file no app opens is shown where it is.
+  await choose('Kiln manual', /^Kiln manual/);
+  await onApp('Files');
+  await expect(shell().getByText('Kiln manual.txt').first()).toBeVisible();
+  // Found once its app has its list too, it is still one row.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Bed sizes');
+  await expect(launcher.getByRole('option', { name: /^Bed sizes/ })).toHaveCount(1);
+});
+
 test('while the agent works the composer says what it is doing, and a change elsewhere leaves a dot', async () => {
   await start([callsTool('tasks-add', { list: 'Inbox', text: 'Water the plants' }), says(['Added.'])]);
   await turnEnded(composer());

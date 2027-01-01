@@ -409,6 +409,9 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
   );
 }
 
+/** How many pages Read later shows before "Show all". */
+const LATER_FIRST = 12;
+
 export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds, beside = false, one = false }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
@@ -475,7 +478,10 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
     setRenamingFolder(spaces.folders?.at(-1)?.id ?? null);
   };
   const row = (tab: BrowserTabState) => <TabRow key={tab.id} tab={tab} drag={drag} reading={reading !== null} onShow={onShowTab} onMenu={(t, x, y) => setMenu({ tab: t, x, y })} />;
-  const later = readLater.filter((a) => (searching || !a.done || a.path === reading) && matches(a.title, a.site ?? '')).slice(0, searching ? 20 : 12);
+  // Read later starts with the newest; the rest are one press away, so none is out of reach.
+  const [allLater, setAllLater] = useState(false);
+  const everyLater = readLater.filter((a) => (searching || !a.done || a.path === reading) && matches(a.title, a.site ?? ''));
+  const later = searching ? everyLater.slice(0, 20) : allLater ? everyLater : everyLater.slice(0, LATER_FIRST);
   const menuTab = menu ? tabs.find((t) => t.id === menu.tab.id) : undefined;
   const space = sp.spaces.find((s) => s.id === sp.current) ?? sp.spaces[0]!;
   const clearToday = () => mine.filter((t) => !t.pinned && !t.active && !t.driver).forEach((t) => window.mobius.browser.close(t.id));
@@ -616,7 +622,10 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
           {onRead && (later.length > 0 || reading !== null) && (
             // Read later, as Safari's Reading List: an article opens in reader mode, in place of the page.
             <section className="ui-side-section read-later">
-              <div className="side-head"><span className="side-title">Read later</span></div>
+              <div className="side-head">
+                <span className="side-title">Read later</span>
+                {!searching && everyLater.length > LATER_FIRST && <button type="button" className="today-clear" aria-expanded={allLater} onClick={() => setAllLater((all) => !all)}>{allLater ? 'Show fewer' : `Show all ${everyLater.length}`}</button>}
+              </div>
               <ul className="tabs" role="list" aria-label="Read later">
                 {later.map((a) => (
                   <li key={a.path} className="tab" aria-current={reading === a.path ? 'page' : undefined}>

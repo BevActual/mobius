@@ -153,7 +153,7 @@ impl TextDoc {
             Content::Json => match serde_json::from_slice::<serde_json::Value>(bytes) {
                 Ok(v) => {
                     let txn = self.doc.transact();
-                    self.json.get(&txn, "v").is_some_and(|now| crate::json::read(&now, &txn) == v)
+                    self.json.get(&txn, "v").is_some_and(|now| crate::json::read(&now, &txn) == crate::json::as_kept(&v))
                 }
                 Err(_) => false,
             },
@@ -179,7 +179,7 @@ impl TextDoc {
                     return Ok(None);
                 }
                 let mut txn = self.doc.transact_mut();
-                crate::json::merge(&self.json, &mut txn, "v", &v);
+                crate::json::merge(&self.json, &mut txn, "v", &crate::json::as_kept(&v));
                 Ok(Some(txn.encode_update_v1()))
             }
             Content::Table => {
@@ -516,6 +516,21 @@ mod tests {
         assert_eq!(a.content(Content::Json), b.content(Content::Json), "the same bytes on both");
         assert!(a.same(Content::Json, br#"{ "new": 1, "done": false, "tags": ["a","b"], "due": "2027-02-01", "name": "Plan B" }"#));
         assert!(a.set_content(Content::Json, b"{ not json").is_err());
+    }
+
+    #[test]
+    fn a_whole_number_stays_one_however_big() {
+        // A date in milliseconds, money, an id near the limit, a fraction, and a fraction that happens to be whole.
+        let file = br#"{"at":1798184257897,"back":-1798184257897,"cents":5000000000,"id":9007199254740993,"share":0.5,"size":2.0,"small":7}"#;
+        let a = TextDoc::new();
+        a.set_content(Content::Json, file).unwrap();
+        let b = TextDoc::load(&a.state()).unwrap();
+        for d in [&a, &b] {
+            assert_eq!(serde_json::to_string(&json(d)).unwrap().as_bytes(), file);
+            assert!(d.set_content(Content::Json, file).unwrap().is_none(), "the same file is no change");
+        }
+        // Written with a point by an older version, or by an app that keeps fractions: the same number still.
+        assert!(b.same(Content::Json, String::from_utf8_lossy(file).replace("897,", "897.0,").as_bytes()));
     }
 
     #[test]

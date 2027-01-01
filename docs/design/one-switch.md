@@ -46,4 +46,8 @@ The first computer is announced under its public key while the switch is on. The
 
 - The first computer must have Mobius open. Changes made elsewhere wait, and Settings counts them.
 - A network that keeps its devices apart (some guest and office Wi-Fi) hides the computers from each other.
+- The server inside Mobius has no limit on requests: only the person's own computers reach it, and a first round sends
+  every file.
+- Windows asks about the network the moment the switch goes on, in its own words. Settings says so beforehand. While it
+  isn't allowed there, other computers may not find this one.
 - To replace the first computer: turn the switch off there, turn it on at another, and join again with new codes.

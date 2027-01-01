@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { onCommand } from '../../../commands';
 import { RichText } from '../../../mobius/RichText';
 import { useFileReview } from '../../../review/useFileReview';
-import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, notesOf, parseArticle, setNote, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, type ReadingLook, type ReadingTheme } from './reader-format';
+import { ARCHIVE, READING_LIST, addHighlight, articleFile, articleTitle, highlightsOf, keepLook, keepPlace, notesOf, parseArticle, setNote, readLook, readPlace, neighbour, removeHighlight, savedWhen, stepSize, timeLeft, toRead, type ReadingLook, type ReadingTheme } from './reader-format';
 import { clipToNotes } from './clip';
 import type { NotesState } from '../../notes/useNotes';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
@@ -26,7 +26,9 @@ export async function saveToReader(reading: NotesState, url: string, list = READ
   if (!api) return { ok: false, message: 'Reader is not available.' };
   const got = await api.fetch(url.trim());
   if (!got.ok) return { ok: false, message: `That page could not be saved: ${got.message}.` };
-  const folder = reading.notebooks.find((nb) => nb.name === list)?.name ?? (await reading.createNotebook(list));
+  // The lists as they are on disk: before they are loaded none is known, and a second Reading list would be made.
+  const lists = (await reading.refresh()) ?? reading.notebooks;
+  const folder = lists.find((nb) => nb.name === list)?.name ?? (await reading.createNotebook(list));
   if (!folder) return { ok: false, message: 'The reading list could not be made.' };
   const path = await reading.createPage(folder, articleTitle(got.title, got.url), articleFile(got));
   return path ? { ok: true, path } : { ok: false, message: 'The article could not be kept.' };
@@ -97,8 +99,8 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   const file = page ? `reading/${page.path}` : null;
   const { before, keep, discard } = useFileReview(review, file, page?.base);
   const inArchive = page?.path.split('/')[0] === ARCHIVE;
-  // With nothing open, the newest article in the reading list opens, as Apple Books opens what you are reading.
-  const newest = reading.notebooks.find((nb) => nb.name === READING_LIST)?.pages.reduce<{ path: string; title: string; modified: number } | undefined>((best, pg) => (!best || pg.modified > best.modified ? pg : best), undefined);
+  // With nothing open, the newest article still to read opens, as Apple Books opens what you are reading.
+  const newest = toRead(reading.notebooks)[0];
   useEffect(() => { if (!page && newest) reading.openIfIdle(newest.path, newest.title); }, [page, newest?.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // How far through the article you are: shown as a line and minutes left, and kept so it opens where you stopped.

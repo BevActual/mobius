@@ -41,7 +41,7 @@ async function startServer(): Promise<string> {
 }
 
 /** A copy of Mobius whose workspace holds `files` before it starts. */
-async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string }> {
+async function copy(name: string, files: Record<string, string> = {}): Promise<{ page: Page; read: (p: string) => string; write: (p: string, text: string) => void; saved: (p: string) => number }> {
   const userData = folder(name);
   for (const [p, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
@@ -49,7 +49,8 @@ async function copy(name: string, files: Record<string, string> = {}): Promise<{
   }
   const mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', openMobius: false });
   copies.push(mobius);
-  return { page: mobius.shell, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
+  const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true }); fs.writeFileSync(path.join(userData, 'workspace', p), text); };
+  return { page: mobius.shell, write, saved: (p) => fs.statSync(path.join(userData, 'workspace', p)).mtimeMs, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };
 }
 
 /** Ann's copy with these files and Ben's, which has nothing yet, joined through one server. */
@@ -164,7 +165,8 @@ test('one switch and a code keep two computers in step, with no server and no ad
     return r;
   };
   const here = await settings(studio.page);
-  await here.getByRole('switch', { name: 'Keep my computers in step' }).click();
+  // Near its edge, as well as on its name: all of the switch turns it on.
+  await here.getByRole('switch', { name: 'Keep my computers in step' }).click({ position: { x: 4, y: 4 } });
   await expect(here.locator('[data-home-state="upToDate"]')).toHaveText('Up to date');
   // A server and the switch are two ways to do one thing: asking for the other says so.
   await here.getByRole('button', { name: 'Set up…' }).click();
@@ -188,6 +190,12 @@ test('one switch and a code keep two computers in step, with no server and no ad
   await expect(here.getByText('Connected', { exact: true })).toBeVisible();
   await expect.poll(() => laptop.read(at)).toBe('First.\n');
   await expect.poll(() => studio.read('docs/Mine.md')).toBe('Only here.\n');
+  // Then both come to rest: the dates each keeps beside its files don't go back and forth for ever.
+  const beside = () => [studio, laptop].map((c) => c.saved('docs/.created.json'));
+  await studio.page.waitForTimeout(2500);
+  const rested = beside();
+  await studio.page.waitForTimeout(2500);
+  expect(beside(), 'nothing is written while nothing changes').toEqual(rested);
 
   await here.getByRole('button', { name: /^Remove / }).click();
   await here.getByRole('button', { name: 'Remove', exact: true }).click();

@@ -468,8 +468,11 @@ export function usePaint(active = true) {
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
   }, [playhead, api, keepSound, endBetween]);
 
+  const tried = useRef(false);
   const openPicture = useCallback(async (name: string) => {
     if (!api) return false;
+    // Paint opened by this picture opens on it, not on the one open last time.
+    tried.current = true;
     if (!live.current.saved) await save();
     const got = await api.read(name).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
@@ -483,7 +486,6 @@ export function usePaint(active = true) {
   }, [api, save, start]);
 
   // The picture open last time comes back when Paint opens.
-  const tried = useRef(false);
   useEffect(() => {
     if (!active || tried.current || open || list.length === 0) return;
     tried.current = true;

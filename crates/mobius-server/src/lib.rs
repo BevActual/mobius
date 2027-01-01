@@ -62,6 +62,8 @@ type Waiting = (String, Vec<u8>, Instant);
 struct App {
     store: Store,
     config: Config,
+    /// The person's own, inside their Mobius: only their computers reach it, and their first round sends every file.
+    own: bool,
     /// "Vault v has a change at seq n", for the devices listening.
     news: tokio::sync::broadcast::Sender<(String, News)>,
     /// Each token's bucket: requests it may still make, and when it was last filled.
@@ -93,6 +95,9 @@ const PRESENCE_BLOB: usize = 2048;
 impl App {
     /// Takes one request from the token's bucket, or says it is empty.
     fn allow(&self, token: &str) -> Result<(), No> {
+        if self.own {
+            return Ok(());
+        }
         self.allow_with(token, BURST, PER_SECOND)
     }
 
@@ -747,10 +752,14 @@ async fn hello() -> Json<serde_json::Value> {
 
 /// The server's routes over a store.
 pub fn router(store: Store, config: Config) -> Router {
+    routes(store, config, false)
+}
+
+fn routes(store: Store, config: Config, own: bool) -> Router {
     let (news, _) = tokio::sync::broadcast::channel(1024);
     let chat = config.chat.clone().map(chat::Link::new);
     let relay = config.calls.as_ref().and_then(|c| c.here.as_ref()).map(|_| hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new()).build_http());
-    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat, relay });
+    let app = Arc::new(App { store, config, own, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat, relay });
     Router::new()
         .route("/v1", get(hello))
         .route("/v1/vaults", post(join))
@@ -865,7 +874,7 @@ pub fn run_here(store: Store, config: Config) -> std::io::Result<Running> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("mobius-server").enable_all().build()?;
     let listener = rt.block_on(tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)))?;
     let addr = listener.local_addr()?;
-    let app = router(store, config);
+    let app = routes(store, config, true);
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let thread = std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
         rt.block_on(async move {

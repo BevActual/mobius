@@ -888,6 +888,8 @@ export function Launcher({
   };
 
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Leaving: what is pressed now is for the window, such as its own key, which brings it back.
+    if (!open && !inline) return;
     const empty = event.currentTarget.value === '';
     const k = event.key;
     // The launcher's key again, or Backspace or Escape with nothing typed in All apps: between the two views.

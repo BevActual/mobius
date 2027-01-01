@@ -56,7 +56,8 @@ const WHOLE: readonly [RegExp, FileCover][] = [[/\.(png|jpe?g|gif|webp|svg|bmp|o
 /** What is inside, small: the work itself drawn, the picture, the first lines, or the file's icon. */
 export function Look({ path, modified: changed }: { path: string; /** When it last changed; not known, it is drawn afresh each time it comes on screen. */ modified?: number }) {
   const [now] = useState(() => Date.now());
-  const modified = changed ?? now;
+  // A photo's edits are a file of their own, so its date says nothing of them: it is drawn afresh.
+  const modified = path.startsWith('photos/') ? Math.max(now, changed ?? 0) : changed ?? now;
   const at = path.indexOf('/'), top = path.slice(0, Math.max(0, at)), kind = DRAWN[top];
   if (kind && /\.json$/i.test(path)) return <Drawn kind={kind} path={path} inside={path.slice(at + 1)} modified={modified} />;
   const whole = WHOLE.find(([like]) => like.test(path))?.[1];

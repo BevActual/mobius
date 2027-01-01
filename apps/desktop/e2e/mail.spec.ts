@@ -697,6 +697,45 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await expect(rows).toHaveCount(0);
 });
 
+test('Enter in To, Cc or Subject sends nothing, in a new message, a reply or a file to share; Ctrl+Enter sends', async () => {
+  const kept = path.join(userData, 'workspace', 'pdf', 'Saved');
+  fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, 'Plan.pdf'), '%PDF-1.4 plan');
+  await start();
+  /** Fills and presses Enter in each field: the message stays, and what was typed with it. */
+  const enterIn = async (form: Locator) => {
+    for (const [role, name, words] of [['combobox', 'To', 'lee@example.com'], ['combobox', 'Cc', 'mei@example.com'], ['textbox', 'Subject', 'The plan']] as const) {
+      const field = form.getByRole(role, { name, exact: true });
+      await field.fill(words);
+      await field.press('Enter');
+      await expect(field).toHaveValue(words);
+      await expect(field).toBeFocused();
+    }
+    await expect(shell().getByText(/^Sending “/)).toHaveCount(0);
+  };
+
+  // What Share › Email opens, with a file on it.
+  await shell().evaluate(() => { window.dispatchEvent(new CustomEvent('mobius:email-file', { detail: { file: 'pdf/Saved/Plan.pdf', title: 'Plan' } })); });
+  const fresh = page().getByRole('form', { name: 'New message' });
+  await expect(fresh.getByRole('list', { name: 'Attached' })).toContainText('Plan.pdf');
+  await enterIn(fresh);
+  await fresh.getByRole('button', { name: 'Close', exact: true }).click();
+
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Terrace/ }).click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  const reply = page().getByRole('form', { name: 'Reply' });
+  await enterIn(reply);
+  // Longer than Undo waits before a message goes.
+  await shell().waitForTimeout(6000);
+  expect(servers.sent).toHaveLength(0);
+  await expect(reply).toBeVisible();
+
+  await reply.getByRole('textbox', { name: 'Subject' }).press('Control+Enter');
+  await expect(reply).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  expect(servers.sent[0]).toContain('Subject: The plan');
+});
+
 test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and pictures from the web wait to be asked for', async () => {
   held.push({ uid: 9, flags: '', raw: 'From: Rui Almeida <rui@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: Floor plans\r\nMessage-ID: <fp@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nThe plans, as promised.\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="plan.pdf"\r\n\r\nPDFDATA\r\n--b--\r\n' });
   held.push({ uid: 10, flags: '', raw: 'From: Shop <news@shop.example>\r\nTo: Ana <ana@example.com>\r\nSubject: New in this week\r\nDate: Mon, 09 Nov 2026 06:00:00 +0000\r\nContent-Type: text/html\r\n\r\n<p>New coats.</p><img src="https://shop.example/coat.jpg" width="600" alt="A coat"><img src="https://t.shop.example/o.gif" width="1" height="1">\r\n' });
@@ -898,10 +937,21 @@ test('Email from Whiteboard puts the board on a new message as a picture, and se
   const workspace = path.join(userData, 'workspace');
   fs.mkdirSync(path.join(workspace, 'boards', 'Offsite'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Ideas.json'), JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Walkable' }] }));
+  fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Blank.json'), JSON.stringify({ version: 1, items: [] }));
   await start();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
   await shell().keyboard.press('Enter');
+  // An empty board has no picture to send, and its menu says so.
+  await shell().getByRole('button', { name: 'Blank', exact: true }).click();
+  await expect(shell().getByText('Double-click anywhere to add a sticky note.')).toBeVisible();
+  await barShare(shell()).click();
+  const email = shell().getByRole('menuitem', { name: /^Email as picture/ });
+  await expect(email).toHaveAttribute('aria-disabled', 'true');
+  await expect(email).toContainText('The board is empty');
+  await expect(shell().getByRole('menuitem', { name: 'PNG picture' })).toHaveAttribute('aria-disabled', 'true');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-empty-export.png') }); }
+  await shell().keyboard.press('Escape');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   await expect(shell().getByLabel('Sticky: Walkable')).toBeVisible();
   await barShare(shell()).click();
