@@ -10,6 +10,7 @@ mod files;
 mod forms;
 mod health;
 mod lab;
+mod maps;
 mod money;
 mod music;
 mod notebooks;

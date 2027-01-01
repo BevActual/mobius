@@ -603,7 +603,7 @@ test('No other app has a side bar, and each one’s list opens from the keys and
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
-    ['Contacts', 'contacts', 'Address books'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Lab', 'lab', 'All pages'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Contacts', 'contacts', 'Address books'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Lab', 'lab', 'All pages'], ['Maps', 'maps', 'All maps'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
     ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });

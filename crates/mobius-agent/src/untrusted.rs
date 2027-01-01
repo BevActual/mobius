@@ -97,7 +97,7 @@ fn kind_of(tool: &str) -> &'static str {
 pub fn is_consequential(tool: &str, capability: &str, arguments: &Value) -> bool {
     // Not code.test: it runs only the test command the person chose; its arguments name the project and, at most, tests
     // to narrow it to, which pass as quoted arguments only (code_tests::only_args).
-    const CAPS: [&str; 11] = ["process.exec", "fs.delete", "mail.draft", "mail.send", "code.push", "code.run", "browser.navigate", "browser.interact", "payments.pay", "db.write", "drives.write"];
+    const CAPS: [&str; 11] = ["process.exec", "fs.delete", "mail.draft", "mail.send", "code.push", "code.run", "browser.navigate", "browser.commit", "payments.pay", "db.write", "drives.write"];
     if CAPS.contains(&capability) || capability.starts_with("payments.") {
         return true;
     }
@@ -114,7 +114,7 @@ pub fn is_consequential(tool: &str, capability: &str, arguments: &Value) -> bool
 /// the person wrote. Narrower than `is_consequential`: making a draft, opening a page or running a test is not here.
 #[must_use]
 pub fn sends_deletes_or_shares(tool: &str, capability: &str, arguments: &Value) -> bool {
-    const CAPS: [&str; 3] = ["fs.delete", "mail.send", "code.push"];
+    const CAPS: [&str; 4] = ["fs.delete", "mail.send", "code.push", "browser.commit"];
     if CAPS.contains(&capability) || capability.starts_with("payments.") || capability.ends_with(".send") || capability.ends_with(".share") || capability.ends_with(".delete") {
         return true;
     }
@@ -145,6 +145,9 @@ pub fn last_read(messages: &[Message]) -> Option<String> {
         if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(inner)
             && let Some(label) = label_of(&map, name)
         {
+            return Some(label);
+        }
+        if let Some(label) = page_looked_at(inner, name) {
             return Some(label);
         }
         let what = source.split_once(' ').map(|(_, w)| w).filter(|w| !w.is_empty());
@@ -260,6 +263,7 @@ pub fn came_from(messages: &[Message], arguments: &Value) -> Option<String> {
         let precise = found.iter().fold(None::<&(usize, String)>, |b, c| if b.is_some_and(|b| b.0 >= c.0) { b } else { Some(c) });
         best = Some(match precise {
             Some((s, label)) => (*s, label.clone()),
+            None if page_looked_at(inner, name).is_some() => (score, page_looked_at(inner, name).unwrap_or_default()),
             None => {
                 let what = source.split_once(' ').map(|(_, w)| w);
                 (score, match what { Some(w) if !w.is_empty() => format!("{} ({w})", kind_of(name)), _ => kind_of(name).to_owned() })
@@ -301,6 +305,12 @@ fn labelled(value: &Value, wanted: &[String], tool: &str, out: &mut Vec<(usize, 
         }
         _ => {}
     }
+}
+
+/// A page browser.look or browser.act gave starts with its address, after what was done on it.
+fn page_looked_at(inner: &str, tool: &str) -> Option<String> {
+    let url = inner.lines().filter(|_| tool.starts_with("browser.")).find_map(|l| l.strip_prefix("Page "))?;
+    label_of(&serde_json::Map::from_iter([("url".to_owned(), Value::String(url.to_owned()))]), tool)
 }
 
 /// What a read object is, in a few words: "Priya's email “Hello”", "a web page (example.com)".

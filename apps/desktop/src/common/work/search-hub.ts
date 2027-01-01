@@ -24,6 +24,7 @@ export type HubTarget =
   | { app: 'money'; path: string; title: string }
   | { app: 'health'; path: string; title: string }
   | { app: 'lab'; path: string; title: string }
+  | { app: 'maps'; path: string; title: string }
   | { app: 'forms'; path: string; title: string }
   | { app: 'cards'; path: string; title: string }
   | { app: 'type'; path: string; title: string }

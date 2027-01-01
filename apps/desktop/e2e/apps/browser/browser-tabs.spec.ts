@@ -26,7 +26,7 @@ const openIn = async (path: string) => {
   // The first tab may not be drawn yet on a busy computer.
   await expect(titles()).not.toHaveCount(0);
   const before = await titles().count();
-  await shell().getByTitle('New tab (Ctrl+T)').click();
+  await shell().getByTitle('New tab (Ctrl+T)').first().click();
   await expect(titles()).toHaveCount(before + 1);
   await address().fill(fixture.origin + path);
   await address().press('Enter');
@@ -35,7 +35,7 @@ const openIn = async (path: string) => {
 test('the address bar shows the site at rest and the whole address to edit; Escape puts it back', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await expect(titles()).toHaveText(['Fixture home']);
   const host = new URL(fixture.origin).hostname;
-  await expect(shell().locator('.address-rest')).toHaveText(host);
+  await expect(shell().locator('.address-rest .address-host')).toHaveText(host);
   await expect(address()).toHaveValue(fixture.origin + '/');
   await address().click();
   await expect(shell().locator('.address-rest')).toHaveCount(0);
@@ -44,7 +44,7 @@ test('the address bar shows the site at rest and the whole address to edit; Esca
   await expect(address()).toHaveValue(fixture.origin + '/');
   await address().press('Escape');
   await expect(address()).not.toBeFocused();
-  await expect(shell().locator('.address-rest')).toHaveText(host);
+  await expect(shell().locator('.address-rest .address-host')).toHaveText(host);
 });
 
 test('a tab has a menu: pin it, then close the others', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
@@ -199,12 +199,14 @@ test('a tab opens in the usual browser from its menu, web pages only', { tag: '@
 
 test('Air Traffic Control: a site set to open in a space sends its new tabs there', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   // Someone who made spaces in the Browser before the window had its own keeps them.
-  await mobius!.close();
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_OPENED: opened }, stored: { 'mobius.browser.spaces': { spaces: [{ id: 'personal', name: 'Personal' }, { id: 'work', name: 'Work' }], current: 'personal' } } });
+  await expect(titles()).toHaveText(['Fixture home']);
+  await shell().evaluate(() => window.localStorage.setItem('mobius.browser.spaces', JSON.stringify({ spaces: [{ id: 'personal', name: 'Personal' }, { id: 'work', name: 'Work' }], current: 'personal' })));
+  await shell().reload();
   await expect(titles()).toHaveText(['Fixture home']);
   await shell().keyboard.press('Control+Alt+ArrowRight');
   await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
-  await shell().keyboard.press('Control+t');
+  // Ctrl+T opens the Desk, as in every app; this one is a new page in the space.
+  await shell().getByTitle('New tab (Ctrl+T)').first().click();
   await expect(address()).toBeFocused();
   await address().fill(fixture.origin + '/second');
   await address().press('Enter');
@@ -271,7 +273,7 @@ test('a page is saved as a PDF and as a picture from its tab menu, into Exports 
   await shell().getByRole('menuitem', { name: 'Save a picture of the page' }).click();
   await expect(notice).toHaveText('Saved to Exports/Second page.png', { timeout: 30_000 });
   // A blank tab has nothing to keep.
-  await shell().getByTitle('New tab (Ctrl+T)').click();
+  await shell().getByTitle('New tab (Ctrl+T)').first().click();
   await expect(titles()).toHaveCount(3);
   // New tabs go to the top of Today, as in Arc: find it by its title, not its place.
   await shell().locator('.tab', { has: shell().locator('.tab-title', { hasText: /^New tab$/ }) }).click({ button: 'right' });

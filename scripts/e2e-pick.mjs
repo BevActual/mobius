@@ -64,7 +64,7 @@ export const OWNERS = [
   [/^packages\/shared\/apps\/([^/]+)\.json$/, (m) => [homeOf(cards().find((c) => c.id === m[1]) ?? { id: m[1] }), 'window', 'mobius', 'spaces']],
   // The engine's side.
   [/^crates\/mobius-host\/src\/apps\/(?!mod\.rs)([^/]+?)(\.rs)?(\/|$)/, (m) => engineUsersOf(m[1])],
-  [/^crates\/mobius-host\/src\/bridge\/calls\/(browser|cad|circuits|design|files|health|lab|money|music|three_d)\.rs$/, (m) => [folder(m[1])]],
+  [/^crates\/mobius-host\/src\/bridge\/calls\/(browser|cad|circuits|design|files|health|lab|maps|money|music|three_d)\.rs$/, (m) => [folder(m[1])]],
   [/^crates\/mobius-host\/src\/bridge\/calls\/(cards|forms|notebooks|pdf)\.rs$/, (m) => [{ cards: 'notes', forms: 'database', notebooks: 'code', pdf: 'docs' }[m[1]]]],
   [/^crates\/mobius-(code|database|mail)\//, (m) => engineUsersOf(m[1])],
   [/^crates\/mobius-(occt|stress)\//, () => ['cad']],

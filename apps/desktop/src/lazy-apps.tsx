@@ -4,6 +4,8 @@
  * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
  * the first open only) the panel stays plainly empty, with no spinner to flash.
  */
+// Read at the start, where it always was: a stylesheet that arrives with its part comes after the window's and wins.
+import './window/learn/learn.css';
 import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
 
 // `any`: each part keeps its own component's props.
@@ -29,6 +31,7 @@ type Rooms = typeof import('./apps/rooms/RoomsApp');
 type Circuits = typeof import('./apps/circuits/CircuitsApp');
 type Notebooks = typeof import('./apps/code/notebook/NotebookApp');
 type Money = typeof import('./apps/money/MoneyApp');
+type Maps = typeof import('./apps/maps/MapsApp');
 type Health = typeof import('./apps/health/HealthApp');
 type Lab = typeof import('./apps/lab/LabApp');
 type Forms = typeof import('./apps/database/forms/FormsApp');
@@ -38,6 +41,7 @@ type PdfApp = typeof import('./apps/docs/pdf/PdfApp');
 type Recorder = typeof import('./apps/recorder/RecorderApp');
 type Media = typeof import('./apps/media/MediaApp');
 type Passwords = typeof import('./apps/passwords/PasswordsApp');
+type Learn = typeof import('./window/learn/Guide');
 type Making = typeof import('./window/making-of/MakingOf');
 
 export const MusicEditor = later<Music['MusicEditor']>(() => import('./apps/music/Music').then((m) => m.MusicEditor));
@@ -66,6 +70,8 @@ export const RoomsView = later<Rooms['RoomsView']>(() => import('./apps/rooms/Ro
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./apps/rooms/RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./apps/code/notebook/NotebookApp').then((m) => m.NotebookView));
 export const NotebookSidebar = later<Notebooks['NotebookSidebar']>(() => import('./apps/code/notebook/NotebookApp').then((m) => m.NotebookSidebar));
+export const MapsView = later<Maps['MapsView']>(() => import('./apps/maps/MapsApp').then((m) => m.MapsView));
+export const MapsSidebar = later<Maps['MapsSidebar']>(() => import('./apps/maps/MapsApp').then((m) => m.MapsSidebar));
 export const HealthView = later<Health['HealthView']>(() => import('./apps/health/HealthApp').then((m) => m.HealthView));
 export const LabView = later<Lab['LabView']>(() => import('./apps/lab/LabApp').then((m) => m.LabView));
 export const HealthSidebar = later<Health['HealthSidebar']>(() => import('./apps/health/HealthApp').then((m) => m.HealthSidebar));
@@ -86,3 +92,5 @@ export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./apps/me
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./apps/passwords/PasswordsApp').then((m) => m.PasswordsView));
 export const PasswordsSidebar = later<Passwords['PasswordsSidebar']>(() => import('./apps/passwords/PasswordsApp').then((m) => m.PasswordsSidebar));
 export const MakingOf = later<Making['MakingOf']>(() => import('./window/making-of/MakingOf').then((m) => m.MakingOf));
+/** The Guide, with all its pages. */
+export const Guide = later<Learn['Guide']>(() => import('./window/learn/Guide').then((m) => m.Guide));

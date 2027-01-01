@@ -41,6 +41,8 @@ export function DocMargin({ state, text, page, composing, active, onActive, onCl
     const el = margin.current;
     const sheet = el?.parentElement;
     if (!el || !sheet) return;
+    // Run at every key: with nothing to place, a long page is not measured.
+    if (!el.querySelector('[data-at]')) { el.setAttribute('data-placed', ''); return; }
     el.toggleAttribute('data-narrow', (sheet.parentElement?.clientWidth ?? 0) < NARROW);
     const top = sheet.getBoundingClientRect().top;
     const marks = new Map([...sheet.querySelectorAll<HTMLElement>('.note-commented[data-quote]')].reverse().map((m) => [m.dataset.quote!, m] as const));

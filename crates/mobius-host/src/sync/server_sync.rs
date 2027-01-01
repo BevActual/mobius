@@ -1535,7 +1535,7 @@ mod tests {
 
         // Tried in March on one computer, while the other changes the real page.
         let ways = mobius_workspace::ways::Ways::new(da.path().join("ways"), da.path().join("workspace"));
-        let way = ways.start("s1", "In March", "As planned", &[PLAN.to_owned()], 1000).unwrap();
+        let way = ways.start("s1", "In March", "As planned", None, &[PLAN.to_owned()], 1000).unwrap();
         ways.workspace(&way.id).run("files.edit", &json!({ "path": PLAN, "old": "January", "new": "March" })).unwrap();
         std::fs::write(db.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFive people.\n").unwrap();
         both();
@@ -1547,7 +1547,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(ways.root(&way.id).join(PLAN)).unwrap(), "# Plan\n\nIn March.\n\nFour people.\n", "the copy is not synced into either");
 
         // Kept, it is the real page, with what the other computer changed, and both have it.
-        ways.keep(&way.id, &[]).unwrap();
+        ways.keep(&way.id, &mobius_workspace::ways::Choice::default(), &mobius_workspace::calendar::Calendar::new(da.path().join("workspace"), da.path().join("checkpoints"))).unwrap();
         both();
         for d in [&da, &db] {
             assert_eq!(read(d.path()), "# Plan\n\nIn March.\n\nFive people.\n");

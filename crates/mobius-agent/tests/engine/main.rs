@@ -316,7 +316,7 @@ fn a_tool_that_needs_approval_parks_the_turn_and_resumes_when_approved() {
     assert_eq!(turn.parked_request(), Some(request_id));
     assert_eq!(w.core.pending().len(), 1);
     assert_eq!(w.runs.load(Ordering::SeqCst), 0, "nothing ran before approval");
-    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, countdown_ms: None }));
+    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, for_job: false, countdown_ms: None }));
 
     w.core.resolve(request_id, true, Duration::Once).unwrap();
     let step = w.engine.on_approval(&mut turn, &mut w.core, request_id, true);
@@ -1347,4 +1347,103 @@ fn run_everything_runs_a_command_but_still_asks_before_one_that_pushes_or_delete
         assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }), "{command}");
     }
     assert_eq!(ran.load(Ordering::SeqCst), 1, "none of them ran");
+}
+
+/// A world with the tools that use a page, and how often each ran.
+fn page_world() -> (World, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    let mut w = world(20);
+    let (acts, commits) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    for (name, counter) in [("browser.act", acts.clone()), ("browser.commit", commits.clone())] {
+        w.core.register_tool(ToolSpec::new(name, "Uses a page.", name).unwrap().with_resource_arg("site").with_origin_resource(), Box::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Ok(json!("Page https://claims.example/new"))
+        })).unwrap();
+    }
+    (w, acts, commits)
+}
+
+fn asks(w: &mut World, turn: &mut Turn, provider: &ScriptedProvider, step: Step) -> u64 {
+    match drive(w, turn, provider, step) { Step::AwaitApproval { request_id } => request_id, other => panic!("{other:?}") }
+}
+
+#[test]
+fn a_site_allowed_for_the_job_is_used_without_asking_again_but_what_is_final_asks_each_time() {
+    let (mut w, acts, commits) = page_world();
+    let act = |id: &str, site: &str, files: Value| call(id, "browser.act", json!({ "site": site, "steps": [{ "do": "press", "n": 1 }], "files": files }));
+    let commit = |id: &str| call(id, "browser.commit", json!({ "site": "https://claims.example", "n": 2, "control": "Send claim", "ask": "Send it?" }));
+    let provider = ScriptedProvider::new(vec![
+        calls("", vec![act("c1", "https://claims.example/new", json!(["Train.pdf", "Hotel.pdf"]))]),
+        calls("", vec![act("c2", "https://claims.example", json!(["Hotel.pdf"])), act("c3", "https://claims.example", json!([])), commit("c4")]),
+        calls("", vec![commit("c5")]),
+        calls("", vec![act("c6", "https://claims.example", json!(["Salary.pdf"]))]),
+        calls("", vec![act("c7", "https://claims.example.evil.example", json!([]))]),
+        text("Done."),
+        calls("", vec![act("c8", "https://claims.example", json!([]))]),
+    ]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    let first = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 0);
+    w.core.resolve(first, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, first, true);
+    let sends = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!((acts.load(Ordering::SeqCst), commits.load(Ordering::SeqCst)), (3, 0), "the site again, with a file that was shown, and sending asks");
+    w.core.resolve(sends, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, sends, true);
+    let again = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(commits.load(Ordering::SeqCst), 1, "a second send is a second question");
+    w.core.resolve(again, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, again, false);
+    let file = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3, "a file that was not shown asks");
+    w.core.resolve(file, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, file, false);
+    let other = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3, "another site asks, also one that looks the same");
+    w.core.resolve(other, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, other, false);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    // The job ended, and the permission with it.
+    let (mut next, step) = w.engine.start(&w.core, vec![], "and another", 2);
+    asks(&mut w, &mut next, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn run_everything_uses_a_site_but_still_asks_before_what_is_final_there() {
+    let (mut w, acts, commits) = page_world();
+    let provider = ScriptedProvider::new(vec![
+        calls("", vec![call("c1", "browser.act", json!({ "site": "https://claims.example", "steps": [] })), call("c2", "browser.commit", json!({ "site": "https://claims.example", "n": 2, "control": "Send", "ask": "Send it?" }))]),
+    ]);
+    let setup = TurnSetup { run_everything: true, ..TurnSetup::default() };
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "file my claim", 1, setup);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!((acts.load(Ordering::SeqCst), commits.load(Ordering::SeqCst)), (1, 0));
+}
+
+#[test]
+fn a_site_it_may_only_look_at_is_not_used_and_it_is_told_to_say_so() {
+    let (mut w, acts, _) = page_world();
+    w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: Some("site:claims.example".into()), effect: mobius_core::permissions::RuleEffect::Deny }]).unwrap();
+    let act = |id: &str, site: &str| call(id, "browser.act", json!({ "site": site, "steps": [] }));
+    let provider = ScriptedProvider::new(vec![calls("", vec![act("c1", "https://www.claims.example")]), calls("", vec![act("c2", "https://shop.example")])]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 0);
+    let told = serde_json::to_string(&provider.requests().last().unwrap().messages).unwrap();
+    assert!(told.contains("you may only look on this website"), "{told}");
+}
+
+#[test]
+fn an_app_set_to_always_ask_is_asked_at_each_round_on_a_site() {
+    let (mut w, acts, _) = page_world();
+    w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: None, effect: mobius_core::permissions::RuleEffect::Ask }]).unwrap();
+    let act = |id: &str| call(id, "browser.act", json!({ "site": "https://claims.example", "steps": [] }));
+    let provider = ScriptedProvider::new(vec![calls("", vec![act("c1")]), calls("", vec![act("c2")])]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    let first = asks(&mut w, &mut turn, &provider, step);
+    assert!(!turn.parked_for_job(), "a yes is for this round alone");
+    w.core.resolve(first, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, first, true);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 1);
 }

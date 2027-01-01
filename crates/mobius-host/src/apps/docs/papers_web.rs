@@ -36,6 +36,7 @@ fn base(service: &str) -> String {
         (Some(url), s) => format!("{}/{s}", url.trim_end_matches('/')),
         (None, "doi") => "https://doi.org".into(),
         (None, "csl") => "https://raw.githubusercontent.com/citation-style-language".into(),
+        (None, "openalex") => "https://api.openalex.org".into(),
         (None, _) => "https://api.crossref.org".into(),
     }
 }
@@ -95,6 +96,54 @@ pub fn by_words(words: &str) -> Result<Vec<Value>, String> {
     }
     let said: Value = serde_json::from_str(&body).map_err(|_| "the search gave no answer that can be read".to_owned())?;
     Ok(said["message"]["items"].as_array().into_iter().flatten().filter_map(cleaned).map(Value::Object).collect())
+}
+
+/// How many papers one answer of OpenAlex holds, and how many are read for one question at most.
+const PAGE: usize = 100;
+const READ: usize = 500;
+
+/// Papers that hold some words, by a search written with AND, OR, brackets and quotes, closest first: how many there are, and
+/// the first `most` with their abstracts. In titles and abstracts, or with `wide` in the full text too, where OpenAlex has
+/// it. OpenAlex is open (CC0) and asks for no account; without one it answers about 100 searches a day.
+pub fn search(query: &str, most: usize, wide: bool) -> Result<Value, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > 4000 {
+        return Err("say what to look for, in fewer words".into());
+    }
+    let most = most.clamp(1, READ);
+    let (field, each) = (if wide { "search" } else { "search.title_and_abstract" }, most.min(PAGE));
+    let (mut papers, mut total) = (vec![], 0);
+    for page in 1..=most.div_ceil(each) {
+        let url = format!("{}/works?{field}={}&per_page={each}&page={page}&select=id,doi,display_name,publication_year,abstract_inverted_index,is_retracted", base("openalex"), escaped(query));
+        let (status, body) = get(&url, "application/json")?;
+        if status == 429 || status == 402 {
+            return Err("OpenAlex answers a limited number of searches a day without an account, and today's are used up. Try again tomorrow".into());
+        }
+        if status >= 400 {
+            return Err(format!("OpenAlex answered {status}"));
+        }
+        let said: Value = serde_json::from_str(&body).map_err(|_| "OpenAlex gave no answer that can be read".to_owned())?;
+        total = said["meta"]["count"].as_u64().unwrap_or(0) as usize;
+        let list = said["results"].as_array().map(Vec::as_slice).unwrap_or_default();
+        papers.extend(list.iter().filter_map(survey_paper));
+        if list.len() < each || page * each >= total {
+            break;
+        }
+    }
+    Ok(json!({ "total": total, "papers": papers }))
+}
+
+fn survey_paper(work: &Value) -> Option<Value> {
+    let title = work["display_name"].as_str().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty())?;
+    let url = work["doi"].as_str().or_else(|| work["id"].as_str())?;
+    Some(json!({ "title": title, "url": url, "year": work["publication_year"].as_i64(), "text": abstract_of(&work["abstract_inverted_index"]), "withdrawn": work["is_retracted"] == true }))
+}
+
+/// OpenAlex gives an abstract as each word with its places in it.
+fn abstract_of(index: &Value) -> String {
+    let mut words: Vec<(u64, &str)> = index.as_object().into_iter().flatten().flat_map(|(word, at)| at.as_array().into_iter().flatten().filter_map(move |n| Some((n.as_u64()?, word.as_str())))).collect();
+    words.sort_unstable();
+    words.into_iter().map(|(_, w)| w).collect::<Vec<_>>().join(" ")
 }
 
 /// Read in the page itself: what it says about the paper it shows, in the `citation_` tags publishers write for Google
@@ -216,6 +265,77 @@ pub fn look_up(said: &str) -> Result<Value, String> {
     Ok(json!({ "choices": by_words(said)? }))
 }
 
+/// Letters and numbers alone, so that a colon or a small mark is no difference.
+fn squeezed(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            c if !tag && c.is_alphanumeric() => out.extend(c.to_lowercase()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether two titles are one paper's: the same, or one with its subtitle.
+fn same_title(a: &str, b: &str) -> bool {
+    let (a, b) = (squeezed(a), squeezed(b));
+    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    // A withdrawn paper's record often says so before its title.
+    short.chars().count() >= 8 && (long.starts_with(short.as_str()) || long.ends_with(short.as_str())) || a == b
+}
+
+/// Holds a paper of the library against the public records: `right`; `none`, no record has its DOI; `other`, its DOI is
+/// another paper's (`is`: that one's title); `withdrawn` or `doubted`, by a notice registered about it; `unfound`, no DOI
+/// and nothing by its title; `unknown`, no answer now.
+pub fn held(paper: &Value) -> Value {
+    let id = &paper["id"];
+    let title = paper["title"].as_str().unwrap_or_default();
+    let say = |state: &str| json!({ "id": id, "title": title, "state": state });
+    let Some(doi) = paper["DOI"].as_str() else {
+        let first = paper["author"][0]["family"].as_str().unwrap_or_default();
+        return match by_words(&format!("{title} {first}")) {
+            Ok(found) => match found.iter().find(|f| same_title(f["title"].as_str().unwrap_or_default(), title)) {
+                Some(f) => f["DOI"].as_str().filter(|d| withdrawn(d) == Some("withdrawn")).map_or_else(|| say("right"), |_| say("withdrawn")),
+                None => say("unfound"),
+            },
+            Err(_) => say("unknown"),
+        };
+    };
+    match by_doi(doi) {
+        Ok(found) => {
+            let is = found["title"].as_str().unwrap_or_default();
+            if !is.is_empty() && !title.is_empty() && !same_title(is, title) {
+                let mut other = say("other");
+                other["is"] = json!(is);
+                return other;
+            }
+            say(withdrawn(doi).unwrap_or("right"))
+        }
+        Err(e) if e.starts_with("there is no paper") => say("none"),
+        Err(_) => say("unknown"),
+    }
+}
+
+/// What a notice about the paper says of it: Crossref keeps publishers' own and Retraction Watch's together.
+fn withdrawn(doi: &str) -> Option<&'static str> {
+    let url = format!("{}/works?rows=10&filter=updates:{}", base("crossref"), escaped(doi));
+    let (status, body) = get(&url, "application/json").ok()?;
+    let said: Value = serde_json::from_str(&body).ok().filter(|_| status == 200)?;
+    let kinds: Vec<&str> = said["message"]["items"]
+        .as_array()?
+        .iter()
+        .flat_map(|i| i["update-to"].as_array().into_iter().flatten())
+        .filter(|u| u["DOI"].as_str().is_some_and(|d| d.eq_ignore_ascii_case(doi)))
+        .filter_map(|u| u["type"].as_str())
+        .collect();
+    let any = |of: &[&str]| kinds.iter().any(|k| of.contains(&k.replace('-', "_").as_str()));
+    if any(&["retraction", "withdrawal", "removal"]) { Some("withdrawn") } else { any(&["expression_of_concern"]).then_some("doubted") }
+}
+
 /// The paper a PDF is, by the DOI or arXiv number on its first pages. A paper without one is looked for by its first
 /// lines, for the person to say which it is.
 pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
@@ -223,7 +343,6 @@ pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
     let lines: Vec<String> = read.map(|r| r.lines.iter().map(mobius_workspace::reading::Line::text).collect()).unwrap_or_default();
     let text = lines.join("\n");
     // A number there can be of a paper it cites, so the record's title must be on these pages too.
-    let squeezed = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let here = squeezed(&text);
     let first = &text[..text.find("\nReferences\n").unwrap_or(text.len())];
     if let Some(doi) = doi_in(first).or_else(|| arxiv_in(first).map(|id| format!("10.48550/arxiv.{id}")))
@@ -245,6 +364,23 @@ pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paper_of_openalex_is_read_with_its_abstract() {
+        let work = json!({ "id": "https://openalex.org/W1", "doi": null, "display_name": "Swings  in air", "publication_year": 2019, "is_retracted": false, "abstract_inverted_index": { "drag": [1, 4], "The": [0], "is": [2], "real": [3] } });
+        assert_eq!(survey_paper(&work).unwrap(), json!({ "title": "Swings in air", "url": "https://openalex.org/W1", "year": 2019, "text": "The drag is real drag", "withdrawn": false }));
+        assert_eq!(survey_paper(&json!({ "id": "https://openalex.org/W2", "display_name": null })), None);
+        assert_eq!(abstract_of(&Value::Null), "");
+    }
+
+    #[test]
+    fn a_title_is_known_by_its_words() {
+        assert!(same_title("Growth of <i>E. coli</i> in air", "Growth of E. coli in Air"));
+        assert!(same_title("Building better batteries", "Building Better Batteries: a review"));
+        assert!(same_title("Building better batteries", "RETRACTED: Building better batteries"));
+        assert!(!same_title("Building better batteries", "Lithium batteries and cathode materials"));
+        assert!(!same_title("Cells", "Cells of the liver"));
+    }
 
     #[test]
     fn a_page_says_what_paper_it_is() {

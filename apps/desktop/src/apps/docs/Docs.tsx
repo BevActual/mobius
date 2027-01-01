@@ -37,10 +37,10 @@ import { DOC_STARTS } from '../../common/library/starts';
 import { pageKey, pathOfKey, type NotesState } from '../../common/library/useNotes';
 import { useWayMarks } from '../../common/pages/useWayMarks';
 import type { ReactNode } from 'react';
-import type { NoteComment } from '@mobius/shared';
+import { isNotesFailure, type NoteComment } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from '../../review/ReviewBar';
-import { SecondLookCard, showWords } from '../../mobius/SecondLook';
-import { lookAt, type Check } from '../../mobius/second-look';
+import { SecondLookCard, showRange, showWords } from '../../mobius/SecondLook';
+import { heldChecks, lookAt, type Check } from '../../mobius/second-look';
 import { swapWords } from '../../mobius/second-look-edit';
 import { changeBlocks, useTallChanges, type ChangeView } from '../../editor/change-blocks';
 import { usePublishSuggestions } from '../../common/pages/Comments';
@@ -79,7 +79,11 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
-import { CiteBook, docCite } from './doc-cite';
+import { DocFroms, figureChecks } from './DocFrom';
+import { DocRepeat } from './DocRepeat';
+import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
+import { linkOf, sourceOfPasted } from '../../common/between/number-source';
+import { CiteBook, citeOnPage, docCite } from './doc-cite';
 import { DocCiting } from './DocCite';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
@@ -283,13 +287,14 @@ function Panel({ label, buttonLabel, title, button, marked, children }: { label:
 const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0], STYLES[4]];
 
 /** Share's choices: a copy, a file in another form, or paper. */
-const shareRows = (onShare: (how: ShareHow) => void, canEmail = false): MenuEntry[] => [
+const shareRows = (onShare: (how: ShareHow) => void, canEmail = false, canRepeat = false): MenuEntry[] => [
   { label: 'Copy', run: () => onShare('formatted') },
   { label: 'Copy as Markdown', run: () => onShare('markdown') },
   ...(canEmail ? [{ label: 'Email as Word', run: () => onShare('email-docx'), separated: true }, { label: 'Email as PDF', run: () => onShare('email-pdf') }] : [{ ...EMAIL_NEEDS_ACCOUNT, separated: true }]),
   { label: 'Export as web page', run: () => onShare('html'), separated: true },
   { label: 'Export as Markdown', run: () => onShare('md') },
   { label: 'Export as Word (.docx)', run: () => onShare('docx') },
+  ...(canRepeat ? [{ label: 'Share so others can repeat it…', run: () => onShare('repeat') }] : []),
   { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
   { label: 'Save to PDFs', run: () => onShare('pdf') },
 ];
@@ -314,7 +319,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** Whether it can be shared as a folder others can repeat (DocRepeat.tsx). */ canRepeat?: boolean; /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -405,7 +410,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
         }).sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99)),
         ...SECTION_WAYS.map((w) => ({ label: w.label.startsWith('On ') ? `New section ${w.label.replace('On', 'on')}` : w.label, run: run((c) => c.setSectionBreak(w.look)) })),
       ];
-      const shares = extras.onShare ? shareRows(extras.onShare, extras.canEmail) : [];
+      const shares = extras.onShare ? shareRows(extras.onShare, extras.canEmail, extras.canRepeat) : [];
       return (<>
         {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
         <OneBarEnd>
@@ -550,7 +555,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
   return bar;
 }
 
-type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'pdf' | 'email-docx' | 'email-pdf';
+type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'pdf' | 'email-docx' | 'email-pdf' | 'repeat';
 
 /**
  * The open document: a page you write on (headings, lists, checklists, tables, pictures, links to other documents),
@@ -649,6 +654,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
   const [book] = useState(() => new CiteBook());
+  // The linked number pressed last (doc-from.ts): its card says where it comes from.
+  const [fromHere, setFromHere] = useState<FromHere | null>(null);
   const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
@@ -693,6 +700,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       DocWatermark,
       // Papers cited, `[@key]`, and the reference list they make (doc-cite.ts).
       ...docCite(book),
+      ...docFrom((here) => setFromHere(here)),
       // Numbered captions, "Figure 1: …" and "Table 1: …" (doc-caption.ts); in Word, its Caption style and SEQ fields.
       DocCaption,
       SuggestAdd,
@@ -703,8 +711,14 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     content: '',
     editorProps: {
       attributes: { class: 'doc-page', 'aria-label': 'Document text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event) => {
         const files = [...(event.clipboardData?.files ?? [])];
+        // A number copied from a sheet or a notebook comes with where it is from, so it can keep up.
+        const copied = files.length || isWiki ? null : sourceOfPasted(event.clipboardData?.getData('text/plain') ?? '');
+        if (copied && view.state.selection.$from.parent.inlineContent && !view.state.selection.$from.parent.type.spec.code) {
+          void linkOf(copied.from).then((from) => { const tr = from ? putLinked(view.state, copied.text, from) : null; view.dispatch(tr ?? view.state.tr.insertText(copied.text)); });
+          return true;
+        }
         if (!files.length) return false;
         filesIn.current(files);
         return true;
@@ -899,7 +913,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
   }, [scroller, editor, path, key]);
   // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
-  const counted = useWhenPaused(docs.text, docs.page?.path);
+  const counted = useWhenPaused(withoutFrom(docs.text), docs.page?.path);
   const stats = useMemo(() => docStats(counted), [counted]);
   const chosenWords = view.chosen ? countWords(view.chosen) : 0;
 
@@ -1092,7 +1106,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [adding, setAdding] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 6000); return () => window.clearTimeout(t); }, [note]);
-  const addFiles = async (files: File[], atEnd = false) => {
+  const addFiles = async (files: File[], atEnd = false, from?: string) => {
     const page = pathNow.current;
     const attach = own?.attach;
     if (!page || !attach || !files.length) return;
@@ -1102,7 +1116,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       try {
         if (file.size > 20 * 1024 * 1024) { setNote(`${file.name} is too big to add (20 MB at most).`); continue; }
         const got = await attach(page, file.name || 'Pasted', await readFile(file));
-        if ('ref' in got) added.push(fileMarkdown(got.ref, got.name, got.image));
+        if ('ref' in got) added.push(`${from && got.image ? `<!-- picture: from ${from} -->\n` : ''}${fileMarkdown(got.ref, got.name, got.image)}`);
         else setNote(`${file.name} could not be added: ${got.message}.`);
       } catch {
         setNote(`${file.name} could not be read.`);
@@ -1113,8 +1127,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words }) => {
-    if (files.length) void addFiles([...files], true);
+  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words, from }) => {
+    if (files.length) void addFiles([...files], true, files.length === 1 ? from?.figure : undefined);
     if ((lines.length || words) && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(words || listOf(lines), { contentType: 'markdown' }).run();
   });
 
@@ -1151,25 +1165,42 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // Second look: what does not add up is asked before a document is exported or printed. A copy stays with the person.
   const [checking, setChecking] = useState<{ checks: Check[]; how: ShareHow } | null>(null);
   useEffect(() => setChecking(null), [path]);
+  /** What a check offers, done on the page. */
+  const putRight = async (c: Check): Promise<boolean | Check[]> => {
+    if (c.fix?.do === 'swap') return swapWords(editor, c.words, c.fix.to, c.text);
+    if (c.fix?.do === 'papers') {
+      const said = await window.mobius.papers?.check(c.fix.ids);
+      return said && !isNotesFailure(said) ? heldChecks(said.papers, docs.text) : false;
+    }
+    if (c.figure !== undefined) { editor?.view.nodeDOM(c.figure)?.parentElement?.querySelector('.doc-picture')?.scrollIntoView({ block: 'center' }); return true; }
+    const cited = c.paper && editor ? citeOnPage(editor.view.dom, c.paper) : null;
+    return cited ? showRange(cited) : showWords(editor?.view.dom ?? null, c);
+  };
+  // A paper left as it is, or shared without looking, is not asked about each time.
+  const leavePapers = (c: Check) => { const ids = c.fix?.do === 'papers' ? c.fix.ids : c.paper ? [c.paper] : []; if (ids.length) void window.mobius.papers?.leave(ids); };
+  // The folder others can repeat: its dialog, and then the saving, once the dialog is off the page its PDF is made of.
+  const [repeating, setRepeating] = useState<string | null>(null);
+  const wordLook = async (page: string) => ({ ...setup, pictures: await picturesForOffice(docPictures(docs.text), (ref) => fileAddress(page, ref, 'docs')) });
   const share = async (how: ShareHow, checked = false) => {
     const page = pathNow.current;
     if (!page) return;
     if (own && !checked && how !== 'markdown' && how !== 'formatted') {
-      const checks = await Promise.race([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
+      const checks = await Promise.race([Promise.all([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), editor ? figureChecks(editor) : []]).then((all) => all.flat()), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
       if (checks.length > 0 && pathNow.current === page) { setChecking({ checks, how }); return; }
     }
-    if (how === 'markdown') { setNote((await copyText(docs.text)) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
-    if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? docs.text, docs.text)) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
+    if (how === 'markdown') { setNote((await copyText(withoutFrom(docs.text))) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
+    if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? withoutFrom(docs.text), withoutFrom(docs.text))) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
     if (how === 'pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote)); return; }
     if (how === 'email-pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote, true)); return; }
     const exportIt = own?.export;
     if (!exportIt) return;
     if (docs.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
+    if (how === 'repeat') { setRepeating(page); return; }
     const html = how === 'html' ? await pageAsHtml(docTitle(), editor?.getHTML() ?? '', page, 'docs') : undefined;
     // The Word copy is on the same paper, with the same page numbers and title, as the printed one.
     // Drawings and other pictures Word can't be counted on to show go drawn.
-    const look = how === 'docx' || how === 'email-docx' ? { ...setup, pictures: await picturesForOffice(docPictures(docs.text), (ref) => fileAddress(page, ref, 'docs')) } : undefined;
+    const look = how === 'docx' || how === 'email-docx' ? await wordLook(page) : undefined;
     const done = await exportIt(page, how === 'email-docx' ? 'docx' : how, html, look).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
     if (how === 'email-docx' && 'saved' in done) { emailFile({ file: done.saved, title: docTitle() }); return; }
     setNote('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
@@ -1329,6 +1360,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
+      {editor && path && window.mobius.follow && !isWiki && <DocFroms editor={editor} path={path} text={docs.text} viewing={mode === 'viewing' || !!history} onAttach={own?.attach ? async (file) => { const got = await own.attach!(path, file.name, await readFile(file)); return 'ref' in got ? got.ref : null; } : undefined} pressed={fromHere} onPressed={setFromHere} />}
       {editor && window.mobius.papers && !isWiki && <DocCiting editor={editor} book={book} viewing={mode === 'viewing' || !!history} />}
       {finding && editor && <DocFind editor={editor} replacing={finding.replacing} focusToken={finding.token} onClose={() => setFinding(null)} />}
       {docs.status === 'conflict' && (
@@ -1348,7 +1380,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
           ...(window.mobius.papers && !isWiki ? { onCite: () => { book.onFind(false); } } : {}),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
           ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
-          ...(own ? { onShare: (how: ShareHow) => void share(how), canEmail } : {}),
+          ...(own ? { onShare: (how: ShareHow) => void share(how), canEmail, canRepeat: !isWiki && Boolean(window.mobius.follow?.repeatPlan) } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
           onOutline: inFrame ? () => (inspector.open && inspector.active === 'outline' ? inspector.setOpen(false) : inspector.show('outline')) : toggleOutline,
           comments: oneBar ? openThreads.length : openComments, commentsOpen: commentsOpen && (inFrame || commentState.comments.length > 0),
@@ -1462,10 +1494,15 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
-      {checking && createPortal(<SecondLookCard title="Before you share" checks={checking.checks} goText="Share" anywayText="Share anyway" onLeave={() => undefined}
-        onFix={async (c) => (c.fix?.do === 'swap' ? swapWords(editor, c.words, c.fix.to, c.text) : showWords(editor?.view.dom ?? null, c))}
+      {repeating && <DocRepeat path={repeating} onClose={() => setRepeating(null)} onSave={(tried) => {
+        const page = repeating;
+        setRepeating(null);
+        setNote('Making the folder…');
+        afterPaint(() => void wordLook(page).then((look) => window.mobius.follow!.repeatSave!(page, look, tried)).catch(() => null).then((got) => setNote(got && 'saved' in got ? `Saved to ${got.saved}.` : `The folder could not be saved: ${got?.message ?? 'something went wrong'}.`)));
+      }} />}
+      {checking && createPortal(<SecondLookCard title="Before you share" checks={checking.checks} goText="Share" anywayText="Share anyway" onLeave={leavePapers} onFix={putRight}
         onUndo={async (c) => { if (c.fix?.do === 'swap') swapWords(editor, c.fix.to, c.words, c.text); }}
-        onGo={() => { const how = checking.how; setChecking(null); void share(how, true); }} onClose={() => setChecking(null)} />, document.body)}
+        onGo={() => { const how = checking.how; checking.checks.filter((c) => c.fix?.do === 'papers').forEach(leavePapers); setChecking(null); void share(how, true); }} onClose={() => setChecking(null)} />, document.body)}
       {note && <div className="doc-toast" role="status"><span>{note}</span><button type="button" className="review-btn" onClick={() => setNote(null)}>OK</button></div>}
       {/* On the frame there is no status bar: the count is under the title and whether it is saved is in the toolbar.
           It shows only while files are being added. */}

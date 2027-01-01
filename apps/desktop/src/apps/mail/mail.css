@@ -477,3 +477,10 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-put-away { margin-right: var(--sp-2); }
 /* With little room who wrote it stands on a line of its own, over the buttons. */
 @container (max-width: 760px) { .mail-foot .mail-suggested-actions { flex-wrap: wrap-reverse; } .mail-foot .mail-kept-by { flex: 1 0 100%; } }
+
+/* Mail that is only on its server, under the list (MailOlder.tsx). */
+.mail-older { flex: none; display: flex; flex-direction: column; }
+.mail-older-ask { align-self: flex-start; margin: var(--sp-3) 20px 0; }
+.mail-older-says { margin: 0; padding: var(--sp-3) 20px; font-size: var(--fs-sm); color: var(--muted); }
+.mail-older-says:empty { padding: 0; }
+.mail-older-end { height: 1px; }

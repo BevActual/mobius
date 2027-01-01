@@ -162,7 +162,29 @@ pub fn join_tasks(base: &str, this: &str, real: &str, mine: bool) -> (String, us
     let (b, t, r) = (task_lines(base), task_lines(this), task_lines(real));
     let mut merge = Merge { mine, clashes: 0 };
     let lines = merge.list(&keyed(&b), &keyed(&t), &keyed(&r));
-    (lines.iter().filter_map(Value::as_str).map(|l| format!("{l}\n")).collect(), merge.clashes)
+    let mut lines: Vec<String> = lines.iter().filter_map(Value::as_str).map(str::to_owned).collect();
+    still_after(&mut lines, &[reworded(base, this), reworded(base, real)]);
+    (lines.iter().map(|l| format!("{l}\n")).collect(), merge.clashes)
+}
+
+/// The tasks one version reworded, by their old words: as many in the same place.
+fn reworded(base: &str, other: &str) -> BTreeMap<String, String> {
+    let words = |t: &str| -> Vec<String> { t.lines().filter_map(parse_line).map(|t| t.text).collect() };
+    let (a, b) = (words(base), words(other));
+    let pairs = similar::capture_diff_slices(similar::Algorithm::Myers, &a, &b).into_iter().filter(|op| op.old_range().len() == op.new_range().len() && !matches!(op, similar::DiffOp::Equal { .. }));
+    pairs.flat_map(|op| a[op.old_range()].iter().cloned().zip(b[op.new_range()].iter().cloned()).collect::<Vec<_>>()).filter(|(_, new)| !a.contains(new)).collect()
+}
+
+/// A task that waits for one the other version reworded still waits for it, under its new words.
+fn still_after(lines: &mut [String], renamed: &[BTreeMap<String, String>]) {
+    let there: BTreeSet<String> = lines.iter().filter_map(|l| parse_line(l)).map(|t| t.text).collect();
+    for line in lines {
+        for old in parse_line(line).map(|t| t.after).unwrap_or_default() {
+            if let Some(new) = renamed.iter().filter_map(|r| r.get(&old)).find(|new| !there.contains(&old) && there.contains(*new)) {
+                *line = line.replace(&format!(" (after \"{old}\")"), &format!(" (after \"{new}\")"));
+            }
+        }
+    }
 }
 
 /// The things of a design or a whiteboard in order, each without the things inside it, which come after it.
@@ -213,6 +235,9 @@ fn said(task: &Task, year: bool) -> String {
     }
     if let Some(every) = &task.repeat {
         out.push_str(&format!(", every {every}"));
+    }
+    for after in &task.after {
+        out.push_str(&format!(", after {}", short(after)));
     }
     for (on, word) in [(task.flagged, ", flagged"), (task.done, ", done")] {
         if on {

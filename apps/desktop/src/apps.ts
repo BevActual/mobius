@@ -1,7 +1,7 @@
 import { APP_CARDS } from '@mobius/shared';
 import { keyOf, refAfter, type Move } from './things';
 
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'health' | 'lab' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'health' | 'lab' | 'maps' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
 /** The seven groups apps are listed in, in this order, and Mobius itself: what everyone uses first, then by the kind of work. Which apps suit a line of work, from any group, is in fields.ts. */
 export type AppGroup = 'Assistant' | 'Communication' | 'Essentials' | 'Business' | 'Engineering and architecture' | 'Software and data' | 'Design and art' | 'Film and music';
@@ -34,6 +34,7 @@ export const APPS: readonly AppInfo[] = [
   onCard('media'),
   onCard('health'),
   onCard('lab'),
+  onCard('maps'),
   onCard('docs'),
   onCard('research'),
   onCard('pdf'),
@@ -121,7 +122,7 @@ export function noteOpened(opened: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', circuits: 'this circuit', notebook: 'this notebook', money: 'your money', health: 'your health', lab: 'this page in Lab', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', circuits: 'this circuit', notebook: 'this notebook', money: 'your money', health: 'your health', lab: 'this page in Lab', maps: 'this map', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', views: 'this view',
 };

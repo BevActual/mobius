@@ -25,6 +25,7 @@ import { ContactsBar } from './ContactsBar';
 import { Avatar, Details, ICON, labelWords, svg } from './card-parts';
 import { useLately } from './lately';
 import { PersonCard, useChats } from './PersonCard';
+import { LongRows } from '../../common/library/LongRows';
 import './contacts-app.css';
 
 const LABELS: Record<'emails' | 'phones' | 'addresses' | 'urls' | 'related', string[]> = {
@@ -40,7 +41,7 @@ export function ContactsSidebar({ c }: { c: ContactsState }) {
   const now = new Date();
   const people = c.people ?? [];
   const soon = birthdaysSoon(people, now).length;
-  const dupes = duplicates(people).length;
+  const dupes = useMemo(() => duplicates(people).length, [people]);
   const groups = groupsOf(people);
   const counts = (book: string) => people.filter((p) => p.book === book).length;
   const suggested = useSuggestions(people).length;
@@ -97,6 +98,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const fromMail = useSuggestions(people ?? NOBODY).length;
   const now = useMemo(() => new Date(), [people]);
   const found = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
+  // Worked out when the people change, not each time one is chosen.
+  const twice = useMemo(() => duplicates(people ?? []).length > 0, [people]);
   const used = useLately(people, true), chats = useChats(true);
   const recent = useMemo(() => (c.place !== 'all' || c.query.trim() ? [] : (used ?? []).flatMap((k) => found.find((p) => keyOf(p) === k) ?? [])), [used, found, c.place, c.query]);
   const shown = useMemo(() => (recent.length ? [...recent, ...found.filter((p) => !recent.includes(p))] : found), [recent, found]);
@@ -210,7 +213,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const place = (label: string, to: ContactsPlace): MenuEntry => ({ label, checked: c.place.toLowerCase() === to.toLowerCase(), run: () => { setReading(false); c.setPlace(to); } });
   const places: MenuEntry[] = [
     place('Everyone', 'all'), place('Birthdays soon', 'birthdays'),
-    ...(duplicates(people).length ? [place('Duplicates', 'duplicates')] : []), ...(fromMail ? [place('From Mail', 'suggested')] : []),
+    ...(twice ? [place('Duplicates', 'duplicates')] : []), ...(fromMail ? [place('From Mail', 'suggested')] : []),
     ...groupsOf(people).slice(0, 8).map((g, i) => ({ ...place(g.name, `group:${g.name}`), separated: i === 0 })),
   ];
   const emailCard = async () => {
@@ -249,7 +252,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
     );
   }
 
-  let letter = '';
+  // The letter a row stands under: none for those used lately, nor in a short list.
+  const letterAt = (i: number) => (i >= recent.length && found.length > LETTERS && (c.place === 'all' || c.place.startsWith('book:')) ? letterOf(shown[i]!.name) : '');
   return (
     <section className="ct-view" aria-label="Contacts" data-calm>
       {toolbar}
@@ -260,10 +264,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
           {placeName && <div className="ct-place"><h2>{placeName}</h2><button type="button" className="ct-link" onClick={() => c.setPlace('all')}>Everyone</button></div>}
           <ul ref={list} className="ct-list" role="listbox" aria-label="People" aria-multiselectable="true" tabIndex={0} onKeyDown={listKeys}>
             {shown.length === 0 && <li className="ct-empty">{c.query ? 'Nobody matches.' : c.place === 'birthdays' ? 'No birthdays in the next 30 days.' : 'Nobody here yet.'}</li>}
-            {shown.map((p, i) => {
-              const lately = i < recent.length;
-              const l = !lately && found.length > LETTERS && (c.place === 'all' || c.place.startsWith('book:')) ? letterOf(p.name) : '';
-              const head = l && l !== letter ? (letter = l) : '';
+            <LongRows key={c.place} items={shown} height={60} keep={c.chosen ? shown.findIndex((p) => keyOf(p) === c.chosen) : -1} row={(p, i) => {
+              const head = letterAt(i) && (i === recent.length || letterAt(i) !== letterAt(i - 1)) ? letterAt(i) : '';
               const group = !recent.length ? '' : i === 0 ? 'Lately' : i === recent.length ? 'Everyone' : '';
               const days = c.place === 'birthdays' || daysToBirthday(p.birthday, now) === 0 ? daysToBirthday(p.birthday, now) : null;
               return (
@@ -276,7 +278,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
                   </div>
                 </li>
               );
-            })}
+            }} />
           </ul>
           </div>
           <div ref={pane} className="ct-pane">

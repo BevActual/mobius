@@ -18,7 +18,7 @@ import type { NotesState } from '../../../common/library/useNotes';
 import { BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from '../code-notebook';
-import { exportName, notebookHtml, notebookScript } from './notebook-export';
+import { exportName, mathOf, notebookHtml, notebookScript } from './notebook-export';
 import { FindReplaceDialog } from '../../../common/pages/FindReplace';
 import { onFindKey } from '../../../ui/find-box';
 import '../code.css';
@@ -133,18 +133,19 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: 'Add a code cell', run: () => c.add('code'), separated: true },
       { label: 'Add a SQL cell', run: () => c.add('sql') },
       { label: 'Add a text cell', run: () => c.add('markdown') },
+      { label: 'Add known answers', run: () => c.add('known') },
       { label: 'Find and replace…', separated: true, disabled: !parsed, run: () => setFinding(true) },
       { label: 'Clear all outputs', disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
       { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
       { label: showContents ? 'Hide contents' : 'Show contents', run: toggleContents },
       { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
-      { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) download(exportName(title, 'html'), notebookHtml(parsed, title), 'text/html'); } },
+      { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) void mathOf(parsed).then((math) => download(exportName(title, 'html'), notebookHtml(parsed, title, math), 'text/html')); } },
     ];
     const exports = menu.filter((m) => m.label.startsWith('Export'));
     return (
       <>
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-        <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
+        <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }, { label: 'Known answers', run: () => c.add('known') }]}
             fixed={[c.busy ? { label: 'Stop', icon: STOP_ICON, run: c.stop } : { label: 'Run all', title: 'Run every cell, top to bottom', icon: RUN_ICON, run: c.runAll }]}
             groups={[[
               { label: 'Contents', title: 'Contents: go to a heading', icon: BAR_ICONS.list, pressed: showContents, run: toggleContents },
@@ -165,7 +166,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     <section className="notebook-view" aria-label={`Notebook: ${notes.page.title}`}>
       <div className="notebook-main">
         {showContents && parsed && <ContentsPanel headings={notebookHeadings(parsed)} onClose={toggleContents} />}
-        <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
+        <NotebookCells text={notes.text} path={path} file={`notebooks/${path}`} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
         {showVars && <VariablesPanel vars={vars} onClose={toggleVars} />}
       </div>
       {finding && parsed && (

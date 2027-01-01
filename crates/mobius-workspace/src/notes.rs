@@ -304,6 +304,7 @@ pub fn preview_of(content: &str) -> String {
     if is_locked(content) {
         return "Locked".to_owned();
     }
+    let content = &crate::follow::linked::plain(content);
     let mut fenced = false;
     let mut titled = false;
     for line in content.lines().skip(front_matter_lines(content)) {
@@ -1456,20 +1457,20 @@ impl Notes {
     }
 
     /// The page as a Word file to send, by name: "Build brief.docx". Its comments stay behind: they are not for whoever
-    /// it is sent to.
-    pub fn word_copy(&self, path: &str) -> Res<(String, Vec<u8>)> {
+    /// it is sent to. `look`: its paper, page numbers and drawn pictures, as `export` takes them.
+    pub fn word_copy(&self, path: &str, look: Option<&Value>) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
         if is_locked(&content) {
             return Err("That document is locked.".into());
         }
         let title = title_of(&content, page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled"));
-        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
+        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, look, &[])?))
     }
 
     /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
     fn cited(&self, content: &str, mark: &str) -> Res<String> {
-        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(content, mark) } else { Ok(content.to_owned()) }
+        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(&crate::follow::linked::plain(content), mark) } else { Ok(content.to_owned()) }
     }
 
     fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {

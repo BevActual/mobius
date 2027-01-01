@@ -172,6 +172,15 @@ function nodesOf(runs: readonly CiteRun[], doc: Document, links: boolean): globa
 }
 const textOf = (runs: readonly CiteRun[]): string => runs.map((r) => r.text).join('');
 
+/** The first citation of a paper on the page, as words that can be marked. */
+export function citeOnPage(page: Element, key: string): Range | null {
+  const el = [...page.querySelectorAll<HTMLElement>('.doc-cite')].find((c) => citeParts(c.dataset.cite ?? '').some((p) => p.key === key));
+  if (!el) return null;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range;
+}
+
 const citesIn = new WeakMap<PmNode, string[]>();
 /** The document's citations in reading order, and its list's style. Blocks that did not change are not read again. */
 export function citesOf(doc: PmNode): { cites: string[]; style: string | null } {

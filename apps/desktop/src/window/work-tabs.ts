@@ -109,7 +109,7 @@ function backToList(s: WorkState, id: string, space: string | undefined): WorkSt
   return passed({ ...s, tabs }, id, false);
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
-const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'lab', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'lab', 'maps', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
 /** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
 export function withoutLookedAt(s: WorkState): WorkState {
   const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);

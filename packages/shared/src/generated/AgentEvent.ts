@@ -15,6 +15,10 @@ origin?: string,
  */
 earlier?: boolean, 
 /**
+ * One yes lets Mobius use this site until the task ends (`browser.act`), not for this one step alone.
+ */
+for_job?: boolean, 
+/**
  * In Auto, a step that sends, deletes or shares that the reviewer passed: the window counts down this many
  * milliseconds with Stop and Go now, then allows it once, instead of asking a question. With nothing to
  * count it down (Mobius not open), it waits as Needs you.

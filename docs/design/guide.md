@@ -135,7 +135,7 @@ the app's and what is the Desk's.
 ## The suite
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
-**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media, Health), **Business** (Docs, Sheets, Slides, Whiteboard, Finance),
+**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media, Health, Maps), **Business** (Docs, Sheets, Slides, Whiteboard, Finance),
 **Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database, Lab), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
