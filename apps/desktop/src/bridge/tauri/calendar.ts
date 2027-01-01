@@ -6,6 +6,7 @@ export function calendarCalls(): CalendarBridge {
     tasks: {
       lists: () => call('tasks', 'lists', [], () => []),
       read: (list) => call('tasks', 'read', [list], () => ({ ok: false as const, message: 'Tasks is not available.' })),
+      real: (list) => call('tasks', 'real', [list], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       createList: (name) => call('tasks', 'createList', [name], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       add: (list, text, due, options) => call('tasks', 'add', [list, text, due ?? '', options ?? {}], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       update: (list, line, expect, change) => call('tasks', 'update', [list, line, expect, change], () => ({ ok: false as const, message: 'Tasks is not available.' })),
@@ -47,6 +48,12 @@ export function calendarCalls(): CalendarBridge {
     calendar: {
       calendars: () => call('calendar', 'calendars', [], () => []),
       events: (from, to) => call('calendar', 'events', [from, to], () => []),
+      shown: {
+        events: (from, to) => call('calendar', 'shown', ['events', from, to], () => []),
+        add: (calendar, draft) => call('calendar', 'shown', ['add', calendar, draft], () => ({ ok: false as const, message: 'Calendar is not available.' })),
+        update: (calendar, id, draft) => call('calendar', 'shown', ['update', calendar, { ...draft, id }], () => ({ ok: false as const, message: 'Calendar is not available.' })),
+        remove: (calendar, id, occurrence, scope) => call('calendar', 'shown', ['remove', calendar, id, occurrence ?? null, scope ?? null], () => ({ ok: false as const, message: 'Calendar is not available.' })),
+      },
       create: (name) => call('calendar', 'create', [name], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       makeTeamCalendar: (name, color, room) => call('calendar', 'makeTeamCalendar', [name, color ?? null, room ?? false], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       teamCalendars: () => call('calendar', 'teamCalendars', [], () => ({ ok: false as const, message: 'Calendar is not available.' })),

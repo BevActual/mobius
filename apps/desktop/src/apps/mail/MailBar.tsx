@@ -8,7 +8,7 @@ import { printMessage } from './mail-print';
 import { useIn } from '../../common/between/handing';
 import { showPiece } from '../../common/between/pieces';
 import { mailParcel } from './mail-lines';
-import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useOneBarShell, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 
 /**
@@ -39,15 +39,16 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
 }) {
   const none = mail.accounts.length === 0;
   const open: MailContent | null = mail.open && !mail.editing ? mail.open : null;
-  const row = open ? mail.messages.find((m) => m.id === open.id) : undefined;
-  const follow = useFollowUps(row?.box === 'sent');
+  const row = open ? mail.messages.find((m) => m.id === open.id) ?? mail.older.messages.find((m) => m.id === open.id) : undefined;
+  // Only on its server: it is read and answered here, and stays there as it is.
+  const older = Boolean(open?.older);
+  const follow = useFollowUps(row?.box === 'sent' && !older);
   // Read aloud, chosen from More: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState<string | null>(null);
   useEffect(() => setReading(null), [open?.id]);
   // With no side bar (docs/design/desk.md) the search is with the folders, over the page.
   const shell = useOneBarShell();
-  const noSide = useNoSide();
-  const look = noSide && shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
+  const look = shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
   // The message being written has the bar to itself (MailDraftBar).
   if (mail.editing) return null;
 
@@ -57,7 +58,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: mail.syncing ? 'Checking for mail…' : 'Check for mail', icon: I.check, disabled: none || mail.syncing, run: () => void mail.sync() },
     { label: 'Rules…', disabled: none, separated: true, run: () => onRules() },
     { label: 'Away reply…', disabled: none, run: onAway },
-    ...(noSide && mail.splits.length < 8 ? [{ label: 'New split…', disabled: none, run: onSplit }] : []),
+    ...(mail.splits.length < 8 ? [{ label: 'New split…', disabled: none, run: onSplit }] : []),
   ];
   if (chosen > 0) return (
     <OneBarTools app="mail" first={write} note={`${chosen} chosen`} name={place} groups={[[
@@ -78,21 +79,21 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   const trashed = row?.trashed ?? inBox('trash');
   const sent = row?.box === 'sent';
   const waiting = follow.of(id);
-  const move = moveItems(id, open.category, () => void mail.read(id)).map(({ separated: _line, ...e }) => e);
+  const move = older ? [] : moveItems(id, open.category, () => void mail.read(id)).map(({ separated: _line, ...e }) => e);
   const unread = () => { void mail.flag(id, 'seen', false); mail.setOpen(null); };
   const toInbox = () => { if (trashed) outOfList(id, () => mail.trash(id, false)); else void mail.archive(id, false); };
   const done = () => outOfList(id, () => mail.archive(id));
   const bin = () => outOfList(id, () => mail.trash(id));
   const flag = () => void mail.flag(id, 'flagged', !flagged);
-  const remind: MenuEntry[] = sent && follow.available ? [
+  const remind: MenuEntry[] = sent && !older && follow.available ? [
     ...REMIND_AFTER.map((r) => ({ label: `Remind me if no reply: ${r.label.toLowerCase()}`, checked: waiting?.remindMs === remindAt(r.days), run: () => void follow.set(id, remindAt(r.days)) })),
     ...(waiting ? [{ label: 'Stop waiting for a reply', run: () => void follow.set(id, null) }] : []),
   ] : [];
   const groups: BarTool[][] = [[
     { label: 'Reply', title: 'Reply (R)', icon: I.reply, run: () => void mail.reply(open) },
-    trashed || archived ? { label: 'Inbox', name: 'Move to Inbox', icon: I.done, run: toInbox } : { label: 'Done', title: 'Done (E)', icon: I.done, run: done },
-    ...(!archived && !trashed && !sent ? [{ label: 'Later', title: 'Later (H)', icon: I.later, run: () => onLater(id) }] : []),
-    ...(trashed ? [] : [{ label: 'Delete', title: 'Delete (#)', icon: I.trash, run: bin }]),
+    ...(older ? [] : [trashed || archived ? { label: 'Inbox', name: 'Move to Inbox', icon: I.done, run: toInbox } : { label: 'Done', title: 'Done (E)', icon: I.done, run: done }]),
+    ...(!older && !archived && !trashed && !sent ? [{ label: 'Later', title: 'Later (H)', icon: I.later, run: () => onLater(id) }] : []),
+    ...(older || trashed ? [] : [{ label: 'Delete', title: 'Delete (#)', icon: I.trash, run: bin }]),
   ]];
   // The email's own ⋯, in its head: read from here by EmailMore, and found with Ctrl+K.
   const line = (entries: MenuEntry[]): MenuEntry[] => entries.map((e, i) => (i === 0 ? { ...e, separated: true } : e));
@@ -101,9 +102,9 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     // Reply goes on with the one already begun: this starts a second.
     ...(!mail.editing && mail.drafts.some((d) => d.by === 'you' && d.replyTo === id && !d.sendAtMs) ? [{ label: 'Write another reply', run: () => void mail.reply(open, false, true) }] : []),
     { label: 'Forward', icon: I.forward, keys: 'F', run: () => mail.forward(open) },
-    { label: flagged ? 'Unflag' : 'Flag', icon: I.flag, keys: 'S', separated: true, run: flag },
-    { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },
-    { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(open) },
+    ...(older ? [] : [{ label: flagged ? 'Unflag' : 'Flag', icon: I.flag, keys: 'S', separated: true, run: flag },
+    { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread }]),
+    { label: 'Print…', keys: 'Ctrl+P', separated: older, run: () => printMessage(open) },
     { label: 'Read aloud', run: () => setReading(id) },
     { label: 'Use in…', run: () => useIn([mailParcel(open)]) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
@@ -115,8 +116,8 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   return <>
     {reading === id && <OneBarEnd><ListenButton id={`mail:${id}`} className="one-tool one-listen" startNow text={() => `${open.subject || ''}.\n\n${open.text}`} /></OneBarEnd>}
     {/* With no side bar a reply starts at the foot of the email, and what puts the email away stands over it, at the bar's end. */}
-    {noSide && shell.app === 'mail' && <OneBarEnd><span className="one-group mail-put-away">{groups[0]!.slice(1).map((t) => <OneTool key={t.label} tool={t} align="end" />)}</span></OneBarEnd>}
-    <OneBarTools app="mail" first={write} groups={noSide ? look : [...look, ...groups]} name={place} tools={tools} />
+    {shell.app === 'mail' && !older && <OneBarEnd><span className="one-group mail-put-away">{groups[0]!.slice(1).map((t) => <OneTool key={t.label} tool={t} align="end" />)}</span></OneBarEnd>}
+    <OneBarTools app="mail" first={write} groups={look} name={place} tools={tools} />
   </>;
 }
 

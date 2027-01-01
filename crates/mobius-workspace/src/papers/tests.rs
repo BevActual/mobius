@@ -190,3 +190,22 @@ fn a_copy_has_its_citations_written_out() {
     assert!(numbered.starts_with("One^1^.\n\n<!-- reference -->\n1\\. M. S. Whittingham"), "{numbered}");
     assert_eq!(papers.written_out("No papers.", "").unwrap(), "No papers.");
 }
+
+#[test]
+fn what_a_document_cites_is_looked_up_once_in_a_while() {
+    let (_d, papers) = library();
+    let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+    let (now, md) = (day("2027-01-06"), "As shown [@whit04, p. 3; @nobody2020], and again [@whit04], not `[@code2000]`.");
+    assert_eq!(papers.to_look_up(md, now).unwrap(), (vec!["nobody2020".to_owned()], vec!["whit04".to_owned()]));
+    papers.looked(&["whit04".to_owned()], now, false).unwrap();
+    assert!(papers.find("whit04").unwrap()[0]["custom"]["found"].is_null());
+    papers.looked(&["whit04".to_owned()], now, true).unwrap();
+    assert_eq!(papers.find("whit04").unwrap()[0]["custom"]["found"], true);
+    assert!(papers.to_look_up(md, now).unwrap().1.is_empty());
+    assert_eq!(papers.to_look_up(md, day("2027-05-01")).unwrap().1, ["whit04"]);
+    // Its details changed: what was looked up is no longer what it says.
+    let paper = papers.find("whit04").unwrap().remove(0);
+    papers.edit("whit04", &paper).unwrap();
+    assert_eq!(papers.to_look_up(md, now).unwrap().1, ["whit04"]);
+    assert_eq!(papers.to_look_up("No papers.", now).unwrap(), (vec![], vec![]));
+}

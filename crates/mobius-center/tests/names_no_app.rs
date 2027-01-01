@@ -20,7 +20,7 @@ const LEFT: &[(&str, usize, &str)] = &[
 ];
 
 /// Ids that are everyday words of the code too. They count only with what comes after an app's name: "code/", "video.".
-const EVERYDAY: &[&str] = &["code", "design", "messages", "music", "notes", "publish", "skills", "type", "video", "health"];
+const EVERYDAY: &[&str] = &["code", "design", "messages", "music", "notes", "publish", "skills", "type", "video", "health", "maps"];
 
 fn files(dir: &Path, into: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {

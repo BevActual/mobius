@@ -108,7 +108,6 @@ button.health-line-main:hover { background: var(--fill); }
 .health-nutrient-columns li small { font-size: 14px; font-weight: 400; color: var(--muted); text-align: right; white-space: nowrap; }
 .health-nutrient-columns li b { font-weight: 450; text-align: right; }
 .health-nutrient-columns .health-small { margin-top: 12px; }
-.health-back { margin: 20px 40px -20px; }
 
 /* Workouts. */
 .health-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); }

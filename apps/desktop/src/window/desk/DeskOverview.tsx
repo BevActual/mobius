@@ -11,7 +11,7 @@ import { DeskWidgets, useWidgets } from './DeskWidgets';
 import type { useMadeSpot } from '../../common/made/useMadeSpot';
 import { DeskAway } from './DeskAway';
 import { DeskMade } from './DeskMade';
-import { BriefPlay } from '../../apps/home/Home';
+import { BriefPlay } from '../../apps/home/BriefPlay';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
 import { Few } from './DeskFew';
@@ -32,7 +32,7 @@ function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: ()
     <li ref={row} className="dk-need" data-key={need.key}>
       <button type="button" className="dk-need-open" aria-label={`${need.title}: ${need.line}${need.space ? `, in ${need.space}` : ''}`} onClick={need.open}>
         <DeskIcon app={need.app} size={22} />
-        <span className="dk-two"><b>{need.title}</b><span data-late={need.late || undefined}>{need.line}</span></span>
+        <span className="dk-two"><b>{need.title}</b>{' '}<span data-late={need.late || undefined}>{need.line}</span></span>
         {need.space && <span className="dk-from">{need.space}</span>}
       </button>
       {need.more.length > 0 && <Menu label={`More for ${need.title}`} align="end" entries={need.more} trigger={<button type="button" className="dk-dots" aria-label={`More for ${need.title}`}><Dots /></button>} />}
@@ -81,7 +81,7 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
-      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{mark}{children}</div>
+      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
     </div>
   );
 }
@@ -94,7 +94,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
     <div className="dk-line" data-thing={thing.key}>
       <button type="button" className="dk-line-open" aria-label={thingName(thing)} onClick={open}>
         {thing.app === 'browser' && w.pageIcons.get(pageId(thing)) ? <img src={w.pageIcons.get(pageId(thing))} alt="" /> : <DeskIcon app={thing.app} size={22} />}
-        <b title={thing.label}>{thing.label || app}</b>{thing.pinned && <PinMark />}{thing.label !== where && <span>{where}</span>}
+        <b title={thing.label}>{thing.label || app}</b>{thing.pinned && <PinMark />}{thing.label !== where && <span>{where}</span>}{thing.away && <span>Own window</span>}
       </button>
       {mark}{children}
     </div>

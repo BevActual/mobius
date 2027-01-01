@@ -1,0 +1,14 @@
+/* Share so others can repeat it (DocRepeat.tsx): what the folder holds, a row each, and what came of trying it. */
+.doc-repeat-rows { margin: 0; }
+.doc-repeat-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-5, 20px); padding: var(--sp-3) 0; border-top: 0.5px solid var(--hairline); }
+.doc-repeat-rows dt { flex: none; }
+.doc-repeat-rows dd { margin: 0; color: var(--muted); font-size: var(--fs-sm); text-align: right; overflow-wrap: anywhere; }
+.doc-repeat-notes { margin: 0; padding: var(--sp-3) 0; border-top: 0.5px solid var(--hairline); list-style: none; color: var(--muted); font-size: var(--fs-sm); }
+.doc-repeat-notes li + li { margin-top: var(--sp-2); }
+.doc-repeat-tried { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 0.5px solid var(--hairline); }
+.doc-repeat-tried p { margin: 0; }
+.doc-repeat-tried > p { flex: 1; }
+.doc-repeat-tried svg { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.doc-repeat-tried .doc-repeat-more { margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.doc-repeat-stop { height: 28px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--soft); color: var(--ink); font: inherit; }
+.doc-repeat-note { margin: 0; color: var(--muted); }

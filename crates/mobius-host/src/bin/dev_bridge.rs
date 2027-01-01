@@ -63,6 +63,9 @@ fn main() {
     if let Some(dir) = std::env::var_os("MOBIUS_DOWNLOADS_DIR").filter(|_| test_mode) {
         bridge.set_downloads_dir(PathBuf::from(dir));
     }
+    if let Ok(at) = std::env::var("MOBIUS_TEST_PAGES") {
+        mobius_host::dev_pages::attach(&bridge, at, hub.emit());
+    }
     bridge.watch_tasks();
     bridge.start_models();
     bridge.start_schedules();

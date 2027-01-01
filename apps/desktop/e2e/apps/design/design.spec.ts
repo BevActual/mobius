@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 const HOME = {
@@ -44,37 +44,38 @@ const saved = (): typeof HOME => {
   return lastSaved;
 };
 const canvas = (): Locator => shell().getByRole('application', { name: 'Canvas' });
-/** A tab of the top bar. */
-const designTab = (name: string) => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
-const inspector = (): Locator => shell().getByRole('region', { name: 'Inspector', exact: true });
+/** The settings of what is chosen, in a card beside it. */
+const inspector = (): Locator => shell().getByRole('complementary', { name: 'Inspector' });
 
-async function start(replies: ModelReply[] = [], list = true): Promise<void> {
+/** Assets, from the design's own menu: they open over the canvas, and go once one is placed. */
+const assets = (): Locator => shell().getByRole('dialog', { name: 'Assets' });
+const openAssets = async () => { if (!(await assets().isVisible())) await runTool(shell(), 'Assets'); await expect(assets()).toBeVisible(); };
+/** The design's colors, where the settings stand with nothing picked. */
+const openColors = async () => { await runTool(shell(), 'Colors'); await expect(inspector()).toBeVisible(); };
+/** Puts Mobius away, so the frame and the card beside it both have room. */
+const closeMobius = async () => { await shell().getByRole('button', { name: 'Close Mobius' }).click(); await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeHidden(); };
+const KEPT = { 'mobius.layout.design.edit': { size: {}, shown: {}, kept: { layers: true } }, 'mobius.design.allSettings': '1' };
+async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  // As someone who works with Layers open and every setting showing (design-desk.spec.ts has it as it comes).
+  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar: in a narrow window its controls move into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Design');
   await shell().keyboard.press('Enter');
-  if (!list) return;
-  // A design is open already, so the list of designs has stepped aside: its name's menu brings it back. The button for it
-  // is there once the design has opened.
-  await expect(canvas()).toBeVisible();
-  await expect(shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true })).toBeHidden();
-  await runTool(shell(), /^Designs$/);
-  await shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
 }
 
-test('a design open has the room: the list of designs steps aside, and Designs brings it back', async () => {
-  await start([], false);
-  const list = shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true });
+test('a design open has the room: the list of designs steps aside, and Ctrl+\\ brings it back', async () => {
+  await start();
+  const list = shell().getByRole('dialog', { name: 'All designs' }).getByRole('button', { name: 'Home', exact: true });
   await expect(canvas()).toBeVisible();
   await expect(list).toBeHidden();
   // Layers has the left dock to itself; the canvas is as wide as before, since the two shared that dock.
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio.png') }); }
-  await runTool(shell(), /^Designs$/);
+  await shell().keyboard.press('Control+\\');
   await expect(list).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers with list', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio-list.png') }); }
 });
@@ -255,6 +256,7 @@ test('a layer is hidden, locked and arranged from its row and its right-click me
 
 test('layers are grouped and picked as one, and a frame with auto layout places its layers one under another', async () => {
   await start();
+  await closeMobius();
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
   // Ctrl+G groups what is picked: the group shows in the list, with its layers under it.
   await tree.getByRole('button', { name: 'Title', exact: true }).click();
@@ -268,10 +270,10 @@ test('layers are grouped and picked as one, and a frame with auto layout places 
   await shell().keyboard.press('Escape');
   await canvas().focus();
   await shell().keyboard.press('Shift+Digit1');
-  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 140 } });
-  await expect(inspector().getByText('2 layers')).toBeVisible();
-  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 140 }, modifiers: ['Control'] });
-  await expect(inspector().getByText('2 layers')).toHaveCount(0);
+  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 100 } });
+  await expect(inspector().getByRole('heading', { name: '2 layers' })).toBeVisible();
+  await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 100 }, modifiers: ['Control'] });
+  await expect(inspector().getByRole('heading', { name: '2 layers' })).toHaveCount(0);
   // Ctrl+Shift+G takes them out of it again.
   await tree.getByRole('button', { name: 'Group 1', exact: true }).click();
   await canvas().focus();
@@ -525,8 +527,7 @@ test('a layer links to another frame, and Present plays it: the link goes there,
   await expect.poll(() => (saved().frames[0]!.children[1] as { link?: string }).link).toBe(saved().frames[1]!.id);
   await expect(canvas().locator('.design-link')).toHaveCount(1);
   // Present starts from the frame the picked layer is in.
-  await designTab('Prototype');
-  await shell().getByRole('button', { name: 'Present', exact: true }).click();
+  await shell().getByRole('button', { name: 'Try it', exact: true }).click();
   const show = shell().getByRole('dialog', { name: 'Present' });
   await expect(show.getByLabel('Frame Home')).toBeVisible();
   await expect(show.locator('svg text')).toContainText('Lisbon offsite');
@@ -599,6 +600,7 @@ test('a turned layer shows a turned selection; a boolean group takes its back la
 
 test('while a frame is resized, a layer stretched to both its sides grows with it', async () => {
   await start();
+  await closeMobius();
   await resizeWindow(mobius!.app, 1440, 900);
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
   await tree.getByRole('button', { name: 'Card', exact: true }).click();
@@ -717,16 +719,14 @@ test('Assets places a copy of a component and puts a color style on what is pick
   await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
   await inspector().getByRole('button', { name: 'Create component' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance']);
-  // Assets is a left panel, shown from the menu under the design's name.
-  await runTool(shell(), 'Assets');
-  const assets = shell().getByRole('region', { name: 'Assets', exact: true });
-  await assets.getByRole('button', { name: 'Place Card' }).click();
+  await openAssets();
+  await assets().getByRole('button', { name: 'Place Card' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance', 'instance']);
-  // A colour style goes on the picked frame's fill. Layers and Assets are tabs in one place on the left.
-  await shell().getByRole('tab', { name: 'Layers' }).click();
+  // A colour style goes on the picked frame's fill.
+  await shell().keyboard.press('Escape');
   await tree.getByRole('button', { name: 'Home', exact: true }).click();
-  await shell().getByRole('tab', { name: 'Assets' }).click();
-  await assets.getByRole('button', { name: 'Use Ink' }).click();
+  await openAssets();
+  await assets().getByRole('button', { name: 'Use Ink' }).click();
   await expect.poll(() => saved().frames[0]!.fill).toBe('style:Ink');
 });
 
@@ -736,24 +736,26 @@ test('a design shared as a library offers its components to another, which takes
     { id: 'b1', name: 'Button', x: 0, y: 0, w: 120, h: 40, fill: 'style:Brand', radius, component: true, children: [{ id: 't1', type: 'text', name: 'Label', x: 12, y: 10, w: 96, h: 20, text: 'Go' }] },
   ] });
   fs.writeFileSync(lib, kit(8));
+  // Changed before Home, so Design opens on Home.
+  fs.utimesSync(lib, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   await start();
-  await runTool(shell(), 'Assets');
-  const assets = shell().getByRole('region', { name: 'Assets', exact: true });
+  await openAssets();
   // Kit is a library, so its Button is offered here; placing it brings the component in on a Library page.
-  await assets.getByRole('button', { name: 'Place Button from Kit' }).click();
+  await assets().getByRole('button', { name: 'Place Button from Kit' }).click();
   await expect.poll(() => saved().frames.map((f) => [f.name, (f as { from?: unknown }).from ?? null])).toEqual([['Home', null], ['Button', { design: 'Trip app/Kit.json', id: 'b1' }]]);
   expect(saved().frames[0]!.children.map((c) => c.type)).toEqual(['text', 'rect', 'instance']);
   expect(saved().styles.map((s: { name: string }) => s.name)).toEqual(['Ink', 'Brand']);
   // The library changes (here, as if edited in it and come back from): this design offers to take it.
   fs.writeFileSync(lib, kit(20));
-  const list = shell().getByRole('region', { name: 'Designs', exact: true });
-  await list.getByRole('button', { name: /^Kit/ }).click();
-  await list.getByRole('button', { name: /^Home/ }).click();
-  await assets.getByRole('button', { name: 'Take 1 update' }).click();
+  await shell().keyboard.press('Escape');
+  const list = shell().getByRole('dialog', { name: 'All designs' });
+  for (const name of ['Kit', 'Home']) { await shell().keyboard.press('Control+\\'); await list.getByRole('button', { name: new RegExp(`^${name}`) }).click(); await expect(list).toBeHidden(); await expect(shell().getByRole('button', { name: `File: ${name}` })).toBeVisible(); }
+  await openAssets();
+  await assets().getByRole('button', { name: 'Take 1 update' }).click();
   await expect.poll(() => saved().frames[1]!.radius).toBe(20);
-  await expect(assets.getByRole('button', { name: 'Take 1 update' })).toHaveCount(0);
+  await expect(assets().getByRole('button', { name: 'Take 1 update' })).toHaveCount(0);
   // This design can be shared too.
-  await assets.getByRole('checkbox', { name: 'Share as a library' }).click();
+  await assets().getByRole('checkbox', { name: 'Share as a library' }).click();
   await expect.poll(() => (saved() as { library?: boolean }).library).toBe(true);
 });
 
@@ -762,11 +764,13 @@ test('color styles get a dark mode, and a frame shown in it takes their dark col
   // With nothing picked the inspector lists the styles: Add dark mode gives each a second colour.
   await canvas().focus();
   await shell().keyboard.press('Escape');
+  await openColors();
   // Below them, the colors the page is drawn with: one picks every layer in it.
   await inspector().getByRole('list', { name: 'Colors on this page' }).getByRole('button', { name: /^Select the .* in / }).first().click();
   await expect(shell().getByRole('tree', { name: 'Frames and layers' }).locator('.design-layer-row[aria-current]').first()).toBeVisible();
   await canvas().focus();
   await shell().keyboard.press('Escape');
+  await openColors();
   await inspector().getByRole('button', { name: 'Add dark mode' }).click();
   await expect.poll(() => (saved() as { modes?: string[] }).modes).toEqual(['Light', 'Dark']);
   await inspector().getByLabel('Ink color in Dark').fill('#f5f5f7');
@@ -857,8 +861,7 @@ test('Present: a link opens its frame over this one and Esc closes it; a tall fr
   await tree.getByRole('button', { name: 'Home', exact: true }).click();
   await inspector().getByRole('checkbox', { name: 'Scrolls in a shorter screen' }).click();
   await expect.poll(() => (saved().frames[0] as { screen?: number }).screen).toBe(852);
-  await designTab('Prototype');
-  await shell().getByRole('button', { name: 'Present', exact: true }).click();
+  await shell().getByRole('button', { name: 'Try it', exact: true }).click();
   const show = shell().getByRole('dialog', { name: 'Present' });
   const home = show.getByLabel('Frame Home');
   await expect.poll(() => home.evaluate((el) => el.scrollHeight > el.clientHeight * 1.5)).toBe(true);
@@ -996,6 +999,7 @@ test('a layer shows its CSS and exports alone as a PNG; the styles export as CSS
   // With nothing picked, the styles go beside the design as tokens.
   await canvas().focus();
   await shell().keyboard.press('Escape');
+  await openColors();
   await inspector().getByRole('button', { name: 'Export tokens' }).click();
   const files = path.join(userData, 'workspace', 'designs', 'Trip app', 'Home files');
   await expect.poll(() => fs.existsSync(path.join(files, 'Home tokens.json'))).toBe(true);
@@ -1005,8 +1009,7 @@ test('a layer shows its CSS and exports alone as a PNG; the styles export as CSS
 test('a version is named, a layer deleted after it, and the named version restored brings the layer back', async () => {
   await start();
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
-  await designTab('Hand off');
-  await shell().getByRole('button', { name: 'Version history' }).click();
+  await runTool(shell(), 'Version history');
   const history = shell().getByRole('dialog', { name: 'Version history' });
   await history.getByRole('textbox', { name: 'Version name' }).fill('Before the trim');
   await history.getByRole('button', { name: 'Save version' }).click();
@@ -1016,8 +1019,7 @@ test('a version is named, a layer deleted after it, and the named version restor
   await canvas().focus();
   await shell().keyboard.press('Delete');
   await expect(tree.getByRole('button', { name: 'Card', exact: true })).toHaveCount(0);
-  await designTab('Hand off');
-  await shell().getByRole('button', { name: 'Version history' }).click();
+  await runTool(shell(), 'Version history');
   await history.getByRole('button', { name: /Before the trim/ }).click();
   await expect(history).toContainText('1 layer comes back');
   await expect(history.getByRole('img', { name: 'Home' })).toBeVisible();
@@ -1110,40 +1112,36 @@ test('with no designs at all, the empty page starts one itself: New design is ri
   await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'designs', 'Designs')).filter((f) => f.endsWith('.json')).length).toBe(1);
 });
 
-test('the top bar’s tabs: Draw groups the picked layers, Prototype plays the design, Hand off exports the picked frame', async () => {
+test('the picked layers are grouped and taken apart by name, Try it plays the design, and Export waits for a picked frame', async () => {
   await start();
-  const bar = barTools(shell());
-  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off', 'Website']);
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `design-${name}.png`) });
   };
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
-  // Draw: Group waits for picked layers, then groups them; Ungroup takes its place.
-  await expect(bar.getByRole('button', { name: 'Group', exact: true })).toBeDisabled();
   await tree.getByRole('button', { name: 'Title', exact: true }).click();
   await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
   await shot('draw');
-  await bar.getByRole('button', { name: 'Group', exact: true }).click();
+  await runTool(shell(), 'Group');
   await expect.poll(() => (saved().frames[0] as { groups?: unknown }).groups).toEqual([{ id: 'g4', name: 'Group 1' }]);
-  await expect(bar.getByRole('button', { name: 'Ungroup' })).toBeVisible();
-  // Prototype: Present plays the design.
-  await designTab('Prototype');
-  await expect(bar.getByRole('button', { name: 'Frame', exact: true })).toBeHidden();
-  await shot('prototype');
-  await bar.getByRole('button', { name: 'Present', exact: true }).click();
+  await runTool(shell(), 'Ungroup');
+  await expect.poll(() => (saved().frames[0] as { groups?: unknown[] }).groups ?? []).toEqual([]);
+  await shell().getByRole('button', { name: 'Try it', exact: true }).click();
   await expect(shell().getByRole('dialog', { name: 'Present' })).toBeVisible();
   await shell().keyboard.press('Escape');
-  // Hand off: the exports wait for a picked frame.
-  await designTab('Hand off');
-  await expect(bar.getByRole('button', { name: 'Copy as React' })).toBeDisabled();
-  await tree.getByRole('button', { name: 'Home', exact: true }).click();
-  await expect(bar.getByRole('button', { name: 'Copy as React' })).toBeEnabled();
-  await shell().getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(shell().getByRole('menuitem', { name: 'Export frame as PNG' })).toBeEnabled();
+  // The exports wait for a picked frame.
+  const exports = async () => {
+    await shell().getByRole('button', { name: 'Export', exact: true }).click();
+    const png = shell().getByRole('menuitem', { name: 'Export frame as PNG' });
+    await expect(png).toBeEnabled();
+    await shell().keyboard.press('Escape');
+    await expect(shell().getByRole('menu')).toHaveCount(0);
+  };
+  await canvas().focus();
   await shell().keyboard.press('Escape');
-  await shot('handoff');
+  await tree.getByRole('button', { name: 'Home', exact: true }).click();
+  await exports();
 });
 test('stars and polygons, corners one by one, a layer’s look copied, comments on the canvas, and hover links and frames that go on by themselves', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [...HOME.frames, { id: 'f2', name: 'Next', x: 473, y: 0, w: 393, h: 852, fill: '#ffffff', children: [] }] }));
@@ -1203,6 +1201,7 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await expect.poll(() => (saved() as Saved).comments).toEqual([expect.objectContaining({ frame: 'f1', text: 'Bigger title?' })]);
   const pin = canvas().getByRole('button', { name: 'Comment 1: Bigger title?' });
   await expect(pin).toBeVisible();
+  await shell().locator('.one-bar').getByRole('button', { name: /^Comments/ }).click();
   await expect(inspector().getByRole('list', { name: 'Comments' })).toContainText('Bigger title?');
   await pin.click();
   await shot('comment');
@@ -1338,9 +1337,12 @@ test('Find and replace changes a word in every text layer at once, shows where i
 
 test('All designs shows every design by its picture: a click opens one, and the open one again comes back to it', async () => {
   const other = { ...HOME, frames: [{ ...HOME.frames[0]!, name: 'Poster', fill: '#ff3b30' }] };
-  fs.writeFileSync(path.join(path.dirname(file()), 'Poster.json'), JSON.stringify(other));
+  const poster = path.join(path.dirname(file()), 'Poster.json');
+  fs.writeFileSync(poster, JSON.stringify(other));
+  // Older than Home: Design opens the newest one.
+  fs.utimesSync(poster, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   await start();
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   const wall = shell().getByRole('group', { name: 'Your designs' });
   await expect(wall.getByRole('button')).toHaveCount(3);
   await expect(canvas()).toHaveCount(0);
@@ -1359,11 +1361,11 @@ test('All designs shows every design by its picture: a click opens one, and the 
   expect(red[2]).toBeLessThan(100);
   await wall.getByRole('button', { name: /^Home/ }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   await wall.getByRole('button', { name: /^Poster/ }).click();
   await expect(canvas().getByLabel('Frame Poster')).toBeVisible();
   // The open one, chosen in the list, comes back to it too.
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   await expect(wall).toBeVisible();
   await shell().locator('.side .list-row[aria-current="page"]').click();
   await expect(canvas().getByLabel('Frame Poster')).toBeVisible();

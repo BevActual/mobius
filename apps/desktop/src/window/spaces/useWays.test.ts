@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortWay, wayBack } from './useWays';
+import { shortWay, wayBack, wayChoices } from './useWays';
 
 describe('a way’s name in a button', () => {
   it('reads as a sentence', () => {
@@ -9,5 +9,11 @@ describe('a way’s name in a button', () => {
     expect(`Put ${wayBack('As planned')} back`).toBe('Put “As planned” back');
     expect(`Put ${wayBack('In January')} back`).toBe('Put January back');
     expect(shortWay('In')).toBe('In');
+  });
+  it('is said in full on a switch of two, and short on one of three', () => {
+    const march = { id: 'a', name: 'In March', other: 'As planned' }, june = { id: 'b', name: 'In June', other: 'As planned' };
+    expect(wayChoices([])).toEqual([]);
+    expect(wayChoices([march]).map((c) => c.label)).toEqual(['As planned', 'In March']);
+    expect(wayChoices([march, june]).map((c) => c.label)).toEqual(['As planned', 'March', 'June']);
   });
 });

@@ -1,0 +1,18 @@
+/* Points, fitted lines and maps of cases in a notebook (NotebookPlot.tsx), and choosing the cases (TryCases.tsx). */
+.nb-plot-err { stroke: var(--series); stroke-width: 1.5; }
+.nb-plot .ui-chart-dot { stroke-width: 1.5; }
+.nb-plot-cell { fill: color-mix(in oklab, var(--series) var(--share), var(--sel)); }
+.nb-plot-on { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.nb-plot-fit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.nb-plot-form { color: var(--muted); }
+.nb-plot-says, .nb-plot-none { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
+.nb-plot-none { color: var(--muted); }
+.nb-plot-scale { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.nb-plot-scale i { width: 140px; height: 8px; border-radius: var(--radius-pill); background: linear-gradient(90deg, color-mix(in oklab, var(--chart-blue) 6%, var(--sel)), var(--chart-blue)); }
+.nb-plot-scale i[data-both] { background: linear-gradient(90deg, var(--chart-coral), var(--sel), var(--chart-blue)); }
+.nb-numbers .nb-cases { grid-column: 1 / -1; justify-self: start; margin-left: calc(-1 * var(--sp-2)); }
+.nb-known > p { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.nb-known .nb-steps { margin-top: var(--sp-2); }
+.try-cases { display: grid; gap: var(--sp-4); }
+.try-cases fieldset { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: var(--sp-3); align-items: end; margin: 0; padding: 0; border: 0; }
+.try-cases-count { margin: 0; color: var(--muted); font-size: var(--fs-sm); }

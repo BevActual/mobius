@@ -51,7 +51,7 @@ function MoveCurve({ layer, phase }: { layer: Layer; phase: Phase }) {
 }
 const bounceWords = (v: number) => (v < 0.08 ? 'Gentle' : v < 0.22 ? 'Lively' : v < 0.4 ? 'Big' : 'Wild');
 
-function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the card beside the stage: the move's line, and its kinds as words. */ card: boolean; comp: Composition; sel: Layer; phase: Phase; onPhase: (p: Phase) => void; edit: Edit; onPlay: (from: number, to: number) => void }) {
+function Moves({ comp, sel, phase, onPhase, edit, onPlay }: { comp: Composition; sel: Layer; phase: Phase; onPhase: (p: Phase) => void; edit: Edit; onPlay: (from: number, to: number) => void }) {
   const { stage } = comp, frame = 1 / stage.fps;
   const m = moveOf(sel, phase), now = m?.kind ?? 'none';
   const [least, most] = limitsOf(stage, sel, phase);
@@ -84,9 +84,9 @@ function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the c
       );
   const when = m ? (
         <div className="mo-when">
-          {card && bounce !== null && <Slider label="Bounce" value={bounce} min={LEAST_BOUNCE} max={0.6} step={0.01} origin={LEAST_BOUNCE} format={bounceWords}
+          {bounce !== null && <Slider label="Bounce" value={bounce} min={LEAST_BOUNCE} max={0.6} step={0.01} origin={LEAST_BOUNCE} format={bounceWords}
             onChange={(v) => edit((l) => setBounce(l, phase, v), true)} onCommit={(v) => { edit((l) => setBounce(l, phase, v)); onPlay(m.start, m.start + m.len); }} />}
-          {card ? [takes, starts] : [starts, takes]}
+          {[takes, starts]}
         </div>
       ) : phase !== 'mid' && (
         <div className="mo-when">
@@ -98,7 +98,7 @@ function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the c
     <>
       <Segmented<Phase> label="When" wide value={phase} onChange={onPhase} choices={PHASES.map((p) => ({ value: p.id, label: p.name }))} />
       {kinds}{goes}
-      {card && <MoveCurve layer={sel} phase={phase} />}
+      <MoveCurve layer={sel} phase={phase} />
       {when}
     </>
   );
@@ -181,9 +181,7 @@ function All({ comp, sel, time, keySel, edit, onKey }: { comp: Composition; sel:
   );
 }
 
-export function MotionPanel({ card = false, comp, sel, time, keySel, page, phase, onPage, onPhase, change, onKey, onPlay, onSettings, onSlide, onMobius }: {
-  /** Beside the stage, named in the card's head (docs/design/apps-and-the-desk.md). */
-  card?: boolean;
+export function MotionPanel({ comp, sel, time, keySel, page, phase, onPage, onPhase, change, onKey, onPlay, onSettings, onSlide, onMobius }: {
   comp: Composition; sel: Layer | null; time: number; keySel: { layer: string; prop: PropName; t: number } | null; page: Page; phase: Phase; onPage: (p: Page) => void; onPhase: (p: Phase) => void;
   change: (fn: (c: Composition) => void, live?: boolean) => void; onKey: (k: { layer: string; prop: PropName; t: number } | null) => void; onPlay: (from: number, to: number) => void; onSettings: () => void; onSlide: () => void; onMobius?: () => void;
 }) {
@@ -205,12 +203,12 @@ export function MotionPanel({ card = false, comp, sel, time, keySel, page, phase
   const edit: Edit = (fn, live) => change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (l) fn(l, c); }, live);
   const words = sel.kind === 'text' ? (sel.text ?? '').split('\n')[0]! : kindName(sel.kind);
   return (
-    <div className="mo-panel" data-card={card || undefined} aria-label={`About the ${kindName(sel.kind).toLowerCase()}`}>
+    <div className="mo-panel" data-card aria-label={`About the ${kindName(sel.kind).toLowerCase()}`}>
       {page === 'moves'
         ? <header className="mo-panel-head" data-own-name><LayerIcon layer={sel} /><div><h2>{sel.name}</h2><p className="mo-faint">{words}</p></div></header>
         : <header className="mo-panel-head"><button type="button" className="mo-back" aria-label="Back" title="Back" onClick={() => { onPage('moves'); onKey(null); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg></button><h2>{page === 'look' ? 'Look' : 'All settings'}</h2></header>}
       {page === 'moves' ? <>
-        <Moves key={sel.id} card={card} comp={comp} sel={sel} phase={phase} onPhase={onPhase} edit={edit} onPlay={onPlay} />
+        <Moves key={sel.id} comp={comp} sel={sel} phase={phase} onPhase={onPhase} edit={edit} onPlay={onPlay} />
         <div className="mo-do mo-do-two"><Button onClick={() => onPage('look')}>Look</Button><Button onClick={() => onPage('all')}>All settings</Button></div>
       </> : page === 'look' ? <Look comp={comp} sel={sel} time={time} edit={edit} />
         : <All comp={comp} sel={sel} time={time} keySel={keySel} edit={edit} onKey={onKey} />}

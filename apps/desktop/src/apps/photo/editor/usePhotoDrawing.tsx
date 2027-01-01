@@ -76,9 +76,7 @@ export function usePhotoDrawing(w: WithPhotoState) {
     }, 60);
     return () => window.clearTimeout(id);
   }, [tab, img, photos.looks, edits.geometry, edits.adjustments.filter((a) => a.id !== FILTER_ID).map((a) => JSON.stringify(a)).join()]);
-  return {
-
-  };
+  return {};
 }
 
 export type WithPhotoDrawing = WithPhotoState & ReturnType<typeof usePhotoDrawing>;

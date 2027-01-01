@@ -1,6 +1,6 @@
 /** What the editor keeps while a scene is open: what is chosen, the view, the frame, and the tool in hand. */
 import { useState, useSyncExternalStore, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useOneBar, useNoSide, useListAside, useShowPanelTab, useInspector } from '../../../ui';
+import { useListAside, useShowPanelTab, useInspector } from '../../../ui';
 import type { ScenePart, SceneHand } from '../ThreeDBar';
 import { parseScene, type Vec3, type SceneObject } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';
@@ -25,9 +25,6 @@ export function useSceneState(had: OpenSceneGiven) {
   const {
     listPanels, scene,
   } = had;
-  const one = useOneBar(), noSide = useNoSide();
-  /** With no side bar (docs/design/apps-and-the-desk.md) the tools stand over the view, and what is chosen has a card beside it. */
-  const desk = one && noSide;
   const aside = useListAside(listPanels);
   const [part, setPart] = useState<ScenePart>('build');
   /** What a drag on an object does: choose it, or move, turn or size it. */
@@ -62,7 +59,7 @@ export function useSceneState(had: OpenSceneGiven) {
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
-  const [look, setLook] = useState<Look>(desk ? 'lit' : 'solid');
+  const [look, setLook] = useState<Look>('lit');
   /** Whether the Rendered look has a picture of what is asked for; until then the Lit look stands in for it. */
   const [rendered, setRendered] = useState(false);
   /** A picture in the Rendered look being made (F12): how far it is, and how to stop it. */
@@ -130,7 +127,7 @@ export function useSceneState(had: OpenSceneGiven) {
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
   return {
-    one, desk, also, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
+    also, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
     setFrameNo, playing, setPlaying, filming, setFilming, toVideo, setToVideo, finish, models, trial, trialAt,
     setTrialAt, showTab, chosen, setChosen, cam, setCam, look, setLook, rendered, setRendered, taking, setTaking,
     through, setThrough, gesture, setGesture, modal, setModal, adding, setAdding, asking, setAsking, note, setNote,

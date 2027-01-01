@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barShare, barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barShare, barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, fromPage, showMobius } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -30,11 +30,14 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const grid = (): Locator => shell().getByRole('grid');
 const cell = (name: string): Locator => grid().getByRole('gridcell', { name, exact: true });
-/** Style, open: one of its choices, by its row (Words, Align, Borders, Fill, Text, Table). */
+/** Style's card beside the cells: one of its choices, by its row (Words, Align, Borders, Fill, Text, Table). */
 const style = async (row: string, name: string): Promise<void> => {
-  await barTools(shell()).getByRole('button', { name: 'Style' }).click();
-  await shell().locator('.sheet-style').getByRole('group', { name: row }).getByRole('button', { name, exact: true }).click();
-  await expect(shell().locator('.sheet-style')).toHaveCount(0);
+  const card = shell().getByRole('complementary', { name: 'Inspector' });
+  if (!(await card.getByRole('group', { name: 'Words' }).isVisible())) await barTools(shell()).getByRole('button', { name: 'Style' }).click();
+  await expect(card.getByRole('group', { name: 'Words' })).toBeVisible();
+  const line = card.getByRole('group', { name: row, exact: true }).or(card.getByRole('radiogroup', { name: row, exact: true }));
+  if (!(await line.count())) await card.getByRole('button', { name: 'All settings' }).click();
+  await line.getByRole('button', { name, exact: true }).or(line.getByRole('radio', { name, exact: true })).click();
 };
 /** Whether a tool under Add or the sheet's name is ticked. */
 const ticked = async (menu: string | RegExp, name: string): Promise<string | null> => {
@@ -44,18 +47,21 @@ const ticked = async (menu: string | RegExp, name: string): Promise<string | nul
   await expect(shell().getByRole('menu')).toHaveCount(0);
   return on;
 };
+/** What Mobius changed, said beside the cells, with Discard and Keep. */
+const change = () => shell().getByRole('group', { name: 'A change Mobius made' });
 const file = (sheet: string) => path.join(userData, 'workspace', 'sheets', 'Offsite budget', `${sheet}.csv`);
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], thread = replies.length > 0): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Sheets');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await fromPage(shell(), 'Sheets', /^Offsite budget/);
   await expect(grid()).toBeVisible();
+  if (thread) await showMobius(shell());
 }
 
 test('a workbook of CSV sheets shows its formulas worked out, and typing in a cell works the rest out again', async () => {
@@ -144,14 +150,14 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   await expect(log.locator('.msg.assistant')).toHaveText('Each person costs $677.50 (E5).');
   await expect(cell('E5')).toHaveText('677.5');
   await expect(grid().locator('td[data-changed]')).toHaveCount(5);
-  await expect(shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' })).toBeVisible();
+  await expect(change()).toContainText('Per person');
   // The bar is right under the cells it is about, over empty ones, and stays in sight when they are scrolled away.
-  const answer = shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' });
+  const answer = change();
   await expect.poll(async () => Math.round((await answer.boundingBox())!.y - ((await cell('E5').boundingBox())!.y + (await cell('E5').boundingBox())!.height))).toBeLessThan(12);
   await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 1500; });
   await expect(answer).toBeInViewport({ ratio: 1 });
   await grid().evaluate((g) => { (g.closest('.sheet-scroll') ?? g).scrollTop = 0; });
-  await shell().getByRole('status').filter({ hasText: 'Mobius changed 5 cells here' }).getByRole('button', { name: 'Discard' }).click();
+  await change().getByRole('button', { name: 'Discard' }).click();
   await expect(cell('E5')).toHaveText('');
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
 });
@@ -183,15 +189,15 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Added two and a chart.');
   // The sheet can hear of the change a moment after the answer is written.
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('I ')))).toBe(true);
   const first = await moved();
   expect(first.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 5:0', 'TD 5:1', 'TD 6:0', 'TD 6:1']);
   const at = (what: string) => first.find((m) => m.what === what)!;
   expect(at('TD 5:0').delay).toBe(at('TD 5:1').delay);
   expect(at('TD 6:0').delay).toBeGreaterThan(at('TD 5:0').delay);
-  const bars = first.filter((m) => m.what.startsWith('path'));
+  const bars = first.filter((m) => m.what.startsWith('I '));
   expect(bars.length).toBeGreaterThan(3);
-  expect(bars.every((b) => b.from === 'scaleY(0)')).toBe(true);
+  expect(bars.every((b) => b.from === 'scaleX(0)')).toBe(true);
   await expect(cell('B7')).toHaveText('5');
   // The person's own typing moves nothing.
   await cell('B6').click();
@@ -205,11 +211,13 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await log.getByRole('button', { name: 'Allow once' }).last().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Doubled the taxis.');
   await expect(cell('B7')).toHaveText('10');
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
+  const taxi = shell().getByRole('figure', { name: 'Chart: How many' }).locator('li', { hasText: 'Taxi' });
+  await expect(taxi).toContainText('10');
   const second = await moved();
   expect(second.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 6:1']);
-  const grew = second.filter((m) => m.what.startsWith('path')).at(-1)!;
-  expect(grew.from).toMatch(/^scaleY\(0\.[1-9]/);
+  // Its bar was there, so it glides to its new length instead of growing in again.
+  expect(second.filter((m) => m.what.startsWith('I '))).toEqual([]);
+  await expect.poll(() => taxi.locator('i').evaluate((el) => Math.round((el.getBoundingClientRect().width / el.parentElement!.parentElement!.querySelector('li:first-child i')!.getBoundingClientRect().width) * 100))).toBe(71);
 });
 
 test('a table is typed with Tab and Enter in a new workbook straight away, and the workbook takes a name', async () => {
@@ -282,14 +290,17 @@ test('Discard takes out only what Mobius changed, and what was typed since stays
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant')).toHaveText('Done.');
-  const bar = shell().getByRole('status').filter({ hasText: /Mobius changed .* here/ });
-  await expect(bar).toContainText('Mobius changed 3 cells');
+  const bar = change();
+  await expect(bar).toBeVisible();
+  // The new column is marked down the whole table.
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   // Over one of Mobius's cells, beside another in the same row, and on a new row below.
   const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
   await type('E2', '77');
   await type('F3', 'mine');
   await type('A9', 'Below');
-  await expect(bar, 'typed cells are not counted as Mobius\'s').toContainText('Mobius changed 2 cells');
+  for (const at of ['E2', 'F3', 'A9']) await expect(cell(at), 'typed cells are not marked as Mobius\'s').not.toHaveAttribute('data-changed');
+  for (const at of ['E1', 'E3']) await expect(cell(at)).toHaveAttribute('data-changed');
   await bar.getByRole('button', { name: 'Discard' }).click();
   await expect(cell('E3')).toHaveText('');
   await expect(cell('E1')).toHaveText('');
@@ -314,16 +325,16 @@ test('cells Mobius writes are marked as the call lands, and Keep comes when the 
   await composer.press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('group', { name: 'Approval needed: sheets.write' }).getByRole('button', { name: 'Allow once' }).click();
-  await expect(grid().locator('td[data-changed]')).toHaveCount(2);
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   await expect(log.locator('.msg.assistant')).not.toHaveText('Each person costs $677.50 (E5).');
-  await expect(shell().getByRole('status').filter({ hasText: 'Mobius changed 2 cells here' })).toHaveCount(0);
+  await expect(change()).toHaveCount(0);
   await expect(log.locator('.msg.assistant')).toHaveText('Each person costs $677.50 (E5).', { timeout: 15_000 });
-  await expect(shell().getByRole('status').filter({ hasText: 'Mobius changed 2 cells here' })).toBeVisible();
-  await expect(grid().locator('td[data-changed]')).toHaveCount(2);
+  await expect(change()).toBeVisible();
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
 });
 
 test('pick a block, fill it down, undo, sort from the menu, and build a formula by clicking cells', async () => {
-  await start();
+  await start([], true);
   // A dragged block shows its sum in the status line.
   const from = (await cell('B2').boundingBox())!;
   const to = (await cell('B3').boundingBox())!;
@@ -399,12 +410,11 @@ test('pick a block, fill it down, undo, sort from the menu, and build a formula 
   await expect(cell('D5')).toHaveText(/5[,. \u00a0\u202f]?420[.,]00/);
   await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Total,,,=SUM(D2:D4)\n');
   await expect(cell('A1')).toHaveText('Item');
-  // The Format panel on the right shows the same choice for the picked column, and puts it back to Automatic.
-  await runTool(shell(), 'Format');
-  const format = shell().getByRole('radiogroup', { name: 'Number format' });
-  await cell('D2').click();
-  await expect(format.getByRole('radio', { name: /Currency/ })).toBeChecked();
-  await format.getByRole('radio', { name: /Automatic/ }).check();
+  // Style's card beside the cells shows the same choice for the picked column, and puts it back to plain.
+  await barTools(shell()).getByRole('button', { name: 'Style' }).click();
+  const format = shell().getByRole('complementary', { name: 'Inspector' }).getByRole('radiogroup', { name: 'Number format' });
+  await expect(format.getByRole('radio', { name: 'Money' })).toBeChecked();
+  await format.getByRole('radio', { name: 'Plain' }).click();
   await expect(cell('D5')).toHaveText('5,420');
 });
 
@@ -445,16 +455,17 @@ test('dates and times count: hours worked add up, a due date moves on, a date fi
   await expect.poll(() => fs.existsSync(back) && fs.readFileSync(back, 'utf8')).toBe('Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n2026-12-31,8:45 AM,5:00 PM,=C3-B3\n2027-01-01,10:00,14:15,=C4-B4\nTotal,,,=SUM(D2:D4)\nPay,,,=D5*24*20\n');
 });
 
-test('a chart beside the grid never cuts off a column: it narrows, or goes under the grid when there is no room', async () => {
+test('a chart beside the grid never cuts off a column: with no room beside it, it waits behind its button', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit,Total,Stands out\nHotel,14,320,=B2*C2,The biggest cost by far: two thirds of the total\nTerrace venue,1,620,=B3*C3,One booking\nLunch,=People!B1,40,=B4*C4,Grows with the head count\nTotal,,,=SUM(D2:D4),\n');
   fs.writeFileSync(path.join(book, '.charts.json'), JSON.stringify([{ sheet: 'Budget', kind: 'column', range: 'A1:B4', at: 'G1', title: 'Quantities' }]));
   await start();
   const charts = shell().getByRole('group', { name: 'Charts' });
   await expect(charts).toBeVisible();
-  // Column E, the long notes, shows whole: the charts start right of it, or under the grid.
+  // Column E, the long notes, shows whole: the charts start right of it, or are put away.
   const whole = async () => {
     const e = (await cell('E2').boundingBox())!;
+    if (!(await charts.isVisible())) return true;
     const c = (await charts.boundingBox())!;
     return c.x >= e.x + e.width - 1 || c.y >= e.y + e.height;
   };
@@ -462,6 +473,8 @@ test('a chart beside the grid never cuts off a column: it narrows, or goes under
   // Narrower: still never covered.
   await resizeWindow(mobius!.app, 1100, 900);
   await expect.poll(whole).toBe(true);
+  await shell().getByRole('button', { name: '1 chart' }).click();
+  await expect(charts).toBeVisible();
 });
 
 test('SUBTOTAL counts only the rows a filter leaves in view, and so do what looks at it, the sum button, copying and Delete', async () => {
@@ -557,7 +570,7 @@ test('a sheet that counts a filtered one counts the rows in view, and follows th
 test('the Invoice start can be sent as it is, and its table copied into a document keeps its headings, bold and figures on the right', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'sheets'), { recursive: true });
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   const go = async (app: string) => {
     await shell().keyboard.press('Control+k');
@@ -1425,7 +1438,7 @@ test('a sheet of thousands of rows draws the ones in view, and every one can be 
   // Anywhere it is scrolled to, the view is full of rows, a merged block whole among them.
   const full = () => grid().evaluate((el) => {
     const box = el.getBoundingClientRect();
-    return [0.3, 0.6, 0.95].every((y) => document.elementFromPoint(box.left + 200, box.top + box.height * y)?.closest('[data-cell]'));
+    return [0.3, 0.6, 0.95].every((y) => document.elementsFromPoint(box.left + 200, box.top + box.height * y).some((e) => e.closest('[data-cell]')));
   });
   for (const y of [8_000, 32_000, 50_000, 1_000]) {
     await grid().evaluate((el, top) => { el.scrollTop = top; }, y);
@@ -1436,4 +1449,29 @@ test('a sheet of thousands of rows draws the ones in view, and every one can be 
   await shell().getByLabel('Name box').fill('D1000');
   await shell().getByLabel('Name box').press('Enter');
   await expect(grid().locator('[data-merged="D1000:D1030"]')).toHaveAttribute('rowspan', '31');
+});
+
+test('with a menu open, a press on another menu’s button opens that one, and a press beside them only closes it', async () => {
+  await start();
+  const press = async (button: Locator) => {
+    const at = (await button.boundingBox())!;
+    await shell().mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  };
+  const menus = shell().getByRole('menu');
+  await press(shell().getByRole('button', { name: /^File: / }));
+  await expect(menus).toHaveCount(1);
+  const sums = barTools(shell()).getByRole('button', { name: 'Sum', includeHidden: true }), arrange = barTools(shell()).getByRole('button', { name: 'Sort and filter', includeHidden: true });
+  await press(sums);
+  await expect(shell().getByRole('menu', { name: 'Sum' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  await press(arrange);
+  await expect(shell().getByRole('menu', { name: 'Sort and filter' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  // Its own button closes it, and so does a press on nothing.
+  await press(arrange);
+  await expect(menus).toHaveCount(0);
+  await press(sums);
+  await expect(menus).toHaveCount(1);
+  await shell().mouse.click(900, 700);
+  await expect(menus).toHaveCount(0);
 });

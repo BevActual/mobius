@@ -18,13 +18,14 @@ import { useMeetingsWith } from '../../common/people/ContactPanel';
 import { localDate } from '../../common/time/calendar-view';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { onFindKey, onNewKey } from '../../ui/find-box';
-import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useListFolded, useNoSide, useOneBar, type MenuEntry } from '../../ui';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarUndoFrom, useListFolded, type MenuEntry } from '../../ui';
 import { hueOf } from '../../common/people/Face';
 import { emailFile } from '../../common/between/email-file';
 import { ContactsBar } from './ContactsBar';
 import { Avatar, Details, ICON, labelWords, svg } from './card-parts';
 import { useLately } from './lately';
 import { PersonCard, useChats } from './PersonCard';
+import { LongRows } from '../../common/library/LongRows';
 import './contacts-app.css';
 
 const LABELS: Record<'emails' | 'phones' | 'addresses' | 'urls' | 'related', string[]> = {
@@ -40,7 +41,7 @@ export function ContactsSidebar({ c }: { c: ContactsState }) {
   const now = new Date();
   const people = c.people ?? [];
   const soon = birthdaysSoon(people, now).length;
-  const dupes = duplicates(people).length;
+  const dupes = useMemo(() => duplicates(people).length, [people]);
   const groups = groupsOf(people);
   const counts = (book: string) => people.filter((p) => p.book === book).length;
   const suggested = useSuggestions(people).length;
@@ -93,14 +94,13 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   onOpenMail: (id: string, subject: string) => void;
   onOpenEvent: (event: CalendarEvent) => void;
 }) {
-  const one = useOneBar();
-  // With the Desk on: the calm card, and the people used lately first (docs/design/contacts-app.md).
-  const calm = useNoSide() && one;
   const people = c.people;
   const fromMail = useSuggestions(people ?? NOBODY).length;
   const now = useMemo(() => new Date(), [people]);
   const found = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
-  const used = useLately(people, calm), chats = useChats(calm);
+  // Worked out when the people change, not each time one is chosen.
+  const twice = useMemo(() => duplicates(people ?? []).length > 0, [people]);
+  const used = useLately(people, true), chats = useChats(true);
   const recent = useMemo(() => (c.place !== 'all' || c.query.trim() ? [] : (used ?? []).flatMap((k) => found.find((p) => keyOf(p) === k) ?? [])), [used, found, c.place, c.query]);
   const shown = useMemo(() => (recent.length ? [...recent, ...found.filter((p) => !recent.includes(p))] : found), [recent, found]);
   // In a small window the list and the card take turns: a person chosen shows their card, and Back the list.
@@ -113,12 +113,12 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const find = () => { flushSync(() => { setReading(false); setFinding(true); }); findField.current?.focus(); };
   const findNow = useRef(find);
   findNow.current = find;
-  useEffect(() => (calm ? onFindKey(() => document.querySelector('.ct-view'), () => findNow.current()) : undefined), [calm]);
+  useEffect(() => onFindKey(() => document.querySelector('.ct-view'), () => findNow.current()), []);
   const chosen = people?.find((p) => keyOf(p) === c.chosen) ?? null;
   const picked = (people ?? []).filter((p) => c.picked.has(keyOf(p)));
   const [editing, setEditing] = useState<{ before: Contact | null; book: string } | null>(null);
   // Finding brings the list back while it lasts.
-  const folded = useListFolded('contacts', calm && !finding && !c.query && (chosen !== null || editing !== null));
+  const folded = useListFolded('contacts', !finding && !c.query && (chosen !== null || editing !== null));
   const [asking, setAsking] = useState<Contact[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -211,9 +211,9 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
 
   // Where to look, under the name: the address books and every group are in the list that opens from there too.
   const place = (label: string, to: ContactsPlace): MenuEntry => ({ label, checked: c.place.toLowerCase() === to.toLowerCase(), run: () => { setReading(false); c.setPlace(to); } });
-  const places: MenuEntry[] = !calm ? [] : [
+  const places: MenuEntry[] = [
     place('Everyone', 'all'), place('Birthdays soon', 'birthdays'),
-    ...(duplicates(people).length ? [place('Duplicates', 'duplicates')] : []), ...(fromMail ? [place('From Mail', 'suggested')] : []),
+    ...(twice ? [place('Duplicates', 'duplicates')] : []), ...(fromMail ? [place('From Mail', 'suggested')] : []),
     ...groupsOf(people).slice(0, 8).map((g, i) => ({ ...place(g.name, `group:${g.name}`), separated: i === 0 })),
   ];
   const emailCard = async () => {
@@ -227,21 +227,13 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
 
   const toolbar = (
     <>
-      {one ? (
-        <ContactsBar calm={calm ? { onFind: find, places, onSaveCard: () => void c.exportCards(acting, acting[0]?.name ?? 'Contact'), onEmailCard: () => void emailCard() } : null} onAdd={startNew} onBringIn={() => filePicker.current?.click()} onExport={exportWho.length ? () => void c.exportCards(exportWho, exportName) : null}
+      <ContactsBar calm={{ onFind: find, places, onSaveCard: () => void c.exportCards(acting, acting[0]?.name ?? 'Contact'), onEmailCard: () => void emailCard() }} onAdd={startNew} onBringIn={() => filePicker.current?.click()} onExport={exportWho.length ? () => void c.exportCards(exportWho, exportName) : null}
           exportWords={exportWho.length === 1 ? 'Export 1 person' : `Export ${exportWho.length} people`}
           picked={editing || !acting.length ? null : {
             count: acting.length, onEmail: acting.some((p) => p.emails.length) ? () => emailThem(acting) : null,
             onEdit: acting.length === 1 && acting[0] ? () => editOne(acting[0]!) : null, onMerge: acting.length > 1 ? () => void c.merge(acting) : null,
             books: c.books.filter((b) => acting.some((p) => p.book !== b)), onMove: (b) => void c.move(acting, b), onDelete: () => setAsking(acting), onClear: () => c.setPicked(new Set()),
           }} />
-      ) : (
-      <ToolbarControls label="Add">
-        <button type="button" className="strip-btn bar-tool-btn" title="Add a person (Ctrl+N)" onClick={startNew}>{svg(ICON.person)}<span>Person</span></button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Bring in contacts from a .vcf file (from a phone, Google or Outlook)" onClick={() => filePicker.current?.click()}>{svg(ICON.bringIn)}<span>Bring in</span></button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Save the chosen people, or everyone shown, as one .vcf file in Exports" disabled={!exportWho.length} onClick={() => void c.exportCards(exportWho, exportName)}>{svg(ICON.exportCards)}<span>Export</span></button>
-      </ToolbarControls>
-      )}
       <ToolbarUndoFrom undo={() => void c.undo()} redo={() => void c.redo()} canUndo={c.canUndo} canRedo={c.canRedo} />
       <input ref={filePicker} type="file" accept=".vcf,.vcard,text/vcard,text/x-vcard" multiple hidden aria-label="vCard files to bring in" onChange={(e) => void bringIn(e)} />
     </>
@@ -260,38 +252,37 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
     );
   }
 
-  let letter = '';
+  // The letter a row stands under: none for those used lately, nor in a short list.
+  const letterAt = (i: number) => (i >= recent.length && found.length > LETTERS && (c.place === 'all' || c.place.startsWith('book:')) ? letterOf(shown[i]!.name) : '');
   return (
-    <section className="ct-view" aria-label="Contacts" data-calm={calm || undefined} data-poster={(!calm && !editing && picked.length < 2 && !!chosen && c.place !== 'duplicates' && c.place !== 'suggested') || undefined}>
+    <section className="ct-view" aria-label="Contacts" data-calm>
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
-        <div className="ct-body" data-list-folded={folded || undefined} data-reading={(calm && reading) || undefined}>
+        <div className="ct-body" data-list-folded={folded || undefined} data-reading={reading || undefined}>
           <div className="ct-people">
-          {calm && (finding || c.query) && <div className="ct-find"><SidebarSearch label="Search contacts" value={c.query} onChange={c.setQuery} field={findField} onEnter={() => list.current?.focus()} /><button type="button" className="strip-btn" aria-label="Close search" title="Close search" onClick={() => { c.setQuery(''); setFinding(false); }}>{BAR_ICONS.cross}</button></div>}
-          {calm && placeName && <div className="ct-place"><h2>{placeName}</h2><button type="button" className="ct-link" onClick={() => c.setPlace('all')}>Everyone</button></div>}
+          {(finding || c.query) && <div className="ct-find"><SidebarSearch label="Search contacts" value={c.query} onChange={c.setQuery} field={findField} onEnter={() => list.current?.focus()} /><button type="button" className="strip-btn" aria-label="Close search" title="Close search" onClick={() => { c.setQuery(''); setFinding(false); }}>{BAR_ICONS.cross}</button></div>}
+          {placeName && <div className="ct-place"><h2>{placeName}</h2><button type="button" className="ct-link" onClick={() => c.setPlace('all')}>Everyone</button></div>}
           <ul ref={list} className="ct-list" role="listbox" aria-label="People" aria-multiselectable="true" tabIndex={0} onKeyDown={listKeys}>
             {shown.length === 0 && <li className="ct-empty">{c.query ? 'Nobody matches.' : c.place === 'birthdays' ? 'No birthdays in the next 30 days.' : 'Nobody here yet.'}</li>}
-            {shown.map((p, i) => {
-              const lately = i < recent.length;
-              const l = !lately && (!calm || found.length > LETTERS) && (c.place === 'all' || c.place.startsWith('book:')) ? letterOf(p.name) : '';
-              const head = l && l !== letter ? (letter = l) : '';
+            <LongRows key={c.place} items={shown} height={60} keep={c.chosen ? shown.findIndex((p) => keyOf(p) === c.chosen) : -1} row={(p, i) => {
+              const head = letterAt(i) && (i === recent.length || letterAt(i) !== letterAt(i - 1)) ? letterAt(i) : '';
               const group = !recent.length ? '' : i === 0 ? 'Lately' : i === recent.length ? 'Everyone' : '';
-              const days = c.place === 'birthdays' || (calm && daysToBirthday(p.birthday, now) === 0) ? daysToBirthday(p.birthday, now) : null;
+              const days = c.place === 'birthdays' || daysToBirthday(p.birthday, now) === 0 ? daysToBirthday(p.birthday, now) : null;
               return (
                 <li key={keyOf(p)} role="presentation">
                   {group && <div className="ct-group" aria-hidden="true">{group}</div>}
                   {head && <div className="ct-letter" aria-hidden="true">{head}</div>}
                   <div role="option" aria-selected={c.picked.has(keyOf(p))} aria-current={c.chosen === keyOf(p) || undefined} className="ct-row" data-row={keyOf(p)} onClick={(e) => pick(p, e)} onContextMenu={rowMenu(p)}>
-                    <Avatar c={p} {...(calm ? { size: 42 } : {})} />
-                    <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? (calm ? 'Birthday today' : 'Today') : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
+                    <Avatar c={p} size={42} />
+                    <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? 'Birthday today' : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
                   </div>
                 </li>
               );
-            })}
+            }} />
           </ul>
           </div>
           <div ref={pane} className="ct-pane">
-            {calm && (editing || picked.length > 1 || !chosen) && back}
+            {(editing || picked.length > 1 || !chosen) && back}
             {editing ? (
               <EditCard key={editing.before ? keyOf(editing.before) : 'new'} before={editing.before} books={c.books} book={editing.book} groups={groupsOf(people).map((g) => g.name)}
                 onCancel={() => setEditing(null)}
@@ -306,14 +297,12 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
               <div className="ct-many" aria-label="Chosen people">
                 <h2>{picked.length} people chosen</h2>
                 <div className="ct-many-faces">{picked.slice(0, 8).map((p) => <Avatar key={keyOf(p)} c={p} size={40} />)}</div>
-                {!one && <div className="ct-actions">{manyEntries(picked).filter((e) => !e.danger && !e.label.startsWith('Move')).map((e) => <Button key={e.label} onClick={e.run}>{e.label}</Button>)}
-                  <Button onClick={() => setAsking(picked)}>Delete</Button></div>}
               </div>
-            ) : chosen && calm ? (
+            ) : chosen ? (
               <PersonCard key={keyOf(chosen)} p={chosen} now={now} people={people} chats={chats} back={back} onPick={(p) => c.setChosen(keyOf(p))} onEmail={onEmail} onCall={call} onMeet={onMeet} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent}
                 onGroup={(g) => { setReading(false); c.setPlace(`group:${g}`); }} more={manyEntries([chosen]).filter((e) => e.label !== 'Email')} />
             ) : chosen ? (
-              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onCall={call} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
+              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} onEmail={onEmail} onCall={call} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
             ) : null}
           </div>
         </div>
@@ -327,8 +316,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   );
 }
 
-function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup, tools }: {
-  /** Email, Edit and the rest beside the name; in the one-row bar otherwise. */ tools: boolean;
+function CardView({ p, now, people, onPick, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, onGroup }: {
   onMeet: ((invite: string) => void) | undefined;
   p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onCall: (phone: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
 }) {
@@ -379,10 +367,6 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onO
           {email && onMeet && <button type="button" className="ct-act" aria-label={`Meet with ${p.name}`} title="A new event with them invited" onClick={() => onMeet(`${p.name} <${email}>`)}><i>{svg(ICON.meet)}</i>Meet</button>}
           {p.urls[0] && <a className="ct-act" aria-label={`${p.name}’s website`} href={p.urls[0].value} target="_blank" rel="noreferrer noopener"><i>{svg(ICON.web)}</i>Website</a>}
         </div>
-        {tools && <div className="ct-actions">
-          <Button onClick={onEdit}>Edit</Button>
-          <Menu label="More for this contact" entries={more} trigger={<button type="button" className="btn ct-more" aria-label="More for this contact">⋯</button>} />
-        </div>}
       </header>
       <div className="ct-about">
       {days !== null && days <= 30 && <p className="ct-bday">{svg(ICON.gift)}<span><b>{days === 0 ? 'Birthday today' : days === 1 ? 'Birthday tomorrow' : `Birthday in ${days} days`}</b>{age ? `, turning ${age}` : ''}</span></p>}

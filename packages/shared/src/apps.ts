@@ -12,6 +12,7 @@ import design from '../apps/design.json' with { type: 'json' };
 import docs from '../apps/docs.json' with { type: 'json' };
 import forms from '../apps/forms.json' with { type: 'json' };
 import health from '../apps/health.json' with { type: 'json' };
+import maps from '../apps/maps.json' with { type: 'json' };
 import mail from '../apps/mail.json' with { type: 'json' };
 import media from '../apps/media.json' with { type: 'json' };
 import messages from '../apps/messages.json' with { type: 'json' };
@@ -102,6 +103,6 @@ export interface AppThing {
 
 /** Every card there is. The agent, Files, Passwords and the Terminal have none: they keep nothing that is Mobius's to work on. */
 export const APP_CARDS: readonly AppCard[] = [
-  board, browser, cad, calendar, canvas, cards, circuits, code, contacts, database, design, docs, forms, health, mail, media, messages, money, motion,
+  board, browser, cad, calendar, canvas, cards, circuits, code, contacts, database, design, docs, forms, health, maps, mail, media, messages, money, motion,
   notebook, notes, pdf, photo, publish, reader, recorder, research, rooms, scene, sheets, skills, slides, studio, tasks, typefaces, video, views, wiki,
 ];

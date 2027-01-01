@@ -14,7 +14,7 @@ function AwayRow({ need, needs, open, onOpen }: { need: Need; needs: DeskNeeds; 
       <div className="dk-need">
         <button type="button" className="dk-need-open" aria-label={`${need.title}: ${need.line}`} onClick={look ? onOpen : need.open}>
           <DeskIcon app={need.app} size={22} />
-          <span className="dk-two"><b>{need.title}</b><span title={need.line}>{need.line.replace(/ in the background/i, '')}{need.space && ` · ${need.space}`}</span></span>
+          <span className="dk-two"><b>{need.title}</b>{' '}<span title={need.line}>{need.line.replace(/ in the background/i, '')}{need.space && ` · ${need.space}`}</span></span>
         </button>
         {!open && <button type="button" className="dk-pill" disabled={needs.busy.has(need.key)} aria-expanded={look ? false : undefined} aria-label={`${need.away ?? need.verb}: ${need.title}`} onClick={look ? onOpen : need.away ? need.open : () => void need.act()}>{need.away ?? need.verb}</button>}
       </div>

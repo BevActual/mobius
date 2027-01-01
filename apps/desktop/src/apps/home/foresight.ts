@@ -1,5 +1,5 @@
 /**
- * Mobius Foresight (docs/design/foresight.md): Mobius spots something worth doing, gets it ready, and shows it on Home
+ * Mobius Foresight (docs/design/foresight.md): Mobius spots something worth doing, gets it ready, and shows it on the Desk
  * to edit, keep or discard. This file is what it holds: the things that are ready, what it has learned, and when it
  * last looked. foresight-find.ts finds what may be worth it, foresight-work.ts gets it ready, ForesightHome.tsx shows it.
  *
@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import { dayOf } from './brief';
 
-/** What it is called, on Home and in Settings; its full name where it stands alone. */
+/** What it is called, on the Desk and in Settings; its full name where it stands alone. */
 export const FORESIGHT = 'Foresight';
 export const FORESIGHT_NAME = `Mobius ${FORESIGHT}`;
 
@@ -113,7 +113,7 @@ export function leftOut(leaves: readonly Leave[], f: Pick<Found, 'kind' | 'about
   return leaves.some((l) => (l.by === 'app' ? l.app === KIND_APP[f.kind] : l.kind === f.kind && (l.by === 'kind' || l.about === f.about)));
 }
 
-/** How many more may be got ready now: within the day's number, and never more than that number on Home at once. */
+/** How many more may be got ready now: within the day's number, and never more than that number on the Desk at once. */
 export function room(s: ForesightState, most: number, now: Date): number {
   const made = s.made.day === dayOf(now) ? s.made.count : 0;
   return Math.max(0, most - Math.max(made, s.ready.length));

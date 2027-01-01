@@ -1,24 +1,23 @@
 import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
-import { FilesRecent, Look } from '../../common/library/FilesRecent';
 import { firstPage, lookAt } from '../../common/library/file-cover';
 import { appForFile } from '../../common/between/open-file';
 import { RichText } from '../../mobius/RichText';
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useNoSide, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from '../../ui';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, PanelTab, PointMenu, SidebarRow, SidebarSection, UndoToast, type MenuEntry, type SidebarRowDrop } from '../../ui';
 import { ownerOf } from '../../review/review-view';
 import { appOf } from '../../things';
 import { useArrivals } from '../../common/basics/arrive';
 import { TURN_FILES_EVENT, type TurnFiles } from '../../mobius/useTurnChanges';
 import { appName } from '../../apps';
 import { TrashPage } from './FilesTrash';
-import { FilesBar, LOOKS, type FilesBarParts } from './FilesBar';
+import { FilesBar } from './FilesBar';
 import { changedLabel, FilesFind, FolderCells, overOrUnder, ThingCells, things, useAcross, useLately } from './FilesDesk';
-import { SORT_ENDS, SORTS, fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from '../../common/library/files-view';
-import { folderTyped, GoToFolderDialog } from './FilesGoTo';
+import { fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from '../../common/library/files-view';
+import { folderTyped } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from '../../common/time/relative-time';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -437,7 +436,7 @@ const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.last
 /** Where a path may be moved: another folder, never itself, inside itself, or where it already is. */
 const canMoveInto = (path: string, folder: string) => folder !== path && !folder.startsWith(`${path}/`) && parentOf(path) !== folder;
 /** A folder as the person knows it: Workspace, an app's own folder by the app, otherwise its name. */
-const placeName = (folder: string) => (folder === '' ? 'Workspace' : folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder));
+const placeName = (folder: string) => (folder === '' ? 'All files' : folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder));
 /** A top-level folder by the app it holds ("Notes" for notes/), otherwise by its own name. */
 export const folderName = (name: string) => { const app = appOf(name); return app && !name.includes('/') ? appName(app) : name; };
 
@@ -451,31 +450,6 @@ export function filesTitle(files: FilesState): string {
   if (files.place.kind === 'drive') return files.place.path ? files.place.path.slice(files.place.path.lastIndexOf('/') + 1) : files.drives.account?.name ?? 'Drive';
   const parts = files.place.path ? files.place.path.split('/') : [];
   return parts.length === 0 ? files.top : parts.length === 1 ? folderName(parts[0]!) : parts[parts.length - 1]!;
-}
-/**
- * The title inside a nested folder: its path as a breadcrumb, as Finder's path bar ("Workspace › notes › P2 build").
- * Each part above opens that folder; the last is where you are, in ink. At the top or one folder down, the plain title.
- */
-export function FilesCrumbs({ files }: { files: FilesState }): ReactNode {
-  if (files.place.kind !== 'folder') return filesTitle(files);
-  const parts = files.place.path ? files.place.path.split('/') : [];
-  if (parts.length < 2) return filesTitle(files);
-  const go = (to: string) => files.setPlace({ kind: 'folder', path: to });
-  return (
-    <nav className="files-title-path" aria-label="Folder path">
-      <button type="button" className="files-crumb" onClick={() => go('')}>Workspace</button>
-      {parts.map((part, i) => {
-        const last = i === parts.length - 1;
-        const name = i === 0 ? folderName(part) : part;
-        return (
-          <span key={i} className="files-crumb-step">
-            <span className="files-crumb-sep" aria-hidden="true">›</span>
-            {last ? <span className="files-crumb" aria-current="page">{name}</span> : <button type="button" className="files-crumb" onClick={() => go(parts.slice(0, i + 1).join('/'))}>{name}</button>}
-          </span>
-        );
-      })}
-    </nav>
-  );
 }
 /** The grey line under the title: how many things are here, as Finder's status bar says. */
 export function filesSub(files: FilesState): ReactNode {
@@ -511,12 +485,10 @@ export function FilesSidebar({ files, pin }: { files: FilesState; pin?: ReactNod
   for (const f of files.made.files) { const r = f.split('/')[0]!; if (!files.seen.has(r)) held.set(r, (held.get(r) ?? 0) + 1); }
   const [favMenu, setFavMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const counts = tagCounts(files.tags);
-  const one = useOneBar();
   // With the Desk on, the one field at the foot of the files finds things (FilesFind).
-  const noSide = useNoSide(), shownTags = TAGS.filter((t) => !noSide || counts[t.id] > 0 || (files.place.kind === 'tag' && files.place.colour === t.id));
+  const shownTags = TAGS.filter((t) => counts[t.id] > 0 || (files.place.kind === 'tag' && files.place.colour === t.id));
   return (
     <AppSidebar label="Places">
-      {!noSide && <SidebarSearch label={findLabel(files)} value={files.query} onChange={files.setQuery} {...(one ? { placeholder: 'Search or type a folder', onEnter: () => goToTyped(files) } : {})} />}
       {/* Recents, and the folders the person pinned, first, as Finder's Favorites and Explorer's Quick access. */}
       <SidebarSection title="Favorites">
         {files.can.recent && <SidebarRow icon={placeIcon('recent')} label="Recents" current={files.place.kind === 'recent'} onSelect={() => files.setPlace({ kind: 'recent' })} />}
@@ -547,7 +519,7 @@ export function FilesSidebar({ files, pin }: { files: FilesState; pin?: ReactNod
       )}
       {files.drives.available && <SidebarSection title="Drives" action={<AddPlace label="Add a drive" title="Add a drive: Nextcloud or another WebDAV server" pressed={files.place.kind === 'add-drive'} onAdd={() => files.setPlace({ kind: 'add-drive' })} />}><DriveRows files={files} /></SidebarSection>}
       {/* Finder's Tags: every colour, each a place listing what wears it. With the Desk on only those in use, as under the name. */}
-      {(!noSide || shownTags.length > 0) && <SidebarSection title="Tags">
+      {shownTags.length > 0 && <SidebarSection title="Tags">
         {shownTags.map((t) => (
           <SidebarRow key={t.id} icon={<span className="files-tag-icon"><Dot color={t.tone} /></span>} label={t.name} count={counts[t.id]} title={counts[t.id] === 1 ? `1 item tagged ${t.name}` : `${counts[t.id]} items tagged ${t.name}`}
             current={files.place.kind === 'tag' && files.place.colour === t.id} onSelect={() => files.setPlace({ kind: 'tag', colour: t.id })} />
@@ -640,7 +612,7 @@ function FolderColumn({ folder, chosen, sort, tags, onChoose }: { folder: string
   }, [folder]);
   const join = (name: string) => (folder ? `${folder}/${name}` : name);
   return (
-    <div className="files-column" role="list" aria-label={folder ? (folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder)) : 'Workspace'}>
+    <div className="files-column" role="list" aria-label={folder ? (folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder)) : 'All files'}>
       {sortEntries(entries ?? [], sort, folder).map((e) => {
         const path = join(e.name);
         const label = e.type === 'folder' && path === e.name ? folderName(e.name) : e.name;
@@ -660,10 +632,6 @@ function TagDots({ tags }: { tags: readonly TagColour[] | undefined }) {
   if (!tags?.length) return null;
   const names = tags.map((t) => tagOf(t).name).join(', ');
   return <span className="files-tags" role="img" aria-label={`Tags: ${names}`} title={names}>{tags.map((t) => <Dot key={t} color={tagOf(t).tone} />)}</span>;
-}
-/** A grid tile: what is inside the file, drawn small once it is on screen (FilesRecent's Look), or a folder's icon. */
-function FileTile({ path, type, modified }: { path: string; type: FileEntry['type']; modified: number | null | undefined }) {
-  return <span className="files-tile" data-app={appOf(path) ?? undefined} aria-hidden="true">{type === 'file' && window.mobius.files?.peek ? <Look path={path} modified={modified ?? 0} /> : <FileIcon path={path} type={type} />}</span>;
 }
 
 /** Space's look at a file, over the list: Markdown drawn, other text as it is, a picture fitted; Space or Esc closes. */
@@ -748,10 +716,10 @@ export function FilePiece({ path }: { path: string }) {
 
 function FileInfo({ entry, here, count, onOpen, onCopyPath }: { entry: (FileEntry & { path: string }) | null; here: string; count: number; onOpen?: () => void; onCopyPath: (path: string) => void }) {
   const path = entry ? entry.path : here;
-  const name = entry ? entry.name : (here.split('/').pop() || 'Workspace');
+  const name = entry ? entry.name : (here.split('/').pop() || 'All files');
   const facts: [string, string][] = entry
     ? [['Kind', fileKind(entry.path, entry.type)], ...(entry.type === 'file' ? [['Size', size(entry.bytes)] as [string, string]] : []), ['Modified', entry.modified ? new Date(entry.modified).toLocaleString() : '—'], ['Where', entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : 'Workspace']]
-    : [['Kind', 'Folder'], ['Holds', count === 1 ? '1 item' : `${count} items`], ['Where', here || 'Workspace']];
+    : [['Kind', 'Folder'], ['Holds', count === 1 ? '1 item' : `${count} items`], ['Where', here || 'All files']];
   return (
     <div className="files-info" aria-label={`About ${name}`}>
       <div className="files-info-head"><FileIcon path={path || 'workspace'} type={entry?.type ?? 'folder'} /><strong>{name}</strong></div>
@@ -789,13 +757,6 @@ const itemCount = (n: number | undefined) => (n === undefined ? '' : n === 1 ? '
 const SHOW_IN = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? 'Show in Finder' : 'Show in Explorer';
 
 
-const FILES_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
-function FilesTabs() {
-  useToolbarTabs(FILES_TABS);
-  return null;
-}
-/** The right-click menu's entries that also sit in the bar while one thing is picked. */
-const BAR_ACTIONS = /^(Open|Rename|Duplicate|Copy path|Show in Finder|Show in Explorer|Move to Trash)$/;
 
 /** Where a search looks, as Finder's "Search: This Mac | folder": the folder open, or the whole workspace. */
 function SearchScope({ files }: { files: FilesState }) {
@@ -805,39 +766,6 @@ function SearchScope({ files }: { files: FilesState }) {
       <button type="button" role="radio" className="files-scope-btn" aria-checked={!files.everywhere} onClick={() => files.setEverywhere(false)}>{files.place.kind === 'folder' ? (files.place.path ? placeName(files.place.path) : files.top) : 'This folder'}</button>
       <button type="button" role="radio" className="files-scope-btn" aria-checked={files.everywhere} onClick={() => files.setEverywhere(true)}>Everywhere</button>
     </div>
-  );
-}
-
-/** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
-/** List, grid or columns, as Finder and Drive switch: one control. */
-function ViewChoice({ now, set, columns = true }: { now: FilesLook; set: (v: FilesLook) => void; columns?: boolean }) {
-  return (
-    <span className="seg files-view" role="radiogroup" aria-label="View">
-      {LOOKS.filter(([id]) => columns || id !== 'columns').map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
-    </span>
-  );
-}
-
-function FilesTools({ files, onNewFolder, children, ...bar }: { files: FilesState; children?: ReactNode } & FilesBarParts) {
-  const one = useOneBar();
-  const [goTo, setGoTo] = useState(false);
-  const goBtn = useRef<HTMLButtonElement>(null);
-  // Ctrl+Shift+G, as Finder's Go to Folder: only while Files' tools are in the toolbar.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && goBtn.current?.isConnected && [...document.querySelectorAll<HTMLElement>('.files-page')].some((el) => el.offsetParent !== null) && !e.defaultPrevented) { e.preventDefault(); setGoTo(true); } };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  if (one) return <FilesBar files={files} shownAs={folderName} onNewFolder={onNewFolder} {...bar} />;
-  return (
-    <ToolbarControls label="Files">
-      {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={folderName} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
-      <button type="button" className="strip-btn files-tool" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.back}</svg></button>
-      <button type="button" className="strip-btn files-tool" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.forward}</svg></button>
-      {onNewFolder && <button type="button" className="strip-btn bar-tool-btn files-tool" aria-label="New folder" title="New folder (Ctrl+Shift+N)" onClick={onNewFolder}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.newFolder}</svg><span>New folder</span></button>}
-      <button ref={goBtn} type="button" className="strip-btn files-tool" aria-label="Go to folder" title="Go to folder (Ctrl+Shift+G): type where" onClick={() => setGoTo(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15h14V8H9.5L8 6.5zM10 11.5h4.5M12.5 9.5l2 2-2 2" /></svg></button>
-      {children}
-    </ToolbarControls>
   );
 }
 
@@ -852,12 +780,12 @@ const sortFiles = (files: readonly FileRow[], sort: FilesSort): FileRow[] => {
 
 /** Files' page and, with the Desk on, the one field at its foot. */
 export function FilesPage(props: { files: FilesState; onOpenFile: (path: string) => void; onAsk?: ((prompt: string) => void) | undefined }) {
-  const { files } = props, noSide = useNoSide(), { setTop } = files;
-  useEffect(() => { setTop(noSide ? 'All files' : 'Workspace'); }, [noSide, setTop]);
+  const { files } = props, { setTop } = files;
+  useEffect(() => { setTop('All files'); }, [ setTop]);
   const folder = files.place.kind === 'folder';
   return <>
     <FilesView {...props} />
-    {noSide && files.available && files.place.kind !== 'add-drive' && <FilesFind label={folder ? 'Find a file' : files.place.kind === 'drive' ? 'Search this folder' : findLabel(files)}
+    {files.available && files.place.kind !== 'add-drive' && <FilesFind label={folder ? 'Find a file' : files.place.kind === 'drive' ? 'Search this folder' : findLabel(files)}
       example={folder && files.can.find ? 'Find any file, like “budget pdf”' : files.place.kind === 'drive' ? 'Search this folder' : findLabel(files)} value={files.query}
       // Words typed here look through everything; what narrows a folder (Show in folder) stays in that folder.
       onChange={(v) => { if (folder && files.can.find && !files.query) files.setEverywhere(true); files.setQuery(v); }} onPath={() => goToTyped(files)} />}
@@ -866,18 +794,16 @@ export function FilesPage(props: { files: FilesState; onOpenFile: (path: string)
 
 /** The open folder of the drive, or Made by Mobius. Click selects, double-click or Enter opens: files open in their own app. */
 function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile: (path: string) => void; onAsk?: ((prompt: string) => void) | undefined }) {
-  const one = useOneBar();
   const [peeking, setPeeking] = useState<string | null>(null);
   /** Finder's tag row: each colour, ticked when everything chosen wears it; choosing one puts it on them all or takes it off. */
   const tagEntries = (items: readonly { path: string; folder: boolean }[]): MenuEntry[] => TAGS.map((t, i) => ({
     label: t.name, icon: <Dot color={t.tone} />, separated: i === 0, checked: items.length > 0 && items.every((x) => files.tags[x.path]?.tags.includes(t.id)),
     run: () => files.tagAll(items, t.id),
   }));
-  const noSide = useNoSide();
   const [chosenView, setView] = useState<FilesLook | null>(readView);
-  const view: FilesLook = chosenView ?? (noSide ? 'grid' : 'list');
+  const view: FilesLook = chosenView ?? 'grid';
   /** With the Desk on, the grid is pictures standing on a line (FilesDesk.tsx). */
-  const pictures = noSide && view === 'grid';
+  const pictures = view === 'grid';
   const changeView = (v: FilesLook) => { setView(v); try { window.localStorage.setItem(VIEW_KEY, v); } catch { /* kept for now */ } };
   // The row the keyboard is on, and every row picked with it (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A), as in
   // Explorer and Finder. A plain click or arrow picks just the one row.
@@ -934,8 +860,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
   const pickedRowOf = () => (picked.size <= 1 && selected ? rows.find((r) => r.path === selected) ?? null : null);
   // With the Desk on, All files starts with what was worked on lately, then the folders, then the rest, newest first
   // until an order is chosen. The rest is the older of the latest files, and any other file at the top.
-  const home = noSide && files.place.kind === 'folder' && here === '' && view !== 'columns' && !files.query.trim();
-  const { ref: widthRef, across: perLine } = useAcross(noSide);
+  const home = files.place.kind === 'folder' && here === '' && view !== 'columns' && !files.query.trim();
+  const { ref: widthRef, across: perLine } = useAcross(true);
   const recents = useLately(home, files.entries);
   const latest = useMemo<readonly FoundEntry[]>(() => (home ? (recents ?? []).slice(0, perLine) : []), [home, recents, perLine]);
   const order: FilesSort = home && !files.sorted ? { by: 'modified', down: true } : files.sort;
@@ -1126,16 +1052,16 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
   const fileMenu = menu && <PointMenu x={menu.x} y={menu.y} label={menu.path.split('/').pop() ?? menu.path} entries={menuItems(menu.path, menu.type)} onClose={() => setMenu(null)} />;
 
   if (files.place.kind === 'trash') return <TrashPage files={files} bars={bars} />;
-  if (files.place.kind === 'add-drive') return <AddDrivePage drives={files.drives} tools={<FilesTools files={files} />} />;
+  if (files.place.kind === 'add-drive') return <AddDrivePage drives={files.drives} tools={<FilesBar shownAs={folderName} files={files} />} />;
   if (files.place.kind === 'drive') {
-    return <DrivePage drives={files.drives} tools={(onNewFolder) => <FilesTools files={files} onNewFolder={onNewFolder} />} sort={files.sort} setSort={files.setSort} query={files.query}
+    return <DrivePage drives={files.drives} tools={(onNewFolder) => <FilesBar shownAs={folderName} files={files} onNewFolder={onNewFolder} />} sort={files.sort} setSort={files.setSort} query={files.query}
       workspaceDrag={files.dragging} onOpenFile={onOpenFile} onPlace={files.setPlace} />;
   }
 
   if (files.place.kind === 'made') {
     return (
       <section className="skills-page files-page" aria-label="Made by Mobius">
-        <FilesTools files={files} />
+        <FilesBar shownAs={folderName} files={files} />
         {bars}
         {files.made.files.length === 0 ? (
           <EmptyState icon={GLYPH.made} title="Nothing is waiting" line="What Mobius makes shows here until you keep it." />
@@ -1186,9 +1112,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
       ...tagEntries([{ path: e.path, folder: e.type === 'folder' }]),
     ];
     // The same choice as in a folder; columns are for folders inside folders, so here they are a list.
-    const grid = view === 'grid';
-    const pics = pictures ? { data: 'pictures' } : { data: grid ? 'grid' : undefined };
-    const across = () => (grid && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
+    const across = () => (pictures && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
+    const chosenFound = list.find((e) => e.path === selected);
     const step = (by: number) => {
       const at = list.findIndex((e) => e.path === selected);
       const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + by))];
@@ -1198,11 +1123,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     };
     return (
       <section ref={widthRef} className="skills-page files-page" aria-label={label}>
-        <FilesTools files={files} look={{ now: grid ? 'grid' : 'list', set: changeView, columns: false }}>
-          <ViewChoice now={grid ? 'grid' : 'list'} set={changeView} columns={false} />
-        </FilesTools>
-        <FilesTabs />
-        {files.searching && !(noSide && here === '') && <SearchScope files={files} />}
+        <FilesBar shownAs={folderName} files={files} look={{ now: pictures ? 'grid' : 'list', set: changeView, columns: false }} />
+          {files.searching && !(here === '') && <SearchScope files={files} />}
         {bars}
         {files.found === null ? (
           <div className="files-loading" role="status" aria-label="Loading">{['46%', '32%', '58%'].map((w) => <span key={w} style={{ '--w': w } as React.CSSProperties} />)}</div>
@@ -1213,7 +1135,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
             ? <EmptyState icon={<Dot color={tagOf(files.place.colour).tone} />} title={`Nothing tagged ${tagOf(files.place.colour).name}`} line="Right-click a file or folder to give it a color tag." />
             : <p className="note-empty files-none">Nothing in the workspace is called “{files.query}”.</p>
         ) : (
-          <div className="files-table files-found" data-view={pics.data} style={{ '--files-n': perLine } as React.CSSProperties} role="grid" aria-label={label}>
+          <div className="files-table files-found" data-view={pictures ? 'pictures' : undefined} style={{ '--files-n': perLine } as React.CSSProperties} role="grid" aria-label={label}>
             <div className="files-head" role="row"><span role="columnheader" className="files-col">Name</span><span role="columnheader" className="files-col">Modified</span><span role="columnheader" className="files-col">Where</span><span role="columnheader" className="files-col">Size</span></div>
             <div ref={listRef} role="rowgroup" className={pictures ? 'files-line' : undefined} onKeyDown={(ev) => {
               if (pictures && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
@@ -1222,8 +1144,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
                 if (to) { setSelected(to); listRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(to)}"]`)?.focus(); }
               } else if (ev.key === 'ArrowDown') { ev.preventDefault(); step(across()); }
               else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-across()); }
-              else if (grid && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
-              else if (ev.key === 'Enter') { const e = list.find((x) => x.path === (selected ?? (noSide ? (document.activeElement as HTMLElement | null)?.dataset?.path : null))); if (e) { ev.preventDefault(); open(e.path, e.type); } }
+              else if (pictures && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
+              else if (ev.key === 'Enter') { const e = list.find((x) => x.path === (selected ?? (document.activeElement as HTMLElement | null)?.dataset?.path)); if (e) { ev.preventDefault(); open(e.path, e.type); } }
               else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'c' && selected) { ev.preventDefault(); copyAll([selected]); }
             }}>
               {list.map((e, i) => (
@@ -1232,7 +1154,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
                   {pictures ? <ThingCells path={e.path} type={e.type} modified={e.modified} name={<><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></>}
                     about={files.place.kind === 'recent' ? (e.modified ? changedLabel(e.modified, new Date()) : '') : <button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{parentOf(e.path) ? placeName(parentOf(e.path)) : files.top}</button>} /> : <>
-                  <span role="gridcell" className="files-cell files-name">{grid ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}<span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1245,6 +1167,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         )}
         {peekView}
         {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
+        {chosenFound && <PanelTab id="info" name="Info"><FileInfo entry={chosenFound} here="" count={0} onOpen={() => open(chosenFound.path, chosenFound.type)} onCopyPath={copyPath} /></PanelTab>}
       </section>
     );
   }
@@ -1310,7 +1233,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     const to = overOrUnder(listRef.current, selected ?? (document.activeElement as HTMLElement | null)?.dataset?.path ?? null, down);
     if (to) move(rows.findIndex((r) => r.path === to) - Math.max(0, rows.findIndex((r) => r.path === (selected ?? (document.activeElement as HTMLElement | null)?.dataset?.path))), extend);
   };
-  const lined = noSide && view !== 'columns';
+  const lined = view !== 'columns';
   const onListKey = (e: React.KeyboardEvent) => {
     // The column headings stand among the rows with the Desk on; their keys are their own.
     if ((e.target as HTMLElement).closest('.files-head')) return;
@@ -1332,7 +1255,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     else if (view === 'columns' && e.key === 'ArrowLeft' && parts.length > 0) { e.preventDefault(); cameFrom.current = here; files.setPlace({ kind: 'folder', path: parts.slice(0, -1).join('/') }); }
     else if (e.key === 'Home') { e.preventDefault(); move(-rows.length, e.shiftKey); }
     else if (e.key === 'End') { e.preventDefault(); move(rows.length, e.shiftKey); }
-    else if (e.key === 'Enter') { const r = rows.find((x) => x.path === (selected ?? (noSide ? (document.activeElement as HTMLElement | null)?.dataset?.path : null))); if (r && all.length <= 1) { e.preventDefault(); open(r.path, r.type); } }
+    else if (e.key === 'Enter') { const r = rows.find((x) => x.path === (selected ?? (document.activeElement as HTMLElement | null)?.dataset?.path)); if (r && all.length <= 1) { e.preventDefault(); open(r.path, r.type); } }
     else if (e.key === 'F2' && selected && all.length <= 1 && changeable(selected)) { e.preventDefault(); setRenaming(selected); }
     else if (e.key === 'F2' && all.length > 1 && all.every(changeable) && oneFolder(all)) { e.preventDefault(); setRenamingMany(all); }
     else if (ctrl && !e.shiftKey && k === 'a') { e.preventDefault(); setPicked(new Set(rows.map((r) => r.path))); if (!selected && rows[0]) setOne(rows[0].path); }
@@ -1375,7 +1298,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         {as === 'folder' ? <FolderCells path={e.path} name={<>{nameCell(e.path, label, e.name)}{marks}</>} about={things(e.items)} />
           : as !== 'row' ? <ThingCells path={e.path} type={e.type} modified={e.modified} name={<>{nameCell(e.path, label, e.name)}{marks}</>} about={e.modified ? changedLabel(e.modified, new Date(), mine) : ''} />
           : <>
-            <span role="gridcell" className="files-cell files-name">{view === 'grid' ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}{nameCell(e.path, label)}{marks}</span>
+            <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} />{nameCell(e.path, label)}{marks}</span>
             <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
             <span role="gridcell" className="files-cell files-kind">{fileKind(e.path, e.type)}</span>
             <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? itemCount(e.items) : size(e.bytes)}</span>
@@ -1385,30 +1308,13 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
   };
   return (
     <section ref={widthRef} className="skills-page files-page" aria-label="Files" onPointerDown={boxing.onPointerDown} {...(files.can.add && files.can.change ? files.drop(here) : {})}>
-      <FilesTools files={order === files.sort ? files : { ...files, sort: order }} onNewFolder={files.can.change ? () => void startNewFolder() : undefined} onAdd={files.can.add && files.can.change ? () => adding.current?.click() : undefined}
+      <FilesBar shownAs={folderName} files={order === files.sort ? files : { ...files, sort: order }} onNewFolder={files.can.change ? () => void startNewFolder() : undefined} onAdd={files.can.add && files.can.change ? () => adding.current?.click() : undefined}
         look={{ now: view, set: changeView }} sorts trail={trail} chosen={chosenRow ? { count: Math.max(1, picked.size), entries: menuItems(chosenRow.path, chosenRow.type) } : null}
-        own={herePair ? [{ label: herePair.paused ? 'Resume' : 'Pause', name: herePair.paused ? 'Resume syncing' : 'Pause syncing', icon: BAR_ICONS.sync, run: () => void files.sync.pause(herePair, !herePair.paused) }, { label: 'Sync now', icon: BAR_ICONS.check, disabled: herePair.paused, run: () => void files.sync.syncNow(herePair) }] : []}>
-        <ViewChoice now={view} set={changeView} />
-        {files.can.add && files.can.change && <IconButton label="Add files" text="Add Files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
-        {herePair && <>
-          <IconButton label={herePair.paused ? 'Resume syncing' : 'Pause syncing'} icon={<svg viewBox="0 0 20 20" aria-hidden="true">{herePair.paused ? <path d="M7 5.5v9l7.5-4.5z" /> : <path d="M7.5 5.5v9M12.5 5.5v9" />}</svg>} onClick={() => void files.sync.pause(herePair, !herePair.paused)} />
-          <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>
-        </>}
-      </FilesTools>
-      <FilesTabs />
+        own={herePair ? [{ label: herePair.paused ? 'Resume' : 'Pause', name: herePair.paused ? 'Resume syncing' : 'Pause syncing', icon: BAR_ICONS.sync, run: () => void files.sync.pause(herePair, !herePair.paused) }, { label: 'Sync now', icon: BAR_ICONS.check, disabled: herePair.paused, run: () => void files.sync.syncNow(herePair) }] : []} />
       <input ref={adding} type="file" multiple hidden aria-label="Files to add" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; if (list.length) void files.addFiles(list, here).then(pickMade); }} />
-      {files.query.trim() && files.can.find && !(noSide && here === '' && files.everywhere) && <SearchScope files={files} />}
-      {/* What is picked: its everyday actions, the same as its right-click menu's, beside Back and Forward. */}
-      {pickedRow && (
-        <ToolbarControls label="Selection">
-          {menuItems(pickedRow.path, pickedRow.type).filter((m) => BAR_ACTIONS.test(m.label ?? '')).map((m) => (
-            <button key={m.label} type="button" className="strip-btn bar-text-btn" title={m.keys ? `${m.label} (${m.keys})` : m.label} disabled={m.disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => m.run?.()}>{m.label}</button>
-          ))}
-        </ToolbarControls>
-      )}
+      {files.query.trim() && files.can.find && !(here === '' && files.everywhere) && <SearchScope files={files} />}
       {syncLayer}
       {bars}
-      {one && !noSide && here === '' && !files.query.trim() && !files.problem && <><FilesRecent onOpen={(path) => open(path, 'file')} version={files.entries} /><h2 className="files-all">Everything here</h2></>}
       {files.problem && <p className="field-error" role="alert">{files.problem}</p>}
       {!files.problem && (files.loading || (home && recents === null)) && (
         <div className="files-loading" role="status" aria-label="Loading this folder">{['46%', '32%', '58%', '38%', '50%'].map((w) => <span key={w} style={{ '--w': w } as React.CSSProperties} />)}</div>
@@ -1436,15 +1342,6 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         ))}
       {!files.problem && !files.loading && files.entries.length > 0 && (
         <>
-        {view === 'grid' && !one && (
-          <div className="files-sortbar">
-            <Menu label="Sort by" align="end" entries={[
-              ...SORTS.map(([by, name]) => ({ label: name, checked: files.sort.by === by, run: () => files.setSort({ by, down: files.sort.down }) })),
-              { label: SORT_ENDS[files.sort.by][0], separated: true, checked: !files.sort.down, run: () => files.setSort({ by: files.sort.by, down: false }) },
-              { label: SORT_ENDS[files.sort.by][1], checked: files.sort.down, run: () => files.setSort({ by: files.sort.by, down: true }) },
-            ]} trigger={<button type="button" className="files-sort-pick" title="Change the order">Sorted by {SORTS.find(([by]) => by === files.sort.by)![1].toLowerCase()} <span aria-hidden="true">{files.sort.down ? '▾' : '▴'}</span></button>} />
-          </div>
-        )}
         <div className="files-table" data-view={view} role="grid" aria-label="Files in this folder" aria-multiselectable="true" aria-rowcount={rows.length + 1}>
           <div className="files-head" role="row">{head('name', 'Name')}{head('modified', 'Modified')}{head('kind', 'Kind')}{head('size', 'Size')}</div>
           <div ref={listRef} role="rowgroup" onKeyDown={onListKey}>
@@ -1456,7 +1353,6 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
       )}
       {view === 'columns' && chosenFolder && <FolderColumn key={chosenFolder} folder={chosenFolder} chosen={null} sort={files.sort} tags={files.tags} onChoose={chooseIn} />}
       </div>}
-      {!one && trail}
       {fileMenu}
       {boxing.box}
       {peekView}

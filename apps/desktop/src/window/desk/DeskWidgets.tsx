@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MadeCard } from '@mobius/shared';
 import { useSchedules } from '../../apps/home/home-state';
 import { landOnCells } from '../../apps/sheets/sheets-landing';
@@ -19,15 +19,19 @@ const lastRead = new Map<string, Read>();
 
 /**
  * The view a space (or the Desk) keeps its widgets in, read again whenever it may have changed. A change is saved with the
- * time of the version it was made from, so what Mobius or a dashboard's page wrote meanwhile is never written over.
+ * time of the version it was made from, so what Mobius or a dashboard's page wrote meanwhile is never written over. Two
+ * changes close together are saved one after the other, each from what the one before it left.
  */
 export function useWidgets(path: string | null) {
   const [got, setAt] = useState<Read | null>(null);
   const at = got?.path === path ? got : (path !== null && lastRead.get(path)) || null;
   if (got) lastRead.set(got.path, got);
+  /** The version on disk while changes wait to be saved, and how many wait. */
+  const queue = useRef<{ kept: Read; waiting: number; last: Promise<unknown> } | null>(null);
   const load = useCallback(async () => {
     const got = path ? await window.mobius.views?.read(path).catch(() => null) : null;
-    if (!path) return;
+    // What is being saved here is shown already.
+    if (!path || (queue.current?.kept.path === path && queue.current.waiting > 0)) return;
     const parsed = got && 'content' in got ? parseView(got.content) : null;
     setAt({ path, view: parsed && 'view' in parsed ? parsed.view : null, modified: got && 'content' in got ? got.modified : 0 });
   }, [path]);
@@ -40,14 +44,24 @@ export function useWidgets(path: string | null) {
   }, [load]);
   const here = at;
   /** Whether the change was saved. */
-  const change = async (to: (view: View) => View): Promise<boolean> => {
-    if (!here?.view) return false;
-    const next = to(here.view);
-    setAt({ ...here, view: next });
-    const saved = await window.mobius.views?.save(here.path, writeView(next), here.modified);
-    if (!saved || !('modified' in saved)) { await load(); return false; }
-    setAt({ path: here.path, view: next, modified: saved.modified });
-    return true;
+  const change = (to: (view: View) => View): Promise<boolean> => {
+    if (!here?.view) return Promise.resolve(false);
+    if (queue.current?.kept.path !== here.path || (queue.current.waiting === 0 && queue.current.kept.modified <= here.modified)) queue.current = { kept: here, waiting: 0, last: Promise.resolve() };
+    const q = queue.current;
+    q.waiting++;
+    setAt((now) => { const from = now?.path === here.path && now.view ? now : here; return { ...from, view: to(from.view!) }; });
+    const save = async () => {
+      const next = to(q.kept.view!);
+      const saved = await window.mobius.views?.save(q.kept.path, writeView(next), q.kept.modified).catch(() => undefined);
+      q.waiting--;
+      if (!saved || !('modified' in saved)) { if (q.waiting === 0) await load(); return false; }
+      q.kept = { ...q.kept, view: next, modified: saved.modified };
+      if (q.waiting === 0) setAt((now) => (now && now.path !== q.kept.path ? now : q.kept));
+      return true;
+    };
+    const mine = q.last.then(save);
+    q.last = mine;
+    return mine;
   };
   return { path, /** Not read yet: whether there are any is not known. */ loading: path !== null && !here, tiles: here?.view?.tiles ?? NONE, change };
 }

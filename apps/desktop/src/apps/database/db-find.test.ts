@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DbColumn } from '@mobius/shared';
 import { condWords, exampleFor, findIn, knownOf } from './db-find';
 import { condSql } from './db-view';
@@ -16,6 +16,9 @@ const now = new Date(2026, 11, 29);
 const find = (typed: string) => { const f = findIn(typed, parts, now); return [f.where.map((c) => condWords(c, parts)).join(' + '), f.text]; };
 
 describe('finding rows in words', () => {
+  // Days of another year are named with it, so the year stands still here too.
+  beforeAll(() => { vi.useFakeTimers({ now: new Date(2026, 11, 29, 12), toFake: ['Date'] }); });
+  afterAll(() => { vi.useRealTimers(); });
   it('knows a value by the column that holds it, a linked row by its name', () => {
     expect(find('Show late parts from Veltro')).toEqual(['State is Late + Supplier is Veltro', '']);
     expect(findIn('veltro', parts, now).where).toEqual([{ column: 'Supplier', op: 'is', value: '1' }]);

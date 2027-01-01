@@ -60,6 +60,8 @@ export const PREVIEW_PAPERS: Record<string, (...args: never[]) => unknown> = {
     const has = (s: string) => words.toLowerCase().split(/\s+/).every((w) => s.toLowerCase().includes(w));
     return { pages: has('Challenges for rechargeable Li batteries pubs.acs.org') ? [{ id: 't', title: 'Challenges for rechargeable Li batteries', url: 'https://pubs.acs.org/doi/10.1021/cm901452z' }] : [], pdfs: ['pdf/Papers/Cell aging test.pdf'].filter(has) };
   }) as never,
+  'papers.check': ((ids: string[]) => ({ papers: PAPERS.filter((p) => ids.includes(p.id!)).map((p) => ({ id: p.id, title: p.title, state: 'right' })) })) as never,
+  'papers.leave': () => ({ ok: true }),
   'papers.lookUp': (() => ({ choices: [ELSEWHERE] })) as never,
   'papers.fromTab': (() => ({ paper: ELSEWHERE })) as never,
   'papers.fromPdf': (() => fail('no paper was found for that PDF')) as never,

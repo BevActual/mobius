@@ -51,7 +51,7 @@
 :root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 34%, var(--paper)); color: var(--ink); }
 :root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-clip:hover:not(:disabled, [data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 46%, var(--paper)); }
 :root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-track[aria-current] .studio-clip:not([data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 50%, var(--paper)); }
-:root:root .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) .studio-clip-notes span { background: var(--strong); }
+:root:root .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) .studio-clip-notes path { stroke: var(--strong); }
 :root:root .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) .studio-clip-wave { color: var(--strong); }
 :root:root .studio-page[data-desk] .studio-track[aria-current] .studio-clip:not([data-proposed]) { box-shadow: inset 0 0 0 1.5px var(--strong); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .studio-page[data-desk] { --deeper: 0; } }

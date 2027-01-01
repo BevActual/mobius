@@ -28,6 +28,10 @@ describe('what the agent is doing', () => {
     expect(activityOf(busy([tool('browser.open', 'waiting'), tool('tasks.list', 'running')]))).toEqual({ label: 'Waiting for you to allow it', app: 'browser', needsYou: true });
     expect(activityOf(busy([{ kind: 'question', id: 'q', callId: 'q', question: 'Which?', choices: [], status: 'open' }]))).toMatchObject({ label: 'Waiting for your answer', needsYou: true });
   });
+  it('says Filling in on a site, and Your turn when a page waits for the person to sign in', () => {
+    expect(activityOf(busy([tool('browser.act', 'running')]))).toMatchObject({ app: 'browser', word: 'Filling in' });
+    expect(activityOf(busy([{ kind: 'question', id: 'q', callId: 'q', question: 'Sign in?', choices: ['I’m in', 'Stop the job'], status: 'open' }]))).toMatchObject({ needsYou: true, word: 'Your turn' });
+  });
   it('says Writing while the answer streams, and Thinking otherwise', () => {
     expect(activityOf(busy([tool('tasks.add', 'done'), { kind: 'assistant', id: 'a', text: 'Hi', streaming: true }]))?.label).toBe('Writing');
     expect(activityOf(busy([{ kind: 'user', id: 'u', text: 'hi' }]))?.label).toBe('Thinking');

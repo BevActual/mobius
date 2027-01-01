@@ -1,18 +1,16 @@
 import { linesOf, useIn } from '../../common/between/handing';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, useNoSide, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from '../../ui';
+import { BAR_ICONS, OneBarEnd, OneBarTools, OneTool, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, type MenuEntry, type PanelSpec } from '../../ui';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { MAX_FILE, type MessagesState } from './useMessages';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
-import { TeamChatAdd } from './messages-team';
 import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
-import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
+import { SERVICE_NAMES, isSpaceAccount, spaceSizeText, spaceStatusText, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from '../../common/time/dates';
 import { type ChatChannel, type ChatFile, type ChatMessage, type FoundEntry, type SpaceStatus } from '@mobius/shared';
-import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs } from './messages-prefs';
+import { conversationKey, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs } from './messages-prefs';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
-import { siteHue } from '../browser/browser-spaces';
 import { useSpace } from './useSpace';
 import { ContactPanel } from '../../common/people/ContactPanel';
 import { Asked, AskedText, FreeFor, type PickedAsk, type PickedTask } from './FreeFor';
@@ -32,22 +30,12 @@ import { workspaceFile } from '../../common/between/file-out';
 import { shownName } from '../../common/library/files-view';
 import { MessagesList, shownEntries } from './MessagesList';
 import { conversationMenu } from './messages-menu';
-import { setRailChoice, useRailChoice } from './messages-rail';
+import { useRailChoice } from './messages-rail';
 import './messages.css';
 
 export { useRailChoice };
 
-/** A conversation's leading slot: a # for a channel, the person's initials for a direct message or group. */
-function ConversationLead({ name, kind }: { name: string; kind: 'channel' | 'direct' | 'group' }) {
-  return <span className="msg-lead" aria-hidden="true">{kind !== 'direct' ? <svg viewBox="0 0 16 16"><path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 6h10.5M2.5 10H13" /></svg> : <Face name={name} size={18} />}</span>;
-}
 
-/** A rail entry's mark: the Mobius mark for your own space, stacked inboxes for All, the account's initial otherwise. */
-function RailMark({ entry }: { entry: RailEntry }) {
-  if (entry.id === 'space') return <MobiusMark size={18} />;
-  if (entry.id === 'all') return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8.5h12v7.5H4zM4 12.5h3.5l1 1.5h3l1-1.5H16M5.5 6h9M7 3.5h6" /></svg>;
-  return <span className="msg-rail-chip" data-hue={siteHue(entry.label)} aria-hidden="true">{entry.label.slice(0, 1).toUpperCase()}</span>;
-}
 
 /** The space while it is not running yet: what it is doing (the first download with its size), or why not and Try again. */
 function SpaceStatusRow({ status, onRetry, className = 'msg-space-status' }: { status: SpaceStatus; onRetry: () => void; className?: string }) {
@@ -71,86 +59,9 @@ function SpaceStatusRow({ status, onRetry, className = 'msg-space-status' }: { s
  * starts it, and the first time downloads it, with its progress shown here.
  */
 export function MessagesSidebar(props: { messages: MessagesState; pin?: ReactNode }) {
-  return useNoSide() ? <MessagesList messages={props.messages} /> : <RailSidebar {...props} />;
+  return <MessagesList messages={props.messages} />;
 }
 
-function RailSidebar({ messages, pin }: { messages: MessagesState; pin?: ReactNode }) {
-  const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ channel: ChatChannel; x: number; y: number } | null>(null);
-  const prefs = useMessagesPrefs();
-  const rail = useRailChoice();
-  const space = useSpace();
-  const teams = messages.teams;
-  const entries = railEntries(messages.accounts);
-  const chosen = entries.some((e) => e.id === rail) ? rail : 'all';
-  // Choosing the space (now, or on coming back to it) starts it; never before that.
-  const openSpace = space.open;
-  useEffect(() => { if (chosen === 'space') openSpace(); }, [chosen, openSpace]);
-  const q = query.trim().toLowerCase();
-  const groups = channelGroups(accountsFor(chosen, messages.accounts), messages.channels);
-  const spaceWaiting = chosen === 'space' && (space.status.state !== 'running' || groups.length === 0);
-  const isPinned = (c: ChatChannel) => prefs.pinned.includes(conversationKey(c.account, c.id));
-  const matches = (c: ChatChannel) => !q || c.name.toLowerCase().includes(q);
-  // Pinned conversations from every account shown, in the order they were pinned.
-  const pinned = prefs.pinned.flatMap((k) => groups.flatMap((g) => g.channels).filter((c) => conversationKey(c.account, c.id) === k && matches(c)));
-  const row = (c: ChatChannel, service?: string) => {
-    const key = conversationKey(c.account, c.id);
-    const muted = prefs.muted.includes(key);
-    const count = muted ? 0 : c.mentions || c.unread;
-    const draft = hasDraft(prefs, key) && !(messages.open?.account === c.account && messages.open.channel === c.id);
-    const sub = draft ? <span className="msg-draft-mark">Draft</span> : (c.bridge ?? service);
-    return (
-      <SidebarRow key={key} icon={<ConversationLead name={c.name} kind={c.kind} />} label={c.name.replace(/^#/, '')} {...(count ? { count } : {})} {...(sub ? { sub } : {})} quiet={muted}
-        title={[unreadLabel(c) || channelLabel(c), muted ? 'Muted' : '', draft ? 'Draft not sent' : ''].filter(Boolean).join(' · ')}
-        current={messages.open?.account === c.account && messages.open.channel === c.id}
-        onSelect={() => messages.choose({ account: c.account, channel: c.id })}
-        onContextMenu={(e) => { e.preventDefault(); setMenu({ channel: c, x: e.clientX, y: e.clientY }); }} />
-    );
-  };
-  const serviceOf = (c: ChatChannel) => { const a = messages.accounts.find((x) => x.id === c.account); return a ? (teams.has(a.id) ? 'Team' : SERVICE_NAMES[a.service]) : undefined; };
-  return (
-    <AppSidebar label="Conversations" className="messages-side">
-      <div className="msg-rail-wrap">
-        <nav className="msg-rail" aria-label="Accounts">
-          {entries.map((e) => (
-            <button key={e.id} type="button" className="msg-rail-entry" aria-label={e.label} title={e.label} aria-pressed={chosen === e.id} onClick={() => setRailChoice(e.id)}>
-              <RailMark entry={e} />
-            </button>
-          ))}
-        </nav>
-        <div className="msg-rail-list">
-          <SidebarSearch label="Find a conversation" value={query} onChange={setQuery} />
-          {chosen === 'space' && !space.available && <p className="side-empty">Your Mobius space runs in the desktop app.</p>}
-          {chosen === 'space' && space.available && spaceWaiting && <p className="side-empty">Channels appear here once it’s ready.</p>}
-          {chosen !== 'space' && groups.length === 0 && <p className="side-empty">{messages.available ? 'No accounts yet.' : 'Accounts are not set up yet.'}</p>}
-          {pinned.length > 0 && (
-            <SidebarSection title="Pinned" {...(pin ? { action: pin } : {})}>
-              {pinned.map((c) => row(c, groups.length > 1 ? serviceOf(c) : undefined))}
-            </SidebarSection>
-          )}
-          {groups.map(({ account, channels }, i) => {
-            const shown = channels.filter((c) => matches(c) && !isPinned(c));
-            if (q && shown.length === 0) return null;
-            const team = teams.get(account.id);
-            // A team's own chat: named as the team, with a new channel or a direct message from its "+".
-            const add = team && account.status === 'ready'
-              ? <TeamChatAdd account={account} team={team} onOpen={(room) => { void messages.refresh().then(() => messages.choose({ account: account.id, channel: room })); }} />
-              : null;
-            const first = i === 0 && pin && pinned.length === 0 ? pin : null;
-            const action = add && first ? <>{first}{add}</> : add ?? first;
-            return (
-              <SidebarSection key={account.id} title={`${account.name} · ${team ? 'Team' : SERVICE_NAMES[account.service]}`} {...(action ? { action } : {})}>
-                {account.status !== 'ready' && <li className="side-empty">{account.message ?? (account.status === 'signed-out' ? 'Signed out. Sign in again in Settings.' : 'This account cannot be reached.')}</li>}
-                {shown.map((c) => row(c))}
-              </SidebarSection>
-            );
-          })}
-        </div>
-      </div>
-      {menu && <PointMenu x={menu.x} y={menu.y} label={channelLabel(menu.channel)} onClose={() => setMenu(null)} entries={conversationMenu(messages, menu.channel, prefs)} />}
-    </AppSidebar>
-  );
-}
 
 /** What Find in conversation looks for, so each place it is found is marked. */
 const FindText = createContext('');
@@ -654,9 +565,6 @@ const canForwardTo = (c: ChatChannel, from: ChatChannel) => !c.encrypted && !(c.
 /** The open channel: its messages by sender, threads to open beside it, and a box to write in. Only the person sends. */
 export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, clipTo = '' }: { messages: MessagesState; /** Opens something kept in another app. */ onOpen?: (t: HubTarget) => void; /** The page Save to Notes keeps things on, when one was chosen. */ clipTo?: string; /** Opens Settings at Messages' accounts. */ onAddAccount?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const { account, channel, open, thread } = messages;
-  const one = useOneBar();
-  // The Desk: one list, calmer messages, the box floating at the foot.
-  const desk = useNoSide() || undefined;
   const rail = useRailChoice();
   const space = useSpace();
   const spaceChosen = rail === 'space' && space.available;
@@ -723,10 +631,10 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   }, [hasConversation, finding]);
   // Show conversations brings the list back when it is hidden; while it shows, the line points at it instead.
   const [reveal, setReveal] = useState(0);
-  const lists = useMemo(() => listPanels.map((p) => (p.dock !== 'left' ? p : { ...p, ...(reveal ? { reveal } : {}), ...(desk ? { size: 320, min: { ...p.min, width: 240 } } : {}) })), [listPanels, reveal, desk]);
-  const showing = desk ? shownEntries(messages, rail, messages.available ? onAddAccount : undefined) : [];
+  const lists = useMemo(() => listPanels.map((p) => (p.dock !== 'left' ? p : { ...p, ...(reveal ? { reveal } : {}), size: 320, min: { ...p.min, width: 240 } })), [listPanels, reveal]);
+  const showing = shownEntries(messages, rail, messages.available ? onAddAccount : undefined);
   // What stands under the messages that wait on the person, and what of it was done or is about to be.
-  const offers = useOffers(messages.messages, channel?.kind ?? null, { on: !!desk && hasConversation, files: messages.can.files });
+  const offers = useOffers(messages.messages, channel?.kind ?? null, { on: hasConversation, files: messages.can.files });
   const [tasked, setTasked] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState<FoundEntry | null>(null);
   const openAt = useRef('');
@@ -734,7 +642,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   useEffect(() => setSending(null), [open?.account, open?.channel]);
   const empty = (title: string, line: string, action?: { label: string; run: () => void }, choose = false) => (
     <PanelLayout app="messages" panels={lists}>
-      {one && <OneBarTools app="messages" name={showing} />}
+      <OneBarTools app="messages" name={showing} />
       <section className="messages-page empty" aria-label="Messages" data-choose={choose || undefined}>
         <EmptyState app="messages" title={title} line={line} action={action} />
         {choose && <p className="empty-state-line messages-with-list">Choose a channel or a person on the left.</p>}
@@ -745,7 +653,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   // The space, chosen and not ready yet: a quiet centred state with its progress, in place of a conversation.
   if (spaceSetup) return (
     <PanelLayout app="messages" panels={lists}>
-      {desk && <OneBarTools app="messages" name={showing} />}
+      <OneBarTools app="messages" name={showing} />
       <section className="messages-page empty" aria-label="Messages: Mobius space">
         <div className="msg-space-setup">
           <MobiusMark size={28} />
@@ -835,7 +743,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
   const from = thread ? messages.messages.find((m) => m.id === thread) : undefined;
   // Thread (right dock, while one is open): the message it hangs from, its replies, and a box to reply in.
   const threadPanel: PanelSpec | null = thread ? { id: 'thread', name: 'Thread', dock: 'right', group: 'side', shown: true, onHide: () => messages.openThread(null), render: () => (
-    <div className="messages-thread-panel" data-desk={desk}>
+    <div className="messages-thread-panel" data-desk>
       <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} workingAtEnd={askedHere.some((a) => a.answerIn === thread)} onAsked={pickAskInThread} {...(window.mobius.tasks ? { onTask: pickTask } : {})} /></Files.Provider>
       <Compose label="Reply in thread" reset={`${where}/${thread}`} put={put?.inThread ? put : null} onSend={(text) => messages.send(text, true)} {...(sendFiles ? { onFiles: sendFiles(true) } : {})} {...editProps(true)} />
     </div>
@@ -856,8 +764,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     <PanelLayout app="messages" panels={panels}>
     {tasking && <TaskOffer words={tasking.words} due={tasking.due} from={madeFrom(tasking.m)} where={tasking.where} onClose={() => setTasking(null)} onShow={onOpen} />}
     {asking && <FreeFor picked={asking} onClose={() => setAsking(null)} onReply={(text) => { const { inThread } = asking; setPut((p) => ({ text, n: (p?.n ?? 0) + 1, inThread })); }} />}
-    {one ? <>
-      <OneBarTools app="messages"
+    <OneBarTools app="messages"
         groups={[[{ label: 'Find', name: 'Find in conversation', title: 'Find in conversation (Ctrl+F)', icon: BAR_ICONS.find, pressed: finding, disabled: channel.encrypted, run: () => setFinding((f) => !f) }]]}
         name={[
           ...showing,
@@ -868,26 +775,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
         tools={[{ label: 'Conversation', entries: [{ label: 'Find in conversation', icon: BAR_ICONS.find, keys: 'Ctrl+F', disabled: channel.encrypted, run: () => setFinding(true) }] }]} />
       {teamHere && !callHere && <OneBarEnd last><OneTool align="end" tool={{ label: 'Call', name: inCallHere.length > 0 ? `Join call (${inCallHere.length} in it)` : 'Call: start a call', title: inCallHere.length > 0 ? `Join the call: ${inCallHere.length} in it` : 'Start a call in this conversation',
         icon: BAR_ICONS.call, disabled: channel.encrypted, ...(inCallHere.length > 0 ? { count: inCallHere.length } : {}), run: () => void joinCall(account.id, channel.id, name) }} /></OneBarEnd>}
-    </> : <ToolbarControls label="Conversation">
-      {teamHere && !callHere && (
-        <button type="button" className="strip-btn messages-call-start" aria-label={inCallHere.length > 0 ? `Join call (${inCallHere.length} in it)` : 'Start a call'} title={inCallHere.length > 0 ? `Join the call: ${inCallHere.length} in it` : 'Start a call in this conversation'} data-live={inCallHere.length > 0 || undefined} disabled={channel.encrypted} onClick={() => void joinCall(account.id, channel.id, name)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5h2l1.2 3.2-1.6 1.1a8 8 0 0 0 4.4 4.4l1.1-1.6 3.2 1.2v2a1.6 1.6 0 0 1-1.7 1.6A12.5 12.5 0 0 1 4.6 5.2 1.6 1.6 0 0 1 6.2 3.5Z" /></svg>
-          {inCallHere.length > 0 && <span className="messages-call-count">{inCallHere.length}</span>}
-        </button>
-      )}
-      <button type="button" className="strip-btn" aria-label="Find in conversation" title="Find in conversation (Ctrl+F)" aria-pressed={finding} disabled={channel.encrypted} onClick={() => setFinding((f) => !f)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="4.5" /><path d="M12.5 12.5 16 16" /></svg>
-      </button>
-      <button type="button" className="strip-btn" aria-label={pinned ? 'Unpin conversation' : 'Pin conversation'} title={pinned ? 'Unpin from the top of the list' : 'Pin to the top of the list'} aria-pressed={pinned} onClick={() => setPinned(key, !pinned)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5h4l-.5 5 2.5 2.5H6L8.5 8.5 8 3.5ZM10 11v5.5" /></svg>
-      </button>
-      <button type="button" className="strip-btn" aria-label={muted ? 'Unmute conversation' : 'Mute conversation'} title={muted ? 'Unmute: show its unread count again' : 'Mute: no unread count, never opens by itself'} aria-pressed={muted} onClick={() => setMuted(key, !muted)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 13.5h8l-1.2-2V8.5a2.8 2.8 0 0 0-5.6 0v3L6 13.5ZM9 15.5h2" />{muted && <path d="M4.5 4.5l11 11" />}</svg>
-      </button>
-      <Menu label="Mark read" entries={conversationMenu(messages, channel, prefs).slice(2)}
-        trigger={<button type="button" className="strip-btn" aria-label="Mark read" title="Mark read"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5 6.5 13.5 12 7M9.5 13.5 16.5 6.5" /></svg></button>} />
-    </ToolbarControls>}
-    <section className="messages-page" data-desk={desk} aria-label={`Messages: ${name}`}>
+    <section className="messages-page" data-desk aria-label={`Messages: ${name}`}>
       {call && callHere && <CallBar call={{ ...call, name }} team={teamHere} />}
       {call && !callHere && call.status !== 'ended' && <CallElsewhere call={call} onOpen={() => messages.choose({ account: call.account, channel: call.room })} />}
       {finding && !channel.encrypted && <FindBar text={findText} onText={setFindText} at={foundAt} count={found.length} onMove={moveFind} onClose={() => { setFinding(false); setFindText(''); }} />}
@@ -901,7 +789,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
               <MessageLog label={name} list={messages.messages} onAsked={pickAsk} {...(window.mobius.tasks ? { onTask: pickTask } : {})} under={under} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
-            <MessageFoot floats={!!desk}>
+            <MessageFoot>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}
             {notice && <div className="messages-notice"><UndoToast text={notice.text} {...(notice.see ? { undoLabel: notice.see.label, onUndo: () => { notice.see!.run(); setNotice(null); } } : {})} onDismiss={() => setNotice(null)} /></div>}
             <Compose label={`Message ${name}`} reset={where} put={put && !put.inThread ? put : null} onSend={(text) => messages.send(text)} {...(sendFiles ? { onFiles: sendFiles(false) } : {})} {...editProps(false)} />

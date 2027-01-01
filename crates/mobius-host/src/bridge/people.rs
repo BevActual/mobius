@@ -505,7 +505,13 @@ impl Bridge {
                 self.run_mail_triggers();
                 Ok(m.accounts())
             }
-            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), 300)),
+            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), crate::apps::mail::store::LIST_MOST)),
+            // What is not kept here, asked for from its server (older.rs). Only reads there.
+            "older" => {
+                let ask = args.first().unwrap_or(&Value::Null);
+                let s = |k: &str| ask.get(k).and_then(Value::as_str);
+                m.older(&crate::apps::mail::older::Asked { mailbox: s("box").unwrap_or("all"), query: s("query").unwrap_or(""), account: s("account"), from: s("from") })
+            }
             "counts" => Ok(m.counts()),
             "read" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.read(id, true)),
             // An attachment, saved in the person's Downloads folder (the tests' own folder under MOBIUS_TEST, as the shell does).
@@ -654,7 +660,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary" | "correspondents")
+                if !matches!(method, "accounts" | "list" | "older" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary" | "correspondents")
                     // Saved while the person goes on writing: no list needs reading again at every pause.
                     && !(method == "saveDraft" && args.get(1).and_then(Value::as_bool) == Some(true))
                 {
@@ -1039,11 +1045,10 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
-    /// The Calendar app. Every answer is what was asked for or `{ ok: false, message }`.
-    pub(super) fn calendar_call(&self, method: &str, args: &[Value]) -> Value {
+    /// Calendar, on `cal`: the real calendars, or a way's. Every answer is what was asked for or `{ ok: false, message }`.
+    pub(super) fn calendar_call(&self, cal: &mobius_workspace::calendar::Calendar, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::calendar::Draft;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let cal = &self.calendar;
         let draft = || Draft::from_json(args.get(1).unwrap_or(&Value::Null));
         let accounts = &self.calendar_accounts;
         let changed_accounts = |result: Result<Value, String>| {

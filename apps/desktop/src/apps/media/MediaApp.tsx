@@ -3,13 +3,14 @@
  * and audiobooks a person owns. The files stay in their folders; the shelves are worked out from their names and tags
  * (media-format.ts). Where each item was left, podcasts and playlists are kept in `media/library.json`.
  */
+import { withSteps } from '@mobius/shared';
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from '../../common/media/clip-play';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
 import { addToPlaylist, albumsOf, catalogue, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
-import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from '../../ui';
+import { AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, type MenuEntry } from '../../ui';
 import './media-app.css';
 
 const SHELVES: { place: MediaPlace; label: string; icon: ReactNode }[] = [
@@ -152,7 +153,6 @@ function Tile({ title, sub, cover, onOpen, onMenu, progress, wide }: { /** On a 
 const progressOf = (lib: Library, key: string) => { const p = lib.places[key]; return p?.length && !p.done ? p.at / p.length : undefined; };
 
 export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt: string, catalogue: string) => void }) {
-  const one = useOneBar();
   const [following, setFollowing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [large, setLarge] = useState(false);
@@ -174,13 +174,6 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
     ] });
   };
 
-  const entries: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Media with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Add a folder…', run: () => void media.addFolder(), separated: !!onAsk },
-    { label: 'Follow a podcast…', run: () => setFollowing(true) },
-    { label: 'Look for new files', run: () => void media.refresh(), separated: true },
-    { label: 'Check podcasts for new episodes', run: () => void media.checkFeeds() },
-  ];
 
   const empty = media.ready && media.folders.length === 0 && lib.podcasts.length === 0 && media.items.length === 0;
   let body: ReactNode;
@@ -202,26 +195,12 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
 
   return (
     <section className="media-view" aria-label="Media" data-paused={media.paused || undefined} data-large={(large && media.playing?.kind === 'audio') || undefined} data-bleed={media.playing?.kind === 'video' || (large && media.playing) || (!past && !empty && media.place === 'continue' && !media.query.trim() && continuing(lib, media.items).length > 0) ? true : undefined} onKeyDown={keys}>
-      {one && <OneBarTools app="media" add={[{ label: 'Folder…', run: () => void media.addFolder() }, { label: 'Podcast…', run: () => setFollowing(true) }]}
+      <OneBarTools app="media" add={[{ label: 'Folder…', run: () => void media.addFolder() }, { label: 'Podcast…', run: () => setFollowing(true) }]}
         name={[
           { label: 'Look for new files', run: () => void media.refresh() },
           { label: 'Check podcasts for new episodes', run: () => void media.checkFeeds() },
           ...(onAsk ? [{ label: 'Media with Mobius…', run: () => setAsking(true) }] : []),
-        ]} />}
-      {!one && <>
-      <ToolbarControls label="Add">
-        <button type="button" className="strip-btn bar-tool-btn" title="Add a folder of films, music or audiobooks" onClick={() => void media.addFolder()}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5Z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>Folder</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Follow a podcast by its feed address" onClick={() => setFollowing(true)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="9" r="2" /><path d="M6.5 12.5a5 5 0 1 1 7 0M4.2 14.8a8 8 0 1 1 11.6 0M10 11v6" /></svg><span>Podcast</span>
-        </button>
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Mobius makes playlists and finds things in your library" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Media" entries={entries} />
-      </>}
+        ]} />
 
       {media.playing?.kind === 'video' && <Screen media={media} />}
       <div className="media-main" onScroll={(e) => { const under = e.currentTarget.scrollTop > 250; if (under !== past) setPast(under); }} data-under-film={media.playing?.kind === 'video' || undefined}>
@@ -234,7 +213,7 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
       <FollowDialog open={following} onOpenChange={setFollowing} media={media} />
       <PlaylistDialog keys={naming} onClose={() => setNaming(null)} media={media} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(mediaPrompt(words), catalogue(media.items)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, mediaPrompt(words)), catalogue(media.items)); }} />
     </section>
   );
 }

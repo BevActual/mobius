@@ -226,10 +226,9 @@ test('the button under an answer names the document open beside it and puts it t
   await expect.poll(() => read('docs/Work/Report.md')).toContain('## Next steps');
   // In a circuit, which takes no words, it asks.
   await openFound('Lamp', 'Circuits');
-  // The circuit has a thread of its own, which comes in place of the report's.
-  await expect(answer).toHaveCount(0);
   await field.fill('And here?');
   await field.press('Enter');
+  await expect(answer).not.toContainText('Ship it');
   await expect(answer).toContainText('Test it');
   await answer.hover();
   await shell().getByRole('button', { name: 'Use in…' }).last().click();

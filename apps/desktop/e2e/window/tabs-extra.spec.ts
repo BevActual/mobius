@@ -6,7 +6,7 @@ let fixture: Fixture;
 let mobius: Launched | undefined;
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -19,7 +19,7 @@ const titles = () => shell().locator('.tab-title');
 const openIn = async (path: string) => {
   await expect(titles().first()).toBeVisible();
   const before = await titles().count();
-  await shell().getByTitle('New tab (Ctrl+T)').click();
+  await shell().getByTitle('New tab (Ctrl+T)').first().click();
   await expect(titles()).toHaveCount(before + 1);
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toHaveValue('');
   const address = shell().getByRole('textbox', { name: 'Address or question' });

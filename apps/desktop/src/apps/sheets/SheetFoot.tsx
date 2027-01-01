@@ -7,23 +7,7 @@ import { shownSums, type FootSum } from './sheets-says';
 import { statNumber, type selectionStats } from './sheets-view';
 
 type StatId = 'sum' | 'average' | 'count' | 'min' | 'max';
-const STAT_KEY = 'mobius.sheets.stat';
 const STATS: readonly { id: StatId; label: string }[] = [{ id: 'sum', label: 'Sum' }, { id: 'average', label: 'Average' }, { id: 'count', label: 'Count' }, { id: 'min', label: 'Min' }, { id: 'max', label: 'Max' }];
-const readStat = (): StatId => { try { const v = window.localStorage.getItem(STAT_KEY); return STATS.some((x) => x.id === v) ? (v as StatId) : 'sum'; } catch { return 'sum'; } };
-
-/** The selection's one figure at the right of the tabs, as every spreadsheet shows it: Sum unless another was picked,
- *  and a click offers the others. With no numbers in it, only how many cells hold something. */
-export function SelectionStat({ stats }: { stats: ReturnType<typeof selectionStats> }) {
-  const [stat, setStat] = useState<StatId>(readStat);
-  const valueOf = (id: StatId) => (id === 'count' ? String(stats.count) : (stats.say ?? statNumber)(stats[id]));
-  if (stats.numbers === 0) return <span className="sheet-stat">Count <b>{stats.count}</b></span>;
-  const pick = (id: StatId) => { setStat(id); try { window.localStorage.setItem(STAT_KEY, id); } catch { /* kept for now */ } };
-  const label = STATS.find((x) => x.id === stat)!.label;
-  return (
-    <Menu label="Selection figure" entries={STATS.map((x) => ({ label: `${x.label}  ${valueOf(x.id)}`, checked: x.id === stat, run: () => pick(x.id) }))}
-      trigger={<button type="button" className="sheet-stat" title="Show another figure for the selection">{label} <b>{valueOf(stat)}</b></button>} />
-  );
-}
 
 const SHOWN_KEY = 'mobius.sheets.stats';
 const readShown = (): StatId[] => { try { const v = JSON.parse(window.localStorage.getItem(SHOWN_KEY) ?? 'null') as unknown; if (Array.isArray(v)) return STATS.filter((x) => v.includes(x.id)).map((x) => x.id); } catch { /* the usual ones */ } return ['sum', 'average', 'count']; };

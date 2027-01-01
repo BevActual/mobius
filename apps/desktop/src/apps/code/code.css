@@ -165,10 +165,6 @@
 .code-page .code-line[data-kind="del"] .code-sign { color: var(--danger); }
 .code-page .code-line[data-kind="del"] .code-text { opacity: 0.7; }
 .code-page .code-line s { text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); }
-.code-page .code-diff-actions { display: flex; gap: var(--sp-2); padding: 2px 0 var(--sp-2) 64px; font-family: var(--font); }
-.code-page .code-diff-actions:empty { display: none; }
-.code-page .code-diff-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) var(--sp-3) 0 64px; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); width: fit-content; border-radius: var(--radius-panel); background: var(--raised); font: var(--fs-sm)/var(--lh-tight) var(--font); box-shadow: var(--shadow-2); }
-.code-page .code-diff-bar > span { margin-right: var(--sp-2); }
 
 /* Nothing open yet: the project, recent files and what to do next, left-aligned at reading width. */
 .code-page .code-none { flex: 1; min-height: 0; overflow-y: auto; display: flex; padding: var(--sp-8) var(--sp-6); }
@@ -699,7 +695,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
 .code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
 
-
 /* Keyboard shortcuts: each editor command and its keys, changed by pressing new ones. */
 .code-keys { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) 0; }
 .code-keys .side-search { margin: 0 var(--sp-2) var(--sp-2); }
@@ -754,7 +749,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-pr-diff .code-line[data-kind="del"], .code-lh-diff .code-line[data-kind="del"] { background: var(--danger-wash, color-mix(in srgb, var(--danger, #c33) 12%, transparent)); }
 .code-pr-diff .code-line[data-kind="del"] .code-sign, .code-lh-diff .code-line[data-kind="del"] .code-sign { color: var(--danger, #c33); }
 .code-pr-bar a.btn { text-decoration: none; color: inherit; }
-.code-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 /* SQL cells and tables (the Notebook app; Code shows a pandas table the same way). */
 .nb-kind { margin-top: 2px; padding: 0 4px; border-radius: var(--radius-small); font: var(--fw-semibold) 9px/14px var(--font-mono); letter-spacing: 0.04em; color: var(--muted); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .nb-table-out { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }

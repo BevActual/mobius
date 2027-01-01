@@ -19,6 +19,7 @@ pub mod responses;
 pub mod review;
 pub mod schema;
 pub mod sessions;
+pub mod sites;
 pub mod sse;
 mod sums;
 pub mod untrusted;

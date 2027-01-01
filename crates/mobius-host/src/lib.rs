@@ -17,6 +17,8 @@ pub mod quick_entry;
 pub mod start;
 #[cfg(feature = "dev-bridge")]
 pub mod dev_bridge;
+#[cfg(feature = "dev-bridge")]
+pub mod dev_pages;
 
 pub use bridge::{Bridge, BridgeError};
 pub use process::{CallError, CoreProcess, Options, Status};

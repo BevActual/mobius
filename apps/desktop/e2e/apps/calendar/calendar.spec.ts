@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deskFrom, launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
+import { deskFrom, findBy, launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -24,10 +24,9 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.calendar-page');
-/** Calendar's tools in the one-row bar. */
-const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
-/** The tools in the bar, by name, in order. */
-const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
+/** The field at the foot, and what it understood, over it. */
+const footField = () => shell().getByRole('textbox', { name: 'Add an event', exact: true });
+const saidOver = () => shell().locator('.cal-foot-said');
 /** What stands over the calendar: where to go, the view, and quick add when it is open. */
 const tools = (): Locator => shell().getByRole('group', { name: 'Calendar view' });
 const file = (name: string) => path.join(userData, 'workspace', 'calendar', `${name}.ics`);
@@ -177,18 +176,13 @@ test('a task due at a time sits at its hour in Day view, and a task due only on 
   await expect.poll(() => fs.readFileSync(path.join(tasks, 'Work.md'), 'utf8')).not.toContain(`Call the yard (due ${today()} 15:30)`);
 });
 
-test('the quick event is a small pop-up under its button, and Details… carries what was said into the whole form', async () => {
+test('an event is said in the field at the foot, and Details… carries what was said into the whole form', async () => {
   await start();
-  const add = shell().getByRole('button', { name: 'Add an event', exact: true });
-  await add.click();
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
-  await expect(quick).toBeFocused();
-  const [button, box] = [await add.boundingBox(), await shell().locator('.cal-quick-at').boundingBox()];
-  expect(Math.abs(box!.x - button!.x)).toBeLessThan(12);
-  expect(box!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  const quick = footField();
+  await quick.click();
   await quick.fill('Site walk tomorrow 10am for 30m');
-  await tools().getByRole('button', { name: 'Details…' }).click();
-  await expect(quick).toHaveCount(0);
+  await saidOver().getByRole('button', { name: 'Details…' }).click();
+  await expect(quick).toHaveValue('');
   const editor = shell().getByRole('dialog', { name: 'New event' });
   await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Site walk tomorrow 10am for 30m');
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
@@ -201,12 +195,12 @@ test('an event typed in words is set to repeat, then dragged an hour later, and 
   await start();
   await tools().getByRole('radio', { name: 'Day' }).click();
   const tomorrow = day(new Date(Date.now() + 86_400_000));
-  // Q opens a field under the toolbar to say the event in words (from the page, not from inside the view switch).
+  // Q goes to the field at the foot, to say the event in words (from the page, not from inside the view switch).
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   await quick.fill('Site walk tomorrow 10am for 30m');
-  await expect(tools().getByRole('status').filter({ hasText: 'Site walk' })).toContainText(new RegExp(span('10:00', '10:30')));
+  await expect(saidOver().getByRole('status').filter({ hasText: 'Site walk' })).toContainText(new RegExp(span('10:00', '10:30')));
   await quick.press('Enter');
   // The day it is on opens.
   const walk = (time: string) => page().getByRole('button', { name: new RegExp(`^Site walk, ${time}`) });
@@ -416,9 +410,8 @@ test('an event opens in a popover beside it, and the event picked out is duplica
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
   const review = (title = 'Budget review') => page().getByRole('button', { name: new RegExp(`^${title}, ${span('11:00', '12:00')}`) });
-  // In a week beside the Mobius panel, an hour-long block still says when it starts; the New event tool is named.
+  // In a week beside the Mobius panel, an hour-long block still says when it starts.
   await expect(review().locator('.cal-event-when')).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Add an event', exact: true })).toHaveAttribute('title', /^Add an event \(Q\)/);
 
   // A popover, not a sheet over a dimmed window; a press elsewhere keeps what was typed.
   await review().click();
@@ -697,23 +690,25 @@ test('a task is on the day it is planned for and on its deadline, and one lights
   await expect.poll(() => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.find((t) => t.text === 'Hold 8 packs')?.done : null; })).toBe(true);
 });
 
-test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
+test('a picked event keeps what can be done with it a name away, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  await expect(bar().getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
-  // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
+  const finds = async (does: string): Promise<Locator> => (await findBy(shell(), does)).getByRole('option', { name: new RegExp(`^${does}`) });
+  await expect(await finds('Duplicate')).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  // A click opens the event; once it is closed, the event stays picked and Ctrl+K has what can be done with it.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toHaveCount(0);
-  await expect.poll(inBar).toEqual(['Add an event', 'Edit', 'Duplicate', 'Move to a calendar', 'Record meeting', 'Delete the event']);
+  for (const does of ['Edit', 'Record meeting', 'Delete the event']) { await expect((await finds(does)).first()).toBeVisible(); await shell().keyboard.press('Escape'); }
   await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
   }
-  await bar().getByRole('button', { name: 'Duplicate' }).click();
+  await (await finds('Duplicate')).first().click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
 
@@ -761,9 +756,9 @@ test('a new event is named and timed by its title, repeats when said, and its bo
 
   // Quick add keeps a repeat.
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   await quick.fill('Book club every Tuesday 7pm');
-  await expect(tools().getByText('Every week')).toBeVisible();
+  await expect(saidOver().getByText('Every week')).toBeVisible();
   await quick.press('Enter');
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n[\s\S]*SUMMARY:Book club\r?\n|SUMMARY:Book club\r?\n[\s\S]*RRULE:FREQ=WEEKLY\r?\n/);
 });
@@ -772,7 +767,7 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   await start();
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   // The rule's days include tomorrow's, so the event (which starts tomorrow) is one of its own times and still shows once
   // saved, whatever day the test runs on. Monday and Wednesday alone left it with no time in the week shown, Wed to Sat.
   const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

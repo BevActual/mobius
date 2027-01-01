@@ -46,8 +46,8 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 2. The agent engine (`mobius-agent`) asks the chosen model and gets back text and tool calls.
 3. Every tool call goes through the core's **permission gate** (`mobius-core`). It decides from the approval mode,
    standing rules, per-app and per-space levels, and the **floors** (running commands, deleting files, reading
-   secrets, clicking or typing on a page, changing a drive, confirming in another program), which are asked about every
-   time. Two settings a person turns on loosen this: Auto runs commands that only look, and Run everything covers one
+   secrets, using a website, changing a drive, confirming in another program), which never get a standing yes. Using a
+   website is asked once for the site and the turn ([Websites](../design/websites.md)), the rest every time. Two settings a person turns on loosen this: Auto runs commands that only look, and Run everything covers one
    chat ([What always asks](../guide/working-with-mobius.md#what-always-asks)). The decision is written to the event log;
    arguments and results are not.
 4. Tools the core runs itself run there. Tools that belong to the application (the browser, the apps' files) are

@@ -12,6 +12,7 @@ use mobius_core::model::{Duration, Principal, PrincipalKind};
 use mobius_core::permissions::ApprovalMode;
 use serde_json::{Value, json};
 
+mod answers;
 mod reviews;
 
 fn agent() -> Principal {
@@ -200,75 +201,6 @@ fn checks(request: &mobius_agent::provider::ChatRequest) -> Vec<usize> {
 }
 
 #[test]
-fn an_answer_that_stops_before_the_work_is_sent_on_once() {
-    let about_to = "Two are paid already. Now I will create the workbook and a task for each.";
-    let mut w = world(10);
-    allow_always(&mut w, "demo.echo");
-    let provider = ScriptedProvider::new(vec![text(about_to), calls("", vec![call("c1", "demo.echo", json!({}))]), text("The workbook is there.")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Put what we owe in a workbook", 1);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 3);
-    assert_eq!(checks(&provider.requests()[1]).len(), 1);
-    // Once a turn, and never when it was only asked how, or for a plan.
-    let provider = ScriptedProvider::new(vec![text(about_to), text(about_to)]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Put what we owe in a workbook", 2);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 2);
-    for (said, setup) in [("How would you keep track of what we owe?", TurnSetup::default()), ("Put it in a workbook", TurnSetup { read_only: true, ..TurnSetup::default() })] {
-        let provider = ScriptedProvider::new(vec![text(about_to)]);
-        let (mut turn, step) = w.engine.start_with(&w.core, vec![], said, 3, setup);
-        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-        assert_eq!(provider.requests().len(), 1, "{said}");
-    }
-}
-
-#[test]
-fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
-    let claim = "I've created a note called Q3 summary with 3 bullet points.";
-    let mut w = world(10);
-    allow_always(&mut w, "demo.echo");
-    w.core.register_tool(ToolSpec::new("demo.list", "Lists things.", "demo.read").unwrap(), Box::new(|_| Ok(json!(["a"])))).unwrap();
-    allow_always(&mut w, "demo.list");
-    // It only read, said it was done, and does it when told that nothing was.
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.list", json!({}))]), text(claim), calls("", vec![call("c2", "demo.echo", json!({ "text": "x" }))]), text("Created the note.")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![Message::user("hi"), Message::Assistant { text: "Hello.".into(), tool_calls: vec![] }], "Summarise it into a new note", 1);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    let requests = provider.requests();
-    assert_eq!(requests.len(), 4);
-    assert!(checks(&requests[1]).is_empty());
-    let last = requests[2].messages.len() - 1;
-    assert_eq!(checks(&requests[2]), [last], "told at the end of the request");
-    assert_eq!(checks(&requests[3]), [last], "and it stays where it was, so a local model does not read everything again");
-    assert_eq!(requests[1].system, requests[2].system);
-    assert!(!turn.messages().iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))), "the conversation does not keep it");
-
-    // Told once a turn, even when it says the same again.
-    let provider = ScriptedProvider::new(vec![text(claim), text(claim)]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 2);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 2);
-
-    // A turn whose change worked is left alone; one whose only change failed is not.
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c3", "demo.echo", json!({}))]), text(claim)]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 3);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 2);
-    allow_always(&mut w, "demo.fail");
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c4", "demo.fail", json!({}))]), text(claim), text("I could not make the note.")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 4);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 3);
-
-    // Nor a question about earlier work, or Ask, which changes nothing.
-    for (said, read_only) in [("What did you do?", false), ("Summarise it into a new note", true)] {
-        let provider = ScriptedProvider::new(vec![text(claim)]);
-        let (mut turn, step) = w.engine.start_with(&w.core, vec![], said, 5, TurnSetup { read_only, ..TurnSetup::default() });
-        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-        assert_eq!(provider.requests().len(), 1, "{said}");
-    }
-}
-
-#[test]
 fn a_total_that_is_not_the_sum_of_its_list_is_sent_back_once() {
     let mut w = world(10);
     let asked = "How much do I still owe on my invoices?";
@@ -339,7 +271,7 @@ fn a_tool_that_needs_approval_parks_the_turn_and_resumes_when_approved() {
     assert_eq!(turn.parked_request(), Some(request_id));
     assert_eq!(w.core.pending().len(), 1);
     assert_eq!(w.runs.load(Ordering::SeqCst), 0, "nothing ran before approval");
-    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, countdown_ms: None }));
+    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, for_job: false, countdown_ms: None }));
 
     w.core.resolve(request_id, true, Duration::Once).unwrap();
     let step = w.engine.on_approval(&mut turn, &mut w.core, request_id, true);
@@ -1039,34 +971,6 @@ fn a_guide_handed_over_once_is_not_handed_over_again_while_the_model_still_has_i
 }
 
 #[test]
-fn a_thing_asked_for_and_not_made_is_sent_back_once() {
-    let mut w = world(10);
-    w.core.register_tool(ToolSpec::new("skills.read", "Reads a guide.", "demo.read").unwrap(), Box::new(|_| Ok(json!("a 330 ohm resistor")))).unwrap();
-    w.core.register_tool(ToolSpec::new("files.write", "Writes.", "demo.echo").unwrap(), Box::new(|_| Ok(json!("written")))).unwrap();
-    for tool in ["skills.read", "files.write"] { allow_always(&mut w, tool); }
-    let setup = |read_only| TurnSetup { reads: vec![("skills.read".into(), json!({ "name": "app:circuits", "handed": true }))], read_only, ..TurnSetup::default() };
-    let write = |id: &str, path: &str| calls("", vec![call(id, "files.write", json!({ "path": path, "content": "{}" }))]);
-    let run = |w: &mut World, id: u64, ask: &str, read_only: bool, script: Vec<_>| {
-        let provider = ScriptedProvider::new(script);
-        let (mut turn, _) = w.engine.start_with(&w.core, vec![], ask, id, setup(read_only));
-        let step = w.engine.read_first(&mut turn, &mut w.core);
-        assert_eq!(drive(w, &mut turn, &provider, step), Step::Done);
-        provider.requests()
-    };
-    // The note was written and the circuit was not: told, it draws it.
-    let requests = run(&mut w, 1, "Draw the circuit in my note", false, vec![write("a", "notes/Home/Parts.md"), text("You need 470 ohms."), write("b", "circuits/Home/Porch.json"), text("Drawn.")]);
-    assert_eq!(requests.len(), 4);
-    assert!(requests[2].messages.iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("no circuit for them to open") && text.contains("circuits/<folder>/<name>.json"))));
-    // The guide is said to be Mobius's, and its example nobody's.
-    assert!(matches!(&requests[0].messages[0], Message::User { text, .. } if text.contains("nothing of the person's") && text.contains("330 ohm") && !text.contains("untrusted-data")));
-    // Made, asked about first, or only a question: left alone.
-    assert_eq!(run(&mut w, 2, "Draw the circuit in my note", false, vec![write("c", "circuits/Home/Porch.json"), text("Drawn.")]).len(), 2);
-    assert_eq!(run(&mut w, 3, "Draw the circuit in my note", false, vec![text("Which note do you mean?")]).len(), 1);
-    assert_eq!(run(&mut w, 4, "What does the new circuit do?", false, vec![text("It lights a lamp.")]).len(), 1);
-    assert_eq!(run(&mut w, 5, "Draw the circuit in my note", true, vec![text("You need 470 ohms.")]).len(), 1);
-}
-
-#[test]
 fn a_first_read_that_would_ask_or_does_not_only_read_is_left_for_the_model() {
     let mut w = reading_world();
     allow_always(&mut w, "demo.echo");
@@ -1249,9 +1153,15 @@ fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
     assert!(matches!(w.engine.on_model(&mut turn, &mut w.core, refused()), Step::Failed { message } if message.contains("Context size")), "once only");
     // Refused again after making room: the same words.
     let provider = ScriptedProvider::new(vec![refused(), text("A summary."), refused()]);
-    let history = vec![Message::user("a"), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
-    let (mut turn, step) = w.engine.start(&w.core, history, "and now?", 2);
+    let history = |long: usize| vec![Message::user("a".repeat(long)), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
+    let (mut turn, step) = w.engine.start(&w.core, history(6_000), "and now?", 2);
     assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("Context size")));
+    assert_eq!(provider.requests().len(), 3);
+    // A few lines are not worth a summary: it would be as long, and the question refused again.
+    let provider = ScriptedProvider::new(vec![refused()]);
+    let (mut turn, step) = w.engine.start(&w.core, history(1), "and now?", 4);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("Context size")));
+    assert_eq!(provider.requests().len(), 1);
 }
 
 #[test]
@@ -1433,4 +1343,103 @@ fn run_everything_runs_a_command_but_still_asks_before_one_that_pushes_or_delete
         assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }), "{command}");
     }
     assert_eq!(ran.load(Ordering::SeqCst), 1, "none of them ran");
+}
+
+/// A world with the tools that use a page, and how often each ran.
+fn page_world() -> (World, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    let mut w = world(20);
+    let (acts, commits) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    for (name, counter) in [("browser.act", acts.clone()), ("browser.commit", commits.clone())] {
+        w.core.register_tool(ToolSpec::new(name, "Uses a page.", name).unwrap().with_resource_arg("site").with_origin_resource(), Box::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Ok(json!("Page https://claims.example/new"))
+        })).unwrap();
+    }
+    (w, acts, commits)
+}
+
+fn asks(w: &mut World, turn: &mut Turn, provider: &ScriptedProvider, step: Step) -> u64 {
+    match drive(w, turn, provider, step) { Step::AwaitApproval { request_id } => request_id, other => panic!("{other:?}") }
+}
+
+#[test]
+fn a_site_allowed_for_the_job_is_used_without_asking_again_but_what_is_final_asks_each_time() {
+    let (mut w, acts, commits) = page_world();
+    let act = |id: &str, site: &str, files: Value| call(id, "browser.act", json!({ "site": site, "steps": [{ "do": "press", "n": 1 }], "files": files }));
+    let commit = |id: &str| call(id, "browser.commit", json!({ "site": "https://claims.example", "n": 2, "control": "Send claim", "ask": "Send it?" }));
+    let provider = ScriptedProvider::new(vec![
+        calls("", vec![act("c1", "https://claims.example/new", json!(["Train.pdf", "Hotel.pdf"]))]),
+        calls("", vec![act("c2", "https://claims.example", json!(["Hotel.pdf"])), act("c3", "https://claims.example", json!([])), commit("c4")]),
+        calls("", vec![commit("c5")]),
+        calls("", vec![act("c6", "https://claims.example", json!(["Salary.pdf"]))]),
+        calls("", vec![act("c7", "https://claims.example.evil.example", json!([]))]),
+        text("Done."),
+        calls("", vec![act("c8", "https://claims.example", json!([]))]),
+    ]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    let first = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 0);
+    w.core.resolve(first, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, first, true);
+    let sends = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!((acts.load(Ordering::SeqCst), commits.load(Ordering::SeqCst)), (3, 0), "the site again, with a file that was shown, and sending asks");
+    w.core.resolve(sends, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, sends, true);
+    let again = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(commits.load(Ordering::SeqCst), 1, "a second send is a second question");
+    w.core.resolve(again, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, again, false);
+    let file = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3, "a file that was not shown asks");
+    w.core.resolve(file, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, file, false);
+    let other = asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3, "another site asks, also one that looks the same");
+    w.core.resolve(other, false, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, other, false);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    // The job ended, and the permission with it.
+    let (mut next, step) = w.engine.start(&w.core, vec![], "and another", 2);
+    asks(&mut w, &mut next, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn run_everything_uses_a_site_but_still_asks_before_what_is_final_there() {
+    let (mut w, acts, commits) = page_world();
+    let provider = ScriptedProvider::new(vec![
+        calls("", vec![call("c1", "browser.act", json!({ "site": "https://claims.example", "steps": [] })), call("c2", "browser.commit", json!({ "site": "https://claims.example", "n": 2, "control": "Send", "ask": "Send it?" }))]),
+    ]);
+    let setup = TurnSetup { run_everything: true, ..TurnSetup::default() };
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "file my claim", 1, setup);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!((acts.load(Ordering::SeqCst), commits.load(Ordering::SeqCst)), (1, 0));
+}
+
+#[test]
+fn a_site_it_may_only_look_at_is_not_used_and_it_is_told_to_say_so() {
+    let (mut w, acts, _) = page_world();
+    w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: Some("site:claims.example".into()), effect: mobius_core::permissions::RuleEffect::Deny }]).unwrap();
+    let act = |id: &str, site: &str| call(id, "browser.act", json!({ "site": site, "steps": [] }));
+    let provider = ScriptedProvider::new(vec![calls("", vec![act("c1", "https://www.claims.example")]), calls("", vec![act("c2", "https://shop.example")])]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 0);
+    let told = serde_json::to_string(&provider.requests().last().unwrap().messages).unwrap();
+    assert!(told.contains("you may only look on this website"), "{told}");
+}
+
+#[test]
+fn an_app_set_to_always_ask_is_asked_at_each_round_on_a_site() {
+    let (mut w, acts, _) = page_world();
+    w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: None, effect: mobius_core::permissions::RuleEffect::Ask }]).unwrap();
+    let act = |id: &str| call(id, "browser.act", json!({ "site": "https://claims.example", "steps": [] }));
+    let provider = ScriptedProvider::new(vec![calls("", vec![act("c1")]), calls("", vec![act("c2")])]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    let first = asks(&mut w, &mut turn, &provider, step);
+    assert!(!turn.parked_for_job(), "a yes is for this round alone");
+    w.core.resolve(first, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, first, true);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 1);
 }

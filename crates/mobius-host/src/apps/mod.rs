@@ -11,6 +11,7 @@ pub mod forms;
 pub mod health;
 pub mod looked;
 pub mod made;
+pub mod maps;
 pub mod media;
 pub mod messages;
 pub mod money;

@@ -6,7 +6,7 @@
  * the permissions the person chose for all chats, and none that belong to one chat on the computer.
  */
 import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, splitContext, splitReads, splitSteps, withSteps, type AgentWaiting, type MobiusBridge, type PhoneAnswered, type PhoneChat, type PhoneItem, type PhoneReady } from '@mobius/shared';
-import { describeAction, finalNote, plainUse, previewArguments } from '../common/work/actions';
+import { describeAction, finalNote, plainUse, previewArguments, siteAsk } from '../common/work/actions';
 import { KIND_APP, changeForesight, discard, foresightState, kept, type Ready } from '../apps/home/foresight';
 import { fileMarkdown } from '../common/library/note-files';
 import { keepWork } from '../apps/home/foresight-keep';
@@ -38,12 +38,21 @@ function plainly(args: unknown): string {
   return lines.length > 4000 ? `${lines.slice(0, 4000)}\n… and more, on your computer` : lines;
 }
 
+/** What a yes about a website covers, said as its card on the computer does. */
+function siteNotes(w: AgentWaiting): string[] {
+  const ask = siteAsk(w.tool, w.arguments, w.forJob === true);
+  if (!ask) return [];
+  if (ask.final) return [`${ask.title}${ask.to ? ` It goes to ${ask.to}.` : ''}`];
+  return [...(w.forJob ? [`A yes lets Mobius fill in and click on ${ask.site} until this job is done. It asks again before it sends, pays, books or deletes.`] : []), ...(ask.files.length ? [`It may hand this site ${ask.files.map((f) => f.name).join(', ')}.`] : [])];
+}
+
 function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
   const shown = previewArguments(w.tool, w.arguments);
   const notes = [
     // As the card on the computer says it: the person may not have asked for this themselves.
     w.origin ? (w.earlier ? `Mobius read ${w.origin} in this thread.` : `Asked by text in ${w.origin}, not by you.`) : null,
     finalNote(w.tool),
+    ...siteNotes(w),
   ].filter((n): n is string => n !== null);
   return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? plainly(w.arguments), notes };
 }
@@ -158,7 +167,7 @@ async function act(api: Api, a: Record<string, unknown>, moved: (to: Moved) => v
       if (work.type !== 'mail' || !sends(r) || !mail) return refuse('That can’t be sent from here.');
       const draft = await mail.saveDraft({ to: work.to, cc: work.cc, body: work.body, replyTo: work.replyTo, ...(work.subject ? { subject: work.subject } : {}) });
       if (isNotesFailure(draft)) return refuse(draft.message);
-      // In Drafts now, whatever becomes of the sending: it is there once, and not on Home as well.
+      // In Drafts now, whatever becomes of the sending: it is there once, and not on the Desk as well.
       changeForesight((s) => kept(s, r, Date.now()));
       const sent = await mail.send(draft.id);
       moved('mail');

@@ -7,6 +7,8 @@ use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
 // Beside this file, not test programs of their own.
+#[path = "bridge/checked.rs"]
+mod checked;
 #[path = "bridge/drives.rs"]
 mod drives;
 #[path = "bridge/made.rs"]
@@ -2855,37 +2857,6 @@ fn a_circuit_mobius_writes_is_checked_by_itself() {
     assert!(!write(short).contains("Circuit check"), "it was so before this change");
 }
 
-/// So is what Mobius writes in the other apps: every card's check speaks through the tool that made the change, and says
-/// nothing of it once it is there.
-#[test]
-fn what_mobius_writes_in_any_app_is_checked_by_itself() {
-    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-    let write = |path: &str, content: &str| b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": path, "content": content } })).unwrap().as_str().unwrap().to_owned();
-    for (path, content, says) in [
-        ("boards/Work/Ideas.json", r#"{"version":1,"items":[{"id":"a1","type":"arrow","from":"s1","to":"s2"}]}"#, "which is not on the board"),
-        ("cad/Shop/Peg.json", r#"{"version":1,"shapes":[{"id":"b1","kind":"lump"}]}"#, "b1"),
-        ("cards/Words/Spanish.json", r#"{"version":1,"cards":[{"id":"c1","front":"gato","back":""}]}"#, "c1"),
-        ("forms/Club/Join.json", r#"{"version":1,"title":"Join","questions":[{"id":"q1","kind":"guess","label":"Name"}]}"#, "guess"),
-        ("motion/Club/Intro.json", r#"{"version":1,"stage":{"w":1920,"h":1080,"fps":30,"duration":4},"layers":[{"id":"l1","kind":"blob","name":"Blob"}]}"#, "not a kind Motion knows"),
-        ("notebooks/Work/Sales.ipynb", r#"{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[{"id":"a","cell_type":"code","metadata":{},"execution_count":null,"outputs":[],"source":["a = 1","b = 2"]}]}"#, "runs on into the next"),
-        ("publish/Club/Flyer.json", r#"{"version":1,"page":{"w":210,"h":297},"pages":[{"items":[{"id":"t1","kind":"text","story":"s9","x":15,"y":15,"w":180,"h":100}]}],"stories":{}}"#, "not in stories"),
-        ("rooms/Home/Flat.json", r#"{"version":1,"levels":[{"id":"l1","name":"Ground floor","z":0,"height":2.7}],"walls":[{"id":"w1","level":"l9","from":[0,0],"to":[4,0],"thickness":0.1}]}"#, "l9"),
-        ("scene/Room/Desk.json", r#"{"version":1,"objects":[{"id":"a","name":"Desk","kind":"table","at":[0,0,0]}]}"#, "not a kind 3D knows"),
-        ("skills/trip-plan/SKILL.md", "Plan a trip.\n", "name: trip-plan"),
-        ("studio/Songs/Demo.json", r#"{"version":2,"tempo":120,"bars":4,"tracks":[{"id":"t1","name":"Beat","instrument":"piano","volume":1.8,"clips":[]}]}"#, "volume is 1.8"),
-        ("type/Faces/Plain.json", r#"{"version":1,"glyphs":[{"name":"A","chars":"A","advance":600,"contours":[]}]}"#, "A has nothing drawn"),
-        ("video/Trip/cut.json", r#"{"version":1,"shots":[{"id":"s1","clip":"beach.mp4","in":0,"out":4}]}"#, "which is not in the project"),
-        ("photos/Trip/beach.jpg.edits.json", r#"{"version":1,"adjustments":[{"id":"a1","brightness":20}]}"#, "no amount called brightness"),
-    ] {
-        let said = write(path, content);
-        assert!(said.contains("Check (Mobius looked at the result)") && said.contains(says), "{path}: {said}");
-        assert!(!write(path, content).contains("Check ("), "{path}: it was so before this change");
-    }
-    // What it comes to, and that nobody would find it, is said of apps with no check of their own too.
-    assert!(write("slides/Work/Pitch.md", "## One\n\n---\n\n## Two\n").ends_with("It has 2 slides."));
-    assert!(write("docs/Words/Spanish.json", r#"{"version":1,"cards":[{"id":"c1","front":"gato","back":"cat"}]}"#).contains("write it to cards/Words/Spanish.json"));
-}
-
 /// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that
 /// read a file themselves too.
 #[cfg(unix)]
@@ -3232,7 +3203,7 @@ fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
     assert!(real("docs/Work/Plan.md").contains("14 January") && real("sheets/Budget/Sheet 1.csv").contains("1200"));
     // Another chat still has the real ones, and nothing else can be changed from this one.
     assert!(tool("c2", "files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("14 January"));
-    for (name, args) in [("calendar.add", json!({ "title": "x", "start": "2026-03-11T09:00", "end": "2026-03-11T10:00" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
+    for (name, args) in [("calendar.suggest", json!({ "title": "x", "start": "2026-03-11", "weekday": "Wednesday", "why": "y" })), ("files.write", json!({ "path": "code/site/a.txt", "content": "x" })), ("files.move", json!({ "path": "docs/Work/Plan.md", "to": "docs/Other/Plan.md" }))] {
         assert!(tool("c1", name, args).unwrap_err().contains("In March"), "{name}");
     }
     let compared = tool("c1", "ways.compare", json!({ "facts": [{ "name": "Cost", "planned": "€1,200", "this": "€900" }] })).unwrap();
@@ -3354,4 +3325,59 @@ fn a_spaces_deck_design_board_and_tasks_are_tried_another_way_too() {
         assert!(real(path).contains("Open in March"), "{path}");
     }
     assert!(real("tasks/Build.md").contains("- [x] Order the packs (due 2026-03-11)"), "{}", real("tasks/Build.md"));
+}
+
+/// Events are laid over the real calendar while a way is tried, and an email waits with it.
+#[test]
+fn a_spaces_events_are_tried_another_way_and_whoever_must_hear_of_it_is_written_to_in_drafts() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let space = call(&b, "projects", "create", json!(["Build"]))["id"].as_str().unwrap().to_owned();
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    let tool = |name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+    let guests = json!([{ "name": "Mei", "email": "mei@example.com" }]);
+    let test = call(&b, "calendar", "add", json!(["Calendar", { "title": "Crash test", "start": "2027-01-14T09:00", "attendees": guests }]))["id"].as_str().unwrap().to_owned();
+    call(&b, "calendar", "add", json!(["Calendar", { "title": "Tea", "start": "2027-01-15T15:00" }]));
+    let file = root.join("calendar/Calendar.ics");
+    let before = std::fs::read_to_string(&file).unwrap();
+
+    tool("ways.start", json!({ "name": "In March" })).unwrap();
+    events.lock().unwrap().clear();
+    tool("calendar.update", json!({ "calendar": "Calendar", "id": test, "start": "2027-03-11T09:00" })).unwrap();
+    assert!(events.lock().unwrap().iter().any(|(n, v)| n == "mobius:calendar-changed" && v["calendar"] == "Calendar"));
+    assert!(tool("calendar.list", json!({ "from": "2027-03-11", "to": "2027-03-11" })).unwrap().contains("Crash test"));
+    assert!(tool("calendar.suggest", json!({ "title": "Prepare", "start": "2027-03-10", "weekday": "Wednesday", "why": "Before the test" })).is_err());
+    assert!(tool("mail.draft", json!({ "body": "Hi" })).unwrap_err().contains("whom"));
+    let said = tool("mail.draft", json!({ "to": "sled@example.com", "subject": "The sled", "body": "Could we move it to March 11?" })).unwrap();
+    assert!(said.contains("only if the person keeps"), "{said}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert_eq!(call(&b, "mail", "drafts", json!([])).as_array().unwrap().len(), 0);
+
+    let way = call(&b, "ways", "of", json!([space]))["ways"][0]["id"].as_str().unwrap().to_owned();
+    events.lock().unwrap().clear();
+    call(&b, "ways", "show", json!([way]));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:calendar-changed"));
+    let march = ["2027-03-01", "2027-03-31"];
+    // Calendar shows this way; whatever else asks (an alert, an email's event) is told what is real.
+    assert_eq!(call(&b, "calendar", "shown", json!(["events", march[0], march[1]]))[0]["way"], true);
+    assert_eq!(call(&b, "calendar", "events", json!(march)).as_array().unwrap().len(), 0);
+    let made = call(&b, "calendar", "shown", json!(["add", "Calendar", { "title": "Collect the sled", "start": "2027-03-10" }]));
+    assert_eq!(made["title"], "Collect the sled");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+
+    let rows = call(&b, "ways", "compare", json!([way]))["rows"].clone();
+    assert_eq!((rows[0]["path"].clone(), rows[0]["planned"].clone(), rows[0]["this"].clone(), rows[0]["count"].clone()), (json!("calendar/Calendar.ics"), json!("Crash test, January 14"), json!("March 11"), json!(2)));
+    let plan = call(&b, "ways", "plan", json!([way]));
+    assert_eq!(plan["changes"][0]["said"], "1 event moves, 1 is new");
+    assert_eq!(plan["drafts"][0]["to"], "sled@example.com");
+    let kept = call(&b, "ways", "keep", json!([way, [], []]));
+    assert_eq!((kept["written"].clone(), kept["notDrafted"].clone()), (json!(["calendar/Calendar.ics"]), json!([])), "{kept}");
+    let real = call(&b, "calendar", "events", json!(march));
+    assert_eq!(real.as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Collect the sled", "Crash test"]);
+    // Mobius's own email, and one to the guest nobody wrote to: both only drafts.
+    let drafts = call(&b, "mail", "drafts", json!([]));
+    let mut to: Vec<&str> = drafts.as_array().unwrap().iter().map(|d| d["to"].as_str().unwrap()).collect();
+    to.sort_unstable();
+    assert_eq!(to, ["mei@example.com", "sled@example.com"], "{drafts}");
+    assert!(drafts.to_string().contains("Crash test moves to March 11"));
 }

@@ -1,13 +1,12 @@
 // Copying edits from one photo to others, and exporting.
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { type CopyPart, COPY_PARTS, type CopiedEdits, copiedWords } from '../photo-edit';
-import { type ExportSettings, readExportSettings, folderName, photoFileName, exportWords } from '../photo-view';
+import { type ExportSettings, readExportSettings, folderName, photoFileName } from '../photo-view';
 import type { PhotosState } from '../usePhotos';
-import { Dialog, Button, Checkbox, Popover, PopoverTitle } from '../../../ui';
-import { type ExportFolder, ExportFields } from '../PhotoExport';
+import { Dialog, Button, Checkbox } from '../../../ui';
 import { encode } from '../photo-file';
 import { emailFile } from '../../../common/between/email-file';
-import { Icon, typing } from './parts';
+import { typing } from './parts';
 
 /** The parts of a photo's edits Copy takes (Adjustments alone at first), kept on this computer. */
 export const COPY_KEY = 'mobius.photos.copyParts';
@@ -40,22 +39,6 @@ export function CopyEditsDialog({ onCopy, onClose }: { onCopy: (parts: CopyPart[
     </Dialog>
   );
 }
-/** Copy edits, from the photo's toolbar: which parts to take, then Copy (Ctrl+Shift+C takes the same parts). */
-export function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const [parts, set] = useCopyParts();
-  return (
-    <Popover label="Copy edits" open={open} onOpenChange={setOpen} align="end" className="photo-copy"
-      trigger={<button type="button" className="strip-btn photo-tb" aria-label="Copy edits" title="Copy edits to paste on other photos (Ctrl+Shift+C)"><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>}>
-      <PopoverTitle>Copy edits</PopoverTitle>
-      <div className="photo-copy-parts" role="group" aria-label="What to copy">
-        {COPY_PARTS.map((c) => <Checkbox key={c.part} label={c.name} checked={parts.includes(c.part)} onChange={(on) => set(c.part, on)} />)}
-      </div>
-      <p className="photo-copy-note">{COPY_NOTE}</p>
-      <Button kind="primary" disabled={parts.length === 0} onClick={() => { onCopy(parts); setOpen(false); }}>Copy</Button>
-    </Popover>
-  );
-}
 /** How photos are exported, kept on this computer. */
 export const EXPORT_KEY = 'mobius.photos.export';
 export function useExportSettings(): [ExportSettings, (s: ExportSettings) => void] {
@@ -83,16 +66,3 @@ export const NOT_COPIED = 'The photo could not be copied.';
 /** Whether Ctrl+C is for the photo: no words are selected or being typed. A slider just moved still has the focus. */
 export const copyKey = (e: KeyboardEvent | ReactKeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()
   && (!typing(e.target) || (e.target instanceof HTMLInputElement && e.target.type === 'range'));
-
-/** Export settings, from beside the Export button: format, size and quality (Lightroom Classic's Export dialog). */
-export function ExportOptions({ settings, onChange, out, onExport, count }: { out: ExportFolder; settings: ExportSettings; onChange: (s: ExportSettings) => void; onExport?: () => void; /** Photos an Export here saves. */ count?: number }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover label="Export settings" open={open} onOpenChange={setOpen} align="end" className="photo-export-options"
-      trigger={<button type="button" className="strip-btn photo-tb photo-export-more" aria-label="Export settings" title={`Export settings: ${exportWords(settings)}`}><Icon d="M6 8.5l4 4 4-4" /></button>}>
-      <PopoverTitle>Export settings</PopoverTitle>
-      <ExportFields settings={settings} onChange={onChange} out={out} />
-      {onExport && <Button kind="primary" onClick={() => { setOpen(false); onExport(); }}>{count && count > 1 ? `Export ${count} photos` : 'Export'}</Button>}
-    </Popover>
-  );
-}

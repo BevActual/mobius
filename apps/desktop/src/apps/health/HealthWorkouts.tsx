@@ -1,3 +1,4 @@
+import { withSteps } from '@mobius/shared';
 import { useEffect, useState } from 'react';
 import { Button } from '../../ui';
 import { AskLine } from './HealthFoot';
@@ -119,8 +120,8 @@ export function ExerciseCard({ record, happened, live, exercise, onLive, onAsk, 
       {left > 0 && <section className="health-rest" aria-label="Rest"><h4>Rest</h4><strong role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</strong><div><Button onClick={() => rest(-15)}>−15 s</Button><Button onClick={() => rest(15)}>+15 s</Button><Button onClick={() => rest(null)}>Skip</Button></div></section>}
       {plates && <section><h4>On each side<small>{plates.bar} {unit} bar</small></h4><Plates each={plates.each} unit={unit} /></section>}
       {line.length > 1 && line.some((p) => p.value) && <section><h4>Heaviest set<small>{line[0]!.value} to {line.at(-1)!.value} {unit}</small></h4><LineGraph label={`Heaviest set of ${e.name}, ${line[0]!.value} to ${line.at(-1)!.value} ${unit}`} points={line} line={line} tone="lift" words={(p) => `${p.value} ${unit}, ${dayWords(p.date, '9999')}`} /></section>}
-      <AskLine example="My shoulder hurts, swap this" onAsk={(words) => onAsk(`${words}\n\nThis is about ${e.name} in the workout I'm doing now ("now" in my health record). If it is to be swapped, change its name there, set its sets and weights to fit, and leave the sets that are done.`)} />
-      <footer><button type="button" className="health-link" onClick={() => onAsk(`How do I do the ${inWords(e.name)} well? Give me the setup, the movement and the two mistakes to watch for, in a few short lines.`)}>How to do it</button>{past.length > 0 && <button type="button" className="health-link" onClick={() => onPast(e.name)}>Past sets</button>}{muscleOf(e.name, record) && <span className="visually-hidden">{muscleOf(e.name, record)}</span>}
+      <AskLine example="My shoulder hurts, swap this" onAsk={(words) => onAsk(withSteps(words, `This is about ${e.name} in the workout I'm doing now ("now" in my health record). If it is to be swapped, change its name there, set its sets and weights to fit, and leave the sets that are done.`))} />
+      <footer><button type="button" className="health-link" onClick={() => onAsk(withSteps(`How do I do the ${inWords(e.name)} well?`, `Give me the setup, the movement and the two mistakes to watch for, in a few short lines.`))}>How to do it</button>{past.length > 0 && <button type="button" className="health-link" onClick={() => onPast(e.name)}>Past sets</button>}{muscleOf(e.name, record) && <span className="visually-hidden">{muscleOf(e.name, record)}</span>}
         <button type="button" className="health-link" onClick={() => { const { rest: _r, ...still } = live; onLive({ ...still, exercises: live.exercises.filter((_, i) => i !== exercise) }); }}>Take it out</button></footer>
     </div>
   );

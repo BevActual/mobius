@@ -43,7 +43,7 @@ Quick pages, saved as you type.
   opened Mobius, as a note doesn't say when each of its lines was written.
 - **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
-  in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
+  in a chat of its own, in the background, and what it did waits on the Desk. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
 - **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.
@@ -112,13 +112,20 @@ Longer documents, with an outline and comments.
   are in it, in order, in the style you pick at its corner (APA, MLA, Chicago, Harvard, IEEE, Vancouver, Nature, AMA or
   ACS). A style is downloaded the first time you use it, and then works without the internet. Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
-  Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too.
+  Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too. Press a citation to see where
+  the paper's own PDF comes closest to your sentence ([how it works](../guide/citations-that-show-the-passage.md)).
+- **Numbers that keep up**: a number pasted from a sheet or a notebook, and a notebook's figure, remember where they came
+  from. When that changes, a card offers the new one, and nothing moves until you keep it
+  ([how it works](../guide/numbers-that-keep-up.md)). Before you share, [Second look](../guide/second-look.md) also works
+  p values out again and looks the papers you cite up.
 - **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
 - **Email as Word** and **Email as PDF** in **Share** put the document on a new message in Mail. With no
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
+- **Share so others can repeat it…** (in **Share**) puts the paper, its data, its notebooks and its references in one folder,
+  and can run it from the start first ([how it works](../guide/a-folder-others-can-repeat.md)).
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
   keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
@@ -244,8 +251,8 @@ Your calendars by day, week or month.
   calendar file and on CalDAV servers; Outlook calendars show it but do not take changes to it yet.
 - **Going?** in an invitation someone sent you: **Yes**, **No** or **Maybe**, as Google Calendar, kept at once (a
   repeating event asks which times it is for). You are known by your mail and calendar account addresses. Your answer is
-  kept in the calendar file and on CalDAV servers; Mobius sends no reply mail of its own. **Answer** on an invitation in
-  Home opens the event here.
+  kept in the calendar file and on CalDAV servers; Mobius sends no reply mail of its own. **Answer** on an invitation on
+  the Desk opens the event here.
 - **Record meeting** (right-click an event, or in its details) opens the event's page in the **Meetings** notebook,
   named for its day and title and saying which event it was and who is on it, and starts listening as Notes' Record a meeting does.
   The same event opens the same page again.
@@ -332,6 +339,8 @@ Spreadsheets with formulas.
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
   Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
   checkboxes go out as TRUE and FALSE.
+- **What stands out…** (in **Add**) looks at every pair of columns for things that go together, checks each in rows it kept
+  back, and can plan a test of one with new measurements ([how it works](../guide/what-stands-out.md)).
 - **Protect sheet** (under the workbook's name) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
   password: it guards against slips. Right-click cells and choose **Leave open when protected** first, and those can still be filled in, such as the
   inputs of a calculator: they are tinted, and Tab goes from one to the next. Excel files keep both (Protect Sheet, and
@@ -341,6 +350,8 @@ Spreadsheets with formulas.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Email as Excel** and **Email as PDF** in **Share** put the workbook on a new message in Mail. With no
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
+- **Units**: a unit in a heading, such as `Length (m)`, shows in grey, formulas get theirs, and adding a length to a time says
+  so ([how it works](../guide/units.md)).
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
   An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, times, money and
   percentages you typed go out as numbers Excel can sort and add up.
@@ -466,8 +477,11 @@ files.
 - **SQL cells** (Add, **SQL cell**) begin with `%%sql` and the name of one of your databases, then a query; they read the
   database and never change it. With only one database, its name can be left out.
 - **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**
-  draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
+  draws it as columns, a line, an area, points or a map: choose the column along the bottom and the numbers drawn. The notebook
   keeps the choice.
+- **Math, measurements and simulations**: equations are drawn and each step is checked, points take error bars and a fitted
+  line, **Try many cases…** makes a map of every mix of two numbers, and known answers show as right or not
+  ([how it works](../guide/notebook-checks.md)).
 - **Notebook with Mobius…** (under its name, or Ctrl+K): say what to find out or do ("chart the totals by
   month", "load the CSV beside this notebook and summarize it") and Mobius writes the cells, which you keep or
   discard, then run.
@@ -724,7 +738,7 @@ under Projects in Knowledge keep their names.
 - **Other spaces stay their own.** A chat in one space reads something kept only in another once you attach it there, or
   ask with it open. What is in no space is read everywhere, and so is everything by a chat outside spaces.
 - **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
-  (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
+  (documents, sheets, slides, designs, whiteboards, tasks, and events in the calendar), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the same menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

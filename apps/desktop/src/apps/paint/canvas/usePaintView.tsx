@@ -13,31 +13,31 @@ const CLEAR = { left: 76, top: 64, right: 24, bottom: 24 } as const;
 
 export function usePaintView(w: WithPaintState) {
   const {
-    box, open, setView, view, paint, layer, flat, desk, angle,
+    box, open, setView, view, paint, layer, flat, angle,
   } = w;
   /** The whole picture in sight. With the Desk on the tools lie over the view, so it stands clear of them. */
   const whole = useCallback(() => {
     if (!box.w || !box.h) return;
-    const at = desk ? { left: CLEAR.left, top: CLEAR.top, w: Math.max(80, box.w - CLEAR.left - CLEAR.right), h: Math.max(80, box.h - CLEAR.top - CLEAR.bottom) } : { left: 0, top: 0, w: box.w, h: box.h };
-    const z = fitZoom(open.width, open.height, at.w, at.h, desk ? 0 : undefined);
+    const at = { left: CLEAR.left, top: CLEAR.top, w: Math.max(80, box.w - CLEAR.left - CLEAR.right), h: Math.max(80, box.h - CLEAR.top - CLEAR.bottom) };
+    const z = fitZoom(open.width, open.height, at.w, at.h, 0);
     const v = { zoom: z, x: at.left + (at.w - open.width * z) / 2, y: at.top + (at.h - open.height * z) / 2 };
     fitView.current = v;
     setView(v);
-  }, [box.w, box.h, open.width, open.height, desk]);
+  }, [box.w, box.h, open.width, open.height]);
   /** Filling is what was asked for last, so it fills again when there is room to. */
   const filling = useRef(false);
   const fit = useCallback(() => { filling.current = false; whole(); }, [whole]);
   /** The picture to the window's edges, as it opens with the Desk on; the whole of it where that would hide much. */
   const fill = useCallback(() => {
     filling.current = true;
-    const z = desk && box.w && box.h ? fillZoom(open.width, open.height, box.w, box.h) : null;
+    const z = box.w && box.h ? fillZoom(open.width, open.height, box.w, box.h) : null;
     if (z === null) { whole(); return; }
     const v = { zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 };
     fitView.current = v;
     setView(v);
-  }, [box.w, box.h, open.width, open.height, desk, whole]);
+  }, [box.w, box.h, open.width, open.height, whole]);
   /** The picture is behind the bar and everything over the view, so what lies on it is told so. */
-  const covers = desk && angle === 0 && view.x <= 0 && view.y <= 0 && view.x + open.width * view.zoom >= box.w - 1 && view.y + open.height * view.zoom >= box.h * 0.5;
+  const covers = angle === 0 && view.x <= 0 && view.y <= 0 && view.x + open.width * view.zoom >= box.w - 1 && view.y + open.height * view.zoom >= box.h * 0.5;
   // While the view is still as fitted (not zoomed or moved since), it fits again when the view's size changes: a
   // picture opened while Paint was out of sight (Edit in Paint from Photo) is fitted to the room it then gets.
   const fitView = useRef<typeof view | null>(null);

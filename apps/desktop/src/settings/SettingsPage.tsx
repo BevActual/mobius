@@ -12,7 +12,8 @@ import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
-import { AppSidebar, IconButton, KeyCaps, ONE_BAR, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
+import { afterPaint } from '../ui/frame';
+import { AppSidebar, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../common/library/file-icons';
 import './settings.css';
@@ -143,7 +144,10 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   );
 
   useEffect(() => {
-    (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
+    const search = (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]');
+    search?.focus();
+    // Ctrl+K gives the keyboard back to where it was as it closes: here it was asked for Settings.
+    return afterPaint(() => { if (![sidebar, root.current].some((el) => el?.contains(document.activeElement))) search?.focus(); });
   }, [sidebar]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -255,8 +259,6 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
     if (next) next.focus();
     else if (e.key === 'ArrowUp') (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
   };
-
-  const one = useOneBar();
   const split = current?.linksAfter ?? current?.subpages.length;
   const group = (page: SettingsSubpage) => current && (
     <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
@@ -287,19 +289,12 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   return (
     <section ref={root} className="settings-page" role="region" aria-label="Settings">
       {/* At the page's own corner: Settings has no tool row to put them in. */}
-      {one ? (
-        <ToolbarControls label="Settings" tab={ONE_BAR}>
+      <ToolbarControls label="Settings">
           <div className="one-group">
             <OneTool tool={{ label: 'Back', title: `Back (${MAC ? 'Cmd+[' : 'Alt+Left'})`, icon: BACK, disabled: trail.at === 0, run: () => step(-1) }} />
             <OneTool tool={{ label: 'Forward', title: `Forward (${MAC ? 'Cmd+]' : 'Alt+Right'})`, icon: FORWARD, disabled: trail.at >= trail.places.length - 1, run: () => step(1) }} />
           </div>
         </ToolbarControls>
-      ) : (
-        <div className="settings-steps" role="group" aria-label="Settings">
-          <IconButton label="Back" keys={MAC ? 'Cmd+[' : 'Alt+Left'} icon={BACK} disabled={trail.at === 0} onClick={() => step(-1)} />
-          <IconButton label="Forward" keys={MAC ? 'Cmd+]' : 'Alt+Right'} icon={FORWARD} disabled={trail.at >= trail.places.length - 1} onClick={() => step(1)} />
-        </div>
-      )}
       <div className="settings-body">
         {sidebar ? createPortal(nav, sidebar) : ownsNav ? null : nav}
         <div ref={content} className="settings-content">

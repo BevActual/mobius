@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from '../../../common/basics/ContextMenu';
-import { BAR_ICONS, Button, Dialog, OneBarTools, useListPlace, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarTools, useListPlace, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { newItemIn, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
@@ -23,7 +23,7 @@ export const VIEWS_WORDS: SidebarWords = { app: 'Dashboards', group: 'folder', g
 /** A new view in the open view's folder, or the first, or a folder made for it. */
 export const newView = (views: NotesState) => newItemIn(views, views.page?.path.split('/')[0], VIEWS_WORDS.defaultGroup);
 
-/** The view pinned to Home (one at a time), kept on this computer. */
+/** The view the Desk shows as its widgets (one at a time), kept on this computer. */
 const PIN_KEY = 'mobius.home.view';
 const PIN_EVENT = 'mobius:home-view';
 export function pinnedViewPath(): string | null {
@@ -33,6 +33,21 @@ export function setPinnedViewPath(path: string | null): void {
   try { if (path) window.localStorage.setItem(PIN_KEY, path); else window.localStorage.removeItem(PIN_KEY); } catch { /* Not kept. */ }
   window.dispatchEvent(new CustomEvent(PIN_EVENT));
 }
+/** The widgets that were on the Desk before a dashboard took their place. */
+const BEFORE_KEY = 'mobius.home.view-before';
+/** A dashboard's tiles on the Desk in place of the widgets there; taken off, those are back. */
+export function showOnDesk(path: string, on: boolean): void {
+  try {
+    const now = pinnedViewPath(), before = window.localStorage.getItem(BEFORE_KEY);
+    if (on) {
+      if (now && now !== path && !before) window.localStorage.setItem(BEFORE_KEY, now);
+      setPinnedViewPath(path);
+    } else {
+      window.localStorage.removeItem(BEFORE_KEY);
+      setPinnedViewPath(before && before !== path ? before : null);
+    }
+  } catch { setPinnedViewPath(on ? path : null); }
+}
 /** The pinned view's path (or a space's own), following a pin or unpin anywhere in the window. */
 export function usePinnedView(space = ''): string | null {
   const [, again] = useState(0);
@@ -40,7 +55,7 @@ export function usePinnedView(space = ''): string | null {
   return widgetsPath(space);
 }
 
-/** Says that a view was changed from outside its page, so the one shown on the Desk or Home reads it again. */
+/** Says that a view was changed from outside its page, so the one shown on the Desk reads it again. */
 export const TILES_EVENT = 'mobius:view-tiles';
 
 /** Where a space keeps its widgets: the view pinned to the Desk, or the space's own, made the first time it is needed. */
@@ -217,7 +232,6 @@ interface Props {
 
 /** One view: its tiles in a grid, each live from its app. Edit rearranges them; Mobius's changes come dashed. */
 export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases = [] }: Props) {
-  const one = useOneBar();
   const schedules = useSchedules();
   const pinned = usePinnedView();
   const parsed = useMemo(() => (views.page ? parseView(views.text) : null), [views.page, views.text]);
@@ -225,18 +239,16 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const tables = useTileTables(view?.tiles ?? []);
   const sources: ViewSources = { ...apps, schedules, tables };
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; tile: Tile } | null>(null);
   /** The Table tile whose table and columns are being chosen. */
   const [choosing, setChoosing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ tile: Tile; at: number; path: string } | null>(null);
   const [tick, setTick] = useState(0);
-  const addButton = useRef<HTMLButtonElement>(null);
   // The tiles say "today" and "left today": they read the clock again each minute.
   useEffect(() => { const id = window.setInterval(() => setTick((n) => n + 1), 60_000); return () => window.clearInterval(id); }, []);
   const now = useMemo(() => fixedNow ?? new Date(), [fixedNow, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setEditing(false); setAdding(false); setRemoved(null); setChoosing(null); }, [views.page?.path]);
+  useEffect(() => { setEditing(false); setRemoved(null); setChoosing(null); }, [views.page?.path]);
 
   const file = views.page ? `views/${views.page.path}` : null;
   const { before, keep, discard } = useFileReview(review, file, views.page?.base);
@@ -270,7 +282,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const save = (next: View) => views.edit(writeView(next));
   // A Table tile starts on the first table there is; its menu picks another.
   const firstTable = databases.flatMap((d) => d.tables.map((t) => ({ database: d.name, table: t.name })))[0];
-  const add = (kind: TileKind) => { save(addTile(view, kind, kind === 'database' && firstTable ? firstTable : {})); setAdding(false); };
+  const add = (kind: TileKind) => { save(addTile(view, kind, kind === 'database' && firstTable ? firstTable : {})); };
   const remove = (tile: Tile) => { save(removeTile(view, tile.id)); setRemoved({ tile, at: view.tiles.findIndex((t) => t.id === tile.id), path: views.page!.path }); };
   const undoRemove = () => {
     if (!removed || removed.path !== views.page?.path || view.tiles.some((t) => t.id === removed.tile.id)) { setRemoved(null); return; }
@@ -300,33 +312,17 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   };
 
   const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }));
-  const onHome = pinned === views.page.path;
-  const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
+  const onDesk = pinned === views.page.path;
+  const pinTool: BarTool = { label: 'Show on the Desk', title: onDesk ? 'On the Desk: press to take it off, and your widgets are back' : 'Show on the Desk: this dashboard’s tiles are the Desk’s widgets', icon: BAR_ICONS.pin, pressed: onDesk, run: () => showOnDesk(views.page!.path, !onDesk) };
   const chosen = view.tiles.find((t) => t.id === choosing);
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
       {removed && <ToolbarUndoFrom undo={undoRemove} canRedo={false} />}
-      {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
+      <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
         [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
         [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
-      ]} /> : (<div className="views-bar" role="toolbar" aria-label="View">
-        <span className="views-bar-gap" />
-        <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
-        <div className="views-add">
-          <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
-          {adding && (
-            <ContextMenu
-              x={Math.max(8, (addButton.current?.getBoundingClientRect().right ?? 0) - 200)}
-              y={(addButton.current?.getBoundingClientRect().bottom ?? 0) + 4}
-              label="Add tile"
-              items={TILE_KINDS.map((k) => ({ label: kindName(k), run: () => add(k.kind) }))}
-              onClose={() => setAdding(false)}
-            />
-          )}
-        </div>
-        {view.tiles.length > 0 && <button type="button" className={editing ? 'btn primary' : 'btn'} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>}
-      </div>)}
+      ]} />
       {views.message && <p className="views-message" role="alert">{views.message}</p>}
       <div className="views-scroll">
       <header className="views-head">
@@ -422,71 +418,5 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
         </div>
       )}
     </section>
-  );
-}
-
-/**
- * The view pinned to Home: its tiles, live, read from its file (Home shows it whatever is open in Views). A tile's
- * rows open what they show; the title opens the view.
- */
-export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { path: string; apps: Omit<ViewSources, 'schedules'>; onOpen: (target: TileTarget) => void; onOpenView: (path: string, title: string) => void; now?: Date }) {
-  const schedules = useSchedules();
-  const [view, setView] = useState<View | null>(null);
-  useEffect(() => {
-    let live = true;
-    const api = window.mobius.views;
-    const load = () => void api?.read(path).then((r) => {
-      if (!live) return;
-      const parsed = 'content' in r ? parseView(r.content) : null;
-      setView(parsed && 'view' in parsed ? parsed.view : null);
-    }).catch(() => undefined);
-    load();
-    const id = window.setInterval(load, 60_000);
-    const off = api?.onChanged(load);
-    window.addEventListener(TILES_EVENT, load);
-    return () => { live = false; window.clearInterval(id); off?.(); window.removeEventListener(TILES_EVENT, load); };
-  }, [path]);
-  const change = async (next: View) => { setView(next); await window.mobius.views?.save(path, writeView(next), null); };
-  const tables = useTileTables(view?.tiles ?? []);
-  if (!view || view.tiles.length === 0) return null;
-  const now = fixedNow ?? new Date();
-  const sources: ViewSources = { ...apps, schedules, tables };
-  const title = path.split('/').pop()!.replace(/\.json$/, '');
-  return (
-    <div className="desk-group home-view" role="group" aria-label={`Pinned view: ${title}`}>
-      <h3 className="desk-head home-view-head">
-        <button type="button" className="home-view-title" title="Open this view" onClick={() => onOpenView(path, title)}>{title}</button>
-        <button type="button" className="home-view-unpin" onClick={() => setPinnedViewPath(null)}>Unpin from Home</button>
-      </h3>
-      <ul className="views-grid" role="list" aria-label="Tiles">
-        {view.tiles.map((tile) => {
-          const content = tileContent(tile, sources, now);
-          const name = tileTitle(tile);
-          return (
-            <li key={tile.id} className="view-tile" data-size={tile.size} data-kind={tile.kind} style={tileTint(content.app)} aria-label={tileSummary(name, content)}>
-              <header className="view-tile-head">
-                <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)}><AppIcon app={content.app} /><span>{name}</span></button>
-              </header>
-              {tile.card && <MadeBody card={tile.card} onTick={(row, done) => void change(changeTile(view, tile.id, { card: ticked(tile.card!, row, done) }))} />}
-              {content.count && <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>}
-              {content.rows.length > 0 ? (
-                <ul className="view-tile-rows" role="list">
-                  {content.rows.map((row) => (
-                    <li key={row.key}>
-                      <button type="button" className="view-tile-row" data-tone={row.tone} onClick={() => onOpen(row.target)}>
-                        {row.color && <span className="view-tile-dot" aria-hidden="true" style={{ background: row.color }} />}
-                        <span className="view-tile-text">{row.text}</span>
-                        {row.detail && <span className="view-tile-detail">{row.detail}</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : content.empty ? <p className="view-tile-empty">{content.empty}</p> : null}
-              {content.more > 0 && <button type="button" className="view-tile-all" onClick={() => onOpen(content.target)}>{content.more} more</button>}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }

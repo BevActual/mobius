@@ -92,7 +92,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   useEffect(() => { const on = () => here.current(); window.addEventListener(ASK_HERE, on); return () => window.removeEventListener(ASK_HERE, on); }, []);
   const start = (run: () => void) => { dictation.clearProblem(); setAskedIn(chat); setQuestion(''); going.current = true; run(); };
   const send = (e: FormEvent) => { e.preventDefault(); const q = question.trim(); if (q && !busy && ready) start(() => onAsk(q, words)); };
-  const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : paused ? 'Paused' : busy ? 'Working' : 'Ask';
+  const label = panelOpen && !busy ? 'Close' : needsYou ? activity?.word ?? 'Needs you' : paused ? 'Paused' : busy ? activity?.word ?? 'Working' : 'Ask';
   const doing = paused ? `Paused${paused.step > 0 ? ` at step ${paused.of ? `${Math.min(paused.step, paused.of)} of ${paused.of}` : paused.step}` : ''}` : activity?.label ?? 'Working';
   const button = (
     <button type="button" className="one-tool one-ask" data-mobius-face data-working={busy || undefined} data-needs-you={needsYou || undefined} aria-pressed={panelOpen || undefined}
