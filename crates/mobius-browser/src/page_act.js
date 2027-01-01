@@ -14,41 +14,106 @@
   const called = el ? `[${ask.n}] "${clean(name)}"` : '';
 
   // ---- what is final ----
-  const DOES = /\b(send|submit|pay|purchase|buy|order|check ?out|delete|remove|erase|uninstall|install|transfer|confirm|sign|publish|post|share|reply|forward|accept|approve|format|reset|empty|discard|wipe|donate|subscribe|unsubscribe|book|reserve|invite|apply|withdraw|deactivate|save|update|register|enrol|enroll|finish|complete|bid|vote|report|block)\b/i;
-  const LINK_DOES = /^(delete|remove|erase|unsubscribe|confirm|pay\b|place|buy now|cancel .|withdraw|deactivate|accept|approve|send)/i;
-  const MOVES = /^(next|continue|back|previous|go back|search|find|filter|filters|apply filters?|show|view|see|read|more|load more|close|cancel|open|edit|choose|select|details|skip|menu|go|ok|start|sign ?in|log ?in|sort|expand|collapse|play|pause)\b[^,;]{0,40}$|^add to (cart|basket|bag|list|wish ?list|favou?rites)$|^[×✕x<>‹›«»+−-]$/i;
+  // Only what is known to move about, look or open something is pressed without asking. Every other name is final: a list
+  // of the words that do something is never whole.
+  const DOES = /\b(send|submit|pay|purchase|buy|order|check.?out|delete|remove|erase|uninstall|install|transfer|confirm|sign|publish|post|share|reply|forward|accept|approve|format|reset|empty|discard|wipe|donate|subscribe|unsubscribe|book|reserve|invite|apply|withdraw|deactivate|save|update|register|enrol|enroll|finish|complete|bid|vote|report|block|agree|authori[sz]e|allow|grant|renew|upgrade|redeem|claim|sell|trade|charge|archive|follow|log.?out|sign.?out|turn o(n|ff)|close (my |your |this |the )?account)\b/i;
+  /** In what only shows something, "order" or "report" is a thing and not an act. */
+  const BUT_DOES = /\b(and|then|pay|buy|purchase|send|delete|remove|submit|confirm|accept|agree|approve|sign|transfer|donate|subscribe|unsubscribe|place|save|publish|apply|install|cancel|withdraw|everyone|public)\b|[&+$€£¥]/i;
+  const LOOKS = /^(search|find|filter|filters|sort|show|view|see|read|expand|collapse|edit|next|previous|prev)\b.{0,60}$/i;
+  const THING = '(?:the |this |a |an |your |my )?(?:main |date |time |side |navigation |more |image |photo )?(?:menu|dialog|window|pop-?up|panel|banner|search|filters?|tab|details|message|notification|notice|options|calendar|picker|map|list|gallery|image|photo|picture|video|preview|sidebar|drawer|navigation|description|results)';
+  const MOVES = new RegExp(`^(?:${[
+    'back(?: to .{1,40})?', 'go back(?: to .{1,40})?', 'go to (?:the )?(?:next|previous|first|last)? ?(?:page|slide|step|month|week|day|top|results|cart|basket|bag|home ?page)',
+    'menu', 'details', 'less', `more(?: (?:details|options|info|information|filters|results|photos|reviews|dates|times))?`, 'load more.{0,30}', 'learn more.{0,40}',
+    `(?:open|close|hide)(?: ${THING})?`, 'open in (?:a )?new (?:tab|window)', 'cancel', 'cancel (?:and go back|editing)',
+    '(?:apply|clear|reset)(?: all)? filters?', 'clear (?:the )?search', 'skip', 'skip (?:for now|intro|this step|to (?:the )?(?:main )?content)',
+    '(?:choose|select|pick)(?: (?:a |an |the |your |all )?(?:dates?|times?|seats?|size|colou?r|files?|photos?|images?|options?|rooms?|flights?|language|country|quantity|location|store|all|none))?',
+    '(?:play|pause|mute|unmute)(?: (?:video|audio|trailer|sound|music|slideshow))?', 'sign ?in', 'log ?in', 'add to (?:cart|basket|bag|list|wish ?list|favou?rites)', 'x',
+  ].join('|')})$`, 'i');
+  /** They go on with whatever is asked: fine on a plain page, final in a box that asks something or beside what was filled in. */
+  const GOES_ON = /^(go|continue(?: (?:reading|shopping|browsing|to (?:the )?(?:next step|results|cart|basket|bag|site|checkout)))?)$/i;
+  const DATE = /^(?:[\s.,:/–-]|\d+(?!\d)(?:st|nd|rd|th)?|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|january|february|march|april|august|september|october|november|december|mon|tues?|wed|thu(?:rs)?|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|am|pm)(?![a-z]))+$/i;
+  const SIGN = /^[×✕✖<>‹›«»←→↑↓▲▼▶◀❮❯+−–…⋯⋮☰-]+$/;
+  const LINK_DOES = /^(yes|ok|delete|remove|erase|unsubscribe|confirm|pay\b(?! gap)|make (a )?payment|place|buy now|cancel .|withdraw|deactivate|accept|approve|send|agree|authori[sz]e|allow|grant|redeem|claim|renew|log ?out|sign ?out|turn o(n|ff)|stop .|leave .|follow$|start .*(trial|subscription)|close (my |your |this |the )?account)\b/i;
+  const LINK_TO = /(^|[/?&=_-])(delete|remove|unsubscribe|log-?out|sign-?out|confirm|approve|deactivate)($|[/?&=._-])/i;
   const AGREES = /\b(agree|accept|consent|terms|conditions|authori[sz]e|certify|confirm|declare|acknowledge|waive)\b/i;
-  const CANCELS = /^cancel (?!and go back|editing)\S/i;
+  const TEXT = ['text', 'search', 'email', 'tel', 'url', 'number'];
   const secrets = (root) => [...root.querySelectorAll('input')].filter((i) => i.type !== 'hidden' && secret(i));
+  /** A box that looks something up, where Enter and its button only show what was found. */
+  const searches = (i) => i.type === 'search' || i.getAttribute('role') === 'searchbox' || !!i.closest('[role="search"],search') || /^(q|query|search)$/i.test(i.name ?? '') || /^(search|find|filter)\b/i.test(nameOf(i));
   const ofForm = (form) => {
-    const pays = secrets(form).some((i) => i.type !== 'password');
-    const signs = secrets(form).some((i) => i.type === 'password');
-    const looks = form.getAttribute('role') === 'search' || form.closest('[role="search"]') || (form.method === 'get' && [...form.elements].filter((i) => ['text', 'search'].includes(i.type)).length === 1 && form.querySelectorAll('textarea,input[type="file"]').length === 0);
-    return { pays, signs, looks };
+    const boxes = [...form.elements].filter((i) => i.tagName === 'TEXTAREA' || (i.tagName === 'INPUT' && [...TEXT, 'file'].includes(i.type)));
+    return { pays: secrets(form).some((i) => i.type !== 'password'), signs: secrets(form).some((i) => i.type === 'password'), looks: form.matches('[role="search"],[role="search"] *,search *') || (boxes.length === 1 && searches(boxes[0])) };
   };
+  const up = (e) => e.parentElement ?? e.getRootNode().host ?? null;
+  /** The box over the page a thing is in, also one the page does not call a dialog. */
+  const DIALOG = 'dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  const boxOf = (b) => {
+    for (let e = b; e; e = up(e)) {
+      if (e.matches(DIALOG)) return e;
+      // Not the page itself, which some apps lay out the same way.
+      if (e !== b && win.getComputedStyle(e).position === 'fixed') { const long = asked(e).length; if (long < 600 || long < doc.body.innerText.length / 2) return e; }
+    }
+    return null;
+  };
+  /** What a box over the page says, without its buttons. */
+  const asked = (box) => { let t = ''; const walk = (n) => { if (n.nodeType === 3) t += ` ${n.data}`; else if (n.nodeType !== 1 || !n.matches('button,a,[role="button"],script,style')) for (const c of (n.shadowRoot ?? n).childNodes) walk(c); }; walk(box); return t; };
+  const filledIn = (b) => [...doc.querySelectorAll('input,textarea,select')].some((i) => (i.tagName !== 'INPUT' || TEXT.includes(i.type)) && i.value && !searches(i) && (!b.form || !i.form || i.form === b.form) && i.getBoundingClientRect().width > 1);
   /** Why pressing this can't be taken back, or null. */
   const finalBy = (b) => {
-    const said = clean(nameOf(b), 200);
-    const form = b.form ?? null;
+    const said = clean(nameOf(b), 200), seen = clean(b.innerText, 200);
+    const words = said.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/[’]/g, "'");
+    const role = b.getAttribute('role'), form = b.form ?? null, box = boxOf(b);
     const submits = form && ((b.tagName === 'BUTTON' && b.type === 'submit') || (b.tagName === 'INPUT' && ['submit', 'image'].includes(b.type)));
-    const link = b.tagName === 'A' && b.hasAttribute('href') && !/^(#|javascript:)/i.test(b.getAttribute('href'));
+    const acts = { final: 'its words say it does something' };
     if (submits) {
       const f = ofForm(form);
       if (f.signs) return { person: 'it signs in' };
       if (f.pays) return { final: 'its form holds payment or personal details' };
-      if (f.looks) return null;
+      if (f.looks && (!DOES.test(said) || /^(submit|go|ok)$/i.test(words))) return null;
     }
-    if (!said && !b.hasAttribute('aria-haspopup') && !b.hasAttribute('aria-expanded')) return { final: 'it has no name, so what it does is not clear' };
-    if (CANCELS.test(said)) return { final: 'it cancels something' };
-    if (link) return LINK_DOES.test(said) ? { final: 'its words say it does something' } : null;
-    if (MOVES.test(said) && !/\b(pay|order|buy|send|delete|submit)\b/i.test(said)) return null;
-    if (b.hasAttribute('aria-haspopup') || b.hasAttribute('aria-expanded') || ['tab', 'option', 'gridcell', 'menuitemcheckbox', 'menuitemradio', 'combobox'].includes(b.getAttribute('role')) || b.tagName === 'SUMMARY') return null;
-    if (DOES.test(said)) return { final: 'its words say it does something' };
+    const opens = (b.hasAttribute('aria-haspopup') && b.getAttribute('aria-haspopup') !== 'false') || b.hasAttribute('aria-expanded') || ['tab', 'option', 'gridcell', 'menuitemcheckbox', 'menuitemradio', 'combobox'].includes(role) || b.tagName === 'SUMMARY';
+    if (!said) return opens ? null : { final: 'it has no name, so what it does is not clear' };
+    const href = b.tagName === 'A' ? b.getAttribute('href') : null;
+    // A link goes somewhere. One in a box over the page, or drawn as a button, is judged as a button.
+    if (href && !/^(#?$|javascript:)/i.test(href.trim()) && role !== 'button' && !box?.matches(DIALOG)) return LINK_DOES.test(words) || LINK_TO.test(href) || (box && GOES_ON.test(words)) ? acts : null;
+    if (b.getAttribute('role') === 'switch') return { final: 'a switch takes effect at once' };
+    const looks = LOOKS.exec(words);
+    if (looks && !BUT_DOES.test(said) && !BUT_DOES.test(seen)) return null;
+    // What is seen on it counts beside the name it gives itself.
+    const moves = MOVES.test(words);
+    if (DOES.test(seen) && !moves) return acts;
+    if (moves) {
+      const verb = /^(cancel|close)/i.exec(words)?.[1];
+      return verb && box && new RegExp(`\\b${verb}`, 'i').test(asked(box)) ? { final: `the box it is in asks whether to ${verb.toLowerCase()} something` } : null;
+    }
+    if (GOES_ON.test(words)) return submits ? { final: 'it sends the form' } : box ? { final: 'it says yes to what the box over the page asks' } : filledIn(b) ? { final: 'it goes on with what was filled in' } : null;
+    if (DOES.test(said)) return acts;
     if (submits) return { final: 'it sends the form' };
-    // Words in another language are not known here, so they are asked about, unless they are a date or a number.
-    const lang = (b.closest('[lang]')?.lang || doc.documentElement.lang || 'en').toLowerCase();
-    if ((!lang.startsWith('en') || /[^\u0000-\u024f\u2000-\u2bff]/.test(said)) && !/^[\d\s.,:/–-]+$/.test(said) && !b.closest('[role="grid"],table')) return { final: 'its words are in a language Mobius does not judge by itself' };
-    return null;
+    if (opens || DATE.test(said) || SIGN.test(said)) return null;
+    // A row of a list opens what it shows.
+    if (!box && b.matches('tr,li,article,[role="row"],[role="listitem"],[role="treeitem"]')) return null;
+    return { final: 'what it does is not clear from its words' };
+  };
+  /** Why ticking this is not Mobius's to do, or null. */
+  const agreesBy = (e, on) => (e.getAttribute('role') === 'switch' ? { final: 'a switch takes effect at once' } : on && AGREES.test(nameOf(e)) ? { final: 'it agrees to something for the person' } : null);
+  const isTick = (e) => ['checkbox', 'radio'].includes(e.type) || (e.hasAttribute?.('aria-checked') && !/^menuitem/.test(e.getAttribute('role') ?? ''));
+  const isOn = (e) => e.checked ?? e.getAttribute('aria-checked') === 'true';
+  /** Why a key can't be pressed there without asking, or null. */
+  const finalKey = (target, key) => {
+    if (key !== 'Enter' && key !== ' ') return null;
+    if (isTick(target)) return agreesBy(target, !isOn(target));
+    const text = target.isContentEditable || target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && !['submit', 'button', 'image', 'reset', 'file', 'range', 'color'].includes(target.type));
+    if (text) {
+      if (key === ' ') return null;
+      if (!target.isContentEditable && searches(target) && (!target.form || !(ofForm(target.form).pays || ofForm(target.form).signs))) return null;
+      // A list that is open with a choice marked: Enter takes that choice.
+      if (target.getAttribute('aria-expanded') === 'true' && target.getAttribute('aria-activedescendant')) return null;
+      const button = target.form?.querySelector('button:not([type]),button[type="submit"],input[type="submit"]');
+      const why = button && finalBy(button);
+      return why?.person ? why : { final: 'Enter may send what is written' };
+    }
+    if (target === doc.body || target === doc.documentElement) return key === 'Enter' && doc.querySelector('dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]') ? { final: 'Enter may say yes to what the box over the page asks' } : null;
+    return target.tagName === 'SELECT' ? null : finalBy(target);
   };
   const stop = (why) => (why.person ? no(`${called} is for the person: ${why.person}. Ask them to do it on the page, then look again.`, { person: true }) : no(`${called} was not pressed: ${why.final}. Use browser.commit for it, so the person is asked.`, { final: true }));
 
@@ -143,7 +208,8 @@
       const is = () => el.checked ?? el.getAttribute('aria-checked') === 'true';
       if (el.checked === undefined && !el.hasAttribute('aria-checked')) return no(`${called} is not something to tick`);
       if (is() === ask.on) return { ok: true, what: `${called} was already ${ask.on ? 'on' : 'off'}` };
-      if (ask.on && AGREES.test(name) && !ask.agreed) return stop({ final: 'it agrees to something for the person' });
+      const why = agreesBy(el, ask.on);
+      if (why && !ask.agreed) return stop(why);
       bring();
       ring(shown(el), ask.on ? 'Ticking' : 'Unticking');
       press(el);
@@ -153,8 +219,7 @@
       const bad = usable();
       if (bad) return bad;
       if (['INPUT', 'TEXTAREA'].includes(el.tagName) && !['submit', 'button', 'image', 'reset', 'checkbox', 'radio'].includes(el.type)) { bring(); ring(el, 'Opening'); press(el); return { ok: true, what: `pressed ${called}` }; }
-      if (['checkbox', 'radio'].includes(el.type) && AGREES.test(name) && !ask.agreed) return stop({ final: 'it agrees to something for the person' });
-      const why = finalBy(el);
+      const why = isTick(el) ? agreesBy(el, true) : finalBy(el);
       if (why && (why.person || !ask.agreed)) return stop(why);
       bring();
       ring(shown(el), `Pressing ${clean(name, 30)}`);
@@ -162,14 +227,12 @@
       return { ok: true, what: `pressed ${called}` };
     }
     case 'key': {
-      const target = el ?? doc.activeElement ?? doc.body;
+let target = el ?? doc.activeElement ?? doc.body;
+      while (!el && target.shadowRoot?.activeElement) target = target.shadowRoot.activeElement;
       if (target.type === 'password' || (target.tagName === 'INPUT' && secret(target))) return no('the keyboard is in a box only the person types in', { person: true });
       const form = target.tagName === 'INPUT' ? target.form : null;
-      if (ask.key === 'Enter' || ask.key === ' ') {
-        const pressed = target.matches?.('button,a[href],[role="button"],input[type="submit"]') ? target : ask.key === 'Enter' && form ? form.querySelector('button:not([type]),button[type="submit"],input[type="submit"]') : null;
-        const why = pressed ? finalBy(pressed) : ask.key === 'Enter' && form && !ofForm(form).looks ? { final: 'Enter sends the form' } : ask.key === 'Enter' && target.isContentEditable ? { final: 'Enter may send what is written' } : null;
-        if (why && (why.person || !ask.agreed)) return no(`${ask.key === ' ' ? 'Space' : ask.key} was not pressed: ${why.person ?? why.final}. ${why.person ? 'Ask the person to do it.' : 'Use browser.commit for it, so the person is asked.'}`, why.person ? { person: true } : { final: true });
-      }
+      const why = finalKey(target, ask.key);
+      if (why && (why.person || !ask.agreed)) return no(`${ask.key === ' ' ? 'Space' : ask.key} was not pressed: ${why.person ?? why.final}. ${why.person ? 'Ask the person to do it.' : 'Use browser.commit for it, so the person is asked.'}`, why.person ? { person: true } : { final: true });
       if (el) { bring(); el.focus({ preventScroll: true }); }
       const code = ask.key === ' ' ? 'Space' : ask.key, num = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Backspace: 8, PageUp: 33, PageDown: 34, Home: 36, End: 35 }[ask.key];
       const more = { key: ask.key, code, keyCode: num, which: num };

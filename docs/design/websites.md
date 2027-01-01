@@ -28,10 +28,20 @@ They only make it stricter: where two rules meet, the stricter one counts. `look
 scripts, through `Engine::eval`. So they work the same in Chromium and in the system web view. A thing keeps its number
 while the page is open.
 
-`page_act.js` decides what is final, not the model: by the words on a button, what its form holds (a card number, a
-password), whether it sends a form, and whether its words are in a language it can judge. A final step in `browser.act` is
-refused with a pointer to `browser.commit`. When in doubt, it is final. `browser.commit` checks that the thing still has
-the name the person saw on the card.
+`page_act.js` decides what is final, not the model. It keeps a list of what is harmless, and everything else is final: a
+list of the words that do something is never whole. Without asking it presses:
+
+- names that only look, move or open: Next, Back, Show more, View order history, Search flights, Close menu, Choose a date;
+- adding to a basket, dates, times, arrows, tabs, what opens a menu, and a row of a list;
+- links, except those whose words or address do something, and those in a box over the page, which are judged as buttons;
+- Continue and Go, only when no box over the page asks something and nothing was filled in beside them.
+
+Yes, OK and Proceed always ask, and so do Cancel and Close in a box that asks whether to cancel or close something. A
+switch takes effect at once, so it asks. Enter asks in every text box that isn't a search. What is seen on a button counts
+beside the name it gives itself. A form with a password is the person's.
+
+A final step in `browser.act` is refused with a pointer to `browser.commit`, which checks that the thing still has the name
+the person saw on the card. A new harmless name goes in the list with a case in `page-scripts.spec.ts`.
 
 Secrets are known by the field's type, `autocomplete` and name. They are never typed, never read (the outline says "filled,
 kept from Mobius") and painted over in pictures. An address's secret-looking parts are left out too.
