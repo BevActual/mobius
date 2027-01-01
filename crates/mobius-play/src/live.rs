@@ -42,6 +42,9 @@ pub enum Ask {
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
     Build { on: bool },
+    /// While building, the pointer is a round brush that shapes the ground, or with `trees` or `rocks` says where
+    /// to put some; without one, it chooses and moves things.
+    Brush { with: Option<crate::brush::Hand> },
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
@@ -132,6 +135,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             if world.resource::<Building>().on != on { play_world::start_level(world) }
             crate::build::turn(world, on);
         }
+        Ask::Brush { with } => world.resource_mut::<crate::brush::Brush>().take(with),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
         Ask::Over => crate::build::over(world),
@@ -267,6 +271,8 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Ask>(s).ok();
         assert_eq!(read(r#"{"do":"build","on":true}"#), Some(Ask::Build { on: true }));
         assert_eq!(read(r#"{"do":"choose","id":"lantern-1"}"#), Some(Ask::Choose { id: Some("lantern-1".into()), see: false }));
+        assert_eq!(read(r#"{"do":"brush","with":"path"}"#), Some(Ask::Brush { with: Some(crate::brush::Hand::Path) }));
+        assert_eq!(read(r#"{"do":"brush","with":null}"#), Some(Ask::Brush { with: None }));
         assert_eq!(read(r#"{"do":"fly"}"#), None);
         assert_eq!(read(r#"{"do":"rest","on":true,"why":1}"#), None);
     }

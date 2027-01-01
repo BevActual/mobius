@@ -373,7 +373,7 @@ pub struct Flies { speed: Vector, left: f64 }
 const THROWN: f64 = 9.0;
 
 fn throw(world: &mut World, from: Vector, to: Vector, kind: String, id: &str) {
-    let stands = Stands { id: id.to_owned(), kind, at: from.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new() };
+    let stands = Stands { id: id.to_owned(), kind, at: from.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new() };
     let Some(e) = things::stand(world, &stands) else { return };
     // So that it comes down where you were when it was thrown.
     let (gap, time) = (to - from, (to - from).length() / THROWN);

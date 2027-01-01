@@ -2,6 +2,7 @@
 //! along, the wheel to come nearer; press a thing to choose it, and drag it to put it somewhere else: it stands on whatever
 //! is under the pointer, or keeps its height where nothing is. Where it was put is only said (live.rs). The files are
 //! changed by whoever keeps them, and come back as a change.
+use crate::brush::Brush;
 use crate::live::say;
 use crate::show::{Do, Kinds, Origin, placed};
 use crate::gl;
@@ -83,12 +84,12 @@ pub fn forget(world: &mut World) {
 }
 
 pub fn choose(world: &mut World, id: Option<&str>, see: bool) {
-    let at = id.and_then(|id| world.query::<(&Thing, &Place, &Size)>().iter(world).find(|(t, ..)| &*t.id == id).map(|(t, p, s)| (t.kind, *p, s.0)));
+    let at = id.and_then(|id| world.query::<(&Thing, &Place, &Size)>().iter(world).find(|(t, ..)| &*t.id == id).map(|(t, p, s)| (t.clone(), *p, s.0)));
     // Its middle, and from far enough that what is round it is seen too.
-    let sight = at.and_then(|(k, p, size)| world.resource::<Kinds>().get(k).map(|d| {
+    let sight = at.and_then(|(t, p, size)| world.resource::<Kinds>().get(&t).map(|d| {
         let middle = (d.low + d.high) * 0.5;
         // One that looks about is seen with most of what it sees.
-        let sees = world.resource::<Playing>().0.kinds[k].mind.as_ref().map_or(0.0, |m| m.sees);
+        let sees = world.resource::<Playing>().0.kinds[t.kind].mind.as_ref().map_or(0.0, |m| m.sees);
         (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, (f64::from((d.high - d.low).length()) * size).max(sees))
     }));
     let to = sight.filter(|_| see).map(|(middle, wide)| { let far = (wide * 2.6).clamp(6.0, 400.0); (middle, far, clear_way(world, id, middle, far)) });
@@ -109,7 +110,7 @@ fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f
         let from = middle - look * far;
         // Who is played is no thing of the game's squares, and stands about so high and wide.
         let stands = player.is_some_and(|at| [0.4, 1.2].iter().any(|up| { let to = at + Vector::new(0.0, 0.0, *up) - from; let along = to.dot(look); along < far && (to - look * along).length() < 1.4 }));
-        !stands && nearest(&things, &kinds, from, look, own).is_none_or(|(_, at, _)| at > far)
+        !stands && nearest(&things, &kinds, from, look, &|e, _, _| Some(e) != own).is_none_or(|(_, at, _)| at > far)
     }).unwrap_or(way)
 }
 /// Which way the camera looks, turned so and so far down.
@@ -141,13 +142,13 @@ fn enters(from: Vec3, way: Vec3, low: Vec3, high: Vec3) -> bool {
     a.min(b).max_element().max(0.0) <= a.max(b).min_element()
 }
 
-type Things<'w, 's> = Query<'w, 's, (Entity, &'static Thing, &'static Place, &'static Size)>;
-/// The nearest thing on a line, but for one: how far, and which way it faces there.
-fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, but: Option<Entity>) -> Option<(Entity, f64, Vector)> {
+pub type Things<'w, 's> = Query<'w, 's, (Entity, &'static Thing, &'static Place, &'static Size)>;
+/// The nearest thing on a line, of those that count: how far, and which way it faces there.
+pub fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, counts: &dyn Fn(Entity, &Thing, f64) -> bool) -> Option<(Entity, f64, Vector)> {
     let mut best: Option<(Entity, f64, Vector)> = None;
     for (e, thing, place, size) in things {
-        if Some(e) == but { continue }
-        let Some(drawn) = kinds.get(thing.kind) else { continue };
+        if !counts(e, thing, size.0) { continue }
+        let Some(drawn) = kinds.get(thing) else { continue };
         // In the thing's own numbers, where its shape is.
         let back = place.turn.inverse();
         let own = |v: Vector| { let v = back * v; Vec3::new(v.x as f32, v.y as f32, v.z as f32) };
@@ -163,13 +164,13 @@ fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, but: Optio
 }
 
 /// Presses, drags and lets go: what is chosen, and where a thing that is dragged goes.
-fn hold(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things) {
+fn hold(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things) {
     let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
     // A handle on the ground is dragged, and nothing else.
-    if handles.by.is_some() { (b.press, b.put) = (None, None); return }
+    if handles.by.is_some() || brush.on() { (b.press, b.put) = (None, None); return }
     let (cursor, ray) = (window.cursor_position(), line(window, camera, *origin));
     if mouse.just_pressed(MouseButton::Left) && let (Some(at), Some((from, way))) = (cursor, ray) {
-        let hit = nearest(&things, &kinds, from, way, None);
+        let hit = nearest(&things, &kinds, from, way, &|_, _, _| true);
         // Only what is already chosen is dragged, so that looking round never moves the ground.
         let holds = hit.and_then(|(e, far, _)| { let (_, t, p, _) = things.get(e).ok()?; (b.chosen.as_ref() == Some(&t.id)).then(|| (e, p.at - (from + way * far))) });
         b.press = Some(Press { at, went: false, holds, on: hit.map(|h| h.0) });
@@ -190,7 +191,7 @@ fn hold(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, mouse: Res
     if let (Some(Press { went: true, holds: Some((e, off)), .. }), Some((from, way))) = (&b.press, ray) && let Ok((_, _, place, _)) = things.get(*e) {
         // On what is under the pointer, when that is ground to stand on; or along at the height it has.
         let level = |z: f64| { let far = (z - from.z) / way.z; (way.z < -1e-3 && far > 0.0 && far < 2000.0).then(|| from + way * far) };
-        let to = match nearest(&things, &kinds, from, way, Some(*e)) {
+        let to = match nearest(&things, &kinds, from, way, &|x, _, _| x != *e) {
             Some((_, far, out)) if out.z > 0.7 => Some(from + way * far),
             _ => level(place.at.z - off.z).map(|p| Vector::new(p.x + off.x, p.y + off.y, place.at.z)),
         };
@@ -206,9 +207,9 @@ fn carry(b: Res<Building>, origin: Res<Origin>, mut things: Query<(&mut Place, &
     *seen = placed(&place, *origin).with_scale(Vec3::splat(size.0 as f32));
 }
 
-fn look_round(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
+fn look_round(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
     let along = mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) || (mouse.pressed(MouseButton::Left) && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-    let holds = handles.by.is_some() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
+    let holds = brush.works() || handles.by.is_some() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
     let by = moved.delta;
     let (ahead, right) = (Vector::new(b.way.cos(), b.way.sin(), 0.0), Vector::new(b.way.sin(), -b.way.cos(), 0.0));
     if along {
@@ -219,7 +220,8 @@ fn look_round(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, time
         b.down = (b.down + f64::from(by.y) * 0.006).clamp(-0.2, 1.55);
     }
     // A wheel says how many lines, a touchpad how many points.
-    let turned = f64::from(wheel.delta.y) * if wheel.unit == MouseScrollUnit::Line { 0.12 } else { 0.0016 };
+    let zooms = !brush.over() || keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
+    let turned = f64::from(u8::from(zooms)) * f64::from(wheel.delta.y) * if wheel.unit == MouseScrollUnit::Line { 0.12 } else { 0.0016 };
     b.far = (b.far * (-turned).exp()).clamp(1.0, 2000.0);
     let one = |a: KeyCode, b: KeyCode| f64::from(u8::from(keys.any_pressed([a, b])));
     if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]) { return }
@@ -236,8 +238,9 @@ fn stand_at(b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transf
 }
 
 /// The edges of a box round what is chosen, seen through whatever stands before it.
-fn show_mark(b: Res<Building>, kinds: Res<Kinds>, origin: Res<Origin>, things: Things, mut lines: Gizmos) {
-    let one = b.chosen.as_ref().and_then(|id| things.iter().find(|(_, t, ..)| t.id == *id)).and_then(|(_, t, p, s)| Some((kinds.get(t.kind)?, p, s.0 as f32)));
+fn show_mark(b: Res<Building>, brush: Res<Brush>, kinds: Res<Kinds>, origin: Res<Origin>, things: Things, mut lines: Gizmos) {
+    if brush.on() { return }
+    let one = b.chosen.as_ref().and_then(|id| things.iter().find(|(_, t, ..)| t.id == *id)).and_then(|(_, t, p, s)| Some((kinds.get(t)?, p, s.0 as f32)));
     let Some((drawn, place, size)) = one else { return };
     let there = placed(place, *origin);
     let (middle, wide) = (gl((drawn.low + drawn.high) * 0.5 * size), (drawn.high - drawn.low) * size + Vec3::splat(0.06));

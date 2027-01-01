@@ -4,7 +4,7 @@
  * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Past, Texts, V3 } from './play-format';
+import type { Past, Shaped, Texts, V3 } from './play-format';
 import type { Ran } from './play-rules';
 
 /** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
@@ -12,8 +12,8 @@ export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) 
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
-export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
@@ -43,7 +43,7 @@ const words = new TextEncoder();
 
 /** Shows the game `texts` and `data` (models and sounds in base64), and carries every change of them into it while it runs. */
 interface Files { texts: Texts; data: Readonly<Record<string, string>> }
-export function usePlayGame({ name, texts, data, building, resting, covered, hears }: { name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
+export function usePlayGame({ name, texts, data, building, brush, resting, covered, hears }: { /** What the pointer does to the ground while building; otherwise it chooses and moves things. */ brush: string | null; name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<PlayGame['state']>('waiting');
   const [why, setWhy] = useState<string | null>(null);
@@ -86,6 +86,8 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
       if (said.moved) h.moved(said.moved.id, said.moved.at);
       if (said.sees) h.sees(said.sees.kind, said.sees.to);
       if (said.round) h.round(said.round.id, said.round.to);
+      if (said.shaped) h.shaped(said.shaped);
+      if (said.scattered) h.scattered(said.scattered.what, said.scattered.at);
       if (said.level) h.level(said.level);
       if (said.saved) h.saved(said.saved);
       if (said.won) h.saved(null);
@@ -124,6 +126,8 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
   }, [has, texts, data, ask]);
   useEffect(() => { if (has) ask({ do: 'remember', on: true }); }, [has, ask]);
   useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
+  const brushed = useRef(false);
+  useEffect(() => { if (has && (brush || brushed.current)) { brushed.current = true; ask({ do: 'brush', with: brush }); } }, [has, brush, ask]);
   useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
   useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
 

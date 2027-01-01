@@ -9,7 +9,11 @@ export type Texts = Readonly<Record<string, string>>;
 export type Patch = Record<string, string | null>;
 export type V3 = [number, number, number];
 
-export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[] }
+/** One stroke of a brush on the ground (the engine's `Stroke`, ground.rs), in the metres of the thing it is on. */
+export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water'; along: [number, number][]; wide?: number; by?: number }
+/** What the brush did: the stroke, and where what rests on that ground and the start of the level are now. */
+export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V3 }[]; start: V3 | null }
+export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
 export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
@@ -100,6 +104,26 @@ export function addThing(g: Game, thing: Omit<Thing, 'id'>): { id: string; patch
   while (taken.has(`${thing.kind}-${n}`)) n++;
   const id = `${thing.kind}-${n}`;
   return { id, patch: squares(g, [...g.things.map(bare), { id, ...thing, at: tidy(thing.at) }], inPlace(g)) };
+}
+/** Ground shaped by one more stroke, with everything on it where it is now. */
+export function shapeGround(g: Game, texts: Texts, { id, stroke, moved, start }: Shaped): Patch {
+  const to = new Map(moved.map((m) => [m.id, tidy(m.at)]));
+  const all = g.things.map((t) => { const b = bare(t), at = to.get(t.id); return { ...b, ...(at && { at }), ...(t.id === id && { ground: [...(t.ground ?? []), stroke] }) }; });
+  return { ...squares(g, all, inPlace(g)), ...(start && changeFile(texts, (f) => { f.start = tidy(start); }, g.level)) };
+}
+/** What can be scattered over the ground: the trees, or the rocks, that the game has. */
+export const scattered = (g: Game, what: 'trees' | 'rocks'): string[] => [...g.kinds].filter(([id, k]) => k.body?.as === 'stays' && !k.mind && (what === 'trees' ? /(^|-)(tree|pine|fir|oak|palm|birch)s?(-|$)/ : /(^|-)(rock|boulder)s?(-|$)/).test(id)).map(([id]) => id);
+/** One of those kinds at each place, no two turned or sized alike. */
+export function scatter(g: Game, kinds: readonly string[], spots: readonly V3[], chance: () => number = Math.random): Patch {
+  const taken = new Set(g.things.map((t) => t.id)), more: Thing[] = [];
+  for (const at of kinds.length ? spots : []) {
+    const kind = kinds[Math.floor(chance() * kinds.length)]!;
+    let n = 1;
+    while (taken.has(`${kind}-${n}`)) n++;
+    taken.add(`${kind}-${n}`);
+    more.push({ id: `${kind}-${n}`, kind, at: tidy(at), turn: [0, 0, Math.round(chance() * 360)], size: Math.round((0.75 + chance() * 0.6) * 100) / 100 });
+  }
+  return squares(g, [...g.things.map(bare), ...more], inPlace(g));
 }
 export const changeRules = (rules: readonly Rule[]): Patch => ({ 'rules.json': lines('rules', rules) });
 /** A change to how the game is played and lit: what a level has of its own is changed in that level. */
@@ -230,7 +254,11 @@ export function differences(was: Game, now: Game): string[] {
   const counted = (n: number, kind: string, g: Game) => `${n} ${lower(n === 1 ? nameOf(g, kind) : several(nameOf(g, kind)))}`;
   for (const kind of kinds) { const by = many(has, kind) - many(had, kind); if (by) out.push(by > 0 ? `${counted(by, kind, now)} added` : `${counted(-by, kind, was)} taken away`); }
   const before = new Map(had.map((t) => [t.id, t.is]));
-  const moved = has.filter((t) => before.has(t.id) && before.get(t.id) !== t.is).length;
+  const grounds = (g: Game) => new Map([...g.all].flatMap(([level, things]) => things.filter((t) => t.ground).map((t) => [`${level} ${t.id}`, { kind: t.kind, is: JSON.stringify(t.ground) }])));
+  const [lay, lies] = [grounds(was), grounds(now)];
+  for (const kind of new Set([...lies, ...lay].filter(([id]) => before.has(id) && lay.get(id)?.is !== lies.get(id)?.is).map(([, l]) => l.kind))) out.push(`The ground of the ${lower(nameOf(now, kind))} is shaped`);
+  const at = (is: string) => JSON.stringify({ ...(JSON.parse(is) as Thing), ground: undefined });
+  const moved = has.filter((t) => before.has(t.id) && at(before.get(t.id)!) !== at(t.is)).length;
   if (moved) out.push(moved === 1 ? 'One thing moved' : `${moved} things moved`);
   for (const [id, kind] of now.kinds) { const old = was.kinds.get(id); if (old && JSON.stringify(old) !== JSON.stringify(kind)) out.push(`${kind.name} is different`); }
   const rules = (g: Game) => new Set(g.rules.map((r) => JSON.stringify(r)));

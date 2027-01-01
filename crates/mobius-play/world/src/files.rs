@@ -375,6 +375,9 @@ pub struct Stands {
     /// The places it walks to one after another, from its own and back to it, each from its own in metres.
     #[serde(default)]
     pub round: Vec<V3>,
+    /// What was shaped of it by hand, stroke by stroke (ground.rs).
+    #[serde(default)]
+    pub ground: Vec<crate::ground::Stroke>,
 }
 fn single() -> f64 { 1.0 }
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -613,6 +616,11 @@ impl Pack {
                 if !t.round.is_empty() && !mind { return Err(format!("{file}: “{}” walks a round, and a {} has no “mind” in kinds/{}.json.", t.id, t.kind, t.kind)) }
                 if t.travels.is_some() && mind { return Err(format!("{file}: “{}” goes by its own mind, so it cannot travel as well; give it a round.", t.id)) }
                 if !t.round.iter().all(|p| fine(p)) { return Err(format!("{file}: the round of “{}” has a number that is not one.", t.id)) }
+                if !t.ground.is_empty() {
+                    if !self.kind(&t.kind).is_some_and(|k| crate::ground::can(&self.kinds[k])) || t.travels.is_some() { return Err(format!("{file}: the ground of “{}” is shaped, and only what stays where it is and is made of objects can be.", t.id)) }
+                    if t.ground.len() > crate::ground::MOST_STROKES { return Err(format!("{file}: “{}” has more than {} strokes.", t.id, crate::ground::MOST_STROKES)) }
+                    if let Some((n, why)) = t.ground.iter().enumerate().find_map(|(n, s)| Some((n + 1, s.wrong()?))) { return Err(format!("{file}: in the ground of “{}”, a stroke {why}; number {n} does not.", t.id)) }
+                }
                 let right = self.square_of(Vector::from(t.at));
                 if right != (x, y) { return Err(format!("{file}: “{}” stands in square {}_{}.", t.id, right.0, right.1)) }
             }

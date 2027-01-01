@@ -53,6 +53,15 @@ because anyone can read them, and because they are what Mobius is told in the sa
 no, or code, and the three are the same rule: what is changed in one shows in the others. Only code that says more than steps can
 becomes a file of its own, and then the steps say so. While the game is played, the way the rule last went is orange in all three.
 
+**The ground is shaped with a brush.** Ground, in the bar while building, puts eight tools at the foot: Raise, Lower,
+Smooth, Path, Grass, Trees, Rocks and Water. The brush is a ring that lies on the ground, and the wheel makes it larger.
+Dragging on ground draws; dragging beside it looks round as ever, and the right button goes along. Held still, Raise and
+Lower go on. What stands on the ground, and the start, rise and sink with it. Each stroke is one undo. Strokes are kept on
+the thing they were done to (`ground`, in `world/src/ground.rs`), not as a picture of heights: a hill goes with its island,
+two people's strokes stand side by side in the file, and Mobius can write one. They are worked out to a grid that bends the
+thing's own triangles, so what is seen, stood on and planned over are the same. Trees and Rocks are the game's own kinds,
+put there as things of their own (`brush.rs` says the places, the app turns and sizes them).
+
 **Levels are a map over the game.** Each is a picture with how hard it is under it: Mobius plays each one when the map is opened, and the bar says how that went,
 orange when it is too hard, with where it fell. The ways between them are the rules that lead on, so a way is changed there or in Rules alike.
 
