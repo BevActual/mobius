@@ -177,7 +177,7 @@ pbf (BSD 3-Clause). Where the planets are is worked out with Astronomy Engine (h
 
 ## The Earth, the cities and the stars (Maps)
 
-`apps/desktop/src/apps/maps/data/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
+`apps/desktop/src/common/earth/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
 (https://www.naturalearthdata.com), which is in the public domain; the first by way of world-atlas, Copyright 2013-2019 Michael Bostock
 (ISC). `data/sky.json` is made from d3-celestial's stars, constellations and Milky Way (https://github.com/ofrohn/d3-celestial),
 Copyright (c) 2015 Olaf Frohn, licensed under the BSD 3-Clause License; the text is beside it, in `data/LICENSE-d3-celestial`.

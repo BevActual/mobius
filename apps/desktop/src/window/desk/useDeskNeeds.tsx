@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAIN_BOT_ID, botOfConversation, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
+import { MAIN_BOT_ID, botOfConversation, isNotesFailure, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { describeAction } from '../../common/work/actions';
 import { memoryPage } from '../../common/work/Projects';
 import { whenLabel } from '../../common/time/home-view';
-import { FORESIGHT, KIND_APP, changeForesight, discard, kept as keptReady, leave, putBack, reasons, foresightState, useForesightState, type Ready } from '../../apps/home/foresight';
+import { FORESIGHT, KIND_APP, changeForesight, discard, edited, kept as keptReady, leave, putBack, reasons, foresightState, useForesightState, type Ready } from '../../apps/home/foresight';
 import { keepWork } from '../../apps/home/foresight-keep';
 import { useFirstApprovals, useInboxKept } from '../../apps/home/home-state';
 import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../apps/home/inbox';
 import { undoSendMs } from '../../apps/mail/mail-prefs';
+import { splitBody } from '../../apps/mail/mail-body';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
 import { useWatches } from '../../common/watch/watches';
 import { openTold, WATCHING } from '../../common/watch/open-told';
@@ -52,7 +53,7 @@ export interface Need {
   /** The button's word on that card, where it opens the thing and not what it does here. */
   away?: string;
   /** What is opened there before it is sent, kept or allowed. One that `stays` is no answer yet. */
-  look?: { /** Who it goes to, as it will be sent. */ to?: { to: string; cc: string }; words?: string; files?: readonly string[]; acts: { label: string; run: () => void | Promise<unknown>; stays?: boolean }[] };
+  look?: { /** Who it goes to, as it will be sent. */ to?: { to: string; cc: string }; words?: string; /** Reads the words, where they are not at hand. */ load?: () => Promise<string>; /** Changes the words, where they are the person's to change. */ change?: (words: string) => void; files?: readonly string[]; /** Where it came from, and where it goes. */ said?: string; acts: { label: string; run: () => void | Promise<unknown>; stays?: boolean }[] };
 }
 
 /** Whether an account's problem is one only the person can put right: its password or its sign-in, not the connection. */
@@ -80,7 +81,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const away = useAway();
   const mailUndo = useRef(mail.undo);
   mailUndo.current = mail.undo;
-  const [reading, setReading] = useState<string | null>(null);
+  /** The row that is open where it is, and whether its words are being changed. */
+  const [opened, setOpened] = useState<{ key: string; change?: boolean | undefined } | null>(null);
+  useEffect(() => setOpened(null), [space]);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const hold = async (key: string, run: () => Promise<unknown>) => {
     setBusy((b) => new Set(b).add(key));
@@ -136,8 +139,14 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     kept.done(item.key);
   };
   const aside = (item: InboxItem): MenuEntry[] => LATER.map((l, i) => ({ label: i === 0 ? 'Later today' : l.label, separated: i === 0, run: () => kept.later(item.key, laterUntil(l.id, new Date())) }));
+  /** An email that waits for an answer is read where it is; its answer is written in Mail. */
+  const mailLook = (item: InboxItem, id: string): NonNullable<Need['look']> => ({
+    load: () => window.mobius.mail!.read(id).then((m) => (isNotesFailure(m) ? 'It could not be read here. Open it in Mail.' : splitBody(m.text).own)),
+    acts: [{ label: item.go, run: () => openItem(item), stays: true }, { label: 'Done', run: () => finish(item) }],
+  });
   const inboxNeed = (item: InboxItem): Need => ({
     key: item.key, ...(item.kind === 'reply' ? { at: item.at } : {}), app: item.app, title: item.name, line: item.text, space: item.kind === 'update' ? undefined : nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
+    ...(item.kind === 'reply' && item.target?.app === 'mail' && item.target.id ? { look: mailLook(item, item.target.id) } : {}),
     open: () => openItem(item), act: item.task ? () => finish(item) : () => openItem(item),
     more: [...(item.task ? [{ label: 'Open', run: () => openItem(item) }] : [{ label: 'Done', run: () => void finish(item) }]), ...aside(item)],
   });
@@ -148,7 +157,6 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     const first = discard(was, r.id, Date.now());
     const next = less ? leave(first.state, less) : first.state, learned = less ?? first.learned;
     changeForesight(() => next);
-    setReading(null);
     setUndo({ text: learned ? `Discarded. Mobius will leave out “${learned.label}” from now on` : `Discarded “${r.title}”`,
       undo: () => changeForesight((s) => putBack(s, r, at, learned, was.ready.filter((x) => x.id !== r.id && !next.ready.includes(x)))) });
   };
@@ -160,7 +168,6 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     const moved = () => { if (r.work.type === 'mail') void mail.refresh(); else if (r.work.type === 'doc') { void docs.refresh(); void calendar.refresh(); } };
     moved();
     changeForesight((s) => keptReady(s, r, Date.now()));
-    setReading(null);
     setUndo({ text: `${r.title}: ${result.said}`, open: () => { if (result.open === 'drafts') { openApp('mail'); mail.setView({ kind: 'drafts' }); } else openTarget(result.open); },
       undo: async () => { await result.undo(); moved(); changeForesight((s) => putBack(s, r, at, null)); } });
   });
@@ -175,16 +182,16 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     setUndo({ text: `Sending “${now.title}”`, ms: undoSendMs(), undo: () => mailUndo.current?.run() });
   };
   const replyTo = useReplyTo(ready, mail);
-  const lookAt = (r: Ready): Need['look'] => {
-    if (r.work.type === 'doc') return undefined;
-    const edit = { label: 'Edit', run: () => setReading(r.id), stays: true };
+  const lookAt = (r: Ready): NonNullable<Need['look']> => {
+    const { work } = r, change = (body: string) => changeForesight((s) => edited(s, r.id, body)), away = { label: 'Discard', run: () => doDiscard(r) };
+    if (work.type !== 'mail') return { ...(work.type === 'message' ? { to: { to: work.name, cc: '' } } : {}), words: work.body, change, said: `${r.from}. ${work.type === 'doc' ? 'Keep saves it in Docs, in Meetings, and puts it with the event.' : `Keep puts it in your chat with ${work.name}. Only you can send it.`}`, acts: [{ label: 'Keep', run: () => doKeep(r.id) }, away] };
     // It goes to exactly who is shown over its words; with nobody known there is no Send.
-    const to = replyTo(r), cc = r.work.type === 'mail' ? r.work.cc.trim() : '';
-    return { ...(r.work.type === 'mail' ? { to: { to, cc } } : {}), words: r.work.body.trim(), acts: [to ? { label: 'Send', run: () => doSend(r, to, cc) } : { label: 'Keep', run: () => doKeep(r.id) }, edit] };
+    const to = replyTo(r), cc = work.cc.trim();
+    return { to: { to, cc }, words: work.body, change, said: to ? r.from : `${r.from}. Keep puts it in Drafts. Only you can send it.`, acts: [to ? { label: 'Send', run: () => doSend(r, to, cc) } : { label: 'Keep', run: () => doKeep(r.id) }, away] };
   };
   const readyNeed = (r: Ready): Need => ({
-    key: `ready:${r.id}`, at: r.at, yes: true, ...(lookAt(r) ? { look: lookAt(r)! } : {}), app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setReading(r.id), act: () => setReading(r.id),
-    more: [{ label: 'Edit', run: () => setReading(r.id) }, { label: 'Keep', disabled: !r.work.body.trim(), run: () => void doKeep(r.id) }, { label: 'Discard', separated: true, run: () => doDiscard(r) },
+    key: `ready:${r.id}`, at: r.at, yes: true, look: lookAt(r), app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setOpened({ key: `ready:${r.id}` }), act: () => setOpened({ key: `ready:${r.id}` }),
+    more: [{ label: 'Edit', run: () => setOpened({ key: `ready:${r.id}`, change: true }) }, { label: 'Keep', disabled: !r.work.body.trim(), run: () => void doKeep(r.id) }, { label: 'Discard', separated: true, run: () => doDiscard(r) },
       ...reasons(r, Date.now()).map((l) => ({ label: `Discard, and leave out ${l.label}`, run: () => doDiscard(r, l) }))],
   });
 
@@ -273,9 +280,13 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
     : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
 
-  // What happened while the person was away is on its own card on the Desk, and not said twice.
-  const { rest, ...gone } = splitAway(needs, space ? null : away);
+  // The row that was open has gone: come back by Undo, it is a row again.
+  const gone = opened !== null && ![...needs, ...aways].some((n) => n.key === opened.key);
+  useEffect(() => { if (gone) setOpened(null); }, [gone]);
 
-  return { needs: rest, away: gone, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
+  // What happened while the person was away is on its own card on the Desk, and not said twice.
+  const { rest, ...happened } = splitAway(needs, space ? null : away);
+
+  return { needs: rest, away: happened, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, opened, setOpened, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
 }
 export type DeskNeeds = ReturnType<typeof useDeskNeeds>;

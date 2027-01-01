@@ -21,7 +21,6 @@ import { splitBody } from '../../apps/mail/mail-body';
 import { WatchList } from '../../common/watch/WatchList';
 import { going, useWatches } from '../../common/watch/watches';
 import { AboutContext, DeskOverview } from './DeskOverview';
-import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
 import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
@@ -34,6 +33,10 @@ import { madeItem } from '../../common/made/made-format';
 import { useMadeSpot } from '../../common/made/useMadeSpot';
 import { usePinnedView } from '../../apps/database/views/Views';
 import { WATCHING } from '../../common/watch/open-told';
+import { MadeBody } from '../../common/made/MadeParts';
+import { useAskable, useWidgets } from './DeskWidgets';
+import { foldBack, namedIn, TakenContext } from './about';
+import type { AboutCard } from './DeskAbout';
 import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
@@ -83,6 +86,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     const here = work.tabs.find((t) => t.id === work.active);
     if (here && here.app === 'agent' && !here.ref) w.setWork((s) => grouped(s, here.id, id || null));
   };
+  /** The card asked about, by its `data-glide`. */
+  const [grownFrom, setGrownFrom] = useState<string | null>(null);
   const from = useRef<Places | null>(null);
   // Come from an app: its card starts at the size the app had.
   useState(() => { from.current = cameFrom(); });
@@ -96,6 +101,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const desk = useRef<HTMLDivElement>(null);
   if (shapeWas.current !== shape) {
     barLeaving(desk.current, shapeWas.current);
+    if (shapeWas.current === 'card' && shape === 'none') foldBack(desk.current, grownFrom);
     // What the thread was about goes between the Desk and its place beside the thread.
     const beside = shapeWas.current === 'page' ? placesOf(document.querySelector('.dk-beside')) : null;
     if (beside && shape === 'none') from.current = new Map([...cameFrom(), ...beside]);
@@ -142,16 +148,43 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     const thing = at === undefined ? undefined : [...things, ...carry, ...also].find((t) => t.key === at);
     if (thing && thing.app !== 'agent') open(thing); else thread.close();
   };
-  const ask = (text: string, about?: MadeCard) => {
+  const card = useMadeSpot(space), widgets = usePinnedView(space), kept = useWidgets(widgets);
+  /** What a button on the card that has grown says goes on in its own thread. */
+  const sayOn = (words: string) => sendAsked(words, []);
+  const askable: AboutCard[] = [
+    ...(card.spot ? [((spot): AboutCard => ({ key: 'made', title: spot.card.title, card: spot.card, item: madeItem(spot.card), put: (next) => card.restore({ ...spot, card: { ...next, title: spot.card.title } }), body: (as, onTick) => <MadeBody card={as ?? spot.card} onSay={sayOn} onTick={as ? onTick : card.tick} /> }))(card.spot)] : []),
+    ...useAskable(w, kept, sayOn, now),
+  ];
+  /** Opens a card up, with room to ask about it; a question that names one is asked about it. */
+  const askAbout = (key: string) => {
+    const about = askable.find((c) => c.key === key);
+    if (!about) return;
+    if (settings?.configured !== true) { setSetup('open'); return; }
+    if (conversation.state.busy) conversation.startFresh();
+    setGrownFrom(key);
+    thread.askHere('');
+    w.setIncoming({ token: Date.now(), item: about.item });
+    w.setFocusToken((n) => n + 1);
+  };
+  const takeChange = async (next: MadeCard) => {
+    const about = askable.find((c) => c.key === grownFrom), was = about?.card;
+    if (!about?.put || !was) return;
+    await about.put(next);
+    needs.setUndo({ text: `Changed “${about.title}”`, undo: () => void about.put!(was) });
+    thread.close();
+  };
+  const ask = (text: string, said?: MadeCard) => {
     if (!text.trim()) return;
+    const named = said ? askable.find((c) => c.card === said) : addressOf(text) ? null : namedIn(text, askable), about = said ?? null;
     // An address needs no model: it opens as a page (sendAsked).
     if (settings?.configured !== true && !addressOf(text)) { UNASKED.current = text.trim(); setSetup('open'); return; }
     UNASKED.current = '';
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.
     if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id, ...(about ? { about } : {}) }); conversation.startFresh(); return; }
+    setGrownFrom(named?.key ?? null);
     thread.askHere(text.trim());
-    sendAsked(text.trim(), about ? [madeItem(about)] : []);
+    sendAsked(text.trim(), about ? [madeItem(about)] : named ? [named.item] : []);
     w.setFocusToken((n) => n + 1);
   };
 
@@ -215,7 +248,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       ...(keptBeside > 0 ? [{ label: keptBeside === 1 ? 'Forget its piece' : `Forget its ${keptBeside} pieces`, separated: beside === 0, run: () => forgetPiecesOf(space) }] : []),
     ] : []),
   ];
-  const card = useMadeSpot(space), widgets = usePinnedView(space);
+  const grown = shape === 'card' ? askable.find((c) => c.key === grownFrom) ?? null : null;
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
   const watching = going(useWatches().watches).length > 0, [watchList, setWatchList] = useState(false);
   useEffect(() => { const on = () => setWatchList(true); window.addEventListener(WATCHING, on); return () => window.removeEventListener(WATCHING, on); }, []);
@@ -248,15 +281,14 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
               <SpaceWays key={space} ways={w.ways} onOpen={(path, day) => { const target = changeTarget(path); if (day) w.calendar.showChosen(); if (target) w.openTarget(day && target.app === 'calendar' ? { ...target, date: day } : target); }} />
             </div>
           )}
-          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} add={addable} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
+          <TakenContext.Provider value={grown?.key ?? null}><AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} kept={kept} add={addable} open={open} onSay={ask} onAbout={askAbout} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider></TakenContext.Provider>
         </div>
       </div>}
       {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}
       {shape === 'card' && <div className="dk-under" onClick={under} />}
-      <DeskThread w={w} thread={thread} panel={panel} open={open} from={toPage} />
+      <DeskThread w={w} thread={thread} panel={panel} open={open} from={toPage} about={grown} onPut={(c) => void takeChange(c)} />
       {shape === 'none' && <DeskBar w={w} name={name} field={field} open={open} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
-      <DeskReady needs={needs} />
       <WatchList open={watchList} onOpenChange={setWatchList} onNew={() => { setWatchList(false); w.startWithMobius('Tell me when '); }} onUrl={(url) => { setWatchList(false); w.openTarget({ app: 'browser', url }); }} onUndo={(text, undo) => needs.setUndo({ text, undo })} onProblem={w.setToast} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}
     </div>

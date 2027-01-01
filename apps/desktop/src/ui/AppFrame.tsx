@@ -19,6 +19,8 @@ import { barNow, onBar, type ToolList } from './one-bar';
 export interface ToolbarParts {
   /** Which app is open. */
   app?: string;
+  /** The app whose list stands at the left, where the open one is a part of another (Reader has the Browser's tabs). */
+  listApp?: string;
   /** The corner every app has (docs/design/apps-and-the-desk.md): the way back, drawn around the app's icon it is given, and what else is open, which that icon's menu lists under the name. */
   corner: { icon: ReactNode; places: readonly MenuEntry[]; draw: (page: ReactNode) => ReactNode };
   /** What is open ("Quarterly review"), never the app's name alone unless nothing is open. */
@@ -124,7 +126,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   const appKey = toolbar.app ?? 'app';
   const ownName = useHasOwnName(appKey);
-  const sideList = useSideListOf(appKey);
+  const sideList = useSideListOf(toolbar.listApp ?? appKey);
   const [undo, setUndo] = useState<ToolbarUndo | null>(null);
   const bar = useMemo<Bar>(() => ({ setUndo }), []);
 
@@ -168,7 +170,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
               {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
             </div>}
             {sideList !== null && (
-              <button type="button" className="strip-btn side-list-btn" data-list-button="" aria-expanded={sideList === 'open'} aria-label={sideList === 'open' ? 'Hide the list' : 'Show the list'} title={`${sideList === 'open' ? 'Hide' : 'Show'} the list at the left (${isMac() ? '⌘\\' : 'Alt+L'})`} onClick={() => toggleSideList(appKey)}>
+              <button type="button" className="strip-btn side-list-btn" data-list-button="" aria-expanded={sideList === 'open'} aria-label={sideList === 'open' ? 'Hide the list' : 'Show the list'} title={`${sideList === 'open' ? 'Hide' : 'Show'} the list at the left (${isMac() ? '⌘\\' : 'Alt+L'})`} onClick={() => toggleSideList(toolbar.listApp ?? appKey)}>
                 <svg viewBox="0 0 20 20" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2.5" /><path d="M8 4v12" /></svg>
               </button>
             )}

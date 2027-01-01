@@ -1,16 +1,18 @@
-import { createContext, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import type { MadeCard, MailMessage } from '@mobius/shared';
 import { Menu, type MenuEntry } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
 import { appName } from '../../apps';
 import { restOfToday } from '../../apps/home/home-apps';
+import { stopOf } from '../../common/pages/where-stopped';
 import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
-import { DeskWidgets, useWidgets } from './DeskWidgets';
+import { DeskWidgets, type Widgets } from './DeskWidgets';
 import type { useMadeSpot } from '../../common/made/useMadeSpot';
 import { DeskAway } from './DeskAway';
 import { DeskMade } from './DeskMade';
+import { NeedsPanel } from './NeedsPanel';
 import { BriefPlay } from '../../apps/home/BriefPlay';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
@@ -21,37 +23,8 @@ import { useGlide } from './desk-glide';
 import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
 import { WATCHING } from '../../common/watch/open-told';
-import type { DeskNeeds, Need } from './useDeskNeeds';
+import type { DeskNeeds } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
-
-function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: () => void }) {
-  const row = useRef<HTMLLIElement>(null);
-  const act = () => void needs.hold(need.key, async () => {
-    if (!need.here) { await need.act(); return; }
-    await foldWhile(row.current, async () => { await need.act(); });
-    done();
-  });
-  return (
-    <li ref={row} className="dk-need" data-key={need.key}>
-      <button type="button" className="dk-need-open" aria-label={`${need.title}: ${need.line}${need.space ? `, in ${need.space}` : ''}`} onClick={need.open}>
-        <DeskIcon app={need.app} size={22} />
-        <span className="dk-two"><b>{need.title}</b>{' '}<span data-late={need.late || undefined}>{need.line}</span></span>
-        {need.space && <span className="dk-from">{need.space}</span>}
-      </button>
-      {need.more.length > 0 && <Menu label={`More for ${need.title}`} align="end" entries={need.more} trigger={<button type="button" className="dk-dots" aria-label={`More for ${need.title}`}><Dots /></button>} />}
-      <button type="button" className="dk-pill" disabled={needs.busy.has(need.key)} aria-label={`${need.verb}: ${need.title}`} onClick={act}>{need.verb}</button>
-    </li>
-  );
-}
-
-/** Up and Down go through the rows as one list. Letters type into the field, as everywhere on the Desk. */
-function upAndDown(e: KeyboardEvent<HTMLElement>) {
-  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey) return;
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.dk-need-open')], at = rows.findIndex((r) => r === document.activeElement);
-  if (at < 0) return;
-  e.preventDefault();
-  rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
-}
 
 const PinMark = () => <svg className="dk-pin" viewBox="0 0 20 20" role="img" aria-label="Pinned"><path d="M7 3.500h6l-.7 5 2.200 2.500v1h-9v-1l2.200-2.500zM10 12v5" /></svg>;
 /** The Browser's own number for the page a thing is, for its icon. */
@@ -68,23 +41,25 @@ const MailNews = ({ mail }: { mail: readonly MailMessage[] }) => (
 );
 
 /** A card that shows a thing and its name: the same one in both views. */
-export function ThingCard({ thing, w, open, small, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; /** A small picture with the name beside it. */ small?: boolean; mark?: ReactNode; children?: ReactNode }) {
+export function ThingCard({ thing, w, open, small, stopped, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; /** A small picture with the name beside it. */ small?: boolean; /** Says where the person stopped in it. */ stopped?: boolean; mark?: ReactNode; children?: ReactNode }) {
   const about = useContext(AboutContext);
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
+  const stop = stopped ? stopOf(thing.path) : null;
   const unread = thing.app === 'mail' && !thing.ref ? newMail(w.inbox) : NONE;
   if (small) {
     const where = thing.url !== undefined ? hostOf(thing.url) || appName(thing.app) : thing.conversation ? 'Thread' : appName(thing.app);
     return (
       <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-        <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
-        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{(thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
+        <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} part={stop?.part} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
+        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop.words}>{stop.words}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
       </div>
     );
   }
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} part={stop?.part} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
+      {stop && <p className="dk-stop" title={stop.words}>{stop.words}</p>}
     </div>
   );
 }
@@ -105,9 +80,8 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 }
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
-export function DeskOverview({ w, space, needs, carry, made, widgets, add, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
+export function DeskOverview({ w, space, needs, carry, made, kept, add, open, onSay, onAbout, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** This space's widgets. */ kept: Widgets; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; /** Asks about one of the cards, by its `data-glide`. */ onAbout: (key: string) => void; now: Date }) {
   const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt, cardsDue } = w;
-  const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   useGlide(page, space);
   // The row that was acted on has gone: the keys go on from the first that waits.
@@ -157,13 +131,13 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
   const spot = away || !!brief || !!made.spot;
   // With widgets, what to go on with is one line of small pictures under them. While a space's own are first read there is
   // the line already; the first one kept in a space brings it once it is there.
-  const kept = useWidgets(widgets), had = useRef({ space, some: widgets !== null });
-  if (had.current.space !== space) had.current = { space, some: widgets !== null };
+  const had = useRef({ space, some: kept.path !== null });
+  if (had.current.space !== space) had.current = { space, some: kept.path !== null };
   const line = kept.tiles.length > 0 || (kept.loading && had.current.some);
   const carryOn = carry.length > 0 && (
     <section key="carry" className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
       <h2 data-glide="carry">Carry on</h2>
-      <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
+      <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} stopped open={() => open(t)} />)}</div>
     </section>
   );
   // Named, so each stays the same thing on the page when they change places.
@@ -176,17 +150,12 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
           <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
           <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>
         </div>}
-        <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onProblem={w.setToast} />
+        <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onAbout={() => onAbout('made')} onProblem={w.setToast} />
       </section>
   );
   return (
     <div className="dk-overview" ref={page}>
-      <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you" onKeyDown={upAndDown}>
-        <h2>Needs you</h2>
-        {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
-        {needs.aways.length > 0 && <button type="button" className="dk-quiet" aria-expanded={aside} onClick={() => setAside((v) => !v)}>{aside ? 'Hide what is set aside' : `${needs.aways.length} set aside for later`}</button>}
-        {aside && needs.aways.length > 0 && <ul className="dk-rows" aria-label="Set aside for later">{needs.aways.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)}</ul>}
-      </section>
+      <NeedsPanel needs={needs} next={next} />
       <section className="dk-panel dk-day" data-glide="day" data-fades data-wide={!mobius || undefined} aria-label={space ? 'Coming up' : 'Today'}>
         <h2>{space ? 'Coming up' : 'Today'}</h2>
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
@@ -196,7 +165,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
         </button>}
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
-      {line && <DeskWidgets w={w} space={space} widgets={kept} add={add} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
+      {line && <DeskWidgets w={w} space={space} widgets={kept} add={add} room={spot ? 3 : 4} needs={needs} onSay={onSay} onAbout={onAbout} now={now} />}
       {line ? [madeHere, carryOn] : [carryOn, madeHere]}
     </div>
   );
