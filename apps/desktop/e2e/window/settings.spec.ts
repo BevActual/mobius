@@ -158,7 +158,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await go('Instructions and memory');
   await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
   await go('Models');
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['A model for each job', 'How it picks', 'Models on this computer', 'More in Models']);
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['A model for each job', 'Smaller jobs', 'How it picks', 'Models on this computer', 'More in Models']);
   // The chat model is a pop-up of what the services offer; the server's address is in AI services, Custom server.
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   // Less used pages are a row on the page they belong to, which stays marked in the sidebar and leads back.

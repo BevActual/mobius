@@ -19,6 +19,7 @@
 .settings-page .settings-card .srow { min-height: 44px; }
 .settings-page .settings-card .srow-head { flex: 1 1 260px; }
 .settings-page .settings-card .srow-body { gap: 6px; }
+.settings-page .srow-pair { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); }
 .settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .providers, > .provider-list, > .memory-body, > .saved-servers, > .share-setup, > .sidebar-apps, > .schedule-list, > .usage-breakdown, > .access-grid) { flex: 1 1 100%; align-items: stretch; margin-left: 0; }
 /* Small print under a control (which model, what to add first) reads as help: grey, right aligned, wrapping. */
 .settings-page .settings-card .srow-body > .srow-text { max-width: 280px; font-size: var(--fs-xs); color: var(--muted); text-align: right; }

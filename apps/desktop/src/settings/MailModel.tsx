@@ -29,10 +29,12 @@ export function MailModelRow({ path, highlight, chosen, onChoose, onLab }: { pat
   const names = copyNames((models ?? []).map((m) => m.id));
   return (
     <Row path={path} title="Sorting mail" description={about} highlight={highlight}>
+      <div className="srow-pair">
       {models === null ? <span className="srow-text" role="status">Loading models…</span>
         : <Select label="Model for sorting mail" hideLabel value={id ? chosen : 'none'} onChange={(v) => onChoose(v === 'none' ? '' : v)}
           choices={[{ value: 'none', label: 'Same as chat' }, ...models.map((m) => ({ value: `local|${m.id}`, label: names.get(m.id)?.whole ?? m.file })), ...(gone ? [{ value: chosen, label: 'Not on this computer' }] : [])]} />}
       {onLab && <Button onClick={onLab}>{score ? 'Open Lab' : 'Test in Lab'}</Button>}
+      </div>
     </Row>
   );
 }
