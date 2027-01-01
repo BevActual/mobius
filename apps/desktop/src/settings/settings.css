@@ -492,3 +492,4 @@
 .go-back-when { flex: 1; font-size: var(--fs-md); }
 .go-back-pc { margin-left: var(--sp-2); color: var(--muted); }
 .go-back-size { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.settings-page .field-inline { gap: var(--sp-2); }

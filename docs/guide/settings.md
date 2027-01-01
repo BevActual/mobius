@@ -38,7 +38,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
 | **Apps** | The icons of the apps you added. Each opens its own page: its options, its accounts, and what Mobius may do in it. Bookmarks, privacy, downloads and sites are on **Browser**'s. Leads to the **Store** | [Apps](../apps/README.md) |
 | **Computers and phones** | Keep your computers in step, connecting a phone, a Mobius server, your team, shared folders | [Sync and teams](sync-and-teams.md) |
-| **Storage and backup** | A file of your settings, and Reset to defaults | This page |
+| **Storage and backup** | A backup of everything and the way back from it, a file of your settings, and Reset to defaults | [Back up everything](#back-up-everything) |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
 | **About** | Software update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
@@ -113,3 +113,20 @@ Costs are **estimates** from OpenRouter's public price list, refreshed at most o
 nothing and show **Free**. Calls through a plan you signed in to (Claude, ChatGPT, Copilot) count against that plan, so
 they show **Plan** rather than a price; a model with no known price shows **—**. Your gateway's own bill is the final
 word. Nothing on this page leaves your computer.
+
+## Back up everything
+
+**Settings › Storage and backup › Back up everything** copies what is in Mobius to a folder or drive you choose, **every
+night** or **every week**. Choose another drive than the one Mobius is on, so a copy is left if that one breaks.
+
+- It holds your files, threads, settings, accounts' settings and what Mobius remembers. Passwords, keys and sign-ins are
+  never in it, and neither are downloaded models or the pages you visited. Save a copy of your vaults from Passwords.
+- It runs soon after 2 AM. When the computer is off or the drive is not connected, it runs the next time both are there. After a
+  week without one, the window says so.
+- Only what changed is copied. The last 30 are kept, so what you delete in Mobius is in them for about a month more.
+- You can open the folder without Mobius: **Files** holds your files as they were the last time.
+
+**Go back to a backup** lists them with the date and how much is in each. Choose one and press **Go back and restart**: your
+files, threads and settings become what they were then. Files made since stay, and what is there now is backed up first, so
+you can come back to it. On a new computer, press **Look in another folder…** and choose the drive; then sign in to your
+accounts again.
