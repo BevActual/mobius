@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { Select, useKeyboardClaim } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
+import { MailModelRow } from './MailModel';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../apps/browser/site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
@@ -48,7 +49,7 @@ export interface SectionProps {
   onRefreshConversations: () => Promise<void>;
   coreStatus: CoreStatus;
   /** Open an app (Extensions) and leave Settings. */
-  onOpenApp?: (id: 'skills' | 'files') => void;
+  onOpenApp?: (id: 'skills' | 'files' | 'lab') => void;
   /** What the open chat has asked and waits on: a fact Mobius would like to remember is answered here too. */
   asking?: readonly Item[] | undefined;
   onAnswer?: ((requestId: number, approve: boolean) => void) | undefined;
@@ -294,8 +295,9 @@ function OnlyHere({ path, highlight, settings }: { path: string; highlight: bool
   );
 }
 
-export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
+export function ModelSection({ subpage, highlight, settings, preferences, onPreferences, onOpenApp }: SectionProps) {
   if (!settings) return <Placeholder />;
+  if (subpage === 'jobs') return <MailModelRow path={rowPath('model', subpage, 'mail-model')} highlight={highlight === 'mail-model'} chosen={preferences.mailModel} onChoose={(mailModel) => void onPreferences({ mailModel })} {...(onOpenApp ? { onLab: () => onOpenApp('lab') } : {})} />;
   if (subpage === 'tasks') return (
     <>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />

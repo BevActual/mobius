@@ -92,6 +92,9 @@ const SECTIONS: readonly SettingsSection[] = [
         row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),
         row('effort', 'Effort', 'How hard the model is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
       ] },
+      { id: 'jobs', label: 'Smaller jobs', rows: [
+        row('mail-model', 'Sorting mail', 'Which group each mail goes in: with your main model, or one on this computer.', 'sort mail', 'triage', 'inbox', 'models by task', 'local', 'private', 'lab', 'test'),
+      ] },
       { id: 'tasks', label: 'Pictures and sound', rows: [
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
         row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
