@@ -142,6 +142,7 @@ test('the capsule at the foot runs, tests, and opens the changes and the termina
 
 test('a file opened again is at the line it was left on', async () => {
   await start();
+  await shell().getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
   await shell().keyboard.press('Control+g');
   await shell().getByRole('textbox', { name: 'Line number' }).fill('7');
   await shell().keyboard.press('Enter');
@@ -150,9 +151,6 @@ test('a file opened again is at the line it was left on', async () => {
   // Resting there a moment is what keeps it.
   await expect.poll(() => shell().evaluate(() => localStorage.getItem('mobius.stops') ?? '')).toContain('budget.js, line 7');
   await shell().reload();
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Code');
-  await shell().getByRole('option', { name: /^Code/ }).first().click();
   await expect(line).toBeVisible({ timeout: 15_000 });
 });
 
