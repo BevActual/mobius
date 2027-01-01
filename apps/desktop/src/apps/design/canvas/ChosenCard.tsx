@@ -3,7 +3,7 @@
  * (docs/design/apps-and-the-desk.md, The tools inside): its color, corners, height, what a press on it does and its
  * shadow, then a word to Mobius. All settings shows everything the inspector has, and is remembered.
  */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Slider } from '../../../ui/Slider';
 import { FONTS, fontStack, resolveColor, shadowsOf, typeOf, type DesignDoc, type DesignFrame, type DesignNode, type Shadow } from '../design-format';
 import { setShadows } from './parts';
@@ -66,6 +66,8 @@ export interface ChosenCardProps {
   onSettled: () => void;
   /** One of `FRAME_SIZES` for the frame. */
   onSize: (w: number, h: number) => void;
+  /** One was picked from a list: the keyboard goes back to the canvas, so the next letter picks a tool. */
+  onPicked: () => void;
   onType: (part: Partial<{ font: string; size: number; weight: number }>, typing?: string) => void;
   /** Opens every setting (a gradient's colors, corners one by one). */
   onAll: () => void;
@@ -74,15 +76,18 @@ export interface ChosenCardProps {
 }
 
 /** Keyed by what is chosen, so a slider keeps its range for as long as that is. */
-export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onSize, onType, onAll, onAddress }: ChosenCardProps) {
+export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onSize, onPicked, onType, onAll, onAddress }: ChosenCardProps) {
   const item = node ?? frame;
   const [top, setTop] = useState(() => ({ w: sliderTop(item.w), h: sliderTop(item.h) }));
+  // Going through a closed list with the arrow keys keeps the keyboard there.
+  const byKeys = useRef(false);
   const set = (fn: (x: DesignNode | DesignFrame) => void, typing?: string) => (node ? setNode(fn, typing) : setFrame(fn, typing));
   const type = node?.type === 'text' ? typeOf(node, doc) : null;
   const short = Math.min(item.w, item.h), shadow = shadowKind(shadowsOf(item));
   const line = node?.type === 'line', filled = !line && node?.type !== 'image' && node?.type !== 'instance' && !type;
   return (
-    <div className="design-quick">
+    <div className="design-quick" onPointerDown={() => { byKeys.current = false; }} onKeyDown={() => { byKeys.current = true; }}
+      onChange={(e) => { if (e.target instanceof HTMLSelectElement && !byKeys.current) onPicked(); }}>
       {type && node && <ColorRow what="Text" value={node.color} doc={doc} onSettled={onSettled} onChange={(c) => setNode((n) => { n.color = c; }, `color:${node.id}`)} />}
       {line && node && <ColorRow what="Stroke" value={node.stroke} doc={doc} onSettled={onSettled} onChange={(c) => setNode((n) => { n.stroke = c; }, `color:${node.id}`)} />}
       {filled && (item.gradient

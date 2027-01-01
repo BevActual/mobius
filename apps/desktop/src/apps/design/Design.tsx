@@ -12,7 +12,7 @@ import type { Guest } from '../../common/people/guest-pages';
 import { WhyThis, ReviewActions } from '../../review/ReviewBar';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { gridBoxes, distances, unturn, HANDLES, rulerStep } from './design-view';
-import { pieces } from './design-text';
+import { pieces, typeWords } from './design-text';
 import { outlined, movePathPoint, segsD, pointSegs, type PathPoint, placedSegs, shapeSegs, type BoolOp, boundsOf } from './design-path';
 import { Present } from './design-present';
 import { SiteStage } from './DesignSite';
@@ -20,7 +20,7 @@ import { DesignHistory } from './design-history';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { findText, replaceAllText } from './design-find';
 import { CommentPins, freshCommentId } from './design-comments';
-import { Icon, ICON, CULL_FROM, effectCss, KIND, findNode, strokeStyle, placedPoints, type Tool } from './canvas/parts';
+import { Icon, ICON, CULL_FROM, effectCss, KIND, findNode, fitWords, strokeStyle, placedPoints, type Tool } from './canvas/parts';
 import './design.css';
 import { useDesignState } from './canvas/useDesignState';
 import { useDesignFile } from './canvas/useDesignFile';
@@ -267,7 +267,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
                       ];
                     })}
                     {editingNode?.node && editingNode.frame.id === f.id && (
-                      <TextOnCanvas key={editingNode.node.id} node={editingNode.node} style={nodeStyle(editingNode.node)} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const n = findNode(d, id)?.node; if (n) n.text = text; }); }} />
+                      <TextOnCanvas key={editingNode.node.id} node={editingNode.node} styleOf={(text) => { const n = { ...editingNode.node! }; typeWords(n, f, text, (x) => fitWords(x, fd)); return nodeStyle(n, fd); }} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const a = findNode(d, id); if (a?.node) typeWords(a.node, a.frame, text, (x) => fitWords(x, d)); }); }} />
                     )}
                   </div>
                   {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, fd) }} />}
@@ -550,8 +550,11 @@ function handleShown(h: string, w: number, height: number): boolean {
 }
 
 /** Text typed straight on the canvas (double-click a text layer, or Enter): Escape or a click away keeps it. */
-function TextOnCanvas({ node, style, onDone }: { node: DesignNode; style: CSSProperties; onDone: (text: string | null) => void }) {
+function TextOnCanvas({ node, styleOf, onDone }: { node: DesignNode; /** How it is drawn with these words in it, its box included. */ styleOf: (text: string) => CSSProperties; onDone: (text: string | null) => void }) {
   const [text, setText] = useState(node.text);
+  const style = styleOf(text);
+  // Room for the cursor after the last letter, so the words do not slide under it.
+  const room = node.autoSize && node.align === 'left' ? 4 : 0;
   const done = useRef(false);
   const finish = (value: string | null) => { if (done.current) return; done.current = true; onDone(value); };
   return (
@@ -560,7 +563,7 @@ function TextOnCanvas({ node, style, onDone }: { node: DesignNode; style: CSSPro
       aria-label={`Text of ${node.name}`}
       autoFocus
       value={text}
-      style={{ ...style, background: 'transparent', minHeight: style.height }}
+      style={{ ...style, background: 'transparent', width: Number(style.width) + room, minWidth: 8, minHeight: style.height }}
       onFocus={(e) => e.target.select()}
       onPointerDown={(e) => e.stopPropagation()}
       onChange={(e) => setText(e.target.value)}

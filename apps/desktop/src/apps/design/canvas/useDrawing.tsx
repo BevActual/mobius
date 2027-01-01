@@ -1,10 +1,18 @@
 /** Dragging and drawing on the canvas. */
 import { useEffect } from 'react';
-import { type DesignFrame, type DesignNode, orderByPlace, freshId, lineFrom, type NodeType, nextFramePlace, pageOf } from '../design-format';
+import { type DesignDoc, type DesignFrame, type DesignNode, orderByPlace, freshId, lineFrom, type NodeType, nextFramePlace, pageOf } from '../design-format';
 import { type Guide, around, gridBoxes, snapBox, turnedResize, boxFrom, boxesTouching } from '../design-view';
-import { findNode, canPick, type Drag, lineNode, polyNode, KIND } from './parts';
+import { startSize } from '../design-text';
+import { findNode, fitWords, canPick, type Drag, lineNode, polyNode, KIND } from './parts';
 import type { WithZoom } from './useZoom';
 import type { Later } from './later';
+
+/** New text, big enough to read in its frame, in a box that follows its words: as wide as they are, or down from a width drawn for it. */
+const textNode = (id: string, frame: DesignFrame, box: { x: number; y: number; w?: number }, doc: DesignDoc): DesignNode => {
+  const n: DesignNode = { id, type: 'text', name: KIND.text, x: box.x, y: box.y, w: box.w ?? 1, h: 1, fill: 'transparent', radius: 0, opacity: 1, text: 'Text', size: startSize(frame), weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0, autoSize: box.w ? 'height' : 'width' };
+  fitWords(n, doc);
+  return n;
+};
 
 export function useDrawing(w: WithZoom, later: Later) {
   const {
@@ -117,11 +125,16 @@ export function useDrawing(w: WithZoom, later: Later) {
         setSelected([id]);
         return;
       }
-      const w = tiny ? (d.tool === 'text' ? 200 : 100) : box.w, h = tiny ? (d.tool === 'text' ? 32 : 100) : box.h;
-      const node: DesignNode = { id, type: d.tool, name: KIND[d.tool], x: Math.round(box.x - f.x), y: Math.round(box.y - f.y), w: Math.round(w), h: Math.round(h), fill: d.tool === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: d.tool === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 };
+      if (d.tool === 'text') {
+        f.children.push(textNode(id, f, { x: Math.round(box.x - f.x), y: Math.round(box.y - f.y), ...(tiny ? {} : { w: Math.max(1, Math.round(box.w)) }) }, doc2));
+        setSelected([id]);
+        setEditing(id);
+        return;
+      }
+      const w = tiny ? 100 : box.w, h = tiny ? 100 : box.h;
+      const node: DesignNode = { id, type: d.tool, name: KIND[d.tool], x: Math.round(box.x - f.x), y: Math.round(box.y - f.y), w: Math.round(w), h: Math.round(h), fill: '#d9d9de', radius: 0, opacity: 1, text: '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 };
       f.children.push(node);
       setSelected([id]);
-      if (d.tool === 'text') setEditing(id);
     });
     setTool('move');
   };
@@ -142,8 +155,13 @@ export function useDrawing(w: WithZoom, later: Later) {
     const clear = (n: DesignNode) => { while (at.frame.children.some((c) => c.x === n.x && c.y === n.y)) { n.x += 16; n.y += 16; } at.frame.children.push(n); setSelected([id]); };
     if (type === 'polygon' || type === 'star') { clear(polyNode(id, type, { x: Math.round((at.frame.w - 120) / 2), y: Math.round((at.frame.h - 120) / 2), w: 120, h: 120 })); return; }
     if (type === 'line') { clear(lineNode(id, { x: Math.round((at.frame.w - 120) / 2), y: Math.round(at.frame.h / 2), w: 120, h: 0 })); return; }
-    const w = type === 'text' ? 200 : 120, h = type === 'text' ? 32 : 120;
-    clear({ id, type, name: KIND[type], x: Math.round((at.frame.w - w) / 2), y: Math.round((at.frame.h - h) / 2), w, h, fill: type === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: type === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 });
+    if (type === 'text') {
+      const n = textNode(id, at.frame, { x: 0, y: 0 }, d);
+      clear({ ...n, x: Math.round((at.frame.w - n.w) / 2), y: Math.round((at.frame.h - n.h) / 2) });
+      return;
+    }
+    const w = 120, h = 120;
+    clear({ id, type, name: KIND[type], x: Math.round((at.frame.w - w) / 2), y: Math.round((at.frame.h - h) / 2), w, h, fill: '#d9d9de', radius: 0, opacity: 1, text: '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 });
   }); };
   return {
     add,

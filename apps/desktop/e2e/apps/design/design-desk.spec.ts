@@ -155,6 +155,35 @@ test('a frame takes a ready size or a width from its card, and its size label is
   expect(await shell().evaluate(() => String(getSelection()))).toBe('');
 });
 
+test('a label on a slide is big enough, whole on the canvas, and T works right after a size is picked', async () => {
+  await open('Alps trip');
+  await canvas().getByText('Who’s coming', { exact: true }).click();
+  await card().getByLabel('Size').selectOption('Slide');
+  const label = () => (JSON.parse(fs.readFileSync(file(), 'utf8')).frames[2].children as { type: string; text?: string; size: number; w: number; h: number; autoSize?: string }[]).find((c) => c.text?.startsWith('Before'));
+  const slide = canvas().getByLabel('Frame Who’s coming');
+  await expect.poll(async () => { const f = (await slide.boundingBox())!; return f.x + f.width; }).toBeLessThan(1110);
+  await shell().keyboard.press('t');
+  await expect(foot().getByRole('button', { name: 'Text' })).toHaveAttribute('aria-pressed', 'true');
+  const at = (await slide.boundingBox())!;
+  await shell().mouse.click(at.x + at.width * 0.3, at.y + at.height * 0.7);
+  const typing = shell().getByRole('textbox', { name: 'Text of Text' });
+  await expect(typing).toBeFocused();
+  await shell().keyboard.type('Before: 14% of a core');
+  expect(await typing.evaluate((el) => [el.scrollLeft, el.scrollTop, el.scrollHeight - el.clientHeight])).toEqual([0, 0, 0]);
+  await shell().keyboard.press('Escape');
+  await expect.poll(() => label()).toMatchObject({ size: 36, autoSize: 'width' });
+  const drawn = canvas().locator('.design-node', { hasText: 'Before: 14% of a core' });
+  const whole = () => drawn.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const a = r.getBoundingClientRect(), b = el.getBoundingClientRect(); return [r.getClientRects().length, a.right <= b.right + 0.5, a.bottom <= b.bottom + 2]; });
+  expect(await whole()).toEqual([1, true, true]);
+  await shot('design-desk-label.png');
+  // More words than fit beside it wrap inside the slide, all of them in the box.
+  await drawn.dblclick();
+  await shell().keyboard.type('Before: 14% of a core, all day long, on every computer that had the window open and nothing else to do');
+  await shell().keyboard.press('Escape');
+  await expect.poll(() => label()?.autoSize).toBe('height');
+  await expect.poll(async () => (await drawn.evaluate((el) => el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(0);
+});
+
 test('layers, colors, the website and hand-off open from the name', async () => {
   await open('Alps trip');
   await shell().getByRole('button', { name: 'File: Alps trip' }).click();
