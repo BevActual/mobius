@@ -107,3 +107,28 @@
 .play-joining { gap: 8px; padding: 0 8px 0 18px; }
 .play-joining.play-joining button.play-chip { padding: 0 14px; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { .play-levels, .play-hard[data-playing] i { animation: none; } }
+
+/* Going back in time: the line at the foot, and where one fell. */
+:is(.play-back, .play-spot) { --on-ink: #17171c; --fill: rgb(255 255 255 / 0.16); --fill-hover: rgb(255 255 255 / 0.26); }
+.play-back.play-back { position: absolute; left: calc((100% - var(--covered)) / 2); bottom: var(--sp-4); z-index: 4; display: flex; align-items: center; gap: 18px; box-sizing: border-box; width: min(760px, calc(100% - 32px - var(--covered))); height: auto; padding: 12px 14px 12px 20px; border-radius: 20px; background: rgb(26 22 36 / 0.62); color: var(--ink); transform: translateX(-50%); animation: play-back-in var(--dur-med) var(--ease); }
+@keyframes play-back-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+.play-back > div { flex: 1; min-width: 0; }
+.play-back > button { flex: none; }
+.play-back p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 4px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.play-back p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-back p span:last-child { color: var(--muted); }
+.play-back-line { position: relative; display: block; height: 20px; margin: 0 8px; }
+.play-back-line::before { content: ''; position: absolute; inset: 8px -8px; border-radius: 2px; background: linear-gradient(to right, var(--ink) var(--to), color-mix(in srgb, var(--ink) 26%, transparent) var(--to)); }
+.play-back-line input { position: absolute; inset: 0 -8px; z-index: 1; width: calc(100% + 16px); height: 20px; margin: 0; background: none; appearance: none; outline: none; cursor: default; }
+.play-back-line input::-webkit-slider-runnable-track { height: 20px; background: none; }
+.play-back-line input::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: 2px; border: 0; border-radius: 50%; background: var(--ink); box-shadow: 0 1px 4px rgb(0 0 0 / 0.4); appearance: none; }
+.play-back-line input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+.play-back-line i { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; border: 2px solid rgb(24 20 30 / 0.7); border-radius: 50%; background: #ffc55a; background-clip: padding-box; }
+.play-back-line i[data-bad] { background-color: #ff6257; }
+.play-spots { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.play-spots i { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2.5px solid #fff; border-radius: 50%; background: #ff6257; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+.play-spot.play-spot { position: absolute; display: flex; align-items: center; gap: 10px; width: max-content; height: auto; min-height: 38px; padding: 4px 5px 4px 14px; border-radius: 19px; background: rgb(26 22 36 / 0.68); color: var(--ink); font-size: var(--fs-sm); transform: translateY(-50%); pointer-events: auto; }
+.play-spot.play-spot:not(:has(button)) { padding-right: 14px; }
+/* What Mobius changed meanwhile is kept or put back above it. */
+.play-stage:has(~ .play-back) .play-kept { bottom: 104px; }
+@media (prefers-reduced-motion: reduce) { .play-back { animation: none; } }

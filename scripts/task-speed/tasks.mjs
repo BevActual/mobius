@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hardTasks } from './hard-tasks.mjs';
 import { longTasks } from './long-tasks.mjs';
+import { playTasks } from './play-tasks.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -236,6 +237,7 @@ export const TASKS = [
   },
   ...hardTasks({ write, read, filesUnder, openTasks, events, comingDays, day, ok, notesTitled, digits, MONTHS, SPEND }),
   ...longTasks({ write, read, filesUnder, openTasks, events, notesTitled }),
+  ...playTasks({ ok }),
 ];
 
 /** A task's score: right or not, times how close it came to its target time (0 to 100), like the game bench. */

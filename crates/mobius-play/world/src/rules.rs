@@ -118,6 +118,9 @@ impl Touching {
         let done = self.done.iter().filter_map(|(n, id)| { let old = was.get(*n)?; Some((now.iter().position(|r| r.same(old))?, id.clone())) }).collect();
         Touching { done, ..Touching::default() }
     }
+    /// As it was in another moment: what touched then does not touch anew.
+    pub fn again(done: HashSet<(usize, Option<Arc<str>>)>, now: impl Iterator<Item = (Arc<str>, Entity)>) -> Touching { Touching { done, now: now.collect(), ..Touching::default() } }
+    pub fn held(&self) -> impl Iterator<Item = &Arc<str>> { self.now.iter().map(|(id, _)| id) }
     pub fn touches(&self, e: Entity) -> bool { self.now.iter().any(|(_, t)| *t == e) }
     /// Whether the last thing that made one go back was someone, and not the depth below.
     pub fn met_someone(&self) -> bool { self.someone }

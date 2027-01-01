@@ -312,6 +312,50 @@ export function wentWords(g: Game, w: Went): string {
 }
 export const timeWords = (s: number): string => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
 
+// ---- Going back in time -----------------------------------------------------------------------------------------------
+
+/** What happened at a moment that is remembered, as the engine says it (crates/mobius-play/src/back.rs). */
+export interface Mark { at: number; level: string; how: 'counted' | 'lit' | 'took' | 'caught' | 'came' | 'won' | 'fell'; what?: string; to?: number; id?: string; /** Where one jumped off, where one went under, and the ground one did not reach. */ from?: V3; fell?: V3; toward?: string | null }
+/** The times there are to go back to, in seconds, and for each ground one did not reach what stands on it. */
+export interface Past { from: number; now: number; marks: readonly Mark[]; on: Readonly<Record<string, readonly string[]>> }
+export const agoWords = (s: number): string => (s < 0.5 ? 'Now' : s < 60 ? `${Math.round(s)} ${Math.round(s) === 1 ? 'second' : 'seconds'} ago` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s ago`);
+/** What comes soon after a moment, in a few words: "Just before the first lantern". */
+export function nextWords(g: Game, past: Past, at: number): string {
+  const m = past.marks.find((x) => x.at >= at);
+  if (!m || m.at - at > 6) return '';
+  const kind = (id: string | undefined) => [...g.all.values()].flat().find((t) => t.id === id)?.kind, the = (id: string | undefined) => { const k = kind(id); return k ? lower(nameOf(g, k)) : null; };
+  switch (m.how) {
+    case 'fell': return 'Just before you fell';
+    case 'caught': { const who = the(m.id); return who ? `Just before the ${who} caught you` : 'Just before you were caught'; }
+    case 'counted': { const one = [...g.kinds.keys()].map((k) => lower(nameOf(g, k))).find((n) => several(n) === lower(m.what ?? '')) ?? lower(m.what ?? '').replace(/s$/, ''); return m.to === 1 ? `Just before the first ${one}` : `Just before ${one} ${m.to}`; }
+    case 'came': return `Just before ${g.levels.find((l) => l.id === m.what)?.name ?? 'the next level'}`;
+    case 'won': return 'Just before you won';
+    default: { const what = the(m.id); return what ? `Just before the ${what}` : ''; }
+  }
+}
+/** Falls by the same gap, or catches at about the same place, with where on the screen each is. */
+export interface Falls { how: 'fell' | 'caught'; marks: number[]; at: [number, number][]; last: number; toward: string | null; from: V3 | null }
+const NEAR_ON_SCREEN = 90;
+export function fallsIn(past: Past, spots: readonly (readonly [number, number, number])[]): Falls[] {
+  const all: Falls[] = [];
+  for (const [n, x, y] of spots) {
+    const m = past.marks[n];
+    if (!m || (m.how !== 'fell' && m.how !== 'caught')) continue;
+    const toward = m.toward ?? null, same = all.find((f) => f.how === m.how && f.toward === toward && (toward !== null || f.at.some(([a, b]) => Math.hypot(a - x, b - y) < NEAR_ON_SCREEN)));
+    if (same) { same.marks.push(n); same.at.push([x, y]); same.last = m.at; } else all.push({ how: m.how, marks: [n], at: [[x, y]], last: m.at, toward, from: m.from ?? null });
+  }
+  return all;
+}
+const CLOSER = 0.5;
+/** What was not reached comes half a meter nearer to where one jumped from, with all that stands on it, and lower when it was high. */
+export function moveCloser(g: Game, f: Falls, on: readonly string[]): Patch {
+  const to = g.things.find((t) => t.id === f.toward);
+  if (!to || !f.from) return {};
+  const [x, y] = [f.from[0] - to.at[0], f.from[1] - to.at[1]], far = Math.hypot(x, y) || 1, down = to.at[2] - f.from[2] > 0.6 ? 0.25 : 0;
+  const moves = new Set([to.id, ...on]), keep = new Map(g.things.filter((t) => !moves.has(t.id)).map((t) => [t.id, t.in]));
+  return squares(g, g.things.map((t) => (moves.has(t.id) ? { ...bare(t), at: tidy([t.at[0] + (x / far) * CLOSER, t.at[1] + (y / far) * CLOSER, t.at[2] - down]) } : bare(t))), keep);
+}
+
 // ---- One that moves by itself ------------------------------------------------------------------------------------------
 
 export const ALONE: Record<NonNullable<Mind['alone']>, string> = { round: 'walks its round', stands: 'stands where it is', wanders: 'wanders about' };

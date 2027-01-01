@@ -94,6 +94,8 @@ impl Mind {
         let ahead = at.turn * Vector::X;
         Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
     }
+    /// Where it is going and what it is doing in another moment, when it is still the same one that stands there.
+    pub fn same(&self, other: &Mind) -> bool { self.what == other.what && self.round.first() == other.round.first() && (self.what.alone == Alone::Wanders || self.what.after == After::StaysThere || self.round == other.round) }
     fn now(&mut self, doing: Doing) { (self.doing, self.since, self.hidden, self.thinks) = (doing, 0.0, 0.0, 0); self.way.clear() }
     fn shape(&self) -> Capsule { Capsule::new(Vector::Z * self.wide, Vector::Z * (self.tall - self.wide).max(self.wide + 0.01), self.wide) }
 }

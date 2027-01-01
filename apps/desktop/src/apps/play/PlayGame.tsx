@@ -4,14 +4,14 @@
  * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Texts, V3 } from './play-format';
+import type { Past, Texts, V3 } from './play-format';
 
 /** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
 export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) ? 'http://play.localhost/' : 'play://localhost/');
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
 export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
@@ -22,6 +22,8 @@ export interface PlayGame {
   /** What was wrong with the last change, which the game did not take. */
   refused: string | null;
   won: boolean;
+  /** Looking back: what there is to go back to, the moment that is shown, and where on the screen one fell. Null while it is played. */
+  back: { past: Past; at: number; spots: readonly (readonly [number, number, number])[] } | null;
   ask: (what: Record<string, unknown>) => void;
   /** Gives the keyboard to the game. */
   focus: () => void;
@@ -42,6 +44,7 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
   const [why, setWhy] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [won, setWon] = useState(false);
+  const [past, setPast] = useState<Past | null>(null), [at, setAt] = useState<number | null>(null), [spots, setSpots] = useState<readonly (readonly [number, number, number])[]>([]);
   const [run, setRun] = useState(0);
   /** The page is loaded and has the game: changes go to it from here on. */
   const [has, setHas] = useState(false);
@@ -79,6 +82,9 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
       if (said.level) h.level(said.level);
       if (said.saved) h.saved(said.saved);
       if (said.won) h.saved(null);
+      if (said.past) setPast(said.past);
+      if (said.looks !== undefined) setAt(said.looks?.at ?? null);
+      if (said.spots) setSpots(said.spots);
       if (said.won !== undefined) setWon(said.won);
       if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
       if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }
@@ -104,11 +110,12 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
     going.current.push({ texts, data });
     ask({ do: 'change' }, files);
   }, [has, texts, data, ask]);
+  useEffect(() => { if (has) ask({ do: 'remember', on: true }); }, [has, ask]);
   useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
   useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
   useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
 
-  const restart = useCallback(() => { here.current = false; taken.current = null; going.current = []; setHas(false); setState('waiting'); setWhy(null); setRefused(null); setWon(false); setRun((n) => n + 1); }, []);
+  const restart = useCallback(() => { here.current = false; taken.current = null; going.current = []; setHas(false); setState('waiting'); setWhy(null); setRefused(null); setWon(false); setAt(null); setRun((n) => n + 1); }, []);
   const focus = useCallback(() => { frame.current?.focus(); frame.current?.contentWindow?.focus(); }, []);
   const next = useRef(0);
   const picture = useCallback((wide: number) => new Promise<string | null>((done) => {
@@ -117,9 +124,10 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
     post({ picture: { wide, id } });
     window.setTimeout(() => { if (pictures.current.delete(id)) done(null); }, 15_000);
   }), [post]);
+  const back = useMemo(() => (past && at !== null ? { past, at, spots } : null), [past, at, spots]);
   return useMemo(() => ({
     frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,
-    state, why, refused, won, ask, focus, restart, picture,
-  }), [run, name, state, why, refused, won, ask, focus, restart, picture]);
+    state, why, refused, won, back, ask, focus, restart, picture,
+  }), [run, name, state, why, refused, won, back, ask, focus, restart, picture]);
 }
 

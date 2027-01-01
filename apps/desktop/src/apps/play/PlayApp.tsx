@@ -13,6 +13,7 @@ import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
+import { PlayBack } from './PlayBack';
 import { PlayLevels } from './PlayLevels';
 import { GamePanel, InThisGame, MindPanel, RulesPanel, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
@@ -245,6 +246,7 @@ const MODES = [
 ] as const;
 const ICONS = {
   more: barIcon('M5 10h.01M10 10h.01M15 10h.01'),
+  back: barIcon('M9.500 5.500 4 10l5.500 4.500zM16 5.500 10.500 10l5.500 4.500z'),
   levels: barIcon('M3.500 11.500h4v4h-4zM12.500 4.500h4v4h-4zM7.500 13.500h2c3 0 0-7 3-7'),
   again: barIcon('M4.500 10a5.500 5.500 0 1 0 1.700-4M4.500 3.500v3h3'), fill: barIcon('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500'),
 };
@@ -298,7 +300,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       saved: (how) => { if (modeNow.current === 'play') keepSaved(path, how); },
     },
   });
-  const { ask, focus, state, picture } = play;
+  const { ask, focus, state, picture, back } = play;
   const chooseMode = useCallback((m: Mode) => { setMode(m); setMap(false); if (m === 'play') { setChosen(null); ask({ do: 'choose', id: null }); focus(); } else root.current?.focus({ preventScroll: true }); }, [ask, focus]);
   const choose = (kind: string, id?: string) => {
     const all = game ? ofKind(game, kind) : [];
@@ -337,6 +339,9 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     await new Promise((done) => window.setTimeout(done, 900));
     return picture(640);
   }, [ask, picture]);
+  /** Stands it still as it was just before what last went wrong; asked again, it goes on. */
+  const goBack = () => { setAsking(false); if (back) playOn(true); else ask({ do: 'back' }); };
+  const playOn = (now: boolean) => { ask({ do: 'play_on', now }); focus(); };
   const openMap = () => { setMode('build'); chooseNothing(); setMap(true); };
   const openLevel = (id: string) => { setMap(false); setLevel(id); ask({ do: 'level', id }); root.current?.focus({ preventScroll: true }); };
   // Started, it has the keyboard, unless something is being typed.
@@ -393,7 +398,8 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       if (e.altKey) return;
       const at = '123'.indexOf(k);
       if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
-      else if (e.key === 'Escape' && !e.repeat) does(() => { if (map) setMap(false); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if (e.key === 'Backspace' && mode === 'play' && !e.repeat) does(goBack);
+      else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
       else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
     };
     window.addEventListener('keydown', onKey);
@@ -428,6 +434,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   ] : [];
   const fill = () => { void stage.current?.requestFullscreen?.().then(focus).catch(() => undefined); };
   const groups: BarTool[][] = mode === 'play' ? [[
+    { label: 'Go back', title: 'Go back: to just before you fell, and play on from there (Backspace)', icon: ICONS.back, pressed: !!back, run: goBack },
     { label: 'Start again', title: 'Start again: from the beginning', icon: ICONS.again, run: () => { again(); focus(); } },
     { label: 'Fill the screen', title: 'Fill the screen', icon: ICONS.fill, run: fill },
     ...(onAsk ? [{ label: 'Change it', title: 'Change it: say what should be different, and go on playing', icon: BAR_ICONS.write, run: () => setAsking(true) }] : []),
@@ -463,10 +470,11 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
             <Button onClick={() => void waiting.discard().then((why) => { if (why) setNote(why); else if (waiting.fresh) onAll(); })}>Discard</Button>
             <Button kind="primary" onClick={waiting.keep}>Keep</Button>
           </div>}
-          {!waiting && (note || refused) && <p className="play-word" role="status">{note ?? `The game can’t take the last change: ${refused}`}</p>}
+          {!waiting && !back && (note || refused) && <p className="play-word" role="status">{note ?? `The game can’t take the last change: ${refused}`}</p>}
         </div>
         {say && asking ? <ChangeField onAsk={(words) => { setAsking(false); say(words); }} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
           : mode === 'build' && !map && game && state !== 'stopped' && !waiting && <FootTools label="Add to the game" words tools={foot} />}
+        {game && back && mode === 'play' && !asking && state !== 'stopped' && <PlayBack game={game} past={back.past} at={back.at} spots={back.spots} onLook={(to) => ask({ do: 'back', to })} onPlay={playOn} onChange={change} />}
         {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
         {game && mode !== 'play' && !map && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
           onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>

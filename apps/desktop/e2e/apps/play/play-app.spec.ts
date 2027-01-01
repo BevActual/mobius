@@ -25,6 +25,14 @@ addEventListener('message', (e) => {
   li.textContent = JSON.stringify(ask) + (ask.do === 'change' ? ' ' + Object.keys(came).sort().join(' ') : '');
   document.querySelector('ol').append(li);
   if (ask.do === 'open') { tell({ ready: true }); tell({ opened: JSON.parse(files['game.json']).name, changed: false }); }
+  const toward = Object.keys(files).filter((p) => p.startsWith('squares/')).flatMap((p) => JSON.parse(files[p]).things).find((t) => t.kind === 'middle-island');
+  if (ask.do === 'back') {
+    const fell = (at) => ({ at, level: 'first', how: 'fell', from: [toward.at[0] - 4, toward.at[1], toward.at[2]], fell: [0, 0, 0], toward: toward.id });
+    if (ask.to === undefined) tell({ past: { from: 0, now: 40, marks: [fell(10), fell(18), { at: 30, level: 'first', how: 'counted', what: 'lanterns', to: 1 }], on: { [toward.id]: [] } } });
+    tell({ looks: { at: ask.to ?? 15.5, level: 'first' } });
+    tell({ spots: [[0, 700, 400], [1, 712, 420]] });
+  }
+  if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
 });
@@ -33,7 +41,7 @@ document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
 document.querySelector('#sees').onclick = () => tell({ sees: { kind: 'shade', to: 9.5 } });
 document.querySelector('#round').onclick = () => tell({ round: { id: 'shade-1', to: [[1, 2, 0], [3.00049, 0, 0]] } });
 addEventListener('pointerdown', () => tell({ pressed: true }), true);
-addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape') tell({ key: { key: 'Escape', code: 'Escape', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
+addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape' || e.key === 'Backspace') tell({ key: { key: e.key, code: e.key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
 tell({ here: true });`;
 
 type Thing = { id: string; kind: string; at: number[]; size?: number };
@@ -225,6 +233,33 @@ async function openTrail(): Promise<void> {
   await shell().getByRole('button', { name: /^Lantern Trail/ }).click();
   await expect(asked().first()).toHaveText('{"do":"open"}');
 }
+
+test('one goes back to before a fall, makes the gap smaller, and plays on from there', async () => {
+  await island();
+  const kinds = () => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
+  const was = kinds()[0]!.at;
+  await expect(asked().filter({ hasText: '{"do":"remember","on":true}' })).toBeAttached();
+  await barTools(shell()).getByRole('button', { name: 'Go back' }).click();
+  const back = shell().getByRole('group', { name: 'Go back' }), when = back.getByRole('slider', { name: 'When' });
+  await expect(when).toBeFocused();
+  await expect(when).toHaveAttribute('aria-valuetext', '25 seconds ago. Just before you fell');
+  await shot('play-09-back.png');
+  await shell().keyboard.press('ArrowRight');
+  await expect(asked().last()).toHaveText('{"do":"back","to":15.75}');
+  await expect(shell().locator('.play-spot')).toContainText('Fell here 2 times');
+  await shell().getByRole('button', { name: 'Move it closer' }).click();
+  await expect.poll(() => kinds().find((t) => t.at[0] !== was[0] && Math.abs(t.at[0]! - (was[0]! - 0.5)) < 0.01)?.kind).toBe('middle-island');
+  await back.getByRole('button', { name: 'Play from here' }).click();
+  await expect(back).toBeHidden();
+  await expect(asked().last()).toHaveText('{"do":"play_on","now":false}');
+  // Backspace, in the game, goes back; Escape goes on from now.
+  await game().locator('canvas').press('Backspace');
+  await expect(back).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(back).toBeHidden();
+  await expect(asked().last()).toHaveText('{"do":"play_on","now":true}');
+  await expect(mode('Play')).toBeChecked();
+});
 
 test('one that moves by itself is a sentence whose words are pressed, and is tried from just out of its sight', async () => {
   await openTrail();

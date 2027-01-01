@@ -31,6 +31,13 @@ pub enum Ask {
     Near { id: String },
     /// From where it was kept another day.
     GoOn { saved: String },
+    /// What was is remembered from here on, to go back to, or is not.
+    Remember { on: bool },
+    /// Stands still and shows the game as it was so many seconds after it was begun to be remembered; without a time, as it
+    /// was just before what last went wrong.
+    Back { #[serde(default)] to: Option<f64> },
+    /// Plays on from the moment that is shown, or, with `now`, from where it was.
+    PlayOn { #[serde(default)] now: bool },
     /// Nothing moves until it is told to go on.
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
@@ -78,6 +85,8 @@ fn hear(world: &mut World) {
 pub fn say(what: &Value) { door::say(&what.to_string()) }
 
 fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
+    // What is asked of a game that is looked at as it was is asked of it as it is now.
+    if matches!(ask, Ask::Again | Ask::Level { .. } | Ask::Near { .. } | Ask::GoOn { .. } | Ask::Build { on: true }) { crate::back::play_on(world, true) }
     match ask {
         Ask::Open | Ask::Change => {
             let another = ask == Ask::Open;
@@ -93,6 +102,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            if another { play_world::back::forget(world) } else { play_world::back::again(world) }
             renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
         }
@@ -100,6 +110,9 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Level { id } => if !play_world::start_at(world, &id) { return Err(format!("there is no level called “{id}”.")) },
         Ask::Near { id } => { play_world::start_near(world, &id); face(world) }
         Ask::GoOn { saved } => { play_world::save::go_on(world, &saved)?; face(world) }
+        Ask::Remember { on } => crate::back::turn(world, on),
+        Ask::Back { to } => crate::back::show(world, to),
+        Ask::PlayOn { now } => crate::back::play_on(world, now),
         Ask::Rest { on } => world.resource_mut::<Resting>().0 = on,
         Ask::Build { on } => {
             if world.resource::<Building>().on != on { play_world::start_level(world) }

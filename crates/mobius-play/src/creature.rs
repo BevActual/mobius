@@ -46,7 +46,7 @@ struct Kept { font: Handle<Font>, disc: Handle<Mesh>, see: Handle<StandardMateri
 pub struct Held { about: Option<(Arc<str>, String)>, at: Vector, sees: f64, round: Vec<Vector>, /** The handle that is dragged: 0 is how far it sees, the others its round. */ pub by: Option<usize>, went: bool }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct Dotted;
+pub struct Dotted;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Held>().init_gizmo_group::<Dotted>();
@@ -76,7 +76,7 @@ fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, mut al
 }
 
 /// Where a place in the game is on the screen, in points.
-fn on_screen(at: Vector, origin: Origin, camera: (&Camera, &GlobalTransform)) -> Option<Vec2> {
+pub fn on_screen(at: Vector, origin: Origin, camera: (&Camera, &GlobalTransform)) -> Option<Vec2> {
     let at = at - origin.0;
     camera.0.world_to_viewport(camera.1, gl(Vec3::new(at.x as f32, at.y as f32, at.z as f32))).ok()
 }

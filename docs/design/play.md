@@ -18,7 +18,7 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
-| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, the game's files in `play-format.ts` |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the game's files in `play-format.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -133,6 +133,15 @@ cargo run --release -- --film pictures --seconds 10           a picture for each
 slowest one in twenty and one in a hundred, and the longest, with the graphics card's name. `--size` is in the
 screen's own dots, however Windows scales it. What the self-playing player spends thinking is given apart, since a
 person's game has none of it.
+
+## Going back in time
+
+While a game is played in the app, `play_world::back` keeps what may be otherwise a moment later, four times a second for two
+minutes: where you are, what moves and what it is about, what fell and how fast, what was lit, taken and counted. It keeps no
+copy of the physics, so what touched may settle a hair differently. Looking at a moment puts the game in that state and
+stands it still; playing on forgets what came after. A game changed meanwhile goes on as its files are now: what was moved is
+where it was put, and everything else is as it was. Each fall is kept with the ground that was not reached, for "Move it
+closer". A page that is shared keeps nothing of this.
 
 ## How fast it is
 

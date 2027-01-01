@@ -11,6 +11,7 @@
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
+mod back;
 mod build;
 mod camera;
 mod creature;
@@ -150,7 +151,7 @@ fn start(asked: Asked) -> Result<(), String> {
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
-    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin));
+    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
     app.run();
     Ok(())
 }
