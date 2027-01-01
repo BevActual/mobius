@@ -140,8 +140,14 @@ export const eventTarget = (e: Pick<CalendarEvent, 'id' | 'start'>) => ({ app: '
 /** Something ahead in a space: an event, a task's day, a milestone's, or the day the whole of it is due. */
 export interface ComingUp { key: string; app: 'calendar' | 'tasks'; name: string; text: string; at: Date; /** Its hour counts, not its day alone. */ timed: boolean; target: HubTarget }
 
+/** Every list of tasks that is a space's: the one its progress is counted from, first, and those it holds among its things. */
+export function listsOf(project: Pick<ProjectInfo, 'list' | 'items'>): string[] {
+  const held = (project.items ?? []).filter((i) => i.app === 'tasks').map((i) => { try { return (JSON.parse(i.ref) as { list?: unknown }).list; } catch { return undefined; } });
+  return [...new Set([project.list, ...held].filter((l): l is string => typeof l === 'string' && l !== ''))];
+}
+
 /** What is coming up in a space, soonest first: only what is its own, and not what is due today (that needs you). */
-export function comingUp(project: ProjectInfo, tasks: readonly TaskItem[], events: readonly CalendarEvent[], now: Date): ComingUp[] {
+export function comingUp(project: ProjectInfo, tasks: Readonly<Record<string, readonly TaskItem[]>>, events: readonly CalendarEvent[], now: Date): ComingUp[] {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const out: ComingUp[] = [];
   const seen = new Set<string>();
@@ -153,12 +159,14 @@ export function comingUp(project: ProjectInfo, tasks: readonly TaskItem[], event
     seen.add(e.id);
     out.push({ key: `event:${e.id}`, app: 'calendar', name: e.title || 'Event', text: e.location || 'Calendar', at, timed: !e.allDay, target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } });
   }
+  for (const list of listsOf(project)) {
+    for (const t of tasks[list] ?? []) {
+      const at = t.done ? null : dayOf(t.due ?? undefined);
+      if (at && at > today) out.push({ key: `task:${list}:${t.line}`, app: 'tasks', name: t.text, text: list, at, timed: false, target: { app: 'tasks', list, task: t.text } });
+    }
+  }
   const list = project.list;
   if (list) {
-    for (const t of tasks) {
-      const at = t.done ? null : dayOf(t.due ?? undefined);
-      if (at && at > today) out.push({ key: `task:${t.line}`, app: 'tasks', name: t.text, text: list, at, timed: false, target: { app: 'tasks', list, task: t.text } });
-    }
     for (const m of project.milestones ?? []) {
       const at = m.done ? null : dayOf(m.target);
       if (at && at >= today) out.push({ key: `milestone:${m.id}`, app: 'tasks', name: m.name, text: 'Milestone', at, timed: false, target: { app: 'tasks', list } });
