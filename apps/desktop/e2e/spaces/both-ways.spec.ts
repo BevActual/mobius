@@ -241,6 +241,58 @@ test('with the Desk on, a space is tried another way from its name, seen on its 
   await expect(shell().getByText('Dock 2 opens at six.')).toBeVisible();
 });
 
+test('a third way is tried beside the two, and keeping one leaves the other to try again', async () => {
+  test.setTimeout(120_000);
+  await begin([...MARCH,
+    callsTool('ways-start', { name: 'Two people', from: 'In March' }),
+    callsTool('files-edit', { path: 'notes/Kestrel/Supplier notes.md', old: '14th', new: '2nd' }),
+    callsTool('ways-compare', { facts: [{ name: 'Cost', planned: '54,500', this: '41,000' }, { name: 'Build week', planned: 'January 11', this: 'March 8' }] }),
+    says(['With two people it costs 13,500 less.'])]);
+  await ask();
+  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
+  await shell().getByRole('button', { name: 'Close Docs pane' }).click();
+  const box = shell().getByRole('textbox', { name: /Message|Ask about the two, or try a third/ });
+  await box.click();
+  await shell().keyboard.type('What if only two people came as well?');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByText('With two people it costs 13,500 less.')).toBeVisible({ timeout: 20_000 });
+  await goToPlace(shell(), 'Home');
+  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
+  const three = shell().getByRole('region', { name: 'Three ways' });
+  await expect(three.getByRole('region', { name: 'As planned' })).toContainText('54,500');
+  await expect(three.getByRole('region', { name: 'In March' })).toContainText('53,200');
+  await expect(three.getByRole('region', { name: 'Two people' })).toContainText('41,000');
+  await expect(three.getByRole('listitem', { name: /Supplier notes/ })).toContainText('In March: As planned');
+  for (const pane of ['Notes', 'Docs']) await shell().getByRole('button', { name: `Close ${pane} pane` }).click({ timeout: 2000 }).catch(() => undefined);
+  await screen('three');
+  // It was built on March, and what each changes is its own.
+  await three.getByRole('button', { name: /^Two people: / }).first().click();
+  await expect(doc()).toContainText('the week of March 8');
+  await expect(ways().getByRole('radio')).toHaveText(['As planned', 'March', 'Two people']);
+  await ways().getByRole('radio', { name: 'As planned' }).click();
+  await expect(doc()).toContainText('the week of January 11');
+  // Kept while the third shows: the apps go to the real one.
+  await ways().getByRole('radio', { name: 'Two people' }).click();
+  await goToPlace(shell(), 'Home');
+  await three.getByRole('button', { name: 'Keep March' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Keep March?' });
+  await expect(dialog).toContainText('“Two people” is left for now');
+  await screen('three-keep');
+  await dialog.getByRole('button', { name: 'Keep March' }).click();
+  await expect(three).toHaveCount(0);
+  await expect(ways()).toHaveCount(0);
+  expect(kept('docs/Kestrel/Build brief.md')).toContain('March 8');
+  expect(kept('notes/Kestrel/Supplier notes.md')).toContain('14th');
+  await expect(shell().getByRole('button', { name: 'Put “As planned” back' })).toBeVisible();
+  await screen('three-kept');
+  await shell().getByRole('button', { name: 'Try it again' }).click();
+  const both = shell().getByRole('region', { name: 'Two ways' });
+  // Beside what was kept, as it is now.
+  await expect(both.getByRole('region', { name: 'In March' })).toContainText('53,200');
+  await expect(both.getByRole('button', { name: /Supplier notes/ })).toBeVisible();
+  await expect(both.getByRole('button', { name: /Build brief/ })).toHaveCount(0);
+});
+
 const PITCH = '## Open in January\n\n- Four people\n\n---\n\n## Who comes\n\n- Ada\n';
 const DESIGN = JSON.stringify({ version: 1, styles: [], frames: [{ id: 'f1', name: 'Home', x: 0, y: 0, w: 390, h: 500, fill: '#ffffff', children: [{ id: 'n1', type: 'text', name: 'Title', x: 24, y: 40, w: 340, h: 40, text: 'Open in January', size: 28, weight: 700, color: '#111111' }] }] });
 const IDEAS = JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Order in January' }, { id: 's2', type: 'sticky', x: 220, y: 0, w: 180, h: 180, color: 'blue', text: 'Crew of four' }] });
@@ -331,4 +383,77 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   expect(kept('boards/Kestrel/Ideas.json')).toContain('Order in March');
   expect(kept('tasks/Build.md')).toContain('Order the packs (due 2027-03-11)');
   expect(kept('tasks/Build.md')).toContain('[x] Book the hall');
+});
+
+const event = (uid: string, title: string, day: string, more: string[] = []) => ['BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20261201T000000Z', `DTSTART:${day}T090000`, `DTEND:${day}T110000`, `SUMMARY:${title}`, ...more, 'END:VEVENT'];
+const CALENDAR = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mobius//Calendar//EN', ...event('e1', 'Unload packs', '20270111'), ...event('e2', 'Fit packs', '20270112'),
+  ...event('e3', 'Crash test', '20270114', ['ATTENDEE;CN=Mei Tanaka:mailto:mei@example.com']), ...event('e4', 'Dentist', '20270310'), 'END:VCALENDAR', ''].join('\r\n');
+
+test('events are moved the other way over the real calendar, and whoever must hear of it gets a draft', async () => {
+  test.setTimeout(120_000);
+  put('calendar/Calendar.ics', CALENDAR);
+  const move = (id: string, start: string) => callsTool('calendar-update', { calendar: 'Calendar', id, start: `${start}T09:00`, end: `${start}T11:00` });
+  await begin([
+    callsTool('ways-start', { name: 'In March' }),
+    move('e1', '2027-03-08'), move('e2', '2027-03-09'), move('e3', '2027-03-11'),
+    callsTool('mail-draft', { to: 'hello@northfield.example', subject: 'Could we move the sled to March 11?', body: 'Hi,\n\nCould we move the sled to March 11?' }),
+    callsTool('ways-compare', { facts: [{ name: 'Build week', planned: 'January 11 to 15', this: 'March 8 to 12' }] }),
+    says(['In March it all fits.']),
+  ]);
+  await ask('In March it all fits.');
+  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
+  const both = shell().getByRole('region', { name: 'Two ways' });
+  const row = both.getByRole('button', { name: /^Calendar ?, Calendar/ });
+  await expect(row).toContainText('3 events in January');
+  await expect(row).toContainText('3 events in March');
+  await shell().getByRole('button', { name: 'Close Calendar pane' }).click();
+  await screen('events-home');
+  expect(kept('calendar/Calendar.ics')).toBe(CALENDAR);
+
+  // The row opens Calendar at March, with what is really on then beside the events moved there.
+  await row.click();
+  const on = (title: string) => shell().locator('.calendar-page .cal-event', { hasText: title });
+  await expect(on('Crash test')).toHaveAttribute('data-way', 'true');
+  await expect(on('Dentist')).toBeVisible();
+  await expect(on('Dentist')).not.toHaveAttribute('data-way', 'true');
+  await screen('events');
+  await ways().getByRole('radio', { name: 'As planned' }).click();
+  await expect(on('Crash test')).toHaveCount(0);
+  await expect(on('Dentist')).toBeVisible();
+  await ways().getByRole('radio', { name: 'In March' }).click();
+  // Taken out by the person, this way only.
+  await on('Fit packs').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /^Delete/ }).click();
+  await expect(on('Fit packs')).toHaveCount(0);
+  expect(kept('calendar/Calendar.ics')).toBe(CALENDAR);
+  await ways().getByRole('radio', { name: 'As planned' }).click();
+  // What could be undone was done the other way.
+  await expect(shell().locator('.ui-undo-btn')).toHaveCount(0);
+
+  await goToPlace(shell(), 'Home');
+  await both.getByRole('button', { name: 'Keep March' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Keep March?' });
+  await expect(dialog).toContainText('2 events move, 1 goes');
+  await expect(dialog).toContainText('Crash test has guests, so an email to them waits in Drafts');
+  await expect(dialog).toContainText('An email to hello@northfield.example goes in Drafts');
+  await screen('events-keep');
+  await dialog.getByRole('button', { name: 'Keep March' }).click();
+  await expect(both).toHaveCount(0);
+  const now = kept('calendar/Calendar.ics');
+  expect(now).toContain('DTSTART:20270311T090000');
+  expect(now).toContain('DTSTART:20270310T090000');
+  expect(now).not.toContain('Fit packs');
+  await goTo(shell(), 'Mail');
+  await shell().getByRole('button', { name: /^Drafts/ }).first().click();
+  await expect(shell().getByText('Could we move the sled to March 11?').first()).toBeVisible();
+  await expect(shell().getByText('Crash test moves to March 11').first()).toBeVisible();
+
+  // And back: every event as it was.
+  await goToPlace(shell(), 'Home');
+  await shell().getByRole('button', { name: 'Put “As planned” back' }).click();
+  await shell().getByRole('dialog', { name: 'Put “As planned” back?' }).getByRole('button', { name: 'Put “As planned” back' }).click();
+  // Events are written one after another.
+  await expect.poll(() => kept('calendar/Calendar.ics')).toContain('DTSTART:20270114T090000');
+  await expect.poll(() => kept('calendar/Calendar.ics')).toContain('DTSTART:20270111T090000');
+  expect(kept('calendar/Calendar.ics')).toContain('Fit packs');
 });

@@ -1039,11 +1039,10 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
-    /// The Calendar app. Every answer is what was asked for or `{ ok: false, message }`.
-    pub(super) fn calendar_call(&self, method: &str, args: &[Value]) -> Value {
+    /// Calendar, on `cal`: the real calendars, or a way's. Every answer is what was asked for or `{ ok: false, message }`.
+    pub(super) fn calendar_call(&self, cal: &mobius_workspace::calendar::Calendar, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::calendar::Draft;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let cal = &self.calendar;
         let draft = || Draft::from_json(args.get(1).unwrap_or(&Value::Null));
         let accounts = &self.calendar_accounts;
         let changed_accounts = |result: Result<Value, String>| {

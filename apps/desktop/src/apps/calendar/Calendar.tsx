@@ -25,9 +25,13 @@ import { CalendarRepeatDialog } from './CalendarRepeatDialog';
 import { CalendarViewDialog } from './CalendarViewDialog';
 import { CalendarPrint } from './CalendarPrint';
 import { isRule, ruleWords } from '../../common/time/calendar-rule';
+import { saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
 const CUSTOM_REPEAT = '__custom';
+
+/** The calendar as this app shows it: a way of the space being tried lies over the real events. */
+const shownCalendar = () => window.mobius.calendar?.shown ?? window.mobius.calendar;
 
 /** Calendar's Glance (Instrument, "The Mobius panel: slots"): the rest of today, whatever day the grid shows. It reads
  * today's events itself, again when the calendar changes and each minute, and leaves out hidden calendars. */
@@ -39,7 +43,7 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
   const day = isoDay(now);
   useEffect(() => {
     let live = true;
-    void window.mobius.calendar?.events(day, day).then((got) => { if (live && !isNotesFailure(got)) setToday(got); });
+    void shownCalendar()?.events(day, day).then((got) => { if (live && !isNotesFailure(got)) setToday(got); });
     return () => { live = false; };
   }, [day, calendar.events]);
   if (!slot) return null;
@@ -290,7 +294,7 @@ function EventSearch({ calendar, query }: { calendar: CalendarState; query: stri
   useEffect(() => {
     let live = true;
     const today = new Date();
-    void window.mobius.calendar?.events(isoDay(addDays(today, -30)), isoDay(addDays(today, 365))).then((got) => { if (live) setAll(isNotesFailure(got) ? [] : got.filter((e) => !calendar.hidden.has(e.calendar))); });
+    void shownCalendar()?.events(isoDay(addDays(today, -30)), isoDay(addDays(today, 365))).then((got) => { if (live) setAll(isNotesFailure(got) ? [] : got.filter((e) => !calendar.hidden.has(e.calendar))); });
     return () => { live = false; };
   }, [calendar.hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = all ? searchEvents(all, query, new Date()) : [];
@@ -390,6 +394,7 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       data-suggestion={event.suggestion?.id}
       data-all-day={event.allDay || undefined}
       data-proposed={picking.proposed.has(event.id) || undefined}
+      data-way={event.way || undefined}
       data-clash={event.clash !== undefined || undefined}
       data-compact={compact || undefined}
       data-tall={(!compact && typeof style?.height === 'number' && style.height >= 52) || undefined}
@@ -405,8 +410,8 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       data-joins={joins || undefined}
       data-movable={(carry || onPointerDown !== undefined) || undefined}
       style={{ ...style, ['--event' as string]: color }}
-      aria-label={`${event.suggestion ? 'Suggested: ' : picking.proposed.has(event.id) ? 'Added by Mobius: ' : ''}${event.clash !== undefined ? 'Double-booked: ' : ''}${event.title}, ${when}${event.location ? `, ${event.location}` : ''}, ${event.calendar}${task ? `, also a task in ${task.list}` : ''}`}
-      title={tip ? `${event.title}\n${when}${event.location ? `\n${event.location}` : ''}${event.repeats ? '\nRepeats' : ''}${task ? `\nAlso a task in ${task.list}` : ''}` : undefined}
+      aria-label={`${event.suggestion ? 'Suggested: ' : picking.proposed.has(event.id) ? 'Added by Mobius: ' : ''}${event.way ? 'Different this way: ' : ''}${event.clash !== undefined ? 'Double-booked: ' : ''}${event.title}, ${when}${event.location ? `, ${event.location}` : ''}, ${event.calendar}${task ? `, also a task in ${task.list}` : ''}`}
+      title={tip ? `${event.title}\n${when}${event.location ? `\n${event.location}` : ''}${event.repeats ? '\nRepeats' : ''}${task ? `\nAlso a task in ${task.list}` : ''}${event.way ? '\nDifferent this way' : ''}` : undefined}
       onPointerEnter={() => setTip(true)}
       draggable={carry || undefined}
       onDragStart={carry ? (e) => { carrying = { event, from: from! }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', event.title); } : undefined}
@@ -1252,9 +1257,11 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onChanged
     else if (startOn.current) sheet.current?.querySelector<HTMLElement>(`[aria-label="${startOn.current}"]`)?.focus();
     else field.current?.focus();
   }, [at, place !== null, reading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const live = useRef({ save, busy, changed: () => false as boolean });
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const saveNow: typeof save = (...how) => { const done = save(...how); saving.current = done; return done; };
+  const live = useRef({ save: saveNow, busy, changed: () => false as boolean });
   live.current = {
-    save, busy,
+    save: saveNow, busy,
     changed: () => {
       const b = base.current;
       return !locked && title.trim() !== '' && (title !== b.title || where !== b.where || notes !== b.notes || allDay !== b.allDay || repeat !== b.repeat || alert !== b.alert || teamCall !== b.call || invite !== b.invite || startDay !== b.start.slice(0, 10) || endDay !== b.end.slice(0, 10) || (!allDay && (startTime !== b.start.slice(11, 16) || endTime !== b.end.slice(11, 16))) || !original);
@@ -1267,6 +1274,9 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onChanged
     const t = window.setTimeout(() => { const l = live.current; if (!l.busy && l.changed()) void l.save(undefined, true); }, 600);
     return () => window.clearTimeout(t);
   }, [autosave, title, where, notes, allDay, repeat, alert, teamCall, invite, startDay, startTime, endDay, endTime]);
+  // What is typed in an event lands in the way it was typed in (saveBeforeQuit.ts). A repeating one asks which times first.
+  const keeps = original !== null && !original.repeats && !locked;
+  useEffect(() => (keeps ? saveTypedOnHandBack(async () => { await saving.current; if (live.current.changed()) await live.current.save(undefined, true); }) : undefined), [keeps]);
   /** Closing the docked panel keeps what was typed since the last keep. */
   const closeKeeping = () => { const l = live.current; if (autosave && !l.busy && l.changed()) void l.save(); else onClose(); };
   useEffect(() => {
@@ -1620,6 +1630,15 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   // Its line goes after a moment; Undo in the bar and Ctrl+Z have it until the next change.
   const [untold, setUntold] = useState<Undoable | null>(null);
   useEffect(() => { if (!undoable) return undefined; const t = window.setTimeout(() => setUntold(undoable), 10_000); return () => window.clearTimeout(t); }, [undoable]);
+  // Another way of the space shown, or the real calendar again (useWays.ts): what could be undone, and an event open to
+  // change, were in the one it came from.
+  const wayShown = useRef<string | null>(null);
+  useEffect(() => window.mobius.ways?.onChanged((change) => {
+    if (change.showing === wayShown.current) return;
+    wayShown.current = change.showing;
+    setUndoable(null);
+    setEditing((e) => (e && 'event' in e ? null : e));
+  }), []);
   const takeBack = async () => { const u = undoable; setUndoable(null); await u?.undo(); };
   // From the Edit menu it is only for the calendar in sight.
   useUndoKeys('.calendar-page', () => { if (page.current?.getClientRects().length) void takeBack(); }, () => undefined);
@@ -1977,7 +1996,7 @@ export function CalendarDayPiece({ calendar, day: item, onDay, onOpen }: { calen
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   useEffect(() => {
     let live = true;
-    void window.mobius.calendar?.events(iso, iso).then((got) => { if (live) setEvents(isNotesFailure(got) ? [] : got); });
+    void shownCalendar()?.events(iso, iso).then((got) => { if (live) setEvents(isNotesFailure(got) ? [] : got); });
     return () => { live = false; };
   }, [iso, calendar.events]);
   const shown: Shown[] = eventsOn([...(events ?? []).filter((e) => !calendar.hidden.has(e.calendar)), ...calendar.suggestions.map(asShown)], day);

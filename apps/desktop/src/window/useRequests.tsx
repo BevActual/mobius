@@ -1,6 +1,6 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
 import { useMemo, useState, useRef, useEffect } from 'react';
-import { conversationIdFor, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
+import { conversationIdFor, isNotesFailure, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
 import { meetingNote, MEETINGS_NOTEBOOK } from '../apps/notes/note-insert';
 import { appName } from '../apps';
 import { hereOf, withSelection, suggestionsFor, isStarter, noteContext } from '../mobius/surface';
@@ -218,20 +218,31 @@ export function useRequests(w: WithMenus) {
   const reminded = useRef(new Set<string>());
   const allTasks = useRef(tasks.all);
   allTasks.current = tasks.all;
+  // A way of the space being tried has days of its own (docs/design/both-ways.md): it is the real ones that remind.
+  const wayShown = useRef(false);
+  useEffect(() => window.mobius.ways?.onChanged((change) => { wayShown.current = change.showing !== null; }), []);
   // Looked at every 30 seconds, and again whenever the tasks change (one set for now reminds at once).
   useEffect(() => {
     if (WORK_WINDOW) return undefined;
-    const look = () => {
-      const due = reminderDue(allTasks.current, new Date(), reminded.current);
+    let gone = false;
+    const real = async () => {
+      const read = window.mobius.tasks?.real;
+      const lists = await Promise.all(Object.keys(allTasks.current).map(async (list) => [list, await read?.(list).catch(() => null)] as const));
+      return Object.fromEntries(lists.flatMap(([list, got]) => (got && !isNotesFailure(got) ? [[list, got.tasks] as const] : [])));
+    };
+    const look = async () => {
+      const lists = wayShown.current ? await real() : allTasks.current;
+      if (gone) return;
+      const due = reminderDue(lists, new Date(), reminded.current);
       if (!due) return;
       reminded.current.add(due.key);
       setReminding(due);
       const said = reminderSaid(due);
       void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
     };
-    look();
-    const timer = window.setInterval(look, 30_000);
-    return () => window.clearInterval(timer);
+    void look();
+    const timer = window.setInterval(() => void look(), 30_000);
+    return () => { gone = true; window.clearInterval(timer); };
   }, [tasks.all]);
   useEffect(() => {
     if (!reminding) return;

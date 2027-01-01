@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use crate::checkpoints::Checkpoints;
 use crate::notes::file_name_for;
 
+#[path = "calendar_over.rs"]
+pub mod over;
+
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "calendar";
@@ -1083,6 +1086,8 @@ pub struct Calendar {
     workspace: PathBuf,
     mirrors: RwLock<Vec<Mirror>>,
     remote: RwLock<Option<Arc<dyn Remote>>>,
+    /// A way being tried, whose events are laid over the real ones (calendar_over.rs).
+    over: Option<over::Over>,
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -1266,7 +1271,7 @@ fn moments_in(e: &Event, property: &str) -> Vec<NaiveDateTime> {
 impl Calendar {
     pub fn new(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Calendar {
         let workspace = workspace.into();
-        Calendar { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, mirrors: RwLock::new(Vec::new()), remote: RwLock::new(None) }
+        Calendar { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, mirrors: RwLock::new(Vec::new()), remote: RwLock::new(None), over: None }
     }
 
     /// The calendars kept elsewhere, as the accounts have them now.
@@ -1294,6 +1299,9 @@ impl Calendar {
         let Some(mirror) = self.mirror(calendar) else { return Ok(()) };
         if !mirror.writable {
             return Err(format!("{calendar} is a subscribed calendar: it can be read but not changed"));
+        }
+        if self.over.is_some() {
+            return Ok(());
         }
         let remote = self.remote.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone().ok_or("that calendar's account is not connected")?;
         match (put, delete) {
@@ -1333,6 +1341,14 @@ impl Calendar {
     }
 
     fn load(&self, calendar: &str) -> Res<(Vec<Event>, Vec<String>)> {
+        let (events, other) = self.load_real(calendar)?;
+        Ok(match &self.over {
+            Some(over) => (self.laid_over(over, calendar, events), other),
+            None => (events, other),
+        })
+    }
+
+    fn load_real(&self, calendar: &str) -> Res<(Vec<Event>, Vec<String>)> {
         let file = self.file(calendar)?;
         match fs::read_to_string(&file) {
             Ok(text) if text.len() <= MAX_FILE => Ok(parse(&text)),
@@ -1344,6 +1360,9 @@ impl Calendar {
     }
 
     fn store(&self, calendar: &str, events: &[Event], other: &[String]) -> Res<()> {
+        if let Some(over) = &self.over {
+            return self.store_over(over, calendar, events);
+        }
         let file = self.file(calendar)?;
         fs::create_dir_all(file.parent().unwrap_or(&self.root)).map_err(|e| e.to_string())?;
         let text = write(calendar, events, other);
@@ -1519,6 +1538,7 @@ impl Calendar {
                 expand(&calendar, &events, (start, end), read_only, &mut found);
             }
         }
+        self.mark_over(&mut found);
         found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1["title"].as_str().cmp(&b.1["title"].as_str())));
         Ok(Value::Array(found.into_iter().map(|(_, v)| v).collect()))
     }
@@ -2095,7 +2115,9 @@ impl Calendar {
     }
 
     fn checkpoint(&self, why: &str) {
-        let _ = self.checkpoints.snapshot(&self.workspace, why);
+        if self.over.is_none() {
+            let _ = self.checkpoints.snapshot(&self.workspace, why);
+        }
     }
 }
 

@@ -738,7 +738,7 @@ under Projects in Knowledge keep their names.
 - **Other spaces stay their own.** A chat in one space reads something kept only in another once you attach it there, or
   ask with it open. What is in no space is read everywhere, and so is everything by a chat outside spaces.
 - **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
-  (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
+  (documents, sheets, slides, designs, whiteboards, tasks, and events in the calendar), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the same menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and

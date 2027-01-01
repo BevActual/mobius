@@ -1407,7 +1407,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("contacts", _) => Ok(self.contacts_call(method, args)),
-            ("calendar", _) => Ok(self.calendar_call(method, args)),
+            ("calendar", _) => Ok(self.events_call(method, args)),
             ("messages", _) => Ok(self.messages_call(method, args)),
             ("drives", _) => Ok(self.drives_call(method, args)),
             ("googleDrive", _) => Ok(self.google_drive_call(method, args)),
