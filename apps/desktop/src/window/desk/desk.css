@@ -65,7 +65,8 @@
 
 .dk-rows { margin-top: 6px !important; }
 /* All of a long list scrolls in its own panel, so what is under it stays in sight. */
-.dk-rows[data-all] { max-height: min(420px, 48vh); overflow-y: auto; }
+/* Room at the sides, so a row's light under the pointer is not cut where the list scrolls. */
+.dk-rows[data-all] { margin-inline: -10px; padding-inline: 10px; max-height: min(420px, 48vh); overflow-y: auto; }
 .dk-needs .dk-rows > li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
 .dk-need { display: flex; align-items: center; gap: 6px; }
 .dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0; border: 0; border-radius: 8px; background: none; }
@@ -86,7 +87,7 @@
 .dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
 .dk-quiet:hover { color: var(--ink); }
 
-.dk-time { display: flex; gap: 14px; width: 100%; min-width: 0; padding: 9px 0; border: 0; border-radius: 8px; background: none; line-height: 20px; }
+.dk-time { display: flex; gap: 14px; box-sizing: border-box; width: calc(100% + 20px); min-width: 0; margin-inline: -10px; padding: 9px 10px; border: 0; border-radius: 8px; background: none; line-height: 20px; }
 .dk-time > span:first-child:not(.dk-two) { flex: none; width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dk-due { display: flex; align-items: center; gap: 12px; }
 .dk-due .dk-time { flex: 1; }
