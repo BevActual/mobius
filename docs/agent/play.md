@@ -47,6 +47,28 @@ A thing's file is that of the square its `at` is in: a square is 64 m wide unles
 0 up to 64, and x = -3, y = 5 is in `squares/-1_0.json`. Each `id` is used once in its level. `size` makes it larger or
 smaller. `travels` moves it there and back, `seconds` for both ways, and it carries who stands on it.
 
+### The ground
+
+`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
+and water. It is a list of strokes of a round brush, done in order:
+
+```json
+{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
+  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
+  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
+  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
+```
+
+`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
+place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
+metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
+`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
+away, `grass` sows it and covers a path.
+
+Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
+game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
+end of the list; never take out strokes you did not write unless you are asked to.
+
 ## A kind
 
 ```json

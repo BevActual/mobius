@@ -23,6 +23,9 @@ pub struct Size(pub f64);
 pub struct Thing { pub id: Arc<str>, pub kind: usize }
 #[derive(Component)]
 pub struct Lit;
+/// Its ground was shaped by hand, by these strokes.
+#[derive(Component, Clone, PartialEq)]
+pub struct Shaped(pub Arc<[crate::ground::Stroke]>);
 
 /// The game being played, as its files have it.
 #[derive(Resource, Clone)]
@@ -280,12 +283,14 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     if let Some(t) = travelling { e.insert((t, Was(place))); }
     if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place), Was(place))); }
     if changed.lit { e.insert(Lit); }
+    if !stands.ground.is_empty() { e.insert(Shaped(stands.ground.as_slice().into())); }
     let e = e.id();
     // One that moves by itself can always be met.
     let near = kind.body.near.or((kind.body.does == Does::Nothing && kind.mind.is_some()).then_some(0.8));
     if kind.body.does == Does::Nothing && near.is_none() { return Some(e) }
 
-    let parts = world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone();
+    let shaped = (!stands.ground.is_empty()).then(|| { let g = crate::ground::Ground::of(kind, &stands.ground); kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| Some((Pose::IDENTITY, g.solid(o, stands.size)?))).collect::<Arc<[_]>>() });
+    let parts = if let Some(parts) = shaped { parts } else { world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone() };
     let tag = u128::from(e.to_bits());
     let pose = Pose::from_parts(place.at, place.turn);
     let mut physics = world.resource_mut::<Physics>();

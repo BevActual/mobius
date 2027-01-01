@@ -39,7 +39,7 @@ struct Label;
 #[derive(Component)]
 struct Disc;
 #[derive(Resource)]
-struct Kept { font: Handle<Font>, disc: Handle<Mesh>, see: Handle<StandardMaterial> }
+pub struct Kept { pub font: Handle<Font>, disc: Handle<Mesh>, see: Handle<StandardMaterial> }
 
 /// What is chosen and has a mind, as its files have it or as it is being dragged.
 #[derive(Resource, Default)]

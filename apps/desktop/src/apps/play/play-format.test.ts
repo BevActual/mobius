@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, paper, partsOf, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
+import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, paper, partsOf, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, scatter, scattered, shapeGround, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
 
 const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
@@ -16,6 +16,27 @@ describe('a game’s files', () => {
     expect(island.sounds).toContain('chime');
     expect(readGame({ ...TEXTS, 'kinds/lantern.json': '{' })).toEqual({ problem: 'kinds/lantern.json could not be read.' });
     expect(readGame({ 'game.json': '{}' })).toHaveProperty('problem');
+  });
+  it('keep each stroke on the ground it was made on, with what stands there', () => {
+    const lantern = island.things.find((t) => t.id === 'lantern-1')!, on = island.things.find((t) => t.id === 'start-island-1')!;
+    const stroke = { do: 'raise' as const, along: [[1.7, 1.75] as [number, number]], wide: 3, by: 0.8 };
+    const once = apply(TEXTS, shapeGround(island, TEXTS, { id: on.id, stroke, moved: [{ id: lantern.id, at: [1.7, 1.75, 0.8] }], start: [-0.6, -0.6, 0.1] }));
+    const now = game(once), twice = shapeGround(now, once, { id: on.id, stroke: { ...stroke, do: 'path' }, moved: [], start: null });
+    expect(now.things.find((t) => t.id === on.id)!.ground).toEqual([stroke]);
+    expect(now.things.find((t) => t.id === lantern.id)!.at).toEqual([1.7, 1.75, 0.8]);
+    expect(now.file.start).toEqual([-0.6, -0.6, 0.1]);
+    expect(Object.keys(twice)).toEqual([on.in]);
+    expect(game(apply(once, twice)).things.find((t) => t.id === on.id)!.ground!.map((s) => s.do)).toEqual(['raise', 'path']);
+    expect(differences(island, now)).toEqual(['The ground of the first island is shaped', 'One thing moved']);
+    expect(apply(once, undoing(TEXTS, shapeGround(island, TEXTS, { id: on.id, stroke, moved: [], start: [0, 0, 1] })))['game.json']).toBe(TEXTS['game.json']);
+  });
+  it('scatter the game’s own trees and rocks, each with a name of its own', () => {
+    expect(scattered(island, 'trees')).toEqual(['tree']);
+    expect(scattered(island, 'rocks')).toEqual(['rock']);
+    const now = game(apply(TEXTS, scatter(island, ['tree'], [[1, 1, 0], [70, 1, 0]], () => 0.5))), more = now.things.filter((t) => !island.things.some((x) => x.id === t.id));
+    expect(more.map((t) => [t.kind, t.turn, t.size])).toEqual([['tree', [0, 0, 180], 1.05], ['tree', [0, 0, 180], 1.05]]);
+    expect(new Set(now.things.map((t) => t.id)).size).toBe(now.things.length);
+    expect(more.map((t) => t.in)).toEqual(['squares/0_0.json', 'squares/1_0.json']);
   });
   it('offer the sounds every game has', () => {
     const made = readdirSync(fileURLToPath(new URL('../../../../../crates/mobius-audio/game-sounds/', import.meta.url))).filter((f) => f.endsWith('.ogg')).map((f) => f.slice(0, -4));

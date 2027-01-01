@@ -419,6 +419,32 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect(asked().filter({ hasText: '{"do":"build","on":false}' }).last()).toBeAttached();
 });
 
+test('the ground is shaped with a brush, and trees are scattered over it', async () => {
+  await openTrail();
+  await mode('Build').click();
+  const ground = barTools(shell()).getByRole('button', { name: 'Ground' });
+  await ground.click();
+  const brushes = shell().getByRole('toolbar', { name: 'Shape the ground' });
+  await expect(brushes.getByRole('button')).toHaveText(['Raise', 'Lower', 'Smooth', 'Path', 'Grass', 'Trees', 'Rocks', 'Water']);
+  await expect(brushes.getByRole('button', { name: 'Path' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(asked().last()).toHaveText('{"do":"brush","with":"path"}');
+  const stroke = { do: 'path', along: [[0, 0], [1, 0.5]], wide: 1.4, by: 0.5 }, id = 'start-island-1';
+  const says = (what: object) => game().locator('body').evaluate((_, w) => { parent.postMessage(w, '*'); }, what);
+  await says({ shaped: { id, stroke, moved: [], start: null } });
+  const changes = asked().filter({ hasText: '"do":"change"' });
+  await expect(changes.last()).toContainText('squares/');
+  await brushes.getByRole('button', { name: 'Trees' }).click();
+  await expect(asked().last()).toHaveText('{"do":"brush","with":"trees"}');
+  const had = await changes.count();
+  await says({ scattered: { what: 'trees', at: [[1, 1, 0], [2, 2, 0]] } });
+  await expect.poll(() => changes.count()).toBeGreaterThan(had);
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Escape');
+  await expect(brushes).toHaveCount(0);
+  await expect(asked().last()).toHaveText('{"do":"brush","with":null}');
+  await expect(ground).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('levels are a map with how each went, and one is added, named, joined another way and taken out', async () => {
   await openTrail();
   await mode('Build').click();

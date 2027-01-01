@@ -11,7 +11,7 @@ pub fn many(pack: &Pack, count: usize, falling: usize) -> Pack {
     let (loose, still): (Vec<String>, Vec<String>) = ["tree", "rock", "bush", "crate"].iter().filter(|k| pack.kind(k).is_some()).map(|k| (*k).to_owned()).partition(|k| pack.kind(k).is_some_and(|k| pack.kinds[k].body.does == Does::Falls));
     let put = |pack: &mut Pack, id: String, kind: &str, at: [f64; 3], turn: f64, size: f64| {
         let square = pack.square_of(at.into());
-        pack.squares.entry(square).or_default().push(Stands { id, kind: kind.into(), at, turn: [0.0, 0.0, turn], size, travels: None, round: Vec::new() });
+        pack.squares.entry(square).or_default().push(Stands { id, kind: kind.into(), at, turn: [0.0, 0.0, turn], size, travels: None, round: Vec::new(), ground: Vec::new() });
     };
     let side = wide as f64 * apart / 2.0;
     let edge = (side / pack.game.square).ceil() as i32;
