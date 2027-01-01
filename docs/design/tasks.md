@@ -68,7 +68,14 @@ With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). Wi
 - **Where the rest went.** The lists, the smart lists, tags and the search are under the name, with Show, Sort by and New
   heading. Show and Sort stand beside the name only while they are on. A chosen task's When, deadline, flag, list, Done
   and Delete are on the card beside it (`TaskCard.tsx`: six days to press, its steps, then a row for each of the rest); several chosen keep their tools in the bar.
-- **A space's list** has a bar under its goal for how much is done.
+- **A space's list** has a bar under its goal for how much is done. The first list made in a space is that space's from the
+  start; "Take this list out of <space>", in the goal's Details, undoes that, and "Use this list for <space>" puts it back.
+  A list with another name stays the space's, and when it is deleted the space can take a new one.
+  Until the space has a status, a day, an update or a milestone, its line is only its name and the count: the rest waits
+  under Details, and the bar comes with the first task done.
+- **A new list** is in the page's menu and at the head of the lists. Once it is named the keyboard is in the field at the
+  foot, for its first task. An empty list says "No tasks yet", never "All done".
+- **What was just done** ("4 tasks added", with Undo) is said over the field, never on it.
 
 Code: `tasks-day.ts` (the order, tested), `TasksToday.tsx`, `NewTask.tsx`, `tasks-desk.css`.
 
@@ -118,8 +125,9 @@ Any app makes tasks from words through the same few files in `apps/desktop/src`,
   `taskSaid(text, sentOn)` (days-said.ts) gives one for a message, or one for each line of a list in it, with "Tuesday"
   counted from the day it was sent. `daysSaid` finds the deadlines in running text ("by Tuesday", "due Jan 6"), to
   underline them; only a day after by, due, needed or before counts, and "before Friday" is Thursday.
-- **Making them**: `offerUndo(await makeTasks(said, { from }))` (make-tasks.ts) adds them to Inbox or `list`, says so in one
-  line with the day it read, and offers one Undo for all of them. `TaskOffer` is the same as a small pop-up at the words,
+- **Making them**: `offerUndo(await makeTasks(said, { from }))` (make-tasks.ts) adds them to `list`, else to the list of
+  the space that holds what they are made from (`setTaskPlace`, in App.tsx), else to Inbox. It says which in one line with
+  the day it read, and offers one Undo for all of them. `TaskOffer` is the same as a small pop-up at the words,
   with the name and the deadline to change first.
 - **The way back**: a task keeps what it was made from, `(from [Open day](note:Work/Open%20day.md))` in the list file, and
   Details shows it as a row that opens it (`targetOf` in goes-with.ts). The kinds are mail, note, doc, page, message, board

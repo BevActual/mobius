@@ -3,6 +3,7 @@ import { givePicked } from '../../common/between/from-page';
 import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import { placeOf } from '../../common/pages/doc-places';
+import { openedAt, useOpenAtChange } from '../../common/pages/open-at';
 import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from '../../common/between/web-link';
@@ -82,7 +83,7 @@ import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
 import { copiedChart } from '../../common/between/sheet-chart';
 import { DocChart } from './DocChart';
-import { addTasks, linesAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
+import { addTasks, linesAt, pointedAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
 import { DocFroms, figureChecks } from './DocFrom';
 import { DocRepeat } from './DocRepeat';
 import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
@@ -814,6 +815,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // The document the cursor was last placed in: a document just opened starts at its top, as Pages opens one; the same
   // document changed from elsewhere (by Mobius) keeps the cursor about where it was, so the page does not jump.
   const placed = useRef<string | null>(null);
+  /** The document just opened, until it is read: one with a change that waits opens there. */
+  const opening = useRef<string | null>(null);
   const keptStates = useRef(DOC_STATES);
   // The document's live copy (live-documents.md): one for every tab and window that shows it. The window that opened it
   // first saves it; in the others it is followed (useNotes `follow`), not saved.
@@ -848,18 +851,19 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     // A document left for another keeps its state (undo history) for when its tab brings it back.
     loadIntoEditor(editor, docs.text, opened, { states: keptStates.current, left, key: key ?? null });
     placed.current = key;
+    opening.current = opened ? key ?? null : opening.current;
     // Where this document was left, when it has been open before (doc-places.ts): going back to it by its tab shows
-    // it as it was, not from its top.
+    // it as it was, not from its top, but with no picture chosen.
     const kept = opened && path ? placeOf(`docs:${path}`, editor.state.doc.content.size) : null;
     if (kept) {
-      try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('mobius-load', true).setMeta('addToHistory', false)); } catch { /* the place no longer holds text: the start stands */ }
+      editor.view.dispatch(openedAt(editor.state, kept.from, kept.to));
       const scroller = section.current?.querySelector('.doc-scroll');
       scroller?.scrollTo({ top: kept.top });
       // Again once the page is laid out: pictures and tables give it its height after the text is in.
       requestAnimationFrame(() => { if (placed.current === key) scroller?.scrollTo({ top: kept.top }); });
     } else if (opened) {
       // At the top, focused or not, so the outline and the toolbar speak of the start of the document.
-      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)).setMeta('mobius-load', true).setMeta('addToHistory', false));
+      editor.view.dispatch(openedAt(editor.state, 0));
       section.current?.querySelector('.doc-scroll')?.scrollTo({ top: 0 });
     }
     // Not while a dialog is open (the launcher): a page that loads late must not take the keys from it.
@@ -1021,10 +1025,11 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     }
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
     const at = editMenu ? editor.view.posAtCoords({ left: editMenu.x, top: editMenu.y })?.pos : undefined;
-    const out = path ? givePicked(editor.state, { title: docTitle(), path: `docs/${path}` }, at) : null;
+    const meant = pointedAt(editor.state, at);
+    const out = path ? givePicked(meant, { title: docTitle(), path: `docs/${path}` }, at) : null;
     // With nothing chosen, the checklist that was right-clicked is what is meant.
     const source = { title: docTitle(), path: `docs/${path}` };
-    const toDo = own && path && window.mobius.tasks ? toDoIn(editor.state, at) : [], listed = empty && path ? linesOf(linesAt(editor.state, at)) : [];
+    const toDo = own && path && window.mobius.tasks ? toDoIn(meant, at) : [], listed = meant.selection.empty && path ? linesOf(linesAt(meant, at)) : [];
     if (toDo.length) items.push({ label: tasksLabel(toDo.length), separated: items.length === 3, run: () => addTasks(toDo, { path: path!, title: docTitle() }) });
     const gives = out ?? (listed.length ? () => useIn([{ from: source, lines: listed }]) : null);
     if (gives) items.push({ label: 'Use in…', separated: items.length === 3, run: gives });
@@ -1237,10 +1242,12 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [reading, setReading] = useState(true);
   useEffect(() => { setReading(true); }, [path, review?.conversation]);
   const landed = useLanded(docs);
+  /** The document the changes are of. In the render that shows another, the ones at hand are still the last one's. */
+  const changesOf = useRef(path);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
   useEffect(() => {
-    if (busy || !diff || before === null || reckoned.current !== docs.reloads) return;
+    if (changesOf.current !== path || busy || !diff || before === null || reckoned.current !== docs.reloads) return;
     const next = carryEdits(diff, docs.text);
     if (next.length === diff.length && next.every((l, i) => l === diff[i])) return;
     if (!next.some((l) => l.kind !== 'same')) { void keepAll(); return; }
@@ -1248,11 +1255,11 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     setDiff(next);
   }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
+    if (!review || kept || !path || (diff && changesOf.current === path && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
     // Read again with nothing changed: compared from the file now, words the person typed and saved since the turn
     // would count as Mobius's, and Discard would take them away.
-    if (diff && docs.sameAgain.current) return;
+    if (diff && changesOf.current === path && docs.sameAgain.current) return;
     setReading(true);
     return readBefore(review.conversation, `docs/${path}`, (text) => {
       setReading(false);
@@ -1261,6 +1268,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
     }, () => { setReading(false); });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { changesOf.current = path; }, [path]);
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
     if (!review) return;
@@ -1305,6 +1313,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
   const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow, diff);
+  useOpenAtChange(editor, scroller, opening, key ?? null, changesKey && !busy ? `${review!.conversation} ${before!.length} ${docs.text.length}` : '');
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.

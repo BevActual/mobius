@@ -13,6 +13,10 @@ import { useSpace } from './useSpace';
 /** A room's mark: a # on a soft tile, the size of a face. */
 const RoomTile = () => <span className="msg-tile" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 6h10.5M2.5 10H13" /></svg></span>;
 
+/** Calls nobody has to look at. */
+const QuietCalls = () => <span className="msg-tile" data-round aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M6.800 3.500 8.600 7.300 6.900 8.900M9 11.100c.9.900 1.300 1.300 2.100 1.900l1.600-1.700 3.800 1.800v2.400a1.500 1.500 0 0 1-1.600 1.500C12 16.700 10 15.700 8 14M5.700 11.500A13 13 0 0 1 3 5.100 1.500 1.500 0 0 1 4.500 3.500h2.300M16.500 3.500l-13 13" /></svg></span>;
+const CALL_IN = <svg className="msg-row-call" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 3.500h2.300l1.800 3.800-1.700 1.600a10 10 0 0 0 4.200 4.100l1.600-1.700 3.800 1.800v2.400a1.500 1.500 0 0 1-1.600 1.500A13 13 0 0 1 3 5.100 1.500 1.500 0 0 1 4.500 3.500ZM16.500 3.500 12 8M12 4.500V8h3.500" /></svg>;
+
 /** What the list shows, as rows of the menu under the app's name (the Desk): everyone, some of them, or one account's. */
 export function shownEntries(messages: MessagesState, rail: string, onAddAccount?: () => void): MenuEntry[] {
   const places = railEntries(messages.accounts).filter((e) => e.id !== 'all');
@@ -102,11 +106,11 @@ function ConversationRow({ channel: c, current, muted, pinned, draft, service, l
         data-unread={unread || undefined} data-quiet={muted || undefined}
         title={[channelLabel(c), service, unreadLabel(c), pinned ? 'Pinned' : '', muted ? 'Muted' : '', draft ? 'Draft not sent' : ''].filter(Boolean).join(' · ')}
         onClick={onSelect} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>
-        {c.kind === 'direct' ? <Face name={c.name} size={42} /> : <RoomTile />}
+        {c.phone?.quiet ? <QuietCalls /> : c.kind === 'direct' ? <Face name={c.name} size={42} /> : <RoomTile />}
         <span className="msg-row-name">{c.name.replace(/^#/, '')}</span>
         {last !== undefined && <time className="msg-row-time" dateTime={new Date(last).toISOString()}>{rowTime(last)}</time>}
         <span className="msg-row-said" id={about}>
-          {draft ? <span className="msg-draft-mark">Draft</span> : said ? <>{who}{said.text}</> : service}
+          {draft ? <span className="msg-draft-mark">Draft</span> : said ? <>{c.phone && !c.phone.quiet && CALL_IN}{who}{said.text}</> : service}
           {unread && <span className="msg-row-count">{`, ${unreadLabel(c)}`}</span>}
         </span>
         {unread ? <span className="msg-row-dot" aria-hidden="true" /> : pinned ? <svg className="msg-row-pin" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5h4l-.5 5 2.5 2.5H6L8.5 8.5 8 3.5ZM10 11v5.5" /></svg> : null}

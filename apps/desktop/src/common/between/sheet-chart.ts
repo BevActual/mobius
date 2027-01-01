@@ -1,25 +1,32 @@
 import { isNotesFailure, type SheetChart, type SheetData } from '@mobius/shared';
+import { chartSays } from '../library/chart-says';
 import { chartData, parseRange } from '../library/sheet-cells';
+import { cellShown, groupsThousands, type NumberFormat } from '../library/sheet-shown';
 import { chartDrawing } from '../pages/chart-svg';
 import { fileNamed, pictureFile, type Parcel } from './handing';
 import { figureText, printOf, type FigureFrom } from './notebook-figure';
 
 /**
- * A chart of a workbook on its way into a document: drawn as a picture, with where it is from, so the document can
+ * A chart of a workbook on its way into a document: drawn as its card in Sheets has it, with where it is from, so the document can
  * offer the new drawing once its numbers say something else (DocFrom.tsx). Sheets gives one with `chartParcel` and
  * `copyChart`; a document that asks for one itself finds them with `chartsOf`.
  */
-type Sheet = Pick<SheetData, 'workbook' | 'sheet' | 'values'> & { charts?: SheetChart[] | undefined };
-type Drawn = NonNullable<ReturnType<typeof chartData>>;
+type Sheet = Pick<SheetData, 'workbook' | 'sheet' | 'cells' | 'values' | 'view'> & { charts?: SheetChart[] | undefined };
+interface Drawn { name: string; print: string; svg: ReturnType<typeof chartDrawing> }
 
-/** What a chart shows, when it has no name: "Cost by Item". */
-export function chartName(chart: Pick<SheetChart, 'range' | 'title'>, values: Sheet['values']): string {
-  const g = parseRange(chart.range), drawn = chartData(chart.range, values), by = (g && values[g.r0]?.[g.c0])?.trim();
-  return chart.title?.trim() || (drawn ? `${drawn.series.length > 2 ? `${drawn.series.length} columns` : drawn.series.map((s) => s.name).join(' and ')}${by ? ` by ${by}` : ''}` : `${chart.range} chart`);
+/** A chart as its card in Sheets has it, and the print of what it shows; null when its range has no numbers. */
+function drawnOf(sheet: Sheet, chart: SheetChart): Drawn | null {
+  const { cells, values } = sheet, data = chartData(chart.range, values), formats: Readonly<Record<number, NumberFormat>> = sheet.view?.formats ?? {};
+  const groups = new Map<number, boolean>();
+  const grouped = (c: number) => { if (!groups.has(c)) groups.set(c, !formats[c] && groupsThousands(values, c)); return groups.get(c)!; };
+  const words = data && chartSays(chart, cells, values, (r, c) => cellShown(cells[r]?.[c] ?? '', values[r]?.[c] ?? '', formats[c], grouped(c)), formats);
+  // The print is of the cells as they stand, so a computer that writes numbers another way finds nothing changed.
+  const plain = data && chartSays(chart, cells, values, (r, c) => values[r]?.[c] ?? '', {});
+  if (!data || !words || !plain) return null;
+  const g = parseRange(chart.range)!;
+  const print = printOf(JSON.stringify([chart.kind, words.about, data, plain.says, plain.bars?.map((b) => [b.name, b.text]), data.series.map((_, i) => formats[g.c0 + 1 + i] ?? '')]));
+  return { name: words.about, print, svg: chartDrawing(words, data.categories, data.series, chart.kind) };
 }
-
-/** The same drawing has the same print: its kind, its name and every name and number in it. */
-const printed = (chart: SheetChart, name: string, drawn: Drawn): string => printOf(JSON.stringify([chart.kind, name, drawn]));
 
 /* A chart has no id, and its place and range move along as rows are put in, so all that tells it apart is kept. */
 const idOf = (c: SheetChart): string => [c.at, c.kind, c.range, c.title ?? ''].join('|');
@@ -32,7 +39,7 @@ export function chartStill(id: string, charts: readonly SheetChart[]): SheetChar
     ?? (title ? only(named) : null) ?? only(named.filter((c) => c.at === at)) ?? only(named.filter((c) => c.range === range)) ?? only(named.filter((c) => c.kind === kind)) ?? only(charts.filter((c) => c.at === at));
 }
 
-async function pngOf(svg: string, width: number, height: number): Promise<string> {
+async function pngOf({ svg, width, height }: Drawn['svg']): Promise<string> {
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -43,16 +50,17 @@ async function pngOf(svg: string, width: number, height: number): Promise<string
   to.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/png').split(',')[1]!;
 }
-const draw = (name: string, kind: SheetChart['kind'], drawn: Drawn): Promise<string> => { const d = chartDrawing(name, drawn.categories, drawn.series, kind); return pngOf(d.svg, d.width, d.height); };
 
 /** A chart for "Use in…": null when its range has no numbers to draw. */
 export function chartParcel(sheet: Sheet, chart: SheetChart): Parcel | null {
-  const drawn = chartData(chart.range, sheet.values);
-  if (!drawn) return null;
-  const name = chartName(chart, sheet.values), path = `sheets/${sheet.workbook}/${sheet.sheet}.csv`;
+  const drawn = drawnOf(sheet, chart);
+  return drawn && parcelOf(sheet, chart, drawn);
+}
+function parcelOf(sheet: Sheet, chart: SheetChart, { name, print, svg }: Drawn): Parcel {
+  const path = `sheets/${sheet.workbook}/${sheet.sheet}.csv`;
   return {
-    from: { title: name, path, figure: figureText({ path, cell: idOf(chart), n: 0, print: printed(chart, name, drawn) })},
-    picture: async () => pictureFile(`data:image/png;base64,${await draw(name, chart.kind, drawn)}`, name),
+    from: { title: name, path, figure: figureText({ path, cell: idOf(chart), n: 0, print }) },
+    picture: async () => pictureFile(`data:image/png;base64,${await pngOf(svg)}`, name),
   };
 }
 
@@ -93,11 +101,10 @@ async function readSheet(path: string): Promise<Sheet | null> {
   return got && !isNotesFailure(got) ? got : null;
 }
 /** What the workbook draws in a chart's place now: `same`, another drawing, or nothing. */
-export async function chartNow(from: FigureFrom, read: (path: string) => Promise<Sheet | null> = readSheet, drawIt: typeof draw = draw): Promise<{ same: true } | { png: string; print: string } | null> {
-  const sheet = await read(from.path), chart = sheet && chartStill(from.cell, sheet.charts ?? []), drawn = chart && chartData(chart.range, sheet.values);
-  if (!sheet || !chart || !drawn) return null;
-  const name = chartName(chart, sheet.values), print = printed(chart, name, drawn);
-  return print === from.print ? { same: true } : { png: await drawIt(name, chart.kind, drawn), print };
+export async function chartNow(from: FigureFrom, read: (path: string) => Promise<Sheet | null> = readSheet, draw: typeof pngOf = pngOf): Promise<{ same: true } | { png: string; print: string } | null> {
+  const sheet = await read(from.path), chart = sheet && chartStill(from.cell, sheet.charts ?? []), drawn = chart && drawnOf(sheet, chart);
+  if (!drawn) return null;
+  return drawn.print === from.print ? { same: true } : { png: await draw(drawn.svg), print: drawn.print };
 }
 
 /** A chart to pick, with its own small drawing. */
@@ -106,7 +113,7 @@ export interface ChartToPick { key: string; name: string; where: string; look: s
 export async function chartsOf(path: string): Promise<ChartToPick[]> {
   const sheet = await readSheet(path);
   return (sheet?.charts ?? []).flatMap((c) => {
-    const parcel = chartParcel(sheet!, c), drawn = parcel && chartData(c.range, sheet!.values);
-    return parcel && drawn ? [{ key: `${path} ${idOf(c)}`, name: parcel.from.title, where: sheet!.workbook === sheet!.sheet ? sheet!.workbook : `${sheet!.workbook}, ${sheet!.sheet}`, look: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartDrawing(parcel.from.title, drawn.categories, drawn.series, c.kind).svg)}`, parcel }] : [];
+    const drawn = drawnOf(sheet!, c);
+    return drawn ? [{ key: `${path} ${idOf(c)}`, name: drawn.name, where: sheet!.workbook === sheet!.sheet ? sheet!.workbook : `${sheet!.workbook}, ${sheet!.sheet}`, look: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg.svg)}`, parcel: parcelOf(sheet!, c, drawn) }] : [];
   });
 }

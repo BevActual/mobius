@@ -17,7 +17,7 @@ function labelLines(name: string, letters: number, lines: number): string[] {
 }
 
 /** The axis, grid, names and marks of a chart `width` by `height`, drawn as the app draws it: one axis from zero, columns, lines or areas. */
-export function chartMarks(categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'line' | 'area', { width: W, height: H, lines: most = 1 }: { width: number; height: number; /** Two, for names too long for one. */ lines?: 1 | 2 }): string {
+export function chartMarks(categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'line' | 'area', { width: W, height: H, lines: most = 1, color: only }: { width: number; height: number; /** Two, for names too long for one. */ lines?: 1 | 2; /** One colour for all, in place of the app's series order. */ color?: string | undefined }): string {
   const AXIS = 44, { every, letters } = chartLabels(categories, W - AXIS);
   const lines = categories.some((c, i) => i % every === 0 && labelLines(c, letters, most).length > 1) ? 2 : 1;
   const TOP = 8, LABELS = 22 + (lines - 1) * 14;
@@ -39,7 +39,7 @@ export function chartMarks(categories: readonly string[], series: readonly Still
   const barW = series.length ? Math.max(2, Math.min(24, (band * 0.72 - 2 * (series.length - 1)) / series.length)) : 0;
   const groupW = barW * series.length + 2 * Math.max(0, series.length - 1);
   series.forEach((s, k) => {
-    const color = CHART_COLORS[k % CHART_COLORS.length]!;
+    const color = only ?? CHART_COLORS[k % CHART_COLORS.length]!;
     if (kind === 'column') {
       s.values.forEach((v, i) => {
         if (v === null) return;
@@ -60,32 +60,49 @@ export function chartMarks(categories: readonly string[], series: readonly Still
   return out.join('');
 }
 
-/** Most rows a bar chart lies down in; past this its names stand under columns, as they do with more than one series. */
-const MOST_ROWS = 20;
-/** A bar chart: a row for each name, in the sheet's order, with its figure at the end. Null when it can't be drawn so. */
-export function barRows(categories: readonly string[], series: readonly StillSeries[], W: number): { marks: string; height: number } | null {
-  const rows = categories.flatMap((name, i) => { const value = series[0]?.values[i] ?? null; return value === null ? [] : [{ name, value }]; });
-  if (series.length !== 1 || !rows.length || rows.length > MOST_ROWS || rows.some((b) => b.value < 0)) return null;
-  const ROW = 30, NAME = Math.round(W * 0.26), FIGURE = 84, room = W - NAME - FIGURE, top = Math.max(...rows.map((b) => b.value));
-  const marks = rows.map(({ name, value }, i) => {
-    const mid = i * ROW + ROW / 2;
-    return `<text x="4" y="${mid + 4}">${escapeHtml(cut(name.trim(), Math.floor((NAME - 16) / 6.2)))}</text><rect x="${NAME}" y="${mid - 6}" width="${Math.max(2, Math.round((top ? value / top : 0) * room * 10) / 10)}" height="12" rx="2" fill="${CHART_COLORS[0]}"/><text x="${W - 4}" y="${mid + 4}" text-anchor="end">${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}</text>`;
-  }).join('');
-  return { marks, height: rows.length * ROW };
+/** What a chart shows: `says` over it in words, with `about` under that, and one row a name where it is drawn as `bars`. */
+export interface ChartWords { says: string | null; about: string; bars: readonly { name: string; value: number; text: string }[] | null }
+
+/** The light page's colours of Sheets' own chart cards (sheets.css, and --chart-green in tokens.css). */
+const BARS = '#23874c', ALONE = '#008300';
+/** Words on as many lines of `letters` as they need, two at most. */
+function sentence(t: string, letters: number): string[] {
+  let first = '';
+  const words = t.trim().split(/\s+/);
+  while (words.length && `${first} ${words[0]}`.trim().length <= letters) first = `${first} ${words.shift()}`.trim();
+  return !first ? [cut(t, letters)] : words.length ? [first, cut(words.join(' '), letters)] : [first];
 }
 
-/** The whole of a chart as one SVG file: what it shows, a legend for two or more series, and the chart, on white. */
-export function chartDrawing(title: string, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'bar' | 'line' | 'area'): { svg: string; width: number; height: number } {
-  const width = 720, pad = 16, rows = kind === 'bar' ? barRows(categories, series, width - 2 * pad) : null;
-  const head = 34, legend = series.length > 1 ? 24 : 0, plot = rows?.height ?? 274, height = pad + head + legend + plot + pad;
-  let at = pad + 4;
-  const keys = legend ? series.map((s, k) => {
-    const name = cut(s.name, 24), x = at;
-    at += 15 + name.length * 6.6 + 16;
-    return at > width - pad ? '' : `<rect x="${x}" y="${pad + head + 1}" width="10" height="10" rx="2" fill="${CHART_COLORS[k % CHART_COLORS.length]}"/><text x="${x + 15}" y="${pad + head + 10}">${escapeHtml(name)}</text>`;
-  }).join('') : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" color="#6e6e73" fill="#6e6e73" font-family="Inter, system-ui, 'Segoe UI', sans-serif" font-size="11"><rect width="${width}" height="${height}" fill="#fff"/>`
-    + `<text x="${pad + 4}" y="${pad + 14}" font-size="15" font-weight="600" fill="#1d1d1f">${escapeHtml(cut(title, 76))}</text>${keys}`
-    + `<g transform="translate(${pad} ${pad + head + legend})">${rows?.marks ?? chartMarks(categories, series, kind === 'bar' ? 'column' : kind, { width: width - 2 * pad, height: plot, lines: 2 })}</g></svg>`;
+/** The whole of a chart as one SVG file, as its card in Sheets has it: what it says, what it shows, and the chart, on white. */
+export function chartDrawing({ says, about, bars }: ChartWords, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'bar' | 'line' | 'area'): { svg: string; width: number; height: number } {
+  const width = 720, pad = 20;
+  let y = pad + 15;
+  const words = sentence(says ?? about, 74).map((t) => { const line = `<text x="${pad}" y="${y}" font-size="17" font-weight="600" fill="#1d1d1f">${escapeHtml(t)}</text>`; y += 23; return line; });
+  if (says) { words.push(`<text x="${pad}" y="${y - 2}" font-size="13">${escapeHtml(cut(about, 96))}</text>`); y += 20; }
+  let marks: string;
+  if (bars) {
+    const row = 32, left = pad + 216, most = Math.max(...bars.map((b) => b.value)), figures = Math.min(190, Math.max(...bars.map((b) => b.text.length)) * 8 + 12), room = width - pad - left - figures;
+    marks = bars.map((b, i) => {
+      const mid = y + 4 + row * i;
+      return `<text x="${pad}" y="${mid + 5}" fill="#1d1d1f">${escapeHtml(cut(b.name, 28))}</text><rect x="${left}" y="${mid - 7}" width="${Math.max(2, Math.round((most > 0 ? b.value / most : 0) * room * 10) / 10)}" height="14" rx="3" fill="${BARS}"/><text x="${width - pad}" y="${mid + 5}" text-anchor="end">${escapeHtml(b.text)}</text>`;
+    }).join('');
+    marks = `<g font-size="14">${marks}</g>`;
+    y += row * bars.length - 8;
+  } else {
+    if (series.length > 1) {
+      let at = pad;
+      words.push(...series.map((s, k) => {
+        const name = cut(s.name, 24), x = at;
+        at += 15 + name.length * 6.6 + 16;
+        return at > width - pad ? '' : `<rect x="${x}" y="${y - 9}" width="10" height="10" rx="2" fill="${CHART_COLORS[k % CHART_COLORS.length]}"/><text x="${x + 15}" y="${y}">${escapeHtml(name)}</text>`;
+      }));
+      y += 20;
+    }
+    const plot = 274;
+    marks = `<g transform="translate(${pad} ${y - 10})">${chartMarks(categories, series, kind === 'bar' ? 'column' : kind, { width: width - 2 * pad, height: plot, lines: 2, color: series.length === 1 ? ALONE : undefined })}</g>`;
+    y += plot - 10;
+  }
+  const height = y + pad - 4;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" color="#6e6e73" fill="#6e6e73" font-family="Inter, system-ui, 'Segoe UI', sans-serif" font-size="11"><rect width="${width}" height="${height}" fill="#fff"/>${words.join('')}${marks}</svg>`;
   return { svg, width, height };
 }

@@ -249,6 +249,14 @@ impl TurnHistory {
             .collect()
     }
 
+    /// Each conversation's newest turn that started at or after `since`, kept or not, with its conversation, newest first.
+    pub fn newest(&self, since: u64) -> Vec<(String, Turn)> {
+        let Ok(all) = self.all.lock() else { return Vec::new() };
+        let mut newest: Vec<(String, Turn)> = all.iter().filter_map(|(c, turns)| turns.last().filter(|t| t.when >= since).map(|t| (c.clone(), t.clone()))).collect();
+        newest.sort_by_key(|(_, t)| std::cmp::Reverse(t.when));
+        newest
+    }
+
     /// The newest `most` turns something was kept of, with their conversation, newest first.
     pub fn kept_turns(&self, most: usize) -> Vec<(String, Turn)> {
         let Ok(all) = self.all.lock() else { return Vec::new() };

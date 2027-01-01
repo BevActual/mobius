@@ -64,6 +64,18 @@ export interface DbInfo { name: string; modified: number; tables: DbTable[]; lis
 /** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
 export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
+/** What a turn did to one table: `was` is its name before when it has another now. Rows are named by their rowid now. */
+export interface DbTableChange {
+  table: string; was: string | null;
+  columns: { added: string[]; gone: string[]; renamed: [string, string] | null };
+  /** `name` is the first one's, when it has a name. */
+  added: { count: number; name: string | null; rows: number[] };
+  /** The columns changed in each row, by its rowid. */
+  changed: { count: number; name: string | null; cells: Record<string, string[]> };
+  removed: { count: number; name: string | null };
+}
+/** What a turn did to a database: tables made, tables gone, and what changed in the others. */
+export interface DbTurnChange { ok: true; made: { table: string; rows: number }[]; gone: string[]; tables: DbTableChange[] }
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export type DbTableRead = Extract<DbResult, { ok: true }> & { count: number; total?: number | null };
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }

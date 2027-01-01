@@ -1,4 +1,5 @@
 import type { SheetStyles } from '@mobius/shared';
+import { NOTHING_IN_IT } from '../../common/library/chart-says';
 import { columnName, numberIn, type Range } from './sheets-view';
 
 /**
@@ -86,6 +87,10 @@ export function pivotGuess(values: readonly (readonly string[])[], table: Range,
   return { rows, columns: null, value: value === rows ? null : value, summary: value === null || value === rows ? 'count' : 'sum' };
 }
 
+const filledRow = (row: readonly string[] | undefined, table: Range) => (row ?? []).slice(table.c0, table.c1 + 1).some((t) => t.trim() !== '');
+/** Whether a row that holds something has nothing in this column, so it is under none of the column's labels. */
+const leavesSome = (values: readonly (readonly string[])[], table: Range, col: number) => values.slice(table.r0 + 1, table.r1 + 1).some((row) => filledRow(row, table) && (row[table.c0 + col] ?? '').trim() === '');
+
 /** A whole column of the table's data (below its header) as an absolute reference on `sheet`. */
 export function dataRef(sheet: string, table: Range, col: number): string {
   const letters = columnName(table.c0 + col);
@@ -111,8 +116,16 @@ export function pivotCells(sheet: string, values: readonly (readonly string[])[]
   const counting = spec.summary === 'count' || spec.value === null;
   if (!counting && spec.value === null) return { error: 'Choose the column to work out.' };
   const fields = pivotFields(values, table);
-  const down = pivotLabels(values, table, spec.rows);
-  const across = spec.columns !== null ? pivotLabels(values, table, spec.columns) : [];
+  // Rows with nothing in the column have a line of their own, last, so the total is the whole table's.
+  const labelled = (col: number) => {
+    const labels = pivotLabels(values, table, col), empty = labels.length > 0 && leavesSome(values, table, col);
+    return { empty, labels: empty ? [...labels, labels.includes(NOTHING_IN_IT) ? '(nothing in it)' : NOTHING_IN_IT] : labels };
+  };
+  const { labels: down, empty: downEmpty } = labelled(spec.rows);
+  const { labels: across, empty: acrossEmpty } = spec.columns !== null ? labelled(spec.columns) : { labels: [], empty: false };
+  // Room left under the table is no row of it: a count of the rows with nothing in the column leaves out those with nothing at all.
+  const bare = table.r1 >= values.length || values.slice(table.r0 + 1, table.r1 + 1).some((row) => !filledRow(row, table));
+  const bareOnes = `COUNTIFS(${fields.map((_, c) => `${dataRef(sheet, table, c)},""`).join(',')})`;
   if (down.length === 0) return { error: `${fields[spec.rows]} has nothing in it to group by.` };
   if (down.length > MAX_PIVOT_ROWS) return { error: `${fields[spec.rows]} has ${down.length} different values: a pivot table takes up to ${MAX_PIVOT_ROWS} down the side.` };
   if (across.length > MAX_PIVOT_COLS) return { error: `${fields[spec.columns!]} has ${across.length} different values: a pivot table takes up to ${MAX_PIVOT_COLS} across the top.` };
@@ -121,28 +134,30 @@ export function pivotCells(sheet: string, values: readonly (readonly string[])[]
   const valRef = spec.value !== null ? dataRef(sheet, table, spec.value) : '';
   const fn = { sum: 'SUMIFS', count: 'COUNTIFS', average: 'AVERAGEIFS', max: 'MAXIFS', min: 'MINIFS' }[counting ? 'count' : spec.summary];
   /** The summary over the rows passing `tests` (range, criterion pairs). */
-  const over = (tests: string[]) => {
-    const f = counting ? `COUNTIFS(${tests.join(',')})` : `${fn}(${valRef},${tests.join(',')})`;
+  const over = (tests: string[], nothing = false) => {
+    const f = counting ? `COUNTIFS(${tests.join(',')})${nothing && bare ? `-${bareOnes}` : ''}` : `${fn}(${valRef},${tests.join(',')})`;
     // An average of nothing is left empty, not #DIV/0!.
     return spec.summary === 'average' && !counting ? `=IFERROR(${f},"")` : `=${f}`;
   };
   const head = 3; // Title, a gap, then the header row (row 3); labels from row 4.
   const out: string[][] = [[pivotTitle(fields, spec)], [], [fields[spec.rows]!, ...across, across.length ? 'Total' : (counting ? 'Count' : `${PIVOT_SUMMARIES.find((s) => s.id === spec.summary)!.label} of ${fields[spec.value!]}`)]];
   const totalCol = columnName(across.length + 1);
+  /** What a column across the top goes by: its heading, or that there is nothing. */
+  const top = (j: number) => (acrossEmpty && j === across.length - 1 ? '""' : `${columnName(j + 1)}$${head}`);
   down.forEach((label, i) => {
     const r = head + 1 + i;
-    const side = `$A${r}`;
-    out.push([label, ...across.map((_, j) => over([rowsRef, side, colsRef, `${columnName(j + 1)}$${head}`])), over([rowsRef, side])]);
+    const none = downEmpty && i === down.length - 1, side = none ? '""' : `$A${r}`;
+    out.push([label, ...across.map((_, j) => over([rowsRef, side, colsRef, top(j)], none && top(j) === '""')), over([rowsRef, side], none)]);
   });
   const last = head + down.length;
-  const whole = (col: string) => {
+  const whole = (col: string, j?: number) => {
     // The total of a column: summed counts and sums; the average, max or min of the data itself.
     if (counting || spec.summary === 'sum') return `=SUM(${col}${head + 1}:${col}${last})`;
-    const tests = col === totalCol || spec.columns === null ? null : [colsRef, `${col}$${head}`];
+    const tests = j === undefined ? null : [colsRef, top(j)];
     if (tests) return over(tests);
     return spec.summary === 'average' ? `=IFERROR(AVERAGE(${valRef}),"")` : `=${spec.summary.toUpperCase()}(${valRef})`;
   };
-  out.push(['Total', ...across.map((_, j) => whole(columnName(j + 1))), whole(totalCol)]);
+  out.push(['Total', ...across.map((_, j) => whole(columnName(j + 1), j)), whole(totalCol)]);
   return out;
 }
 

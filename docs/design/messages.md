@@ -153,6 +153,10 @@ What is different (`MessagesList.tsx`, `MessageFoot.tsx`, `MessageOffers.tsx`; s
 - **Nothing outside the space speaks for the person.** In Slack, Teams or a bridge, agents never post; they only
   draft into the reply box.
 
+## Calls Mobius answered
+
+A call you missed is a message from whoever called, with a card in place of its words: [A phone line](phone-number.md).
+
 ## Empty and setup states
 
 - No accounts: the app's EmptyState, "Bring your chats here", with Add an account (opens Settings › Messages).

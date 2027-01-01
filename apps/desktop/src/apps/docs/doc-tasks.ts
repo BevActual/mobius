@@ -16,6 +16,13 @@ function listAt(state: EditorState, pos: number): { from: number; to: number } |
 /** The page with this much of it chosen. */
 const over = (state: EditorState, { from, to }: { from: number; to: number }): EditorState => state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))));
 
+/** The page as a right-click at `pos` means it: as it is over the chosen words, else with nothing chosen. A picture or words chosen elsewhere are not meant. */
+export function pointedAt(state: EditorState, pos?: number): EditorState {
+  const { selection: s } = state;
+  if (pos === undefined || s.empty || (!('node' in s) && pos >= s.from && pos <= s.to)) return state;
+  return listAt(state, pos) ? over(state, { from: pos, to: pos }) : state;
+}
+
 /** What the chosen words say is to be done, a task a line; with nothing chosen, the checklist at `pos`. What is ticked is done. */
 export function toDoIn(state: EditorState, pos?: number, now = new Date()): SaidTask[] {
   const { selection } = state;

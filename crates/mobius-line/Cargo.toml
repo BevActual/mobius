@@ -1,0 +1,22 @@
+[package]
+name = "mobius-line"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A phone line: signs in to a phone service (SIP), answers its calls and carries the sound both ways (docs/design/phone-number.md)."
+
+[dependencies]
+# What phone services sign people in with (RFC 2617). MIT or Apache-2.0.
+md5 = "0.8"
+getrandom = "0.3"
+
+# A phone service made up for tests: it signs a line in and calls it, on this computer only.
+[[bin]]
+name = "fake-phone-service"
+path = "src/bin/fake_phone_service.rs"
+
+[lints]
+workspace = true

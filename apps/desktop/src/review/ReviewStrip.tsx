@@ -7,18 +7,9 @@ import { APPS, appName, type AppId } from '../apps';
 import { appOf, folderOf, nameIn, thingOf } from '../things';
 import { changeTarget } from '../common/work/actions';
 import type { HubTarget } from '../common/work/search-hub';
+import { titleAt } from '../common/work/titles';
 import { dateTimeLabel, nearDayLabel, timeLabel } from '../common/time/dates';
 import { databaseOfFile } from '../apps/database/db-view';
-
-/**
- * Pages' titles as their apps list them ("docs/Documents/Untitled.md" → "Release notes" once it has a heading), so a
- * change is named by what the page says now rather than the file name it was made with.
- */
-const knownTitles = new Map<string, string>();
-export function rememberTitles(root: string, notebooks: readonly { pages: readonly { path: string; title: string }[] }[]): void {
-  for (const key of [...knownTitles.keys()]) if (key.startsWith(`${root}/`)) knownTitles.delete(key);
-  for (const nb of notebooks) for (const page of nb.pages) if (page.title) knownTitles.set(`${root}/${page.path}`, page.title);
-}
 
 /** How a workspace path reads to a person: notes and task lists by name, other files by their path. */
 export function describeChange(path: string): ReturnType<typeof describeFile> {
@@ -29,7 +20,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   if (p === 'calendar/.suggestions.json') return { kind: 'Calendar', name: 'Suggested events' };
   const charts = /^sheets\/([^/]+)\/\.charts\.json$/i.exec(p);
   if (charts) return { kind: 'Sheet', name: `Charts in ${charts[1]}` };
-  const title = knownTitles.get(p);
+  const title = titleAt(p);
   const described = describeFile(p);
   const folder = p.split('/')[1];
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;

@@ -101,6 +101,8 @@ pub fn rules_of(preferences: &Value) -> Value {
     {
         list.extend(COMPUTER.iter().map(|c| json!({ "capability": c, "effect": "allow" })));
     }
+    // Settings, Browser, Network: a page on this computer or the person's network is refused, and nobody is asked first.
+    all["web_only"] = json!(preferences["agentPrivateUrls"] != Value::Bool(true));
     all
 }
 
@@ -112,6 +114,7 @@ mod tests {
     fn a_website_may_be_asked_about_every_time_or_only_looked_at() {
         let none = rules_of(&json!({ "appAccess": {}, "websiteUse": "job", "websiteRules": [] })).to_string();
         assert!(!none.contains("browser."), "one yes covers the job");
+        assert_eq!([json!({}), json!({ "agentPrivateUrls": true })].map(|p| rules_of(&p)["web_only"] == true), [true, false]);
         let set = rules_of(&json!({ "appAccess": {}, "websiteUse": "ask", "websiteRules": [{ "site": "mybank.example", "rule": "look" }, { "site": "claims.example", "rule": "ask" }] }));
         let web: Vec<Value> = set["rules"].as_array().unwrap().iter().filter(|r| r["capability"].as_str().unwrap().starts_with("browser.")).cloned().collect();
         assert_eq!(web, [

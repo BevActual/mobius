@@ -111,18 +111,45 @@ export function linePieces(all: readonly Piece[], line: { text: string; from: nu
 /**
  * A text layer's box made to follow its words: as wide as its longest line and as tall as its lines (auto width), or as
  * tall as its lines at its own width (auto height). `measure` is a run of text's width in the layer's type; `wrap`
- * breaks the text into lines that fit a width.
+ * breaks the text into lines that fit a width. Parts set apart are measured by `part`, in their own weight.
  */
-export function fitText(n: DesignNode, doc: Pick<DesignDoc, 'textStyles'>, measure: (s: string) => number, wrap: (text: string, width: number) => string[]): void {
+export function fitText(n: DesignNode, doc: Pick<DesignDoc, 'textStyles'>, measure: (s: string) => number, wrap: (text: string, width: number) => string[], part: (p: Piece) => number = (p) => measure(p.text)): void {
   if (n.type !== 'text' || !n.autoSize) return;
   const t = typeOf(n, doc);
   const lineH = t.size * t.lineHeight;
   const text = n.case === 'upper' ? n.text.toUpperCase() : n.case === 'lower' ? n.text.toLowerCase() : n.text;
   if (n.autoSize === 'width') {
     const paras = text.split('\n');
-    n.w = Math.max(1, Math.ceil(Math.max(...paras.map((p) => measure(p))) + 1));
+    const all = n.runs?.length ? pieces(text, n.runs) : null;
+    const widths = all ? placeLines(text, paras).map((l) => linePieces(all, l).reduce((w, p) => w + part(p), 0)) : paras.map((p) => measure(p));
+    n.w = Math.max(1, Math.ceil(Math.max(...widths) + 1));
     n.h = Math.max(1, Math.ceil(paras.length * lineH));
   } else {
     n.h = Math.max(1, Math.ceil(wrap(text, n.w).length * lineH));
   }
+}
+
+/** How big new text starts in a frame: 20 on a phone, 36 on a slide, so it reads the same when all of the frame shows. */
+export function startSize(frame: { w: number; h: number }): number {
+  return Math.min(96, Math.max(12, Math.round((20 * (Math.min(frame.w, frame.h) / 393) ** 0.6) / 4) * 4));
+}
+
+/**
+ * Words typed on the canvas, with a box that shows all of them. One as wide as its words starts to wrap where they
+ * would run out of the frame; one of a set size grows down when they no longer fit in it. `fit` fits the box to its words.
+ */
+export function typeWords(n: DesignNode, frame: { w: number; layout?: unknown }, text: string, fit: (n: DesignNode) => void): void {
+  const wasWhole = (() => { const t = { ...n, autoSize: 'height' as const }; fit(t); return t.h <= n.h; })();
+  const inside = n.x + n.w <= frame.w;
+  if (n.text !== text) { const runs = shiftRuns(n.text, text, n.runs); if (runs) n.runs = runs; else delete n.runs; }
+  n.text = text;
+  if (!n.autoSize) {
+    const t = { ...n, autoSize: 'height' as const };
+    fit(t);
+    if (wasWhole && t.h > n.h) { n.autoSize = 'height'; n.h = t.h; }
+    return;
+  }
+  fit(n);
+  const room = Math.round(frame.w - n.x - n.size);
+  if (n.autoSize === 'width' && inside && !frame.layout && n.x + n.w > frame.w && room >= n.size * 4) { n.autoSize = 'height'; n.w = room; fit(n); }
 }

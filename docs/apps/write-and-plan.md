@@ -166,7 +166,7 @@ unless it is overdue.
 - **The bar** has **Add**, and with a task picked, or several (Ctrl or Shift click), Done, Date, Flag, Move and Delete.
   Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
   subtasks.
-- **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
+- **The Lists panel** has Search, New list (also in the menu in the page's corner), the views across every list, then **My lists**, each with a dot in its
   color and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
@@ -403,7 +403,7 @@ The rest of this page is the same either way.
   **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter, F2 or a letter types into a cell, Tab goes on
-  to the next one while typing (Shift+Tab back), Delete
+  to the next one while typing (Shift+Tab back; from the last cell it starts a new row), Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
 - **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a
@@ -445,6 +445,9 @@ one step. How it works: [Lists](../design/lists.md).
 
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
+
+After Mobius changes a database, the bar says what it did and where (*added “Roof rack” to parts*), and the rows and
+cells it changed are marked until you press **Keep** or **Discard**.
 
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyze** mode
 (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a

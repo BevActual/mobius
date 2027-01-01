@@ -93,6 +93,19 @@ pub struct Asked {
 }
 
 impl Asked {
+    /// What Mobius is told when a page it uses waits for the person: in the page's own words, as the page's.
+    #[must_use]
+    pub fn told(&self) -> String {
+        let words = cut(&self.message.split_whitespace().collect::<Vec<_>>().join(" "), 300).replace('"', "'");
+        match self.kind {
+            Kind::Alert => format!("{} says in a box of its own, \"{words}\", and waits for OK", self.site),
+            Kind::Confirm => format!("{} asks in a box of its own, \"{words}\", with OK and Cancel", self.site),
+            Kind::Prompt => format!("{} asks in a box of its own, \"{words}\", and wants something typed", self.site),
+            Kind::Leave { .. } => format!("{} asks whether to leave the page, as what was entered may be lost", self.site),
+            Kind::SignIn { .. } => format!("{} asks for a user name and password", self.site),
+        }
+    }
+
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut v = json!({ "id": self.id, "tabId": self.tab, "kind": self.kind.name(), "site": self.site, "message": self.message });
@@ -222,6 +235,12 @@ impl PageAsks {
         }
     }
 
+    /// What the page in `tab` waits for, when it does.
+    #[must_use]
+    pub fn of_tab(&self, tab: &str) -> Option<&Asked> {
+        self.pending.values().map(|p| &p.asked).find(|a| a.tab == tab)
+    }
+
     /// The asks waiting for the person, oldest first.
     #[must_use]
     pub fn waiting(&self) -> Vec<Asked> {
@@ -268,6 +287,8 @@ mod tests {
         assert_eq!(asked.to_json()["kind"], "prompt");
         assert!(got.lock().unwrap().is_none(), "the page waits");
         assert_eq!(asks.waiting(), vec![asked.clone()]);
+        assert_eq!(asks.of_tab("t1").map(Asked::told).as_deref(), Some("shop.example:8443 asks in a box of its own, \"Your name?\", and wants something typed"));
+        assert!(asks.of_tab("t2").is_none());
         let reply = Reply { ok: true, text: "Bea".into(), user: "not for a prompt".into(), password: "x".into() };
         assert!(asks.answer(asked.id, reply, false));
         assert_eq!(got.lock().unwrap().clone(), Some(Reply { ok: true, text: "Bea".into(), ..Reply::default() }));

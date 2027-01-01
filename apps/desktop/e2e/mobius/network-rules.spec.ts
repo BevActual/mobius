@@ -38,7 +38,7 @@ test('by default the agent cannot open a local address, and says why', { tag: '@
   await start([callsTool('browser-open', { url: fixture.origin + '/second' }), says(['It would not open.'])]);
   expect(await tabCount()).toBe(1);
   await say('open the second page');
-  await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
+  // Nobody is asked about what would be refused anyway.
   await expect(log().locator('.msg.assistant')).toHaveText('It would not open.');
   expect(await tabCount()).toBe(1);
   await shell().getByRole('button', { name: /Show details: Open .* in the browser/ }).click();

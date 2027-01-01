@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { deskFrom, launch, removeTestData, resizeWindow, runTool, startFixture, type Fixture, type Launched } from '../../harness';
-import { startModel, type ModelFixture } from '../../model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from '../../model-fixture';
 
 /** Database with the Desk on: the rows, the chosen one beside them, and one field at the foot that finds in words. */
 let fixture: Fixture;
@@ -246,11 +246,17 @@ test('a new database opens on a table to fill in, and Tab goes along the row wit
   const grid = page.getByLabel('Rows', { exact: true });
   await expect(page.getByText('No rows yet.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'SQL' })).toHaveCount(0);
+  // A column added before the first row is seen at once, and the keys are on Add row next.
+  await page.getByRole('button', { name: 'Add column' }).click();
+  await keys.type('App');
+  await keys.press('Enter');
+  await expect(grid.getByRole('columnheader')).toContainText(['Name', 'Notes', 'App']);
+  await expect(page.getByRole('button', { name: 'Add row' })).toBeFocused();
   await shot('db-new');
 
   // Three rows, typed without the mouse: a space and a c are letters here, not Undo and Comment.
   const cell = (row: number, col: number) => grid.getByRole('row').nth(row).locator('td:not([data-look="key"])').nth(col);
-  await page.getByRole('button', { name: 'Add row' }).click();
+  await keys.press('Enter');
   const typing = grid.getByRole('textbox', { name: 'Cell value' });
   await expect(typing).toBeFocused();
   await keys.type('Undo takes the space');
@@ -263,21 +269,33 @@ test('a new database opens on a table to fill in, and Tab goes along the row wit
   await expect(typing).toHaveValue('Undo takes the space');
   await keys.press('Tab');
   await expect(typing).toHaveValue('can not see it');
-  // Past the last cell there is nowhere to go: typing ends and the cell keeps the keys.
+  // Past the last cell the next row begins, and what is typed before it is there is in it.
+  await keys.press('Tab');
+  await keys.type('Docs');
+  await keys.press('Tab');
+  await keys.type('Second finding');
+  await expect(typing).toHaveValue('Second finding');
+  await expect(grid.getByRole('row')).toHaveCount(3);
+  await expect(cell(1, 2)).toHaveText('Docs');
+  // Nothing in a row yet: Tab at its end makes no more of them.
+  await keys.press('Escape');
+  await keys.press('End');
+  await keys.press('Enter');
   await keys.press('Tab');
   await expect(typing).toHaveCount(0);
-  await expect(cell(1, 1)).toBeFocused();
+  await expect(cell(2, 2)).toBeFocused();
+  await expect(grid.getByRole('row')).toHaveCount(3);
   await expect(cell(1, 0)).toHaveText('Undo takes the space');
   await expect(cell(1, 1)).toHaveText('can not see it');
   // A letter on a chosen cell begins typing in it, in place of what it held.
+  await cell(1, 1).click();
   await keys.type('can see it');
   await keys.press('Enter');
   await expect(cell(1, 1)).toHaveText('can see it');
-  await runTool(shell, /^Row/);
-  await expect(typing).toBeFocused();
+  await cell(2, 0).click();
   await keys.type('A name far longer than the card beside the rows is wide, so that it takes two lines');
   await keys.press('Shift+Tab');
-  await expect(typing).toHaveValue('can see it');
+  await expect(typing).toHaveValue('Docs');
   await keys.press('Escape');
   await expect(grid.getByRole('row')).toHaveCount(3);
 
@@ -331,4 +349,44 @@ test('a pick list is filled in on the way with Tab, and a sorted table stays put
   await expect(last).toContainText('Harlow Steel');
   await expect(last).toContainText('Ordered');
   await expect(grid.getByRole('row').nth(1)).toContainText('Brake line');
+});
+
+test('Mobius’s change says which row and table, and marks them until it is kept', async () => {
+  await model.close();
+  model = await startModel([
+    callsTool('db-execute', { database: 'Data', sql: `INSERT INTO parts (Part, Supplier, Amount, State) VALUES ('Roof rack', 'Veltro', 2, 'Ordered')` }),
+    callsTool('db-execute', { database: 'Data', sql: `UPDATE parts SET Amount = 30 WHERE Part = 'Cell module'` }),
+    says(['Added the roof rack.']),
+  ]);
+  const { shell, page, grid, shot } = await open();
+  const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Add a roof rack from Veltro');
+  await composer.press('Enter');
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  const allow = log.getByRole('group', { name: 'Approval needed: db.execute' }).getByRole('button', { name: 'Allow once' });
+  await allow.click();
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeVisible();
+  await allow.click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Added the roof rack.');
+  const bar = page.getByRole('status').filter({ hasText: 'Mobius added “Roof rack” to parts and changed “Cell module” in parts in its last turn.' });
+  await expect(bar).toBeVisible({ timeout: 15_000 });
+  await expect(grid.locator('tr[data-proposed]')).toHaveCount(1);
+  await expect(grid.locator('tr[data-proposed]')).toContainText('Roof rack');
+  await expect(grid.locator('td[data-proposed]')).toHaveText(['30']);
+  // The card beside is the new row's, in view, until the person picks another.
+  const card = shell.getByRole('complementary', { name: 'Inspector' });
+  await expect(card.getByRole('heading', { name: 'Roof rack' })).toBeVisible();
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeInViewport();
+  await shot('db-said');
+  await shell.getByRole('radio', { name: 'Board' }).click();
+  await expect(page.locator('.db-card[data-proposed]')).toHaveCount(2);
+  await shot('db-said-board');
+  await shell.getByRole('radio', { name: 'Table' }).click();
+  await expect(card.getByRole('heading', { name: 'Roof rack' })).toBeVisible();
+  await grid.getByRole('row', { name: /Side mirror/ }).getByRole('gridcell').nth(1).click();
+  await expect(card.getByRole('heading', { name: 'Side mirror' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(grid.locator('[data-proposed]')).toHaveCount(0);
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeVisible();
 });

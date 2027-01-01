@@ -6,8 +6,8 @@ import { turnShown } from '../../../review/shown-turn';
 import { readBefore } from '../../../review/readBefore';
 import { type DesignNode, type DesignDoc, type TextRun, type Decoration, type Shadow, type DesignFrame, parseDesign, type NodeType, type Blend, shadowsOf, resolveColor, typeOf, fontStack, gradientCss } from '../design-format';
 import type { Guide, Handle } from '../design-view';
-import { measurer } from '../design-export';
-import { rangeHas, styleRange, pieces } from '../design-text';
+import { measurer, wrapText } from '../design-export';
+import { rangeHas, styleRange, pieces, fitText } from '../design-text';
 import { type PathPoint, pathPoints, segsD, shapeSegs } from '../design-path';
 import { discardFiles } from '../../../review/discard-file';
 import { ColorField, eyeDropper } from './inspector';
@@ -43,6 +43,17 @@ export function sameType(a: DesignNode, b: DesignNode): boolean {
 export function textMeasure(): ((text: string, font: string) => number) | null {
   if (measureCache === undefined) { try { measureCache = measurer(); } catch { measureCache = null; } }
   return measureCache;
+}
+
+/** A text layer's box fitted to its words where it follows them, in the type it is drawn in. */
+export function fitWords(n: DesignNode, doc: DesignDoc): void {
+  const measure = n.autoSize ? textMeasure() : null;
+  if (!measure) return;
+  const t = typeOf(n, doc);
+  const wide = (x: string, weight: number) => measure(x, `${weight} ${t.size}px ${fontStack(t.font)}`) + t.letter * x.length;
+  // Lines are broken by the heaviest part, so a bold word never leaves the last line outside the box.
+  const heaviest = Math.max(t.weight, ...(n.runs ?? []).map((r) => r.weight ?? 0));
+  fitText(n, doc, (x) => wide(x, n.autoSize === 'height' ? heaviest : t.weight), (x, w) => wrapText(x, w, (s) => wide(s, heaviest)), (p) => wide(p.text, p.weight ?? t.weight));
 }
 
 /**

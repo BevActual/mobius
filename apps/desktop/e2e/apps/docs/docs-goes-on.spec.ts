@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
+import { callsTool, says, startModel, type ModelFixture } from '../../model-fixture';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
 let userData: string;
 const at = (...p: string[]) => path.join(userData, 'workspace', ...p);
 const put = (to: string, what: string) => { fs.mkdirSync(path.dirname(at(to)), { recursive: true }); fs.writeFileSync(at(to), what); };
@@ -18,12 +20,14 @@ test.beforeEach(async () => {
   put('sheets/P2 budget/Costs.csv', costs(6500));
   put('sheets/P2 budget/Timeline.csv', 'Month,Spent\nOct,4000\nNov,12500\nDec,31000\n');
   put('sheets/P2 budget/.order', '["Costs","Timeline"]');
-  put('sheets/P2 budget/.charts.json', JSON.stringify([{ sheet: 'Costs', kind: 'column', range: 'A1:B5', at: 'D2' }, { sheet: 'Timeline', kind: 'line', range: 'A1:B4', at: 'D1', title: 'Spending so far' }]));
+  put('sheets/P2 budget/.charts.json', JSON.stringify([{ sheet: 'Costs', kind: 'bar', range: 'A1:B5', at: 'D2' }, { sheet: 'Timeline', kind: 'line', range: 'A1:B4', at: 'D1', title: 'Spending so far' }]));
   put('docs/Work/Test plan.md', '# Test plan\n\nWhat the sled costs.\n\n## Before we go\n\n- [ ] Call Ruth by January 7\n- [x] Book the track\n- [ ] Pack the sled\n\nThat is all.\n');
 });
 test.afterEach(async () => {
   await mobius?.close();
   mobius = undefined;
+  await model?.close();
+  model = undefined;
   await fixture.close();
   removeTestData(userData);
 });
@@ -33,7 +37,7 @@ const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await s
 const plan = () => read('docs/Work/Test plan.md');
 const open = async (what: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what); await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click(); };
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, desk: true });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, ...(model ? { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } } : {}) });
   await resizeWindow(mobius.app, 1440, 900);
   await toDesk(shell());
   await open('Test plan');
@@ -136,4 +140,59 @@ test('a checklist becomes tasks with their days from the bar over its lines, the
   await expect.poll(lists).toEqual(two);
   // The document says what it said.
   expect(plan()).toContain('- [ ] Call Ruth by January 7\n- [x] Book the track\n- [ ] Pack the sled\n');
+});
+
+test('a document opens with no picture chosen, at the change that waits for an answer, and after that where it was left', async () => {
+  const was = `# Test plan\n\nWhat the sled costs.\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the plan.`).join('\n\n')}\n\nThat is all.\n`;
+  put('docs/Work/Test plan.md', was);
+  put('docs/Work/Other words.md', '# Other words\n\nNothing waits here.\n');
+  model = await startModel([callsTool('files-edit', { path: 'docs/Work/Test plan.md', old: 'That is all.', new: 'That is all.\n\n## Summary\n\nThree things are left.' }), says(['Added it.'])]);
+  await start();
+  // Left with a picture chosen: opened again, its bar is not over the page.
+  await doc().getByText('What the sled costs.').click();
+  await shell().keyboard.press('End');
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Chart from a workbook…' }).click();
+  await shell().getByRole('dialog', { name: 'Chart from a workbook' }).getByRole('button', { name: /Cost by Item/ }).click();
+  const bar = shell().getByRole('button', { name: 'Describe', exact: true });
+  await expect(bar).toBeVisible();
+  await expect.poll(() => plan()).toContain('![Cost by Item');
+  await shell().waitForTimeout(600);
+  await toDesk(shell());
+  await open('Test plan');
+  await expect(doc().locator('img')).toBeInViewport();
+  await shell().waitForTimeout(500);
+  await expect(bar).toHaveCount(0);
+  await toDesk(shell());
+  const field = shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
+  await field.fill('Please add a short summary at the end of my plan');
+  await shell().waitForTimeout(400);
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Allow once' }).first().click();
+  await expect.poll(() => plan()).toContain('## Summary');
+  await expect(shell().getByText('Added it.').first()).toBeVisible();
+  await toDesk(shell());
+  await open('Test plan');
+  const change = doc().locator('.doc-change-new').first();
+  await expect(change).toContainText('Summary');
+  await expect(change).toBeInViewport();
+  await shell().waitForTimeout(600);
+  await expect(change).toBeInViewport();
+  await expect(bar).toHaveCount(0);
+  await shot('docs-opens-at-change');
+  // Seen once, it is the person's to go back to: read from the top, the document opens there.
+  await doc().hover();
+  await shell().mouse.wheel(0, -20_000);
+  await expect(doc().getByText('What the sled costs.')).toBeInViewport();
+  await shell().waitForTimeout(600);
+  await open('Other words');
+  await expect(doc()).toContainText('Nothing waits here.');
+  await open('Test plan');
+  // Only what Mobius added is its own, also when another document was shown in between.
+  await expect(doc().locator('.doc-change-new')).toHaveText(['Summary', 'Three things are left.']);
+  await shell().waitForTimeout(600);
+  await expect(doc().getByText('What the sled costs.')).toBeInViewport();
+  await doc().getByRole('button', { name: 'Discard this change' }).click();
+  await expect.poll(() => plan()).not.toContain('Summary');
+  expect(plan()).toContain('Line 40 of the plan.\n\nThat is all.');
 });

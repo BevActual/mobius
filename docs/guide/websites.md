@@ -10,6 +10,8 @@ to page and attaches files from your workspace.
 - **It stops before anything final.** Sending, paying, booking, deleting, publishing and agreeing to something ask every
   time. The card says what goes, to whom, and what you agree to, and its button says what the site's button says. A
   button whose meaning isn't clear is asked about too.
+- **When the site asks too**, such as “Delete your account for good?” in a box of its own, that answer is yours on the page.
+  Mobius tells you what it asks and doesn't call anything done before then.
 - **Your secrets stay yours.** Mobius never types, reads or pictures passwords, one-time codes and card numbers. When a
   site needs one, it is your turn: type it on the page, press **I'm in**, and Mobius goes on.
 

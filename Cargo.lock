@@ -5889,6 +5889,7 @@ dependencies = [
  "mobius-computers",
  "mobius-core",
  "mobius-database",
+ "mobius-line",
  "mobius-mail",
  "mobius-mcp",
  "mobius-meaning",
@@ -5935,6 +5936,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tokenizers 0.22.2",
+]
+
+[[package]]
+name = "mobius-line"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "md5",
 ]
 
 [[package]]

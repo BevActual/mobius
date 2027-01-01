@@ -7,6 +7,8 @@ describe('what a document counts', () => {
     const md = '# Build brief\n\n- [x] Book the **sled**\n- Read [the plan](Plan.md)\n\n![cell](files/cell.png)\n\n| Day | Who |\n| --- | --- |\n| Monday | Dana |\n';
     expect(readableText(md)).not.toMatch(/[#*|[\]]/);
     expect(docStats(md).words).toBe(12);
+    // What only Docs reads is not read: where a picture or a number is from, and how a picture stands.
+    expect(docStats('One <!-- from: sheets/Book/Costs.csv B2 -->9,000<!-- /from -->\n\n<!-- picture: width 45; from sheets/Book/Costs.csv F2%7Ccolumn 0 abc -->\n![Cost by Item](files/a.png)\n').words).toBe(docStats('One 9,000').words);
     expect(docStats('').minutes).toBe(1);
     expect(docStats('one two').characters).toBe(6);
   });

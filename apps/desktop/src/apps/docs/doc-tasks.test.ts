@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { EditorState, TextSelection } from '@tiptap/pm/state';
-import { linesAt, linesChosen, onChecklist, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
+import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { linesAt, linesChosen, onChecklist, pointedAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
 
 const schema = getSchema([StarterKit, TaskList, TaskItem.configure({ nested: true })]);
 const text = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
@@ -24,6 +24,14 @@ describe('a document’s lines as tasks', () => {
     expect(toDoIn(page, at('Later'), now)).toEqual([]);
     expect(toDoIn(page, undefined, now)).toEqual([]);
     expect(linesAt(page, at('Send'))).toBe('Send thanks');
+  });
+  it('takes the checklist that was right-clicked, whatever is chosen elsewhere', () => {
+    const tasks = (s: EditorState, pos: number) => toDoIn(pointedAt(s, pos), pos, now).map((t) => t.text);
+    expect(tasks(page.apply(page.tr.setSelection(NodeSelection.create(page.doc, 0))), at('Send'))).toEqual(['Send thanks']);
+    expect(tasks(chosen('Before', 'Before'), at('Send'))).toEqual(['Send thanks']);
+    expect(tasks(chosen('Call', 'Book'), at('Call') + 2)).toEqual(['Call Ruth']);
+    // Away from any checklist, what is chosen is still meant.
+    expect(tasks(chosen('Call', 'Book'), at('Later'))).toEqual(['Call Ruth']);
   });
   it('takes the lines chosen, also outside a checklist, and offers them by themselves only on one', () => {
     expect(toDoIn(chosen('Call', 'Book'), undefined, now)).toEqual([{ text: 'Call Ruth', due: '2027-01-07' }]);

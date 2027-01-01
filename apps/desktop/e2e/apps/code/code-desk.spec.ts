@@ -136,7 +136,8 @@ test('the capsule at the foot runs, tests, and opens the changes and the termina
   await foot().getByRole('button', { name: 'Terminal' }).click();
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
-  await expect(async () => { if (!(await foot().isVisible())) await openCode(); await expect(foot()).toBeVisible(); }).toPass({ timeout: 20_000 });
+  // The window opens on Code again by itself; opening it from here as well would race that.
+  await expect(foot()).toBeVisible({ timeout: 20_000 });
   await expect(foot().getByRole('button', { name: '1 change' })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -252,6 +253,8 @@ test('a new file takes the keyboard, and Run offers the open file where the proj
 
   // In a small window the list lies over the page: a file picked in it takes the keyboard too, as the list goes.
   await resizeWindow(mobius!.app, 720, 760);
+  // The list leaves its place at the side a moment after the window is small; the key before that would fold it there.
+  await expect(shell().getByRole('button', { name: 'Show the list', exact: true })).toBeVisible();
   await shell().keyboard.press('Alt+l');
   await shell().getByRole('dialog', { name: 'Explorer', exact: true }).getByRole('treeitem', { name: /README\.md/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeFocused();

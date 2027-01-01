@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TaskItem } from '@mobius/shared';
-import { makeTasks } from './make-tasks';
+import { makeTasks, setTaskPlace } from './make-tasks';
 
 let tasks: TaskItem[];
 let room: number;
@@ -45,4 +45,12 @@ it('says when only some went in, and undoes those', async () => {
 it('plans for the view it was pasted in only what has no other day', async () => {
   await makeTasks([{ text: 'A', due: null }, { text: 'B', due: '2026-12-29' }], { when: '2026-12-24' });
   expect(add.mock.calls.map((c) => c[3])).toEqual([{ when: '2026-12-24' }, {}]);
+});
+it('goes to the list of the space that holds what they are made from, unless a list is given', async () => {
+  setTaskPlace((from) => (from.id === note.id ? 'Kestrel' : null));
+  expect((await makeTasks([{ text: 'A', due: null }], { from: note })).words).toBe('Added to Kestrel');
+  expect((await makeTasks([{ text: 'B', due: null, from: note }, { text: 'C', due: null, from: note }])).words).toBe('2 tasks added to Kestrel');
+  expect((await makeTasks([{ text: 'D', due: null }], { from: { ...note, id: 'Other.md' } })).list).toBe('Inbox');
+  expect((await makeTasks([{ text: 'E', due: null }], { list: 'Home', from: note })).list).toBe('Home');
+  setTaskPlace(() => null);
 });

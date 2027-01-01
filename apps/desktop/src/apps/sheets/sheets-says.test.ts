@@ -13,6 +13,11 @@ describe('a chart in one sentence', () => {
     const worked = values.map((r) => [r[0]!, r[2]!]);
     expect(say(costs, worked, 'A1:B5')).toMatchObject({ says: 'About three quarters of Cost is Battery packs', about: 'Cost by Item' });
     expect(say(costs.slice(0, 5), worked.slice(0, 5), 'A1:B5')?.says).toBe('Highest Cost: Battery packs, 48000');
+    // A count is of the rows, and some of them may have nothing in the column.
+    const counted = [['App', 'Count'], ['Docs', '1'], ['Tasks', '3'], ['(empty)', '2'], ['Total', '=SUM(B2:B4)']];
+    expect(say(counted, shown(counted, '6'), 'A1:B4')?.says).toBe('Half are Tasks');
+    const most = counted.map((r) => (r[0] === '(empty)' ? ['(empty)', '8'] : r));
+    expect(say(most, shown(most, '12'), 'A1:B4')?.says).toBe('Two thirds have no App');
     // A sum of something else is not this column's.
     expect(say(costs, worked.map((r) => r.map((t) => (t === '64860' ? '70000' : t))), 'A1:B5')?.says).toMatch(/^Highest/);
   });

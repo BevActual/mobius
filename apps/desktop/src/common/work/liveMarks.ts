@@ -23,7 +23,7 @@ export function useLiveMarks(conversation: string, busy: boolean, marks: TurnMar
 
 /** The marks with the running turn's files so far added in; the same marks when it has said none. */
 export function withLive(marks: TurnMarks, files: readonly string[]): TurnMarks {
-  return files.length === 0 ? marks : marksOf([...new Set([...marks.files, ...files])]);
+  return files.length === 0 ? marks : { ...marksOf([...new Set([...marks.files, ...files])]), ...(marks.conversation === undefined ? {} : { conversation: marks.conversation }) };
 }
 
 /** Calls `again` whenever the running turn of `conversation` says it has changed `file`. */

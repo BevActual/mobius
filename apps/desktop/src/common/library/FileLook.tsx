@@ -10,6 +10,7 @@ import { isLockedNote } from './note-lock';
 import { withoutMarks } from '../pages/markdown';
 import { DeckCover } from '../../apps/slides/Slides';
 import { drawsItself } from './app-covers';
+import { inFolderOf, pageParts } from './page-parts';
 import { useCover, type CoverKind, type FileCover } from './work-cover';
 
 /** The apps' own files that are drawn as pictures (work-cover-draw.ts), by the folder they are in. */
@@ -92,7 +93,7 @@ function inside(path: string, peek: FilePeek | null): ReactNode {
     if (!who) return <FileIcon path={path} type="file" />;
     return <span className="files-recent-page" data-person><Avatar name={who.name} size="large" /><b>{who.name}</b>{who.lines.map((l) => <span key={l}>{l}</span>)}</span>;
   }
-  return <span className="files-recent-page">{peek.markdown ? <RichText text={peek.text.slice(0, 700)} /> : peek.text.slice(0, 700)}</span>;
+  return <span className="files-recent-page">{peek.markdown ? pageParts(peek.text, 700).map((p, i) => ('words' in p ? <RichText key={i} text={p.words} /> : <PagePicture key={i} path={inFolderOf(path, p.picture)} />)) : peek.text.slice(0, 700)}</span>;
 }
 
 /** A sheet's first cells: what they show, not the formulas behind them. */
@@ -109,4 +110,17 @@ function Cells({ path, text }: { path: string; text: string }) {
   const rows = (values ?? parseCsv(text.trim())).slice(0, 6).map((r) => r.slice(0, 3).map((v) => (v.startsWith('=') ? '' : v)));
   const wide = Math.max(...rows.map((r) => r.length));
   return <span className="files-recent-page" data-cells style={{ gridTemplateColumns: `repeat(${wide}, 1fr)` }}>{rows.flatMap((r, i) => Array.from({ length: wide }, (_, n) => <span key={`${i}-${n}`}>{r[n] ?? ''}</span>))}</span>;
+}
+
+/** A page's picture, small: nothing where it can't be read, as the page's words say enough. */
+function PagePicture({ path }: { path: string | null }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setSrc(null);
+    if (!path) return undefined;
+    let live = true;
+    void import('./file-cover').then((m) => m.drawFile('picture', path)).then((got) => { if (live) setSrc(got); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [path]);
+  return src ? <img src={src} alt="" /> : null;
 }

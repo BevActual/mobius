@@ -352,11 +352,16 @@ test('a space’s goal is at the head of its Tasks list: status, day, progress a
   // In Tasks, the list has its space's goal at its head.
   const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
   await expect(goal.getByRole('meter', { name: 'Tasks done' })).toHaveAttribute('aria-valuetext', '1 of 3 done');
+  // What the space does not use yet waits under Details, and stays at the head once it is set.
+  await expect(goal.getByRole('combobox', { name: 'Status' })).toHaveCount(0);
+  await goal.getByRole('button', { name: 'Details' }).click();
   await goal.getByRole('combobox', { name: 'Status' }).selectOption('started');
   await expect.poll(() => saved()[0]?.status).toBe('started');
   await goal.getByLabel(/^Target day/).fill('2030-05-01');
   await expect.poll(() => saved()[0]?.target).toBe('2030-05-01');
   await goal.getByRole('button', { name: 'Add milestone' }).click();
+  await goal.getByRole('button', { name: 'Details' }).click();
+  await expect(goal.getByRole('combobox', { name: 'Status' })).toBeVisible();
   await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Venue signed');
   await goal.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
   await expect.poll(() => saved()[0]?.milestones?.[0]?.name).toBe('Venue signed');

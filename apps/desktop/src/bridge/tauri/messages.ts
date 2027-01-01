@@ -31,6 +31,8 @@ export function messagesCalls(): MessagesBridge {
       slackStatus: () => call('messages', 'slackStatus', [], () => ({ setUp: false, pending: null, hint: null })),
       slackSignIn: () => call('messages', 'slackSignIn', [], () => ({ ok: false as const, message: 'Messages is not available.' })),
       slackCancel: () => call('messages', 'slackCancel', [], () => ({ ok: true as const })),
+      phoneConnect: (line) => call('messages', 'phoneConnect', [line], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      callsWaiting: () => call('messages', 'callsWaiting', [], () => []),
       teamsStatus: () => call('messages', 'teamsStatus', [], () => ({ setUp: false, pending: null, hint: null })),
       teamsSignIn: () => call('messages', 'teamsSignIn', [], () => ({ ok: false as const, message: 'Messages is not available.' })),
       teamsCancel: () => call('messages', 'teamsCancel', [], () => ({ ok: true as const })),

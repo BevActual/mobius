@@ -14,7 +14,7 @@ import type { WithHandedWork } from './useHandedWork';
 export function useSpaces(w: WithHandedWork) {
   const {
     browser, projects, spaceChosen, work, setWork, setSpaceChosen, chooseWork, docs, notes, slides, designs, boards,
-    filed, songs, research, reading, app, settingsOpen, conversation, botIds, busyIn, turnMarks, waiting,
+    filed, songs, research, reading, app, settingsOpen, conversation, botIds, busyIn, waits, waiting,
   } = w;
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -173,7 +173,7 @@ export function useSpaces(w: WithHandedWork) {
   const spaceChat = spaceInfo !== null && spaceWork && !settingsOpen && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
-  const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
+  const workMarks = workMarksOf(work, { busyIn, files: waits.marks.files, waiting: (id) => !!waiting[id as AppId] });
   return {
     pageIcons, workProjects, space, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
     setWorkGroup, spaceNow, spaceInfo, ways, listSpace, spaceChat, spaceKept, workListed, workMarks,

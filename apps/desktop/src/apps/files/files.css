@@ -254,6 +254,7 @@
 .files-recent-page[data-person] > :is(b, span:not(:first-child)) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-recent-page :is(h1, h2, h3) { margin: 0 0 6px; font-size: 17px; }
 .files-recent-page :is(p, ul, ol) { margin: 0 0 6px; }
+.files-recent-page img { display: block; max-width: 100%; margin: 0 0 6px; border-radius: 4px; }
 .files-recent-name, .files-recent-about { padding: 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-recent-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .files-recent-about { color: var(--muted); font-size: var(--fs-sm); }
