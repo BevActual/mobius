@@ -410,11 +410,37 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     // Typing goes into the cell, as in Sheets, and never to the keys of whatever else is on the page.
     else if (e.key.length === 1 && !ctrl && !e.altKey) { e.preventDefault(); e.stopPropagation(); if (!works[col]) setEditing({ row, col, typed: e.key }); }
   };
-  /** Tab while typing: the next cell a person fills in opens, along the row and then the row after; past the last one typing ends. */
+  /** What is typed while the next row is being made: it goes into that row's first cell. */
+  const early = useRef<{ text: string; stop: () => void } | null>(null);
+  const catchKeys = () => {
+    early.current?.stop();
+    const got = { text: '', stop: () => { window.removeEventListener('keydown', on, true); early.current = null; } };
+    const on = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length === 1) got.text += e.key; else if (e.key === 'Backspace') got.text = got.text.slice(0, -1); else if (e.key !== 'Tab' && e.key !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation();
+    };
+    window.addEventListener('keydown', on, true);
+    early.current = got;
+  };
+  useEffect(() => () => early.current?.stop(), []);
+  const nextRow = (kept: boolean) => {
+    const none = () => { early.current?.stop(); document.querySelector<HTMLElement>('.db-grid td[tabindex="0"]')?.focus(); };
+    if (!kept) { none(); return; }
+    void db.addRow().then((id) => { if (id === null) none(); else setFresh(id); });
+  };
+  /** Tab while typing: the next cell a person fills in opens, along the row and then the row after; past the last one a new row begins. */
   const along = (from: At, by: Step, now: DbCell | undefined) => {
     const next = nextCell(from, by, rows.length, columns.map((_, j) => !works[j] && !hidden(j)));
     setActive(next ?? from);
-    if (!next || !r?.ok) { setEditing(null); return false; }
+    if (!next || !r?.ok) {
+      setEditing(null);
+      // Past the last cell of a row with something in it, the next row begins, as most tables do.
+      const filled = rows[from.row]?.some((v, j) => !works[j] && !hidden(j) && (j === from.col && now !== undefined ? now : v) !== null && (j === from.col && now !== undefined ? now : v) !== '');
+      if (by < 0 || !filled || !last || filtered || db.browse.sort) return false;
+      catchKeys();
+      return 'row';
+    }
     setEditingAt(next);
     setHeld(now === undefined ? r : { ...r, rows: r.rows.map((x, i) => (i === from.row ? x.map((v, j) => (j === from.col + 1 ? now : v)) : x)) });
     return true;
@@ -449,7 +475,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     });
   };
   const edit: GridEdit | undefined = hasId ? {
-    save, editing, setEditing, along, valueOf: (j, text) => typedValue(text, typeOf(columns[j]!)), active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
+    save, editing, setEditing, along, nextRow, valueOf: (j, text) => typedValue(text, typeOf(columns[j]!)), active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     setActive: (to) => {
       setActive(to);
       if (wide) return;
@@ -476,7 +502,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
   useEffect(() => {
     if (fresh === null || !r?.ok || !hasId) return;
     const at = r.rows.findIndex((x) => x[0] === fresh);
-    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !x.works && !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c }); setFresh(null); }
+    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !x.works && !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c, ...(early.current?.text ? { typed: early.current.text } : {}) }); early.current?.stop(); setFresh(null); }
   }, [r, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // Columns: a heading's menu, renaming one in its heading, adding one at the end, deleting one once asked.
   const [colMenu, setColMenu] = useState<{ x: number; y: number; column: string } | null>(null);
@@ -497,7 +523,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
       setColRenaming(null);
       if (to !== null) void db.renameColumn(from, to);
     },
-    adding: adding ? <AddColumn db={db} compact onDone={() => setAdding(false)} /> : null,
+    adding: adding ? <AddColumn db={db} compact onDone={() => { setAdding(false); if (shown === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('.db-empty .btn.primary')?.focus()); }} /> : null,
   } : undefined;
   const colItems = (m: { x: number; y: number; column: string }): ContextMenuItem[] => [
     { label: 'Sort A → Z', run: () => db.setBrowse({ sort: { column: m.column, desc: false } }) },

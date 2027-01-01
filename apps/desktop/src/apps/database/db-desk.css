@@ -16,6 +16,9 @@
 .db-page[data-desk] > .db-work { bottom: var(--foot-room); }
 .db-page[data-desk] > .db-status { position: absolute; left: var(--sp-5); bottom: var(--sp-4); max-width: 30%; margin: 0; }
 
+/* With no rows its columns stand over the empty page, clear of the fade. */
+.db-page[data-desk] .db-result:has(> .db-empty) > .db-grid-wrap { padding-bottom: 0; -webkit-mask-image: none; mask-image: none; }
+.db-page[data-desk] .db-result > .db-empty { padding-left: calc(var(--sp-4) + var(--sp-3)); }
 /* The rows go on under the field and fade out before it. */
 .db-page[data-desk] .db-result > .db-grid-wrap { padding: 0 var(--sp-3) var(--foot-room) var(--sp-4); border-top: 0; -webkit-mask-image: linear-gradient(to top, transparent calc(var(--foot-room) - var(--sp-5)), #000 calc(var(--foot-room) + var(--sp-2))); mask-image: linear-gradient(to top, transparent calc(var(--foot-room) - var(--sp-5)), #000 calc(var(--foot-room) + var(--sp-2))); }
 .db-page[data-desk] .db-grid[data-looks] tbody td { height: calc(var(--sp-8) + var(--sp-3)); }

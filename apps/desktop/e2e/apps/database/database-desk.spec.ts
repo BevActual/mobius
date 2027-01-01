@@ -246,11 +246,17 @@ test('a new database opens on a table to fill in, and Tab goes along the row wit
   const grid = page.getByLabel('Rows', { exact: true });
   await expect(page.getByText('No rows yet.')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'SQL' })).toHaveCount(0);
+  // A column added before the first row is seen at once, and the keys are on Add row next.
+  await page.getByRole('button', { name: 'Add column' }).click();
+  await keys.type('App');
+  await keys.press('Enter');
+  await expect(grid.getByRole('columnheader')).toContainText(['Name', 'Notes', 'App']);
+  await expect(page.getByRole('button', { name: 'Add row' })).toBeFocused();
   await shot('db-new');
 
   // Three rows, typed without the mouse: a space and a c are letters here, not Undo and Comment.
   const cell = (row: number, col: number) => grid.getByRole('row').nth(row).locator('td:not([data-look="key"])').nth(col);
-  await page.getByRole('button', { name: 'Add row' }).click();
+  await keys.press('Enter');
   const typing = grid.getByRole('textbox', { name: 'Cell value' });
   await expect(typing).toBeFocused();
   await keys.type('Undo takes the space');
@@ -263,21 +269,33 @@ test('a new database opens on a table to fill in, and Tab goes along the row wit
   await expect(typing).toHaveValue('Undo takes the space');
   await keys.press('Tab');
   await expect(typing).toHaveValue('can not see it');
-  // Past the last cell there is nowhere to go: typing ends and the cell keeps the keys.
+  // Past the last cell the next row begins, and what is typed before it is there is in it.
+  await keys.press('Tab');
+  await keys.type('Docs');
+  await keys.press('Tab');
+  await keys.type('Second finding');
+  await expect(typing).toHaveValue('Second finding');
+  await expect(grid.getByRole('row')).toHaveCount(3);
+  await expect(cell(1, 2)).toHaveText('Docs');
+  // Nothing in a row yet: Tab at its end makes no more of them.
+  await keys.press('Escape');
+  await keys.press('End');
+  await keys.press('Enter');
   await keys.press('Tab');
   await expect(typing).toHaveCount(0);
-  await expect(cell(1, 1)).toBeFocused();
+  await expect(cell(2, 2)).toBeFocused();
+  await expect(grid.getByRole('row')).toHaveCount(3);
   await expect(cell(1, 0)).toHaveText('Undo takes the space');
   await expect(cell(1, 1)).toHaveText('can not see it');
   // A letter on a chosen cell begins typing in it, in place of what it held.
+  await cell(1, 1).click();
   await keys.type('can see it');
   await keys.press('Enter');
   await expect(cell(1, 1)).toHaveText('can see it');
-  await runTool(shell, /^Row/);
-  await expect(typing).toBeFocused();
+  await cell(2, 0).click();
   await keys.type('A name far longer than the card beside the rows is wide, so that it takes two lines');
   await keys.press('Shift+Tab');
-  await expect(typing).toHaveValue('can see it');
+  await expect(typing).toHaveValue('Docs');
   await keys.press('Escape');
   await expect(grid.getByRole('row')).toHaveCount(3);
 
