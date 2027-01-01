@@ -22,7 +22,7 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 ## Dates and times in formulas
 
 A date typed in a cell stays as typed in the file and counts as Excel's day number in formulas (`when.rs`; the window's
-reader is `sheets-when.ts`, keep them in step). A date plus or minus a number is a date, a date less a date is a number
+reader is `common/library/sheet-when.ts`, keep them in step). A date plus or minus a number is a date, a date less a date is a number
 of days, and times add up to a time. What a formula comes to shows as a date in an Automatic column. Different from
 Excel: days before March 1900 are words, `12/6/2026` is month first unless it cannot be, a time less a later one is
 a negative time instead of `####`.
