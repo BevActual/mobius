@@ -487,7 +487,7 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await shell.getByRole('button', { name: 'Back to trips' }).click();
   await shell.getByRole('radio', { name: 'Table' }).click();
   await expect(grid.getByRole('row')).toHaveCount(6);
-  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('Jan 7, 2027, 9:30');
+  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText(/Jan 7, (2027, )?9:30/); // This year's dates go without the year.
   await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
 });
 
