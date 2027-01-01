@@ -70,7 +70,7 @@ pub fn look(data: &Path, version: &str) -> io::Result<Found> {
 }
 
 /// The files to copy, by their paths in the data folder. None when no Mobius has kept anything there.
-fn what_to_copy(data: &Path) -> Vec<PathBuf> {
+pub(crate) fn what_to_copy(data: &Path) -> Vec<PathBuf> {
     let files = |folder: &Path| -> Vec<PathBuf> {
         let Ok(read) = fs::read_dir(data.join(folder)) else { return Vec::new() };
         read.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| folder.join(e.file_name())).filter(|f| !left_out(f)).collect()
