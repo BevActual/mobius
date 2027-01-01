@@ -1,0 +1,24 @@
+# mobius-lab: Lab's engine, a program of its own (docs/design/lab.md): a model takes gigabytes while it is looked into,
+# and ending the program gives all of it back. Mobius asks it over a pipe, one line of JSON a question
+# (crates/mobius-host/src/apps/lab). What is ours here: reading the model's files, running it so that every layer can be
+# seen, and changing it. The sums on large tables of numbers are Candle's.
+[package]
+name = "mobius-lab"
+description = "Lab's engine: opens a small language model, shows what every layer does, and changes it without touching its files"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Sums on tables of numbers (MIT OR Apache-2.0), named in tables.rs and nowhere else, so another library can take its place.
+candle-core = { version = "0.11.1", default-features = false }
+# Words to the numbers a model reads, by the model's own list (Apache-2.0), with the regular expressions in Rust.
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+
+[lints]
+workspace = true
