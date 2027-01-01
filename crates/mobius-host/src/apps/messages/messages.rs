@@ -33,11 +33,11 @@ type People = HashMap<String, (Instant, Arc<HashMap<String, String>>)>;
 #[serde(rename_all = "camelCase")]
 pub struct Account {
     pub id: String,
-    /// `slack`, `matrix`, `teams` or `telegram`.
+    /// `slack`, `matrix`, `teams`, `telegram` or `phone`.
     pub service: String,
     pub name: String,
     /// The workspace's id on the service (on Matrix, the person's Matrix ID; on Teams, their user and organisation
-    /// ids), so signing in to it twice keeps one account.
+    /// ids; for a phone line, `user@server`), so signing in to it twice keeps one account.
     #[serde(default)]
     pub team: String,
     /// Why it can't be read now: `EXPIRED` when the person has to sign in again.
@@ -58,6 +58,8 @@ pub struct Accounts {
     microsoft: Mutex<Arc<crate::apps::files::onedrive::Service>>,
     /// Telegram, made the first time it is needed (it runs its own connection thread).
     telegram: std::sync::OnceLock<Option<Arc<Telegram>>>,
+    /// Calls answered for the person, kept here as no service keeps them.
+    pub calls: crate::apps::messages::phone::Calls,
 }
 
 /// The person's account on the local Mobius space, and where its password is kept.
@@ -123,7 +125,7 @@ impl Accounts {
         let state = mobius_save::read_json::<Vec<Account>>(&file).unwrap_or_default();
         let slack = Arc::new(Slack::new(crate::apps::messages::slack::built_in_client_id(), Endpoints::default()));
         let microsoft = Arc::new(crate::apps::files::onedrive::Service::new(crate::apps::files::onedrive::built_in_client_id(), crate::apps::files::onedrive::Endpoints::default(), crate::apps::calendar::graph_calendar::agent()).with_scopes(teams::SCOPES));
-        Accounts { file, secrets, state: Mutex::new(state), slack: Mutex::new(slack), matrix: Arc::new(Matrix::new()), crypto: Mutex::default(), people: Mutex::default(), microsoft: Mutex::new(microsoft), telegram: std::sync::OnceLock::new() }
+        Accounts { file, secrets, state: Mutex::new(state), slack: Mutex::new(slack), matrix: Arc::new(Matrix::new()), crypto: Mutex::default(), people: Mutex::default(), microsoft: Mutex::new(microsoft), telegram: std::sync::OnceLock::new(), calls: crate::apps::messages::phone::Calls::new(data_dir) }
     }
 
     /// A pretend Microsoft, in tests.
@@ -172,7 +174,7 @@ impl Accounts {
         )
     }
 
-    fn set_problem(&self, id: &str, problem: Option<String>) {
+    pub(crate) fn set_problem(&self, id: &str, problem: Option<String>) {
         let mut all = lock(&self.state);
         if let Some(a) = all.iter_mut().find(|a| a.id == id)
             && a.problem != problem
@@ -223,6 +225,9 @@ impl Accounts {
     }
 
     pub fn channels(&self, id: &str) -> Res<Value> {
+        if let Some(line) = self.phone_line(id) {
+            return Ok(Value::Array(self.calls.channels(id, &line)));
+        }
         if self.is_service(id, "telegram") {
             return self.with_telegram(id, |t, kept, _| t.channels(id, kept)).map(Value::Array);
         }
@@ -239,6 +244,9 @@ impl Accounts {
     }
 
     pub fn history(&self, id: &str, channel: &str, before: Option<&str>, thread: Option<&str>, limit: usize) -> Res<Value> {
+        if let Some(line) = self.phone_line(id) {
+            return Ok(if thread.is_some() { json!([]) } else { Value::Array(self.calls.history(&line, channel, before, limit)) });
+        }
         if self.is_service(id, "telegram") {
             return if thread.is_some() { Ok(json!([])) } else { self.with_telegram(id, |t, kept, me| t.history(id, kept, channel, before, limit, me.0)).map(Value::Array) };
         }
@@ -269,6 +277,9 @@ impl Accounts {
         let text = text.trim();
         if text.is_empty() {
             return Err("There is nothing to send.".into());
+        }
+        if self.phone_line(id).is_some() {
+            return Err("Mobius can't send texts from a phone line yet.".into());
         }
         let matrix = self.is_matrix(id);
         if text.chars().count() > 40_000 {
@@ -320,6 +331,9 @@ impl Accounts {
     }
 
     pub fn mark_read(&self, id: &str, channel: &str, up_to: &str) -> Res<()> {
+        if let Some(line) = self.phone_line(id) {
+            return self.calls.mark_read(&line, channel, up_to);
+        }
         if self.is_service(id, "telegram") {
             return self.with_telegram(id, |t, kept, _| t.mark_read(id, kept, channel).map(|changed| ((), changed)));
         }
@@ -338,6 +352,7 @@ impl Accounts {
             "matrix" => "Matrix",
             "teams" => "Teams",
             "telegram" => "Telegram",
+            "phone" => "a phone call",
             _ => "this account",
         }
         .to_owned()
@@ -376,6 +391,9 @@ impl Accounts {
 
     /// Deletes one of the person's own messages for everyone. Slack and Matrix; only from the person's own Delete.
     pub fn delete(&self, id: &str, channel: &str, message: &str) -> Res<()> {
+        if let Some(line) = self.phone_line(id) {
+            return self.calls.delete(&line, message);
+        }
         if self.is_matrix(id) {
             return self.with_matrix(id, |m, s| m.redact(s, channel, message));
         }
@@ -447,6 +465,38 @@ impl Accounts {
 
     fn is_service(&self, id: &str, service: &str) -> bool {
         lock(&self.state).iter().any(|a| a.id == id && a.service == service)
+    }
+
+    /// Which phone line an account is, or none when it is another service's.
+    pub fn phone_line(&self, id: &str) -> Option<String> {
+        lock(&self.state).iter().find(|a| a.id == id && a.service == "phone").map(|a| a.team.clone())
+    }
+
+    /// The phone lines set up, with what each signs in with.
+    pub fn phones(&self) -> Vec<(String, Value)> {
+        let ids: Vec<String> = lock(&self.state).iter().filter(|a| a.service == "phone").map(|a| a.id.clone()).collect();
+        ids.into_iter().filter_map(|id| self.secrets.get(&secret_name(&id)).and_then(|s| serde_json::from_str(&s).ok()).map(|v| (id, v))).collect()
+    }
+
+    /// Keeps a phone line that signed in. `signs_in` holds its server, user and password, and what to call the person.
+    pub fn keep_phone(&self, signs_in: &Value) -> Res<Value> {
+        let text = |k: &str| signs_in[k].as_str().unwrap_or("").to_owned();
+        let team = format!("{}@{}", text("user"), text("server"));
+        let mut all = lock(&self.state);
+        let existing = all.iter().position(|a| a.service == "phone" && a.team == team);
+        if existing.is_none() && all.len() >= MAX_ACCOUNTS {
+            return Err(format!("There can be at most {MAX_ACCOUNTS} message accounts."));
+        }
+        let id = existing.map_or_else(new_id, |i| all[i].id.clone());
+        if !self.secrets.put(&secret_name(&id), &signs_in.to_string()) {
+            return Err("The sign-in could not be kept in this computer's secret store.".into());
+        }
+        match existing {
+            Some(i) => all[i].problem = None,
+            None => all.push(Account { id: id.clone(), service: "phone".into(), name: team.clone(), team: team.clone(), problem: None }),
+        }
+        self.save(&all);
+        Ok(json!({ "id": id, "service": "phone", "name": team }))
     }
 
     fn telegram(&self) -> Option<Arc<Telegram>> {

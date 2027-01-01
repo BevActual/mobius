@@ -22,6 +22,7 @@ mobius-sync = { path = "../mobius-sync" }
 mobius-server = { path = "../mobius-server" }
 mobius-computers = { path = "../mobius-computers" }
 mobius-phone = { path = "../mobius-phone" }
+mobius-line = { path = "../mobius-line" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-circuit = { path = "../mobius-circuit" }

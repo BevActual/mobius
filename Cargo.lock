@@ -5683,6 +5683,7 @@ dependencies = [
  "mobius-computers",
  "mobius-core",
  "mobius-database",
+ "mobius-line",
  "mobius-mail",
  "mobius-mcp",
  "mobius-phone",

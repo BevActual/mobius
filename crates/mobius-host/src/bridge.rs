@@ -19,6 +19,7 @@ mod media;
 mod models;
 mod moved;
 mod people;
+mod phone;
 mod schedules;
 mod songs;
 mod steps;
@@ -930,6 +931,8 @@ pub struct Bridge {
     room_turns: Arc<Mutex<std::collections::HashMap<String, RoomTurn>>>,
     /// Small questions a tool is asking the model all at once (`ask_each`), waiting for their answers.
     asks: crate::assistant::ask_each::Asks,
+    /// The phone lines open now (bridge/phone.rs).
+    lines: phone::Lines,
     /// Signing in to a gateway that hands out a key (OpenRouter); tests point it at a pretend site.
     key_sign_in: Mutex<Arc<crate::sign_in::key_sign_in::KeySignIn>>,
     hf_sign_in: Mutex<Arc<crate::sign_in::device_sign_in::DeviceSignIn>>,
@@ -1149,6 +1152,7 @@ impl Bridge {
             space_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             room_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             asks: crate::assistant::ask_each::Asks::default(),
+            lines: phone::Lines::default(),
             key_sign_in: Mutex::new(Arc::new(crate::sign_in::key_sign_in::KeySignIn::new(crate::sign_in::key_sign_in::OPENROUTER))),
             hf_sign_in: Mutex::new(Arc::new(crate::sign_in::device_sign_in::DeviceSignIn::hugging_face())),
             copilot,
