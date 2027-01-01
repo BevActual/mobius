@@ -55,6 +55,18 @@ fn take(from: &Path, to: &Path) {
     }
 }
 
+/// Where an app's new file goes whose name only says what it is: `boards/Retro/board.json` is the board Retro, and the
+/// person would see it as "board". A folder that says no more than that itself (`boards/Boards`) gives no name.
+pub(super) fn after_its_folder(path: &str) -> Option<String> {
+    let (root, inner) = path.split_once('/')?;
+    let (folder, file) = inner.split_once('/').filter(|(_, file)| !file.contains('/'))?;
+    let (stem, end) = file.rsplit_once('.').filter(|(_, end)| ["json", "ipynb"].contains(end))?;
+    let (card, thing) = mobius_apps::cards().iter().flat_map(|c| c.things.iter().map(move |t| (c, t))).find(|(_, t)| t.folder == root && t.page && !t.is_folder && t.tells == "path")?;
+    let plain = |s: &str| s.to_lowercase().replace([' ', '-', '_'], "");
+    let says_its_kind = |s: &str| [&thing.one, &thing.many, &thing.label, &card.name, &thing.folder].iter().any(|k| plain(k) == plain(s));
+    (!matches!(root, "money" | "health") && !folder.ends_with(" files") && says_its_kind(stem) && !says_its_kind(folder)).then(|| format!("{root}/{folder}/{folder}.{end}"))
+}
+
 /// The moves with a file's own name added where `to` names only the folder it goes into: one that is there, or one that
 /// several are to go into. Told that something was already at Receipts, a small model said the receipts had been moved.
 pub(super) fn into_folders(dir: &Path, moves: &[Value]) -> Vec<Value> {

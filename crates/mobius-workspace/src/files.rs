@@ -93,6 +93,7 @@ mod along;
 pub use along::{belongs, has_gone, same_thing, only_moved, pictures_of};
 mod closed;
 mod kept;
+mod loose_json;
 use kept::{mostly_kept, say_gone, would_gut};
 mod spelling;
 pub use closed::Closed;
@@ -1188,6 +1189,12 @@ impl Workspace {
     /// # Errors
     /// When that folder has a page of that name, which the model has not seen and must not replace unknowingly.
     pub fn in_a_folder(&self, relative: &str) -> Res<String> {
+        if let Some(named) = along::after_its_folder(relative) && !self.inside(relative)?.exists() {
+            if self.inside(&named)?.exists() {
+                return Err(format!("there is already one at {named}: to change it, read it and write to that path; for another, give the file the name the person gave it"));
+            }
+            return Ok(named);
+        }
         let folder = match relative.split_once('/') {
             Some((app, page)) if !page.contains('/') && page.len() > 3 && page.to_lowercase().ends_with(".md") => match app {
                 "notes" => crate::notes::LOOSE_GO_TO,
@@ -1378,7 +1385,12 @@ impl Workspace {
                 if args.get("replace") != Some(&Value::Bool(true)) && let Some(why) = would_gut(relative, &before, content) {
                     return Err(why);
                 }
+                let mended = loose_json::mended(relative, content);
+                let content = mended.as_deref().unwrap_or(content);
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
+                if mended.is_some() {
+                    saved["mended"] = json!("It was not proper JSON (names and text go in double quotes), and was saved as the JSON it stands for.");
+                }
                 if mostly_kept(&before, content) {
                     say_gone(&mut saved, &before, content);
                 }

@@ -545,6 +545,25 @@ fn a_file_an_app_shows_is_not_moved_to_where_none_would() {
 }
 
 #[test]
+fn a_file_named_after_its_kind_takes_its_folders_name() {
+    let (_d, ws) = setup();
+    let write = |path: &str, text: &str| call(&ws, "files.write", json!({ "path": path, "content": text }));
+    let made = write("boards/Retro/whiteboard.json", "{version:1,items:[]}").unwrap();
+    assert_eq!(made["path"], "boards/Retro/Retro.json");
+    assert!(made["mended"].as_str().unwrap().contains("double quotes"));
+    assert_eq!(fs::read_to_string(ws.root().join("boards/Retro/Retro.json")).unwrap(), "{\"version\":1,\"items\":[]}");
+    // Written again under the first name, it is told where it is, and nothing is written over unseen.
+    assert!(write("boards/Retro/board.json", "{}").unwrap_err().contains("there is already one at boards/Retro/Retro.json"));
+    for (path, goes) in [("boards/Boards/board.json", "boards/Boards/board.json"), ("boards/Work/Retro.json", "boards/Work/Retro.json"), ("cards/Lesson 4/cards.json", "cards/Lesson 4/Lesson 4.json"), ("money/Home/book.json", "money/Home/book.json"), ("code/app/form.json", "code/app/form.json"), ("docs/Work/document.md", "docs/Work/document.md")] {
+        assert_eq!(ws.in_a_folder(path).unwrap(), goes);
+    }
+    // One that is there keeps its name.
+    fs::create_dir_all(ws.root().join("forms/Club")).unwrap();
+    fs::write(ws.root().join("forms/Club/form.json"), "{}").unwrap();
+    assert_eq!(ws.in_a_folder("forms/Club/form.json").unwrap(), "forms/Club/form.json");
+}
+
+#[test]
 fn files_go_into_the_folder_that_is_named_alone() {
     let (_d, ws) = setup();
     fs::create_dir_all(ws.root().join("Downloads/Old")).unwrap();
