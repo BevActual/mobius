@@ -2,6 +2,7 @@
 
 #[allow(clippy::module_inception)]
 pub mod database;
+mod db_changed;
 pub(crate) mod db_links;
 pub mod db_lists;
 pub(crate) mod db_works;

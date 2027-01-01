@@ -32,6 +32,11 @@
 .db-page[data-desk] .db-grid tfoot td { border-top: 0; box-shadow: 0 calc(-1 * var(--hairline-w)) var(--line); }
 .db-page[data-desk] .db-foot { position: sticky; left: 0; padding: 0 var(--sp-3); border-top: 0; justify-content: flex-start; }
 
+/* What Mobius added or changed, until it is kept: the same edge and wash as in every app. */
+.db-page[data-desk] .db-grid tbody :is(tr[data-proposed] td, td[data-proposed]), .db-page[data-desk] .db-grid th[data-proposed] { background: linear-gradient(var(--changed), var(--changed)), var(--bg); }
+.db-page[data-desk] .db-grid tbody :is(tr[data-proposed] td:is(:first-child:not([data-look="key"]:not(:only-child)), [data-look="key"]:first-child + td), td[data-proposed]) { background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, linear-gradient(var(--changed), var(--changed)), var(--bg); }
+.db-page[data-desk] :is(.db-card, .db-gallery-card, .db-cal-card)[data-proposed] { background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, linear-gradient(var(--changed), var(--changed)), var(--group); }
+
 /* A state is a label in its own color, a linked row its name. */
 .db-page[data-desk] .db-grid td:not([data-editing]) .db-choice, .db-one-where[data-state] { height: 26px; min-height: 0; padding: 0 var(--sp-3) 0 10px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--choice) 17%, transparent); color: color-mix(in srgb, var(--choice) 32%, var(--ink)); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .db-page[data-desk] .db-lane-head .db-choice { height: auto; padding: 0; gap: var(--sp-2); background: none; font-size: inherit; font-weight: inherit; line-height: inherit; }

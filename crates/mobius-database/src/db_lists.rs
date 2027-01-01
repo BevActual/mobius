@@ -78,7 +78,7 @@ fn is_id(t: &str) -> bool {
     t.len() == 19 && t.starts_with('r') && t[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn cell_out(v: ValueRef<'_>) -> Value {
+pub(crate) fn cell_out(v: ValueRef<'_>) -> Value {
     use base64::Engine as _;
     match v {
         ValueRef::Null => Value::Null,
@@ -203,6 +203,11 @@ impl List {
         let stamp = stamp_of(&self.file);
         let v = json!({ "size": stamp.0, "time": stamp.1.to_string(), "base": base, "rows": rows });
         mobius_save::whole(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
+    }
+
+    /// Each row's number in this device's copy, by table and row id.
+    pub(crate) fn numbers(&self) -> HashMap<String, BTreeMap<String, i64>> {
+        self.load_state().map(|s| s.rows.into_iter().collect()).unwrap_or_default()
     }
 
     fn connect(&self) -> Result<Connection, String> {
@@ -334,7 +339,7 @@ impl List {
 }
 
 /// The copy's ordinary tables, in name order.
-fn plain_tables(conn: &Connection) -> Result<Vec<String>, String> {
+pub(crate) fn plain_tables(conn: &Connection) -> Result<Vec<String>, String> {
     let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map_err(|e| e.to_string())?;
     let names: Vec<String> = stmt.query_map([], |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
     Ok(names)

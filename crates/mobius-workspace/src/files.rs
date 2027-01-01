@@ -427,6 +427,11 @@ impl Workspace {
         self.checkpoints.read_version(&self.real_root()?, version).map_err(|e| e.to_string())
     }
 
+    /// The bytes of one version of a file; `None` when the store does not have it.
+    pub fn version_bytes(&self, version: &str) -> Res<Option<Vec<u8>>> {
+        self.checkpoints.version_bytes(&self.real_root()?, version).map_err(|e| e.to_string())
+    }
+
     /// Whether two looks at the workspace saw the same files, from their names, sizes and times: a quick walk, to
     /// skip a checkpoint when nothing changed. `None` when there is too much to walk.
     pub fn glance(&self) -> Option<u64> {

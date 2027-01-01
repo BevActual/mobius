@@ -15,6 +15,7 @@ import { DbStart, useListAnswers } from './DbStart';
 import { DbTools, IMPORT_CSV, tableParcel, VIEWS } from './DbTools';
 import { BoardView, CalendarView, GalleryView } from './DbCards';
 import { type Summary, pastedCells, databaseFile, databaseLabel, databaseOfFile, formColumns, choicesFrom, choiceValuesQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, createdQuery, editText, ROWID, typedValue, nextCell, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, structureQuery, toCsv } from './db-view';
+import { databaseChangeSaid, MarksHere, marksIn, NO_MARKS, useMarks, useTurnInDatabase } from './db-changed';
 import { looksOf } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ownColumns, saysOf } from './db-works';
@@ -324,6 +325,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
   const [filter, setFilter] = useState(db.browse.filter);
   const [editing, setEditingAt] = useState<(At & { typed?: string }) | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
+  const marks = useMarks();
   const [menu, setMenu] = useState<CellMenu | null>(null);
   /** The row whose name was pressed in a narrow window, where its card would lie over the table's other columns. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -592,7 +594,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
           <LinkDialog database={db.open!} table={db.table!} column={linking} tables={otherTables} onClose={() => setLinking(null)}
             onDone={(to, add) => { const c = linking; setLinking(null); void db.setLink(c, to, add); }} />
         )}
-        {r?.ok && <Grid works={works} picked={working} looks={looks} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {r?.ok && <Grid marks={marks} rowid={rowid} works={works} picked={working} looks={looks} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} after={line} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
@@ -887,7 +889,9 @@ const BESIDE_FROM = 960;
 
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
 export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { db: DatabasesState; /** Asks Mobius about a row. */ onAsk?: (prompt: string) => void; /** Starts a message in Mail to an address a row has. */ onEmail?: (to: string) => void; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
-  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
+  const asList = db.list.find((d) => d.name === db.open)?.list;
+  const { show, keep, discard } = useDbReview(review, db.open, asList, db.setMessage);
+  const change = useTurnInDatabase(review?.conversation ?? null, db.open && databaseFile(db.open, asList));
   // The way the table last showed, which a page opened from its name goes back to.
   const daily = useRef<DbView>('data');
   if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
@@ -924,13 +928,14 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
   const panels = !table || view === 'sql' ? listPanels : [...listPanels, queryPanel];
   return (
     <AskOfRow.Provider value={onAsk ?? null}>
+    <MarksHere.Provider value={show ? marksIn(change, db.table) : NO_MARKS}>
     <PanelLayout app="database" panels={panels}>
     <section ref={setPage} className="db-page" aria-label="Database" data-desk>
       <DbStart db={db} />
       {show && (
         <div className="note-review db-review" role="status">
           <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">Mobius changed this database in its last turn.{review && <WhyThis conversation={review.conversation} />}</span>
+          <span className="note-review-text">{`Mobius ${(change && databaseChangeSaid(change)) ?? 'changed this database'} in its last turn.`}{review && <WhyThis conversation={review.conversation} />}</span>
           <ReviewActions onKeep={keep} onDiscard={discard} />
         </div>
       )}
@@ -951,6 +956,7 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
       ))}
     </section>
     </PanelLayout>
+    </MarksHere.Provider>
     </AskOfRow.Provider>
   );
 }
