@@ -360,14 +360,26 @@ export function boardQuery(table: Source, columns: readonly string[], b: Browse)
 export const laneValuesQuery = (table: Source, column: string): string =>
   `SELECT DISTINCT ${quoteIdent(column)} FROM ${fromSql(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' LIMIT 50`;
 
-/** The column a board groups by when none was picked: the first text column with a few repeated values. */
+/** The column a board groups by when none was picked: the first text column with a few values that come again. The first
+ *  of all names the rows, so it has to repeat a good deal; where nothing repeats, another than that one is taken. */
 export function boardGroupFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
-  const textCols = columns.map((c, i) => ({ ...c, i })).filter((c) => !/int|real|floa|doub|num|dec/i.test(c.type) && !/^id$/i.test(c.name));
-  for (const c of textCols) {
-    const seen = new Set(rows.map((r) => r[c.i]).filter((v) => v !== null && v !== ''));
-    if (seen.size > 0 && seen.size <= 12 && seen.size < rows.length) return c.name;
-  }
-  return textCols[0]?.name ?? columns[0]?.name ?? null;
+  const textCols = columns.map((c, i) => ({ ...c, i })).filter((c) => !/int|real|floa|doub|num|dec/i.test(c.type) && !/^id$/i.test(c.name))
+    .map((c) => { const held = rows.map((r) => r[c.i]).filter((v) => v !== null && v !== ''); return { name: c.name, held: held.length, kinds: new Set(held).size }; });
+  const again = textCols.find((c, n) => c.kinds > 0 && c.kinds <= 12 && (n === 0 ? c.kinds * 2 <= c.held : c.kinds < c.held));
+  if (again) return again.name;
+  const rest = textCols.slice(1).sort((a, b) => a.kinds - b.kinds);
+  return rest[0]?.name ?? textCols[0]?.name ?? columns[0]?.name ?? null;
+}
+
+/** The cell Tab goes to from one being typed into (by -1: back), over columns that take typing; null past the ends. */
+export function nextCell(from: { row: number; col: number }, by: 1 | -1, rows: number, takes: readonly boolean[]): { row: number; col: number } | null {
+  let { row, col } = from;
+  if (!takes.includes(true)) return null;
+  do {
+    col += by;
+    if (col < 0) { row -= 1; col = takes.length - 1; } else if (col >= takes.length) { row += 1; col = 0; }
+  } while (!takes[col]);
+  return row >= 0 && row < rows ? { row, col } : null;
 }
 
 /** A board's lanes: each value the group column holds, in order of name (numbers as numbers), with empty values last. */

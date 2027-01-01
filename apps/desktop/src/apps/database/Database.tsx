@@ -9,12 +9,12 @@ import { isNotesFailure, type DbCell, type DbResult, type WorkbookInfo } from '@
 import { ChoicesDialog } from './DbChoices';
 import { LinkDialog, linkId } from './DbLinks';
 import { Grid, type GridEdit, type GridHead } from './DbGrid';
-import { columnsOf, Loading, useLinks, type At, type CellMenu } from './DbParts';
+import { columnsOf, Loading, useLinks, type At, type CellMenu, type Step } from './DbParts';
 import { AskOfRow, RowBeside, rowParcel, titleOf, type ChosenRow } from './DbRow';
 import { DbStart, useListAnswers } from './DbStart';
 import { DbTools, IMPORT_CSV, tableParcel, VIEWS } from './DbTools';
 import { BoardView, CalendarView, GalleryView } from './DbCards';
-import { type Summary, pastedCells, databaseFile, databaseLabel, databaseOfFile, formColumns, choicesFrom, choiceValuesQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, structureQuery, toCsv } from './db-view';
+import { type Summary, pastedCells, databaseFile, databaseLabel, databaseOfFile, formColumns, choicesFrom, choiceValuesQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, createdQuery, editText, ROWID, typedValue, nextCell, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, structureQuery, toCsv } from './db-view';
 import { looksOf } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ownColumns, saysOf } from './db-works';
@@ -322,7 +322,7 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
 
 function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined; /** Room for the chosen row beside the table. */ wide: boolean; }) {
   const [filter, setFilter] = useState(db.browse.filter);
-  const [editing, setEditing] = useState<At | null>(null);
+  const [editing, setEditingAt] = useState<(At & { typed?: string }) | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
   const [menu, setMenu] = useState<CellMenu | null>(null);
   /** The row whose name was pressed in a narrow window, where its card would lie over the table's other columns. */
@@ -337,7 +337,18 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     const t = window.setTimeout(() => db.setBrowse({ filter }), 200);
     return () => window.clearTimeout(t);
   }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
-  const r = db.rows;
+  // While a cell is typed into, the rows stay as they were: a cell kept on the way may sort its row elsewhere or hide
+  // it, and what is being typed must go on into the row it was started in.
+  const [held, setHeld] = useState<DbResult | null>(null);
+  const r = editing && held ? held : db.rows;
+  const setEditing = (at: (At & { typed?: string }) | null) => {
+    setEditingAt(at);
+    if (at) { setHeld(r); return; }
+    setHeld(null);
+    // Back to the rows as they are now: the active cell stays in its row, wherever that went.
+    const were = r, are = db.rows;
+    if (were?.ok && are?.ok && were !== are && were.columns[0] === ROWID) setActive((c) => { const row = are.rows.findIndex((x) => x[0] === were.rows[c.row]?.[0]); return row < 0 ? c : { row, col: c.col }; });
+  };
   const shown = r?.ok ? r.rows.length : 0;
   const filtered = db.browse.filter.trim() !== '' || (db.browse.where ?? []).some((c) => !COND_OPS.find((o) => o.op === c.op)?.needsValue || c.value.trim() !== '');
   const last = db.total !== null ? (db.browse.page + 1) * PAGE_ROWS >= db.total : shown < PAGE_ROWS;
@@ -396,6 +407,17 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setNull(row, col); }
     else if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); void navigator.clipboard?.writeText(copyText(row, col)); }
     else if (ctrl && e.key.toLowerCase() === 'z' && db.undo) { e.preventDefault(); void db.undoLast(); }
+    // Typing goes into the cell, as in Sheets, and never to the keys of whatever else is on the page.
+    else if (e.key.length === 1 && !ctrl && !e.altKey) { e.preventDefault(); e.stopPropagation(); if (!works[col]) setEditing({ row, col, typed: e.key }); }
+  };
+  /** Tab while typing: the next cell a person fills in opens, along the row and then the row after; past the last one typing ends. */
+  const along = (from: At, by: Step, now: DbCell | undefined) => {
+    const next = nextCell(from, by, rows.length, columns.map((_, j) => !works[j] && !hidden(j)));
+    setActive(next ?? from);
+    if (!next || !r?.ok) { setEditing(null); return false; }
+    setEditingAt(next);
+    setHeld(now === undefined ? r : { ...r, rows: r.rows.map((x, i) => (i === from.row ? x.map((v, j) => (j === from.col + 1 ? now : v)) : x)) });
+    return true;
   };
   /** A block of cells from Sheets or Excel, from the active cell right and down: rows here are changed, and on the last page rows past the end are added. */
   const paste = async (text: string) => {
@@ -427,7 +449,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     });
   };
   const edit: GridEdit | undefined = hasId ? {
-    save, editing, setEditing, active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
+    save, editing, setEditing, along, valueOf: (j, text) => typedValue(text, typeOf(columns[j]!)), active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     setActive: (to) => {
       setActive(to);
       if (wide) return;
@@ -549,7 +571,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
             <p>{filtered ? 'No rows match.' : 'No rows yet.'}</p>
-            {!filtered && hasId && <button type="button" className="btn" onClick={() => void db.addRow().then((id) => setFresh(id))}>Add row</button>}
+            {!filtered && hasId && <div className="db-empty-acts"><button type="button" className="btn primary" onClick={() => void db.addRow().then((id) => setFresh(id))}>Add row</button><button type="button" className="btn" onClick={() => setAdding(true)}>Add column</button></div>}
           </div>
         )}
       </div>
@@ -896,7 +918,11 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
       {view === 'calendar' && <CalendarView db={db} onEmail={onEmail} />}
       {view === 'form' && <FormView db={db} />}
       {view === 'structure' && <StructureView db={db} />}
-      {view === 'sql' && <SqlView db={db} placeholder={placeholder} />}
+      {view === 'sql' && (table || db.view === 'sql' ? <SqlView db={db} placeholder={placeholder} /> : (
+        <EmptyState app="database" label="No tables" title="No tables yet" line="A table keeps one kind of thing: a row for each, and a column for each thing you know about it."
+          action={{ label: 'New table', run: () => sendCommand('new-table') }}
+          also={{ label: 'Import a spreadsheet (CSV)…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }} />
+      ))}
     </section>
     </PanelLayout>
     </AskOfRow.Provider>
