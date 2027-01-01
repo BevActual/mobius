@@ -1157,9 +1157,15 @@ fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
     assert!(matches!(w.engine.on_model(&mut turn, &mut w.core, refused()), Step::Failed { message } if message.contains("Context size")), "once only");
     // Refused again after making room: the same words.
     let provider = ScriptedProvider::new(vec![refused(), text("A summary."), refused()]);
-    let history = vec![Message::user("a"), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
-    let (mut turn, step) = w.engine.start(&w.core, history, "and now?", 2);
+    let history = |long: usize| vec![Message::user("a".repeat(long)), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
+    let (mut turn, step) = w.engine.start(&w.core, history(6_000), "and now?", 2);
     assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("Context size")));
+    assert_eq!(provider.requests().len(), 3);
+    // A few lines are not worth a summary: it would be as long, and the question refused again.
+    let provider = ScriptedProvider::new(vec![refused()]);
+    let (mut turn, step) = w.engine.start(&w.core, history(1), "and now?", 4);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("Context size")));
+    assert_eq!(provider.requests().len(), 1);
 }
 
 #[test]

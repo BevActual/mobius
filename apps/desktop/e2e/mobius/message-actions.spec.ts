@@ -57,8 +57,7 @@ test('Try again asks the same question again and replaces the answer', async () 
 
 test('a question the model cannot hold says so in plain words and leads to Context size', async () => {
   const over = refuses(400, 'request (16803 tokens) exceeds the available context size (16384 tokens), try increasing it');
-  // With an earlier exchange, the second one is summed up first and the question asked once more.
-  await start([over, says(['Now it fits.']), over, says(['A summary.']), over]);
+  await start([over, says(['Now it fits.']), over]);
   await say('What is in my Expenses sheet?');
   const error = log().getByRole('alert');
   await expect(error).toContainText('more than the model can take in at once');
