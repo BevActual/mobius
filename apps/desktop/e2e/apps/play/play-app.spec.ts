@@ -622,9 +622,17 @@ test('a flat game is painted square by square, its layers are moved nearer, and 
   await shot('play-flat-03-fox.png');
   await inspector().getByRole('button', { name: 'Draw in Paint' }).click();
 
-  // There it is an animation with a frame for each drawing. One taken out is one less in the game.
+  // There it is an animation with a frame for each drawing. One more there is one more in the game.
   const timeline = shell().getByRole('group', { name: 'Timeline' });
   await expect(timeline.getByRole('button', { name: /^Frame/ })).toHaveText('Frame 1 of 8');
   await expect.poll(() => read<{ look: { drawn: { moves: { run: { paint?: string } } } } }>('kinds/fox.json').look.drawn.moves.run.paint).toBe('Acorn Wood, Fox run');
   await shot('play-flat-04-paint.png');
+  await timeline.getByRole('button', { name: 'New drawing' }).click();
+  await expect(timeline.getByRole('button', { name: /^Frame/ })).toContainText('of 9');
+  await shell().waitForTimeout(1500);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Play');
+  await shell().getByRole('option', { name: /^Play/ }).first().click({ timeout: 5000 });
+  await shot('play-flat-05-back.png');
+  await expect.poll(() => read<{ look: { drawn: { moves: { run: { drawings: number } } } } }>('kinds/fox.json').look.drawn.moves.run.drawings, { timeout: 15_000 }).toBe(9);
 });
