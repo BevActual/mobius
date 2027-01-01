@@ -58,11 +58,11 @@ impl Kept {
     pub fn all(&self) -> Value {
         let (mut texts, mut data) = (Map::new(), Map::new());
         for (name, bytes) in self.bytes() {
-            if name.ends_with(".json") { texts.insert(name, json!(String::from_utf8_lossy(&bytes))); } else { data.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes))); }
+            if name.ends_with(".json") || name.ends_with(".js") { texts.insert(name, json!(String::from_utf8_lossy(&bytes))); } else { data.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes))); }
         }
         json!({ "texts": texts, "data": data })
     }
-    /// Writes files beside the page, models as base64, and takes away those that are null.
+    /// Writes files beside the page, models and pictures as base64, and takes away those that are null.
     pub fn put(&self, files: &Map<String, Value>) -> Result<(), String> {
         let _turn = mobius_workspace::saving::turn();
         for name in files.keys() {
@@ -70,6 +70,8 @@ impl Kept {
                 ["rules.json"] => true,
                 ["kinds" | "squares", file] => file.ends_with(".json") && plain(file),
                 ["models", file] => file.ends_with(".glb") && plain(file),
+                ["scripts", file] => file.ends_with(".js") && plain(file),
+                ["pictures", file] => [".png", ".jpg"].iter().any(|e| file.ends_with(e)) && plain(file),
                 ["levels", level, "level.json"] => plain(level),
                 ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
                 _ => false,
@@ -79,7 +81,7 @@ impl Kept {
         for (name, text) in files {
             let to = self.beside.0.join(name);
             match text.as_str() {
-                Some(model) if name.starts_with("models/") => {
+                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") => {
                     let bytes = base64::engine::general_purpose::STANDARD.decode(model).map_err(|_| format!("{name} did not come whole."))?;
                     mobius_save::whole(&to, bytes).map_err(|e| e.to_string())?;
                 }
@@ -235,11 +237,18 @@ mod tests {
         put(json!({ "models/fox.glb": "Z2xURg==" })).unwrap();
         assert_eq!(std::fs::read(dir.path().join("My island files/models/fox.glb")).unwrap(), b"glTF");
         assert_eq!(check(&game)["rules"], 0);
+        put(json!({ "kinds/wall.json": "{\"version\":1,\"name\":\"Wall\",\"look\":{\"objects\":[{\"kind\":\"cube\",\"material\":{\"picture\":\"pictures/bricks.png\",\"across\":2}}]}}" })).unwrap();
+        assert!(check(&game)["problem"].as_str().unwrap().contains("pictures/bricks.png"));
+        put(json!({ "scripts/open.js": "say('é')\n" })).unwrap();
+        assert_eq!(game.all()["texts"]["scripts/open.js"], "say('é')\n");
+        put(json!({ "pictures/bricks.png": "iVBORw==" })).unwrap();
+        assert_eq!(check(&game)["rules"], 0);
+        assert_eq!(game.all()["data"]["pictures/bricks.png"], "iVBORw==");
         put(json!({ "kinds/new.json": null, "kinds/lantern.json": null })).unwrap();
         assert!(!dir.path().join("My island files/kinds/new.json").exists());
         let why = check(&game)["problem"].as_str().unwrap().to_owned();
         assert!(why.contains("lantern"), "{why}");
-        for bad in ["../x.json", "kinds/../../x.json", "models/a.json", "models/../a.glb", "kinds/.x.json", "game.json", "kinds/a/b.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
+        for bad in ["../x.json", "kinds/../../x.json", "models/a.json", "models/../a.glb", "kinds/.x.json", "pictures/a.svg", "scripts/a.json", "scripts/../a.js", "pictures/../a.png", "game.json", "kinds/a/b.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
     }
 
     #[test]

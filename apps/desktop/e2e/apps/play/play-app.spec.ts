@@ -32,6 +32,7 @@ addEventListener('message', (e) => {
     tell({ looks: { at: ask.to ?? 15.5, level: 'first' } });
     tell({ spots: [[0, 700, 400], [1, 712, 420]] });
   }
+  if (ask.do === 'again') tell({ ran: { rule: 0, not: false, chose: [[0, false]], waits: false } });
   if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
@@ -196,6 +197,89 @@ test('a scene made in 3D comes into the game with what it is solid as, and goes 
   await shot('play-10-in-the-game.png');
   await shell().keyboard.press('Control+z');
   await expect.poll(() => thing('old-tower-1')).toBeUndefined();
+});
+
+test('a picture is laid over one part of a thing, made larger, and taken off again', async () => {
+  await island();
+  await mode('Build').click();
+  await openList();
+  await list().getByRole('button', { name: /^First island/ }).first().click();
+  const grass = inspector().getByRole('button', { name: /^Picture on grass/ });
+  await expect(grass).toHaveText('Plain color');
+  await grass.click();
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), shell().getByRole('menuitem', { name: 'From this computer…' }).click()]);
+  await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
+  await expect(grass).toHaveText('Warm sand');
+  const beside = path.join(folder(), 'Lantern Island files');
+  const made = () => (JSON.parse(fs.readFileSync(path.join(beside, 'kinds/start-island.json'), 'utf8')) as { look: { objects: { name: string; material: { picture?: string; across?: number } }[] } }).look.objects;
+  await expect.poll(() => made().filter((o) => o.material.picture).map((o) => [o.name, o.material.picture])).toEqual([['Grass', 'pictures/warm-sand.png']]);
+  expect(fs.readFileSync(path.join(beside, 'pictures/warm-sand.png')).subarray(1, 4).toString()).toBe('PNG');
+  // The picture is there before what names it, or the game would refuse the change.
+  await expect(asked().filter({ hasText: 'kinds/start-island.json' })).toHaveText(/pictures\/warm-sand\.png/);
+  await inspector().getByRole('slider', { name: 'One is' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => made().find((o) => o.name === 'Grass')?.material.across ?? 1).toBeGreaterThan(1);
+  await shot('play-11-picture.png');
+  await grass.click();
+  await shell().getByRole('menuitem', { name: 'Plain color' }).click();
+  await expect.poll(() => made().some((o) => o.material.picture)).toBe(false);
+});
+
+test('a rule is read as steps, asks something, and shows which way it went', async () => {
+  await island();
+  const rules = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island files', 'rules.json'), 'utf8')) as { rules: { do: unknown[] }[] }).rules;
+  const before = rules()[0]!.do.length;
+  await mode('Rules').click();
+  await inspector().getByRole('button', { name: /^When the explorer first touches a lantern/ }).click();
+  const steps = shell().locator('.play-steps');
+  await expect(steps.getByRole('heading')).toContainText('first touches a lantern');
+  await expect(inspector()).toHaveCount(0);
+  // Something asked at the end, and what happens if it is not so.
+  await steps.getByRole('button', { name: /^Add after: / }).click();
+  await shell().getByRole('menuitem', { name: /^Ask something first/ }).click();
+  await expect.poll(() => rules()[0]!.do.length).toBe(before + 1);
+  await steps.getByRole('button', { name: 'No: Nothing' }).click();
+  await shell().getByRole('menuitem', { name: 'The screen shakes' }).click();
+  await expect.poll(() => rules()[0]!.do.at(-1)).toMatchObject({ choose: { yes: [], no: ['shake'] } });
+  await shot('play-12-steps.png');
+  // A card is changed where it stands.
+  await steps.getByRole('button', { name: /^If: / }).click();
+  await shell().getByRole('dialog').getByRole('combobox', { name: 'What is asked' }).click();
+  await shell().getByRole('option', { name: /chance comes up/ }).click();
+  await expect.poll(() => rules()[0]!.do.at(-1)).toMatchObject({ choose: { if: { chance: 0.5 }, no: ['shake'] } });
+  await shell().keyboard.press('Escape');
+  // While it is played it stays, and the way it took is lit.
+  await mode('Play').click();
+  await shell().getByRole('button', { name: 'Start again' }).click();
+  await expect(steps.getByRole('status')).toContainText('Happened just now');
+  await expect(steps.locator('.play-step[data-went][data-side="no"]')).toHaveCount(1);
+  await expect(steps.locator('.play-step[data-went][data-side="yes"]')).toHaveCount(0);
+  await shot('play-13-went.png');
+  await steps.getByRole('radio', { name: 'Words' }).click();
+  await expect(steps.getByRole('listitem').filter({ hasText: 'Otherwise' })).toHaveCount(1);
+  await shot('play-14-words.png');
+  // As code, which is steps again until it says more than they can; then it is a script of its own.
+  await steps.getByRole('radio', { name: 'Code' }).click();
+  const code = steps.getByRole('textbox', { name: 'Code' });
+  await expect(code).toHaveValue(/light\(it\);[\s\S]*if \(random\(\) < 0.5\) \{\n\} else \{\n {2}shake\(\);\n\}\n$/);
+  await code.fill('light(it)\nwait(2)\n');
+  await expect.poll(() => rules()[0]!.do).toEqual([{ light: 'it' }, { wait: 2 }]);
+  await code.press('Control+End');
+  await code.pressSequentially("for (let i = 0; i < 3; i++) {\nsay('Light ' + i);", { delay: 5 });
+  await expect(code).toHaveValue("light(it)\nwait(2)\nfor (let i = 0; i < 3; i++) {\n  say('Light ' + i);\n}");
+  await expect.poll(() => rules()[0]!.do).toEqual([{ run: expect.stringMatching(/^when-the-explorer-first-touches/) }]);
+  const scripts = path.join(folder(), 'Lantern Island files', 'scripts');
+  await expect.poll(() => fs.readdirSync(scripts).map((f) => fs.readFileSync(path.join(scripts, f), 'utf8'))).toEqual([await code.inputValue()]);
+  await expect(asked().filter({ hasText: 'scripts/when-the-explorer' }).first()).toBeAttached();
+  await shot('play-15-code.png');
+  await steps.getByRole('radio', { name: 'Steps' }).click();
+  await steps.getByRole('button', { name: 'Then: Runs its code' }).click();
+  await shell().getByRole('button', { name: 'Show the code' }).click();
+  await code.fill('shake()');
+  await expect.poll(() => rules()[0]!.do).toEqual(['shake']);
+  await expect.poll(() => fs.readdirSync(scripts)).toEqual([]);
+  await steps.getByRole('button', { name: 'Close' }).click();
+  await expect(steps).toHaveCount(0);
 });
 
 test('a game whose graphics are taken away says so, and is started again', async () => {

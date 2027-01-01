@@ -6,7 +6,7 @@ use crate::files::{Does, Pack};
 use crate::minds::{Flies, Mind};
 use crate::physics::{Falls, Physics, Pose, Solid, Travelling, Vector};
 use crate::player::{self, Player};
-use crate::rules::{Score, Steps, Touching, What};
+use crate::rules::{Later, Score, Steps, Touching, What};
 use crate::things::{self, Changed, Clock, Done, Elsewhere, Hearts, Known, Leaving, Lit, Place, Playing, Rules, State, Thing, Was};
 use bevy_ecs::prelude::*;
 use rapier3d_f64::prelude::{QueryFilter, Ray};
@@ -31,6 +31,7 @@ struct Moment {
     score: Vec<i64>,
     hearts: u32,
     leaving: Leaving,
+    later: Later,
     changed: HashMap<Arc<str>, Changed>,
     done: HashSet<(usize, Option<Arc<str>>)>,
     held: Vec<Arc<str>>,
@@ -207,7 +208,7 @@ fn keep(world: &mut World) {
     let touching = world.resource::<Touching>();
     let moment = Moment {
         at: world.resource::<Past>().now, pack, steps, who, tick: world.resource::<Clock>().tick, state: *world.resource::<State>(), score: world.resource::<Score>().0.clone(), hearts: world.resource::<Hearts>().0,
-        leaving: world.resource::<Leaving>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies,
+        leaving: world.resource::<Leaving>().clone(), later: world.resource::<Later>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies,
     };
     let mut past = world.resource_mut::<Past>();
     past.moments.push_back(moment);
@@ -302,6 +303,12 @@ fn as_then(world: &mut World, m: &Moment) {
         if now.same(mind) { *now = mind.clone() }
         if !moved(id) || stood(&pack, id).map(|t| t.at) == stood(&m.pack, id).map(|t| t.at) { puts.push((e, *place, Vector::ZERO, Vector::ZERO)) }
     }
+    // What a script had put somewhere.
+    let put: Vec<(Entity, Place)> = world.query_filtered::<(Entity, &Thing, &Place), (Without<Mind>, Without<Travelling>, Without<Falls>, With<Was>)>().iter(world).filter_map(|(e, t, p)| {
+        let there = changed.get(&t.id).and_then(|c| c.place).or_else(|| stood(&pack, &t.id).map(|s| Place { at: Vector::from(s.at), turn: crate::files::turned(s.turn) }))?;
+        (there != *p).then_some((e, there))
+    }).collect();
+    puts.extend(put.into_iter().map(|(e, p)| (e, p, Vector::ZERO, Vector::ZERO)));
     let travels: Vec<(Entity, Place)> = world.query::<(Entity, &Travelling, &Place)>().iter(world).map(|(e, t, p)| (e, Place { at: t.at(m.tick), turn: p.turn })).collect();
     puts.extend(travels.into_iter().map(|(e, p)| (e, p, Vector::ZERO, Vector::ZERO)));
     for (e, place, along, round) in puts {
@@ -320,6 +327,7 @@ fn as_then(world: &mut World, m: &Moment) {
     world.insert_resource(Touching::again(done, m.held.iter().filter_map(|id| Some((id.clone(), *by.get(id)?)))));
     world.insert_resource(m.state);
     world.insert_resource(m.leaving.clone());
+    world.insert_resource(if pack.same_rules(&m.pack) { m.later.clone() } else { Later::default() });
     world.insert_resource(Elsewhere(m.elsewhere.clone()));
     world.insert_resource(Hearts(if pack.game.hearts == m.pack.game.hearts { m.hearts } else { pack.game.hearts }));
 }

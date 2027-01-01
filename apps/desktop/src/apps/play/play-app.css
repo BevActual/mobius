@@ -132,3 +132,70 @@
 /* What Mobius changed meanwhile is kept or put back above it. */
 .play-stage:has(~ .play-back) .play-kept { bottom: 104px; }
 @media (prefers-reduced-motion: reduce) { .play-back { animation: none; } }
+
+/* What a thing is made of: each part, the picture over it, and how large one is. */
+.play-surfaces { display: grid; gap: 8px; }
+.play-surface { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
+.play-surface > :nth-child(n + 3) { grid-column: 1 / -1; }
+
+/* One rule in full, at the foot over the game: its words, or its steps with the way it last took lit. */
+.play-steps { container-type: inline-size; position: absolute; inset: auto var(--sp-3) var(--sp-3); z-index: 3; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; max-height: min(56%, 480px); padding: 16px 18px; border-radius: 22px; background: color-mix(in srgb, var(--raised) 94%, transparent); box-shadow: 0 0 0 0.5px var(--hairline), 0 16px 44px -16px rgb(0 0 0 / 0.5); color: var(--ink); font-size: var(--fs-md); backdrop-filter: blur(24px); animation: play-steps-in var(--dur-med) var(--ease); }
+@keyframes play-steps-in { from { opacity: 0; transform: translateY(14px); } }
+.play-steps > header { display: flex; align-items: center; gap: 12px; }
+.play-steps h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.play-steps-lie { min-height: 0; overflow: auto; padding: 6px 4px; }
+.play-steps-lie > div { position: relative; margin: auto; }
+.play-steps-lie svg:not(button svg) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.play-steps-lie path { fill: none; stroke: color-mix(in srgb, var(--ink) 24%, transparent); stroke-width: 1.5; }
+.play-steps-lie path[data-went] { stroke: #e8a13a; stroke-width: 3; }
+.play-step { position: absolute; display: grid; align-content: center; gap: 2px; box-sizing: border-box; padding: 6px 14px; border: 0; border-radius: 13px; background: var(--page, var(--bg)); box-shadow: 0 0 0 0.5px var(--hairline), 0 3px 10px -5px rgb(0 0 0 / 0.35); color: var(--ink); font: inherit; text-align: left; }
+.play-step:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 34%, transparent), 0 3px 10px -5px rgb(0 0 0 / 0.35); }
+.play-step:is(:focus-visible, [data-popup-open]) { outline: 2px solid var(--app-play); outline-offset: 1px; }
+.play-step b { color: color-mix(in srgb, var(--tag, var(--muted)) 76%, var(--ink)); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.play-step span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-step[data-of="when"] { --tag: var(--app-play); }
+.play-step:is([data-of="if"], [data-of="only"]) { --tag: #2f6fd6; }
+.play-step:is([data-of="do"], [data-of="none"])[data-side="yes"] { --tag: #1f8a4c; }
+.play-step:is([data-of="do"], [data-of="none"])[data-side="no"] { --tag: #c4472b; }
+.play-step[data-of="none"] { background: none; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--muted); }
+.play-step-add { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--muted); }
+.play-step-add:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
+.play-step-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.play-steps-words { display: grid; gap: 2px; min-height: 0; margin: 0; overflow-y: auto; padding: 0; list-style: none; }
+.play-steps-words li > button:not(.play-more) { min-height: 30px; padding: 2px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; }
+.play-steps-words li > button:not(.play-more):is(:hover, [data-popup-open]) { background: var(--soft); }
+.play-steps-words li > :is(span, .play-more) { display: inline-block; padding: 4px 8px; }
+.play-steps-words li:is([data-of="when"], [data-of="if"], [data-of="only"], [data-of="none"]) { font-weight: var(--fw-semibold); }
+.play-steps-ran { margin: 0; color: color-mix(in srgb, #b9770e 70%, var(--ink)); font-size: var(--fs-sm); }
+.play-steps-say { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 16px; border-radius: 20px; background: var(--soft); }
+.play-steps-say:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent); }
+.play-steps-say input { flex: 1; min-width: 0; height: 40px; border: 0; background: none; color: var(--ink); font: inherit; outline: none; box-shadow: none; }
+.play-step-form { display: grid; gap: 12px; width: 260px; }
+.play-rule-open { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.play-rule-open:hover { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.play-rule :is(h3, li) > button.play-rule-open { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .play-steps { animation: none; } }
+
+/* A rule's code: the page it is written on, and the words it can use. */
+.play-code { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 210px; gap: 14px; flex: 0 1 auto; min-height: 170px; }
+.play-code-page { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; overflow: auto; padding: 10px 0; border-radius: 13px; background: var(--page, var(--bg)); box-shadow: 0 0 0 0.5px var(--hairline); font: var(--fs-sm)/20px var(--font-mono); font-variant-ligatures: none; }
+.play-code-lines { display: grid; grid-auto-rows: 20px; align-content: start; }
+.play-code-lines i { padding: 0 10px 0 12px; border-left: 3px solid transparent; color: var(--muted); font-style: normal; text-align: right; user-select: none; }
+.play-code-lines i[data-went] { border-left-color: #e8a13a; }
+.play-code-lines i[data-bad] { background: color-mix(in srgb, #e5484d 20%, transparent); color: var(--ink); }
+.play-code-text { position: relative; width: max-content; min-width: 100%; }
+.play-code-text :is(pre, textarea) { margin: 0; padding: 0 14px 0 4px; border: 0; background: none; font: inherit; letter-spacing: 0; tab-size: 2; white-space: pre; }
+.play-code-text pre { min-height: 20px; pointer-events: none; }
+.play-code-text textarea { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; color: transparent; caret-color: var(--ink); outline: none; box-shadow: none; resize: none; }
+.play-code-page:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent); }
+.play-code [data-look="kw"] { color: color-mix(in srgb, #8b4fd6 70%, var(--ink)); }
+.play-code [data-look="str"] { color: color-mix(in srgb, #1f8a4c 75%, var(--ink)); }
+.play-code [data-look="num"] { color: color-mix(in srgb, #c26a10 75%, var(--ink)); }
+.play-code [data-look="fn"] { color: color-mix(in srgb, #2f6fd6 75%, var(--ink)); }
+.play-code [data-look="it"] { color: color-mix(in srgb, var(--app-play) 75%, var(--ink)); }
+.play-code [data-look="com"] { color: var(--muted); }
+.play-code-words { display: grid; align-content: start; gap: 10px; min-height: 0; overflow-y: auto; }
+.play-code-words h3 { margin: 0 0 2px; padding: 0 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.play-code-words button { display: block; width: 100%; min-height: 26px; padding: 2px 8px; overflow: hidden; border: 0; border-radius: 7px; background: none; color: var(--ink); font: var(--fs-sm) var(--font-mono); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.play-code-words button:hover { background: var(--soft); }
+@container (max-width: 760px) { .play-code { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .play-code-words { display: none; } }

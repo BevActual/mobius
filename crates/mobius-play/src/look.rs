@@ -6,7 +6,8 @@ use bevy::mesh::Indices;
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 use play_world::files::{Grows, Kind, Object, Shape};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::f32::consts::{PI, TAU};
 
 /// Corners with their normals and triangles, z up, as 3D has them.
@@ -157,12 +158,12 @@ pub fn shape(o: &Object) -> Tri {
 }
 
 /// What a surface is besides its colour, rounded so that things alike share it.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, pub grass: bool }
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, pub grass: bool, /** The picture over it, by its file. */ pub picture: Option<Arc<str>> }
 
 /// Triangles with their colours, as Bevy draws them: y up.
 #[derive(Default)]
-struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, colour: Vec<[f32; 4]>, sides: Vec<u32> }
+struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, colour: Vec<[f32; 4]>, sides: Vec<u32>, /** Where on its picture each corner is; none where there is no picture. */ on: Vec<[f32; 2]> }
 impl Coloured {
     fn add(&mut self, t: &Tri, colour: impl Fn(Vec3) -> [f32; 4]) {
         let n = self.at.len() as u32;
@@ -171,12 +172,36 @@ impl Coloured {
         self.colour.extend(t.at.iter().map(|p| colour(*p)));
         self.sides.extend(t.sides.iter().flatten().map(|i| i + n));
     }
+    /// With its picture laid flat on each side from the way that side faces, as if it were papered: straight up on walls, and
+    /// the size it says whatever the size of the object.
+    fn papered(&mut self, t: &Tri, o: &Object) {
+        let back = o.pose().rotation.inverse();
+        let back = Quat::from_xyzw(back.x as f32, back.y as f32, back.z as f32, back.w as f32);
+        let across = (o.material.across as f32).max(0.01);
+        // A corner between two sides lies on the picture in two places.
+        for side in &t.sides {
+            let at = side.map(|i| t.at[i as usize]);
+            let way = back * (at[1] - at[0]).cross(at[2] - at[0]);
+            let flat = way.abs();
+            let n = self.at.len() as u32;
+            for (i, p) in side.iter().zip(at) {
+                let p2 = back * (p - v3(o.at)) / across;
+                self.on.push(if flat.z >= flat.x.max(flat.y) { [p2.x * way.z.signum(), -p2.y] } else if flat.x > flat.y { [p2.y * way.x.signum(), -p2.z] } else { [-p2.x * way.y.signum(), -p2.z] });
+                self.at.push(gl(p).to_array());
+                self.out.push(gl(t.out[*i as usize]).to_array());
+                self.colour.push([1.0; 4]);
+            }
+            self.sides.extend([n, n + 1, n + 2]);
+        }
+    }
     fn mesh(self) -> Mesh {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        let on = self.on;
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.at)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.out)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colour)
-            .with_inserted_indices(Indices::U32(self.sides))
+            .with_inserted_indices(Indices::U32(self.sides));
+        if on.is_empty() { mesh } else { mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, on) }
     }
 }
 
@@ -196,15 +221,78 @@ pub struct Drawn {
 #[derive(Resource, Default)]
 pub struct Finishes(BTreeMap<Finish, Handle<StandardMaterial>>);
 
+/// The pictures laid on things, by their files in the game.
+#[derive(Resource, Default)]
+pub struct Pictures(HashMap<Arc<str>, Handle<Image>>);
+impl Pictures {
+    pub fn get(&mut self, path: &Arc<str>, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> {
+        if let Some(had) = self.0.get(path) { return Some(had.clone()) }
+        let made = images.add(picture(from, path)?);
+        self.0.insert(path.clone(), made.clone());
+        Some(made)
+    }
+    /// One whose file is another now is that wherever it is.
+    pub fn again(&self, path: &str, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>, finishes: &Finishes, materials: &mut Assets<StandardMaterial>) {
+        let (Some(had), Some(now)) = (self.0.get(path), picture(from, path)) else { return };
+        let _ = images.insert(had, now);
+        // What is drawn with it takes it up when the finish is looked at again.
+        for (_, m) in finishes.0.iter().filter(|(f, _)| f.picture.as_deref() == Some(path)) { if let Some(mut m) = materials.get_mut(m) { m.double_sided = false } }
+    }
+}
+/// A picture that repeats, with smaller ones of itself for further away, or it would shimmer there.
+fn picture(from: &bevy::asset::io::memory::Dir, path: &str) -> Option<Image> {
+    use bevy::image::{CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType};
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let file = from.get_asset(std::path::Path::new(path))?;
+    let end = path.rsplit('.').next()?;
+    let read = Image::from_buffer(file.value(), ImageType::Extension(end), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::RENDER_WORLD)
+        .inspect_err(|e| warn!("{path} could not be read: {e}")).ok()?.convert(TextureFormat::Rgba8UnormSrgb)?;
+    let (mut wide, mut high) = (read.width() as usize, read.height() as usize);
+    let mut level = read.data?;
+    let mut all = Vec::with_capacity(level.len() * 4 / 3);
+    let mut levels = 0;
+    loop {
+        // Larger than this nobody sees on a surface, and small computers cannot hold many.
+        if wide.max(high) <= MOST_PICTURE { all.extend_from_slice(&level); levels += 1 }
+        if wide == 1 && high == 1 { break }
+        (level, wide, high) = half(&level, wide, high);
+    }
+    let first = (read.texture_descriptor.size.width as usize, read.texture_descriptor.size.height as usize);
+    let shrunk = (0..).map(|k| ((first.0 >> k).max(1), (first.1 >> k).max(1))).find(|(w, h)| *w.max(h) <= MOST_PICTURE)?;
+    let mut made = Image::new_uninit(Extent3d { width: shrunk.0 as u32, height: shrunk.1 as u32, depth_or_array_layers: 1 }, TextureDimension::D2, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
+    made.texture_descriptor.mip_level_count = levels;
+    made.data = Some(all);
+    made.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear, min_filter: ImageFilterMode::Linear, mipmap_filter: ImageFilterMode::Linear,
+        // Ground seen along itself stays sharp.
+        anisotropy_clamp: 8, ..default()
+    });
+    Some(made)
+}
+const MOST_PICTURE: usize = 2048;
+/// Each four dots as one, mixed as light is.
+fn half(from: &[u8], wide: usize, high: usize) -> (Vec<u8>, usize, usize) {
+    let light: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.0).powf(2.2));
+    let (w, h) = ((wide / 2).max(1), (high / 2).max(1));
+    let mut out = Vec::with_capacity(w * h * 4);
+    for y in 0..h { for x in 0..w {
+        let of = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| ((y * 2 + b).min(high - 1) * wide + (x * 2 + a).min(wide - 1)) * 4);
+        for c in 0..3 { out.push(((of.iter().map(|i| light[from[i + c] as usize]).sum::<f32>() / 4.0).powf(1.0 / 2.2) * 255.0).round() as u8) }
+        out.push((of.iter().map(|i| u32::from(from[i + 3])).sum::<u32>() / 4) as u8);
+    } }
+    (out, w, h)
+}
+
 fn finish(o: &Object, grass: bool) -> Finish {
     let m = &o.material;
-    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, grass }
+    Finish { metal: (m.metal * 10.0).round() as u8, rough: (m.rough * 10.0).round() as u8, emit: (m.emit * 20.0).round() as u16, grass, picture: m.picture.as_deref().filter(|_| !grass).map(Arc::from) }
 }
 
 /// Light given off, for a colour with this `emit`, against the brightness the scene is seen at.
 pub fn glow(colour: LinearRgba, emit: f64) -> LinearRgba { colour * (emit as f32 * 2.5) }
 
-pub fn draw(kind: &Kind, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Drawn {
+pub fn draw(kind: &Kind, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, mut picture: impl FnMut(&Arc<str>) -> Option<Handle<Image>>) -> Drawn {
     let mut parts: BTreeMap<Finish, Coloured> = BTreeMap::new();
     let mut drawn = Drawn::default();
     let mut whole = Tri::default();
@@ -228,14 +316,15 @@ pub fn draw(kind: &Kind, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, mat
             continue;
         }
         let c = colour(&o.material.colour).to_linear().to_f32_array();
-        parts.entry(finish(o, false)).or_default().add(&shape(o), |_| c);
+        let part = parts.entry(finish(o, false)).or_default();
+        if o.material.picture.is_some() { part.papered(&shape(o), o) } else { part.add(&shape(o), |_| c) }
     }
     for grows in &kind.look.grows { grow(kind, grows, &mut parts) }
     for (f, part) in parts {
-        let material = finishes.0.entry(f).or_insert_with(|| {
+        let material = finishes.0.entry(f.clone()).or_insert_with(|| {
             let emit = f32::from(f.emit) / 20.0;
             materials.add(StandardMaterial {
-                base_color: Color::WHITE, metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
+                base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(&mut picture), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
                 // The corners' colours do not reach what is given off, so that is white, and only for things nearly so.
                 emissive: LinearRgba::WHITE * emit, cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
             })
@@ -269,7 +358,7 @@ fn grow(kind: &Kind, grows: &Grows, parts: &mut BTreeMap<Finish, Coloured>) {
             for p in &mut one.at { *p = turn * (*p * size) + at }
             // Lit as the ground under it is, or a field of blades is a field of specks; darker at its foot.
             for n in &mut one.out { *n = (turn * *n * 0.25 + Vec3::Z).normalize() }
-            parts.entry(*f).or_default().add(&one, |p| { let k = shade * (0.55 + 0.45 * ((p.z - at.z) / 0.1).clamp(0.0, 1.0)); [c[0] * k, c[1] * k, c[2] * k, 1.0] });
+            parts.entry(f.clone()).or_default().add(&one, |p| { let k = shade * (0.55 + 0.45 * ((p.z - at.z) / 0.1).clamp(0.0, 1.0)); [c[0] * k, c[1] * k, c[2] * k, 1.0] });
         }
     }
 }
@@ -303,5 +392,32 @@ mod tests {
             let holds: f32 = t.sides.iter().map(|s| { let [a, b, c] = s.map(|i| t.at[i as usize] - middle); a.dot(b.cross(c)) }).sum();
             assert!(holds > 0.0, "{} {} {holds}", kind.name, o.name);
         } }
+    }
+
+    /// Bricks are the size they say on a wall of any size, upright whichever way it faces, and never mirrored.
+    #[test]
+    fn a_picture_lies_on_each_side_at_its_own_size() {
+        let o: Object = serde_json::from_value(serde_json::json!({ "kind": "cube", "scale": [3.0, 0.1, 1.0], "at": [5.0, 0.0, 1.0], "turn": [0.0, 0.0, 30.0], "material": { "picture": "pictures/bricks.png", "across": 2.0 } })).unwrap();
+        let mut part = Coloured::default();
+        part.papered(&shape(&o), &o);
+        for side in part.sides.chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| side[i] as usize);
+            let (at, on) = (|i: usize| Vec3::from(part.at[i]), |i: usize| Vec2::from(part.on[i]));
+            let real = (at(b) - at(a)).cross(at(c) - at(a)).length() / 2.0;
+            let (u, v) = (on(b) - on(a), on(c) - on(a));
+            let shown = u.perp_dot(v) / 2.0;
+            assert!((shown.abs() * 4.0 - real).abs() < 1e-3, "{real} m2 shows {shown}");
+            // A picture's rows go down, so one seen the right way round turns the other way.
+            assert!(shown < 0.0, "mirrored");
+        }
+        let high = part.on.iter().map(|p| p[1]).fold(f32::MIN, f32::max) - part.on.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+        assert!((high - 1.0).abs() < 1e-3, "two metres of wall are one picture high: {high}");
+    }
+
+    #[test]
+    fn a_smaller_picture_is_mixed_as_light_is() {
+        let (small, w, h) = half(&[255, 255, 255, 255, 0, 0, 0, 255], 2, 1);
+        assert_eq!((w, h, small[3]), (1, 1, 255));
+        assert!((small[0] as i32 - 186).abs() < 3, "{}", small[0]);
     }
 }

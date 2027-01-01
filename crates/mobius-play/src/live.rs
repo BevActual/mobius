@@ -112,6 +112,10 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            for path in came.keys().filter(|p| p.starts_with("pictures/")) {
+                let from = world.resource::<Models>().0.clone();
+                world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials)));
+            }
             if another { play_world::back::forget(world) } else { play_world::back::again(world) }
             renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
@@ -164,7 +168,8 @@ fn another_level(world: &mut World) {
 /// Puts the models and sounds a game names where they are drawn and played from.
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
-    for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
+    let pictures = pack.kinds.iter().flat_map(|k| k.pictures()).map(str::to_owned);
+    for path in models.chain(pictures).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
         let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }
@@ -172,7 +177,7 @@ pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_wor
 }
 
 /// What whoever shows it may want to know: what was won, said and counted.
-fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>) {
+fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>, time: Res<Time<Real>>, mut told: Local<std::collections::HashMap<usize, (f32, play_world::rules::Ran)>>) {
     if !*begun { *begun = true; say(&json!({ "ready": true })) }
     let mut keeps = false;
     for what in &news.0 {
@@ -182,6 +187,14 @@ fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<S
             What::Won => say(&json!({ "won": true })),
             What::Hearts(left, lost) => say(&json!({ "hearts": left, "lost": lost })),
             What::Kept | What::Came(_) => keeps = true,
+            // One that goes on all the time is told of four times a second at most, unless it went another way.
+            What::Ran(ran) => {
+                let now = time.elapsed_secs();
+                if told.get(&ran.rule).is_some_and(|(at, was)| now - at < 0.25 && was == ran) { continue }
+                told.insert(ran.rule, (now, ran.clone()));
+                say(&json!({ "ran": { "rule": ran.rule, "not": ran.not, "chose": ran.chose, "waits": ran.waits, "lines": ran.lines } }));
+            }
+            What::Wrong(why) => say(&json!({ "wrong": &**why })),
             _ => {}
         }
     }

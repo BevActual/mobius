@@ -1,0 +1,203 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": -2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Grains",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 1500,
+    "resonance": 0.1,
+    "drive": 0,
+    "filterEnv": 0.3,
+    "filterAttack": 0.006,
+    "filterDecay": 0.03,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.006,
+    "decay": 0.03,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 1,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Grains",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.02,
+       "velocity": 0.45,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.022,
+       "length": 0.02,
+       "velocity": 0.7,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.041,
+       "length": 0.02,
+       "velocity": 0.55,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.067,
+       "length": 0.02,
+       "velocity": 0.75,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.088,
+       "length": 0.02,
+       "velocity": 0.5,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.117,
+       "length": 0.02,
+       "velocity": 0.45,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.142,
+       "length": 0.02,
+       "velocity": 0.3,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Press",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 420,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0.1,
+    "filterAttack": 0.03,
+    "filterDecay": 0.13,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.03,
+    "decay": 0.13,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 1,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Press",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.14,
+       "velocity": 0.6,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

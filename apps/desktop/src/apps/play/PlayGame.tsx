@@ -5,13 +5,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Past, Texts, V3 } from './play-format';
+import type { Ran } from './play-rules';
 
 /** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
 export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) ? 'http://play.localhost/' : 'play://localhost/');
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
 export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
@@ -24,6 +25,10 @@ export interface PlayGame {
   won: boolean;
   /** Looking back: what there is to go back to, the moment that is shown, and where on the screen one fell. Null while it is played. */
   back: { past: Past; at: number; spots: readonly (readonly [number, number, number])[] } | null;
+  /** What each rule did the last time it had its turn, by its number. */
+  ran: ReadonlyMap<number, Ran>;
+  /** What a script of it ran into, with its file and line. */
+  wrong: string | null;
   ask: (what: Record<string, unknown>) => void;
   /** Gives the keyboard to the game. */
   focus: () => void;
@@ -45,6 +50,8 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
   const [refused, setRefused] = useState<string | null>(null);
   const [won, setWon] = useState(false);
   const [past, setPast] = useState<Past | null>(null), [at, setAt] = useState<number | null>(null), [spots, setSpots] = useState<readonly (readonly [number, number, number])[]>([]);
+  const [ran, setRan] = useState<ReadonlyMap<number, Ran>>(new Map());
+  const [wrong, setWrong] = useState<string | null>(null);
   const [run, setRun] = useState(0);
   /** The page is loaded and has the game: changes go to it from here on. */
   const [has, setHas] = useState(false);
@@ -86,6 +93,8 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
       if (said.looks !== undefined) setAt(said.looks?.at ?? null);
       if (said.spots) setSpots(said.spots);
       if (said.won !== undefined) setWon(said.won);
+      if (said.ran) { const r = said.ran; setRan((was) => new Map(was).set(r.rule, r)); }
+      if (said.wrong) setWrong(said.wrong);
       if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
       if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }
       // The game has the keyboard: what is Mobius's goes on as if it were pressed here.
@@ -96,6 +105,9 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
     return () => window.removeEventListener('message', hear);
   }, [open]);
 
+  // Rules that are others now have not had their turn.
+  const rules = texts && Object.entries(texts).filter(([p]) => p === 'rules.json' || p.startsWith('scripts/')).map(([, t]) => t).join('\n');
+  useEffect(() => { setRan(new Map()); setWrong(null); }, [rules]);
   useEffect(() => { open(); }, [texts, open]);
   // What is other than the game has it, and only that. One it did not take (half of what is being written) goes along
   // with the next.
@@ -127,7 +139,7 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
   const back = useMemo(() => (past && at !== null ? { past, at, spots } : null), [past, at, spots]);
   return useMemo(() => ({
     frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,
-    state, why, refused, won, back, ask, focus, restart, picture,
-  }), [run, name, state, why, refused, won, back, ask, focus, restart, picture]);
+    state, why, refused, won, back, ran, wrong, ask, focus, restart, picture,
+  }), [run, name, state, why, refused, won, back, ran, wrong, ask, focus, restart, picture]);
 }
 

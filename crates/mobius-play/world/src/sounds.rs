@@ -21,6 +21,7 @@ pub const LIBRARY: &[(&str, &[u8])] = sounds![
     "power-up",
     "splash",
     "step-grass",
+    "step-snow",
     "step-stone",
     "step-wood",
     "swing",

@@ -49,6 +49,10 @@ catches you, you lose a heart." The words with a color are pressed to make them 
 walks, with handles to drag. *Try this one* starts you just out of its sight. Sentences were chosen over a diagram of states
 because anyone can read them, and because they are what Mobius is told in the same words.
 
+**A rule is as deep as one wants.** It is read as a sentence. Opened, it is words, steps beside each other with a way for yes and one for
+no, or code, and the three are the same rule: what is changed in one shows in the others. Only code that says more than steps can
+becomes a file of its own, and then the steps say so. While the game is played, the way the rule last went is orange in all three.
+
 **Levels are a map over the game.** Each is a picture with how hard it is under it: Mobius plays each one when the map is opened, and the bar says how that went,
 orange when it is too hard, with where it fell. The ways between them are the rules that lead on, so a way is changed there or in Rules alike.
 
@@ -58,8 +62,8 @@ orange when it is too hard, with where it fell. The ways between them are the ru
 the file and the word. What was wrong before is left out.
 
 **From words.** Mobius starts from a game that plays, changes its files, checks them, and plays the game through before it
-says it is done ([docs/agent/play.md](../agent/play.md)). It never writes programs: a game is things, places and rules, so
-one made by someone else is safe to open.
+says it is done ([docs/agent/play.md](../agent/play.md)). A game is things, places and rules, and its scripts
+can reach nothing but the game, so one made by someone else is safe to open.
 
 **Sharing.** One `.html` file with the engine and the game in it. It needs a browser with WebGPU and says so where there is none.
 Mobius puts nothing on the internet: you send the file, or put it where you like.
@@ -93,9 +97,10 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
-| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, or a glTF model), its light, and its body: nothing, stays, or falls |
+| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
-| `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below; then light, play, count, say, vanish, hearts, go back, go to a level, win |
+| `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below, every so often; then light, play, count, say, vanish, hearts, wait, choose, go back, go to a level, win |
+| `scripts/<name>.js` | What a rule does, as code |
 | `levels/<name>/` | Another place of the game: its `level.json` (name, start, sky, music) and its own squares |
 | `models/`, `sounds/` | glTF (`.glb`), Ogg |
 
@@ -108,7 +113,10 @@ word, so that a mistake is seen when it is made.
   game, to the last bit, on every run. What is drawn lies between the last two steps.
 - **Places** are 64-bit numbers, drawn from a point near the camera, so things far out don't shake.
 - **Squares** near the player are loaded and far ones let go. What was changed in them is remembered.
-- **Rules** become small steps that can touch the game and nothing else. Scripts will become the same steps.
+- **Rules** become small steps that can touch the game and nothing else.
+- **Scripts** are a small part of JavaScript read by the engine itself (`world/src/code`), not by a JavaScript engine: so one can wait
+  in the middle, is stopped when it goes round for ever, gives the same game on every run, and is gone back to in time with the rest.
+  It reaches the game's own words and no files, no network and no clock.
 - **Changed while it runs.** A changed file is taken between two steps. You stay where you are, and what is lit, found and
   counted stays so. A change that has a mistake in it is refused whole, and the game goes on as it was.
 - **Trying itself.** `--try` plays a game without a window: it finds the ground, plans the way with jumps, and presses
