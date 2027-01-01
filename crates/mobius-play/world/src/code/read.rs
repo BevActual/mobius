@@ -227,6 +227,7 @@ impl Reader<'_> {
     }
     fn fresh(&mut self, may: bool) -> Result<(), String> {
         loop {
+            if self.is("{") || self.is("[") { self.apart(may)?; if self.eat(",") { continue } return Ok(()) }
             let name = self.name()?;
             if name == "it" || name == "you" { return self.wrong(format!("“{name}” is who the rule is about; choose another name.")) }
             if self.eat("=") { self.ex()? } else { self.ops.push(Op::Give(Val::Nothing)) }
@@ -234,6 +235,29 @@ impl Reader<'_> {
             self.ops.push(Op::Store(at));
             if !self.eat(",") { return Ok(()) }
         }
+    }
+    /// `{x, y: high} = place(it)` and `[a, b] = list`: each by a name of its own.
+    fn apart(&mut self, may: bool) -> Result<(), String> {
+        let (named, mut each) = (self.eat("{"), Vec::new());
+        if !named { self.want("[")? }
+        let end = if named { "}" } else { "]" };
+        while !self.eat(end) {
+            let name = self.name()?;
+            let of = if named { Val::Words(name.as_str().into()) } else { Val::Num(each.len() as f64) };
+            let name = if named && self.eat(":") { self.name()? } else { name };
+            if name == "it" || name == "you" { return self.wrong(format!("“{name}” is who the rule is about; choose another name.")) }
+            each.push((of, name));
+            if !self.is(end) { self.want(",")? }
+        }
+        self.want("=")?;
+        self.ex()?;
+        let all = self.keep(String::new(), false);
+        self.ops.push(Op::Store(all));
+        for (of, name) in each {
+            let at = self.keep(name, may);
+            self.ops.extend([Op::Load(all), Op::Give(of), Op::Get, Op::Store(at)]);
+        }
+        Ok(())
     }
     fn leave(&mut self, again: usize) {
         let out = self.here();

@@ -41,7 +41,7 @@ export function PlayCode({ text, lines, problem, onText }: {
   const bad = Number(/, line (\d+):/.exec(problem ?? '')?.[1] ?? 0);
   const insert = (code: string) => { const el = field.current; if (!el) return; el.focus(); edit({ from: el.selectionStart, to: el.selectionEnd, insert: code, select: [el.selectionStart + code.length, el.selectionStart + code.length] }); };
   return (
-    <div className="play-code">
+    <div className="play-code" style={{ height: count * 20 + 40 }}>
       <div className="play-code-page">
         <div className="play-code-lines" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} data-went={on.has(i + 1) || undefined} data-bad={bad === i + 1 || undefined}>{i + 1}</i>)}</div>
         <div className="play-code-text">

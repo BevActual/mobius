@@ -9,6 +9,7 @@ change its files with the file tools. When it is open, what you write is in the 
 | `play/<folder>/<name> files/kinds/<kind>.json` | One kind of thing: how it looks and what it is to the touch |
 | `…/squares/<x>_<y>.json` | What stands in one square of the world |
 | `…/rules.json` | What happens when |
+| `…/scripts/<name>.js` | What a rule does, as code, where words can't say it |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
 | `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. `…/pictures/*.png` and `*.jpg` lie over things. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
@@ -119,10 +120,33 @@ falls more than about five times is too hard.
 ```
 
 - **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
-  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you). `"if"` beside `when` holds one more of these that must be so:
+  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
+  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
   `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
 - **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
   `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
+  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
+  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
+- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
+  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
+
+### Scripts
+
+```js
+take('keys', 1);
+for (const door of all('door')) {
+  const { x, y, z } = place(door);
+  for (let up = 0; up < 3; up += 0.05) { put(door, { x, y, z: z + up }); wait(); }
+}
+```
+
+- It is a small part of JavaScript: `let`, `const`, `if`, `while`, `for`, `for … of`, `break`, `continue`, `return`, `function` (it sees only what it is given),
+  lists with `push`, `pop` and `length`, `{x, y, z}`, text and `Math`. No arrow functions, classes, `switch`, `import`, `async`, or web page. What is kept from one time to the next is a count.
+- `it` is what the rule is about, `you` who plays. A kind's name in quotes means all of them where that makes sense.
+- **Does**: `light` `dark` `vanish` `runAway` (a thing or kind), `play` `say` `shake()`, `add(name, n)` `take(name, n)` `set(name, n)` for counts, `loseHeart()` `gainHeart()` `keep()` `goBack()` `backToStart()` `goTo(level)` `win()`,
+  `put(thing, {x, y, z})` `turn(thing, degrees)` `launch(metres)` (throws you up).
+- **Asks**: `count(name)` `hearts()` `isLit(thing)` `allLit(kind)` `all(kind)` `near(thing, kind, metres)` `distance(a, b)` `place(thing)` `exists(thing)` `random()` `time()`.
+- `wait(seconds)` goes on later; `wait()` in the next step, sixty in a second. A loop that goes on for long must wait in it, or it is stopped.
 
 ## A good small game
 

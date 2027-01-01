@@ -40,7 +40,7 @@ fn it_works_things_out_as_javascript_does() {
         ("let n = 0; for (let i = 0; i < 5; i++) { if (i === 1) continue; if (i == 4) break; n += i } say(n)", "5"), ("let n = 0; for (const x of [3, 4]) { for (const y of [1, 2]) n += x * y } say(n)", "21"),
         ("say(up(3)); function up(n) { if (n <= 0) { return 0 } return n + up(n - 1) }", "6"), ("let s = ''; while (s.length < 3) { s += 'x' } say(s)", "xxx"),
         ("say(null || 'or'); ", "or"), ("say(0 && missing() ? 1 : 2); function missing() { say('no'); }", "2"), ("say(Math.max(1, 5, 3) + Math.round(2.5) + Math.floor(-1.5))", "6"), ("let x; if (!x) { x = 'a\\tb' } // later\n/* and\n more */ say(x)", "a\tb"),
-        ("let a = 1; { let a = 2; say(a) } ", "2"), ("say(it + ' ' + isLit(it) + ' ' + hearts())", "a false 3"), ("let a = b = 1", "! "),
+        ("let a = 1; { let a = 2; say(a) } ", "2"), ("say(it + ' ' + isLit(it) + ' ' + hearts())", "a false 3"), ("const {x, y: b} = {x: 1, y: 2}, [c, d] = [3, 4]; say(x + b * c - d)", "3"), ("const {x} = {y: 1}; say(x || 'none')", "none"), ("let a = b = 1", "! "),
     ] {
         if out == "! " { assert!(Pack::read(&files(code)).is_err(), "{code}"); continue }
         assert_eq!(says(code), [out], "{code}");
@@ -100,4 +100,14 @@ fn it_throws_one_up_as_high_as_it_says() {
     let mut top = 0.0f64;
     for _ in 0..50 { step(&mut w); top = top.max(w.query_filtered::<&Place, With<Player>>().single(&w).expect("one").at.z) }
     assert!((4.8..5.2).contains(&top), "{top}");
+}
+
+#[test]
+fn what_the_guide_tells_mobius_is_so() {
+    let guide = include_str!("../../../../docs/agent/play.md");
+    let code = guide.split("```js\n").nth(1).and_then(|s| s.split("```").next()).expect("the guide's script");
+    let mut w = world(code);
+    run(&mut w, 2.0);
+    assert!((at(&mut w, "door").z - 2.97).abs() < 0.04, "the door is {} up", at(&mut w, "door").z);
+    for (word, ..) in play_world::code::WORDS { assert!(guide.contains(&format!("`{word}(")) || guide.contains(&format!("`{word}`")), "the guide leaves out {word}") }
 }
