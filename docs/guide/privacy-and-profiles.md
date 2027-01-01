@@ -13,6 +13,7 @@ that leave it are the requests you send to the model services you chose.
 | Synced files | Only if you turn on [sync](sync-and-teams.md): straight to your other computers on the same network, or to the Mobius server you chose, sealed so it can't read them |
 | What you do on a [connected phone](sync-and-teams.md#connect-a-phone) | Between the phone and this computer, sealed, through a relay that can't read it. The relay sees when, how much and from which addresses. The phone keeps a small copy of what you opened there, until you disconnect it |
 | Notifications on that phone, if you turn them on | An empty message through Apple, Google, Mozilla or Microsoft, whichever made the phone's browser. It never says what waits |
+| What email sorting and finding by meaning read, if you turn them on | Nowhere: small models on this computer read it. An email the sorter is unsure of, or one about money, goes to the model you chose for sorting mail, which is a service if you chose one |
 | Mail | Mirrored from your mail account to this computer. Email is shown without scripts or remote images, so no tracking pixels load |
 
 ## The privacy report
