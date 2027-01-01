@@ -5,12 +5,9 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { deskFrom, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { BARS, ROUGH } from '../../video-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 import { webmSeconds } from '../../../src/common/media/webm-length';
-
-// Five seconds of colour bars, 160 × 90, VP8.
-const BARS = Buffer.from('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', 'base64');
-const ROUGH = { version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 1, out: 3, title: 'Lisbon' }, { id: 's2', clip: 'terrace.webm', in: 0, out: 2 }] };
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -339,27 +336,6 @@ async function onTheDesk(cut: unknown, options: Parameters<typeof startModel>[1]
 }
 const card = () => shell().getByRole('complementary', { name: 'Inspector' });
 const filmTools = () => shell().getByRole('toolbar', { name: 'Edit the film' });
-
-test('a film left part way says where on the Desk, shows that moment, and opens there', async () => {
-  await onTheDesk(ROUGH);
-  await timeline().getByRole('option', { name: /^Shot 2: terrace/ }).click();
-  await expect.poll(() => shell().evaluate(() => localStorage.getItem('mobius.stops') ?? '')).toContain('0:02');
-  await shell().keyboard.press('Alt+Home');
-  const film = shell().getByRole('region', { name: 'Carry on' }).locator('.dk-thing').filter({ hasText: 'Offsite recap' });
-  await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
-  await expect(film.locator('.files-recent-look')).toHaveAttribute('data-kind', 'video');
-  // The clips' own address is the shell's.
-  if (!process.env.MOBIUS_E2E_LOCAL) await expect(film.locator('img[src^="data:image"]')).toBeVisible({ timeout: 15_000 });
-  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'film-stop.png') });
-  await shell().reload();
-  await shell().keyboard.press('Alt+Home');
-  await film.locator('.dk-card').click();
-  await expect(timeline()).toBeVisible();
-  // The player says its time as it plays or is moved: it stands on the second shot, so the film stays at 0:02.
-  await shell().getByLabel('Viewer', { exact: true }).dispatchEvent('timeupdate');
-  await shell().keyboard.press('Alt+Home');
-  await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
-});
 
 test('with the Desk on, the chosen shot has its settings beside the film, a page for each part, and the tools stand over the timeline', async () => {
   await onTheDesk(ROUGH);
