@@ -26,7 +26,7 @@ import { TasksGlance } from './apps/tasks/Tasks';
 import { CalendarGlance } from './apps/calendar/Calendar';
 import { SheetsGlance } from './apps/sheets/Sheets';
 import { CodeGlance } from './apps/code/Code';
-import { MakingOf, MusicSub } from './lazy-apps';
+import { Guide, MakingOf, MusicSub } from './lazy-apps';
 import { saveToReader, readerSub } from './apps/browser/reader/Reader';
 import { parseArticle } from './apps/browser/reader/reader-format';
 import { databaseSub } from './apps/database/Database';
@@ -60,8 +60,6 @@ import { askInline } from './launcher/launcher-ask';
 import { NewSpace, SpaceSettings } from './window/spaces/space-settings';
 import { liveTitle, statusText } from './common/library/notes-state';
 import { Pane, SplitDivider } from './window/SplitView';
-import { LearnPanel } from './window/learn/LearnPanel';
-import { LESSONS } from './window/learn/learn';
 import { Setup } from './window/setup/Setup';
 import { saveShare } from './window/split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './review/ReviewBar';
@@ -450,7 +448,7 @@ export function App() {
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <Boundary name="Guide" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} onSetUp={() => { closeLearn(); setSetup('open'); }} /></Boundary>
+            <Boundary name="Guide" onFailed={closeLearn}><Guide app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} onSetUp={() => { closeLearn(); setSetup('open'); }} /></Boundary>
             {resizer('right', 'Resize Guide')}
           </div>
         )}

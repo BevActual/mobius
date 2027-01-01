@@ -5,7 +5,7 @@ import { segmentStart, segmentOf } from '../code-wrap';
 import { mapKeyEvent } from '../code-keys';
 import { useLayoutEffect, useState, useRef, useEffect } from 'react';
 import { typePair, IS_MAC, toggleComment, indentLines, newLine, pasteIndented } from '../code-edit';
-import { lineOf, visualCol, replaceSpans, single, selFrom, selTo, lineStarts, lineEnd, type Step, mapPos, type DocState, editEach, insertText, cursor, selectAll, addNextMatch, selectLine, deleteLines, deleteBy, copyLines, moveLines, addCursorV, home, end, moveH } from '../code-doc';
+import { lineOf, visualCol, replaceSpans, single, selFrom, selTo, lineStarts, lineEnd, fieldPart, type Step, mapPos, type DocState, editEach, insertText, cursor, selectAll, addNextMatch, selectLine, deleteLines, deleteBy, copyLines, moveLines, addCursorV, home, end, moveH } from '../code-doc';
 import type { CodeCompletion } from '@mobius/shared';
 import { fitting } from '../code-lsp';
 import { type VimMode, type VimReg, vimKey } from '../code-vim';
@@ -56,13 +56,20 @@ export function useTyping(w: WithSuggestions, later: Later) {
   /** The suggestion, while it still fits where the cursor is and nothing else is offered there. */
   const ghostShown = ghost && focused && ghost.doc === text && ghost.at === caretAt && choices.length === 0 && !inline ? ghost : null;
 
-  // The hidden field holds the whole text with the primary selection, for input methods and screen readers.
+  // The hidden field holds the text with the primary selection, for input methods and screen readers. Of a long file it
+  // holds the lines round the cursor, as VS Code's does: the browser lays out all a field holds again at every key.
+  const held = useRef({ from: 0, to: 0 });
   useLayoutEffect(() => {
     const el = input.current;
     if (!el || composing.current) return;
-    if (el.value !== text) el.value = text;
     const s = primary;
-    if (el.selectionStart !== selFrom(s) || el.selectionEnd !== selTo(s)) el.setSelectionRange(selFrom(s), selTo(s), s.head < s.anchor ? 'backward' : 'forward');
+    const part = fieldPart(text.length, starts, s.head);
+    const words = text.slice(part.from, part.to);
+    held.current = part;
+    if (el.value !== words) el.value = words;
+    const inPart = (at: number) => Math.min(Math.max(at, part.from), part.to) - part.from;
+    const from = inPart(selFrom(s)), to = inPart(selTo(s));
+    if (el.selectionStart !== from || el.selectionEnd !== to) el.setSelectionRange(from, to, s.head < s.anchor ? 'backward' : 'forward');
   });
 
   /** Scrolls so the primary cursor is in view, with a little room around it; `middle` puts its line a third of the way down. */
@@ -355,10 +362,13 @@ export function useTyping(w: WithSuggestions, later: Later) {
     };
     const readBack = () => {
       if (composing.current) return;
-      const span = diffSpan(doc.current.text, el.value);
-      if (!span) return;
+      const was = doc.current.text;
+      const { from, to } = held.current;
+      const inPart = diffSpan(was.slice(from, to), el.value);
+      if (!inPart) return;
+      const span = { ...inPart, from: inPart.from + from, to: inPart.to + from };
       const at = span.from + span.insert.length;
-      apply({ state: { text: el.value, sels: [cursor(at)], primary: 0 }, changes: [span] }, 'type');
+      apply({ state: { text: was.slice(0, from) + el.value + was.slice(to), sels: [cursor(at)], primary: 0 }, changes: [span] }, 'type');
     };
     const start = () => { composing.current = true; };
     const done = () => { composing.current = false; readBack(); };

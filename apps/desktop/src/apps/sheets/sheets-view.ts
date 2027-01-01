@@ -739,8 +739,9 @@ export function regionAround(values: readonly (readonly string[])[], r: number, 
     grew = false;
     const rowHas = (y: number) => { for (let x = g.c0 - 1; x <= g.c1 + 1; x++) if (filled(y, x)) return true; return false; };
     const colHas = (x: number) => { for (let y = g.r0 - 1; y <= g.r1 + 1; y++) if (filled(y, x)) return true; return false; };
-    if (g.r0 > 0 && rowHas(g.r0 - 1)) { g.r0--; grew = true; }
-    if (rowHas(g.r1 + 1)) { g.r1++; grew = true; }
+    // All the rows there are first: looking down a column costs the block's height, so it isn't done again at every row.
+    while (g.r0 > 0 && rowHas(g.r0 - 1)) g.r0--;
+    while (rowHas(g.r1 + 1)) g.r1++;
     if (g.c0 > 0 && colHas(g.c0 - 1)) { g.c0--; grew = true; }
     if (colHas(g.c1 + 1)) { g.c1++; grew = true; }
   }

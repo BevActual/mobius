@@ -210,7 +210,7 @@ export const hourLabel = (h: number) => (twelveHour() ? formatWith(new Date(2000
 export function allDayOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
   const start = day.getTime();
   const end = addDays(day, 1).getTime();
-  return events.filter((e) => {
+  return onDay(events, day).filter((e) => {
     const s = localDate(e.start).getTime();
     const f = localDate(e.end).getTime();
     if (e.allDay) return s < end && f > start;
@@ -229,7 +229,7 @@ export function placeDay(events: readonly CalendarEvent[], day: Date, minimum = 
   const dayStart = day.getTime();
   const dayEnd = addDays(day, 1).getTime();
   const minutes = (t: number) => (t - dayStart) / 60000;
-  const timed = events
+  const timed = onDay(events, day)
     .filter((e) => !e.allDay)
     .map((event) => ({ event, s: localDate(event.start).getTime(), f: localDate(event.end).getTime() }))
     .filter(({ s, f }) => (s < dayEnd && f > dayStart) || (s === f && s >= dayStart && s < dayEnd))
@@ -258,18 +258,46 @@ export function placeDay(events: readonly CalendarEvent[], day: Date, minimum = 
   return placed;
 }
 
-/** Events that start on or cover a day, all-day ones first: what a month cell lists. */
-export function eventsOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
-  // The whole day, from midnight, whatever time `day` carries: "today" asked at 7 pm still has its morning.
-  const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const start = midnight.getTime();
-  const end = addDays(midnight, 1).getTime();
-  const on = events.filter((e) => {
-    const s = localDate(e.start).getTime();
+const byDays = new WeakMap<readonly CalendarEvent[], { days: Map<string, number[]>; long: number[] }>();
+/** Longer than this, an event is looked at for every day instead of being written down under each of its days. */
+const LONG_DAYS = 400;
+/**
+ * Which events are on which day, worked out once for a list: Year asks for every day of it, and looking through all the
+ * events each time held the window for seconds.
+ */
+function daysOfEvents(events: readonly CalendarEvent[]): { days: Map<string, number[]>; long: number[] } {
+  const had = byDays.get(events);
+  if (had) return had;
+  const days = new Map<string, number[]>();
+  const long: number[] = [];
+  events.forEach((e, at) => {
+    const from = localDate(e.start);
     const f = localDate(e.end).getTime();
-    return (s < end && f > start) || (s === f && s >= start && s < end);
+    if (f - from.getTime() > LONG_DAYS * 86_400_000) { long.push(at); return; }
+    const first = addDays(from, 0);
+    for (let d = first; d.getTime() < f || (d === first && from.getTime() === f); d = addDays(d, 1)) {
+      const key = isoDay(d);
+      const on = days.get(key);
+      if (on) on.push(at); else days.set(key, [at]);
+    }
   });
-  return on.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+  const made = { days, long };
+  byDays.set(events, made);
+  return made;
+}
+
+/** Events that start on or cover a day, in the order they are in. */
+function onDay(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
+  const { days, long } = daysOfEvents(events);
+  const start = addDays(day, 0).getTime();
+  const end = addDays(day, 1).getTime();
+  const all = long.filter((at) => localDate(events[at]!.start).getTime() < end && localDate(events[at]!.end).getTime() > start);
+  return [...(days.get(isoDay(day)) ?? []), ...all].sort((a, b) => a - b).map((at) => events[at]!);
+}
+
+/** Events that start on or cover a day, all-day ones first: what a month cell lists. The whole day, whatever time `day` carries: "today" asked at 7 pm still has its morning. */
+export function eventsOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
+  return onDay(events, day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
 }
 
 /** When the working day ends, for the Glance's free time. */
