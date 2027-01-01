@@ -51,8 +51,8 @@ test('the address field navigates, and the tab list follows the page title', { t
   await address().fill(fixture.origin.replace('http://', '') + '/second');
   await address().press('Enter');
   await expect(tabTitles()).toHaveText(['Second page']);
-  await expect(mobius.shell.getByRole('button', { name: 'Back' })).toBeEnabled();
-  await mobius.shell.getByRole('button', { name: 'Back' }).click();
+  await expect(mobius.shell.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
+  await mobius.shell.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(tabTitles()).toHaveText(['Fixture home']);
   await expect(mobius.shell.getByRole('button', { name: 'Forward' })).toBeEnabled();
 });
@@ -116,7 +116,7 @@ test('window.open becomes a new tab for web addresses only, and pages cannot nav
 });
 
 test('a new tab shows the start page instead of a page view, and closing the last tab opens a fresh one', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  await mobius.shell.getByTitle('New tab (Ctrl+T)').click();
+  await mobius.shell.getByTitle('New tab (Ctrl+T)').first().click();
   await expect(tabTitles()).toHaveCount(2);
   // Mobius draws the start page itself: no page view shows, so nothing of it reaches a web page.
   const start = mobius.shell.getByRole('region', { name: 'New tab' });
@@ -152,7 +152,7 @@ test('the launcher hides the native page while open and returns focus on Escape'
 });
 
 test('the launcher finds an open page and activates it', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  await mobius.shell.getByTitle('New tab (Ctrl+T)').click();
+  await mobius.shell.getByTitle('New tab (Ctrl+T)').first().click();
   await expect(tabTitles()).toHaveCount(2);
   await mobius.shell.keyboard.press('Control+K');
   await mobius.shell.keyboard.type('fixture');
