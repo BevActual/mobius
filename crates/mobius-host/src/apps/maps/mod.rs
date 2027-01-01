@@ -125,7 +125,7 @@ impl Streets {
         match (fetched, kept) {
             (Ok(bytes), _) => {
                 // A tile that could not be kept is only asked for again.
-                if let Some(folder) = file.parent() && std::fs::create_dir_all(folder).is_ok() && std::fs::write(&file, &bytes).is_ok() {
+                if mobius_save::whole(&file, &bytes).is_ok() {
                     self.tidy(bytes.len() as u64);
                 }
                 Ok(bytes)

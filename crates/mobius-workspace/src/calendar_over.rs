@@ -65,9 +65,7 @@ pub fn keep_changes(now: &Path, base: &Path, calendar: &str, all: &[Change]) -> 
             let _ = fs::remove_file(&to);
             continue;
         }
-        fs::create_dir_all(root.join(FOLDER)).map_err(|e| e.to_string())?;
-        let temp = to.with_extension("ics.mobius-tmp");
-        fs::write(&temp, write(calendar, &events, &[])).and_then(|()| fs::rename(&temp, &to)).map_err(|e| e.to_string())?;
+        mobius_save::whole(&to, write(calendar, &events, &[])).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
