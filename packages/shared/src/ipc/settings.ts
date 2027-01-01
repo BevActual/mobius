@@ -198,6 +198,12 @@ export interface PreferencesSettings {
   appAccess: AppAccess;
   /** Filling in and clicking on websites: one yes covers a site for the job, or every step is asked about. */
   websiteUse: WebsiteUse;
+  /** How each app tells you something while Mobius is in the background. What is not chosen is as `NOTICE_USUAL`. */
+  appNotices: Partial<Record<NoticeApp, NoticeHow>>;
+  /** Whose new mail is worth telling: the people in Contacts, or everyone. */
+  mailNoticesFrom: 'contacts' | 'everyone';
+  /** Which messages are: every conversation that isn't muted, or only those to you alone and where you are named. */
+  messagesNoticesFrom: 'everyone' | 'direct';
   /** Dollars a month at which models that are paid for by what they are asked are not asked any more; 0 for no limit. */
   monthLimit: number;
   /** The percent of it at which Mobius says so; 0 for never. */
@@ -274,7 +280,16 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+/** The apps that can tell you something, and how. */
+export type NoticeApp = 'calendar' | 'mail' | 'messages' | 'tasks' | 'browser' | 'money';
+export type NoticeHow = 'sound' | 'silent' | 'off';
+/** How each does it until you choose (crates/mobius-host/src/notify.rs `of_app` holds to the same). */
+export const NOTICE_USUAL: Record<NoticeApp, NoticeHow> = { calendar: 'sound', mail: 'silent', messages: 'sound', tasks: 'sound', browser: 'sound', money: 'silent' };
+/** How an app tells you something, by what is chosen. */
+export const noticeOf = (p: Pick<PreferencesSettings, 'appNotices' | 'notifyDownloads'>, app: NoticeApp): NoticeHow =>
+  app === 'browser' && !p.notifyDownloads ? 'off' : p.appNotices?.[app] ?? NOTICE_USUAL[app];
+
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -328,6 +343,9 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
   websiteUse: oneOf<WebsiteUse>('job', 'ask'),
+  appNotices: (v): v is PreferencesSettings['appNotices'] => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([app, how]) => app in NOTICE_USUAL && ['sound', 'silent', 'off'].includes(how as string)),
+  mailNoticesFrom: oneOf<PreferencesSettings['mailNoticesFrom']>('contacts', 'everyone'),
+  messagesNoticesFrom: oneOf<PreferencesSettings['messagesNoticesFrom']>('everyone', 'direct'),
   monthLimit: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000,
   monthTellAt: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 95,
   backupWhen: oneOf<PreferencesSettings['backupWhen']>('', 'night', 'week'),

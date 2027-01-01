@@ -373,8 +373,15 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'alerts', label: 'Alerts', rows: [
         row('notify-needs-you', 'When it needs you', 'Tell me when Mobius is waiting for my answer.', 'notify me', 'alerts', 'approval', 'waiting', 'banner', 'do not disturb'),
         row('notify-finished', 'When a request finishes', 'Tell me when Mobius has finished or has stopped because of a problem.', 'notify me', 'alerts', 'done', 'complete', 'failed', 'do not disturb'),
-        row('notify-downloads', 'When a download finishes', 'Tell me when a file has finished downloading.', 'notify me', 'alerts', 'downloads', 'file', 'do not disturb'),
         row('quiet-hours', 'Quiet hours', 'No notifications between these times, except when Mobius is about to go ahead on its own.', 'do not disturb', 'focus', 'night', 'sleep', 'schedule', 'silence', 'quiet time'),
+      ] },
+      { id: 'by-app', label: 'By app', rows: [
+        row('notify-calendar', 'Calendar', 'When an event’s alert comes, with a sound, without one or not at all.', 'alerts', 'events', 'reminder', 'notifications'),
+        row('notify-mail', 'Mail', 'When mail comes, from people in your contacts or from everyone.', 'alerts', 'new mail', 'email', 'contacts', 'notifications'),
+        row('notify-messages', 'Messages', 'When a message comes, in every conversation or only to you.', 'alerts', 'chat', 'mentions', 'direct', 'notifications'),
+        row('notify-tasks', 'Tasks', 'When a task with a time is due.', 'alerts', 'reminder', 'due', 'notifications'),
+        row('notify-downloads', 'Browser', 'When a download finishes.', 'alerts', 'downloads', 'file', 'do not disturb', 'notifications'),
+        row('notify-money', 'Finance', 'When something you asked to be told about happens.', 'alerts', 'rules', 'prices', 'notifications'),
       ] },
       { id: 'sounds', label: 'Sounds', rows: [
         row('mute-sounds', 'Mute notification sounds', 'Notifications arrive without a sound.', 'mute sounds', 'silence', 'quiet', 'chime', 'audio'),

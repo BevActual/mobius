@@ -29,6 +29,11 @@ pub fn app_access_default() -> Value {
     Value::Object(APP_ACCESS_APPS.iter().map(|app| ((*app).to_owned(), json!("follow"))).collect())
 }
 
+/// The apps that can tell the person something, each with a sound, without one, or not at all.
+fn is_app_notices(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| o.iter().all(|(app, how)| ["calendar", "mail", "messages", "tasks", "browser", "money"].contains(&app.as_str()) && one_of(how, &["sound", "silent", "off"])))
+}
+
 /// Exactly those apps, each at one of the levels.
 pub fn is_app_access(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
@@ -154,7 +159,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 67] = [
+static FIELDS: [Field; 70] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -233,11 +238,17 @@ static FIELDS: [Field; 67] = [
     Field { name: "foresightModel", default: || json!(""), check: is_quick_model },
     Field { name: "foresightWriter", default: || json!(""), check: is_quick_model },
     Field { name: "appAccess", default: app_access_default, check: is_app_access },
-    // On websites: one yes covers a site for the job, or every step is asked about; and the sites with a rule of their own.
+    // What a month of online models may cost, in dollars (0 for no limit), and the percent of it that is worth saying.
     Field { name: "monthLimit", default: || json!(0), check: |v| v.as_u64().is_some_and(|n| n <= 10_000) },
     Field { name: "monthTellAt", default: || json!(80), check: |v| v.as_u64().is_some_and(|n| n <= 95) },
+    // Every night, every week or never, and the folder it goes to.
     Field { name: "backupWhen", default: || json!(""), check: |v| one_of(v, &["", "night", "week"]) },
     Field { name: "backupTo", default: || json!(""), check: |v| v.as_str().is_some_and(|p| p.is_empty() || (p.len() <= 1000 && std::path::Path::new(p).is_absolute())) },
+    // How each app tells the person something while Mobius is in the background; whose mail and which messages.
+    Field { name: "appNotices", default: || json!({}), check: is_app_notices },
+    Field { name: "mailNoticesFrom", default: || json!("contacts"), check: |v| one_of(v, &["contacts", "everyone"]) },
+    Field { name: "messagesNoticesFrom", default: || json!("everyone"), check: |v| one_of(v, &["everyone", "direct"]) },
+    // On websites: one yes covers a site for the job, or every step is asked about; and the sites with a rule of their own.
     Field { name: "websiteUse", default: || json!("job"), check: |v| one_of(v, &["job", "ask"]) },
     Field { name: "websiteRules", default: || json!([]), check: is_website_rules },
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },

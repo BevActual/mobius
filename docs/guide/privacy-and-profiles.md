@@ -69,7 +69,22 @@ conversations, notes, tasks, memory, schedules and settings. Downloaded local mo
 ## Notifications
 
 **Settings › Notifications** chooses when Mobius may tell you something while you are in another window: when it needs
-you, when a request finishes, and when a download finishes. **Quiet hours** holds them back between times you choose. **Keep the computer awake while working** (Settings ›
+you, and when a request finishes. **Quiet hours** holds all of them back between times you choose.
+
+**By app** sets each app to **With sound**, **Without sound** or **Off**:
+
+| App | When |
+| --- | --- |
+| **Calendar** | An event's alert comes |
+| **Mail** | New mail comes, from people in your contacts or from everyone |
+| **Messages** | A message comes, in every conversation that isn't muted or only to you. Services are asked once a minute while Mobius is in the background |
+| **Tasks** | A task with a time is due |
+| **Browser** | A download finishes |
+| **Finance** | Something you asked to be told about happens |
+
+A notice names who wrote, never what they wrote.
+
+**Keep the computer awake while working** (Settings ›
 General) stops the computer sleeping while Mobius is working on a request: while it is plugged in, always, or never. It
 starts as while plugged in.
 

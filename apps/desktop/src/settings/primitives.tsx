@@ -16,14 +16,15 @@ export type JobIcon = keyof typeof JOB_ICONS;
  * `tucked` leaves it off the page: for a technical setting Mobius decides well by itself, while it is as it came. Search
  * still finds it, and once shown it stays until the page is left, so choosing the usual value again doesn't take it away.
  */
-export function Row({ path, title, description, children, highlight, tucked = false, job }: { path: string; title: string; description?: string; children?: ReactNode; highlight?: boolean; tucked?: boolean; /** Drawn as a card with this icon: a job, and the model that does it (Settings › Models). */ job?: JobIcon }) {
+export function Row({ path, title, description, children, highlight, tucked = false, job, icon }: { path: string; title: string; description?: string; children?: ReactNode; highlight?: boolean; tucked?: boolean; /** Drawn as a card with this icon: a job, and the model that does it (Settings › Models). */ job?: JobIcon; /** An app's own icon, beside its name. */ icon?: ReactNode }) {
   const seen = useRef(false);
   if (highlight || !tucked) seen.current = true;
   if (!seen.current) return null;
   return (
-    <section className={job ? 'srow job-card' : 'srow'} data-setting={path} {...(highlight ? { 'data-highlight': 'true' } : {})} aria-labelledby={`${path}-title`}>
+    <section className={job ? 'srow job-card' : icon ? 'srow with-icon' : 'srow'} data-setting={path} {...(highlight ? { 'data-highlight': 'true' } : {})} aria-labelledby={`${path}-title`}>
       <div className="srow-head">
         {job && <svg className="job-icon" viewBox="0 0 20 20" aria-hidden="true" data-job={job}>{JOB_ICONS[job]}</svg>}
+        {icon}
         <h3 id={`${path}-title`} className="srow-title">{title}</h3>
         {description && <p className="srow-desc">{description}</p>}
       </div>

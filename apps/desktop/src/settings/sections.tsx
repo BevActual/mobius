@@ -31,7 +31,8 @@ import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissi
 import { Remembered } from './Remembered';
 import type { Item } from '../mobius/conversation';
 import type { BrowserSettings, ClockChoice, StayAwake, WeekStartChoice } from '@mobius/shared';
-import { BROWSER_ZOOMS } from '@mobius/shared';
+import { BROWSER_ZOOMS, noticeOf, type NoticeApp, type NoticeHow } from '@mobius/shared';
+import { AppIcon } from './AppsPage';
 
 export interface SectionProps {
   subpage: string;
@@ -1276,6 +1277,7 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
 export function NotificationsSection({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => rowPath('notifications', subpage, row);
   const set = (change: Partial<PreferencesSettings>) => void onPreferences(change);
+  if (subpage === 'by-app') return <NoticesByApp path={path} highlight={highlight} preferences={preferences} set={set} />;
   if (subpage === 'sounds') {
     return (
       <Row path={path('mute-sounds')} title="Mute notification sounds" description="Notifications arrive without a sound." highlight={highlight === 'mute-sounds'}>
@@ -1285,17 +1287,45 @@ export function NotificationsSection({ subpage, highlight, preferences, onPrefer
   }
   return (
     <>
-      <p className="srow-text">Mobius only tells you when it is in the background. The notice says what kind of thing happened, never what was asked or answered.</p>
+      <p className="srow-text">Mobius only tells you when it is in the background. A notice says what kind of thing happened or who wrote, never what was asked, answered or written.</p>
       <Row path={path('notify-needs-you')} title="When it needs you" description="Tell me when Mobius is waiting for my answer." highlight={highlight === 'notify-needs-you'}>
         <Toggle label="When it needs you" checked={preferences.notifyNeedsYou} onChange={(notifyNeedsYou) => set({ notifyNeedsYou })} />
       </Row>
       <Row path={path('notify-finished')} title="When a request finishes" description="Tell me when Mobius has finished or has stopped because of a problem." highlight={highlight === 'notify-finished'}>
         <Toggle label="When a request finishes" checked={preferences.notifyFinished} onChange={(notifyFinished) => set({ notifyFinished })} />
       </Row>
-      <Row path={path('notify-downloads')} title="When a download finishes" description="Tell me when a file has finished downloading." highlight={highlight === 'notify-downloads'}>
-        <Toggle label="When a download finishes" checked={preferences.notifyDownloads} onChange={(notifyDownloads) => set({ notifyDownloads })} />
-      </Row>
       <QuietHours path={path('quiet-hours')} highlight={highlight === 'quiet-hours'} from={preferences.quietFrom} to={preferences.quietTo} onChange={(quietFrom, quietTo) => set({ quietFrom, quietTo })} />
+    </>
+  );
+}
+
+const HOW: { value: NoticeHow; label: string }[] = [{ value: 'sound', label: 'With sound' }, { value: 'silent', label: 'Without sound' }, { value: 'off', label: 'Off' }];
+const NOTICES: { app: NoticeApp; row: string; when: string }[] = [
+  { app: 'calendar', row: 'notify-calendar', when: 'When an event’s alert comes' },
+  { app: 'mail', row: 'notify-mail', when: 'When mail comes' },
+  { app: 'messages', row: 'notify-messages', when: 'When a message comes' },
+  { app: 'tasks', row: 'notify-tasks', when: 'When a task with a time is due' },
+  { app: 'browser', row: 'notify-downloads', when: 'When a download finishes' },
+  { app: 'money', row: 'notify-money', when: 'When something you asked to be told about happens' },
+];
+
+/** How each app tells you something: with a sound, without one, or not at all. */
+function NoticesByApp({ path, highlight, preferences, set }: { path: (row: string) => string; highlight: string | null; preferences: PreferencesSettings; set: (change: Partial<PreferencesSettings>) => void }) {
+  const choose = (app: NoticeApp, how: NoticeHow) => set({ appNotices: { ...preferences.appNotices, [app]: how }, ...(app === 'browser' ? { notifyDownloads: how !== 'off' } : {}) });
+  return (
+    <>
+      {NOTICES.map(({ app, row, when }) => {
+        const how = noticeOf(preferences, app), name = appName(app as AppId);
+        return (
+          <Row key={app} path={path(row)} title={name} icon={<AppIcon id={app} />} description={when} highlight={highlight === row}>
+            <span className="notice-how">
+              {app === 'mail' && how !== 'off' && <Select label="Whose mail" hideLabel value={preferences.mailNoticesFrom ?? 'contacts'} choices={[{ value: 'contacts', label: 'People in my contacts' }, { value: 'everyone', label: 'Everyone' }]} onChange={(v) => set({ mailNoticesFrom: v as PreferencesSettings['mailNoticesFrom'] })} />}
+              {app === 'messages' && how !== 'off' && <Select label="Which messages" hideLabel value={preferences.messagesNoticesFrom ?? 'everyone'} choices={[{ value: 'everyone', label: 'Everything' }, { value: 'direct', label: 'Only to me' }]} onChange={(v) => set({ messagesNoticesFrom: v as PreferencesSettings['messagesNoticesFrom'] })} />}
+              <Select label={`${name} notifications`} hideLabel value={how} choices={HOW} onChange={(v) => choose(app, v as NoticeHow)} />
+            </span>
+          </Row>
+        );
+      })}
     </>
   );
 }

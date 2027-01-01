@@ -142,6 +142,18 @@ impl Bridge {
     }
 
     /// Shows a notice; while testing it is recorded instead, because a test window never has the focus and nobody is watching.
+    /// Tells something for an app, as the person chose for it; false when it was not shown.
+    pub(super) fn tell_for(&self, app: &str, title: String, body: String) -> bool {
+        let prefs = lock(&self.preferences).get();
+        let told = notify::of_app(&prefs, app)
+            .map(|silent| Notice { kind: "reminder", title, body, conversation: None, silent })
+            .and_then(|n| notify::hush(n, notify::quiet_now(&prefs)));
+        if let Some(notice) = &told {
+            self.tell(notice);
+        }
+        told.is_some()
+    }
+
     pub(super) fn tell(&self, notice: &Notice) {
         if let Some(c) = &notice.conversation {
             *lock(&self.last_notice) = Some((c.clone(), std::time::Instant::now()));

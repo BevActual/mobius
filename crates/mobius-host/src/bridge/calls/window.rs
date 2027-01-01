@@ -35,8 +35,8 @@ impl Bridge {
                 _ => json!({ "ok": false, "message": "that is not a Mobius settings file" }),
             }),
 
-            // A reminder the person set (a task's time, an event's alert): told by the system while Mobius is in the
-            // background; the window shows its own pill while it has the focus.
+            // What an app has to say (a task's time, an event's alert, new mail): told by the system while Mobius is in the
+            // background, as the person chose for that app, and not in quiet hours; the window shows its own pill while it has the focus.
             ("notices", "remind") => {
                 let words = |i: usize, most: usize| arg(i).as_str().unwrap_or("").trim().chars().take(most).collect::<String>();
                 let (title, body) = (words(0, 120), words(1, 200));
@@ -46,9 +46,8 @@ impl Bridge {
                 if self.focused() {
                     return Ok(json!({ "ok": true, "shown": false }));
                 }
-                let silent = lock(&self.preferences).get().get("muteSounds").and_then(Value::as_bool).unwrap_or(false);
-                self.tell(&Notice { kind: "reminder", title, body, conversation: None, silent });
-                Ok(json!({ "ok": true, "shown": true }))
+                let app = arg(2).as_str().unwrap_or("calendar").to_owned();
+                Ok(json!({ "ok": true, "shown": self.tell_for(&app, title, body) }))
             }
             ("share", "status") => Ok(self.mcp_server.status()),
             ("share", "token") => Ok(self.mcp_server.reveal_token().map_or(Value::Null, Value::String)),

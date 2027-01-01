@@ -69,6 +69,7 @@ import { ShortcutSheet } from './window/ShortcutSheet';
 import { shortcutSheet } from './window/shortcut-sheet';
 
 import { useWatchHere } from './window/desk/away';
+import { useNotices } from './window/useNotices';
 import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, NO_PANELS } from './window/parts';
 import { useAppData } from './window/useAppData';
 import { usePanes } from './window/usePanes';
@@ -112,6 +113,7 @@ export function App() {
   const w13 = { ...w12, ...useAsking(w12) };
   const w14 = { ...w13, ...useMenus(w13) };
   const w15 = { ...w14, ...useRequests(w14) };
+  useNotices(w14.preferences.value);
   const w = { ...w15, ...paneContentOf(w15) };
   later.current = w;
   const {

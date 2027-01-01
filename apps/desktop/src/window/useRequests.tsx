@@ -198,7 +198,7 @@ export function useRequests(w: WithMenus) {
         const said = alertSaid(due, now);
         setAlerting({ event: due, said });
         // In the background, the system says it too (the pill is for when the window is in front).
-        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar').catch(() => undefined);
+        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar', 'calendar').catch(() => undefined);
       }
     };
     void look();
@@ -235,7 +235,7 @@ export function useRequests(w: WithMenus) {
       reminded.current.add(due.key);
       setReminding(due);
       const said = reminderSaid(due);
-      void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
+      void window.mobius.notices?.remind(said.title, said.body, 'tasks').catch(() => undefined);
     };
     void look();
     const timer = window.setInterval(() => void look(), 30_000);

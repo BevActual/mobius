@@ -24,6 +24,20 @@ fn flag(prefs: &Value, name: &str) -> bool {
     prefs.get(name).and_then(Value::as_bool).unwrap_or(false)
 }
 
+/// How an app tells the person something (Settings, Notifications, By app): None when it does not, else whether it is
+/// silent. What was never chosen is as it is set here.
+pub fn of_app(prefs: &Value, app: &str) -> Option<bool> {
+    // The older switch for downloads still turns them off.
+    if app == "browser" && !flag(prefs, "notifyDownloads") {
+        return None;
+    }
+    let usual = if matches!(app, "mail" | "money") { "silent" } else { "sound" };
+    match prefs.pointer(&format!("/appNotices/{app}")).and_then(Value::as_str).unwrap_or(usual) {
+        "off" => None,
+        how => Some(how == "silent" || flag(prefs, "muteSounds")),
+    }
+}
+
 /// `notification` is a checked agent notification (`{method, params}`); `focused` says whether a Mobius window has the focus.
 pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Option<Notice> {
     if focused || notification.get("method").and_then(Value::as_str) != Some("agent.event") {
@@ -100,16 +114,14 @@ const MAX_BODY: usize = 80;
 
 /// A download that has just finished: `before` and `after` are the list entries (`{name, state, ...}`) either side of the change.
 pub fn decide_download_notice(before: Option<&Value>, after: &Value, prefs: &Value, focused: bool) -> Option<Notice> {
-    if focused || !flag(prefs, "notifyDownloads") {
-        return None;
-    }
+    let silent = of_app(prefs, "browser").filter(|_| !focused)?;
     let state = |v: &Value| v.get("state").and_then(Value::as_str).map(str::to_owned);
     if before.and_then(state).as_deref() != Some("downloading") || state(after).as_deref() != Some("done") {
         return None;
     }
     let name = after.get("name").and_then(Value::as_str)?;
     let body: String = if name.chars().count() > MAX_BODY { format!("{}…", name.chars().take(MAX_BODY - 1).collect::<String>()) } else { name.to_owned() };
-    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, silent: flag(prefs, "muteSounds") })
+    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, silent })
 }
 
 /// Entries of a download list by id, for comparing one list with the next.
@@ -128,6 +140,18 @@ mod tests {
         let mut e = json!({ "kind": kind });
         e.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         json!({ "method": "agent.event", "params": { "conversation": "c-main-abc", "turn": 1, "event": e } })
+    }
+
+    #[test]
+    fn each_app_tells_with_a_sound_without_one_or_not_at_all() {
+        let mut p = prefs();
+        assert_eq!([of_app(&p, "calendar"), of_app(&p, "messages"), of_app(&p, "mail"), of_app(&p, "money")], [Some(false), Some(false), Some(true), Some(true)]);
+        p["appNotices"] = json!({ "calendar": "off", "mail": "sound", "browser": "silent" });
+        assert_eq!([of_app(&p, "calendar"), of_app(&p, "mail"), of_app(&p, "browser")], [None, Some(false), Some(true)]);
+        p["muteSounds"] = json!(true);
+        assert_eq!(of_app(&p, "mail"), Some(true), "muted for all of Mobius");
+        p["notifyDownloads"] = json!(false);
+        assert_eq!(of_app(&p, "browser"), None);
     }
 
     #[test]

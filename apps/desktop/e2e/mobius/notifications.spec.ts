@@ -84,6 +84,34 @@ test('each kind of alert can be turned off, and sounds can be muted', async () =
   expect(await notices()).toHaveLength(1);
 });
 
+test('each app tells with a sound, without one or not at all, and mail names who wrote but not what', async () => {
+  await start([]);
+  const remind = (title: string, app: string) => shell().evaluate(([t, a]) => window.mobius.notices!.remind(t!, 'x', a as 'calendar'), [title, app]);
+  await remind('Lunch', 'calendar');
+  expect(await notices()).toMatchObject([{ kind: 'reminder', title: 'Lunch', silent: false }]);
+  await openPage('Notifications', 'By app');
+  await choose(page(), 'Calendar notifications', 'Off');
+  await choose(page(), 'Tasks notifications', 'Without sound');
+  await choose(page(), 'Whose mail', 'Everyone');
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.appNotices, p.mailNoticesFrom]))).toEqual([{ calendar: 'off', tasks: 'silent' }, 'everyone']);
+  await remind('Dinner', 'calendar');
+  await remind('Call Ana', 'tasks');
+  expect((await notices()).slice(1)).toMatchObject([{ title: 'Call Ana', silent: true }]);
+  // Mail that comes while another window is in front.
+  await shell().evaluate(async () => {
+    document.hasFocus = () => false;
+    const one = (id: string) => ({ id, from: { name: 'Ana Ruiz', email: 'ana@example.com' }, seen: false, subject: 'The secret plan' });
+    let inbox = [one('1')];
+    window.mobius.mail!.list = () => Promise.resolve(inbox as never);
+    await window.mobius.mail!.saveDraft({ to: 'a@example.com', body: 'x' });
+    await new Promise((done) => setTimeout(done, 500));
+    inbox = [one('2'), ...inbox];
+    await window.mobius.mail!.saveDraft({ to: 'b@example.com', body: 'x' });
+  });
+  await expect.poll(async () => (await notices()).at(-1)).toMatchObject({ title: 'Ana Ruiz', body: 'New mail', silent: true });
+  expect(JSON.stringify(await notices())).not.toContain('secret');
+});
+
 test('a finished download is announced ', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([]);
   const address = shell().getByRole('textbox', { name: 'Address or question' });
