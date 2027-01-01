@@ -70,7 +70,7 @@ fn feet(mut commands: Commands, building: Res<crate::build::Building>, resting: 
     (*far, *left) = (0.0, !*left);
     let under = physics.0.cast_ray(&Ray::new(at.at + Vector::Z * 0.3, -Vector::Z), 0.8, true, QueryFilter::default().exclude_sensors().exclude_rigid_body(own.0));
     let ground = under.and_then(|(c, _)| Entity::try_from_bits(physics.0.colliders.get(c)?.user_data as u64)).and_then(|e| things.get(e).ok()).and_then(|t| playing.0.kinds[t.kind].body.ground);
-    let (name, loud, speed) = match ground { None => ("step", 0.16, 1.0), Some(Ground::Grass) => ("step-grass", STEP, 1.0), Some(Ground::Stone) => ("step-stone", STEP, 1.0), Some(Ground::Wood) => ("step-wood", STEP, 1.0), /* Snow gives way like grass, and lower. */ Some(Ground::Snow) => ("step-grass", STEP, 0.72) };
+    let (name, loud, speed) = match ground { None => ("step", 0.16, 1.0), Some(Ground::Grass) => ("step-grass", STEP, 1.0), Some(Ground::Stone) => ("step-stone", STEP, 1.0), Some(Ground::Wood) => ("step-wood", STEP, 1.0), Some(Ground::Snow) => ("step-snow", STEP, 1.0) };
     // A game that brings a step of its own has it everywhere else.
     once(&mut commands, &sounds, if sounds.all.contains_key(name) { name } else { "land" }, loud, speed * if *left { 0.94 } else { 1.05 });
 }
