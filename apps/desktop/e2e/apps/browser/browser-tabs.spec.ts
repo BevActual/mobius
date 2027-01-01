@@ -205,7 +205,8 @@ test('Air Traffic Control: a site set to open in a space sends its new tabs ther
   await expect(titles()).toHaveText(['Fixture home']);
   await shell().keyboard.press('Control+Alt+ArrowRight');
   await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
-  await shell().keyboard.press('Control+t');
+  // Ctrl+T opens the Desk, as in every app; this one is a new page in the space.
+  await shell().getByTitle('New tab (Ctrl+T)').first().click();
   await expect(address()).toBeFocused();
   await address().fill(fixture.origin + '/second');
   await address().press('Enter');
