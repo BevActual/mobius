@@ -524,3 +524,4 @@
 .space-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
 .space-where { color: var(--muted); font-size: var(--fs-sm); }
 .space-files [data-gone] .space-name { color: var(--muted); }
+.srow-body .space-size:not(:last-child) { margin-right: var(--sp-3); }
