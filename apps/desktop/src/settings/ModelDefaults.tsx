@@ -26,11 +26,17 @@ export function currentKey(catalog: ModelCatalog): string {
   return '';
 }
 
+/** Where a pop-up's choice runs: its service's name, or this computer. */
+const whereOf = (catalog: ModelCatalog, key: string): string => {
+  const [kind, id] = key.split('|');
+  return kind === 'local' ? 'On this computer' : catalog.groups.find((g) => g.kind === kind && g.id === id)?.name ?? '';
+};
+
 /**
  * The chat model, as a pop-up of every model the connected gateways offer (and the ones on this computer). Choosing
  * one moves the agent to it, the same way the message box's model menu does. Connecting a service is in AI services.
  */
-export function ChatModelPopUp({ localContext, onChanged }: { localContext: number; onChanged?: () => void }) {
+export function ChatModelPopUp({ localContext, onChanged, onWhere }: { localContext: number; onChanged?: () => void; /** Told where the chosen model runs: this computer, or the service it is on. */ onWhere?: (where: string) => void }) {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -38,6 +44,8 @@ export function ChatModelPopUp({ localContext, onChanged }: { localContext: numb
     setCatalog(asCatalog(got));
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
+  const where = catalog ? whereOf(catalog, currentKey(catalog)) : '';
+  useEffect(() => { onWhere?.(where); }, [onWhere, where]);
   if (catalog === null) return <span className="srow-text" role="status">Loading models…</span>;
   const groups = catalog.groups.filter((g) => g.models.length > 0);
   if (groups.length === 0) return <span className="srow-text">None yet. Add one in AI services below.</span>;
@@ -164,7 +172,7 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
   const description = `Makes pictures for Photo, Design and Slides when you ask. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each picture may cost money on that service.'}`
     // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
     + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
-  if (choices === null) return <Row path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+  if (choices === null) return <Row job="pictures" path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
     setProblem(null);
     const api = window.mobius.providers;
@@ -177,7 +185,7 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
   // A model its service has closed since it was chosen shows as the one used in its place.
   const value = [chosen, chosen && used].find((v) => choices.some((c) => `${c.gateway}|${c.model}` === v)) || 'none';
   return (
-    <Row path={path} title="Pictures" description={description} highlight={highlight}>
+    <Row job="pictures" path={path} title="Pictures" description={description} highlight={highlight}>
       <Select label="Image model" hideLabel value={value} onChange={(v) => void choose(v)}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
       <HereInSettings which="pictures" onReady={() => void load()} onRemoved={() => void load()} />
@@ -284,7 +292,7 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
     await load();
   };
   return (
-    <Row path={path} title="Video" description={description} highlight={highlight}>
+    <Row job="video" path={path} title="Video" description={description} highlight={highlight}>
       {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text">None yet</span> : (
         <Select label="Video model" hideLabel value={got.chosen} onChange={(v) => void choose(v)} choices={got.choices.map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: c.gatewayName }))} />
       )}
@@ -313,7 +321,7 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
     ON_THIS_COMPUTER.has(gateway) ? 'It runs on this computer: free, and nothing is sent.'
       : gateway === OWN_SERVER ? 'The sound is sent to your own server.'
       : 'The sound is sent to that service and may cost money there. With None, nothing is sent.'}`;
-  if (got === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+  if (got === null) return <Row job="hearing" path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const { services = [], url = '' } = got;
   // A model just chosen shows at once, by its name, while the list with it is on its way.
   const [, ...named] = chosen.split('|');
@@ -336,7 +344,7 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
   const gateways = [...new Set(choices.map((c) => c.gatewayName))];
   const value = naming ? 'another' : choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
   return (
-    <Row path={path} title="Hearing" description={description} highlight={highlight}>
+    <Row job="hearing" path={path} title="Hearing" description={description} highlight={highlight}>
       <Select label="Hearing model" hideLabel value={value} onChange={choose}
         choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g }))),
           ...(services.length ? [{ value: 'another', label: 'Another model…', group: 'Not listed' }] : [])]} />

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { Select, useKeyboardClaim } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
+import { ModelsHere } from './ModelsHere';
+import { speaksWith } from './Voice';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../apps/browser/site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
@@ -294,29 +296,36 @@ function OnlyHere({ path, highlight, settings }: { path: string; highlight: bool
   );
 }
 
-export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
+/** Settings › Models: a card for each job with the model that does it, how Mobius picks among them, then the ones kept on this computer. */
+export function ModelSection({ subpage, highlight, settings, preferences, onPreferences, onGo }: SectionProps) {
+  const [where, setWhere] = useState('');
+  if (subpage === 'here') return <ModelsHere {...(onGo ? { onGo } : {})} />;
   if (!settings) return <Placeholder />;
-  if (subpage === 'tasks') return (
-    <>
-      <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
-      <VideoModelRow path={rowPath('model', subpage, 'video-model')} highlight={highlight === 'video-model'} chosen={preferences.videoModel ?? ''} />
-      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
-    </>
+  const at = (row: string) => ({ path: rowPath('model', subpage, row), highlight: highlight === row });
+  if (subpage === 'main') return (
+    <div className="job-cards">
+      <Row {...at('chat-model')} job="talk" title="Talk and work" description={where}>
+        <ChatModelPopUp localContext={preferences.localContext} onWhere={setWhere} />
+      </Row>
+      <Row {...at('quick-model')} job="quick" title="Quick jobs" description="Checks a step before it runs. One on this computer also answers quick questions, free.">
+        <QuickPopUp quick={preferences.quickModel ?? ''} />
+      </Row>
+      <Row path={rowPath('model', subpage, 'voice')} job="voice" title="Voice" description={speaksWith(preferences).where}>
+        <button type="button" className="ui-select" onClick={() => onGo?.('voice')}><span className="sr-only">Voice: </span><span className="ui-select-value">{speaksWith(preferences).name}</span></button>
+      </Row>
+      <ImagesRow {...at('images')} chosen={preferences.imageModel ?? ''} />
+      <VideoModelRow {...at('video-model')} chosen={preferences.videoModel ?? ''} />
+      <HearingRow {...at('hearing')} chosen={preferences.hearingModel ?? ''} />
+    </div>
   );
   return (
     <>
-      <Row path={rowPath('model', subpage, 'chat-model')} title="Model Mobius uses" description="The one that answers you and does the work." highlight={highlight === 'chat-model'}>
-        <ChatModelPopUp localContext={preferences.localContext} />
-      </Row>
-      <OnlyHere path={rowPath('model', subpage, 'only-here')} highlight={highlight === 'only-here'} settings={settings} />
-      <Row path={rowPath('model', subpage, 'second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does." highlight={highlight === 'second-model'}>
+      <OnlyHere {...at('only-here')} settings={settings} />
+      <Row {...at('second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does.">
         <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
       </Row>
-      <Row path={rowPath('model', subpage, 'quick-model')} title="For quick jobs" description="A small, fast model for things like checking a step before it runs. One on this computer answers quick questions for free and stays loaded; your main model still checks steps." highlight={highlight === 'quick-model'}>
-        <QuickPopUp quick={preferences.quickModel ?? ''} />
-      </Row>
-      <BestFit path={rowPath('model', subpage, 'best-fit')} highlight={highlight === 'best-fit'} ready={(preferences.quickModel ?? '') !== ''} />
-      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard it is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away." highlight={highlight === 'effort'}>
+      <BestFit {...at('best-fit')} ready={(preferences.quickModel ?? '') !== ''} />
+      <Row {...at('effort')} title="Effort" description="How hard it is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.">
         {/* A pop-up, like the other rows of this card: five choices side by side were the odd one out. */}
         <Select label="Effort" hideLabel value={preferences.reasoningEffort} onChange={(reasoningEffort: EffortChoice) => void onPreferences({ reasoningEffort })} choices={EFFORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
       </Row>

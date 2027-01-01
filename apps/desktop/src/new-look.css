@@ -271,7 +271,11 @@
 /* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
    Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
 .app[data-one][data-settings] { --one-tint: #6b7280; }
-:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--side); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--page); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-dock, .app[data-one][data-settings] .settings-frame .ui-dock { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page); box-shadow: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-panel > .ui-panel-head { display: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-panels-main > .ui-panels-content { border: 0; box-shadow: none; }
 .app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }

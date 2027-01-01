@@ -74,7 +74,7 @@ function FoldedAccounts({ section, highlight }: { section: SectionId; highlight:
   return null;
 }
 
-/** One app's page: what Mobius may do there, its options under their headings, then where its accounts are. */
+/** One app's page, in the same order in every app: how it shows things, what it is signed in to, then what Mobius may do there. */
 function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: AppInfo } & Pick<SectionProps, 'highlight' | 'preferences' | 'onPreferences' | 'onGo'>) {
   const { options, links: allLinks = [] } = appSettings(app.id);
   // Accounts shown here in full; other links lead to their part of Settings.
@@ -92,16 +92,6 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           <p className="acct-state">{summary(app)}</p>
         </div>
       </div>
-      {access && (
-        <section className="settings-group" aria-label="Mobius in this app">
-          <h3 className="settings-group-title">Mobius in {app.name}</h3>
-          <div className="settings-card">
-            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules." highlight={highlight === 'access'}>
-              <AppAccessChoice app={app.id} preferences={preferences} onPreferences={onPreferences} />
-            </Row>
-          </div>
-        </section>
-      )}
       {groups.map((group) => (
         <section key={group || 'options'} className="settings-group" aria-label={group || 'Options'}>
           <h3 className="settings-group-title">{group || 'Options'}</h3>
@@ -131,6 +121,16 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           </ul>
         </section>
       )}
+      {access && (
+        <section className="settings-group" aria-label="Mobius in this app">
+          <h3 className="settings-group-title">Mobius in {app.name}</h3>
+          <div className="settings-card">
+            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules." highlight={highlight === 'access'}>
+              <AppAccessChoice app={app.id} preferences={preferences} onPreferences={onPreferences} />
+            </Row>
+          </div>
+        </section>
+      )}
       {!access && options.length === 0 && allLinks.length === 0 && <Empty>{app.name} has nothing to set yet.</Empty>}
     </div>
   );
@@ -146,17 +146,10 @@ export function AppsSettings({ detail, onOpen, highlight, preferences, onPrefere
   if (detail && open) return <AppPage app={open} highlight={highlight} preferences={preferences} onPreferences={onPreferences} {...(onGo ? { onGo } : {})} />;
   if (detail) return <Empty>{appName(detail)} isn't added. Add it from Store to see its settings.</Empty>;
   return (
-    <ul className="conn-list" aria-label="Apps">
+    <ul className="app-wall" aria-label="Apps">
       {apps.map((app) => (
-        <li key={app.id} className="conn-row acct-row">
-          <button type="button" className="acct-row-button" onClick={() => onOpen?.(app.id)}>
-            <AppIcon id={app.id} />
-            <span className="conn-main">
-              <span className="conn-account">{app.name}</span>
-              <span className="conn-service">{summary(app)}</span>
-            </span>
-            <Chevron />
-          </button>
+        <li key={app.id}>
+          <button type="button" title={summary(app)} onClick={() => onOpen?.(app.id)}><AppIcon id={app.id} />{app.name}</button>
         </li>
       ))}
     </ul>

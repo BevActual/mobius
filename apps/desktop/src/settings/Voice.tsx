@@ -24,6 +24,16 @@ const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [
   { id: 'elevenlabs', label: 'ElevenLabs' },
   { id: 'off', label: 'Off' },
 ];
+/** Who speaks now, and where: for the Voice card in Models. */
+export function speaksWith(p: PreferencesSettings): { name: string; where: string } {
+  if (p.speakWith === 'off') return { name: 'Off', where: 'Nothing is read aloud.' };
+  const here = p.speakWith === 'device' || p.speakWith === 'studio' || p.speakWith === 'local';
+  return {
+    name: p.speakWith === 'device' ? DEVICE_VOICE_NAMES[deviceVoiceModel(p.speakVoice)] : SPEAK.find((o) => o.id === p.speakWith)?.label ?? 'Another voice',
+    where: here ? 'On this computer. Listening is set there too.' : 'Listening is set there too.',
+  };
+}
+
 const SPEAK: ReadonlyArray<{ id: SpeakWith; label: string }> = [
   { id: 'device', label: 'This computer (free)' },
   { id: 'studio', label: 'Studio voice on this computer (free, NVIDIA)' },
@@ -439,7 +449,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
         <Fold title="Advanced" open={ADVANCED_SPEAKING.includes(highlight ?? '') || local}>
           <Row path={path('speak-with')} title="Speak with" description="This computer for free, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
           <PopUp label="Speak with" value={preferences.speakWith} options={speakOptions} onChange={(speakWith) => set({ speakWith })} />
-          {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in AI model, AI services.</p>}
+          {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Models, AI services.</p>}
         </Row>
           {device && (
             <Row path={path('speak-device-model')} title="Voice on this computer" description="Mobius's voice laughs, sighs and pauses where a reply asks it to, and can be tuned; it takes about 500 MB of memory while it speaks. Supertonic is lighter and Kokoro the plainest; neither reads expressions." highlight={highlight === 'speak-device-model'}>
@@ -519,7 +529,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
         <Row path={path('listen-with')} title="Listen with" description="Speech to text: Moonshine, Whisper or Parakeet on this computer for free, the chat model's server, a speech server you run, or ElevenLabs." highlight={highlight === 'listen-with'}>
         <PopUp label="Listen with" value={preferences.listenWith} options={LISTEN} onChange={(listenWith) => set({ listenWith })} />
         {cannot && <p className="srow-note" role="note">{cannot} Dictation will not work this way: choose This computer or ElevenLabs.</p>}
-        {(preferences.listenWith === 'elevenlabs' || preferences.listenFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in AI model, AI services.</p>}
+        {(preferences.listenWith === 'elevenlabs' || preferences.listenFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Models, AI services.</p>}
       </Row>
         {device && (
           <Row path={path('listen-accuracy')} title="Accuracy" description="Moonshine is the quickest and lightest, and suits dictation, Talk and meetings in English. Whisper is the older choice. Most accurate is Parakeet, about 670 MB, with 25 languages." highlight={highlight === 'listen-accuracy'}>

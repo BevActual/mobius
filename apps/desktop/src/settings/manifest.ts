@@ -11,7 +11,7 @@ export interface SettingRow {
   keywords: readonly string[];
 }
 
-export interface SettingsSubpage { id: string; label: string; rows: readonly SettingRow[] }
+export interface SettingsSubpage { id: string; label: string; rows: readonly SettingRow[]; /** The page its heading opens, which then has no row among the links. */ leadsTo?: SectionId }
 
 export interface SettingsSection {
   id: SectionId;
@@ -79,24 +79,24 @@ const SECTIONS: readonly SettingsSection[] = [
   },
   {
     id: 'model',
-    label: 'AI model',
-    description: 'The AI behind Mobius: which one answers, and what to use when it can’t.',
-    keywords: ['models', 'capabilities', 'defaults', 'models by task'],
-    linksAfter: 1,
+    label: 'Models',
+    description: 'Which model does which job, and where it runs.',
+    keywords: ['ai model', 'ai', 'models', 'capabilities', 'defaults', 'models by task'],
     subpages: [
-      { id: 'main', label: 'How Mobius picks', rows: [
+      { id: 'main', label: 'A model for each job', rows: [
         row('chat-model', 'Model Mobius uses', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
-        row('only-here', 'Only this computer', 'No AI model online is asked anything. Models on this computer answer, or Mobius says that none can.', 'local only', 'offline', 'private', 'privacy', 'on device', 'no cloud', 'cloud', 'never send', 'stay on this computer'),
-        row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
         row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
-        row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),
-        row('effort', 'Effort', 'How hard the model is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
-      ] },
-      { id: 'tasks', label: 'Pictures and sound', rows: [
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
         row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
         row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
       ] },
+      { id: 'picks', label: 'How it picks', rows: [
+        row('only-here', 'Only this computer', 'No AI model online is asked anything. Models on this computer answer, or Mobius says that none can.', 'local only', 'offline', 'private', 'privacy', 'on device', 'no cloud', 'cloud', 'never send', 'stay on this computer'),
+        row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
+        row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),
+        row('effort', 'Effort', 'How hard the model is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
+      ] },
+      { id: 'here', label: 'Models on this computer', rows: [], leadsTo: 'local' },
     ],
   },
   {
@@ -228,8 +228,7 @@ const SECTIONS: readonly SettingsSection[] = [
   {
     id: 'apps',
     label: 'Apps',
-    linksAfter: 0,
-    description: 'Every app you added, each with its own options and what Mobius may do in it.',
+    description: 'Choose one for its options, its accounts and what Mobius may do in it.',
     keywords: ['app settings', 'app options', 'preferences', 'per app'],
     subpages: [
       { id: 'list', label: 'Apps', rows: [
@@ -529,6 +528,7 @@ export const sectionsUnder = (id: SectionId, installed: (app: string) => boolean
 
 /** Where pages that moved are now, for links that still ask for the old place. */
 const MOVED: Record<string, { section: SectionId; subpage: string }> = {
+  'model.tasks': { section: 'model', subpage: 'main' },
   'model.listening': { section: 'voice', subpage: 'listening' },
   'model.speaking': { section: 'voice', subpage: 'speaking' },
   'model.local': { section: 'local', subpage: 'local' },
@@ -559,7 +559,7 @@ export interface SearchHit { section: SectionId; subpage: string; row: string; l
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
 const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
 
-/** The way to a setting in words: AI model › AI services. A page named as its section is said once. */
+/** The way to a setting in words: Models › AI services. A page named as its section is said once. */
 const whereOf = (section: SettingsSection, page: string): string =>
   [...new Set([...(section.parent ? [findSection(section.parent)!.label] : []), section.label, page])].join(' › ');
 
