@@ -13,7 +13,7 @@ import type { Later } from './later';
 export function useCanvasDrawing(w: WithPaintView, later: Later) {
   const {
     screen, box, viewRef, stroke, grad, lift, flat, open, typingRef, textDrag, viewLayers, paint, painting, grid,
-    selRef, draft, pointer, shownTool, cloneOffset, cloneFrom, symmetry, persp, pixelBrush, size, sel, lifting, typing,
+    selRef, draft, pointer, shownTool, cloneOffset, cloneFrom, symmetry, repeats, persp, pixelBrush, size, sel, lifting, typing,
     view, host, angleRef,
   } = w;
   // Drawing: the picture flattened (again only when its pixels change), then put on screen at the view.
@@ -74,16 +74,24 @@ export function useCanvasDrawing(w: WithPaintView, later: Later) {
     const w = open.width * v.zoom, h = open.height * v.zoom;
     // See-through parts show a checkerboard, as every paint app does.
     g.save();
-    g.beginPath(); g.rect(v.x, v.y, w, h); g.clip();
-    const cell = 8;
-    g.fillStyle = '#ffffff'; g.fillRect(v.x, v.y, w, h);
+    g.beginPath();
+    // A picture that repeats goes on past its edges, over the whole view.
+    if (repeats) g.rect(0, 0, box.w, box.h); else g.rect(v.x, v.y, w, h);
+    g.clip();
+    const cell = 8, left = repeats ? -Infinity : 0, top = left, right = repeats ? Infinity : w, bottom = repeats ? Infinity : h;
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, box.w, box.h);
     g.fillStyle = '#e6e6e6';
-    for (let y = Math.max(0, Math.floor(-v.y / cell)) * cell; y < Math.min(h, box.h - v.y); y += cell) {
-      for (let x = Math.max(0, Math.floor(-v.x / cell)) * cell + ((y / cell) % 2) * cell; x < Math.min(w, box.w - v.x); x += cell * 2) g.fillRect(v.x + x, v.y + y, cell, cell);
+    for (let y = Math.max(top, Math.floor(-v.y / cell)) * cell; y < Math.min(bottom, box.h - v.y); y += cell) {
+      for (let x = Math.floor(Math.max(left, Math.floor(-v.x / cell)) / 2) * 2 * cell + (Math.abs(y / cell) % 2) * cell; x < Math.min(right, box.w - v.x); x += cell * 2) g.fillRect(v.x + x, v.y + y, cell, cell);
     }
     g.imageSmoothingEnabled = v.zoom < 2;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(flat.current, v.x, v.y, w, h);
+    if (repeats) {
+      // One fill, not copies side by side: those would meet in faint lines that are not in the picture.
+      const copies = g.createPattern(flat.current, 'repeat')!;
+      copies.setTransform(new DOMMatrix().translate(v.x, v.y).scale(v.zoom));
+      g.fillStyle = copies; g.fillRect(0, 0, box.w, box.h);
+    } else g.drawImage(flat.current, v.x, v.y, w, h);
     // The painting being made, over the picture it is made from.
     if (painting.current) g.drawImage(painting.current.canvas, v.x, v.y, w, h);
     // The pixel grid, close up (pixel art).
@@ -177,6 +185,13 @@ export function useCanvasDrawing(w: WithPaintView, later: Later) {
         g.restore();
       }
     }
+    // Where the picture itself ends, among its copies.
+    if (repeats) {
+      g.save();
+      g.lineWidth = 1; g.setLineDash([6, 6]);
+      for (const [c, off] of [['rgba(255,255,255,0.7)', 6], ['rgba(0,0,0,0.45)', 0]] as const) { g.strokeStyle = c; g.lineDashOffset = off; g.strokeRect(Math.round(v.x) - 0.5, Math.round(v.y) - 0.5, Math.round(w) + 1, Math.round(h) + 1); }
+      g.restore();
+    }
     // Symmetry's lines, faint and dashed, while the brush or eraser is out.
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') {
       g.save();
@@ -225,7 +240,7 @@ export function useCanvasDrawing(w: WithPaintView, later: Later) {
       g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(p.x, p.y, r + 0.5, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(p.x, p.y, Math.max(0.5, r - 0.5), 0, Math.PI * 2); g.stroke();
     }
-  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, pixelBrush, sel, lifting, typing, symmetry, persp, grid]);
+  }, [box.w, box.h, open.width, open.height, paint.layers, viewLayers, paint.version, shownTool, size, pixelBrush, sel, lifting, typing, symmetry, repeats, persp, grid]);
   const frame = useRef(0);
   // The frame draws with the newest `draw`, so a change made since asking (new layers, say) isn't drawn over.
   const drawRef = useRef(draw);

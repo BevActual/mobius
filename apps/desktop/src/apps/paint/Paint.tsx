@@ -241,7 +241,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
     typingRef, stroke, pointer, redraw, typing, view, setTyping, commitTyping, fillAsk, fillMade, fillCmd, runFill,
     filterCmd, setFilt, repaint, endRepaint, setRepaint, startRepaint, lift, cancelLift, commitLift, sizing, sending,
     setSending, exporting, onMask, playing, frameNow,
-    brush, setBrush, size, setColor, ownSettings, guideWords, guideRows, symmetry, persp, covers: behindBar,
+    brush, setBrush, size, setColor, ownSettings, guideWords, guideRows, symmetry, repeats, persp, covers: behindBar,
   } = w;
   useLayoutEffect(() => { onCovers(behindBar); }, [behindBar, onCovers]);
   /** The foot of the view has something of its own: a transform, a filter, what Mobius made. */
@@ -265,7 +265,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
     <>
       <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
       <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
-          tool={toolOf} layers={layers} guides={{ words: guideWords, on: symmetry !== 'off' || persp.kind !== 'off', rows: guideRows }}
+          tool={toolOf} layers={layers} guides={{ words: guideWords, on: repeats || symmetry !== 'off' || persp.kind !== 'off', rows: guideRows }}
           over={(selection) => <PaintHand tool={tool} tools={toolOf} hold={hold} brush={brush} setBrush={setBrush} onColor={setColor} size={size} settings={ownSettings} selection={selection} has={!!sel} busy={footTaken} />}
           add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: !roomIn(paint.layers), run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: !roomIn(paint.layers), run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: !roomIn(paint.layers), run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }, { label: 'Mouths…', run: () => paint.showMouths() }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
@@ -277,7 +277,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
             fill: { run: selectCmd.fill }, clear: { run: selectCmd.clear, off: !sel }, describe: { run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, off: !sel || fillBusy }, copy: { run: selectCmd.copyToLayer }, crop: { run: selectCmd.crop, off: !sel },
             adjust: { run: selectCmd.adjust, off: !roomIn(paint.layers) }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
             transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
-            canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
+            canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, half: { run: selectCmd.half }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
       <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
         <div className="paint-turn" style={angle ? { transform: `rotate(${angle}deg)` } : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}
