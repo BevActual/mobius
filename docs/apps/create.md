@@ -1693,6 +1693,8 @@ What it shows is worked out from simple models of usual parts. A built circuit d
 
 Games made by describing them, changed while they run, and shared as a web page.
 
+![Building Lantern Island in the Play app](../readme/apps/play.png)
+
 - **Start** by saying what you want to play, or from a game that plays: Lantern Island, where you run and jump to light every
   lantern, or Open ground, one island ready to build on.
 - **Play** (**3**) it at once: W A S D or the arrows to run, Space to jump, the mouse to look round; a gamepad works too. Press Esc to
