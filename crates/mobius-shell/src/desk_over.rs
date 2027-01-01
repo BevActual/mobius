@@ -93,6 +93,7 @@ pub fn open(app: &App) -> Result<Value, Value> {
     front::show_behind(&dim);
     let _ = desk.show();
     crate::float::forward(app, &desk);
+    eprintln!("[desk] laid over the program in front");
     tell(app, true);
     let _ = app.emit_to(LABEL, "mobius:desk-over-shown", Value::Null);
     Ok(Value::Null)
@@ -119,6 +120,7 @@ pub fn hide(app: &App) {
     if !ON.swap(false, Ordering::SeqCst) {
         return;
     }
+    eprintln!("[desk] put away");
     for window in both(app) {
         // Both ways, as the floating Mobius (float.rs): one shown by Windows alone is hidden so too.
         let _ = window.hide();
@@ -314,14 +316,14 @@ pub fn watch(app: &App, bridge: std::sync::Arc<mobius_host::bridge::Bridge>) {
     /// A program brought forward fills the screen a moment later.
     const SETTLES: Duration = Duration::from_millis(300);
     front::follow(app);
-    let mut was = false;
+    let mut was = None;
     let started = std::thread::Builder::new().name("full-screen".into()).spawn(move || {
         loop {
             // The Desk itself fills the screen while it is open: what was so before it still is.
             if !showing() {
                 let full = crate::live_float::full_screen_in_front() && !front::ours();
-                if full != was {
-                    was = full;
+                if was != Some(full) {
+                    was = Some(full);
                     eprintln!("[desk] a program fills the screen: {full} (Windows says {}, its window covers the screen {})", crate::live_float::windows_says_full(), crate::live_float::covers_its_screen());
                 }
                 bridge.set_full_screen(full);
