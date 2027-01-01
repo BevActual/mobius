@@ -20,7 +20,7 @@ export function inspectorPanels(w: WithAssetsList) {
     ungroupPicked, groupPicked, toggleLayout, boolPicked, createComponent, remove, one, at, setFrame, showGrids,
     setShowGrids, insertCopy, exportScale, setExportScale, exportFormat, setExportFormat, exportPng, exported, setNode,
     goToComponent, detachCopy, designs, textContrast, onAskMobius, rebuildPicture, pointsOf, setPointsOf, setNotice,
-    exportLayerPng, addressFor, setAddressFor, arrange, allSettings, setAllSettings, maskPicked, settled, fitNext,
+    exportLayerPng, addressFor, setAddressFor, arrange, allSettings, setAllSettings, maskPicked, settled, fitNext, view,
   } = w;
   /** The few settings that matter first, while the Desk is on and not every one was asked for. */
   const few = !allSettings && one !== null && at !== null && at.node?.type !== 'instance';
@@ -143,7 +143,7 @@ export function inspectorPanels(w: WithAssetsList) {
             </>
           )}
           {few && at && (
-            <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onSize={sizeFrame} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
+            <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onSize={sizeFrame} onPicked={() => view.current?.focus()} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
               onAll={() => setAllSettings(true)} onAddress={() => { setAddressFor(one); setAllSettings(true); }} />
           )}
           {!few && one && at && !at.node && (

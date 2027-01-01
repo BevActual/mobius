@@ -63,7 +63,8 @@ Frames on a canvas, as in Sketch and Figma.
   to open it, or the one you were in to go back. The list at the left has the same small pictures.
 - Press a tool, or its letter (**V** move, **F** frame, **R** rectangle, **O** oval, **L** line, **T** text), then drag
   on the canvas to draw it there, or click for one of the usual size. Pressing the tool again puts one in the middle
-  of the frame. Hold Shift while drawing a line to keep it flat, upright or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
+  of the frame. New text starts at a size that reads well in its frame (20 on a phone, 36 on a slide), and its box follows
+  what you type: it widens with the words, then wraps before they leave the frame. Hold Shift while drawing a line to keep it flat, upright or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
   solid or dashed.
 - **Images**: paste a picture, drop one on a frame, or use **Image** in the bar (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
