@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppFrame, type ToolbarParts } from './AppFrame';
 
-const bar = (parts: Partial<ToolbarParts>) => renderToStaticMarkup(<AppFrame toolbar={{ corner: { places: [], draw: (page) => <div className="back">{page}</div> }, one: { more: [], name: [], panels: [] }, ...parts }}><main /></AppFrame>);
+const bar = (parts: Partial<ToolbarParts>) => renderToStaticMarkup(<AppFrame toolbar={{ corner: { icon: null, places: [], draw: (page) => <div className="back">{page}</div> }, one: { more: [], name: [], panels: [] }, ...parts }}><main /></AppFrame>);
 
 describe('AppFrame', () => {
   it('draws one row: the way back with the app icon, the name for screen readers and the title bar, then Undo and Redo, and Ask last', () => {
