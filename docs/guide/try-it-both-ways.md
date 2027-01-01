@@ -6,7 +6,8 @@ one you want. Nothing real changes until you do.
 ## Try another way
 
 1. On the [Desk](the-desk.md), press the name of the [space](../apps/write-and-plan.md#spaces-was-projects), then
-   **Try it another way…**. Or ask in any thread of the space: *What if we move the build to March?*
+   **Try it another way…**, and finish the sentence. The message box says **Another way: nothing real changes**, and the copy
+   is made before Mobius begins. Or ask in any thread of the space: *What if we move the build to March?*
 2. Mobius makes a second copy of what the space holds (documents, notes, sheets, slides, designs, whiteboards and its task
    list), and changes that copy. Events it moves are laid over your real calendar, which stays as it is.
 3. The space's Home then shows both, side by side: the few facts that decide between them, and what is different in each
@@ -32,7 +33,7 @@ three. **Leave** puts one of them aside. With two other ways open, keep or leave
 
 Press **Keep March** (or whatever it is called). Mobius first lists everything that would change for real. If you edited a
 real file in the meantime, both edits are kept. If both changed the same words, the same
-thing on a board or the same task, you choose which stays.
+thing on a board or the same task, you choose which stays; yours is chosen until you say otherwise.
 
 Nobody is written to by itself:
 

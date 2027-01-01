@@ -64,7 +64,7 @@ export function agentCalls(): AgentBridge {
       onChange: (listener) => on<null>('mobius:memory-changed', () => listener()),
     },
     agent: {
-      send: (conversation, text, context, options) => call('agent', 'send', options && (options.plan || options.ask || options.quick || options.live || options.mode || options.app || (options.images && options.images.length > 0) || (options.reads && options.reads.length > 0) || options.finish || (options.tools && options.tools.length > 0) || options.runEverything) ? [conversation, text, context ?? null, options] : [conversation, text, context ?? null], () => refused),
+      send: (conversation, text, context, options) => call('agent', 'send', options && (options.plan || options.ask || options.quick || options.live || options.mode || options.app || (options.images && options.images.length > 0) || (options.reads && options.reads.length > 0) || options.finish || (options.tools && options.tools.length > 0) || options.runEverything || options.way) ? [conversation, text, context ?? null, options] : [conversation, text, context ?? null], () => refused),
       models: () => call('agent', 'models', [], () => refused),
       setOnlyHere: (on) => call('agent', 'setOnlyHere', [on], () => refused),
       setModel: (model) => call('agent', 'setModel', [model], () => refused),

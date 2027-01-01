@@ -7,7 +7,8 @@ Approved 24 December 2026, as drawn. For people: [the guide](../guide/try-it-bot
 
 - **Nothing real changes until the person keeps a way**, on the space's Desk (or its Home). There is no tool for keeping one.
 - **What was edited meanwhile is never lost.** Keeping joins the two edits: a page line by line, a design or a whiteboard
-  thing by thing and field by field, a task list task by task. Where both changed the same place, the person chooses.
+  thing by thing and field by field, a task list task by task. Where both changed the same place, the person chooses,
+  and their own is chosen in advance: a quick Keep never takes the way's words over theirs.
 - **Nobody outside hears of it by itself.** Emails go in Drafts, and only once the way is kept. An event with guests in an
   online calendar, whose server writes to them, changes only when the person says so in the Keep window.
 - **What is not Calendar asks about the real calendar**: alerts, reminders, meetings starting, an email's event, checks.
@@ -51,6 +52,12 @@ a sync too, still shows, with clashes. Nothing goes to an account's server. The 
 `sheets.write`, `design.edit`, Tasks and Calendar tools change the copy, `mail.draft` leaves its email with the way, and tools that would change or send anything else are
 refused, saying why. `ways.compare` gives Mobius what differs and takes up to four facts for the person's screen. A chat
 begun while a way shows works in that way.
+
+**From the menu** ("Try it another way…") the way does not wait for the model. The message carries `way: true`, a chip above
+the box says so, and the host makes the copy before the model is asked (`give_way`), named from the person's words. A small
+model on this computer never calls `ways.start` by itself, and changed the real files. The model's own `ways.start` in that
+turn only names the way. A message that is not taken leaves no way behind, and one sent while Mobius works waits for a turn
+of its own. Typed by hand, "what if" and "another way" bring in the `ways` tools.
 
 **Differences** are what the way changed, counted from `base`, so the person's own later edits are not listed as the way's.
 The marks in a page compare with the real page as it is now (`way-marks.ts`), drawn over it with a CSS highlight.

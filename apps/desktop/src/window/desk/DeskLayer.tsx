@@ -243,7 +243,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       { label: 'The making of…', run: () => setSpaceSheet('making') },
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
       { label: 'Open its memory in Notes', run: () => { w.setWikiPlace({ kind: 'page' }); w.openApp('wiki'); void w.wiki.open(memoryPage(spaceInfo), spaceInfo.name); } },
-      ...(window.mobius.ways && w.ways.open.length < 2 ? [{ label: 'Try it another way…', run: () => w.startWithMobius('What if ') }] : []),
+      ...(window.mobius.ways && w.ways.open.length < 2 ? [{ label: 'Try it another way…', run: () => w.startWithMobius('What if ', { way: true }) }] : []),
       ...(beside > 0 ? [{ label: 'Keep what’s beside with this space', separated: true, run: () => { keepPiecesWith(space); } }] : []),
       ...(keptBeside > 0 ? [{ label: keptBeside === 1 ? 'Forget its piece' : `Forget its ${keptBeside} pieces`, separated: beside === 0, run: () => forgetPiecesOf(space) }] : []),
     ] : []),

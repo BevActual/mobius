@@ -5,7 +5,7 @@ import { appName, type AppId } from '../../apps';
 import { appOf as fileApp } from '../../things';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { Button, Dialog, Segmented } from '../../ui';
-import { shortWay, wayBack, type WaysHere } from './useWays';
+import { wayBack, wayKept, type WaysHere } from './useWays';
 import './ways.css';
 
 /** The app a thing is of, by the folder it is in. */
@@ -104,9 +104,9 @@ export function SpaceWays({ ways, onOpen }: { ways: WaysHere; onOpen: (path: str
     <section className="ways" aria-label={many ? 'Three ways' : 'Two ways'}>
       <p className="ways-line">{many ? 'Three' : 'Two'} ways. Nothing real changes until you keep one.</p>
       <div className="ways-cards" data-three={many || undefined}>
-        {card('', first.other, (f) => open.map((w) => factOf(w, f)?.planned).find(Boolean), <Button onClick={() => void run('leave', open)}>Keep {shortWay(first.other)}</Button>)}
+        {card('', first.other, (f) => open.map((w) => factOf(w, f)?.planned).find(Boolean), <Button onClick={() => void run('leave', open)}>Keep {wayKept(first.other)}</Button>)}
         {open.map((w) => card(w.id, w.name, (f) => factOf(w, f)?.this, <>
-          <Button kind={many ? undefined : 'primary'} onClick={() => setKeeping(w)}>Keep {shortWay(w.name)}</Button>
+          <Button kind={many ? undefined : 'primary'} onClick={() => setKeeping(w)}>Keep {wayKept(w.name)}</Button>
           {many && <Button kind="quiet" title={`Leave “${w.name}” for now. You can try it again later.`} onClick={() => void run('leave', [w])}>Leave</Button>}
         </>))}
       </div>
@@ -156,11 +156,12 @@ export function SpaceWays({ ways, onOpen }: { ways: WaysHere; onOpen: (path: str
 /** Before a way becomes the real one: everything that changes, and what happens to edits made meanwhile. */
 export function KeepWay({ way, others = [], onClose, onKept }: { way: Way; /** Being tried too: left once this one is kept. */ others?: readonly Way[]; onClose: () => void; onKept: (notDrafted: string[]) => void }) {
   const [plan, setPlan] = useState<WayPlan | null>(null);
-  const [mine, setMine] = useState<ReadonlySet<string>>(new Set());
+  // Where both changed the same words the person's own stay, unless they choose otherwise here.
+  const [theirs, setTheirs] = useState<ReadonlySet<string>>(new Set());
   const [tell, setTell] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const short = shortWay(way.name);
+  const short = wayKept(way.name);
   const back = way.state === 'kept';
   useEffect(() => {
     let live = true;
@@ -171,7 +172,8 @@ export function KeepWay({ way, others = [], onClose, onKept }: { way: Way; /** B
   const waiting = plan?.changes.flatMap((c) => c.guests ?? []).filter((g) => g.online) ?? [];
   const keep = async () => {
     setBusy(true);
-    const done = await window.mobius.ways?.keep(way.id, [...mine], [...tell]).catch(() => ({ ok: false as const, message: 'It could not be kept. Nothing was lost; try again.' }));
+    const mine = plan?.changes.filter((c) => c.clash && !theirs.has(c.path)).map((c) => c.path) ?? [];
+    const done = await window.mobius.ways?.keep(way.id, mine, [...tell]).catch(() => ({ ok: false as const, message: 'It could not be kept. Nothing was lost; try again.' }));
     setBusy(false);
     if (done?.ok) onKept(done.notDrafted ?? []); else setProblem(done?.message ?? NOTHING);
   };
@@ -190,8 +192,8 @@ export function KeepWay({ way, others = [], onClose, onKept }: { way: Way; /** B
               <strong>{c.said ? timed(c.said) : c.title}</strong>
               <span>{c.said && !c.clash ? eventsSaid(c) : c.clash ? 'Changed in the same place both ways' : c.fresh ? `New, made in “${way.name}”` : c.also ? 'Changes, and your own later edit stays' : 'Changes'}</span>
             </span>
-            {c.clash && <Segmented label={`Which ${c.title} to keep where they clash`} value={mine.has(c.path) ? 'mine' : 'way'} choices={[{ value: 'way', label: way.name }, { value: 'mine', label: 'Yours' }]}
-              onChange={(v) => setMine((m) => { const next = new Set(m); if (v === 'mine') next.add(c.path); else next.delete(c.path); return next; })} />}
+            {c.clash && <Segmented label={`Which ${c.title} to keep where they clash`} value={theirs.has(c.path) ? 'way' : 'mine'} choices={[{ value: 'mine', label: 'Yours' }, { value: 'way', label: way.name }]}
+              onChange={(v) => setTheirs((t) => { const next = new Set(t); if (v === 'way') next.add(c.path); else next.delete(c.path); return next; })} />}
           </li>
         ))}
         {waiting.map((g) => (

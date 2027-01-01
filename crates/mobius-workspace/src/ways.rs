@@ -79,6 +79,14 @@ pub struct Way {
     pub drafts: Vec<Value>,
 }
 
+/// The longest name that fits on the switch.
+pub const MAX_NAME: usize = 24;
+const NAME_IT: &str = "Give the way a name of one to three words, such as In March.";
+
+fn way_name(text: &str) -> Option<String> {
+    Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty() && t.chars().count() <= MAX_NAME)
+}
+
 /// What the person chose before a way is kept.
 #[derive(Debug, Default)]
 pub struct Choice {
@@ -528,11 +536,10 @@ impl Ways {
     /// # Errors
     /// When two are open already, the name is not a few words, or nothing could be copied.
     pub fn start(&self, space: &str, name: &str, other: &str, from: Option<&str>, things: &[String], now_ms: u64) -> Res<Way> {
-        let words = |text: &str| Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty() && t.chars().count() <= 24);
-        let name = words(name).ok_or("Give the way a name of one to three words, such as In March.")?;
+        let name = way_name(name).ok_or(NAME_IT)?;
         let open = self.open_in(space);
         // The real one has one name beside all of them.
-        let other = open.first().map(|w| w.other.clone()).or_else(|| words(other)).unwrap_or_else(|| "As planned".into());
+        let other = open.first().map(|w| w.other.clone()).or_else(|| way_name(other)).unwrap_or_else(|| "As planned".into());
         if name.eq_ignore_ascii_case(&other) {
             return Err("The two ways need different names.".into());
         }
@@ -609,6 +616,24 @@ impl Ways {
     /// Whether the way has its own copy of the thing `path` is in.
     pub fn holds(&self, id: &str, path: &str) -> bool {
         thing_of(path).is_some_and(|t| self.list().iter().any(|w| w.id == id && w.things.contains(&t)))
+    }
+
+    /// Another name for one just made, and for the real one beside it when it is the only one being tried.
+    pub fn rename(&self, id: &str, name: &str, other: &str) -> Res<Way> {
+        let mut list = self.list();
+        let way = list.iter().find(|w| w.id == id).ok_or(GONE)?.clone();
+        let beside: Vec<&Way> = list.iter().filter(|w| w.space == way.space && w.state == State::Open && w.id != id).collect();
+        let name = way_name(name).ok_or(NAME_IT)?;
+        let other = if beside.is_empty() { way_name(other).unwrap_or(way.other) } else { way.other };
+        if name.eq_ignore_ascii_case(&other) || beside.iter().any(|w| w.name.eq_ignore_ascii_case(&name)) {
+            return Err(format!("\"{name}\" is another one's name already. Give this one a name of its own."));
+        }
+        let way = list.iter_mut().find(|w| w.id == id).ok_or(GONE)?;
+        way.name = name;
+        way.other = other;
+        let way = way.clone();
+        self.save(&list)?;
+        Ok(way)
     }
 
     /// What Mobius says the two ways come to, for the cards at the top.

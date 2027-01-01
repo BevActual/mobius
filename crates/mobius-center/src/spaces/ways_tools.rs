@@ -9,6 +9,29 @@ pub fn is_way_tool(name: &str) -> bool {
     name == START || name == SAY
 }
 
+/// What a way is called until Mobius names it, from the person's own words: "What if we move the build to March?" is
+/// "To March", the day or name it ends on; "What if it moves a week later?" is its words. Words too long for the switch
+/// give their end, or nothing of their own. Never one of `taken`.
+pub fn name_from(text: &str, taken: &[&str]) -> String {
+    let max = mobius_workspace::ways::MAX_NAME;
+    let line = text.trim().lines().next().unwrap_or("").split_inclusive(['?', '!', '.']).next().unwrap_or("").trim_end_matches(['?', '!', '.', ' ', '\u{2026}']);
+    let mut words: Vec<&str> = line.split_whitespace().collect();
+    for start in [&["try", "it", "another", "way"][..], &["another", "way"], &["what", "if"], &["we"], &["i"]] {
+        let bare = |w: &str| w.trim_matches([':', ',']).to_lowercase();
+        if words.len() > start.len() && words.iter().zip(start).all(|(w, s)| bare(w) == *s) {
+            words.drain(..start.len());
+        }
+    }
+    let fits = |words: &[&str]| Some(words.join(" ")).filter(|t| !t.is_empty() && t.chars().count() <= max);
+    let end = || words.iter().rposition(|w| matches!(w.to_lowercase().as_str(), "in" | "on" | "to" | "with" | "without" | "for")).filter(|at| at + 1 < words.len()).and_then(|at| fits(&words[at..]));
+    let named = |end: &String| end.split_once(' ').is_some_and(|(_, rest)| rest.split(' ').count() <= 3 && rest.starts_with(|c: char| c.is_uppercase() || c.is_ascii_digit()));
+    let name = end().filter(named).or_else(|| fits(&words)).or_else(end).unwrap_or_else(|| "Another way".to_owned());
+    let mut letters = name.chars();
+    let name: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
+    let free = |name: &str| !taken.iter().any(|t| t.eq_ignore_ascii_case(name)) && name.chars().count() <= max;
+    if free(&name) { name } else if free("Another way") { "Another way".to_owned() } else { "A third way".to_owned() }
+}
+
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": START, "capability": "files.read",
@@ -33,4 +56,27 @@ pub fn tool_descriptions() -> Vec<Value> {
 pub fn refused(tool: &str, may_change: bool) -> bool {
     let only_looks = matches!(tool, "sheets.analyze" | "sheets.chart" | "db.analyze" | "db.chart");
     !only_looks && (may_change || tool == "calendar.suggest" || mobius_mcp::hub::is_mcp_tool(tool) || crate::computer_use::computer::is_acting_tool(tool) || matches!(tool, "browser.act" | "browser.commit"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_from;
+
+    #[test]
+    fn a_way_is_named_from_what_was_asked() {
+        for (asked, name) in [
+            ("What if it moves a week later?", "It moves a week later"),
+            ("What if we move the build to March?", "To March"),
+            ("What if only two people came?", "Only two people came"),
+            ("What if we move the whole build and the crew to March? And cheaper.", "To March"),
+            ("Try it another way: the dinner moves to January 30", "To January 30"),
+            ("What if everybody brought something of their own along", "Another way"),
+            ("What if ", "What if"),
+            ("", "Another way"),
+        ] {
+            assert_eq!(name_from(asked, &["As planned"]), name, "{asked}");
+        }
+        assert_eq!(name_from("What if in March?", &["In March", "As planned"]), "Another way");
+        assert_eq!(name_from("another way", &["Another way", "As planned"]), "A third way");
+    }
 }
