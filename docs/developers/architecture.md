@@ -77,6 +77,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-mail` | Mail: accounts and their mail kept on this computer, sorting, rules, drafts and sending, and the sign-in codes that come by email. The host calls it as `apps::mail` |
 | `crates/mobius-circuit` | Circuits: the table of parts, what is wired to what, the checks, the voltages and currents over time, and the board: places, copper and a maker's files |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, in a program of their own (`mobius-cad`) that starts when first needed |
+| `crates/mobius-lab` | Lab's engine: opens a small model and reads what every layer holds, in a program of its own that starts when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
 | `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |
 | `crates/mobius-server` | The server people run themselves for sync and teams ([Mobius server](mobius-server.md)) |
