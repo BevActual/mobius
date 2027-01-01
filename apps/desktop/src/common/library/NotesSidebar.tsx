@@ -19,6 +19,7 @@ import { assignEntries, pageAssignment } from '../people/assign';
 import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from '../../ui';
 import { NoteAttachments } from '../../apps/notes/NoteAttachments';
 import { foldersWith, makeGuest, type Guest, type ListedPage } from '../people/guest-pages';
+import { LongRows } from './LongRows';
 import { FIRST_ROWS, MORE_ROWS, MoreRows } from './MoreRows';
 import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from '../../apps/notes/notes-smart';
 
@@ -280,6 +281,10 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const first = pinnedPages.length > 0 ? 'Pinned' : folders[0]?.name;
   const lead = (name: string) => (name === first ? pin : null);
 
+  /** How many rows stand above each folder's own, in the folders that are open. */
+  const above = new Map<string, number>();
+  folders.reduce((n, nb) => { above.set(nb.name, n); return n + (closedSections.has(`notebook:${nb.name}`) ? 0 : nb.pages.length); }, 0);
+
   return (
     <AppSidebar label={LIST_NAME[words.app] ?? words.groups} className="notes-side" data-app={words === NOTES_WORDS ? 'notes' : undefined}>
       {/* New first, then Search, then the places: one order in every app. New goes in the folder that is open (or the first). */}
@@ -380,8 +385,13 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
                 </li>
               )}
               {nb.pages.length === 0 && <li className="side-empty">No {words.items} yet.</li>}
-              {drawn(pagesOf(nb)).map((pg) => pageRow(pg))}
-              {nb.pages.length > drawn(pagesOf(nb)).length && <MoreRows onMore={rows < FIRST_ROWS ? fill : more} />}
+              {above.get(nb.name)! < FIRST_ROWS ? <>
+                {drawn(pagesOf(nb)).map((pg) => pageRow(pg))}
+                {nb.pages.length > drawn(pagesOf(nb)).length && <MoreRows onMore={rows < FIRST_ROWS ? fill : more} />}
+              </> : (
+                // Past the first hundred rows of the whole list: drawn once it is near, or twenty notebooks of a hundred notes are all drawn at once.
+                <LongRows items={pagesOf(nb)} row={(pg) => pageRow(pg)} height={words === NOTES_WORDS ? 56 : 32} before={above.get(nb.name)!} total={above.get(nb.name)! + nb.pages.length} keep={pagesOf(nb).findIndex((pg) => isOpen(pg.path, pg.from))} />
+              )}
             </SidebarSection>
           ))}
           {inside}

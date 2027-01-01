@@ -27,6 +27,11 @@ With no side bar (`useNoSide()`) the inbox is one list, in this order. With the 
 - **The rest**, a row each: the person's own splits, then Transactions and Updates while they hold mail, and what waits for a
   reply. A row has the faces of who wrote and how many are unread. It opens in the list's place, and the bar's button at the
   top left leads back to the Inbox. A search looks through all of the inbox and has the same way back.
+- **Older email.** Mobius keeps the last 45 days, at most 400 messages of the Inbox and of Sent (`DAYS`, `MAX_PER_MAILBOX`).
+  The rest stays on the account's server (`older.rs`, `useOlder.ts`): **Show older email** at a list's end asks for it, 50 at
+  a time as the list is scrolled, and a search asks for it by itself once the typing rests, in the archive too, looking in
+  the whole email. Nothing is asked before that. What comes is not kept on disk, and the server's mailboxes are opened for
+  reading only, so an older email is read, answered and forwarded, but not moved, flagged or marked read.
 
 **The reply stands at the email's foot**, over a long one: the box to write in, a reply the person kept, or the one Mobius
 wrote, with Send, Change and Discard. Nothing is written until it is asked for, and only the person sends. Its row in the list

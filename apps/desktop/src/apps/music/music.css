@@ -128,9 +128,11 @@
 .studio-clip-wave[data-drawn] { background: none; opacity: 0.85; }
 .studio-clip-wave svg { display: block; width: 100%; height: 100%; }
 .studio-clip-wave path { stroke: currentColor; stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
-.studio-clip-notes span { position: absolute; height: max(2px, var(--lane, 0px) / 22); border-radius: 2px; background: color-mix(in srgb, var(--on-content) 58%, transparent); }
+.studio-clip-notes { --note: max(2px, var(--lane, 0px) / 22); }
+.studio-clip-notes svg { position: absolute; left: 0; top: calc(var(--note) / 2); height: 100%; overflow: visible; }
+.studio-clip-notes path { fill: none; stroke-linecap: butt; stroke-width: var(--note); stroke: color-mix(in srgb, var(--on-content) 58%, transparent); }
 .studio-page .studio-clip[data-proposed] { border: var(--hairline-w) dashed var(--mobius); background: transparent; color: var(--mobius); box-shadow: none; }
-.studio-page .studio-clip[data-proposed] .studio-clip-notes span { background: color-mix(in srgb, var(--mobius) 55%, transparent); }
+.studio-page .studio-clip[data-proposed] .studio-clip-notes path { stroke: color-mix(in srgb, var(--mobius) 55%, transparent); }
 .studio-page .studio-playhead { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--ink); pointer-events: none; z-index: 3; }
 .studio-tracks > .studio-playhead { z-index: 1; }
 
@@ -371,7 +373,7 @@
 .studio-bench-show { display: flex; }
 /* A muted clip is kept, drawn grey with its name still in ink; a clip being dragged rides above its lane. Its right edge stretches it. */
 .studio-page .studio-clip[data-muted], .studio-page .studio-clip[data-muted]:hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 30%, var(--line)); color: var(--ink); }
-.studio-page .studio-clip[data-muted] .studio-clip-notes span { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.studio-page .studio-clip[data-muted] .studio-clip-notes path { stroke: color-mix(in srgb, var(--ink) 35%, transparent); }
 .studio-page .studio-clip[data-dragging] { z-index: 2; box-shadow: var(--shadow-2); }
 .studio-clip-edge { position: absolute; top: 0; right: 0; bottom: 0; width: var(--sp-2); cursor: ew-resize; }
 
@@ -456,11 +458,11 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 24%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--tc) 55%, transparent); color: color-mix(in srgb, var(--tc) 85%, white); }
   :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]):hover:not(:disabled) { background: color-mix(in srgb, var(--tc) 32%, transparent); }
-  :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes span { background: color-mix(in srgb, var(--tc) 80%, transparent); }
+  :root:not([data-theme="mid"]) .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes path { stroke: color-mix(in srgb, var(--tc) 80%, transparent); }
   :root:not([data-theme="mid"]) .studio-track[aria-current] .studio-clip:not([data-proposed]) { box-shadow: inset 0 0 0 var(--hairline-w) var(--tc); }
 }
 :root[data-theme="cool"] .studio-page .studio-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 24%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--tc) 55%, transparent); color: color-mix(in srgb, var(--tc) 85%, white); }
-:root[data-theme="cool"] .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes span { background: color-mix(in srgb, var(--tc) 80%, transparent); }
+:root[data-theme="cool"] .studio-page .studio-clip:not([data-proposed]) .studio-clip-notes path { stroke: color-mix(in srgb, var(--tc) 80%, transparent); }
 .ui-tap.ui-icon-button { min-width: 0; border-color: transparent; background: none; }
 .ui-tap.ui-icon-button[data-lit] { background: var(--ink); color: var(--on-ink); }
 .studio-page .ui-panel-name { font-size: var(--fs-md); color: var(--ink); }
@@ -696,7 +698,7 @@
 .studio-page .studio-take-lane[data-hearing] { background-color: color-mix(in srgb, var(--tc) 6%, transparent); }
 .studio-page .studio-take .studio-take-lane .studio-clip.studio-take-clip:not([data-proposed]) { background: color-mix(in srgb, var(--tc) 22%, transparent); box-shadow: none; color: var(--muted); pointer-events: none; }
 .studio-page .studio-take-clip:focus-visible { pointer-events: auto; }
-.studio-page .studio-take-clip .studio-clip-notes span { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.studio-page .studio-take-clip .studio-clip-notes path { stroke: color-mix(in srgb, var(--ink) 40%, transparent); }
 .studio-take-used { position: absolute; z-index: 1; top: 2px; bottom: 2px; border-radius: var(--radius-small); box-shadow: inset 0 0 0 2px var(--tc); background: color-mix(in srgb, var(--tc) 35%, transparent); pointer-events: none; }
 .studio-take-sel { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ink) 14%, transparent); border-left: var(--hairline-w) solid var(--ink); border-right: var(--hairline-w) solid var(--ink); pointer-events: none; }
 /* On a main-lane clip comped from a take, the take's name, small, after the clip's. */
