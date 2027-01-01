@@ -159,7 +159,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 74] = [
+static FIELDS: [Field; 78] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -259,6 +259,11 @@ static FIELDS: [Field; 74] = [
     Field { name: "liveModel", default: || json!(""), check: is_quick_model },
     // The model that sorts mail: empty (the chat's own) or one on this computer, `local|<its id>`.
     Field { name: "mailModel", default: || json!(""), check: |v| v.as_str().is_some_and(|s| s.is_empty() || (s.starts_with("local|") && s.len() <= 1006 && !s.contains('\0'))) },
+    // Email sorted as it arrives, and learning from where the person puts it: empty until they are asked, then on or off.
+    Field { name: "sortMail", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    Field { name: "sortLearns", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    Field { name: "findMeaning", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    Field { name: "findPhotos", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
     // The model that makes shots for Video: empty (the first the person's services have) or `gateway|model`.

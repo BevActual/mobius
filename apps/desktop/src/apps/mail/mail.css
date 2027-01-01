@@ -485,3 +485,15 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-older-says { margin: 0; padding: var(--sp-3) 20px; font-size: var(--fs-sm); color: var(--muted); }
 .mail-older-says:empty { padding: 0; }
 .mail-older-end { height: 1px; }
+
+/* Email sorted as it arrives: the offer over the list, where the open email stands, and the one question about learning. */
+.mail-sort-offer, .mail-learn { display: grid; gap: var(--sp-2); padding: 14px 16px; border-radius: 14px; background: var(--group); font-size: var(--fs-md); }
+.mail-sort-offer { margin: var(--sp-2) var(--sp-3) var(--sp-3); }
+.mail-learn { margin-bottom: var(--sp-5); }
+.mail-sort-offer h3 { margin: 0; font-size: inherit; font-weight: var(--fw-semibold); }
+.mail-sort-offer p, .mail-learn p { margin: 0; color: var(--muted); }
+.mail-sort-offer > div:last-child, .mail-learn > div { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
+.mail-sorted { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-5); color: var(--muted); font-size: var(--fs-sm); }
+.mail-sorted svg { width: 12px; height: 12px; margin-left: 6px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.mail-fold-tick { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--group); color: var(--muted); }
+.mail-fold-tick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }

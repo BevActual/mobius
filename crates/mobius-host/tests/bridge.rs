@@ -15,6 +15,8 @@ mod drives;
 mod made;
 #[path = "bridge/models_for_jobs.rs"]
 mod models_for_jobs;
+#[path = "bridge/sorts_mail.rs"]
+mod sorts_mail;
 #[path = "bridge/together.rs"]
 mod together;
 

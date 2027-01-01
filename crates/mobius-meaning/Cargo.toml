@@ -1,0 +1,23 @@
+# mobius-meaning: what a text or a picture is about, as a row of numbers, worked out on this computer by small models
+# fetched when the person turns on what needs them (docs/design/small-helpers.md). Two things use it: email sorted as it
+# arrives, and finding things by what they mean. No language model is asked.
+[package]
+name = "mobius-meaning"
+description = "What a text or a picture is about, as numbers, on this computer"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Runs the models on the processor, pure Rust (MIT or Apache-2.0); Music and Photo use it too.
+tract-onnx = "0.23"
+# Words to the numbers a model reads, by the model's own list (Apache-2.0), as in Lab.
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+
+[lints]
+workspace = true

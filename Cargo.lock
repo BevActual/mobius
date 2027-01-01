@@ -5685,6 +5685,7 @@ dependencies = [
  "mobius-database",
  "mobius-mail",
  "mobius-mcp",
+ "mobius-meaning",
  "mobius-phone",
  "mobius-plugin-link",
  "mobius-runtime",
@@ -5707,6 +5708,7 @@ dependencies = [
  "sha2 0.11.1",
  "sys-locale",
  "tempfile",
+ "tiny-skia",
  "tokio",
  "tract-linalg",
  "tract-onnx",
@@ -5758,6 +5760,16 @@ version = "0.0.0"
 dependencies = [
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "mobius-meaning"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokenizers 0.22.2",
+ "tract-onnx",
 ]
 
 [[package]]

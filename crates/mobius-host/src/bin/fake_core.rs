@@ -122,6 +122,8 @@ fn main() {
                 send(&mut out, &reply(json!({ "mode": mode })));
             }
             "permissions.mode" => send(&mut out, &reply(json!({ "mode": mode }))),
+            // No model answers many small questions here, as where none was set up.
+            "agent.ask_each" => send(&mut out, &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": "No model is set up yet." } })),
             "agent.cancel" | "agent.steer" | "agent.take_over" | "agent.hand_back" | "agent.delete" | "permissions.resolve" | "permissions.revoke" | "agent.set_effort" | "tools.register_external" => send(&mut out, &reply(json!({}))),
             m => match canned(m) {
                 Some(result) => send(&mut out, &reply(result)),

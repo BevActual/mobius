@@ -4,7 +4,8 @@ import { threadKey, threads, type Thread } from './mail-threads';
 /**
  * The inbox as one list, with the Desk on (docs/design/mail.md, One list): what needs an answer first, then the other
  * mail, then what is folded into a row each. An email needs an answer when that is known, never guessed: a kept Get to
- * zero plan said so and nothing was sent in its conversation since, or a reply to it is written and not sent.
+ * zero plan said so and nothing was sent in its conversation since, or a reply to it is written and not sent. With
+ * email sorted as it arrives (MailSorting.tsx), where each was sorted says it, and what holds nothing to do is folded.
  */
 
 /** Whether the inbox is shown so now, for its name in the bar. */
@@ -24,20 +25,24 @@ export function readyFor(t: Pick<Thread, 'messages'>, drafts: readonly MailDraft
 }
 
 export function needsAnswer(t: Thread, drafts: readonly MailDraft[], sent: ReadonlyMap<string, number>): boolean {
-  return readyFor(t, drafts) !== undefined || t.messages.some((m) => m.needsReply === true && m.dateMs > (sent.get(t.key) ?? 0));
+  return readyFor(t, drafts) !== undefined || t.messages.some((m) => m.needsReply === true && (m.sorted?.by === 'you' || m.dateMs > (sent.get(t.key) ?? 0)));
 }
 
-/** What the list shows: the other mail, with what needs an answer from anywhere in the inbox, newest first. */
-export function withAsks(shown: readonly MailMessage[], inbox: readonly MailMessage[], drafts: readonly MailDraft[], sent: ReadonlyMap<string, number>): MailMessage[] {
+/** Updates sorted as holding nothing to do: they stand with the others that do, not under Updates. Receipts stay under Transactions. */
+export const nothingIn = (inbox: readonly MailMessage[]): MailMessage[] => inbox.filter((m) => m.category === 'updates' && m.sorted?.group === 'archive');
+
+/** What the list shows: the other mail, with what needs an answer from anywhere in the inbox and what holds nothing to do, newest first. */
+export function withAsks(shown: readonly MailMessage[], inbox: readonly MailMessage[], drafts: readonly MailDraft[], sent: ReadonlyMap<string, number>, nothing: readonly MailMessage[] = []): MailMessage[] {
   const there = new Set(shown.map((m) => m.id));
-  const more = threads(inbox).filter((t) => needsAnswer(t, drafts, sent)).flatMap((t) => t.messages).filter((m) => !there.has(m.id));
+  const more = threads(inbox).filter((t) => needsAnswer(t, drafts, sent)).flatMap((t) => t.messages).concat(nothing.filter((m) => !m.needsReply)).filter((m) => !there.has(m.id));
   return more.length === 0 ? [...shown] : [...shown, ...more].sort((a, b) => b.dateMs - a.dateMs);
 }
 
-/** What needs an answer before the rest, each in the order it came; `asks` is how many do. */
-export function asksFirst(rows: readonly Thread[], drafts: readonly MailDraft[], sent: ReadonlyMap<string, number>): { rows: Thread[]; asks: number } {
-  const asks = rows.filter((t) => needsAnswer(t, drafts, sent));
-  return { rows: [...asks, ...rows.filter((t) => !asks.includes(t))], asks: asks.length };
+/** What needs an answer before the rest, each in the order it came; `asks` is how many do. `nothing` were sorted as holding nothing to do, and are not among the rows. */
+export function asksFirst(rows: readonly Thread[], drafts: readonly MailDraft[], sent: ReadonlyMap<string, number>): { rows: Thread[]; asks: number; nothing: Thread[] } {
+  const asks: Thread[] = [], other: Thread[] = [], nothing: Thread[] = [];
+  for (const t of rows) (needsAnswer(t, drafts, sent) ? asks : t.latest.sorted?.group === 'archive' ? nothing : other).push(t);
+  return { rows: [...asks, ...other], asks: asks.length, nothing };
 }
 
 /** Mail folded into one row: one of the inbox's own splits, or a label. */

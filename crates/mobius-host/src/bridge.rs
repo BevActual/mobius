@@ -797,6 +797,9 @@ pub struct Bridge {
     /// Lab: pages in `lab/<folder>/<page>.json`, each a sentence and what is changed in the model for it.
     lab_pages: mobius_workspace::notes::Notes,
     lab: crate::apps::lab::Lab,
+    /// The small models that sort email and find by meaning, and the thread that sorts.
+    helpers: Arc<crate::helpers::Helpers>,
+    sorting: calls::helpers::Sorting,
     lab_test: crate::apps::lab::test::Test,
     /// Maps: a map's places in `maps/<folder>/<map>.json`, and the streets it has fetched, kept on this computer.
     maps: mobius_workspace::notes::Notes,
@@ -1210,6 +1213,8 @@ impl Bridge {
             maps: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "maps").of_files("json", crate::apps::maps::starter),
             streets: crate::apps::maps::Streets::new(data_dir.join("map-streets")),
             health: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "health").of_files("json", mobius_workspace::health::starter).with_files(),
+            helpers: Arc::new(crate::helpers::Helpers::new(&data_dir, &data_dir.join("workspace"), emit.clone())),
+            sorting: calls::helpers::Sorting::default(),
             lab_pages: calls::lab::pages(&data_dir),
             lab: crate::apps::lab::Lab::new(data_dir.join("lab-models"), emit.clone()),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
@@ -1416,6 +1421,7 @@ impl Bridge {
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
             ("lab", _) => self.lab_calls(method, args),
+            ("helpers", _) => self.helpers_calls(method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),
             ("cards", _) => self.cards_calls(namespace, method, args),
             ("pdf", _) => self.pdf_calls(namespace, method, args),

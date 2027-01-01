@@ -79,6 +79,7 @@ The sections come in this order. Each one is left out when it has nothing to sho
 5. **Commands:** with their keys.
 6. **Settings:** for example "Dark theme" or "Density: compact". A switch flips right there in the row, and anything else opens the Settings section.
 7. **Open tabs.**
+8. **Close in meaning**, and **Photos**: documents that say it in other words and photos by what is in them, once that is turned on, or the row that offers it. Enter never opens one of these unasked. See [Small helpers](small-helpers.md).
 
 ### Narrowing to one app
 
