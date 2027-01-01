@@ -13,6 +13,8 @@ export interface Activity {
   step?: { done: number; total: number };
   /** The person has to do something (allow a tool or answer a question). */
   needsYou: boolean;
+  /** A word for the bar in place of Working or Needs you: "Filling in", "Your turn". */
+  word?: string;
   /** The person paused Mobius (took over): it waits, at this step of its plan, until they resume. */
   paused?: { step: number; of?: number };
 }
@@ -46,8 +48,9 @@ const LABELS: Record<string, string> = {
   'browser.tabs': 'Looking at your tabs',
   'browser.open': 'Opening a page',
   'browser.read': 'Reading the page',
-  'browser.click': 'Clicking on the page',
-  'browser.type': 'Typing on the page',
+  'browser.look': 'Looking at the page',
+  'browser.act': 'Filling in the page',
+  'browser.commit': 'Sending it on the page',
   'files.list': 'Looking through files',
   'files.read': 'Reading a file',
   'files.search': 'Searching files',
@@ -213,6 +216,11 @@ export function sayWhileWaiting(items: readonly Item[]): { id: string; line: str
 
 type Tool = Extract<Item, { kind: 'tool' }>;
 
+/** What Mobius offers when a page is waiting for the person to sign in (the host's note to it names both). */
+export const SIGNED_IN = 'I\'m in', STOP_JOB = 'Stop the job';
+/** Whether a question is Mobius handing a page over for the person to sign in. */
+export const asksToSignIn = (q: { choices: readonly string[] }): boolean => q.choices.some((c) => c.replace(/’/g, '\'').replace(/[.!]$/, '').toLowerCase() === 'i\'m in');
+
 /** Null when the agent is idle. Otherwise the newest thing it is doing, and the plan's progress. */
 export function activityOf(state: ConversationState): Activity | null {
   if (!state.busy) return null;
@@ -224,11 +232,13 @@ export function activityOf(state: ConversationState): Activity | null {
   // Auto's countdown goes ahead on its own: it is shown, not asked.
   if (waiting?.countdownUntil !== undefined) return withStep({ label: 'Going ahead in a moment (Stop to cancel)', app: appOfTool(waiting.name, waiting.args), needsYou: false });
   if (waiting) return withStep({ label: 'Waiting for you to allow it', app: appOfTool(waiting.name, waiting.args), needsYou: true });
-  if (state.items.some((i) => i.kind === 'question' && i.status === 'open')) return withStep({ label: 'Waiting for your answer', app: null, needsYou: true });
+  const asked = state.items.find((i): i is Extract<Item, { kind: 'question' }> => i.kind === 'question' && i.status === 'open');
+  if (asked && asksToSignIn(asked)) return withStep({ label: 'Waiting for you to sign in', app: 'browser', needsYou: true, word: 'Your turn' });
+  if (asked) return withStep({ label: 'Waiting for your answer', app: null, needsYou: true });
   const last = state.items.at(-1);
   if (last?.kind === 'assistant' && last.streaming) return withStep({ label: 'Writing', app: null, needsYou: false });
   const running = [...state.items].reverse().find((i): i is Tool => i.kind === 'tool' && i.status === 'running');
-  if (running) return withStep({ label: toolLabel(running.name, running.args), app: appOfTool(running.name, running.args), needsYou: false });
+  if (running) return withStep({ label: toolLabel(running.name, running.args), app: appOfTool(running.name, running.args), needsYou: false, ...(running.name === 'browser.act' ? { word: 'Filling in' } : {}) });
   return withStep({ label: 'Thinking', app: null, needsYou: false });
 }
 

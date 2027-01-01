@@ -101,7 +101,7 @@ impl Policy {
 
     /// Capabilities that can never be allowed standing: each use needs its own approval.
     pub fn default_floors() -> Self {
-        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write", "computer.commit"])
+        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.act", "browser.commit", "drives.write", "computer.commit"])
     }
 
     #[must_use]
@@ -340,12 +340,12 @@ mod tests {
             rule("tasks.write", None, Effect::Allow),
             rule("files.write", Some("notes/*"), Effect::Allow),
             rule("browser.navigate", None, Effect::Deny),
-            rule("browser.interact", None, Effect::Allow),
+            rule("browser.act", None, Effect::Allow),
         ]);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("tasks.write"), Some("Inbox")), Verdict::Allow { consume: None });
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), Some("notes/Plan.md")), Verdict::Allow { consume: None });
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), Some("drafts/x.md")), Verdict::Ask, "only under notes/");
-        assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.interact"), None), Verdict::Ask, "a floor is still asked");
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.act"), None), Verdict::Ask, "a floor is still asked");
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.navigate"), Some("https://a.example")), Verdict::Deny);
         let server = Principal::new(PrincipalKind::McpServer, "s").unwrap();
         assert_eq!(p.evaluate(&[], NOW, &server, &cap("tasks.write"), None), Verdict::Ask, "an allow rule is for the agent only");
@@ -414,11 +414,11 @@ mod tests {
     #[test]
     fn acting_inside_a_web_page_is_a_floor_but_reading_and_opening_are_not() {
         let a = agent("a");
-        let g = [grant(1, &a, "browser.interact", None, Effect::Allow, Duration::Always), grant(2, &a, "browser.read", None, Effect::Allow, Duration::Always)];
-        assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.interact"), None), Verdict::Ask, "clicking and typing are asked about every time");
+        let g = [grant(1, &a, "browser.act", None, Effect::Allow, Duration::Always), grant(2, &a, "browser.read", None, Effect::Allow, Duration::Always)];
+        assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.act"), None), Verdict::Ask, "what is pressed and typed is never allowed for good");
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), None), Verdict::Allow { consume: None });
-        let once = [grant(3, &a, "browser.interact", None, Effect::Allow, Duration::Once)];
-        assert_eq!(policy().evaluate(&once, NOW, &a, &cap("browser.interact"), None), Verdict::Allow { consume: Some(3) });
+        let once = [grant(3, &a, "browser.act", None, Effect::Allow, Duration::Once)];
+        assert_eq!(policy().evaluate(&once, NOW, &a, &cap("browser.act"), None), Verdict::Allow { consume: Some(3) });
     }
 
     #[test]
@@ -539,7 +539,7 @@ mod tests {
         let always = grant(1, &a, "browser.navigate", Some("https://x.example"), Effect::Allow, Duration::Always);
         assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[always], NOW, &a, &cap("browser.navigate"), Some("https://x.example")), Verdict::Allow { consume: None });
         assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.read"), None), Verdict::Ask);
-        assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.interact"), None), Verdict::Ask);
+        assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("browser.act"), None), Verdict::Ask);
     }
 
     #[test]
@@ -549,8 +549,8 @@ mod tests {
         for name in ["browser.read", "browser.navigate", "demo.anything"] {
             assert_eq!(p.evaluate(&[], NOW, &a, &cap(name), None), Verdict::Allow { consume: None }, "{name}");
         }
-        // Running commands, deleting, secrets and clicking or typing in a page ask in every mode, Off too.
-        for name in ["browser.interact", "process.exec", "fs.delete", "secrets.read"] {
+        // Running commands, deleting, secrets and using a website ask in every mode, Off too.
+        for name in ["browser.act", "browser.commit", "process.exec", "fs.delete", "secrets.read"] {
             assert_eq!(p.evaluate(&[], NOW, &a, &cap(name), None), Verdict::Ask, "{name}");
         }
     }
@@ -578,7 +578,7 @@ mod tests {
     fn the_floors_are_the_same_list_in_both_modes() {
         for mode in [ApprovalMode::Manual, ApprovalMode::Smart, ApprovalMode::Off] {
             let p = in_mode(mode);
-            for floor in ["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write"] {
+            for floor in ["process.exec", "fs.delete", "secrets.read", "browser.act", "browser.commit", "drives.write"] {
                 assert!(p.is_floor(&cap(floor)), "{floor}");
             }
             assert!(!p.is_floor(&cap("browser.read")));

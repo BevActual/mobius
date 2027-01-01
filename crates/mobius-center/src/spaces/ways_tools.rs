@@ -32,5 +32,5 @@ pub fn tool_descriptions() -> Vec<Value> {
 /// the copy covers.
 pub fn refused(tool: &str, may_change: bool) -> bool {
     let only_looks = matches!(tool, "sheets.analyze" | "sheets.chart" | "db.analyze" | "db.chart");
-    !only_looks && (may_change || tool == "calendar.suggest" || mobius_mcp::hub::is_mcp_tool(tool) || crate::computer_use::computer::is_acting_tool(tool) || matches!(tool, "browser.click" | "browser.type"))
+    !only_looks && (may_change || tool == "calendar.suggest" || mobius_mcp::hub::is_mcp_tool(tool) || crate::computer_use::computer::is_acting_tool(tool) || matches!(tool, "browser.act" | "browser.commit"))
 }

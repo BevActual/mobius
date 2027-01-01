@@ -81,6 +81,10 @@ pub enum AgentEvent {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         #[ts(as = "Option<bool>", optional)]
         earlier: bool,
+        /// One yes lets Mobius use this site until the task ends (`browser.act`), not for this one step alone.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
+        for_job: bool,
         /// In Auto, a step that sends, deletes or shares that the reviewer passed: the window counts down this many
         /// milliseconds with Stop and Go now, then allows it once, instead of asking a question. With nothing to
         /// count it down (Mobius not open), it waits as Needs you.
@@ -281,6 +285,8 @@ struct Parked {
     origin: Option<String>,
     /// `origin` was only read before the call, which sends, deletes or shares: its arguments did not come from there.
     earlier: bool,
+    /// A yes counts for its site until the turn ends.
+    for_job: bool,
     call: ToolCall,
     remaining: VecDeque<ToolCall>,
 }
@@ -576,6 +582,9 @@ pub struct Turn {
     /// The person allowed reading the web for this question: web.search and web.read run without asking again
     /// until the turn ends.
     web_for_turn: bool,
+    /// The sites the person allowed Mobius to use for this job, each with the files it may give them: browser.act runs
+    /// there without asking again until the turn ends. What can't be taken back (browser.commit) still asks each time.
+    sites_for_turn: Vec<(String, Vec<String>)>,
     /// The calls of each capped tool let through this turn, by id: a call counted early is not counted again.
     ran: HashMap<String, HashSet<String>>,
     /// What the person said while Mobius worked, with when, not yet given to the model: it goes in before the next
@@ -757,6 +766,11 @@ impl Turn {
         self.parked.as_ref().is_some_and(|p| p.earlier)
     }
 
+    /// A yes to the parked call counts for its site until the turn ends.
+    pub fn parked_for_job(&self) -> bool {
+        self.parked.as_ref().is_some_and(|p| p.for_job)
+    }
+
     /// The tool call that is waiting for a person's answer, if any.
     pub fn parked_call(&self) -> Option<&ToolCall> {
         self.parked.as_ref().map(|p| &p.call)
@@ -835,7 +849,7 @@ impl Engine {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -1216,6 +1230,9 @@ impl Engine {
         let Some(parked) = turn.parked.take() else { return Step::Idle };
         if approved && core.take_for_turn(request_id) {
             turn.web_for_turn = true;
+        }
+        if approved && parked.for_job && let Some(job) = site_job(&parked.call) {
+            turn.sites_for_turn.push(job);
         }
         if approved {
             let mut queue = parked.remaining;
@@ -1618,6 +1635,15 @@ impl Engine {
                         queue.push_front(call);
                         continue;
                     }
+                    // This site was allowed for this job, with these files: the same.
+                    if site_job(&call).is_some_and(|(site, files)| turn.sites_for_turn.iter().any(|(s, _)| *s == site) && files.iter().all(|f| turn.sites_for_turn.iter().any(|(s, given)| *s == site && given.contains(f))))
+                        && !core.is_person_only(request_id)
+                        && core.resolve(request_id, true, Duration::Once).is_ok()
+                    {
+                        core.take_resolution(request_id);
+                        queue.push_front(call);
+                        continue;
+                    }
                     // Run everything: answered for the person, as they chose for this chat, except paying, sending to
                     // other people, deleting, reading secrets and confirming in another program, a command that deletes,
                     // pushes, publishes or sends, an app set to always ask, and a step shaped by something read from outside.
@@ -1633,11 +1659,11 @@ impl Engine {
                         continue;
                     }
                     // In Act a reviewer model may answer for the person, but never for a floor (running commands,
-                    // deleting files, reading secrets, clicking or typing in a page) or an app set to always ask: those
+                    // deleting files, reading secrets, using a site or sending something there) or an app set to always ask: those
                     // stop as Needs you, every time.
                     if origin.is_none() && core.approval_mode() == ApprovalMode::Smart && !core.is_person_only(request_id) && !core.is_once_only(request_id) {
                         let request = review_request(turn.setup.model.as_deref().unwrap_or(&self.config.model), &call);
-                        turn.parked = Some(Parked { request_id, once_only: core.is_once_only(request_id), reviewing: true, origin: None, earlier: false, call, remaining: queue });
+                        turn.parked = Some(Parked { request_id, once_only: core.is_once_only(request_id), reviewing: true, origin: None, earlier: false, for_job: false, call, remaining: queue });
                         return Step::Review { request_id, request };
                     }
                     return self.ask(turn, core, request_id, call, queue, origin);
@@ -1668,8 +1694,9 @@ impl Engine {
     fn ask_counting(&self, turn: &mut Turn, core: &Core, request_id: u64, call: ToolCall, remaining: VecDeque<ToolCall>, origin: Option<(String, bool)>, countdown_ms: Option<u64>) -> Step {
         let once_only = core.is_once_only(request_id);
         let (origin, earlier) = origin.map_or((None, false), |(o, e)| (Some(o), e));
-        turn.events.push(AgentEvent::NeedsApproval { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only, origin: origin.clone(), earlier, countdown_ms });
-        turn.parked = Some(Parked { request_id, once_only, reviewing: false, origin, earlier, call, remaining });
+        let for_job = site_job(&call).is_some() && !core.is_person_only(request_id);
+        turn.events.push(AgentEvent::NeedsApproval { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only, origin: origin.clone(), earlier, for_job, countdown_ms });
+        turn.parked = Some(Parked { request_id, once_only, reviewing: false, origin, earlier, for_job, call, remaining });
         Step::AwaitApproval { request_id }
     }
 
@@ -1763,7 +1790,17 @@ impl Engine {
 
 /// What Run everything still asks about: paying, sending or publishing to other people, deleting, reading secrets, and
 /// confirming in another program (which sends, pays or deletes there).
-pub const RUN_EVERYTHING_ASKS: [&str; 8] = ["payments.pay", "mail.send", "messages.send", "code.push", "fs.delete", "secrets.read", "computer.commit", "drives.share"];
+pub const RUN_EVERYTHING_ASKS: [&str; 9] = ["browser.commit", "payments.pay", "mail.send", "messages.send", "code.push", "fs.delete", "secrets.read", "computer.commit", "drives.share"];
+
+/// The site a call would use, and the files it would give it, when the call is browser.act.
+fn site_job(call: &ToolCall) -> Option<(String, Vec<String>)> {
+    if call.name != "browser.act" {
+        return None;
+    }
+    let site = mobius_core::model::origin_of(call.arguments.get("site")?.as_str()?).ok()?;
+    let files = call.arguments.get("files").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
+    Some((site, files))
+}
 
 /// Whether the command a question is about may delete, push, publish or send, so Run everything still asks.
 fn runs_what_loses_or_sends(core: &Core, request_id: u64) -> bool {

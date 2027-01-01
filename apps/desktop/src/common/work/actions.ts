@@ -23,6 +23,8 @@ export function previewArguments(name: string, args: unknown): { label: string; 
   const s = (key: string): string => (typeof a[key] === 'string' ? (a[key] as string) : '');
   const cut = (text: string, lines = 14) => { const all = text.replace(/\s+$/, '').split('\n'); return all.length > lines ? `${all.slice(0, lines).join('\n')}\n… ${all.length - lines} more lines` : all.join('\n'); };
   switch (name) {
+    case 'browser.act': { const steps = siteSteps(args); return steps.length ? { label: 'First', text: cut(steps.join('\n'), 8), mono: false } : null; }
+    case 'browser.commit': { const ask = siteAsk(name, args)!; const lines = [...ask.details.map((d) => `${d.label}: ${d.value}`), ...(ask.agrees ? [`You agree: ${ask.agrees}`] : [])]; return lines.length ? { label: 'What goes', text: cut(lines.join('\n')), mono: false } : null; }
     case 'files.write': return s('content') ? { label: 'What it will write', text: cut(s('content')), mono: /\.(json|csv|ics|ts|js|rs|py)$/i.test(s('path')) } : null;
     case 'files.edit': {
       if (!s('old') && !s('new')) return null;
@@ -111,8 +113,14 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'browser.open': return s('url') ? `open ${host(s('url'))} in the browser` : 'open a page in the browser';
     case 'browser.read': return 'read the page open in the browser';
     case 'browser.tabs': return 'see which tabs are open';
-    case 'browser.click': return 'click on the page open in the browser';
-    case 'browser.type': return s('text') ? `type ${quote(s('text'), 40)} on the page open in the browser` : 'type on the page open in the browser';
+    case 'browser.look': return 'look at the page open in the browser';
+    case 'browser.act': {
+      const where = s('site') ? host(s('site')) : 'the page open in the browser';
+      const steps = (Array.isArray(a.steps) ? a.steps as unknown[] : []).map((t) => (t as { do?: unknown } | null)?.do);
+      const filled = steps.filter((d) => d === 'fill' || d === 'pick' || d === 'tick' || d === 'attach').length;
+      return filled > 0 ? `fill in ${filled === 1 ? 'one thing' : `${filled} things`} on ${where}` : steps.some((d) => d === 'press' || d === 'key') ? `click on ${where}` : steps.length ? `scroll on ${where}` : `use ${where}`;
+    }
+    case 'browser.commit': return s('control') ? `press ${quote(s('control'), 40)}${s('site') ? ` on ${host(s('site'))}` : ''}` : 'press a button on the page that can’t be taken back';
     case 'files.read': return `read ${place(s('path'))}`;
     case 'files.read_document': return `read ${place(s('path'))}`;
     case 'web.compare': return `compare what ${Array.isArray(a.urls) ? a.urls.length : 'several'} pages say`;
@@ -334,6 +342,56 @@ export function changeTarget(path: string): HubTarget | null {
   return null;
 }
 
+/** What a card about a website says (docs/design/websites.md): the site it would use, or the one step there that can't be
+ * taken back. */
+export interface SiteAsk {
+  final: boolean;
+  title: string;
+  /** The site as a person knows it: its host. */
+  site: string;
+  /** Who gets it, for a final step. */
+  to: string | null;
+  /** Workspace files it may hand over, by name, with their paths. */
+  files: { name: string; path: string }[];
+  /** What goes, line by line. */
+  details: { label: string; value: string }[];
+  /** What the person agrees to by it. */
+  agrees: string | null;
+  go: string;
+  refuse: string;
+}
+
+export function siteAsk(name: string, args: unknown, forJob = true): SiteAsk | null {
+  if (name !== 'browser.act' && name !== 'browser.commit') return null;
+  const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
+  const s = (key: string, from: Record<string, unknown> = a): string => (typeof from[key] === 'string' ? (from[key] as string).trim() : '');
+  const list = (key: string): unknown[] => (Array.isArray(a[key]) ? a[key] as unknown[] : []);
+  let site = s('site');
+  try { site = new URL(site).host || site; } catch { /* as it was given */ }
+  if (name === 'browser.act') {
+    const files = [...new Set(list('files').filter((f): f is string => typeof f === 'string'))].map((path) => ({ name: path.split(/[\\/]/).pop() || path, path }));
+    return { final: false, title: `Use ${site || 'this site'}?`, site, to: null, files, details: [], agrees: null, go: forJob ? 'Allow for this job' : 'Allow once', refuse: 'Not now' };
+  }
+  const details = list('details').filter((d): d is Record<string, unknown> => typeof d === 'object' && d !== null).map((d) => ({ label: s('label', d), value: s('value', d) })).filter((d) => d.label || d.value);
+  const ask = s('ask').replace(/[.]$/, '');
+  const control = s('control');
+  return { final: true, title: ask ? (ask.endsWith('?') ? ask : `${ask}?`) : `Press “${control}”?`, site, to: s('to') || null, files: [], details, agrees: s('agrees') || null, go: control && control.length <= 32 ? control : 'Yes, go ahead', refuse: 'Change something' };
+}
+
+/** What a step taken on a page did, for its details: fills and choices in words. */
+function siteSteps(args: unknown): string[] {
+  const steps = (args as { steps?: unknown } | null)?.steps;
+  return (Array.isArray(steps) ? steps : []).filter((t): t is Record<string, unknown> => typeof t === 'object' && t !== null).flatMap((t) => {
+    const say = (key: string) => (typeof t[key] === 'string' ? t[key] as string : '');
+    switch (t.do) {
+      case 'fill': return [`Type “${say('text')}”`];
+      case 'pick': return [`Choose “${say('option')}”`];
+      case 'attach': return [`Attach ${Array.isArray(t.files) ? t.files.join(', ') : 'files'}`];
+      default: return [];
+    }
+  });
+}
+
 /** The verb for what can't be taken back once allowed: Send, Pay, Delete or Run (the same verbs Activity counts as
  * final). Null for everything else. */
 export function finalVerb(tool: string): 'Send' | 'Pay' | 'Delete' | 'Run' | null {
@@ -350,6 +408,7 @@ const FINAL_NOTE = { Send: 'Sending', Pay: 'Paying', Delete: 'Deleting', Run: 'R
 
 /** What the approval card says can't be undone, or null. */
 export function finalNote(tool: string): string | null {
+  if (tool === 'browser.commit') return 'It can’t be taken back.';
   const verb = finalVerb(tool);
   return verb ? `${FINAL_NOTE[verb]} can\u2019t be undone.` : null;
 }

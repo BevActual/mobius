@@ -1783,7 +1783,7 @@ mod checkpoint_tests {
         for tool in ["files.write", "files.move", "tasks.add", "calendar.add", "sheets.write", "design.edit", "pdf.fill", "code.test"] {
             assert!(super::may_change_workspace(tool), "{tool} changes the workspace");
         }
-        for tool in ["files.read", "notes.search", "computer.front", "computer.windows", "computer.look", "computer.click", "computer.keys", "show.point", "show.note", "look.check", "facts.calc", "calendar.free", "sheets.analyze", "search.everything", "browser.click", "web.read"] {
+        for tool in ["files.read", "notes.search", "computer.front", "computer.windows", "computer.look", "computer.click", "computer.keys", "show.point", "show.note", "look.check", "facts.calc", "calendar.free", "sheets.analyze", "search.everything", "browser.look", "browser.act", "browser.commit", "web.read"] {
             assert!(!super::may_change_workspace(tool), "{tool} leaves the workspace as it was");
         }
         // Every host tool, so a new one that writes isn't named like a reading one.

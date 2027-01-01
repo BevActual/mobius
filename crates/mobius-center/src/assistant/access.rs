@@ -2,7 +2,7 @@
 //!
 //! Each app has three levels: `follow` (the approval mode decides: Ask me first, Show me first or Auto), `always` (the person is
 //! asked each time, whatever the mode) and `off` (it may not read or change anything there). Risky actions, such as
-//! clicking or typing in a page, are asked about every time in every mode: the core never lets a rule cover those.
+//! sending something on a website, are asked about every time in every mode: the core never lets a rule cover those.
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 

@@ -3,12 +3,29 @@ use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::page_actions::{ActionResult, as_action_result, click_script, type_script};
+use serde_json::{Value, json};
+
+use crate::page_actions::{act_script, look_script};
 use crate::tabs::Browser;
 use crate::tools::{TabInfo, ToolDeps};
 
 /// The workspace file an address serves, when it is one of the person's own pages.
 pub type OwnFile = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// A picture of a page (PNG) drawn over with what was looked at: a `data:` address of it.
+pub type DrawOver = Box<dyn Fn(&[u8], &Value) -> Result<String, String> + Send + Sync>;
+/// A workspace file to give a page: `{name, type, data}`, or why it may not be given.
+pub type FileFor = Box<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
+
+/// The kind of a file a page is given, by its name.
+pub fn kind_of_file(name: &str) -> &'static str {
+    crate::pages::content_type(std::path::Path::new(name)).split(';').next().unwrap_or_default()
+}
+
+/// How long a page is given to answer a step before it is looked at again, and to load when a step led elsewhere.
+const AFTER_STEP: Duration = Duration::from_millis(60);
+const AFTER_PRESS: Duration = Duration::from_millis(350);
+const LEADS_ELSEWHERE: Duration = Duration::from_secs(12);
 
 pub struct BrowserTools {
     pub browser: Arc<Browser>,
@@ -16,6 +33,8 @@ pub struct BrowserTools {
     pub allow_private: Box<dyn Fn() -> bool + Send + Sync>,
     /// The workspace file an address serves, when it is one of the person's own pages served by the shell.
     pub own_file: OwnFile,
+    pub draw_over: DrawOver,
+    pub file_for: FileFor,
 }
 
 impl ToolDeps for BrowserTools {
@@ -44,20 +63,35 @@ impl ToolDeps for BrowserTools {
         self.browser.wait_for_load(tab, timeout)
     }
 
-    fn click(&self, tab: &str, text: &str) -> ActionResult {
-        match self.browser.eval(tab, &click_script(text)) {
-            Ok(v) => as_action_result(&v),
-            Err(e) if e == "no such tab" => ActionResult { ok: false, what: e },
-            Err(_) => ActionResult { ok: false, what: "the page could not be used".into() },
-        }
+    fn look(&self, tab: &str, from: usize, most: usize) -> Result<Value, String> {
+        let looked = self.browser.eval(tab, &look_script(from, most)).map_err(|e| if e == "no such tab" { e } else { "the page could not be read".to_owned() })?;
+        if looked.get("lines").is_some() { Ok(looked) } else { Err("the page could not be read".into()) }
     }
 
-    fn type_text(&self, tab: &str, field: &str, text: &str, submit: bool) -> ActionResult {
-        match self.browser.eval(tab, &type_script(field, text, submit)) {
-            Ok(v) => as_action_result(&v),
-            Err(e) if e == "no such tab" => ActionResult { ok: false, what: e },
-            Err(_) => ActionResult { ok: false, what: "the page could not be used".into() },
+    fn act(&self, tab: &str, step: &Value) -> Result<Value, String> {
+        let does = step["do"].as_str().unwrap_or("");
+        let leads = matches!(does, "press" | "key" | "tick" | "pick");
+        let done = match self.browser.eval(tab, &act_script(step)) {
+            Ok(v) => v,
+            Err(e) if e == "no such tab" => return Err(e),
+            // The page went elsewhere before it could say what was done.
+            Err(_) if leads => json!({ "ok": true, "what": "done, and the page moved on" }),
+            Err(_) => return Err("the page could not be used".into()),
+        };
+        std::thread::sleep(if leads { AFTER_PRESS } else { AFTER_STEP });
+        if leads {
+            self.browser.wait_for_load(tab, LEADS_ELSEWHERE);
         }
+        Ok(done)
+    }
+
+    fn picture(&self, tab: &str, looked: &Value) -> Result<String, String> {
+        let (_, png) = self.browser.capture(tab).ok_or("the page could not be pictured")?;
+        (self.draw_over)(&png, looked)
+    }
+
+    fn file(&self, path: &str) -> Result<Value, String> {
+        (self.file_for)(path)
     }
 
     fn read(&self, tab: &str) -> Option<(String, String, String)> {

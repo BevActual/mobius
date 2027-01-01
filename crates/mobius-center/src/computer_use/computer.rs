@@ -294,6 +294,9 @@ const SETTLE_MOST_MS: u64 = 700;
 const SETTLE_QUIET_MS: u64 = 100;
 /// The most lines of what changed given back after acting.
 const MAX_CHANGES: usize = 12;
+
+/// The most things numbered on a picture of a web page.
+const MAX_PAGE_MARKS: usize = 120;
 /// The most controls marked and numbered on a picture.
 const MAX_MARKS: usize = 60;
 /// A picture's longest side, in pixels, and the most bytes it may be once encoded (it goes to the model as text).
@@ -1775,6 +1778,48 @@ pub fn png(pixels: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     picture::png(pixels, w, h)
 }
 
+/// A picture of a web page (a PNG of what is in view) as `browser.look` gives it: what is secret painted over, the things
+/// that can be used boxed with their numbers, as a `data:` address. `looked` is what the page's script answered.
+///
+/// # Errors
+/// When the picture can't be read or made.
+pub fn page_picture(bytes: &[u8], looked: &Value) -> Result<String, String> {
+    use base64::Engine as _;
+    let unread = |_| "the picture of the page could not be read".to_owned();
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().map_err(unread)?;
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("the picture of the page is too large")?];
+    let info = reader.next_frame(&mut pixels).map_err(unread)?;
+    pixels.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => pixels,
+        png::ColorType::GrayscaleAlpha => pixels.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
+        _ => return Err("the picture of the page is of a kind Mobius does not know".into()),
+    };
+    let mut shot = Shot { left: 0, top: 0, width: info.width, height: info.height, rgba, own_scale: 1.0 };
+    let wide = looked.pointer("/view/0").and_then(Value::as_f64).filter(|w| *w > 0.0).ok_or("the page has no size")?;
+    let boxes = |key: &str, skip: usize| -> Vec<Vec<f64>> { looked.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|b| b.as_array().filter(|b| b.len() == 4 + skip).map(|b| b.iter().filter_map(Value::as_f64).collect())).collect() };
+    // The page counts in its own pixels; its picture is as large as the screen shows it.
+    let on = |scale: f64, b: &[f64]| ((b[0] * scale).round() as i32, (b[1] * scale).round() as i32, (b[2] * scale).round() as i32, (b[3] * scale).round() as i32);
+    let scale = f64::from(shot.width) / wide;
+    for b in boxes("covers", 0) {
+        picture::cover(&mut shot, on(scale, &b));
+    }
+    let mut edge = LOOK_EDGE;
+    loop {
+        let (w, h, mut pixels) = picture::scaled(&shot, edge);
+        for b in boxes("marks", 1).iter().take(MAX_PAGE_MARKS) {
+            picture::mark(&mut pixels, w, h, on(f64::from(w) / wide, &b[1..]), b[0] as usize);
+        }
+        let png = picture::png(&pixels, w, h)?;
+        if png.len() <= LOOK_BYTES || edge <= 480 {
+            return Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png)));
+        }
+        edge = edge * 3 / 4;
+    }
+}
+
 /// Making the picture computer.look gives: scaled down, controls boxed and numbered, encoded as PNG.
 mod picture {
     use super::Shot;
@@ -1955,6 +2000,24 @@ mod picture {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn a_picture_of_a_page_has_its_things_numbered_and_its_secrets_covered() {
+        // A white page 100 wide, pictured at twice its size.
+        let white = png(&[255; 200 * 120 * 4], 200, 120).unwrap();
+        let looked = json!({ "view": [100, 60], "marks": [[7, 10, 20, 30, 10]], "covers": [[60, 30, 20, 10]] });
+        let url = page_picture(&white, &looked).unwrap();
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(url.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+        let mut out = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut out).unwrap();
+        let at = |x: usize, y: usize| [out[(y * 200 + x) * 4], out[(y * 200 + x) * 4 + 1], out[(y * 200 + x) * 4 + 2]];
+        assert_eq!(at(20, 50), [124, 92, 255], "the box round the numbered thing");
+        assert_eq!(at(140, 70), [70, 70, 78], "the secret is painted over");
+        assert_eq!(at(190, 110), [255, 255, 255], "the rest is as it was");
+        assert!(page_picture(b"not a picture", &looked).is_err());
+    }
 
     struct Fake {
         windows: Vec<Window>,

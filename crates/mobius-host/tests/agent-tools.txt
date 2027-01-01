@@ -3,8 +3,9 @@
 browser.tabs
 browser.open
 browser.read
-browser.click
-browser.type
+browser.look
+browser.act
+browser.commit
 files.list
 files.read
 files.search

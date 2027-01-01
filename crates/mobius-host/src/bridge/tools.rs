@@ -248,14 +248,14 @@ impl Bridge {
         let browser = self.browser.get().ok_or("no window is open")?.clone();
         let prefs = self.preference("agentPrivateUrls");
         let pages = self.pages.clone();
-        let deps = BrowserTools { browser: browser.clone(), allow_private: Box::new(move || prefs == Value::Bool(true)), own_file: Box::new(move |url| pages.file_of(url)) };
-        let result = run_browser_tool(tool, &args, &deps)?;
         let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
+        let deps = BrowserTools { browser: browser.clone(), allow_private: Box::new(move || prefs == Value::Bool(true)), own_file: Box::new(move |url| pages.file_of(url)), draw_over: Box::new(crate::computer_use::computer::page_picture), file_for: self.files_for_a_page(conversation) };
+        let result = run_browser_tool(tool, &args, &deps)?;
         self.mark_driver(&browser, tool, &args, &result, conversation);
         Ok(Value::String(match self.sign_in_needed(&browser, tool, conversation) {
             // The note goes in the result, which stays JSON when it is JSON.
             Some(site) => {
-                let note = format!("This page asks for a sign-in to {site}. Mobius never signs in and never sees passwords: stop here, and tell the person you need them to sign in to {site} for this task. They will say when they have.");
+                let note = format!("This page asks for a sign-in to {site}. Mobius never signs in and never sees passwords. If the task needs it, ask the person with the ask tool to sign in on the page, with the choices \"I'm in\" and \"Stop the job\". When they are in, look at the page again and go on.");
                 match serde_json::from_str::<Value>(&result) {
                     Ok(Value::Object(mut fields)) => {
                         fields.insert("signInNeeded".into(), json!(note));
@@ -266,6 +266,28 @@ impl Bridge {
             }
             None => result,
         }))
+    }
+
+    /// The workspace files a conversation may give a web page: those it may read itself.
+    fn files_for_a_page(&self, conversation: &str) -> mobius_browser::deps::FileFor {
+        use base64::Engine as _;
+        /// A page gets its files as one piece of text, so very large ones are for the person to give.
+        const MOST: usize = 25 * 1024 * 1024;
+        let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let closed = self.closed_in(conversation);
+        Box::new(move |path| {
+            let path = mobius_core::core::tidy_path(path);
+            if closed.space_of(&path).is_some() || closed.from_lists(&path) {
+                return Err(format!("\"{path}\" may not be read here, so it was not given to the page"));
+            }
+            workspace.opens(&path)?;
+            let bytes = workspace.bytes(&path).ok_or(format!("there is no file \"{path}\" in the workspace"))?;
+            if bytes.len() > MOST {
+                return Err(format!("\"{path}\" is over 25 MB: ask the person to attach it on the page"));
+            }
+            let name = path.rsplit('/').next().unwrap_or(&path);
+            Ok(json!({ "name": name, "type": mobius_browser::deps::kind_of_file(name), "data": base64::engine::general_purpose::STANDARD.encode(&bytes) }))
+        })
     }
 
     /// The apps' folders nothing is looked for in, for a conversation: by the person's levels and its space's.

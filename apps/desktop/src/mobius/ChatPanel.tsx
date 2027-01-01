@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { pageIn } from '../common/basics/motion';
 import { TRY_ANOTHER_ASK } from '../review/ReviewBar';
-import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from '../common/work/actions';
+import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, siteAsk, toolTarget } from '../common/work/actions';
 import type { HubTarget } from '../common/work/search-hub';
 import { APPS } from '../apps';
 import { stepTag } from './step-access';
@@ -29,7 +29,7 @@ import { ComparedAnswer } from '../common/made/MadeCompared';
 import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
+import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
 import { useShownOnce } from './shown-once';
@@ -40,6 +40,7 @@ import { useListeningSlow } from '../common/basics/hearing-here';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from '../settings/ProviderKeys';
 import { SignInForTask } from './SignIn';
+import { SiteCard } from './SiteCard';
 import { FilmPlanCard } from '../apps/video/FilmPlan';
 import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
@@ -362,6 +363,7 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
     }
   };
   const shownArgs = describeArguments(item.args);
+  const site = siteAsk(item.name, item.args, item.forJob === true);
   // What a screen reader says for the step: the words shown, never the tool's own name.
   const spoken = (item.status === 'done' ? pastAction(item.name, item.args) : null) ?? plainAction(item.name, item.args);
   const respond = async (approve: boolean, duration: AnswerFor) => {
@@ -416,7 +418,10 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
         <Countdown until={item.countdownUntil} what={plainUse(item.name, item.args)} sending={sending} onStop={() => void respond(false, 'once')} onGo={() => void respond(true, 'once')} />
       )}
       {problem && item.countdownUntil !== undefined && <p className="field-error" role="alert">{problem}</p>}
-      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && (
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && site && (
+        <SiteCard ask={site} tool={item.name} forJob={item.forJob === true} args={shownArgs} first={previewArguments(item.name, item.args)?.text ?? ''} sending={sending} problem={problem} onAnswer={(yes) => void respond(yes, 'once')} />
+      )}
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && !site && (
         <div className="approval" role="group" aria-label={`Approval needed: ${item.name}`} data-final={finalNote(item.name) ? 'true' : undefined}>
           <p className="approval-head">Needs you</p>
           {item.origin && (item.earlier
@@ -442,14 +447,14 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             );
           })()}
           {finalNote(item.name) && <p className="approval-final">{finalNote(item.name)}</p>}
-          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Clicking, typing or signing in on a site still asks.</p>}
+          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Filling in or signing in on a site still asks.</p>}
           {/* Quiet choices on the left, the one that goes ahead in ink on the right (Instrument, the Asking state). */}
           <div className="approval-actions">
             <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(false, 'once')}>Decline</button>
             {item.onceOnly || finalVerb(item.name) ? null : <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'always')}>Always allow</button>}
             {/* Reading the web: one yes covers the rest of this question, so Research asks once, not at every search. */}
             {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'turn')}
-              title="Mobius may search and read web pages without asking until it has answered this message. Clicking, typing or signing in on a site still asks.">Allow for this question</button>}
+              title="Mobius may search and read web pages without asking until it has answered this message. Filling in or signing in on a site still asks.">Allow for this question</button>}
             {/* Named by what it does when that can't be undone ("Send"); its full name still says it allows it once. */}
             <button type="button" className="btn primary approval-go" disabled={sending} onClick={() => void respond(true, 'once')}>{finalVerb(item.name) ? <><span className="sr-only">Allow once: </span>{finalVerb(item.name)}</> : 'Allow once'}</button>
           </div>
@@ -819,6 +824,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const here = hereOf(surface);
   // The Asking state: a question waits, so what you type in the message box answers it.
   const openQuestion = state.items.find((item): item is Extract<Item, { kind: 'question' }> => item.kind === 'question' && item.status === 'open');
+  const [signInAsked, setSignInAsked] = useState(false);
   // The resting panel's Actions list: an app's own actions go in first (Mail's Get to zero), then the ideas.
   const [appSlot, setAppSlot] = useState<HTMLDivElement | null>(null);
   const resting = state.items.length === 0 && configured && variant === 'panel';
@@ -1062,7 +1068,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ) : item.kind === 'plan' ? (
                 <PlanCard key={item.id} item={item} busy={state.busy} proposal={index === proposalAt} onStart={(text) => onSend(text, [])} onDrive={onDrive} onStop={stopHere} />
-              ) : item.kind === 'question' ? (
+              ) : item.kind === 'question' && item.status === 'open' && asksToSignIn(item) && signInAsked ? null : item.kind === 'question' ? (
                 <QuestionCard key={item.id} item={item} onReply={onReply} />
               ) : item.kind === 'notice' ? (
                 <Fragment key={item.id}>
@@ -1100,7 +1106,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               <WorkingIndicator state={state} onStop={stopHere} />
             )}
           </div>
-          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])} />
+          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])}
+            working={state.busy && !openQuestion} onAsked={setSignInAsked} waiting={openQuestion && asksToSignIn(openQuestion) ? { question: openQuestion.question, onReply: (text) => void onReply(openQuestion.callId, text) } : null} />
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}

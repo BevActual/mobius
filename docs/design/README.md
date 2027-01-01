@@ -87,6 +87,7 @@ request, or move it to the archive with a line saying what replaced it.
 | --- | --- | --- |
 | [Docs](docs.md), [Notes](notes.md), [Tasks](tasks.md), [Calendar](calendar.md), [Mail](mail.md), [Files](files.md) | The look of each app's November round | In |
 | [Browser](browser.md) | History in the tabs panel | In |
+| [Websites](websites.md) | How Mobius uses any website: what it asks once, and what it asks every time | In; tried on made-up sites |
 | [Main browser](main-browser.md) | What it takes to replace Chrome | Partly |
 | [Sheets and Excel](sheets-excel.md), [Slides and PowerPoint](slides-powerpoint.md) | What survives the trip in and out, item by item | Partly |
 | [Lists](lists.md) | A database a team changes at once | In |

@@ -90,8 +90,10 @@ const DID: Record<string, (on: string) => string> = {
   'browser.navigate': (on) => `Opened ${on || 'a page'}`,
   'browser.open': (on) => `Opened ${on || 'a page'}`,
   'browser.read': (on) => `Read ${on || 'a page'}`,
-  'browser.click': (on) => `Clicked on ${on || 'a page'}`,
-  'browser.type': (on) => `Typed on ${on || 'a page'}`,
+  'browser.look': (on) => `Read ${on || 'a page'}`,
+  'browser.act': (on) => `Used ${on || 'a page'}`,
+  'browser.commit': (on) => `Sent something on ${on || 'a page'}`,
+  // As older versions kept it.
   'browser.interact': (on) => `Used ${on || 'a page'}`,
   'browser.tabs': () => 'Looked at your tabs',
   'browser.list': () => 'Looked at your tabs',
@@ -167,8 +169,8 @@ const DID_TOOL: Record<string, (on: string) => string> = {
 
 /** What a question or an approval was about, as Mobius would ask it: "send email". */
 const ASKED: Record<string, string> = {
-  'browser.navigate': 'open pages', 'browser.open': 'open pages', 'browser.read': 'read pages', 'browser.click': 'click on pages',
-  'browser.type': 'type on pages', 'browser.interact': 'use pages', 'net.http_get': 'fetch pages', 'mail.read': 'read your mail',
+  'browser.navigate': 'open pages', 'browser.open': 'open pages', 'browser.read': 'read pages', 'browser.look': 'read pages',
+  'browser.act': 'use sites', 'browser.commit': 'send something on a site', 'browser.interact': 'use pages', 'net.http_get': 'fetch pages', 'mail.read': 'read your mail',
   'messages.read': 'read your chats', 'messages.list': 'read your chats',
   'mail.draft': 'draft email', 'mail.send': 'send email', 'calendar.add': 'add events', 'calendar.write': 'change your calendar',
   'calendar.update': 'change your calendar', 'files.read': 'read files', 'files.write': 'change files', 'files.edit': 'change files', 'files.move': 'move files', 'files.rename': 'rename files',

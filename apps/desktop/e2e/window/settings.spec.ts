@@ -496,7 +496,7 @@ test('the approvals page lists everything that is asked about every time, includ
   await go('What Mobius can do', 'Approvals');
   const row = page().locator('[data-setting="safety.approvals.each-time"]');
   await expect(row).toContainText('Running commands');
-  await expect(row).toContainText('clicking or typing on a web page');
+  await expect(row).toContainText('on a website or in another program');
 });
 
 /** Opens what a voice page keeps closed until asked. */
