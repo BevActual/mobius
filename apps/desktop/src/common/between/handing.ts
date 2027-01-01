@@ -12,7 +12,7 @@ import type { MenuEntry } from '../../ui';
  */
 export interface Parcel {
   /** What it is of: its name, and its path in the workspace when it is a file there. */
-  from: { title: string; path?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number };
+  from: { title: string; path?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number; /** The figure of a notebook it is, as its document keeps it (notebook-figure.ts). */ figure?: string };
   /** Made only once it is wanted. An Error says why it can't be, in words to show. */
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */

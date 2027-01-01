@@ -65,7 +65,7 @@ export {
 } from './Patch';
 export { DateField, TimeField, TimeRange, MonthPicker, dateWords, type DateFieldProps, type TimeFieldProps, type QuickPick } from './DateField';
 export { parseDate, parseTime, lengthLabel, type ReadDate } from './dateText';
-export { Chart, Sparkline, CHART_ORDER, chartTicks, chartNumber, type ChartSeries } from './Chart';
+export { Chart, Sparkline, CHART_ORDER, chartTicks, ticksAround, chartNumber, type ChartSeries } from './Chart';
 export { DotMatrix, DotCharacter, LivingTrefoil, type DotMatrixProps, type DotCharacterProps, type LivingTrefoilProps } from './DotMatrix';
 export { modeOfTool, dotLevel, showsFace, bodyOf, colourOf, faceDots, type MatrixMode, type CharacterState, type CharacterColour } from './dotPatterns';
 export { EmptyState, EmptyDrawing, Busy, type EmptyKind } from './EmptyState';

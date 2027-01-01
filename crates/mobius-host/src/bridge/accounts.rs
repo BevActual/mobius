@@ -2,11 +2,11 @@
 use super::*;
 
 impl Bridge {
-    /// Sign in once per task: after Mobius opened, clicked or typed in a page, whether the page now asks for a password on
+    /// Sign in once per task: after Mobius opened or used a page, whether the page now asks for a password on
     /// a site this conversation has no sign-in for. If so the window is told, so it can ask the person (Sign in / Not
     /// now), and the site is returned.
     pub(super) fn sign_in_needed(&self, browser: &mobius_browser::tabs::Browser, tool: &str, conversation: &str) -> Option<String> {
-        if conversation.is_empty() || !matches!(tool, "browser.open" | "browser.click" | "browser.type") {
+        if conversation.is_empty() || !(tool == "browser.open" || mobius_browser::tools::ACTING.contains(&tool)) {
             return None;
         }
         let tab = browser.active_id()?;

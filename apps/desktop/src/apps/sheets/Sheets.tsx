@@ -9,6 +9,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetName, SheetView } from '@mobius/shared';
 import { useWideWindow } from '../../common/basics/wide-window';
+import { copiedNumber } from '../../common/between/number-source';
 import { useIn, useInEntry } from '../../common/between/handing';
 import { tableOf } from '../../common/between/hand-table';
 import { onCommand } from '../../common/basics/commands';
@@ -27,10 +28,8 @@ import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
 import { NameManagerDialog, isCellName } from './SheetNames';
-import { SheetPivotDialog } from './SheetPivot';
-import { SheetCompareDialog } from './SheetCompare';
-import { withoutTotal } from './sheets-compare';
-import { pivotStyles, tableAround } from './sheets-pivot';
+import { SheetMaking, type Making } from './SheetMaking';
+import { useUnits } from './SheetUnits';
 import './sheets.css';
 import { type SheetElse, type SheetsState } from './useSheets';
 import { arrive } from '../../common/basics/arrive';
@@ -419,21 +418,16 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const [nameBox, setNameBox] = useState<string | null>(null);
   /** A named range on another sheet to choose once that sheet is open. */
   const goingTo = useRef<{ sheet: string; range: string } | null>(null);
-  // Insert › PivotTable: the dialog, and the new sheet it makes.
-  const [pivotOpen, setPivotOpen] = useState(false);
+  // Add › PivotTable, Compare groups, What stands out: the one being made (SheetMaking.tsx).
+  const [making, setMaking] = useState<Making | null>(null);
   // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
   const [pickOpen, setPickOpen] = useState(false);
   const [pickMenu, setPickMenu] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
-  const [compareOpen, setCompareOpen] = useState(false);
   const freshName = (base: string) => {
     const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
     let name = base;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
     return name;
-  };
-  const makePivot = async (cells: string[][]) => {
-    // Its first row is a title and its headings are in the third, so the sheet is told not to take the title for them.
-    return sheets.addSheet(freshName('Pivot'), { cells, styles: pivotStyles(cells), view: { header: false } });
   };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
@@ -519,6 +513,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
   const values = useFiltered(data, hidden);
+  const units = useUnits(data?.cells, headerOn);
   const display = (r: number, c: number) => cellShown(raw(r, c), shown(r, c), formats[c], groupedCols.has(c));
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
@@ -983,6 +978,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     const inView = (rows: string[][]) => rows.filter((_, i) => !hidden.has(g.r0 + i));
     const values = inView(block(g, shown));
     const tsv = toTsv(values);
+    // One number remembers its cell for a document it is pasted into (number-source.ts).
+    copiedNumber(display(g.r0, g.c0), g.r0 === g.r1 && g.c0 === g.c1 && isFigure(shown(g.r0, g.c0)) ? { path: `sheets/${data.workbook}/${data.sheet}.csv`, at: cellName(g.r0, g.c0) } : null);
     clip.current = { tsv, cells: values.length < g.r1 - g.r0 + 1 ? values : block(g, raw), at: { r: g.r0, c: g.c0 } };
     if (e) {
       e.clipboardData.setData('text/plain', tsv);
@@ -1293,13 +1290,14 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const formatEntries = (c0: number, c1: number): MenuEntry[] => NUMBER_FORMATS.map((f) => ({
     label: `${f.label} (${f.example})`, icon: check((formats[c0] ?? 'auto') === f.id), run: back(() => setFormat(c0, c1, f.id)),
   }));
+  const unitsEntry = (c: number): MenuEntry[] => (headerOn && used.rows > 0 ? [{ label: 'Units…', separated: true, run: () => { select({ r: 0, c }); setMaking('units'); } }] : []);
   const columnEntries = (c: number): MenuEntry[] => [
     { label: 'Sort A to Z', run: back(() => sortBy(c, true)) },
     { label: 'Sort Z to A', run: back(() => sortBy(c, false)) },
     { label: 'Add column before', separated: true, run: back(() => void shiftAt('column', c, true)) },
     { label: 'Add column after', run: back(() => void shiftAt('column', c + 1, true)) },
     { label: 'Fit to contents', run: back(() => fitColumn(c)) },
-    ...formatEntries(c, c).map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
+    ...formatEntries(c, c).map((e, i) => (i === 0 ? { ...e, separated: true } : e)), ...unitsEntry(c),
     { label: 'Delete column', danger: true, separated: true, run: back(() => void shiftAt('column', c, false)) },
   ];
 
@@ -1363,8 +1361,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose cells with numbers first' }), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
     ...addPicture,
-    { label: 'PivotTable…', run: () => setPivotOpen(true) },
-    { label: 'Compare groups…', run: () => setCompareOpen(true) },
+    { label: 'PivotTable…', run: () => setMaking('pivot') },
+    { label: 'Compare groups…', run: () => setMaking('compare') },
+    { label: 'What stands out…', run: () => setMaking('stands') },
     ...(sheets.canStyle ? [{ label: 'Dropdown…', separated: true, run: () => setPickOpen(true) }, { label: 'Checkbox', checked: allChecks(data.styles, sel), run: back(() => void styleCells({ check: !allChecks(data.styles, sel) })) }] : []),
     { label: 'Row above', separated: true, run: back(() => void shiftAt('row', sel.r0, true)) },
     { label: 'Row below', run: back(() => void shiftAt('row', sel.r1 + 1, true)) },
@@ -1420,7 +1419,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         </div>, document.body)}
       {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}
       <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
-      <SheetsBar add={adds} style={cellStyles} number={formatEntries(sel.c0, sel.c1)} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
+      <SheetsBar add={adds} style={cellStyles} number={[...formatEntries(sel.c0, sel.c1), ...unitsEntry(sel.c0)]} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
         chart={chart ? {
           kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
           cells: [
@@ -1632,6 +1631,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
                       data-num={isFigure(value) || (r === 0 && numberHead[c]) || undefined}
                       data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
+                      {...units.mark(r, c)}
                       data-formula={raw(r, c).startsWith('=') || undefined}
                       data-changed={showReview && (changed.has(key) || markedNew(r, c)) ? true : undefined}
                       data-match={matchKeys.has(key) || undefined}
@@ -1669,7 +1669,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
                                   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
                                 </button>
                               </span>
-                            : sparkAt(r, c) ?? display(r, c)}
+                            : sparkAt(r, c) ?? units.cell(r, c) ?? display(r, c)}
                       {filters && headerOn && r === 0 && c < used.cols && !here && (
                         <button type="button" className="sheet-filter-btn" tabIndex={-1} aria-haspopup="dialog" data-active={(filters[c]?.length ?? 0) > 0 || undefined}
                           aria-label={`Filter ${shown(0, c) || columnName(c)}${(filters[c]?.length ?? 0) > 0 ? ', filtered' : ''}`} title={(filters[c]?.length ?? 0) > 0 ? 'Filtered (Alt+Down)' : 'Filter (Alt+Down)'}
@@ -1702,8 +1702,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={(elsewhere) => { setPickMenu(null); if (!elsewhere) grid.current?.focus(); }}
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
-      {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
-      {compareOpen && <SheetCompareDialog sheet={data.sheet} values={data.values} table={withoutTotal(data.cells, tableAround(data.cells, sel.r0, sel.c0))} onCreate={(made) => sheets.addSheet(freshName('Comparison'), made)} onClose={() => { setCompareOpen(false); grid.current?.focus(); }} />}
+      {making && <SheetMaking what={making} sheets={sheets} data={data} at={{ r: sel.r0, c: sel.c0 }} show={display} freshName={freshName} onHeading={(c, text) => void apply([{ row: 0, col: c, text }])}
+        onGo={(r, c) => { setMaking(null); select({ r, c }); grid.current?.focus(); }} onClose={() => { setMaking(null); grid.current?.focus(); }} />}
       {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
         onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}
       {goalOpen && <GoalSeekDialog target={cellName(focus.r, focus.c)} onSeek={sheets.goalSeek}

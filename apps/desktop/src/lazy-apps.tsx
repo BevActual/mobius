@@ -31,6 +31,7 @@ type Rooms = typeof import('./apps/rooms/RoomsApp');
 type Circuits = typeof import('./apps/circuits/CircuitsApp');
 type Notebooks = typeof import('./apps/code/notebook/NotebookApp');
 type Money = typeof import('./apps/money/MoneyApp');
+type Maps = typeof import('./apps/maps/MapsApp');
 type Health = typeof import('./apps/health/HealthApp');
 type Forms = typeof import('./apps/database/forms/FormsApp');
 type Cards = typeof import('./apps/notes/cards/CardsApp');
@@ -68,6 +69,8 @@ export const RoomsView = later<Rooms['RoomsView']>(() => import('./apps/rooms/Ro
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./apps/rooms/RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./apps/code/notebook/NotebookApp').then((m) => m.NotebookView));
 export const NotebookSidebar = later<Notebooks['NotebookSidebar']>(() => import('./apps/code/notebook/NotebookApp').then((m) => m.NotebookSidebar));
+export const MapsView = later<Maps['MapsView']>(() => import('./apps/maps/MapsApp').then((m) => m.MapsView));
+export const MapsSidebar = later<Maps['MapsSidebar']>(() => import('./apps/maps/MapsApp').then((m) => m.MapsSidebar));
 export const HealthView = later<Health['HealthView']>(() => import('./apps/health/HealthApp').then((m) => m.HealthView));
 export const HealthSidebar = later<Health['HealthSidebar']>(() => import('./apps/health/HealthApp').then((m) => m.HealthSidebar));
 export const MoneyView = later<Money['MoneyView']>(() => import('./apps/money/MoneyApp').then((m) => m.MoneyView));

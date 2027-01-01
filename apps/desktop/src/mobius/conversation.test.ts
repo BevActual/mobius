@@ -205,11 +205,11 @@ describe('conversation state', () => {
 
 describe('actions that can only be allowed once', () => {
   it('are marked so from the event and after a reload, and everything else is not', () => {
-    const live = run({ type: 'sent', text: 'go', turn: 1 }, note({ kind: 'tool_call', call_id: 'c1', name: 'browser.click', arguments: {} }), note({ kind: 'needs_approval', request_id: 2, call_id: 'c1', tool: 'browser.click', arguments: {}, once_only: true }));
+    const live = run({ type: 'sent', text: 'go', turn: 1 }, note({ kind: 'tool_call', call_id: 'c1', name: 'browser.act', arguments: {} }), note({ kind: 'needs_approval', request_id: 2, call_id: 'c1', tool: 'browser.act', arguments: {}, once_only: true }));
     expect(live.items.find((i) => i.kind === 'tool')).toMatchObject({ status: 'waiting', onceOnly: true });
     const plain = run({ type: 'sent', text: 'go', turn: 1 }, note({ kind: 'needs_approval', request_id: 3, call_id: 'c2', tool: 'browser.read', arguments: {}, once_only: false }));
     expect(plain.items.find((i) => i.kind === 'tool')).toMatchObject({ onceOnly: false });
-    const reloaded = run({ type: 'pending', requests: [{ requestId: 4, callId: 'c3', tool: 'browser.type', arguments: {}, onceOnly: true }] });
+    const reloaded = run({ type: 'pending', requests: [{ requestId: 4, callId: 'c3', tool: 'browser.commit', arguments: {}, onceOnly: true }] });
     expect(reloaded.items.find((i) => i.kind === 'tool')).toMatchObject({ status: 'waiting', onceOnly: true });
   });
 });

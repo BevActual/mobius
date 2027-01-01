@@ -16,7 +16,7 @@ import { fileAddress, noteImage } from '../library/note-files';
 import { GRIPS, SIDE_NAMES, dragCrop, pictureCrop, tenth, within, type PictureCrop } from '../media/picture-crop';
 
 export type PicturePlace = 'center' | 'right' | 'beside left' | 'beside right';
-export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace }
+export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace; /** The notebook's figure it is (notebook-figure.ts). It stays in the file, never in a copy. */ from?: string }
 
 export const PICTURE_PLACES: readonly { place: PicturePlace | undefined; label: string }[] = [
   { place: undefined, label: 'Left' }, { place: 'center', label: 'Center' }, { place: 'right', label: 'Right' },
@@ -34,6 +34,7 @@ export function pictureLookText(look: PictureLook): string | null {
   if (look.width) parts.push(`width ${tenth(look.width)}`);
   if (look.crop?.some((v) => tenth(v) > 0)) parts.push(`crop ${look.crop.map(tenth).join(' ')}`);
   if (look.place) parts.push(look.place);
+  if (look.from) parts.push(`from ${look.from}`);
   return parts.length ? parts.join('; ') : null;
 }
 
@@ -47,7 +48,8 @@ export function readPictureLook(text: unknown): PictureLook {
     } else if (part.startsWith('crop ')) {
       const crop = pictureCrop(part.slice(5).trim().split(/\s+/).map(Number));
       if (crop) look.crop = crop;
-    } else if (PICTURE_PLACES.some((p) => p.place === part)) look.place = part as PicturePlace;
+    } else if (part.startsWith('from ')) look.from = part.slice(5);
+    else if (PICTURE_PLACES.some((p) => p.place === part)) look.place = part as PicturePlace;
   }
   return look;
 }
@@ -297,7 +299,7 @@ export function docImage(page: () => string | undefined) {
         look: {
           default: null as string | null,
           parseHTML: (el: HTMLElement) => pictureLookText(readPictureLook(el.getAttribute('data-look'))),
-          renderHTML: (attrs: { look?: unknown }) => (typeof attrs.look === 'string' ? { 'data-look': attrs.look } : {}),
+          renderHTML: (attrs: { look?: unknown }) => { const shown = pictureLookText({ ...readPictureLook(attrs.look), from: undefined }); return shown ? { 'data-look': shown } : {}; },
         },
       };
     },

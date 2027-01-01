@@ -168,6 +168,25 @@ style is used, Mobius downloads it and its words from the Citation Style Languag
 authors are named in each style, and they are licensed under the Creative Commons Attribution-ShareAlike 3.0 Unported
 license (https://creativecommons.org/licenses/by-sa/3.0/).
 
+## MapLibre GL JS and Astronomy Engine (Maps)
+
+Maps draws the Earth and its streets with MapLibre GL JS (https://github.com/maplibre/maplibre-gl-js), Copyright (c) 2023 MapLibre
+contributors and Copyright (c) 2020 Mapbox, licensed under the BSD 3-Clause License, and reads their tiles with Mapbox's vector-tile and
+pbf (BSD 3-Clause). Where the planets are is worked out with Astronomy Engine (https://github.com/cosinekitty/astronomy), Copyright (c)
+2019-2025 Don Cross, licensed under the MIT License. All are used unchanged as libraries.
+
+## The Earth, the cities and the stars (Maps)
+
+`apps/desktop/src/apps/maps/data/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
+(https://www.naturalearthdata.com), which is in the public domain; the first by way of world-atlas, Copyright 2013-2019 Michael Bostock
+(ISC). `data/sky.json` is made from d3-celestial's stars, constellations and Milky Way (https://github.com/ofrohn/d3-celestial),
+Copyright (c) 2015 Olaf Frohn, licensed under the BSD 3-Clause License; the text is beside it, in `data/LICENSE-d3-celestial`.
+`scripts/maps-data.mjs` makes all three.
+
+Streets are not part of Mobius. They are fetched from OpenFreeMap (https://openfreemap.org) as they are looked at: © OpenMapTiles,
+data © OpenStreetMap contributors, under the Open Database License (https://www.openstreetmap.org/copyright). The map says so where it shows them.
+`apps/desktop/e2e/fixtures/monaco/` holds Monaco from the same data, for tests only.
+
 ## Test recordings
 
 `crates/mobius-audio/src/hear/testdata/` holds three one-second 440 Hz tones Mobius made with FFmpeg (WebM/Opus, M4A/AAC,

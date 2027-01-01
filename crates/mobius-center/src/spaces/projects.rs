@@ -626,7 +626,7 @@ impl Projects {
 #[must_use]
 pub fn core_rules(project: &Project) -> Value {
     const REVERSIBLE: [&str; 7] = ["files.write", "tasks.write", "sheets.write", "db.write", "calendar.write", "contacts.write", "document.write"];
-    const NEVER: [&str; 5] = ["process.exec", "fs.delete", "browser.interact", "mail.send", "payments.pay"];
+    const NEVER: [&str; 6] = ["process.exec", "fs.delete", "browser.act", "browser.commit", "mail.send", "payments.pay"];
     let mut out = Vec::new();
     for (app, level) in &project.rules {
         let (read, write) = crate::assistant::access::capabilities(app);
@@ -864,7 +864,7 @@ mod tests {
         p.set_rule(&kestrel.id, "browser", "act").unwrap();
         let rules = core_rules(&p.list()[0]);
         assert!(rules.as_array().unwrap().contains(&json!({ "capability": "browser.navigate", "effect": "allow" })));
-        assert!(!rules.to_string().contains("browser.interact"), "acting in a page always asks");
+        assert!(!rules.to_string().contains("browser.act"), "acting in a page always asks");
         p.set_rule(&kestrel.id, "docs", "follow").unwrap();
         assert!(!p.list()[0].rules.contains_key("docs"));
         let (before, after) = p.rename(&kestrel.id, "Kestrel P3").unwrap();

@@ -207,7 +207,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       { label: 'The making of…', run: () => setSpaceSheet('making') },
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
       { label: 'Open its memory in Notes', run: () => { w.setWikiPlace({ kind: 'page' }); w.openApp('wiki'); void w.wiki.open(memoryPage(spaceInfo), spaceInfo.name); } },
-      ...(window.mobius.ways && !way ? [{ label: 'Try it another way…', run: () => w.startWithMobius('What if ') }] : []),
+      ...(window.mobius.ways && w.ways.open.length < 2 ? [{ label: 'Try it another way…', run: () => w.startWithMobius('What if ') }] : []),
       ...(beside > 0 ? [{ label: 'Keep what’s beside with this space', separated: true, run: () => { keepPiecesWith(space); } }] : []),
       ...(keptBeside > 0 ? [{ label: keptBeside === 1 ? 'Forget its piece' : `Forget its ${keptBeside} pieces`, separated: beside === 0, run: () => forgetPiecesOf(space) }] : []),
     ] : []),
@@ -237,10 +237,10 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
-          {spaceInfo && (way || w.ways.last) && (
+          {spaceInfo && (way || w.ways.last.length > 0) && (
             <div className="dk-ways" data-fades>
               {way && <Segmented label="Which way every app shows" choices={way.choices} value={way.value} onChange={way.choose} />}
-              <SpaceWays key={space} ways={w.ways} onOpen={(path) => { const target = changeTarget(path); if (target) w.openTarget(target); }} />
+              <SpaceWays key={space} ways={w.ways} onOpen={(path, day) => { const target = changeTarget(path); if (day) w.calendar.showChosen(); if (target) w.openTarget(day && target.app === 'calendar' ? { ...target, date: day } : target); }} />
             </div>
           )}
           <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} add={addable} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
