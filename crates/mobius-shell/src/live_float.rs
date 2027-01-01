@@ -291,10 +291,48 @@ fn placed_right(app: &App, shape: Shape) -> bool {
     now.is_none() || *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == now.map(|screen| (screen, shape))
 }
 
-/// A program fills the screen in front (a film, a game, a presentation), as Windows tells apps that would otherwise
-/// show a notification.
+/// A program fills the screen in front (a film, a game, a presentation): Windows says so to apps that would otherwise
+/// show a notification, or its window covers the screen. Windows' own word misses some windows that only cover it.
 #[cfg(windows)]
 pub(crate) fn full_screen_in_front() -> bool {
+    windows_says_full() || covers_its_screen()
+}
+
+/// The window in front has no title bar and covers its whole screen, the taskbar too. The desktop and the system's own
+/// sheets (Start, the switch between windows) do as well, and are no program.
+#[cfg(windows)]
+pub(crate) fn covers_its_screen() -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, WS_CAPTION};
+    // SAFETY: plain questions about the window in front, each written into a value of this frame.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() || GetWindowLongPtrW(front, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
+            return false;
+        }
+        let (mut its, mut shells) = (0, 0);
+        GetWindowThreadProcessId(front, Some(&mut its));
+        let shell = GetShellWindow();
+        if !shell.is_invalid() {
+            GetWindowThreadProcessId(shell, Some(&mut shells));
+        }
+        let mut name = [0u16; 64];
+        let long = GetClassNameW(front, &mut name).max(0) as usize;
+        if (shells != 0 && its == shells) || String::from_utf16_lossy(&name[..long]) == "Windows.UI.Core.CoreWindow" {
+            return false;
+        }
+        let (mut at, mut screen) = (RECT::default(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() });
+        if GetWindowRect(front, &mut at).is_err() || !GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool() {
+            return false;
+        }
+        let all = screen.rcMonitor;
+        at.left <= all.left && at.top <= all.top && at.right >= all.right && at.bottom >= all.bottom
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_says_full() -> bool {
     use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     // SAFETY: a plain query with no arguments.
     unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))

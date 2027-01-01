@@ -314,11 +314,17 @@ pub fn watch(app: &App, bridge: std::sync::Arc<mobius_host::bridge::Bridge>) {
     /// A program brought forward fills the screen a moment later.
     const SETTLES: Duration = Duration::from_millis(300);
     front::follow(app);
+    let mut was = false;
     let started = std::thread::Builder::new().name("full-screen".into()).spawn(move || {
         loop {
             // The Desk itself fills the screen while it is open: what was so before it still is.
             if !showing() {
-                bridge.set_full_screen(crate::live_float::full_screen_in_front() && !front::ours());
+                let full = crate::live_float::full_screen_in_front() && !front::ours();
+                if full != was {
+                    was = full;
+                    eprintln!("[desk] a program fills the screen: {full} (Windows says {}, its window covers the screen {})", crate::live_float::windows_says_full(), crate::live_float::covers_its_screen());
+                }
+                bridge.set_full_screen(full);
             }
             if front::wait_for_change(LOOK_EVERY) {
                 std::thread::sleep(SETTLES);
