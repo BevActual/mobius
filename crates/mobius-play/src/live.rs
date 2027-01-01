@@ -112,6 +112,10 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            for path in came.keys().filter(|p| p.starts_with("pictures/")) {
+                let from = world.resource::<Models>().0.clone();
+                world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials)));
+            }
             if another { play_world::back::forget(world) } else { play_world::back::again(world) }
             renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
@@ -164,7 +168,8 @@ fn another_level(world: &mut World) {
 /// Puts the models and sounds a game names where they are drawn and played from.
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
-    for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
+    let pictures = pack.kinds.iter().flat_map(|k| k.pictures()).map(str::to_owned);
+    for path in models.chain(pictures).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
         let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }

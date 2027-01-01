@@ -10,7 +10,7 @@ change its files with the file tools. When it is open, what you write is in the 
 | `…/squares/<x>_<y>.json` | What stands in one square of the world |
 | `…/rules.json` | What happens when |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
-| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. `…/pictures/*.png` and `*.jpg` lie over things. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
 Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
 file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
@@ -62,6 +62,9 @@ smaller. `travels` moves it there and back, `seconds` for both ways, and it carr
   rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
   build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
 - **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
+  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named; a person puts one
+  there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
 - **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
   many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
   simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
+import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, paper, partsOf, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
 
 const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
@@ -173,5 +173,12 @@ describe('going back', () => {
     for (const t of [at, ...on]) expect(next.things.find((x) => x.id === t.id)!.at[0]).toBeCloseTo(t.at[0] - 0.5, 3);
     expect(next.things).toHaveLength(trail.things.length);
     expect(moveCloser(trail, falls[1]!, [])).toEqual({});
+  });
+
+  it('puts a picture over one part of a kind, and the color it had comes back', () => {
+    const was = TEXTS, g = island, kind = [...g.kinds.keys()].find((k) => partsOf(g, k).length > 1)!, [one, other] = partsOf(g, kind);
+    const with_ = apply(was, paper(was, kind, one!.name, { picture: 'pictures/sand.png', across: 2 }));
+    expect(partsOf(game(with_), kind).slice(0, 2)).toEqual([{ name: one!.name, picture: 'pictures/sand.png', across: 2 }, other]);
+    expect(apply(with_, paper(with_, kind, one!.name, { picture: null }))[`kinds/${kind}.json`]).toBe(apply(was, paper(was, kind, one!.name, {}))[`kinds/${kind}.json`]);
   });
 });

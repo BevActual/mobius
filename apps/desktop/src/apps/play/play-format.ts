@@ -12,7 +12,7 @@ export type V3 = [number, number, number];
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { material?: { colour?: string } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
@@ -436,3 +436,23 @@ export function changePrompt(words: string, path: string, g: Game, chosen: strin
 
 /** Whether a kind can be the one you play: it is a model that can stand and go. */
 export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys(game.kinds.get(kind)?.look?.moves ?? {}).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));
+
+/** A named part of how a kind looks, such as an island's grass, and the picture over it. */
+export interface Part { name: string; picture: string | null; across: number }
+/** The parts a kind is made of, by their names; those without one are the kind itself. */
+export function partsOf(g: Game, kind: string): Part[] {
+  const found = new Map<string, Part>();
+  for (const o of g.kinds.get(kind)?.look?.objects ?? []) if (!found.has(o.name ?? '')) found.set(o.name ?? '', { name: o.name ?? '', picture: o.material?.picture ?? null, across: o.material?.across ?? 1 });
+  return [...found.values()];
+}
+/** A picture over a part, in its own colors, or the color it had again. */
+export function paper(texts: Texts, kind: string, part: string, to: { picture?: string | null; across?: number }): Patch {
+  return changeKind(texts, kind, (k) => {
+    for (const o of k.look?.objects ?? []) {
+      if ((o.name ?? '') !== part) continue;
+      const m = o.material ??= {};
+      if (to.across !== undefined) m.across = to.across;
+      if (to.picture === null) { delete m.picture; delete m.across; } else if (to.picture) m.picture = to.picture;
+    }
+  });
+}

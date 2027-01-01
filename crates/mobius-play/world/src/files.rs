@@ -62,7 +62,7 @@ impl Files for Held {
 pub fn names(files: &dyn Files) -> Vec<String> {
     let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
     let levels = files.list("levels").into_iter().flat_map(|l| std::iter::once(format!("levels/{l}/level.json")).chain(inside(format!("levels/{l}/squares"))));
-    ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "sounds"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
+    ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -286,9 +286,16 @@ pub struct Object {
 pub enum Shape { Cube, Sphere, Cylinder, Cone, Torus, Plane, Mesh }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
-pub struct Material { pub colour: String, pub metal: f64, pub rough: f64, pub emit: f64 }
+pub struct Material {
+    pub colour: String, pub metal: f64, pub rough: f64, pub emit: f64,
+    /// A picture that repeats over it, by its file in the game (`pictures/bricks.png`), in its own colours. `colour` is what it is
+    /// without one.
+    pub picture: Option<String>,
+    /// How many metres one picture covers before it comes again.
+    pub across: f64,
+}
 impl Default for Material {
-    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0 } }
+    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0, picture: None, across: 1.0 } }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -311,6 +318,11 @@ impl Object {
 pub fn turned(turn: V3) -> Rotation {
     let [x, y, z] = turn.map(f64::to_radians);
     Rotation::from_rotation_z(z) * Rotation::from_rotation_y(y) * Rotation::from_rotation_x(x)
+}
+
+impl Kind {
+    /// The pictures on it and on what grows on it.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> { self.look.objects.iter().chain(self.look.grows.iter().flat_map(|g| &g.objects)).filter_map(|o| o.material.picture.as_deref()) }
 }
 
 /// What a thing is to the touch.
@@ -477,6 +489,10 @@ impl Pack {
         let models = files.list("models");
         for (kind, path) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.model.as_ref()?))) {
             if !models.iter().any(|m| path.strip_prefix("models/") == Some(m.as_str())) { return Err(format!("kinds/{kind}.json: there is no model “{path}” in the game.")) }
+        }
+        let pictures = files.list("pictures");
+        for (kind, path) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].pictures().map(move |p| (n, p))) {
+            if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
         }
         pack.squares = squares(files, "squares")?;
         for (name, _) in crate::sounds::LIBRARY { pack.sounds.insert((*name).to_owned(), crate::sounds::path(name)); }

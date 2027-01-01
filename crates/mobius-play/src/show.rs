@@ -4,7 +4,7 @@
 use crate::build::Building;
 use crate::creature::Gait;
 use crate::live::{Renewed, Resting};
-use crate::look::{self, Drawn, Finishes};
+use crate::look::{self, Drawn, Finishes, Pictures};
 use crate::{colour, gl};
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
@@ -50,7 +50,7 @@ struct Shown;
 pub enum Do { Keys, Step, Show }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>();
+    app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>().init_resource::<Pictures>();
     app.configure_sets(Update, (Do::Keys, Do::Step, Do::Show).chain());
     app.init_schedule(Renew).add_systems(Startup, |world: &mut World| world.run_schedule(Renew)).add_systems(Renew, kept);
     app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
@@ -103,10 +103,10 @@ pub fn placed(place: &Place, origin: Origin) -> Transform {
 pub fn between(was: &Place, now: &Place, part: f64) -> Place { Place { at: was.at.lerp(now.at, part), turn: was.turn.slerp(now.turn, part) } }
 
 type Undressed = (With<Thing>, Without<Shown>);
-fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>), Undressed>) {
+fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>), Undressed>) {
     for (e, thing, place, size, lit) in &things {
         let kind = &playing.0.kinds[thing.kind];
-        let drawn = kinds.0.entry(thing.kind).or_insert_with(|| look::draw(kind, &mut finishes, &mut meshes, &mut materials));
+        let drawn = kinds.0.entry(thing.kind).or_insert_with(|| look::draw(kind, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1)));
         // What nothing touches and is large is sky and distance: it neither throws shade nor takes any.
         let far = kind.body.does == play_world::files::Does::Nothing;
         commands.entity(e).insert((Shown, placed(place, *origin).with_scale(Vec3::splat(size.0 as f32)), Visibility::Inherited)).with_children(|on| {

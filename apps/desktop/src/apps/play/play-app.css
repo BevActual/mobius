@@ -132,3 +132,8 @@
 /* What Mobius changed meanwhile is kept or put back above it. */
 .play-stage:has(~ .play-back) .play-kept { bottom: 104px; }
 @media (prefers-reduced-motion: reduce) { .play-back { animation: none; } }
+
+/* What a thing is made of: each part, the picture over it, and how large one is. */
+.play-surfaces { display: grid; gap: 8px; }
+.play-surface { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
+.play-surface > :nth-child(n + 3) { grid-column: 1 / -1; }

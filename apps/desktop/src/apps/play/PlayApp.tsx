@@ -6,17 +6,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
+import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
-import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { PlayBack } from './PlayBack';
 import { PlayBring } from './PlayBring';
+import { pictureFor, pictureHere } from './play-picture';
 import { PlayLevels } from './PlayLevels';
-import { GamePanel, InThisGame, MindPanel, RulesPanel, ThingPanel, colourOf } from './PlayPanels';
+import { GamePanel, InThisGame, MindPanel, RulesPanel, Surfaces, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
@@ -182,11 +184,11 @@ function useGameFiles(notes: NotesState) {
     count();
     write(patch);
   }, [write]);
-  /** A model is kept beside the page before anything says it is there. */
+  /** A model or a picture is kept beside the page before anything says it is there. */
   const keep = useCallback(async (file: string, base64: string): Promise<string | null> => {
     writes.current++;
     const got = await window.mobius.play?.put(path ?? '', { [file]: base64 }).catch(() => null), { side: was } = now.current;
-    if (!got || isNotesFailure(got) || !was) return got && isNotesFailure(got) ? got.message : 'The model could not be saved.';
+    if (!got || isNotesFailure(got) || !was) return got && isNotesFailure(got) ? got.message : 'The file could not be saved.';
     const next = { ...was, data: { ...was.data, [file]: base64 } };
     now.current.side = next;
     setSide(next);
@@ -266,7 +268,8 @@ const ICONS = {
 function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: ViewProps & { onAll: () => void }) {
   const aside = useListAside(listPanels), showPanel = useShowPanelTab();
   const path = notes.page!.path, title = notes.page!.title;
-  const files = useGameFiles(notes);
+  const files = useGameFiles(notes), latest = useRef({ ...files, path });
+  latest.current = { ...files, path };
   const { texts, data, change } = files;
   /** The level that is shown: what is added, moved and lit is in it. */
   const [level, setLevel] = useState(FIRST);
@@ -398,6 +401,19 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     setChosen({ kind: b.kind, id });
     return null;
   };
+  const onPicture = async (kind: string, part: string, from: 'mobius' | 'computer') => {
+    const file = from === 'mobius' ? (await pickFromMobius({ accept: 'picture' }))[0] : await pictureHere();
+    if (!file) return;
+    try {
+      const { path: at, base64 } = await pictureFor(file, Object.keys(latest.current.data));
+      // Another game, or none, may be open by now.
+      if (latest.current.path !== path) return;
+      const wrong = await latest.current.keep(at, base64), { texts: then } = latest.current;
+      if (wrong) throw new Error(wrong);
+      if (then?.[`kinds/${kind}.json`]) latest.current.change(paper(then, kind, part, { picture: at }));
+    } catch (e) { setNote(e instanceof Error ? e.message : 'That picture could not be read.'); }
+  };
+  const surfaces = game && texts && thing && <Surfaces game={game} kind={thing.kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(thing.kind, part, from)} onPaper={(part, to) => change(paper(texts, thing.kind, part, to))} />;
   const takeAway = () => { if (game && thing) { change(removeThing(game, thing.id)); chooseNothing(); } };
   // The engine marks what is chosen once it has the thing, which for a new one is after the change.
   useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -507,9 +523,9 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
           {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} />
             : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
                 onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
-                <ThingPanel game={game} thing={thing} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
+                <ThingPanel game={game} thing={thing} surfaces={surfaces} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
               </MindPanel>
-            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
+            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} surfaces={surfaces} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
             : <GamePanel game={game} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>

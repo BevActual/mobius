@@ -93,7 +93,7 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
-| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, or a glTF model), its light, and its body: nothing, stays, or falls |
+| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
 | `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below; then light, play, count, say, vanish, hearts, go back, go to a level, win |
 | `levels/<name>/` | Another place of the game: its `level.json` (name, start, sky, music) and its own squares |

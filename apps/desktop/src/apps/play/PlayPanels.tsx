@@ -1,7 +1,7 @@
 /** The panels beside a game: what is in it, what a chosen thing is set to, what one that moves by itself does, and what happens when. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { AllSettings, Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, Switch, TextField, ValueRow, type MenuEntry } from '../../ui';
-import { AFTER, ALONE, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
+import { AFTER, ALONE, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, partsOf, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 
 const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
@@ -113,7 +113,7 @@ function Which({ game: g, thing: t, onGo }: { game: Game; thing: Thing; onGo: (i
 }
 
 /** One thing of the game: where it stands, how large it is, and whether it goes there and back. */
-export function ThingPanel({ game: g, thing: t, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
+export function ThingPanel({ game: g, thing: t, surfaces, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What its kind is made of. */ surfaces?: ReactNode; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
   const turn = t.turn ?? [0, 0, 0];
   const [draft, setDraft] = useState<Partial<Thing> | null>(null);
   useEffect(() => setDraft(null), [t]);
@@ -132,6 +132,7 @@ export function ThingPanel({ game: g, thing: t, mind, onMind, onSet, onMore, onD
         {!mind && <Switch label="Goes there and back" checked={!!t.travels} onChange={(on) => onSet({ travels: on ? { by: [0, 4, 0], seconds: 8 } : undefined } as Partial<Thing>)} />}
         {travels && <>{way(0, 'Across')}{way(1, 'Along')}{way(2, 'Up')}<ValueRow label="There and back takes" value={travels.seconds} min={0.5} max={600} step={0.5} unit="s" onChange={(v, live) => to({ travels: { ...travels, seconds: v } }, live)} /></>}
       </div>
+      {surfaces}
     </>
   );
   // Under what it does, they are only the rest of its settings.
@@ -141,6 +142,32 @@ export function ThingPanel({ game: g, thing: t, mind, onMind, onSet, onMore, onD
       <Which game={g} thing={t} onGo={onGo} />
       {rows}
       <div className="play-buttons"><Button onClick={onMore}>One more</Button><Button danger onClick={onDelete}>Delete</Button></div>
+    </div>
+  );
+}
+
+/** A picture that repeats over each part of a kind: bricks on a wall, sand on the ground. */
+export function Surfaces({ game: g, kind, files, onPaper, onPicture }: { game: Game; kind: string; /** The pictures the game has. */ files: readonly string[]; onPaper: (part: string, to: { picture?: string | null; across?: number }) => void; /** One from Mobius or this computer is chosen for it. */ onPicture: (part: string, from: 'mobius' | 'computer') => void }) {
+  const parts = partsOf(g, kind).slice(0, 8);
+  if (!parts.length) return null;
+  const named = (path: string) => soundName(path.slice(path.lastIndexOf('/') + 1).replace(/\.[a-z]+$/i, ''));
+  return (
+    <div className="play-group play-surfaces">
+      <h3>{howMany(g, kind) > 1 ? `What all ${several(nameOf(g, kind)).toLowerCase()} are made of` : 'What it is made of'}</h3>
+      {parts.map((p) => {
+        const name = p.name || nameOf(g, kind);
+        return (
+          <div key={p.name} className="play-surface">
+            <span>{name}</span>
+            <Menu label={`Picture on ${name.toLowerCase()}`} entries={[
+              ...files.filter((f) => f !== p.picture).map((f) => ({ label: named(f), run: () => onPaper(p.name, { picture: f }) })),
+              { label: 'A picture from Mobius…', run: () => onPicture(p.name, 'mobius'), separated: files.length > 0 }, { label: 'From this computer…', run: () => onPicture(p.name, 'computer') },
+              ...(p.picture ? [{ label: 'Plain color', run: () => onPaper(p.name, { picture: null }), separated: true }] : []),
+            ]} trigger={<button type="button" className="play-pick" aria-label={`Picture on ${name.toLowerCase()}: ${p.picture ? named(p.picture) : 'plain color'}`}>{p.picture ? named(p.picture) : 'Plain color'}</button>} />
+            {p.picture && <Amount label="One is" value={p.across} min={0.1} max={20} step={0.1} scale="log" format={(v) => `${rounded(v)} m`} onSet={(v) => onPaper(p.name, { across: rounded(v) })} />}
+          </div>
+        );
+      })}
     </div>
   );
 }
