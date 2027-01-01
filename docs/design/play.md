@@ -116,6 +116,17 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 Distances are in metres and z is up, as in 3D. A file with a word it doesn't know is refused with the file and the
 word, so that a mistake is seen when it is made.
 
+## Where it is seen from
+
+A game is seen from behind the one you play, from above, from the side, or through their eyes (`camera.view`,
+`crates/mobius-play/src/camera.rs`). What the game does not say is as usual for that view.
+
+- It is chosen from four small pictures of the game itself as it begins. A camera nobody looks through takes them, one
+  after the other (`{"do":"views"}`), and only again when something that is seen has changed.
+- From above and from the side the camera keeps its way, so a key always goes the same way on the screen, and it does
+  not come nearer for a tree that stands between.
+- Through their eyes a press gives the mouse to the game, and Escape gives it back. Who you play is not drawn.
+
 ## How it runs
 
 - **Steps.** The world moves in steps of a sixtieth of a second, whatever the screen does. The same keys give the same

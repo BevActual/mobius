@@ -24,11 +24,13 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
 
 ```json
 {"version":1,"name":"Lantern Island","play":"explorer","start":[0,0,0.05],"facing":40,
- "moves":{"speed":4.2,"jump":1.2},"camera":{"back":7,"down":20,"wide":46},"music":"evening",
+ "moves":{"speed":4.2,"jump":1.2},"camera":{"view":"behind","back":7,"down":20,"wide":46},"music":"evening",
  "sky":{"top":"#3d5cae","middle":"#a98fd0","horizon":"#ffc08e","below":"#5f58a6","strength":0.8,"clear":210,
         "sun":{"from":215,"height":19,"colour":"#ffc58f","strength":1}}}
 ```
 
+`camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
+it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far
 one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Night: dark colours, `strength` 0.7, sun 0.4.
 
@@ -47,27 +49,61 @@ A thing's file is that of the square its `at` is in: a square is 64 m wide unles
 0 up to 64, and x = -3, y = 5 is in `squares/-1_0.json`. Each `id` is used once in its level. `size` makes it larger or
 smaller. `travels` moves it there and back, `seconds` for both ways, and it carries who stands on it.
 
-### The ground
+## Somebody who moves by themselves
 
-`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
-and water. It is a list of strokes of a round brush, done in order:
+A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do the same; where each walks is its own.
 
 ```json
-{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
-  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
-  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
-  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
+{"version":1,"name":"Shade","look":{"objects":[…]},
+ "body":{"as":"stays","solid":[{"kind":"cylinder","at":[0,0,0.55],"scale":[0.4,0.4,0.55]}]},
+ "mind":{"alone":"round","sees":6,"then":"chases","after":"goes_home","speed":3}}
 ```
 
-`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
-place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
-metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
-`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
-away, `grass` sows it and covers a path.
+- `alone`, what it does by itself: `round` (walks to the places in its thing's own `"round":[[2,1,0],[4,-1,0]]`, given from
+  where it stands, and back), `stands`, or `wanders`.
+- `sees`, how many metres it sees you from, unless something solid is between. `then`: `chases`, `flees`, `follows`, `talks` (give `"says":["Hello"]`),
+  `throws` (give `"throws":"snowball"`, a kind), `calls` (the others of its kind come too, and it chases), or `nothing`.
+- `after`, once it has lost you: `goes_home` or `stays_there`. `speed` in metres a second: below the person's, or nobody gets away.
+- Its look faces +x, and its `solid` is one simple cylinder. It stays on the ground it can walk to, so leave it 4 m or more.
+- What happens when it reaches you is a rule: `{"when":{"touches":{"what":"shade"}},"do":["lose_heart"]}`, and for something thrown the
+  same with what is thrown. `{"when":{"lands_on":"shade"},"do":[{"vanish":"it"}]}` lets one jump on it.
 
-Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
-game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
-end of the list; never take out strokes you did not write unless you are asked to.
+## Rules
+
+```json
+{"version":1,"rules":[
+ {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},{"count":"lanterns"}]},
+ {"when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"say":"The lighthouse shines"},"win"]},
+ {"when":{"falls_below":-9},"do":[{"play":"back"},"go_back"]}]}
+```
+
+- **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
+  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
+  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
+  `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
+- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
+  `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
+  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
+  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
+- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
+  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
+
+## Hearts and levels
+
+`"hearts":3` in the game gives the person three. `"lose_heart"` takes one and pushes them away; with none left one is back where one last started, with all of them again.
+
+The place the game starts in is the game itself, and `"level":"First Light"` names it. Each other is a folder:
+
+```json
+{"version":1,"name":"Snow Harbor","start":[0,0,0.05],"facing":40,"sky":{…},"music":"evening"}
+```
+
+in `levels/snow-harbor/level.json`, with its own `squares/`. Kinds, rules, models and sounds are the whole game's. A rule with `"in":"snow-harbor"` is
+only for that level, and `"in":"first"` only for the one the game starts in. One gets on with `{"go_to":"snow-harbor"}`. Each level needs a way on, and the last one says
+`"win"`. Give a new level its own light and one thing the others don't have. What was lit and found stays so when one comes back.
+
+`play.try` plays all of it, or one `level`, and says for each how long it took and where it fell or was caught. Later levels may be harder; one where it
+falls more than about five times is too hard.
 
 ## A kind
 
@@ -96,63 +132,29 @@ end of the list; never take out strokes you did not write unless you are asked t
   how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
-## Somebody who moves by themselves
+## The ground
 
-A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do the same; where each walks is its own.
-
-```json
-{"version":1,"name":"Shade","look":{"objects":[…]},
- "body":{"as":"stays","solid":[{"kind":"cylinder","at":[0,0,0.55],"scale":[0.4,0.4,0.55]}]},
- "mind":{"alone":"round","sees":6,"then":"chases","after":"goes_home","speed":3}}
-```
-
-- `alone`, what it does by itself: `round` (walks to the places in its thing's own `"round":[[2,1,0],[4,-1,0]]`, given from
-  where it stands, and back), `stands`, or `wanders`.
-- `sees`, how many metres it sees you from, unless something solid is between. `then`: `chases`, `flees`, `follows`, `talks` (give `"says":["Hello"]`),
-  `throws` (give `"throws":"snowball"`, a kind), `calls` (the others of its kind come too, and it chases), or `nothing`.
-- `after`, once it has lost you: `goes_home` or `stays_there`. `speed` in metres a second: below the person's, or nobody gets away.
-- Its look faces +x, and its `solid` is one simple cylinder. It stays on the ground it can walk to, so leave it 4 m or more.
-- What happens when it reaches you is a rule: `{"when":{"touches":{"what":"shade"}},"do":["lose_heart"]}`, and for something thrown the
-  same with what is thrown. `{"when":{"lands_on":"shade"},"do":[{"vanish":"it"}]}` lets one jump on it.
-
-## Hearts and levels
-
-`"hearts":3` in the game gives the person three. `"lose_heart"` takes one and pushes them away; with none left one is back where one last started, with all of them again.
-
-The place the game starts in is the game itself, and `"level":"First Light"` names it. Each other is a folder:
+`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
+and water. It is a list of strokes of a round brush, done in order:
 
 ```json
-{"version":1,"name":"Snow Harbor","start":[0,0,0.05],"facing":40,"sky":{…},"music":"evening"}
+{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
+  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
+  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
+  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
 ```
 
-in `levels/snow-harbor/level.json`, with its own `squares/`. Kinds, rules, models and sounds are the whole game's. A rule with `"in":"snow-harbor"` is
-only for that level, and `"in":"first"` only for the one the game starts in. One gets on with `{"go_to":"snow-harbor"}`. Each level needs a way on, and the last one says
-`"win"`. Give a new level its own light and one thing the others don't have. What was lit and found stays so when one comes back.
+`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
+place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
+metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
+`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
+away, `grass` sows it and covers a path.
 
-`play.try` plays all of it, or one `level`, and says for each how long it took and where it fell or was caught. Later levels may be harder; one where it
-falls more than about five times is too hard.
+Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
+game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
+end of the list; never take out strokes you did not write unless you are asked to.
 
-## Rules
-
-```json
-{"version":1,"rules":[
- {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},{"count":"lanterns"}]},
- {"when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"say":"The lighthouse shines"},"win"]},
- {"when":{"falls_below":-9},"do":[{"play":"back"},"go_back"]}]}
-```
-
-- **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
-  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
-  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
-  `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
-- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
-  `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
-  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
-  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
-- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
-  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
-
-### Scripts
+## Scripts
 
 ```js
 take('keys', 1);

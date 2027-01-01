@@ -90,7 +90,7 @@ fn notice(mut commands: Commands, kept: Res<Kept>, news: Res<News>, things: Quer
             .with_child((Text::new("!"), TextFont { font: kept.font.clone().into(), font_size: FontSize::Px(38.0), ..default() }, TextColor(SIGHT), TextShadow { offset: Vec2::new(0.0, 2.0), color: Color::BLACK.with_alpha(0.5) }));
     }
 }
-fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(&Place, &Mind)>, mut marks: Query<(Entity, &mut Mark, &mut Node, &mut Visibility)>) {
+fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(&Place, &Mind)>, mut marks: Query<(Entity, &mut Mark, &mut Node, &mut Visibility)>) {
     let Ok(camera) = cameras.single() else { return };
     for (e, mut m, mut node, mut seen) in &mut marks {
         m.left -= time.delta_secs();
@@ -104,7 +104,7 @@ fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: 
     }
 }
 
-fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(Entity, &Thing, &Place, &Mind)>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
+fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, &Mind)>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
     for what in &news.0 {
         let What::Spoke(id, words) = what else { continue };
         let Some((e, ..)) = things.iter().find(|(_, t, ..)| t.id == *id) else { continue };
@@ -128,10 +128,11 @@ fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<New
 }
 
 /// Hurt a moment ago, it comes and goes.
-fn blink(time: Res<Time>, building: Res<Building>, mut who: Query<(&Player, &mut Visibility)>) {
+fn blink(time: Res<Time>, building: Res<Building>, playing: Res<Playing>, eye: Option<Res<crate::camera::Eye>>, glances: Res<crate::camera::Glances>, mut who: Query<(&Player, &mut Visibility)>) {
+    let inside = crate::camera::inside(&playing.0.game, &building, eye.as_deref(), &glances);
     for (p, mut seen) in &mut who {
         let hidden = p.safe > 0.0 && !building.on && ((time.elapsed_secs() * 9.0) as u32).is_multiple_of(2);
-        seen.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
+        seen.set_if_neq(if hidden || inside { Visibility::Hidden } else { Visibility::Inherited });
     }
 }
 
@@ -151,7 +152,7 @@ impl Held {
     fn place(&self, n: usize, right: Vector) -> Vector { Vector::Z * OVER + if n == 0 { self.at + right * self.sees } else { self.round[n - 1] } }
 }
 
-fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: Res<Building>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>) {
+fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: Res<Building>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>) {
     let (Some((id, kind)), Ok(window), Ok(camera)) = (held.about.clone(), windows.single(), cameras.single()) else { return };
     let right = building.right();
     let Some(cursor) = window.cursor_position() else { return };
@@ -181,7 +182,7 @@ fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: 
 }
 
 type Nodes<'w, 's, T> = Query<'w, 's, (Entity, &'static T, &'static mut Node)>;
-fn lay(mut commands: Commands, held: Res<Held>, kept: Res<Kept>, building: Res<Building>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(&Thing, &Size)>, mut discs: Query<(Entity, &mut Transform), With<Disc>>, mut handles: Nodes<Handle_>, mut labels: Query<(Entity, &mut Node, &Children), (With<Label>, Without<Handle_>)>, mut texts: Query<&mut Text>, mut lines: Gizmos, mut dots: Gizmos<Dotted>) {
+fn lay(mut commands: Commands, held: Res<Held>, kept: Res<Kept>, building: Res<Building>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(&Thing, &Size)>, mut discs: Query<(Entity, &mut Transform), With<Disc>>, mut handles: Nodes<Handle_>, mut labels: Query<(Entity, &mut Node, &Children), (With<Label>, Without<Handle_>)>, mut texts: Query<&mut Text>, mut lines: Gizmos, mut dots: Gizmos<Dotted>) {
     let shown = held.about.is_some() && building.on && !things.is_empty();
     let (Ok(camera), true) = (cameras.single(), shown) else {
         for (e, _) in &discs { commands.entity(e).despawn() }

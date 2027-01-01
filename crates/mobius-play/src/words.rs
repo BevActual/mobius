@@ -3,6 +3,7 @@ use crate::build::Building;
 use crate::show::{Do, News};
 use bevy::prelude::*;
 use bevy::text::FontSize;
+use play_world::files::View;
 use play_world::rules::{If, What};
 use play_world::things::{Hearts, Known, Leaving};
 use play_world::{Player, Playing, Rules, State};
@@ -58,8 +59,8 @@ fn below(below: Res<Below>, mut tops: Query<&mut Node, With<AtTop>>) {
 fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>, playing: Res<Playing>, rules: Res<Rules>) {
     let heart = had.as_ref().map_or_else(|| images.add(heart()), |w| w.heart.clone());
     let font = had.map_or_else(|| fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), |w| w.font.clone());
-    // How to play is said once for a game, and not again when it is changed.
-    let first = renewed.was.is_none() || renewed.another;
+    // How to play is said once for a game, and again only when it is seen, and so looked about in, another way.
+    let first = renewed.other(&playing.0, |p| p.game.camera.view);
     for (e, hint) in &old { if !hint || first { commands.entity(e).despawn() } }
     let of = rules.0.rules.iter().find_map(|r| match (r.when, r.only) { (If::AllLit(kind), _) | (If::Touches { .. }, Some(If::AllLit(kind))) => Some(kind), _ => None });
     let all = of.map_or(0, |k| playing.0.squares.values().flatten().filter(|t| playing.0.kind(&t.kind) == Some(k)).count());
@@ -73,7 +74,7 @@ fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Ha
     });
     let across = || Node { position_type: PositionType::Absolute, left: px(0), right: px(0), justify_content: JustifyContent::Center, ..default() };
     if first { commands.spawn((Over, How, Node { bottom: px(34), ..across() })).with_children(|on| {
-        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, "Arrows or WASD to run, Space to jump, drag to look around", 15.0));
+        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, match playing.0.game.camera.view { View::Behind => "Arrows or WASD to run, Space to jump, drag to look around", View::Above | View::Side => "Arrows or WASD to run, Space to jump", View::Eyes => "WASD to walk, Space to jump, press to look around" }, 15.0));
     }); }
     commands.insert_resource(Words { font, heart, of });
 }

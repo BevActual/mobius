@@ -44,7 +44,10 @@ const MAKING: [&str; 18] = ["make", "create", "build", "draw", "design", "write"
 
 /// The reads that hand those guides over with the person's message.
 pub fn reads_for(said: &str) -> impl Iterator<Item = (String, serde_json::Value)> {
-    apps_asked_for(said).into_iter().map(|app| (mobius_agent::engine::READ_GUIDE.to_owned(), serde_json::json!({ "name": format!("app:{app}"), "handed": true })))
+    // An app that asks for something in the person's place names its guide itself: it is there before the model is asked.
+    let named = mobius_apps::cards().iter().find(|c| c.guide_text.is_some() && said.contains(&format!("skills.read app:{} ", c.id))).map(|c| c.id.as_str());
+    let asked = apps_asked_for(said).into_iter().filter(move |a| Some(*a) != named);
+    named.into_iter().chain(asked).take(2).map(|app| (mobius_agent::engine::READ_GUIDE.to_owned(), serde_json::json!({ "name": format!("app:{app}"), "handed": true })))
 }
 
 /// The apps whose files the person asks for in their own words ("make a form …", "… in Rooms"), two at most. A small
@@ -69,6 +72,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_apps_own_ask_brings_the_guide_it_names() {
+        let reads = |said: &str| reads_for(said).map(|(_, a)| a["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!(reads("Give me five hearts.\n\nIn the game play/Games/Trail.json. Read skills.read app:play first, and change only that."), ["app:play"]);
+        assert_eq!(reads("Make a game: a fox\n\nRead skills.read app:play first."), ["app:play"]);
+        assert!(reads("Give me five hearts.").is_empty());
+    }
+
+    #[test]
     fn what_a_person_asks_for_brings_its_apps_guide() {
         for (said, apps) in [
             ("My Club evening note says what I need. Make a form called Club evening that asks it", vec!["forms"]),
@@ -77,6 +88,8 @@ mod tests {
             ("Draw the flat in my Flat note in Rooms, as a home", vec!["rooms"]),
             ("There is a sales.csv in my notebooks. Make a notebook there with a chart", vec!["notebook"]),
             ("Write two new melodies for it", vec!["studio"]),
+            ("Make a game where a fox collects acorns", vec!["play"]),
+            ("Add the game to my calendar", vec![]),
             // Said of what is there, or meant otherwise.
             ("How many answers did the form get?", vec![]),
             ("Add a note to my Work notebook", vec![]),

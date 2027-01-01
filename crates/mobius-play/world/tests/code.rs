@@ -104,7 +104,8 @@ fn it_throws_one_up_as_high_as_it_says() {
 
 #[test]
 fn what_the_guide_tells_mobius_is_so() {
-    let guide = include_str!("../../../../docs/agent/play.md");
+    // Checked out on Windows, its lines end in two characters.
+    let guide = include_str!("../../../../docs/agent/play.md").replace("\r\n", "\n");
     let code = guide.split("```js\n").nth(1).and_then(|s| s.split("```").next()).expect("the guide's script");
     let mut w = world(code);
     run(&mut w, 2.0);

@@ -82,7 +82,7 @@ fn round(v: f64, to: f64) -> f64 { (v * to).round() / to }
 
 type Mouse<'w> = (Res<'w, ButtonInput<MouseButton>>, Res<'w, ButtonInput<KeyCode>>, Res<'w, AccumulatedMouseScroll>);
 #[expect(clippy::too_many_arguments, reason = "a system takes what it reads")]
-fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mouse, keys, wheel): Mouse, playing: Res<Playing>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things, shaped: Query<&Shaped>, player: Query<(Entity, &Place), With<Player>>) {
+fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mouse, keys, wheel): Mouse, playing: Res<Playing>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, shaped: Query<&Shaped>, player: Query<(Entity, &Place), With<Player>>) {
     let b = &mut *brush;
     b.puts.clear();
     if b.doing.is_none() { b.hand = b.next }
@@ -224,7 +224,7 @@ fn lift(mut brush: ResMut<Brush>, origin: Res<Origin>, mut all: Query<(&mut Plac
 const WIDE: f32 = 10.0;
 type Lies<'w, 's, T> = Query<'w, 's, (Entity, &'static mut Node), T>;
 #[expect(clippy::too_many_arguments, reason = "a system takes what it reads")]
-fn show(mut commands: Commands, brush: Res<Brush>, origin: Res<Origin>, kept: Res<crate::creature::Kept>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, mut lines: Gizmos, mut dots: Lies<(With<Dot>, Without<Hint>)>, mut hints: Lies<(With<Hint>, Without<Dot>)>) {
+fn show(mut commands: Commands, brush: Res<Brush>, origin: Res<Origin>, kept: Res<crate::creature::Kept>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, mut lines: Gizmos, mut dots: Lies<(With<Dot>, Without<Hint>)>, mut hints: Lies<(With<Hint>, Without<Dot>)>) {
     let at = brush.at.zip(cameras.single().ok());
     let Some(((at, up), camera)) = at else { for (e, _) in dots.iter().chain(&hints) { commands.entity(e).despawn() } return };
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));

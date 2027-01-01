@@ -3,6 +3,7 @@
   "name": "Play",
   "group": "Design and art",
   "also": "Games Game engine Game maker Unreal Unity Godot Roblox GameMaker Construct Scratch Platformer Level Play",
+  "asked": ["make a game", "make me a game", "make a video game", "create a game", "build a game", "platformer"],
   "things": [
     { "kind": "game", "label": "Game", "one": "game", "many": "games", "folder": "play", "ends": [".json"], "inFiles": true, "page": true, "calls": "play", "tells": "path", "sync": true }
   ],

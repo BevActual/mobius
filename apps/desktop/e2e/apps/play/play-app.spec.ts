@@ -33,6 +33,7 @@ addEventListener('message', (e) => {
     tell({ spots: [[0, 700, 400], [1, 712, 420]] });
   }
   if (ask.do === 'again') tell({ ran: { rule: 0, not: false, chose: [[0, false]], waits: false } });
+  if (ask.do === 'views') for (const view of ['behind', 'above', 'side', 'eyes']) tell({ view, wide: 2, high: 1, dots: btoa('abcdefgh') });
   if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
@@ -169,7 +170,7 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
   await inspector().getByRole('radio', { name: 'Night' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
-  await expect(asked().last()).toHaveText('{"do":"change"} game.json');
+  await expect(asked().filter({ hasText: 'change' }).last()).toHaveText('{"do":"change"} game.json');
 });
 
 test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
@@ -417,6 +418,29 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect(mode('Play')).toBeChecked();
   await expect(asked().last()).toHaveText('{"do":"near","id":"shade-1"}');
   await expect(asked().filter({ hasText: '{"do":"build","on":false}' }).last()).toBeAttached();
+});
+
+test('where a game is seen from is chosen from small pictures of it', async () => {
+  await openTrail();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Trail' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  const camera = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Trail.json'), 'utf8')) as { camera?: object }).camera;
+  const views = inspector().getByRole('group', { name: 'View' });
+  await expect(views.locator('img')).toHaveCount(4);
+  await expect(views.getByRole('radio', { name: 'From behind' })).toBeChecked();
+  await views.getByRole('radio', { name: 'From the side' }).click();
+  await expect(inspector().getByText('13 m away')).toBeVisible();
+  await expect.poll(camera).toEqual({ view: 'side' });
+  await shot('play-20-views.png');
+  // The pictures show what it looks like from each, so another choice needs no new ones.
+  await views.getByRole('radio', { name: 'From the side' }).press('ArrowRight');
+  await expect(views.getByRole('radio', { name: 'Through their eyes' })).toBeChecked();
+  await expect(inspector().getByText('How wide you see')).toBeVisible();
+  await expect.poll(camera).toEqual({ view: 'eyes' });
+  await expect(asked().filter({ hasText: '"do":"views"' })).toHaveCount(1);
+  await views.getByRole('radio', { name: 'From behind' }).click();
+  await expect.poll(camera).toBeUndefined();
 });
 
 test('the ground is shaped with a brush, and trees are scattered over it', async () => {

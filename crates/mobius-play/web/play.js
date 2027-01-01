@@ -88,6 +88,8 @@ if (own) {
     if (!mobius) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // The mouse that a game holds is given back first.
+    if (e.key === 'Escape' && document.pointerLockElement) { document.exitPointerLock(); return; }
     const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
     tell({ key: { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } });
   }, true);

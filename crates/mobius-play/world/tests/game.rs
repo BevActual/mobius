@@ -263,3 +263,19 @@ fn every_so_often_and_by_chance_are_the_same_each_time() {
     assert!((90..150).contains(&one[0]), "about half of 242: {one:?}");
     assert_eq!(one, played());
 }
+
+#[test]
+fn a_game_says_where_it_is_seen_from_and_the_rest_is_as_usual() {
+    use play_world::files::{Camera, View};
+    let seen = |camera: &str| {
+        let mut held = files("");
+        held.0.insert("game.json".into(), GAME.replace("\"square\"", &format!("{camera}\"square\"")).into());
+        Pack::read(&held).map(|p| p.game.camera)
+    };
+    assert_eq!(seen(""), Ok(View::Behind.usual()));
+    assert_eq!(seen(r#""camera":{"back":9},"#), Ok(Camera { back: 9.0, ..View::Behind.usual() }));
+    assert_eq!(seen(r#""camera":{"view":"side","wide":30},"#), Ok(Camera { wide: 30.0, ..View::Side.usual() }));
+    // Eyes are where they are.
+    assert_eq!(seen(r#""camera":{"view":"eyes","back":4},"#).map(|c| c.back), Ok(0.0));
+    assert!(seen(r#""camera":{"view":"moon"},"#).is_err() && seen(r#""camera":{"near":1},"#).is_err());
+}

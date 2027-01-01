@@ -132,16 +132,42 @@ impl Default for Moves {
     fn default() -> Self { Moves { speed: 4.2, jump: 1.2 } }
 }
 
+/// Where a game is seen from: behind the one you play, above it, beside it, or its own eyes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum View { #[default] Behind, Above, Side, Eyes }
+impl View {
+    pub const ALL: [View; 4] = [View::Behind, View::Above, View::Side, View::Eyes];
+    /// What is looked through there when the game says no more: metres off, degrees down, and how wide from top to bottom.
+    pub fn usual(self) -> Camera {
+        let (back, down, wide) = match self { View::Behind => (7.5, 22.0, 45.0), View::Above => (15.0, 60.0, 42.0), View::Side => (13.0, 6.0, 36.0), View::Eyes => (0.0, 0.0, 65.0) };
+        Camera { view: self, back, down, wide }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[serde(from = "CameraSaid")]
 pub struct Camera {
-    /// Metres behind, degrees down, and how wide it sees from top to bottom in degrees.
+    pub view: View,
+    /// Metres off, degrees down, and how wide it sees from top to bottom in degrees.
     pub back: f64,
     pub down: f64,
     pub wide: f64,
 }
 impl Default for Camera {
-    fn default() -> Self { Camera { back: 7.5, down: 22.0, wide: 45.0 } }
+    fn default() -> Self { View::Behind.usual() }
+}
+/// A camera as it is written: what it does not say is as usual for its view.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct CameraSaid { view: View, back: Option<f64>, down: Option<f64>, wide: Option<f64> }
+impl From<CameraSaid> for Camera {
+    fn from(said: CameraSaid) -> Self {
+        let usual = said.view.usual();
+        // Eyes are where they are.
+        let back = if said.view == View::Eyes { 0.0 } else { said.back.unwrap_or(usual.back) };
+        Camera { view: said.view, back, down: said.down.unwrap_or(usual.down), wide: said.wide.unwrap_or(usual.wide) }
+    }
 }
 
 /// The light all round: the sky's colours from overhead to under the horizon, and the sun.
