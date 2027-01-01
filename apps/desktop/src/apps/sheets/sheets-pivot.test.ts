@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pivotCells, pivotLabels, pivotTitle, tableAround } from './sheets-pivot';
+import { pivotCells, pivotGuess, pivotLabels, pivotTitle, tableAround } from './sheets-pivot';
 
 const grid = [
   ['Region', 'Fruit', 'Sold'],
@@ -12,6 +12,19 @@ const grid = [
 const table = { r0: 0, c0: 0, r1: 5, c1: 2 };
 
 describe('pivot tables', () => {
+  it('begin with the chosen column down the side, and count when the only numbers are an id', () => {
+    const apps = [['id', 'Name', 'App'], ['1', 'Fix', 'Tasks'], ['2', 'Move', 'Docs'], ['4', 'Sort', 'Tasks']];
+    const all = { r0: 0, c0: 0, r1: 3, c1: 2 };
+    expect(pivotGuess(apps, all, 2)).toEqual({ rows: 2, columns: null, value: null, summary: 'count' });
+    // From the id, or from names that are all different: the column that puts rows together.
+    expect(pivotGuess(apps, all, 0).rows).toBe(2);
+    expect(pivotGuess(apps, all, 1).rows).toBe(2);
+    expect(pivotGuess(grid, table, 1)).toEqual({ rows: 1, columns: null, value: 2, summary: 'sum' });
+    expect(pivotGuess(grid, table, 2)).toEqual({ rows: 0, columns: null, value: 2, summary: 'sum' });
+    // Numbered rows are no amounts, whatever they are called; prices are.
+    const priced = [['Line', 'Item', 'Price', 'Order'], ['1', 'Van', '5', '7'], ['2', 'Hall', '9', '8'], ['3', 'Van', '2', '9']];
+    expect(pivotGuess(priced, { r0: 0, c0: 0, r1: 3, c1: 3 }, 1)).toEqual({ rows: 1, columns: null, value: 2, summary: 'sum' });
+  });
   it('find the table around a cell, stopping at empty rows and columns', () => {
     const cells = [['', '', '', ''], ['', 'a', 'b', ''], ['', '1', '', ''], ['', '', '', ''], ['x', '', '', '']];
     expect(tableAround(cells, 2, 1)).toEqual({ r0: 1, c0: 1, r1: 2, c1: 2 });

@@ -16,7 +16,7 @@ export interface ChartSays {
   says: string | null;
   /** What is drawn: "Cost by Item", or the name the chart was given. */
   about: string;
-  /** One value for each name, drawn as a row each. Null is drawn as columns or a line, in the order of the sheet. */
+  /** One value for each name, drawn as a row each, for a bar chart. Null is drawn as columns or a line, in the order of the sheet. */
   bars: ChartBar[] | null;
 }
 
@@ -61,7 +61,7 @@ export function chartSays(chart: Pick<SheetChart, 'range' | 'kind' | 'title'>, c
   const adds = series.length === 1 && total > 0 && nums.every((x) => x.v >= 0) && cells.some((row, r) => (r < g.r0 || r > g.r1) && /^=\s*(SUM|SUBTOTAL)\(/i.test(row[col] ?? '') && Math.abs((numberIn(values[r]?.[col] ?? '') ?? NaN) - total) <= Math.abs(total) * 1e-6);
 
   let bars: ChartBar[] | null = null;
-  if (chart.kind === 'column' && series.length === 1 && !time && named && nums.every((x) => x.v >= 0) && total > 0) {
+  if (chart.kind === 'bar' && series.length === 1 && named && nums.every((x) => x.v >= 0) && total > 0) {
     const all = nums.map((x) => ({ name: categories[x.i]!, value: x.v, text: text(x.i, 0) }));
     if (all.length <= (adds ? ROWS : ROWS_ALONE)) bars = all;
     else if (adds) {

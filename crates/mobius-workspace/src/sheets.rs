@@ -133,7 +133,7 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
     Ok(out)
 }
 const STYLE_ALIGNS: [&str; 3] = ["left", "center", "right"];
-const CHART_KINDS: [&str; 3] = ["column", "line", "area"];
+const CHART_KINDS: [&str; 4] = ["column", "bar", "line", "area"];
 
 /// One cell's style, checked: only the known fields, each of the right kind; plain values left out.
 fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
@@ -418,7 +418,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "cells": { "type": "object", "description": "Address to value, such as {\"E1\": \"Per person\", \"E2\": \"=D2/People!B1\"}.", "additionalProperties": { "type": "string" } },
                 "charts": { "type": "array", "description": "Charts on this sheet, each drawn from a range whose first column names the categories, first row names the series, and other cells are numbers. One placed at a cell where a chart already is replaces it; remove: true takes it away.",
                     "items": { "type": "object", "properties": {
-                        "kind": { "type": "string", "enum": ["column", "line", "area"] }, "range": { "type": "string", "description": "Such as A1:C7." },
+                        "kind": { "type": "string", "enum": ["column", "bar", "line", "area"], "description": "bar for one column of numbers by name (cost by item), drawn as a row each; column for several columns side by side; line or area over time." }, "range": { "type": "string", "description": "Such as A1:C7." },
                         "title": { "type": "string" }, "at": { "type": "string", "description": "The cell its top left corner sits on, such as E2." },
                         "remove": { "type": "boolean" } }, "required": ["at"] } },
                 "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number, or a date such as 2026-12-06), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
@@ -976,7 +976,7 @@ impl Sheets {
             }
             let kind = text("kind").unwrap_or("column");
             if !CHART_KINDS.contains(&kind) {
-                return Err(format!("{kind} is not a chart kind; use column, line or area"));
+                return Err(format!("{kind} is not a chart kind; use column, bar, line or area"));
             }
             let range = text("range").ok_or("each chart needs range, such as A1:C7")?.to_uppercase();
             let (from, to) = range.split_once(':').ok_or_else(|| format!("{range} is not a range such as A1:C7"))?;
