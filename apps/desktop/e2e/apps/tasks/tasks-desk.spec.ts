@@ -206,3 +206,60 @@ test('a chosen row reaches as far out as the events, and the offer of a list sta
     await shot(`offer-${width}`);
   }
 });
+
+test('a new list is ready for its first task, says it is empty, and is the space’s it was made in', async () => {
+  aDay();
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [], status: 'in_progress' }]));
+  await start();
+  await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'kestrel'));
+  await shell().reload();
+  const lists = shell().getByRole('navigation', { name: 'Lists' });
+  await expect(lists).toBeVisible();
+  // From the menu in the corner, also while the lists are folded away.
+  await shell().keyboard.press('Alt+l');
+  await expect(lists).toBeHidden();
+  await shell().locator('.one-bar').getByRole('button', { name: /Tasks/ }).first().click();
+  await shell().getByRole('menuitem', { name: 'New list' }).click();
+  await shell().getByRole('textbox', { name: 'List name' }).fill('Release tests');
+  await shell().keyboard.press('Enter');
+  await expect(page().getByRole('heading', { level: 1 })).toHaveText('Release tests');
+  await expect(field()).toBeFocused();
+  const empty = page().getByText('No tasks yet. Add the first one below');
+  await expect(empty).toBeVisible();
+  await expect(page()).not.toContainText('All done');
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  expect(Math.abs((await box(empty)).x - (await box(page().getByRole('heading', { level: 1 }))).x)).toBeLessThan(1);
+  await shot('new-list');
+
+  // It is the space's from the start, and can be taken out again.
+  const goal = page().getByRole('region', { name: 'Goal of Kestrel P2' });
+  await expect(goal).toBeVisible();
+
+  // Several pasted at once: what is said about them is clear of the field, also while the next one is typed.
+  await field().evaluate((el) => { const data = new DataTransfer(); data.setData('text/plain', '- [ ] Try the installer\n- [ ] Open every app\n- [ ] Write it up by Monday'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); });
+  const said = shell().getByText('3 tasks added to Release tests').locator('..');
+  await expect(said).toBeVisible();
+  const clear = async () => { const s = await box(said), f = await box(page().locator('.ui-foot-field')); return f.y - (s.y + s.height); };
+  await expect.poll(clear).toBeGreaterThanOrEqual(4);
+  await shell().keyboard.type('Tell the others tomorrow');
+  await expect.poll(clear).toBeGreaterThanOrEqual(4);
+  await shot('new-list-said');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => read('Release tests')).toContain(`- [ ] Tell the others (due ${day(1)})`);
+
+  await goal.getByRole('button', { name: 'Details' }).click();
+  await shot('new-list-goal');
+  await goal.getByRole('button', { name: 'Take this list out of Kestrel P2' }).click();
+  await expect(goal).toBeHidden();
+  await expect(page().getByRole('button', { name: 'Use this list for Kestrel P2' })).toBeVisible();
+
+  // In a small window the lists go once the new one is named, and the field has the keyboard there too.
+  await resizeWindow(mobius!.app, 720, 800);
+  await shell().keyboard.press('Alt+l');
+  await shell().getByRole('button', { name: 'New list' }).click();
+  await shell().getByRole('textbox', { name: 'List name' }).fill('Later');
+  await shell().keyboard.press('Enter');
+  await expect(page().getByRole('heading', { level: 1 })).toHaveText('Later');
+  await expect(field()).toBeFocused();
+  await shot('new-list-small');
+});

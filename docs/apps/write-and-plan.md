@@ -162,7 +162,7 @@ unless it is overdue.
 - **The bar** has **Add**, and with a task picked, or several (Ctrl or Shift click), Done, Date, Flag, Move and Delete.
   Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
   subtasks.
-- **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
+- **The Lists panel** has Search, New list (also in the menu in the page's corner), the views across every list, then **My lists**, each with a dot in its
   color and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for

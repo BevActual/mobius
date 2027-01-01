@@ -46,7 +46,7 @@ const settled = (review: { conversation: string } | null, own: string, busy: boo
 export function paneContentOf(w: WithRequests) {
   const {
     cover, onStartPage, launcherOpen, settingsOpen, menuOverPage, active, openApp, reading, browser, notes,
-    ways, app, onNoteSelection, pinnedNotes, startWithMobius, meetingToken, liveMarks, waits, conversation, projects, spaceInfo, tasks, listFor,
+    ways, app, onNoteSelection, pinnedNotes, startWithMobius, meetingToken, waits, conversation, projects, spaceInfo, tasks, listFor,
     taskFocus, docs, onWritingTool, onDocComments, slides, deckShares, onSlidesTool, extPlace, openSettingsAt, skills,
     video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
@@ -75,7 +75,7 @@ export function paneContentOf(w: WithRequests) {
         return <NoteEditor notes={notes} pinned={pinnedNotes} onOpen={openTarget} onWiki={(path, title) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); }} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={waits.reviewOf('notes', notes.page?.path)} working={conversation.state.busy} />;
       case 'tasks':
         // `milestones`: for a list's timeline (docs/design/tasks.md).
-        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} milestones={(list) => projects.list.find((x) => x.list === list)?.milestones ?? []} tasks={tasks} onOpen={openTarget} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' ? waits.reviewOf('lists', tasks.view.name) : null} working={conversation.state.busy} />;
+        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} milestones={(list) => projects.list.find((x) => x.list === list)?.milestones ?? []} tasks={tasks} onMade={spaceInfo && !spaceInfo.list ? (list) => void projects.setDetails(spaceInfo.id, { list }) : undefined} onOpen={openTarget} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' ? waits.reviewOf('lists', tasks.view.name) : null} working={conversation.state.busy} />;
       case 'docs':
         return <DocEditor docs={docs} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} inFrame autoFocus={app === 'docs'} review={waits.reviewOf('docs', docs.page?.path)} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
@@ -100,7 +100,7 @@ export function paneContentOf(w: WithRequests) {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !surface.photo) { startWithMobius(`In this photo, ${words}`); return; }
           void conversation.send(words, [sheetItem(surface.photo)]);
-        }} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={waits.reviewOf('photos', photos.open?.path)} working={conversation.state.busy} changed={liveMarks.photos} />;
+        }} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={waits.reviewOf('photos', photos.open?.path)} working={conversation.state.busy} changed={waits.marks.photos} />;
       case 'canvas':
         return <PaintEditor paint={paint} onOpenVoice={openListening} toVideo={{ at: (project) => (video.project === project ? video.playhead.current : 0), sent: (project, show) => { if (show) { openApp('video'); void video.open(project); } else { void video.refresh(); if (video.project === project) void video.reload(); } } }} listPanels={listFor('canvas')} />;
       case 'design':

@@ -343,11 +343,14 @@ export function useTasks() {
 
   const clearDone = useCallback(async (list: string) => settle(await api?.clearDone(list)), [api, settle]);
 
+  /** How many lists were made here: each one leaves the keyboard in the field for its first task. */
+  const [listsMade, setListsMade] = useState(0);
   const createList = useCallback(async (name: string) => {
     const made = await api?.createList(name);
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
     await refresh();
     setView({ kind: 'list', name: made.name });
+    setListsMade((n) => n + 1);
     return made.name;
   }, [api, refresh, setView]);
 
@@ -357,6 +360,7 @@ export function useTasks() {
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
     await refresh();
     setView({ kind: 'list', name: made.name });
+    setListsMade((n) => n + 1);
     return made.name;
   }, [api, lists, refresh, setView]);
 
@@ -391,7 +395,7 @@ export function useTasks() {
     moved, setDays, undoMoved, dismissMoved: () => setMoved(null),
     /** Undo for whatever was last done that offers it: a delete, a tick or new days. */
     undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : moved ? undoMoved() : Promise.resolve(false)),
-    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, canStart: Boolean(api?.restoreList), renameList, deleteList, made, refresh,
+    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, listsMade, canStart: Boolean(api?.restoreList), renameList, deleteList, made, refresh,
   };
 }
 
