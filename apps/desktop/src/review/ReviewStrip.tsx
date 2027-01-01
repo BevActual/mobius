@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarSuggestion, MailDraft, MobiusBridge, TurnChanges, TurnRecord } from '@mobius/shared';
 import { ReviewActions } from './ReviewBar';
 import { loadApply } from '../mobius/chat-mode';
-import { APP_ICONS } from '../Rail';
+import { APP_ICONS } from '../common/basics/Rail';
 import type { AppId } from '../apps';
-import { changeTarget } from '../actions';
-import type { HubTarget } from '../search-hub';
-import { dateTimeLabel, nearDayLabel, timeLabel } from '../dates';
+import { changeTarget } from '../common/work/actions';
+import type { HubTarget } from '../common/work/search-hub';
+import { dateTimeLabel, nearDayLabel, timeLabel } from '../common/time/dates';
 import { databaseOfFile } from '../apps/database/db-view';
 
 /**

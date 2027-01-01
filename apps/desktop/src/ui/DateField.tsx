@@ -1,7 +1,7 @@
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { dayLabel, longDateLabel, monthLabel, timeLabel, weekdayLabel, weekStart } from '../dates';
-import { growFrom } from '../motion';
+import { dayLabel, longDateLabel, monthLabel, timeLabel, weekdayLabel, weekStart } from '../common/time/dates';
+import { growFrom } from '../common/basics/motion';
 import { IconButton } from './Button';
 import { KeyCaps } from './Tooltip';
 import {

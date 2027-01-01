@@ -1,16 +1,16 @@
 // Small parts of the main window that need nothing from it.
 import { useState, useEffect } from 'react';
-import { MenuBar } from '../MenuBar';
-import { type MenuItem, type Menu, type MenuContext, ZOOM_STEPS, nextZoom } from '../menus';
+import { MenuBar } from './MenuBar';
+import { type MenuItem, type Menu, type MenuContext, ZOOM_STEPS, nextZoom } from './menus';
 import { describeCombo } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { parseNotebook, notebookOutline } from '../apps/code/code-notebook';
-import { APP_ICONS } from '../Rail';
-import { workWindow } from '../work-window';
+import { APP_ICONS } from '../common/basics/Rail';
+import { workWindow } from '../common/work/work-window';
 import { useMobiusStepAside } from '../ui/PanelTabs';
 import { type PanelSpec, type MenuEntry, type AppMenuState, type PanelsOfApp, type ShellPanel, usePanelEntries } from '../ui';
-import { contactSheet } from '../picture';
-import { MobiusMark } from '../MobiusMark';
+import { contactSheet } from '../common/media/picture';
+import { MobiusMark } from '../common/basics/MobiusMark';
 
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */

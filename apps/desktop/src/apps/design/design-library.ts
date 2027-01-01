@@ -1,5 +1,5 @@
 import { addPage, pagesOf, type DesignDoc, type DesignFrame, type DesignNode, type DesignStyle, type TextStyle, gradientStops, type Gradient, type Paint } from './design-format';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /**
  * Libraries: a design marked `"library": true` shares its components and styles with every other design, from their

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import type { Cut } from './cut-format';
+import type { Cut } from '../../common/media/cut-format';
 import { filmLines, hearPhrases, readWords, toHear, withHeard, writeWords, type ClipWords } from './film-words';
 import { CannotListen } from './video-words';
 

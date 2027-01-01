@@ -5,8 +5,8 @@ import { colourLines, langOf } from '../code-view';
 import { lineOf, cursor, visualCol, replaceSpans, single, lineEnd } from '../code-doc';
 import { nextPlaces } from '../code-next-edit';
 import { codeFromAnswer } from '../code-mobius';
-import { MobiusMark } from '../../../MobiusMark';
-import { relativeTime } from '../../../relative-time';
+import { MobiusMark } from '../../../common/basics/MobiusMark';
+import { relativeTime } from '../../../common/time/relative-time';
 import { HoverText, wordStartBefore, KIND_MARK, PAD_LEFT } from './parts';
 import type { WithDrawnLines } from './drawnLines';
 

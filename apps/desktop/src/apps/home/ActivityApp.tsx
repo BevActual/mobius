@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ActivityEntry, ConversationInfo } from '@mobius/shared';
 import { appName, type AppId } from '../../apps';
-import { APP_ICONS, OWN_ICONS } from '../../Rail';
+import { APP_ICONS, OWN_ICONS } from '../../common/basics/Rail';
 import { appOf } from '../../review/review-view';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { activityBoard } from './activity-board';
 import { appsIn, byDay, byWho, feedOf, inPlace, type ActivityPlace, type ActivityWho, type FeedItem } from './activity-feed';
 import { ChangesWaiting, ScheduledList } from './ConversationSidebar';
 import { Turns, turnOfLine } from '../../review/Rewind';
-import { EmptyState } from '../../EmptyState';
-import { relativeTime } from '../../relative-time';
-import { dateTimeLabel, longDateLabel, timeLabel } from '../../dates';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { relativeTime } from '../../common/time/relative-time';
+import { dateTimeLabel, longDateLabel, timeLabel } from '../../common/time/dates';
 import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from '../../ui';
 import './activity.css';
 

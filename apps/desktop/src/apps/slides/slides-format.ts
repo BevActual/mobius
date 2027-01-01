@@ -39,7 +39,7 @@
  * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
  * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
  */
-import { pictureCrop, type PictureCrop } from '../../picture-crop';
+import { pictureCrop, type PictureCrop } from '../../common/media/picture-crop';
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';

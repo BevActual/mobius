@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
 import { FromLibrary } from '../photo/PhotoMake';
-import { MADE_ALBUM, money, readPicture, shrunk } from '../photo/photo-make';
+import { MADE_ALBUM, money, readPicture, shrunk } from '../../common/media/photo-make';
 import { cannotFollow, followerKey, secondsWords, takeSource, type FinishState } from './scene-finish';
 import { Button, Popover, PopoverTitle, Select } from '../../ui';
 import './scene-finish.css';

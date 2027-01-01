@@ -9,15 +9,15 @@ import { useDictation } from '../composer/useDictation';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
-import { MAX_PICTURES } from '../picture';
+import { MAX_PICTURES } from '../common/media/picture';
 import { isWidgetId } from './launcher-widgets';
 import { LivingTrefoil } from '../ui/DotMatrix';
 import { useAgentSettings } from '../mobius/useAgentSettings';
-import { useAppearance } from '../useAppearance';
+import { useAppearance } from '../common/basics/useAppearance';
 import { useBots } from '../apps/home/useBots';
 import { STORAGE_KEY, useConversation } from '../mobius/useConversation';
-import { useCoreStatus } from '../useCoreStatus';
-import { usePreferences } from '../usePreferences';
+import { useCoreStatus } from '../common/basics/useCoreStatus';
+import { usePreferences } from '../common/basics/usePreferences';
 import './float.css';
 
 /** True in the floating Mobius's window. The shell gives it the label `float`; `?view=float` shows it in a plain browser. */

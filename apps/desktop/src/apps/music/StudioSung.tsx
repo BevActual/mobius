@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeviceSoundStatus, MadeSong, SongMaker, SongStem } from '@mobius/shared';
 import './studio-sung.css';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { byWords, costWords, madeWords, partSpanOf, wordsOf } from './song-made';
 import type { SungSong } from './song-format';
 import { SoundSetup } from './StudioMake';

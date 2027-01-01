@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ModelTake, type PhotoInfo } from '@mobius/shared';
-import { SetUpHere } from '../../OnThisComputer';
+import { SetUpHere } from '../../common/media/OnThisComputer';
 import { FromLibrary } from '../photo/PhotoMake';
-import { HERE, MADE_ALBUM, modelKey, money, readPicture, shrunk } from '../photo/photo-make';
+import { HERE, MADE_ALBUM, modelKey, money, readPicture, shrunk } from '../../common/media/photo-make';
 import { drawScene } from './scene-look';
 import { DETAILS, SIDES, aloneScene, nextSide, type MadeModel, type ModelsState } from './scene-model';
 import { megabytes } from '../../settings/voice-status';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finalNote, finalVerb } from '../actions';
+import { finalNote, finalVerb } from '../common/work/actions';
 
 describe('what an approval says cannot be undone', () => {
   it('names sending, paying, deleting and running', () => {

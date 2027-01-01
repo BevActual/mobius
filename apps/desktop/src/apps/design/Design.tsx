@@ -1,22 +1,22 @@
 import { createPortal } from 'react-dom';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties, useEffect, useId, useState, useRef } from 'react';
-import { type SidebarWords, NotesSidebar, newItemIn } from '../notes/NotesSidebar';
-import { type NotesState, newestPage } from '../notes/useNotes';
+import { type SidebarWords, NotesSidebar, newItemIn } from '../../common/library/NotesSidebar';
+import { type NotesState, newestPage } from '../../common/library/useNotes';
 import { ToolbarUndoFrom, BAR_ICONS, ToolbarControls, PanelLayout, useToolbarTabs, type PanelSpec } from '../../ui';
 import { DesignBar } from './DesignBar';
-import { EmptyState } from '../../EmptyState';
-import { RowCover, useWall, hasWork, WorkWall } from '../../WorkWall';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { RowCover, useWall, hasWork, WorkWall } from '../../common/library/WorkWall';
 import { addPage, inMode, gradientCss, resolveColor, isMask, componentOf, lineFrom, lineEnds, pageOf, type DesignNode, type DesignDoc, type DesignFrame, masksOf, type Gradient, gradientStops, gradientCircle, gradientLine, withOverride } from './design-format';
-import type { Guest } from '../../guest-pages';
+import type { Guest } from '../../common/people/guest-pages';
 import { WhyThis, ReviewActions } from '../../review/ReviewBar';
-import { ContextMenu } from '../../ContextMenu';
+import { ContextMenu } from '../../common/basics/ContextMenu';
 import { gridBoxes, distances, unturn, HANDLES, rulerStep } from './design-view';
 import { pieces } from './design-text';
 import { outlined, movePathPoint, segsD, pointSegs, type PathPoint, placedSegs, shapeSegs, type BoolOp, boundsOf } from './design-path';
 import { Present } from './design-present';
 import { SiteStage } from './DesignSite';
 import { DesignHistory } from './design-history';
-import { FindReplaceDialog } from '../../FindReplace';
+import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { findText, replaceAllText } from './design-find';
 import { CommentPins, freshCommentId } from './design-comments';
 import { Icon, ICON, CULL_FROM, effectCss, KIND, findNode, strokeStyle, placedPoints, type Tool } from './canvas/parts';
@@ -37,7 +37,7 @@ import type { Later } from './canvas/later';
 
 export const DESIGN_WORDS: SidebarWords = { app: 'Design', group: 'folder', groups: 'Folders', item: 'design', items: 'designs', about: 'Designs are kept as JSON files in your workspace, frames and their layers, so the agent can read and change them too.', defaultGroup: 'Designs' };
 
-export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void; /** Typefaces, in the same folders. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void }) {
+export function DesignSidebar(props: { designs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void; /** Typefaces, in the same folders. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void }) {
   const { designs, ...rest } = props;
   return <NotesSidebar notes={designs} words={DESIGN_WORDS} picture={(p) => <RowCover kind="designs" app="design" path={p.path} modified={p.modified} way={p.way} />} {...rest} />;
 }

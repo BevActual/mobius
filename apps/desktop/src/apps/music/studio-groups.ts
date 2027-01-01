@@ -1,7 +1,7 @@
 // Group tracks (Live 12 manual, 18.3 "Group Tracks"): putting tracks in a group, taking them out again, folding it,
 // and the rows Arrange and the Mixer show, each group above what is in it.
 import { MAX_GROUPS, groupsUp, type GroupTrack, type Song, type Track } from './song-format';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /** One row of the track list: a group or a track, how deep in groups it sits, and whether a folded group hides it. */
 export type GroupRow =

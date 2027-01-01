@@ -1,6 +1,6 @@
 import type { CalendarEvent, MailMessage } from '@mobius/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setLocaleForTests } from '../../dates';
+import { setLocaleForTests } from '../../common/time/dates';
 import { deskAppRows, type DeskSources } from './desk-apps';
 
 // Thursday 12 November 2026, 9:30.

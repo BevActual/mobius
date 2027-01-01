@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ContextMenu, type ContextMenuItem } from '../../../ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { BAR_ICONS, Button, Dialog, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
-import { EmptyState } from '../../../EmptyState';
-import { newItemIn, type SidebarWords } from '../../notes/NotesSidebar';
+import { EmptyState } from '../../../common/basics/EmptyState';
+import { newItemIn, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
-import { APP_ICONS } from '../../../Rail';
-import type { NotesState } from '../../notes/useNotes';
+import { APP_ICONS } from '../../../common/basics/Rail';
+import type { NotesState } from '../../../common/library/useNotes';
 import { databaseLabel } from '../db-view';
 import { useFileReview } from '../../../review/useFileReview';
 import type { DbInfo } from '@mobius/shared';

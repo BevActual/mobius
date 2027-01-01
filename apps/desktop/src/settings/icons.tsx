@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { APP_ICONS } from '../Rail';
+import { APP_ICONS } from '../common/basics/Rail';
 import type { SectionId } from './manifest';
 
 /** Each section's line icon in the Settings panel (20×20 line drawings, as the app icons). */

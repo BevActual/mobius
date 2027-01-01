@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { TaskRepeat } from '@mobius/shared';
 import { Button, Checkbox, Dialog, Segmented, Select, TextField } from '../../ui';
-import { readRepeat, repeatWords, writeRepeat, type RepeatUnit } from './task-repeat';
+import { readRepeat, repeatWords, writeRepeat, type RepeatUnit } from '../../common/time/task-repeat';
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Notebook } from '@mobius/shared';
 import { Dialog } from '../../ui';
-import { fileAddress, isFilmFile, isPageFile } from './note-files';
+import { fileAddress, isFilmFile, isPageFile } from '../../common/library/note-files';
 
 /** A picture or file a note shows or links to, kept beside it. */
 export interface NoteAttachment { page: string; title: string; ref: string; name: string; image: boolean }

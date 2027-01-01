@@ -1,5 +1,5 @@
 import { isNotesFailure, type FilmPart, type FilmPlan, type NotesFailure, type ShotTake } from '@mobius/shared';
-import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from './cut-format';
+import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
 import { beforeOf, followerFor, isShown, kept, lengthOf, planCut, putMusic, putShot, putSound, quoteOf, songMaker, willMake, withPart, withoutCards, type FilmMeans } from './film-plan';
 import { followerKey, isShot, SENT } from '../3d/scene-finish';
 import { lengthAt, nearestSeconds, pictureAt, shotShape } from './video-shots';

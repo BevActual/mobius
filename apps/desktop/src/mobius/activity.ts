@@ -1,8 +1,8 @@
 import type { AppId } from '../apps';
 import type { ConversationState, Item } from './conversation';
-import { programName } from '../actions';
-import { withoutMarks } from '../markdown';
-import { listeningSlow } from '../hearing-here';
+import { programName } from '../common/work/actions';
+import { withoutMarks } from '../common/pages/markdown';
+import { listeningSlow } from '../common/basics/hearing-here';
 
 /** What the agent is doing right now, in a few words, for the composer while it works and for the app rail. */
 export interface Activity {

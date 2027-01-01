@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACTION_ICONS, ACTION_LABELS } from './ContextMenu';
+import { ACTION_ICONS, ACTION_LABELS } from './common/basics/ContextMenu';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sheets = (fs.readdirSync(here, { recursive: true }) as string[]).filter((f) => f.endsWith('.css') && f !== 'tokens.css');

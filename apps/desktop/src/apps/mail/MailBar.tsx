@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { MailCategory, MailContent } from '@mobius/shared';
-import { assignEntries, mailAssignment } from '../../assign';
+import { assignEntries, mailAssignment } from '../../common/people/assign';
 import type { MailMarks } from './MailBody';
 import { REMIND_AFTER, remindAt, useFollowUps } from './mail-follow-ups';
 import type { RuleDraft } from './MailRules';
 import { printMessage } from './mail-print';
-import { showPiece } from '../../pieces';
+import { showPiece } from '../../common/between/pieces';
 import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 

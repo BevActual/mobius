@@ -5,11 +5,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { NotesSidebar, newItemIn, type SidebarWords } from '../notes/NotesSidebar';
+import { onCommand } from '../../common/basics/commands';
+import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
-import { WorkWall, hasWork, useWall } from '../../WorkWall';
-import type { NotesState } from '../notes/useNotes';
+import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
+import type { NotesState } from '../../common/library/useNotes';
 import { AppMenu, Button, Dialog, OneBarTools, PanelLayout, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useListAside, useOneBar, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, readGame, removeThing, tidy, undoing, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
@@ -22,7 +22,7 @@ export const PLAY_WORDS: SidebarWords = {
   app: 'Play', group: 'folder', groups: 'Folders', item: 'game', items: 'games', defaultGroup: 'Games',
   about: 'Games are kept as small text files in your workspace: what there is, where it stands and what happens when, so Mobius can read and change them too.',
 };
-export function PlaySidebar(props: { games: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function PlaySidebar(props: { games: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { games, ...rest } = props;
   return <NotesSidebar notes={games} words={PLAY_WORDS} {...rest} />;
 }

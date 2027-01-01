@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { goTo, launch, removeTestData, type Launched } from '../harness';
 
-// An error while an app is drawn stays in that app (src/AppBoundary.tsx): the rest of the window carries on, and the app
+// An error while an app is drawn stays in that app (src/window/AppBoundary.tsx): the rest of the window carries on, and the app
 // opens again once what it failed on is gone.
 let mobius: Launched | undefined;
 let userData: string;

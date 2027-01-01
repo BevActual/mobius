@@ -4,7 +4,7 @@ import { Row } from './primitives';
 import { settingPath } from './manifest';
 import { Toggle, type SectionProps } from './sections';
 import { BRIEF_NOW_EVENT } from '../apps/home/brief';
-import { timeLabel } from '../dates';
+import { timeLabel } from '../common/time/dates';
 
 const DAYS = [
   { n: 1, short: 'Mon', long: 'Monday' }, { n: 2, short: 'Tue', long: 'Tuesday' }, { n: 3, short: 'Wed', long: 'Wednesday' },

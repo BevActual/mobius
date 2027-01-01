@@ -1,6 +1,6 @@
 /** The canvas's menu, and the styles it puts on what is chosen. */
 import { moveToPage, componentOf, setType, typeOf } from '../design-format';
-import type { ContextMenuItem } from '../../../ContextMenu';
+import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { findNode } from './parts';
 import type { WithExportsAndComponents } from './exportsAndComponents';
 

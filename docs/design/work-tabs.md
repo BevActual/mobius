@@ -63,7 +63,7 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 - **Kept.** The tabs, their order and their pins are there the next time Mobius opens (`localStorage`,
   `mobius.work.tabs`). None goes by itself to make room. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
-Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
+Rules in `apps/desktop/src/window/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `window/useWorkTabs.tsx` (`workRef`).
 
 ## Tabs on the left

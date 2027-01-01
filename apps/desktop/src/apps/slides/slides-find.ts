@@ -1,5 +1,5 @@
 import type { Box, Slide } from './slides-format';
-import { matchesIn, replaceIn } from '../../text-find';
+import { matchesIn, replaceIn } from '../../common/pages/text-find';
 
 /** Each piece of a slide's words, passed through `each`; the slide itself when nothing changed. */
 function mapWords(slide: Slide, each: (text: string) => string): Slide {

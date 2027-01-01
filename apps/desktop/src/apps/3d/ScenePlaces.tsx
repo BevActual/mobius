@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SceneDoc, Vec3 } from './scene-format';
 import { GROUNDS, mistWords, patterns, type Dab, type GroundLook, type Place } from './scene-places';
-import { timeLabel } from '../../dates';
+import { timeLabel } from '../../common/time/dates';
 import { WEATHERS, cloudWords, fallsWords, hourWords, weatherOf, type Weather } from './scene-weather';
 import { Button, Segmented, Select, Slider, Switch } from '../../ui';
 

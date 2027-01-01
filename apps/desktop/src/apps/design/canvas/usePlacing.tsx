@@ -4,7 +4,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { freshId, nextFramePlace, pageOf } from '../design-format';
 import { readSvg, placeSvg } from '../design-svg-import';
 import { reactToFrame } from '../design-react-import';
-import { pictureFromUrl } from '../../../picture';
+import { pictureFromUrl } from '../../../common/media/picture';
 import { SITE_WIDTHS, useDesignSite } from '../DesignSite';
 import { findNode, IMAGE_TYPES, readPicture, textMeasure } from './parts';
 import type { WithDrawing } from './useDrawing';

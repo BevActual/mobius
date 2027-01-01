@@ -12,7 +12,7 @@ import {
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
 import { AppMenu, AppSidebar, barIcon, Button, Checkbox, Confirm, Dialog, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from '../../ui';
-import { hueOf } from '../../Face';
+import { hueOf } from '../../common/people/Face';
 import './passwords-app.css';
 
 export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {

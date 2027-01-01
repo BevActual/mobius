@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PreferencesSettings } from '@mobius/shared';
-import { APP_ICONS } from '../../Rail';
+import { APP_ICONS } from '../../common/basics/Rail';
 import type { AppId } from '../../apps';
-import type { HubTarget } from '../../search-hub';
+import type { HubTarget } from '../../common/work/search-hub';
 import { FORESIGHT, KIND_APP, changeForesight, discard, edited, foresightState, kept, leave, putBack, reasons, useForesightState, type Leave, type Ready } from './foresight';
 import { keepWork, type KeptWork } from './foresight-keep';
 import { useForesightModels, usualOf } from './foresight-models';

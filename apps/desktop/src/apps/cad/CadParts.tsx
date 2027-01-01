@@ -4,7 +4,7 @@ import { Button, Dialog } from '../../ui';
 import { MATERIAL, partsList, partsText, partsWorkbook, type PartsRow } from './cad-parts';
 import { readMesh, writePart, type Part } from './cad-format';
 import { weigh } from './CadMachine';
-import type { SheetStart } from '../../starts';
+import type { SheetStart } from '../../common/library/starts';
 
 /**
  * Parts list: what the machine is made of, each different component once with how many there are, its material, size and

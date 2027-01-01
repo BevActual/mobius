@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { pictureOfVideo } from '../picture';
+import { pictureOfVideo } from '../common/media/picture';
 
 /**
  * Show Mobius: the computer's camera, live, until the person takes one still or cancels. Only the still is kept, and

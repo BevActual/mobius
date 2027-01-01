@@ -1,6 +1,6 @@
 import { MAX_CONTEXT_ITEM_CHARS, type ContextItem, type FloatHere } from '@mobius/shared';
 import { plainAnswer } from '../mobius/AskHere';
-import { pictureFromFile } from '../picture';
+import { pictureFromFile } from '../common/media/picture';
 
 /** Something dropped on the floating Mobius that goes with what is asked: words from a file, or a picture. */
 export type Thing = { kind: 'words'; item: ContextItem; note?: string } | { kind: 'picture'; name: string; picture: string };

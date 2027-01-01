@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type Contact, type ContactDraft, type NotesFailure } from '@mobius/shared';
-import { keeperOf, keyOf, mergedDraft, type ContactsPlace } from './contacts-logic';
+import { keeperOf, keyOf, mergedDraft, type ContactsPlace } from '../../common/people/contacts-logic';
 
 interface Step { label: string; undo(): Promise<void>; redo(): Promise<void> }
 

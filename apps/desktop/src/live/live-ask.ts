@@ -1,5 +1,5 @@
 import type { AnswerFor, LiveAsk } from '@mobius/shared';
-import { finalNote, finalVerb, plainUse, previewArguments } from '../actions';
+import { finalNote, finalVerb, plainUse, previewArguments } from '../common/work/actions';
 import type { Item } from '../mobius/conversation';
 import type { LiveAskHandle } from './LiveBar';
 

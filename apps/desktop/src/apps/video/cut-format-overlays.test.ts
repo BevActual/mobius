@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addOverlay, changeOverlay, overlayRect, overlayTimeAt, overlaysAt, parseCut, removeOverlay, writeCut } from './cut-format';
+import { addOverlay, changeOverlay, overlayRect, overlayTimeAt, overlaysAt, parseCut, removeOverlay, writeCut } from '../../common/media/cut-format';
 
 const base = () => parseCut(JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 10 }] }));
 

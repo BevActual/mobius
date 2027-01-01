@@ -25,7 +25,7 @@ const rel = (file: string) => path.relative(src, file).split(path.sep).join('/')
  * Nothing new joins it; a new menu uses ui/Menu (Menu from a button, PointMenu at a point).
  */
 const OWN_MENUS = [
-  'MenuBar.tsx', 'SelectionMenu.tsx',
+  'window/MenuBar.tsx', 'common/between/SelectionMenu.tsx',
   'composer/PopMenu.tsx', 'mobius/ChatPanel.tsx',
 ];
 

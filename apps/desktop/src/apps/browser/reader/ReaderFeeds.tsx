@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import { saveToReader } from './Reader';
 import { READING_LIST, articleFile, articleTitle } from './reader-format';
 import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, noFeeds, parseFeedXml, readFeeds, readOpml, refreshFeed, unreadOf, writeFeeds, writeOpml, type Feed, type FeedItem, type Feeds, type ListedItem } from './reader-feeds';
-import type { NotesState } from '../../notes/useNotes';
+import type { NotesState } from '../../../common/library/useNotes';
 import { BAR_ICONS, ONE_BAR, OneTool, PointMenu, ToolbarControls, useOneBar, type BarTool } from '../../../ui';
 import { isNotesFailure } from '@mobius/shared';
 

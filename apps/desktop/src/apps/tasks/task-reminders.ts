@@ -1,5 +1,5 @@
 import type { TaskItem } from '@mobius/shared';
-import { timeWords } from './tasks-view';
+import { timeWords } from '../../common/time/tasks-view';
 
 /** How late after its time a reminder still comes (the tasks are looked at every 30 seconds), as calendar-alerts. */
 export const REMINDER_LATE_MS = 2 * 60_000;

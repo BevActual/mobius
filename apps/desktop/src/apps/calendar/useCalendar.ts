@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type Contact, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents, setBirthdayAlert } from './birthday-events';
-import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from './calendar-view';
+import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
 /** Whether tasks with a due date are shown on their days, per device; shown unless turned off. */

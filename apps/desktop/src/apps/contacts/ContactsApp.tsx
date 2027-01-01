@@ -4,20 +4,20 @@
  * account's books among them) and groups in the sidebar, with birthdays coming up and likely duplicates. Cards are
  * vCards in `contacts/<book>/`, so phones and servers read them as they are.
  */
-import { useArrivals } from '../../arrive';
+import { useArrivals } from '../../common/basics/arrive';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
 import {
   callThem,  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
   type Correspondent,
-} from './contacts-logic';
-import { useMeetingsWith } from './ContactPanel';
-import { localDate } from '../calendar/calendar-view';
-import { EmptyState } from '../../EmptyState';
+} from '../../common/people/contacts-logic';
+import { useMeetingsWith } from '../../common/people/ContactPanel';
+import { localDate } from '../../common/time/calendar-view';
+import { EmptyState } from '../../common/basics/EmptyState';
 import { onNewKey } from '../../ui/find-box';
 import { AppSidebar, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from '../../ui';
-import { Face, hueOf } from '../../Face';
+import { Face, hueOf } from '../../common/people/Face';
 import { ContactsBar } from './ContactsBar';
 import './contacts-app.css';
 

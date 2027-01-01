@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
-import { formatWith } from '../../dates';
-import { usePreferences } from '../../usePreferences';
+import { formatWith } from '../../common/time/dates';
+import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { undoSendMs } from './mail-prefs';
-import { fileAsBase64, workspaceFile } from '../../file-out';
+import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
 /** How long Send waits, with Undo, before the message goes, unless Settings › Apps › Mail says otherwise. */

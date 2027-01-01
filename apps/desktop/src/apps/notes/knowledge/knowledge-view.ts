@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Notebook, NotePage } from '@mobius/shared';
-import type { GuestFolder } from '../../../guest-pages';
-import { linkTo } from '../note-links';
+import type { GuestFolder } from '../../../common/people/guest-pages';
+import { linkTo } from '../../../common/pages/note-links';
 import { DRAFTS, newHead, writeHead } from './knowledge-page';
 
 /** Every page of the wiki with its folder. */

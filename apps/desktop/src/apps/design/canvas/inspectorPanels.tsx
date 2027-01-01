@@ -1,7 +1,7 @@
 /** The inspector. */
 import { usedColors, styleFromColor } from '../design-used';
 import { polyPoints } from '../design-shapes';
-import { pageKey } from '../../notes/useNotes';
+import { pageKey } from '../../../common/library/useNotes';
 import { type PanelSpec, Checkbox } from '../../../ui';
 import { renameMode, removeMode, colourIn, addMode, type DesignGroup, placedBy, addVariant, componentOf, bindProp, renameProp, pickVariant, variantsOf, swapVariant, setType, typeOf, type Fit, FITS, type Pin, type PinX, type PinY, type Transition } from '../design-format';
 import { IMAGE_FORMATS } from '../design-export';

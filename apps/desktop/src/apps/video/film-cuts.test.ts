@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutLength, parseCut, writeCut, type Cut, type Shot } from './cut-format';
+import { cutLength, parseCut, writeCut, type Cut, type Shot } from '../../common/media/cut-format';
 import { MOST_SHOTS, movedTo, pausesIn, talking, takeOut, withRoom, type Span } from './film-cuts';
 
 const shot = (id: string, from: number, to: number, more: Partial<Shot> = {}): Shot => ({ id, clip: 'talk.mp4', in: from, out: to, title: '', ...more });

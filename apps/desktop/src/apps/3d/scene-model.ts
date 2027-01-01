@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type ImageModelChoice, type ModelTake } from '@mobius/shared';
-import { useDeviceMaker } from '../../OnThisComputer';
-import { HERE, modelKey } from '../photo/photo-make';
+import { useDeviceMaker } from '../../common/media/OnThisComputer';
+import { HERE, modelKey } from '../../common/media/photo-make';
 import { freshId, freshName, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { guessFor, joinedTo, type Character } from './scene-character';
 import { GLTF_PICTURE, fromGltf, type PictureBytes } from './scene-gltf';

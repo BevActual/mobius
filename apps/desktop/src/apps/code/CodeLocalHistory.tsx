@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { lineDiff } from './code-view';
 import { dayOf } from '../../review/review-view';
-import { timeLabel } from '../../dates';
+import { timeLabel } from '../../common/time/dates';
 import type { CodeState } from './useCode';
 
 /**

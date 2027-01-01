@@ -1,14 +1,14 @@
 import { appName, type AppId } from '../apps';
-import { shownName } from '../apps/files/files-view';
-import { showPiece } from '../pieces';
+import { shownName } from '../common/library/files-view';
+import { showPiece } from '../common/between/pieces';
 import { ownerOf } from '../review/review-view';
 import { isNotesFailure, type FoundEntry, type CalendarEvent, type ChatChannel, type Contact, type MailMessage, type NoteHit, type Notebook } from '@mobius/shared';
 import type { FoundItem, LauncherPreview } from './Launcher';
 import { useLauncherSource } from './launcher-sources';
-import { pagesFound, type HubTarget } from '../search-hub';
-import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from '../apps/tasks/tasks-view';
-import { parseEventWords, repeatLabel, type EventSaid } from '../apps/calendar/calendar-view';
-import { repeatWords } from '../apps/tasks/task-repeat';
+import { pagesFound, type HubTarget } from '../common/work/search-hub';
+import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from '../common/time/tasks-view';
+import { parseEventWords, repeatLabel, type EventSaid } from '../common/time/calendar-view';
+import { repeatWords } from '../common/time/task-repeat';
 import { showSlideWith } from '../apps/slides/slides-view';
 
 /**

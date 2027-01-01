@@ -5,8 +5,8 @@ import { useRef, type RefObject } from 'react';
 import type { Favourite } from '@mobius/shared';
 import type { AppId } from '../apps';
 import type { FoundItem } from '../launcher/Launcher';
-import type { WorkProject } from '../work-tabs';
-import type { HubTarget } from '../search-hub';
+import type { WorkProject } from './work-tabs';
+import type { HubTarget } from '../common/work/search-hub';
 import type { LauncherCommand } from '../launcher/launcher-sources';
 import type { Suggestion } from '../mobius/surface';
 

@@ -8,7 +8,7 @@ import { barBeats, type ArrangeClip, type Automation, type Song } from './song-f
 import { recordOver } from './studio-view';
 import { mapLanes } from './studio-takes';
 import { layMoves, movesIn, shiftMoves, type Move } from './studio-perform';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /** The longest a song may be, in bars (the ruler's own limit). */
 const MAX_BARS = 512;

@@ -1,5 +1,5 @@
 import { barBeats, parseSong, type Song, type TrackColour } from './song-format';
-import { EXAMPLES } from '../../examples';
+import { EXAMPLES } from '../../common/library/examples';
 import { applyTemplate, TEMPLATES } from './studio-templates';
 
 /**

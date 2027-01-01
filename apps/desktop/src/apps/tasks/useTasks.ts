@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskFrom, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
-import { freedBy, SMART_VIEWS, type SmartView } from './tasks-view';
+import { freedBy, SMART_VIEWS, type SmartView } from '../../common/time/tasks-view';
 
-import { freeName } from '../../starts';
-import { renamePieceItem } from '../../pieces';
-import { PAGES_MOVED, type PagesMoved } from '../notes/useNotes';
+import { freeName } from '../../common/library/starts';
+import { renamePieceItem } from '../../common/between/pieces';
+import { PAGES_MOVED, type PagesMoved } from '../../common/library/useNotes';
 export type TasksView = { kind: 'list'; name: string } | { kind: 'smart'; id: SmartView };
 const UNDO_MS = 8000;
 const RETRY_MS = 1000;

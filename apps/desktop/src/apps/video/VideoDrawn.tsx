@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { MAX_SCALE, MIN_SCALE, drawnRect, pullCorner, type Overlay } from './cut-format';
-import { type ClipPicture } from './clip-picture';
-import { onPaint, paintOf } from '../paint/paint-link';
+import { MAX_SCALE, MIN_SCALE, drawnRect, pullCorner, type Overlay } from '../../common/media/cut-format';
+import { type ClipPicture } from '../../common/media/clip-picture';
+import { onPaint, paintOf } from '../../common/media/paint-link';
 import { Segmented, Switch } from '../../ui';
 import { VideoRange } from './VideoRange';
 

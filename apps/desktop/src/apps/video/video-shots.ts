@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ShotAsk, type ShotTake, type VideoModelChoice } from '@mobius/shared';
-import { freshShotId, isCard, type Cut, type Shape, type Shot } from './cut-format';
+import { freshShotId, isCard, type Cut, type Shape, type Shot } from '../../common/media/cut-format';
 
 /**
  * Make a shot in Video: what is asked for, the shots being made and made, and trying one in the film. The core asks the

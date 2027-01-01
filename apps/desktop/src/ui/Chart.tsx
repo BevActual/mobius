@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { FADE_MS, GROW_MS } from '../motion';
-import { arriveGap } from '../arrive';
+import { FADE_MS, GROW_MS } from '../common/basics/motion';
+import { arriveGap } from '../common/basics/arrive';
 import type { ContentColor } from './Bits';
 
 /**

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { MAIN_BOT_ID, conversationIdFor, type ContextItem } from '@mobius/shared';
-import { MobiusMark } from '../MobiusMark';
+import { MobiusMark } from '../common/basics/MobiusMark';
 import { RichText } from './RichText';
 import { withSelection, type Here } from './surface';
-import { withoutToolTags } from '../markdown';
+import { withoutToolTags } from '../common/pages/markdown';
 import { KeyCaps } from '../ui';
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PluginWindowNote } from '@mobius/shared';
 import { allEffects, type Effect, type PluginEffect, type PluginInstrument, type PluginParam, type PluginRef, type Song, type Track } from './song-format';
 import { Button, DeviceFrame, type DeviceEdit, IconButton, Knob, ParamGrid } from '../../ui';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
 

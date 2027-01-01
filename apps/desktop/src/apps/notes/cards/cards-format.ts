@@ -15,7 +15,7 @@
  */
 import { parseCsv } from '../../money/money-format';
 import { RETENTION, review, type Memory, type Rating } from './fsrs';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 
 export interface Card { id: string; front: string; back?: string; picture?: string; tags?: string[] }
 export interface Deck { version: 1; newPerDay?: number; retention?: number; cards: Card[] }

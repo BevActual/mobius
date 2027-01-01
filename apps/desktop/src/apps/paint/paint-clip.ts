@@ -1,5 +1,5 @@
 import { isNotesFailure, type PaintSoundData } from '@mobius/shared';
-import { frameOf, type ClipPicture, type ClipSound, type Still } from '../video/clip-picture';
+import { frameOf, type ClipPicture, type ClipSound, type Still } from '../../common/media/clip-picture';
 import { startOf } from './paint-sound';
 import { isMaster, layersAt, lengthOf, rowsOf, runsOf, type CelLayer } from './paint-timeline';
 import { blankCanvas, composite, readLayers, type PaintLayer } from './usePaint';

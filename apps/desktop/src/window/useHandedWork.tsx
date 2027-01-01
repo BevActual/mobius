@@ -8,10 +8,10 @@ import { useTaskProgress, progressText, STARTING } from '../apps/tasks/task-prog
 import type { CodeTaskRow } from '../apps/code/CodeTasks';
 import { type CodeTask, codeTaskPrompt, CODE_TASK_ITEM, codeTaskOf, codeTaskStep, fixCiPrompt, codeTaskText } from '../apps/code/code-task';
 import { readWidgets, onWidgetsChanged, type LauncherWidget, launcherWidgets } from '../launcher/launcher-widgets';
-import { useSame } from '../use-same';
+import { useSame } from './use-same';
 import { dayOf } from '../settings/usage-data';
-import type { OwnApp } from '../Rail';
-import { smartView } from '../apps/tasks/tasks-view';
+import type { OwnApp } from '../common/basics/Rail';
+import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
 

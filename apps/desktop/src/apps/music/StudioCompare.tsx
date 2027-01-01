@@ -1,5 +1,5 @@
 import './studio-compare.css';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { ReviewActions, useTurnAsk, useTurnSaid } from '../../review/ReviewBar';
 import { Segmented } from '../../ui';
 

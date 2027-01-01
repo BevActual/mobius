@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PALETTE } from './calendar-view';
+import { PALETTE } from '../../common/time/calendar-view';
 
 /** An event's fill is its calendar's colour mixed into the paper (calendar.css); its title is ink. */
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

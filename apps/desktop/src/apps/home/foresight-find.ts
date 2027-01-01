@@ -3,7 +3,7 @@
  * most mail, events and charges stop here, so a look with nothing in it costs nothing.
  */
 import type { CalendarEvent, MailContent, MailMessage } from '@mobius/shared';
-import { formatWith, nearDayLabel, timeLabel } from '../../dates';
+import { formatWith, nearDayLabel, timeLabel } from '../../common/time/dates';
 import { money, type Book, type Txn } from '../money/money-format';
 import { oddCharges } from '../money/money-logic';
 import type { Found } from './foresight';

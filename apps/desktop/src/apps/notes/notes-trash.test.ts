@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trashLeft } from './NotesSidebar';
+import { trashLeft } from '../../common/library/NotesSidebar';
 
 describe('trashLeft', () => {
   const day = 86_400_000;

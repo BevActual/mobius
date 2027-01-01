@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Reorder } from 'motion/react';
-import { popOut } from '../motion';
+import { popOut } from '../common/basics/motion';
 import type { BrowserTabState } from '@mobius/shared';
 import { APPS, DEFAULT_APPS, appName, isAvailable, isInstalled, isListed, recentApps, recentItems, wordsOf, type AppId, type RecentItem } from '../apps';
-import { APP_ICONS, OWN_ICONS } from '../Rail';
-import { relativeTime } from '../relative-time';
+import { APP_ICONS, OWN_ICONS } from '../common/basics/Rail';
+import { relativeTime } from '../common/time/relative-time';
 import { quickAnswer } from './quick-answers';
 import { afterPaint } from '../ui/frame';
 import { AI_COMMANDS, aboutPrompt, isQuestion, translateCommand, type AiCommand, type InlineAnswer, type LauncherAbout } from './launcher-ask';
@@ -33,8 +33,8 @@ import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from '..
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
-import { useFreshCallback } from '../useFreshCallback';
-import { withoutMarks, withoutToolTags } from '../markdown';
+import { useFreshCallback } from '../common/basics/useFreshCallback';
+import { withoutMarks, withoutToolTags } from '../common/pages/markdown';
 import './launcher.css';
 
 /** What an app's search found, as a row. */

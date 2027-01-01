@@ -1,5 +1,5 @@
 import { isNotesFailure, type ContextItem } from '@mobius/shared';
-import { isoDay } from '../../calendar/calendar-view';
+import { isoDay } from '../../../common/time/calendar-view';
 
 /** The page web clippings are kept on. */
 export const CLIPPINGS = 'Clippings';

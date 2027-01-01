@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type CameraInfo, type PhotoAlbum, type PhotoInfo } from '@mobius/shared';
 import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeywords, namesIn, withMarks, writeEdits, type Adjustment, type CopiedEdits, type Look, type Marks, type PhotoEdits } from './photo-edit';
-import { usePhotoMake } from './photo-make';
-import { mergeFile } from '../../text-merge';
+import { usePhotoMake } from '../../common/media/photo-make';
+import { mergeFile } from '../../common/pages/text-merge';
 import { inSmartAlbum, parseSmartAlbums, writeSmartAlbums, type SmartAlbum, emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
 
 const LAST_KEY = 'mobius.photos.last';

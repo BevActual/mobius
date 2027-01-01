@@ -1,5 +1,5 @@
 import type { Notebook } from '@mobius/shared';
-import { TEMPLATES_FOLDER, templateName } from '../docs/docs-view';
+import { TEMPLATES_FOLDER, templateName } from '../../common/pages/docs-view';
 
 /**
  * What a new note can start from: two kept here (a meeting and a project), and every note in the Templates notebook,

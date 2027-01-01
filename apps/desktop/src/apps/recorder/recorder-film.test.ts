@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cutLength, parseCut, writeCut } from '../video/cut-format';
-import { framingAt } from '../video/cut-points';
+import { cutLength, parseCut, writeCut } from '../../common/media/cut-format';
+import { framingAt } from '../../common/media/cut-points';
 import { filmFrom, firstWords, lengthWords, pauseWords, pausesOfRecording, zoomPoints, zoomsOf } from './recorder-film';
 
 const click = (at: number, x = 0.2, y = 0.3) => ({ at, x, y });

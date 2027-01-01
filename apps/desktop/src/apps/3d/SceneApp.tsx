@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { NotesSidebar, newItemIn, type SidebarWords } from '../notes/NotesSidebar';
-import { EmptyState } from '../../EmptyState';
-import { EXAMPLE_LABEL, exampleStart, opensAsExample } from '../../examples';
-import { RowCover, WorkWall, hasWork, useWall } from '../../WorkWall';
-import { useUndo } from '../../useUndo';
-import type { NotesState } from '../notes/useNotes';
+import { onCommand } from '../../common/basics/commands';
+import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { EXAMPLE_LABEL, exampleStart, opensAsExample } from '../../common/library/examples';
+import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
+import { useUndo } from '../../common/basics/useUndo';
+import type { NotesState } from '../../common/library/useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Select, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
 import { SCENE_ICONS, SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
 import { warmTracer } from './scene-trace-gl';
-import { useDraw } from '../../useDraw';
+import { useDraw } from '../../common/basics/useDraw';
 import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
@@ -26,7 +26,7 @@ import { onSolids, partOf, partOut, solidProblem, solidsReady, solidsVersion } f
 import { MAX_SEGMENTS, bevel } from './scene-bevel';
 import { base64Of, filmSeconds, momentOf, recordScene } from './scene-film';
 import { cutWithClip } from '../video/motion/motion-render';
-import { VideoDialog } from '../video/VideoDialog';
+import { VideoDialog } from '../../common/media/VideoDialog';
 import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKey, playOn, posed, posedScene, setKey, withoutFall, type Animation } from './scene-anim';
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from '../cad/cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
@@ -71,7 +71,7 @@ export const SCENE_WORDS: SidebarWords = {
   about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in meters, so Mobius can read and change them too.',
 };
 
-export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { scene, ...rest } = props;
   return <NotesSidebar notes={scene} words={SCENE_WORDS} picture={(p) => <RowCover kind="scene" app="scene" path={p.path} modified={p.modified} />} {...rest} />;
 }

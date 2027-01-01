@@ -4,7 +4,7 @@ import { useCallback, useState, useRef, useEffect } from 'react';
 import { addMapping, applyControl } from '../studio-midimap';
 import { followKey } from '../midi-effects';
 import { usePluginList, usePlugins, pluginEffects, instrumentKey } from '../StudioPlugin';
-import { onCommand } from '../../../commands';
+import { onCommand } from '../../../common/basics/commands';
 import type { WithEditorState } from './useEditorState';
 
 export function useSongChanges(w: WithEditorState) {

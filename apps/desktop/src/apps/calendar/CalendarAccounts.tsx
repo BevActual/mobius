@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type CalendarAccount } from '@mobius/shared';
 import { Row, Empty } from '../../settings/primitives';
-import { CALENDAR_ACCOUNTS_EVENT } from './calendar-view';
+import { CALENDAR_ACCOUNTS_EVENT } from '../../common/time/calendar-view';
 
 /**
  * Calendar accounts: a subscribed link, a CalDAV account, or a Google or Microsoft account, added and removed in Settings › Calendar
