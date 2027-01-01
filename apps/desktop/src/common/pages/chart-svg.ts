@@ -74,7 +74,7 @@ function sentence(t: string, letters: number): string[] {
 }
 
 /** The whole of a chart as one SVG file, as its card in Sheets has it: what it says, what it shows, and the chart, on white. */
-export function chartDrawing({ says, about, bars }: ChartWords, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'line' | 'area'): { svg: string; width: number; height: number } {
+export function chartDrawing({ says, about, bars }: ChartWords, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'bar' | 'line' | 'area'): { svg: string; width: number; height: number } {
   const width = 720, pad = 20;
   let y = pad + 15;
   const words = sentence(says ?? about, 74).map((t) => { const line = `<text x="${pad}" y="${y}" font-size="17" font-weight="600" fill="#1d1d1f">${escapeHtml(t)}</text>`; y += 23; return line; });
@@ -99,7 +99,7 @@ export function chartDrawing({ says, about, bars }: ChartWords, categories: read
       y += 20;
     }
     const plot = 274;
-    marks = `<g transform="translate(${pad} ${y - 10})">${chartMarks(categories, series, kind, { width: width - 2 * pad, height: plot, lines: 2, color: series.length === 1 ? ALONE : undefined })}</g>`;
+    marks = `<g transform="translate(${pad} ${y - 10})">${chartMarks(categories, series, kind === 'bar' ? 'column' : kind, { width: width - 2 * pad, height: plot, lines: 2, color: series.length === 1 ? ALONE : undefined })}</g>`;
     y += plot - 10;
   }
   const height = y + pad - 4;

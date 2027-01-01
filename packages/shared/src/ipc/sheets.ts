@@ -11,7 +11,7 @@ import type { WayHere } from './ways';
 
 /** A sheet in the Sheets app: each cell as typed (`cells`, a formula starts with =) and as worked out (`values`). */
 /** A chart on a sheet, kept in the workbook's .charts.json: drawn from `range` (first row the series names, first column the categories), its corner at the cell `at`. */
-export interface SheetChart { sheet: string; kind: 'column' | 'line' | 'area'; range: string; at: string; title?: string }
+export interface SheetChart { sheet: string; /** Columns stand, bars lie: a row for each name. */ kind: 'column' | 'bar' | 'line' | 'area'; range: string; at: string; title?: string }
 /** A chart to add or replace at the cell `at`, or take away there with `remove`. */
 export type ChartChange = { at: string; remove: true } | { at: string; kind: SheetChart['kind']; range: string; title?: string };
 /** Colours a conditional-formatting rule may paint with. */

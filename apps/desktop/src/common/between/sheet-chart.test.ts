@@ -43,8 +43,9 @@ describe('a chart of a workbook in a document', () => {
 
 describe('the drawing', () => {
   const six = ['Motor test rig number four', 'b', 'c', 'd', 'e', 'f'];
-  it('has one row a name as its card in Sheets, under what it says', async () => {
-    const svg = decodeURIComponent((await chartNow({ ...readFigure(chartParcel(sheet, chart)!.from.figure)!, print: 'old' }, async () => of([...values, ['', '=SUM(B2:B3)']].map((r, i) => (i === 3 ? ['', '54500'] : r))), drawn) as { png: string }).png);
+  const bar: SheetChart = { ...chart, kind: 'bar' }, withBar = (v: string[][]) => ({ ...of(v), charts: [bar] });
+  it('of a bar chart has one row a name as its card in Sheets, under what it says', async () => {
+    const svg = decodeURIComponent((await chartNow({ ...readFigure(chartParcel(sheet, bar)!.from.figure)!, print: 'old' }, async () => withBar([...values, ['', '=SUM(B2:B3)']].map((r, i) => (i === 3 ? ['', '54500'] : r))), drawn) as { png: string }).png);
     expect(svg).toContain('>Highest Cost: Battery packs, $48,000<');
     expect(svg).toContain('>Cost by Item<');
     expect(svg).toContain('>6,500<');

@@ -82,7 +82,7 @@ import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
 import { copiedChart } from '../../common/between/sheet-chart';
 import { DocChart } from './DocChart';
-import { addTasks, linesAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
+import { addTasks, linesAt, pointedAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
 import { DocFroms, figureChecks } from './DocFrom';
 import { DocRepeat } from './DocRepeat';
 import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
@@ -1021,10 +1021,11 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     }
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
     const at = editMenu ? editor.view.posAtCoords({ left: editMenu.x, top: editMenu.y })?.pos : undefined;
-    const out = path ? givePicked(editor.state, { title: docTitle(), path: `docs/${path}` }, at) : null;
+    const meant = pointedAt(editor.state, at);
+    const out = path ? givePicked(meant, { title: docTitle(), path: `docs/${path}` }, at) : null;
     // With nothing chosen, the checklist that was right-clicked is what is meant.
     const source = { title: docTitle(), path: `docs/${path}` };
-    const toDo = own && path && window.mobius.tasks ? toDoIn(editor.state, at) : [], listed = empty && path ? linesOf(linesAt(editor.state, at)) : [];
+    const toDo = own && path && window.mobius.tasks ? toDoIn(meant, at) : [], listed = meant.selection.empty && path ? linesOf(linesAt(meant, at)) : [];
     if (toDo.length) items.push({ label: tasksLabel(toDo.length), separated: items.length === 3, run: () => addTasks(toDo, { path: path!, title: docTitle() }) });
     const gives = out ?? (listed.length ? () => useIn([{ from: source, lines: listed }]) : null);
     if (gives) items.push({ label: 'Use in…', separated: items.length === 3, run: gives });

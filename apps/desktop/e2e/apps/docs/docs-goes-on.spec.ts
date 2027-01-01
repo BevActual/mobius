@@ -18,7 +18,7 @@ test.beforeEach(async () => {
   put('sheets/P2 budget/Costs.csv', costs(6500));
   put('sheets/P2 budget/Timeline.csv', 'Month,Spent\nOct,4000\nNov,12500\nDec,31000\n');
   put('sheets/P2 budget/.order', '["Costs","Timeline"]');
-  put('sheets/P2 budget/.charts.json', JSON.stringify([{ sheet: 'Costs', kind: 'column', range: 'A1:B5', at: 'D2' }, { sheet: 'Timeline', kind: 'line', range: 'A1:B4', at: 'D1', title: 'Spending so far' }]));
+  put('sheets/P2 budget/.charts.json', JSON.stringify([{ sheet: 'Costs', kind: 'bar', range: 'A1:B5', at: 'D2' }, { sheet: 'Timeline', kind: 'line', range: 'A1:B4', at: 'D1', title: 'Spending so far' }]));
   put('docs/Work/Test plan.md', '# Test plan\n\nWhat the sled costs.\n\n## Before we go\n\n- [ ] Call Ruth by January 7\n- [x] Book the track\n- [ ] Pack the sled\n\nThat is all.\n');
 });
 test.afterEach(async () => {
