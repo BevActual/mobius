@@ -6,6 +6,7 @@ import { Launcher, type FoundItem } from './Launcher';
 import { LiveBarFace } from '../live/LiveBar';
 import { findApp, type AppId } from '../apps';
 import { useDictation } from '../composer/useDictation';
+import { FloatFree } from './FloatFree';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
@@ -312,6 +313,8 @@ export function FloatWindow() {
       onDrop={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setOver(false); void take([...event.dataTransfer.files]); }}>
       {over && <div className="float-drop" role="status"><strong>Drop it here</strong><span>Then say what to do with it</span></div>}
       {shows === 'field' && <Field key={opened} shown onAsk={ask} chips={chips} {...(window.mobius.platform === 'win32' && window.mobius.deskOver ? { desk: () => void window.mobius.deskOver?.open() } : {})} />}
+      {shows === 'field' && selected && <FloatFree key={`free ${opened}`} words={selected.text} onPut={here?.writes ? insert : undefined}
+        onShow={(e) => run({ kind: 'open', target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } })} />}
       {problem && <p className="float-problem" role="alert">{problem}</p>}
       {shows === 'chat' && <>
         {/* The empty strip at the top moves the window, as a title bar does. */}

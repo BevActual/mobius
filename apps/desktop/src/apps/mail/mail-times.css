@@ -20,8 +20,5 @@
 .mail-glance-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 .mail-glance-acts { display: flex; gap: var(--sp-2); }
 
-/* The same in a chat message (FreeFor.tsx): the answer first, large. */
-.free-for-head b { display: block; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
-.free-for-head span { color: var(--muted); font-size: var(--fs-sm); }
+/* The same in a chat message (FreeFor.tsx). */
 .ui-popover.mail-glance.free-for { width: 372px; }
-.free-for .mail-glance-acts { flex-wrap: wrap; }

@@ -52,6 +52,13 @@ To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`
   [pointing](mobius-live.md#this-and-that) is. A password field is never read, also one that shows its
   letters or is named like one, and what it holds is left out of a selection that runs over it. With nothing selected
   there is no tag.
+- **Whether you are free**, when the selected words ask for a time ("Thursday at 2?"). The card is under the field at once,
+  the same one a message in Messages opens (`common/time/FreeTime.tsx`): free or not, that part of the day, and a reply.
+  Your calendar decides and no model is asked. "Hold it" adds the time to Calendar, with Undo. The reply goes into the box
+  you were typing in, and when you were in none it is copied, as guessing the box could write to the wrong person. You send
+  it. Up to three times can be asked about at once. An empty calendar says it is empty, not that you are free. The times
+  messages were sent at ("Dana 9:52 AM") are left out (`withoutStamps`); "tomorrow" in an old message is read as said
+  today, so the card always names the date. What you type in the field takes the card's place.
 - **Insert**, on the last answer, puts it in the box you were in. It shows only when you were in one. The box is looked at
   again first, and a password field is refused. Mobius never presses Enter there, so nothing is sent: words on several
   lines are pasted, and the clipboard then gets back what it held. A command window runs what is pasted, so there only
@@ -59,5 +66,5 @@ To see it in a browser with the preview: `?view=float`, `?view=float&shows=chat`
 - **Files and pictures dropped on it** go with your question: pictures, PDFs that hold words, and text files. Others are
   refused with where to put them instead. In an answer they go into its message box.
 
-Windows only, so far: the tag and Insert (`crates/mobius-shell/src/float_here.rs`). What is dropped is read in
+Windows only, so far: the tag, with the card it brings, and Insert (`crates/mobius-shell/src/float_here.rs`). What is dropped is read in
 `apps/desktop/src/launcher/float-things.ts`. In the preview, `?view=float&here=1` shows the tag.

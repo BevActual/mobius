@@ -66,3 +66,22 @@ export function wordsToInsert(answer: string): string {
   if (fenced.length === 0 && quoted.length === 1) return plainAnswer(quoted[0]!.replace(/^> ?/gm, ''));
   return plainAnswer(answer);
 }
+
+const AT = '\\d{1,2}[:.]\\d\\d(?::\\d\\d)?(?:\\s?[AaPp]\\.?[Mm]\\.?)?';
+/** "Dana Whitfield  9:52 AM", "Dana — Today at 9:52 AM", "9:52 AM" on a line alone; and "[1/5/27, 9:52 AM] Dana:" before the words. */
+const STAMP_LINE = new RegExp(`^[ \\t]*(?:([^\\d\\n:]{1,40}?)[ \\t]*(?:[—–|•·,-][ \\t]*)?)?[\\[(]?(?:(?:Today|Yesterday)(?: at|,)?[ \\t]+)?${AT}[\\])]?[ \\t]*$`, 'gm');
+const STAMP_FIRST = new RegExp(`^[ \\t]*\\[[^\\]\\n]{0,24}${AT}[^\\]\\n]{0,4}\\][ \\t]*(?:([^\\n:]{1,40}):)?`, 'gm');
+const SAYS_WHEN = /\b(?:at|on|from|by|until|till|before|after|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun|today|tomorrow|tonight)(?:day)?\s*$/i;
+
+/**
+ * Selected messages without the times they were sent at, which are not times anyone asked for, and who wrote the last of
+ * them. Spaces stand in their place, so everything else is where it was. A time with nothing under it is left alone.
+ */
+export function withoutStamps(text: string): { text: string; who?: string } {
+  let who: string | undefined;
+  const blank = (all: string, name: string | undefined) => { const said = name?.trim(); if (said && !/^you$/i.test(said)) who = said; return ' '.repeat(all.length); };
+  const out = text
+    .replace(STAMP_FIRST, (all: string, name: string | undefined) => blank(all, name))
+    .replace(STAMP_LINE, (all: string, name: string | undefined, at: number) => (SAYS_WHEN.test(name ?? '') || SAYS_WHEN.test(text.slice(0, at).trimEnd()) || !text.slice(at + all.length).trim() ? all : blank(all, name)));
+  return { text: out, ...(who ? { who } : {}) };
+}
