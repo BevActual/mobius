@@ -446,6 +446,9 @@ one step. How it works: [Lists](../design/lists.md).
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
 
+After Mobius changes a database, the bar says what it did and where (*added “Roof rack” to parts*), and the rows and
+cells it changed are marked until you press **Keep** or **Discard**.
+
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyze** mode
 (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a
 separate tool that asks like any change, and **Keep** or **Discard** applies to the whole file.

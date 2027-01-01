@@ -1218,10 +1218,12 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   await field().fill('Write down what the tent needs');
   await shell().keyboard.press('Enter');
   await answer.getByRole('button', { name: 'Allow once' }).click();
-  await expect(answer.getByText('The note is made.')).toBeVisible();
-  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
+  // Put away while it works, it goes on: what it made waits in one row, its thread's, and not in its app's as well.
   await shell().keyboard.press('Escape');
   await expect(answer).toHaveCount(0);
+  await expect(desk().getByRole('button', { name: /^Write down what the tent needs: .*1 change to keep/ })).toBeVisible();
+  await expect(desk().getByRole('button', { name: /^Notes: Changed by Mobius/ })).toHaveCount(0);
+  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
   // The next question is answered on the Desk too.
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
@@ -1386,4 +1388,9 @@ test('a change waits on its card and in its app after its thread is put away, an
   await shell().keyboard.press('Alt+Home');
   await expect(card('Round 1')).toBeVisible();
   await expect(card('Round 1')).not.toContainText('Needs you');
+  // Threads that began alike are told apart by when each was last used.
+  await desk().getByRole('button', { name: '1 thread', exact: true }).click();
+  await expect(shell().getByRole('menuitem')).toHaveCount(1);
+  await expect(shell().getByRole('menuitem')).toContainText(/Just now|min ago/);
+  await shot('waits-threads');
 });

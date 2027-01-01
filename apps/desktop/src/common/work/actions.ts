@@ -296,11 +296,12 @@ export function toolTarget(name: string, args: unknown): HubTarget | null {
   const s = (key: string): string => (typeof a[key] === 'string' ? (a[key] as string).trim() : '');
   if (name === 'tasks.add' || name === 'tasks.update' || name === 'tasks.list') return s('list') || name === 'tasks.add' ? { app: 'tasks', list: s('list') || 'Inbox' } : null;
   if (name === 'sheets.write' || name === 'sheets.read' || name === 'sheets.analyze' || name === 'sheets.chart') return s('workbook') ? { app: 'sheets', workbook: s('workbook'), sheet: s('sheet') || 'Sheet 1' } : null;
+  if (name.startsWith('db.')) { const database = s('database').replace(/\.sqlite$/i, ''); return database ? { app: 'database', name: database } : null; }
   // An event Mobius added or moved opens the calendar at its day.
   if (name === 'calendar.add' || name === 'calendar.update' || name === 'calendar.suggest') { const day = /^\d{4}-\d{2}-\d{2}/.exec(s('start'))?.[0]; return day ? { app: 'calendar', date: day } : { app: 'calendar' }; }
   if (name === 'files.write' || name === 'files.edit' || name === 'files.read') {
     const path = s('path').replace(/\\/g, '/');
-    const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '');
+    const title = titleAt(path) ?? (path.split('/').pop() ?? path).replace(/\.md$/i, '');
     for (const app of ['notes', 'docs', 'slides'] as const) if (path.startsWith(`${app}/`) && path.endsWith('.md')) return { app, path: path.slice(app.length + 1), title };
   }
   return null;
@@ -332,7 +333,7 @@ export function changeTarget(path: string): HubTarget | null {
   // A page's comments open the page they are on.
   const p = raw.replace(/^(notes|docs|slides|research|reading)\/\.comments\/(.+)\.json$/i, '$1/$2.md');
   const rest = (prefix: string) => p.slice(prefix.length);
-  const titled = (prefix: string, ext: RegExp) => { const r = rest(prefix); return { path: r, title: (r.split('/').pop() ?? r).replace(ext, '') }; };
+  const titled = (prefix: string, ext: RegExp) => { const r = rest(prefix); return { path: r, title: titleAt(p) ?? (r.split('/').pop() ?? r).replace(ext, '') }; };
   if (p.startsWith('notes/')) return { app: 'notes', ...titled('notes/', /\.md$/i) };
   if (p.startsWith('docs/')) return { app: 'docs', ...titled('docs/', /\.md$/i) };
   if (p.startsWith('slides/')) return { app: 'slides', ...titled('slides/', /\.md$/i) };

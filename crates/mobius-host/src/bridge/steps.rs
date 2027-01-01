@@ -420,6 +420,20 @@ impl Bridge {
                 Some(path) => read(self.read_before(&turn, path)),
                 None => failed("Which file?"),
             },
+            // A database's rows, columns and tables as the turn changed them: its file is not text to compare in the window.
+            "database" => match arg(1).as_str().and_then(|p| Some((mine(p)?, p.strip_prefix("databases/")?))) {
+                Some((w, file)) => {
+                    let bytes = |v: &Option<String>| match v {
+                        None => Ok(None),
+                        Some(v) => self.workspace.version_bytes(v).and_then(|b| b.map(Some).ok_or_else(|| "That version is not kept.".to_owned())),
+                    };
+                    match bytes(&w.was).and_then(|was| bytes(&w.left).and_then(|is| self.databases.changed_between(file, was.as_deref(), is.as_deref()))) {
+                        Ok(out) => out,
+                        Err(e) => failed(e),
+                    }
+                }
+                None => failed("That turn did not change it."),
+            },
             // The file as the turn left it, so an app can tell what the person changed since from what the turn did.
             "after" => match (arg(1).as_str(), &turn.end) {
                 (Some(path), Some(end)) => read(match mine(path) {

@@ -168,7 +168,7 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-pin { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .dk-waits { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-sm); font-weight: 550; }
 .dk-waits::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
-.dk-waits + .dk-dots { margin-left: 0; }
+.dk-waits + .dk-dots, .dk-changed + .dk-dots { margin-left: 0; }
 .dk-icon { box-sizing: border-box; flex: none; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .dk-mark { flex: none; }
 .dk-words { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 18px 20px; font-size: 14.5px; line-height: 21px; white-space: normal; }
