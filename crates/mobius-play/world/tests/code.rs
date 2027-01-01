@@ -122,7 +122,7 @@ fn a_script_goes_on_for_as_long_as_the_game_does() {
     assert!((at(&mut w, "door").x - before - 2.16).abs() < 0.01, "it went {} m", at(&mut w, "door").x - before);
     // Within one step as well, and what is truly held is still not without an end.
     assert_eq!(says("let p; for (let i = 0; i < 3000; i++) { p = [i, [i]]; p[900] = 1 } say(p[1][0])"), ["2999"]);
-    for code in ["const all = []; while (true) { const one = []; one[9000] = 1; all.push(one) }", "let all; while (true) all = [all, 1, 2, 3]", "const a = []; while (true) a.push('0123456789')"] {
+    for code in ["const all = []; while (true) { const one = []; one[9000] = 1; all.push(one) }", "let all; while (true) all = [all, 1, 2, 3, 4, 5, 6, 7, 8, 9]", "const a = []; while (true) a.push('0123456789')"] {
         let out = says(code);
         assert!(out.len() == 1 && (out[0].contains("too much") || out[0].contains("too long")), "{out:?}");
     }
