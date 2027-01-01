@@ -9,7 +9,7 @@ use mobius_core::rpc::{Extension, ExtensionError, params_as};
 use mobius_runtime::discover::discover;
 use mobius_runtime::download::{DownloadError, Options as DownloadOptions, Progress, download};
 use mobius_runtime::engine::{self, EngineError};
-use mobius_runtime::fit::{Hardware, assess};
+use mobius_runtime::fit::{Hardware, assess, context_for};
 use mobius_runtime::hardware;
 use mobius_runtime::hub::{HubClient, files_of_model, safe_file_path, valid_repo_id};
 use mobius_runtime::local::{LocalModel, scan};
@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use crate::inbox::Inbox;
 use crate::local_server::LocalServer;
 
-const DEFAULT_CONTEXT: u32 = 16_384;
 const MAX_JOBS: usize = 2;
 const MAX_QUERY_CHARS: usize = 100;
 const DEFAULT_RESULTS: usize = 12;
@@ -325,8 +324,7 @@ impl Models {
 
     fn start(&mut self, params: Option<&Value>) -> Result<Value, ExtensionError> {
         let params: StartParams = params_as(params)?;
-        let context = params.context.unwrap_or(DEFAULT_CONTEXT);
-        if !(256..=1_048_576).contains(&context) {
+        if params.context.is_some_and(|c| !(256..=1_048_576).contains(&c)) {
             return Err(ExtensionError::invalid_params("context must be from 256 to 1048576 tokens"));
         }
         // Only a model the list contains can be run: the window never gets to name a file.
@@ -337,6 +335,11 @@ impl Models {
             return Err(ExtensionError::application("no_program", "llama-server was not found. Install llama.cpp, or set MOBIUS_LLAMA_SERVER to its path."));
         };
         self.local.stop();
+        // Looked at now that the model before has given its memory back.
+        let context = params.context.unwrap_or_else(|| {
+            let pictures = model.projector.as_ref().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
+            context_for(model.size.saturating_add(pictures), &usable(hardware::detect(), &self.local, Some(&binary)))
+        });
         let port = free_port().map_err(|e| ExtensionError::application("spawn", &e.to_string()))?;
         let spec = LaunchSpec { binary, model: model.path.clone(), projector: model.projector.clone(), port, context, gpu_layers: -1, extra_env: self.config.llama_env.clone() };
         let (base_url, name) = self.local.start(spec, &model).map_err(|e| runtime_error(&e))?;

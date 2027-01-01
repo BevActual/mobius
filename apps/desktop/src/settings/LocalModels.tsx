@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CONTEXT_SIZES, DEFAULT_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
+import { CONTEXT_SIZES, AUTOMATIC_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
 import { usePreferences } from '../common/basics/usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
@@ -421,9 +421,9 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
-      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long thread but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
+      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. Automatic takes 32,768 tokens where your graphics card has room, and 16,384 otherwise. A larger size remembers more of a long job but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === AUTOMATIC_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
-          choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
+          choices={[{ value: String(AUTOMATIC_CONTEXT), label: 'Automatic' }, ...CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))]} />
       </Row>
 
       <Row path={path('rest')} title="Rest when unused" description="A model nobody uses frees the graphics memory, and loads again when you ask something. It also makes way for a game, or for Mobius making a song or listening to one." highlight={highlight === 'rest'} tucked={preferences.value.localRest === 10}>

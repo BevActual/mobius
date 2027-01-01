@@ -212,7 +212,7 @@ impl Bridge {
             return;
         }
         let (Some(models), Some(id)) = (self.models.get().cloned(), saved.get("modelId").filter(|v| v.is_string()).cloned()) else { return };
-        let context = saved.get("context").cloned().unwrap_or(Value::Null);
+        let context = lock(&self.preferences).get()["localContext"].clone();
         if models.status().pointer("/runtime/modelId") == Some(&id) {
             return;
         }

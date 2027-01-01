@@ -8,7 +8,8 @@ use crate::keys;
 use crate::settings::{Field, Settings, is_flag, one_of};
 
 pub const CONTEXT_SIZES: [u64; 5] = [4096, 8192, 16384, 32768, 65536];
-pub const DEFAULT_CONTEXT: u64 = 16384;
+/// Left to Mobius: as much as the graphics card has room for.
+pub const AUTOMATIC_CONTEXT: u64 = 0;
 
 /// A model name: 1 to 200 characters, no control characters.
 pub fn is_model_name(v: &Value) -> bool {
@@ -159,7 +160,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 73] = [
+static FIELDS: [Field; 74] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -181,7 +182,7 @@ static FIELDS: [Field; 73] = [
     // Region: the day weeks start on and the clock dates are written with; "auto" follows the computer's own.
     Field { name: "weekStart", default: || json!("auto"), check: |v| one_of(v, &["auto", "monday", "sunday", "saturday"]) },
     Field { name: "clock", default: || json!("auto"), check: |v| one_of(v, &["auto", "12", "24"]) },
-    Field { name: "localContext", default: || json!(DEFAULT_CONTEXT), check: |v| v.as_u64().is_some_and(|n| CONTEXT_SIZES.contains(&n)) && v.is_u64() },
+    Field { name: "localContext", default: || json!(AUTOMATIC_CONTEXT), check: |v| v.as_u64().is_some_and(|n| n == AUTOMATIC_CONTEXT || CONTEXT_SIZES.contains(&n)) && v.is_u64() },
     // Minutes a local model may go unused before it frees the graphics memory; 0 keeps it loaded.
     Field { name: "localRest", default: || json!(10), check: |v| v.as_u64().is_some_and(|n| [0, 10, 60].contains(&n)) },
     Field { name: "agentPrivateUrls", default: || json!(false), check: is_flag },
@@ -276,6 +277,7 @@ static FIELDS: [Field; 73] = [
     Field { name: "mailSplits", default: || json!([]), check: is_splits },
     // Set once the app ids from before 2026-12-07 are moved over: Canvas (the whiteboard) became Board ("board"), and
     // Paint became Canvas ("canvas").
+    Field { name: "contextIsChosen", default: || json!(false), check: is_flag },
     Field { name: "appIdsRenamed", default: || json!(false), check: is_flag },
 ];
 
@@ -308,6 +310,13 @@ pub fn open(file: PathBuf) -> Settings {
             settings.set(&json!({ "installedApps": moved }));
         }
         settings.set(&json!({ "appIdsRenamed": true }));
+    }
+    // Every setting is kept with the default it had, and 16,384 was the context size's: from now on Mobius picks it.
+    if settings.get()["contextIsChosen"] != true {
+        if settings.get()["localContext"] == 16384 {
+            settings.set(&json!({ "localContext": AUTOMATIC_CONTEXT }));
+        }
+        settings.set(&json!({ "contextIsChosen": true }));
     }
     // Someone who kept the computer awake, on battery too, keeps that.
     if settings.get()["keepAwake"] == true {
@@ -388,6 +397,21 @@ mod access_tests {
         assert!(open(file.clone()).set(&json!({ "stayAwake": "never" })));
         assert_eq!(open(file.clone()).get()["stayAwake"], "never");
         assert!(!open(file).set(&json!({ "stayAwake": "sometimes" })));
+    }
+
+    #[test]
+    fn a_context_size_nobody_chose_is_left_to_mobius_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("p.json");
+        let after = |saved: &str| {
+            std::fs::write(&file, saved).unwrap();
+            super::open(file.clone()).get()["localContext"].clone()
+        };
+        assert_eq!(after(r#"{ "localContext": 16384 }"#), AUTOMATIC_CONTEXT);
+        assert_eq!(after(r#"{ "localContext": 8192 }"#), 8192);
+        // Chosen since, it stays.
+        assert!(super::open(file.clone()).set(&json!({ "localContext": 16384 })));
+        assert_eq!(super::open(file.clone()).get()["localContext"], 16384);
     }
 
     #[test]
