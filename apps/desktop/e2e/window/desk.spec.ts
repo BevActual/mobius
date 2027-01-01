@@ -1222,6 +1222,9 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
   await shell().keyboard.press('Escape');
   await expect(answer).toHaveCount(0);
+  // The note waits in one row: its thread's, not its app's as well.
+  await expect(desk().getByRole('button', { name: /^Write down what the tent needs: .*1 change to keep/ })).toBeVisible();
+  await expect(desk().getByRole('button', { name: /^Notes: Changed by Mobius/ })).toHaveCount(0);
   // The next question is answered on the Desk too.
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');

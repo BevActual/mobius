@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, isNotesFailure, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
+import { appOf } from '../../things';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { describeAction } from '../../common/work/actions';
 import { memoryPage } from '../../common/work/Projects';
@@ -203,6 +204,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   /** One of the person's own agents did it, when it was not Mobius itself. */
   const agentOf = (run: BackgroundDone) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; };
   const onlyDone = (run: BackgroundDone) => run.files.length === 0 && !run.failed && !codeReview(run);
+  // Apps Mobius changed something in while the person was elsewhere. Not one that finished work, or a job, has a row of its own for: each thing is said once.
+  const listed = [...handoffs.done.filter((r) => r.kind !== 'brief'), ...jobs.jobs.filter(jobWaits).map((job) => ({ files: job.changed ?? [] }))].flatMap((r) => r.files);
+  const changedApps = [...mobiusChanged].filter((app) => !listed.some((f) => appOf(f) === app));
   const runNeed = (run: BackgroundDone): Need => {
     const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
     const at = conversation.list.find((c) => c.id === run.conversation)?.updated_ms;
@@ -259,7 +263,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       key: `job:${job.id}`, at: job.updated, yes: true, away: 'See', look: { files: job.changed ?? [], ...(job.result ? { words: job.result } : {}), acts: [{ label: 'Keep', run: () => jobs.keep(job) }, { label: 'Discard', run: () => jobs.discard(job) }] }, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
     })),
-    ...(space ? [] : [...mobiusChanged]).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
+    ...(space ? [] : changedApps).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
     ...(!space && mail.counts.suggested > 0 ? [((open: () => void): Need => ({ key: 'drafted', app: 'mail', title: mail.counts.suggested === 1 ? '1 suggested reply' : `${mail.counts.suggested} suggested replies`, line: 'Drafted by Mobius, not sent', verb: 'Read', open, act: open, more: [] }))(() => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); })] : []),
     ...(space ? [] : follow.due).map((f): Need => {
       const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
@@ -278,7 +282,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + changedApps.length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
 
   // The row that was open has gone: come back by Undo, it is a row again.
   const gone = opened !== null && ![...needs, ...aways].some((n) => n.key === opened.key);
