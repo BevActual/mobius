@@ -33,8 +33,17 @@ struct Press {
     holds: Option<(Entity, Vector)>,
 }
 
+/// Pressing and dragging while building.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Hands;
+impl Building {
+    pub fn chosen(&self) -> Option<&Arc<str>> { self.chosen.as_ref() }
+    /// To the right as it is seen, along the ground.
+    pub fn right(&self) -> Vector { Vector::new(self.way.sin(), -self.way.cos(), 0.0) }
+}
+
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Building>().add_systems(Update, ((hold, carry, look_round).chain().in_set(Do::Keys), (stand_at, show_mark).chain().in_set(Do::Show)).run_if(|b: Res<Building>| b.on));
+    app.init_resource::<Building>().add_systems(Update, ((hold, carry, look_round).chain().in_set(Do::Keys).in_set(Hands), (stand_at, show_mark).chain().in_set(Do::Show)).run_if(|b: Res<Building>| b.on));
     let mut lines = app.world_mut().resource_mut::<GizmoConfigStore>();
     let (how, _) = lines.config_mut::<DefaultGizmoConfigGroup>();
     (how.line.width, how.depth_bias) = (2.5, -1.0);
@@ -45,6 +54,26 @@ pub fn turn(world: &mut World, on: bool) {
     let mut b = world.resource_mut::<Building>();
     if on && b.far == 0.0 { (b.about, b.way, b.down, b.far) = (Vector::from(start.start), start.facing.to_radians(), 0.5, (start.camera.back * 2.6).max(4.0)) }
     (b.on, b.press) = (on, None);
+}
+
+/// Another level is looked at from where one starts in it.
+pub fn go_to_start(world: &mut World) {
+    let game = world.resource::<Playing>().0.game.clone();
+    let mut b = world.resource_mut::<Building>();
+    (b.about, b.way, b.chosen, b.press) = (Vector::from(game.start), game.facing.to_radians(), None, None);
+    b.far = (game.camera.back * 2.6).max(4.0);
+}
+/// All of the level at once. What stands for its looks alone (clouds, far islands) may fall outside.
+pub fn over(world: &mut World) {
+    let Playing(pack) = world.resource::<Playing>().clone();
+    let start = Vector::from(pack.game.start);
+    // Where the rules are about something, and where somebody moves by themselves, is where one goes.
+    let about: Vec<&str> = pack.rules.iter().filter_map(|r| match &r.when { play_world::files::When::Touches { what, .. } => Some(&**what), play_world::files::When::AllLit(k) => Some(&**k), _ => None }).collect();
+    let (mut low, mut high) = (start, start);
+    for t in pack.stands().filter(|t| about.contains(&&*t.kind) || pack.kind(&t.kind).is_some_and(|k| pack.kinds[k].mind.is_some())) { let at = Vector::from(t.at); (low, high) = (low.min(at), high.max(at)) }
+    let wide = (high - low).length();
+    let mut b = world.resource_mut::<Building>();
+    (b.about, b.way, b.down, b.far) = ((low + high) * 0.5, pack.game.facing.to_radians(), 0.5, (wide * 0.9 + 7.0).min(600.0));
 }
 
 /// Another game is looked at from its own start.
@@ -58,7 +87,9 @@ pub fn choose(world: &mut World, id: Option<&str>, see: bool) {
     // Its middle, and from far enough that what is round it is seen too.
     let sight = at.and_then(|(k, p, size)| world.resource::<Kinds>().get(k).map(|d| {
         let middle = (d.low + d.high) * 0.5;
-        (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, f64::from((d.high - d.low).length()) * size)
+        // One that looks about is seen with most of what it sees.
+        let sees = world.resource::<Playing>().0.kinds[k].mind.as_ref().map_or(0.0, |m| m.sees);
+        (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, (f64::from((d.high - d.low).length()) * size).max(sees))
     }));
     let to = sight.filter(|_| see).map(|(middle, wide)| { let far = (wide * 2.6).clamp(6.0, 400.0); (middle, far, clear_way(world, id, middle, far)) });
     let mut b = world.resource_mut::<Building>();
@@ -85,7 +116,7 @@ fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f
 fn looks(way: f64, down: f64) -> Vector { Vector::new(way.cos() * down.cos(), way.sin() * down.cos(), -down.sin()) }
 
 /// The pointer's line into the game, z up: where from, and which way.
-fn line(window: &Window, camera: (&Camera, &GlobalTransform), origin: Origin) -> Option<(Vector, Vector)> {
+pub fn line(window: &Window, camera: (&Camera, &GlobalTransform), origin: Origin) -> Option<(Vector, Vector)> {
     let ray = camera.0.viewport_to_world(camera.1, window.cursor_position()?).ok()?;
     let up = |v: Vec3| Vector::new(f64::from(v.x), f64::from(-v.z), f64::from(v.y));
     Some((up(ray.origin) + origin.0, up(*ray.direction)))
@@ -132,8 +163,10 @@ fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, but: Optio
 }
 
 /// Presses, drags and lets go: what is chosen, and where a thing that is dragged goes.
-fn hold(mut b: ResMut<Building>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things) {
+fn hold(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Things) {
     let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
+    // A handle on the ground is dragged, and nothing else.
+    if handles.by.is_some() { (b.press, b.put) = (None, None); return }
     let (cursor, ray) = (window.cursor_position(), line(window, camera, *origin));
     if mouse.just_pressed(MouseButton::Left) && let (Some(at), Some((from, way))) = (cursor, ray) {
         let hit = nearest(&things, &kinds, from, way, None);
@@ -173,9 +206,9 @@ fn carry(b: Res<Building>, origin: Res<Origin>, mut things: Query<(&mut Place, &
     *seen = placed(&place, *origin).with_scale(Vec3::splat(size.0 as f32));
 }
 
-fn look_round(mut b: ResMut<Building>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
+fn look_round(mut b: ResMut<Building>, handles: Res<crate::creature::Held>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
     let along = mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) || (mouse.pressed(MouseButton::Left) && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-    let holds = b.press.as_ref().is_some_and(|p| p.holds.is_some());
+    let holds = handles.by.is_some() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
     let by = moved.delta;
     let (ahead, right) = (Vector::new(b.way.cos(), b.way.sin(), 0.0), Vector::new(b.way.sin(), -b.way.cos(), 0.0));
     if along {

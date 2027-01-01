@@ -1,0 +1,5 @@
+{"version":1,"things":[
+ {"id":"keeper-1","kind":"keeper","at":[1.6,-0.9,0.02],"turn":[0,0,150]},
+ {"id":"cloud-7","kind":"cloud","at":[43.496,-47.195,-2.143],"size":2.666,"turn":[0,0,97.911]},
+ {"id":"far-island-7","kind":"far-island","at":[63.555,-27.714,-7.98],"size":1.472,"turn":[0,0,14.969]}
+]}

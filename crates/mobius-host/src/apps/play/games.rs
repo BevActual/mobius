@@ -3,6 +3,7 @@
 //! engine's own reading (`play_world::Pack`) all meet here: what a game's files are, whether they are right, whether the
 //! game can be won, and a page to share it as.
 use base64::Engine as _;
+use play_world::files::FIRST;
 use play_world::{Files, Folder, Held, Pack, starts, trial};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -12,8 +13,6 @@ use std::sync::Arc;
 pub const CHECK: &str = "play.check";
 pub const TRY: &str = "play.try";
 pub const START: &str = "play.start";
-/// The folders of a game that hold files.
-const FOLDERS: [&str; 4] = ["kinds", "squares", "models", "sounds"];
 /// A game that has not been won after this long is not going to be.
 const LONGEST: f64 = 900.0;
 
@@ -24,13 +23,13 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": START, "capability": "files.write", "resource_arg": "path", "resource_folder": "play/",
             "description": "Make a new game in Play from a finished one that plays, to change into what was asked for. Afterwards change its files with the file tools: skills.read app:play says what they are.",
-            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. lantern-trail: three levels, with hearts, shades that chase you, a snowman that throws and a keeper who talks; the one to start from when somebody else is to be in the game, or it has levels. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
         json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Read a game as Play's engine does and say what is wrong with its files, naming the file and the word; or, when nothing is, how many of each kind of thing it has and where they stand.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
         json!({ "name": TRY, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Play a game by itself, without a window, by the keys a person has, and say whether it can be won: how long it took, how often it fell, what it touched and when; or where it got stuck and what it could not reach. Use it after making or changing a game, and put right what stops it before saying the game is done.",
-            "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path, "level": { "type": "string", "description": "Only this level, by its folder's name in levels/, or first for the one the game starts in. Left out: the whole game." } }, "required": ["path"] } }),
     ]
 }
 
@@ -52,10 +51,7 @@ impl Kept {
         Kept { page, beside: Folder(beside) }
     }
     fn names(&self) -> Vec<String> {
-        let mut names = vec!["game.json".to_owned()];
-        if self.beside.0.join("rules.json").is_file() { names.push("rules.json".into()) }
-        for folder in FOLDERS { names.extend(self.beside.list(folder).into_iter().filter(|n| !n.starts_with('.')).map(|n| format!("{folder}/{n}"))) }
-        names
+        play_world::files::names(self)
     }
     fn bytes(&self) -> BTreeMap<String, Vec<u8>> { self.names().into_iter().filter_map(|n| { let b = self.read(&n)?; Some((n, b)) }).collect() }
     /// Every file: text as it is, models and sounds as base64.
@@ -70,7 +66,13 @@ impl Kept {
     pub fn put(&self, files: &Map<String, Value>) -> Result<(), String> {
         let _turn = mobius_workspace::saving::turn();
         for name in files.keys() {
-            let good = name == "rules.json" || name.split_once('/').is_some_and(|(folder, file)| (folder == "kinds" || folder == "squares") && file.ends_with(".json") && plain(file));
+            let good = match name.split('/').collect::<Vec<_>>()[..] {
+                ["rules.json"] => true,
+                ["kinds" | "squares", file] => file.ends_with(".json") && plain(file),
+                ["levels", level, "level.json"] => plain(level),
+                ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
+                _ => false,
+            };
             if !good { return Err(format!("{name} is not one of a game's text files.")) }
         }
         for (name, text) in files {
@@ -113,10 +115,15 @@ pub fn starter(title: &str) -> String {
 
 pub fn check(files: &dyn Files) -> Value {
     let pack = match Pack::read(files) { Ok(p) => p, Err(why) => return json!({ "ok": false, "problem": why }) };
-    let mut there: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-    for t in pack.stands() { there.entry(&t.kind).or_default().push(json!([t.id, t.at])) }
-    let kinds: Map<String, Value> = there.into_iter().map(|(kind, all)| (kind.to_owned(), if all.len() <= 40 { json!(all) } else { json!({ "how_many": all.len(), "first": &all[..10] }) })).collect();
-    json!({ "ok": true, "name": pack.game.name, "things": kinds, "rules": pack.rules.len(), "sounds": pack.sounds.keys().collect::<Vec<_>>() })
+    let things = |pack: &Pack| {
+        let mut there: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+        for t in pack.stands() { there.entry(&t.kind).or_default().push(json!([t.id, t.at])) }
+        there.into_iter().map(|(kind, all)| (kind.to_owned(), if all.len() <= 40 { json!(all) } else { json!({ "how_many": all.len(), "first": &all[..10] }) })).collect::<Map<String, Value>>()
+    };
+    let levels: Map<String, Value> = pack.levels.iter().filter(|(id, _)| *id != FIRST).filter_map(|(id, l)| Some((id.clone(), json!({ "name": l.own.name, "things": things(&pack.at(id)?) })))).collect();
+    let mut said = json!({ "ok": true, "name": pack.game.name, "things": things(&pack), "rules": pack.rules.len(), "sounds": pack.sounds.keys().collect::<Vec<_>>() });
+    if !levels.is_empty() { said["levels"] = json!(levels) }
+    said
 }
 
 /// A game with one of its files as it was before.
@@ -142,12 +149,25 @@ pub fn after_change(change: &super::super::Changed) -> Option<String> {
     Some(format!("\n\nGame check (Mobius looked at the result): the game can't be opened as it is now. {why} Put it right, unless the file that is missing is the one you write next."))
 }
 
-pub fn try_out(files: &dyn Files) -> Result<Value, String> {
-    let report = trial::play(Arc::new(Pack::read(files)?), LONGEST)?;
+/// The game played by itself: all of it, or one of its levels.
+pub fn try_out(files: &dyn Files, level: Option<&str>) -> Result<Value, String> {
+    let whole = Pack::read(files)?;
+    let report = match level {
+        None => trial::play(Arc::new(whole.clone()), LONGEST)?,
+        Some(level) => trial::play_level(Arc::new(whole.at(level).ok_or_else(|| format!("There is no level called “{level}”."))?), LONGEST)?,
+    };
     let tenth = |v: f64| (v * 10.0).round() / 10.0;
+    // What stands nearest to where something went wrong, to say where that was.
+    let near = |t: &trial::Trouble| {
+        let pack = whole.at(&t.level)?;
+        let far = |at: [f64; 3]| (0..3).map(|i| (at[i] - t.at[i]).powi(2)).sum::<f64>();
+        pack.stands().filter(|s| pack.kind(&s.kind).is_some_and(|k| pack.kinds[k].body.does != play_world::files::Does::Nothing)).min_by(|a, b| far(a.at).total_cmp(&far(b.at))).map(|s| s.id.clone())
+    };
     Ok(json!({ "won": report.won, "seconds": tenth(report.seconds), "falls": report.falls, "stuck": report.stuck,
+        "levels": report.levels.iter().map(|l| json!({ "level": l.level, "seconds": tenth(l.seconds), "falls": l.falls, "caught": l.caught })).collect::<Vec<_>>(),
+        "troubles": report.troubles.iter().take(20).map(|t| json!({ "level": t.level, "how": t.how, "at": t.at, "near": near(t) })).collect::<Vec<_>>(),
         "story": report.story.iter().map(|(at, what)| json!([tenth(*at), what])).collect::<Vec<_>>(),
-        "note": "It walks and jumps on what stands still, and does not ride what travels or push what falls: a game that needs those may be won by a person and not by it." }))
+        "note": "It walks and jumps on what stands still, runs round who chases it or jumps on them, and does not ride what travels or push what falls: a game that needs those may be won by a person and not by it. It is caught more often than a person who looks ahead." }))
 }
 
 /// The game as one page that plays in a browser: the engine's own page with the engine and the game's files in it.
@@ -194,7 +214,7 @@ mod tests {
         let said = check(&game);
         assert_eq!((&said["ok"], &said["name"]), (&json!(true), &json!("My \"island\"")), "{said}");
         assert_eq!(said["things"]["lantern"].as_array().unwrap().len(), 8);
-        let tried = try_out(&game).unwrap();
+        let tried = try_out(&game, None).unwrap();
         assert_eq!(tried["won"], true, "{tried}");
     }
 
@@ -209,6 +229,24 @@ mod tests {
         let why = check(&game)["problem"].as_str().unwrap().to_owned();
         assert!(why.contains("lantern"), "{why}");
         for bad in ["../x.json", "kinds/../../x.json", "models/a.json", "kinds/.x.json", "game.json", "kinds/a/b.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
+    }
+
+    #[test]
+    fn a_game_with_levels_is_written_checked_and_tried_one_by_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = Kept::new(dir.path().join("Trail.json"));
+        game.begin(&starts::start("lantern-trail").unwrap(), "Trail").unwrap();
+        assert!(dir.path().join("Trail files/levels/snow-harbor/level.json").is_file());
+        let all = game.all();
+        assert!(all["texts"]["levels/night-watch/squares/0_0.json"].is_string());
+        assert_eq!(check(&game)["levels"]["snow-harbor"]["things"]["lantern"].as_array().unwrap().len(), 4);
+        let one = try_out(&game, Some("snow-harbor")).unwrap();
+        assert_eq!((&one["won"], one["levels"].as_array().unwrap().len()), (&json!(true), 1), "{one}");
+        assert!(try_out(&game, Some("moon")).is_err());
+        let put = |v: Value| game.put(v.as_object().unwrap());
+        put(json!({ "levels/snow-harbor/level.json": "{\"version\":1,\"name\":\"Ice\",\"start\":[0,0,0.05]}" })).unwrap();
+        assert_eq!(check(&game)["levels"]["snow-harbor"]["name"], "Ice");
+        for bad in ["levels/level.json", "levels/../level.json", "levels/a/kinds/b.json", "levels/a/squares/../x.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
     }
 
     #[test]

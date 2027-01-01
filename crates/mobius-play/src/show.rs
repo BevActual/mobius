@@ -2,6 +2,7 @@
 //! moves drawn between its last two places. Places are exact numbers in the game and small ones on the card, counted
 //! from a point near the camera, so a thing far out in a large world stands as still as one at its middle.
 use crate::build::Building;
+use crate::creature::Gait;
 use crate::live::{Renewed, Resting};
 use crate::look::{self, Drawn, Finishes};
 use crate::{colour, gl};
@@ -31,6 +32,9 @@ pub struct StepTime { pub steps: f64, pub thought: f64 }
 #[derive(Resource, Default)]
 pub struct Kinds(HashMap<usize, Drawn>);
 impl Kinds { pub fn get(&self, kind: usize) -> Option<&Drawn> { self.0.get(&kind) } }
+/// When what moves is put where it is now.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StandsDrawn;
 /// What is made from a game's files besides its things: run when the engine starts, and again when they change.
 #[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Renew;
@@ -49,7 +53,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>();
     app.configure_sets(Update, (Do::Keys, Do::Step, Do::Show).chain());
     app.init_schedule(Renew).add_systems(Startup, |world: &mut World| world.run_schedule(Renew)).add_systems(Renew, kept);
-    app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand).chain().in_set(Do::Show)));
+    app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
 }
 
 /// Kinds that are as they were keep what was drawn of them, under the numbers they have now.
@@ -169,14 +173,15 @@ fn lamps(time: Res<Time>, lit: Query<Has<Lit>>, mut bulbs: Query<(&Bulb, &ChildO
 }
 
 /// What moves goes to where it is now; the rest only when the point places are counted from does.
-fn stand(mut origin: ResMut<Origin>, part: Res<Between>, building: Res<Building>, who: Query<&Place, With<play_world::Player>>, mut moving: Query<(&Place, &Was, &mut Transform, Option<&Size>)>, mut still: Query<(&Place, &mut Transform, &Size), Without<Was>>) {
+fn stand(mut origin: ResMut<Origin>, part: Res<Between>, building: Res<Building>, who: Query<&Place, With<play_world::Player>>, mut moving: Query<(&Place, &Was, &mut Transform, Option<&Size>, Option<&Gait>)>, mut still: Query<(&Place, &mut Transform, &Size), Without<Was>>) {
     if let Some(at) = if building.on { Some(building.about) } else { who.iter().next().map(|p| p.at) } && at.distance(origin.0) > NEAR_ORIGIN {
         origin.0 = Vector::new(at.x.round(), at.y.round(), 0.0);
         still.par_iter_mut().for_each(|(place, mut t, size)| *t = placed(place, *origin).with_scale(Vec3::splat(size.0 as f32)));
     }
     let (origin, part) = (*origin, part.part);
-    moving.par_iter_mut().for_each(|(place, was, mut t, size)| {
-        let now = placed(&between(&was.0, place, part), origin).with_scale(Vec3::splat(size.map_or(1.0, |s| s.0 as f32)));
+    moving.par_iter_mut().for_each(|(place, was, mut t, size, gait)| {
+        let mut now = placed(&between(&was.0, place, part), origin).with_scale(Vec3::splat(size.map_or(1.0, |s| s.0 as f32)));
+        if let Some(g) = gait { now.translation.y += g.up; now.rotation *= Quat::from_rotation_x(g.lean) }
         if *t != now { *t = now }
     });
 }

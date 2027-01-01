@@ -42,11 +42,11 @@ pub fn engine_file(name: &str) -> Option<(Vec<u8>, &'static str)> {
 const WHICH: &str = "Say which game: play/<folder>/<name>.json.";
 
 impl Play<'_> {
-    /// A game's picture as it was last seen, or a new one to keep.
-    fn cover(&self, path: &str, new: Option<&str>) -> Result<Value, String> {
+    /// A game's picture as it was last seen, or one of its level's, or a new one to keep.
+    fn cover(&self, path: &str, new: Option<&str>, level: Option<&str>) -> Result<Value, String> {
         use base64::Engine as _;
         use sha2::Digest as _;
-        let name: String = sha2::Sha256::digest(path.as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect();
+        let name: String = sha2::Sha256::digest(level.map_or_else(|| path.to_owned(), |l| format!("{path}\n{l}")).as_bytes()).iter().take(12).map(|b| format!("{b:02x}")).collect();
         let (at, base) = (self.covers.join(format!("{name}.jpg")), base64::engine::general_purpose::STANDARD);
         let Some(new) = new else { return Ok(json!({ "base64": std::fs::read(at).ok().map(|b| base.encode(b)) })) };
         self.game(path)?;
@@ -83,9 +83,9 @@ impl Play<'_> {
             // The game's own files, for the engine and the panels.
             "files" => self.game(text(0)).map(|g| g.all()),
             "put" => args.get(1).and_then(Value::as_object).ok_or_else(|| "the files are needed".to_owned()).and_then(|files| self.game(text(0))?.put(files)).map(|()| json!({})),
-            "cover" => self.cover(text(0), args.get(1).and_then(Value::as_str)),
+            "cover" => self.cover(text(0), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)),
             "check" => self.game(text(0)).map(|g| json!({ "said": games::check(&g) })),
-            "try" => self.game(text(0)).and_then(|g| games::try_out(&g)),
+            "try" => self.game(text(0)).and_then(|g| games::try_out(&g, args.get(1).and_then(Value::as_str))),
             "start" => made(text(2)),
             // A new game is never an empty file: it starts on open ground.
             "createPage" => made(play_world::starts::OPEN_GROUND),
@@ -113,7 +113,7 @@ impl Play<'_> {
         } else if tool == CHECK {
             games::check(&self.game(&path)?)
         } else {
-            games::try_out(&self.game(&path)?)?
+            games::try_out(&self.game(&path)?, args.get("level").and_then(Value::as_str))?
         };
         Ok(Value::String(said.to_string()))
     }

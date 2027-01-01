@@ -4,6 +4,9 @@ use crate::files::Held;
 type Files = &'static [(&'static str, &'static [u8])];
 const STARTS: &[(&str, Files)] = include!(concat!(env!("OUT_DIR"), "/starts.rs"));
 
+/// A game here that is made of another's kinds, models and sounds: its folder holds only what is its own.
+const OVER: &[(&str, &str)] = &[("lantern-trail", "lantern-island")];
+
 /// One island with everything Lantern Island is made of ready to put on it, and nothing to do yet.
 pub const OPEN_GROUND: &str = "open-ground";
 
@@ -19,5 +22,11 @@ pub fn start(name: &str) -> Option<Held> {
         return Some(held);
     }
     let (_, files) = STARTS.iter().find(|(n, _)| *n == name)?;
-    Some(Held(files.iter().map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec())).collect()))
+    let mut held = Held::default();
+    if let Some((_, under)) = OVER.iter().find(|(n, _)| *n == name) {
+        held = start(under)?;
+        held.0.retain(|path, _| ["kinds/", "models/", "sounds/"].iter().any(|f| path.starts_with(f)));
+    }
+    held.0.extend(files.iter().map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec())));
+    Some(held)
 }

@@ -1,0 +1,46 @@
+{
+ "version": 1,
+ "name": "Heart",
+ "look": {
+  "objects": [
+   {
+    "kind": "sphere",
+    "at": [0,0.1,0.62],
+    "scale": [0.09,0.135,0.135],
+    "material": {
+     "colour": "#ff5b6b",
+     "rough": 0.3,
+     "emit": 1.2
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,-0.1,0.62],
+    "scale": [0.09,0.135,0.135],
+    "material": {
+     "colour": "#ff5b6b",
+     "rough": 0.3,
+     "emit": 1.2
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cone",
+    "at": [0,0,0.44],
+    "scale": [0.09,0.205,0.17],
+    "turn": [180,0,0],
+    "material": {
+     "colour": "#ff5b6b",
+     "rough": 0.3,
+     "emit": 1.2
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "nothing",
+  "near": 0.6
+ }
+}

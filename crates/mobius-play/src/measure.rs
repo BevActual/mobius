@@ -20,11 +20,11 @@ struct Itself(Bot);
 const WARM: f64 = 4.0;
 
 #[derive(Resource)]
-struct Watch { began: Instant, last: Instant, frames: Vec<f64>, steps: Vec<f64>, thought: f64, wins: usize, count: usize, won_for: f64, saved: usize }
+struct Watch { began: Instant, last: Instant, frames: Vec<f64>, steps: Vec<f64>, thought: f64, wins: usize, count: usize, won_for: f64, since: f64, saved: usize }
 
 pub fn plugin(app: &mut App) {
     let now = Instant::now();
-    app.init_resource::<Itself>().insert_resource(Watch { began: now, last: now, frames: Vec::new(), steps: Vec::new(), thought: 0.0, wins: 0, count: 0, won_for: 0.0, saved: 0 });
+    app.init_resource::<Itself>().insert_resource(Watch { began: now, last: now, frames: Vec::new(), steps: Vec::new(), thought: 0.0, wins: 0, count: 0, won_for: 0.0, since: 0.0, saved: 0 });
     app.add_systems(Update, exact.run_if(|a: Res<Asked>, mut n: Local<u32>| { *n += 1; a.measure.is_some() && *n < 30 }));
     app.add_systems(Last, (measure.run_if(|a: Res<Asked>| a.measure.is_some()), film.run_if(|a: Res<Asked>| a.film.is_some())));
 }
@@ -52,6 +52,7 @@ fn exact(asked: Res<Asked>, mut windows: Query<&mut Window, (With<PrimaryWindow>
 fn measure(world: &mut World) {
     let StepTime { steps: step, thought } = *world.resource::<StepTime>();
     let won = *world.resource::<State>() == State::Won;
+    let often = world.resource::<Asked>().again;
     let mut watch = world.resource_mut::<Watch>();
     let frame = watch.last.elapsed().as_secs_f64();
     watch.last = Instant::now();
@@ -59,8 +60,11 @@ fn measure(world: &mut World) {
     if since > WARM { watch.frames.push(frame * 1e3); watch.steps.push(step); watch.thought = watch.thought.max(thought) }
     watch.won_for = if won { watch.won_for + frame } else { 0.0 };
     // Won: a moment to look, then from the beginning again.
-    let again = watch.won_for > 6.0;
-    if again { watch.wins += 1; watch.won_for = 0.0 }
+    watch.since += frame;
+    let won = watch.won_for > 6.0;
+    let again = won || often.is_some_and(|s| watch.since > s);
+    if won { watch.wins += 1 }
+    if again { watch.won_for = 0.0; watch.since = 0.0 }
     let asked = world.resource::<Asked>().clone();
     if again { world.resource_mut::<Itself>().0 = Bot::default(); play_world::start_again(world) }
     if since < WARM + asked.measure.unwrap_or(30.0) { return }

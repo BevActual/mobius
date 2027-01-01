@@ -4,7 +4,7 @@ Play is Mobius's game engine, and the app over it. The aim is an engine that can
 Unreal, so the first game is small and what it stands on is not. This page says what is built, how a game is kept, and
 why it is built this way.
 
-**State:** the engine and one game, Lantern Island, in `crates/mobius-play`; and the app, where a game is made from
+**State:** the engine and two games, Lantern Island and Lantern Trail (three levels, and others who move by themselves), in `crates/mobius-play`; and the app, where a game is made from
 words or from one that plays, changed while it runs, and shared as a web page.
 
 ## What is where
@@ -13,12 +13,12 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | --- | --- |
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
-| `crates/mobius-play/world/games/lantern-island` | The game's files, also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, or its first island alone |
+| `crates/mobius-play/world/games` | The games' files (Lantern Trail holds only what Lantern Island has not), also built into the program |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
-| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the game's files in `play-format.ts` |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, the game's files in `play-format.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -43,6 +43,16 @@ without the app being different.
 foot while it is built, and what is chosen has a card beside it. The list of everything is under the game's name. While it
 is played, the game has the whole window and the bar only starts it again, fills the screen, or opens a field to say what
 should be different. Choosing a thing from the list looks at it from a side where nothing stands before it.
+
+**Somebody who moves by themselves is a sentence.** Chosen, a shade's card says "It walks its round. When it sees you, it chases you. When it
+catches you, you lose a heart." The words with a color are pressed to make them others. On the ground round it are what it sees and where it
+walks, with handles to drag. *Try this one* starts you just out of its sight. Sentences were chosen over a diagram of states
+because anyone can read them, and because they are what Mobius is told in the same words.
+
+**Levels are a map over the game.** Each is a picture with how hard it is under it: Mobius plays each one when the map is opened, and the bar says how that went,
+orange when it is too hard, with where it fell. The ways between them are the rules that lead on, so a way is changed there or in Rules alike.
+
+**Where you left off** is kept on this computer, not in the game's files, which are for everybody who plays it. A shared page keeps it in the browser.
 
 **Checked by itself.** After Mobius changes a game's files, they are read as the engine reads them, and what is wrong is said with
 the file and the word. What was wrong before is left out.
@@ -85,7 +95,8 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
 | `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
-| `rules.json` | What happens when: touches, all lit, falls below; then light, play, count, say, vanish, go back, win |
+| `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below; then light, play, count, say, vanish, hearts, go back, go to a level, win |
+| `levels/<name>/` | Another place of the game: its `level.json` (name, start, sky, music) and its own squares |
 | `models/`, `sounds/` | glTF, Ogg |
 
 Distances are in metres and z is up, as in 3D. A file with a word it doesn't know is refused with the file and the

@@ -11,10 +11,12 @@ import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
-import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, readGame, removeThing, tidy, undoing, type Game, type Patch, type Texts, type Thing } from './play-format';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
-import { GamePanel, InThisGame, RulesPanel, ThingPanel, colourOf } from './PlayPanels';
+import { PlayLevels } from './PlayLevels';
+import { GamePanel, InThisGame, MindPanel, RulesPanel, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
+import trailPicture from '../../assets/play-lantern-trail.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
 import './play-app.css';
 
@@ -40,6 +42,7 @@ type ViewProps = {
 
 const STARTS = [
   { id: 'lantern-island', name: 'Lantern Island', line: 'Run and jump, and light every lantern', picture: islandPicture },
+  { id: 'lantern-trail', name: 'Lantern Trail', line: 'Three levels, and shades that chase you', picture: trailPicture },
   { id: 'open-ground', name: 'Open ground', line: 'One island, ready to build on', picture: openPicture },
 ] as const;
 
@@ -226,9 +229,14 @@ function useWaiting(conversation: string | null, busy: boolean, path: string, te
   };
 }
 
+/** How far one has come in a game, kept on this computer: its files are for everybody who plays it. */
+const savedKey = (path: string) => `mobius-play-saved:${path}`;
+const savedIn = (path: string): string | null => { try { return window.localStorage.getItem(savedKey(path)); } catch { return null; } };
+const keepSaved = (path: string, how: string | null) => { try { if (how) window.localStorage.setItem(savedKey(path), how); else window.localStorage.removeItem(savedKey(path)); } catch { /* Not kept. */ } };
+
 /** How many kinds of thing stand at the foot before the rest go under More. */
 const FOOT = 6;
-const likeIt = ({ kind, at, turn, size, travels }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
+const likeIt = ({ kind, at, turn, size, travels, round }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
 
 type Mode = 'build' | 'rules' | 'play';
 const MODES = [
@@ -237,6 +245,7 @@ const MODES = [
 ] as const;
 const ICONS = {
   more: barIcon('M5 10h.01M10 10h.01M15 10h.01'),
+  levels: barIcon('M3.500 11.500h4v4h-4zM12.500 4.500h4v4h-4zM7.500 13.500h2c3 0 0-7 3-7'),
   again: barIcon('M4.500 10a5.500 5.500 0 1 0 1.700-4M4.500 3.500v3h3'), fill: barIcon('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500'),
 };
 
@@ -245,7 +254,9 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const path = notes.page!.path, title = notes.page!.title;
   const files = useGameFiles(notes);
   const { texts, data, change } = files;
-  const read = useMemo(() => (texts ? readGame(texts, Object.keys(data)) : null), [texts, data]);
+  /** The level that is shown: what is added, moved and lit is in it. */
+  const [level, setLevel] = useState(FIRST);
+  const read = useMemo(() => (texts ? readGame(texts, Object.keys(data), level) : null), [texts, data, level]);
   const wrong = read && 'problem' in read ? read.problem : null;
   // While one of its files cannot be read (Mobius is half way through writing it), the panels keep what they had.
   const last = useRef<Game | null>(null);
@@ -255,6 +266,10 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const [chosen, setChosen] = useState<{ kind: string; id: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  /** The map of its levels is over it. */
+  const [map, setMap] = useState(false);
+  /** Every setting of the chosen one that moves, not only what it does. */
+  const [more, setMore] = useState(false);
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   /** How much of the game lies under the bar. */
@@ -267,6 +282,9 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   useEffect(() => { const look = () => setAway(document.hidden); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, []);
   const [filled, setFilled] = useState(false);
   useEffect(() => { const look = () => setFilled(document.fullscreenElement !== null && document.fullscreenElement === stage.current); document.addEventListener('fullscreenchange', look); return () => document.removeEventListener('fullscreenchange', look); }, []);
+  const textsNow = useRef(texts), modeNow = useRef<Mode>(mode), levelShown = useRef<((id: string) => void) | null>(null);
+  textsNow.current = texts;
+  modeNow.current = mode;
   const gameNow = useRef(game);
   gameNow.current = game;
   const play = usePlayGame({
@@ -274,10 +292,14 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     hears: {
       chosen: (id) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); },
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
+      sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
+      round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
+      level: (id) => { levelShown.current?.(id); setLevel(id); },
+      saved: (how) => { if (modeNow.current === 'play') keepSaved(path, how); },
     },
   });
   const { ask, focus, state, picture } = play;
-  const chooseMode = useCallback((m: Mode) => { setMode(m); if (m === 'play') { setChosen(null); ask({ do: 'choose', id: null }); focus(); } else root.current?.focus({ preventScroll: true }); }, [ask, focus]);
+  const chooseMode = useCallback((m: Mode) => { setMode(m); setMap(false); if (m === 'play') { setChosen(null); ask({ do: 'choose', id: null }); focus(); } else root.current?.focus({ preventScroll: true }); }, [ask, focus]);
   const choose = (kind: string, id?: string) => {
     const all = game ? ofKind(game, kind) : [];
     // The same again goes on to the next of them.
@@ -288,6 +310,35 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     ask({ do: 'choose', id: next, see: true });
   };
   const chooseNothing = () => { setChosen(null); ask({ do: 'choose', id: null }); };
+  // Where one left off another day. It is asked once the game goes, and not again after building in it.
+  const wentOn = useRef(false);
+  useEffect(() => {
+    if (state !== 'going' || wentOn.current) return;
+    wentOn.current = true;
+    const how = mode === 'play' ? savedIn(path) : null;
+    if (how) { ask({ do: 'go_on', saved: how }); setNote('You go on from where you were. Start again is at the top.'); }
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Trying one that moves: playing begins just out of its sight, once the game is no longer being built in.
+  const near = useRef<string | null>(null);
+  useEffect(() => { if (mode === 'play' && near.current) { ask({ do: 'near', id: near.current }); near.current = null; } }, [mode, ask]);
+  const again = () => { keepSaved(path, null); ask({ do: 'again' }); setLevel(FIRST); };
+  /** Shows a level behind the map, all of it, until it has been drawn, and gives its picture. */
+  const levelNow = useRef(level);
+  levelNow.current = level;
+  const showLevel = useCallback(async (id: string) => {
+    if (levelNow.current !== id) {
+      const there = new Promise<void>((done) => { const t = window.setTimeout(done, 3000); levelShown.current = (now) => { if (now === id) { window.clearTimeout(t); done(); } }; });
+      ask({ do: 'level', id });
+      await there;
+      levelShown.current = null;
+    }
+    ask({ do: 'over' });
+    // Its models and its light take a moment to come.
+    await new Promise((done) => window.setTimeout(done, 900));
+    return picture(640);
+  }, [ask, picture]);
+  const openMap = () => { setMode('build'); chooseNothing(); setMap(true); };
+  const openLevel = (id: string) => { setMap(false); setLevel(id); ask({ do: 'level', id }); root.current?.focus({ preventScroll: true }); };
   // Started, it has the keyboard, unless something is being typed.
   useEffect(() => { if (state === 'going' && mode === 'play' && (document.activeElement === document.body || root.current?.contains(document.activeElement))) focus(); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   // Its picture, for the wall of games: once it has stood still for a moment.
@@ -307,6 +358,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     return () => { offUndo(); offRedo(); };
   }, []);
   const set = (id: string, to: Partial<Omit<Thing, 'id' | 'kind'>>) => { if (game) change(changeThing(game, id, to)); };
+  const mind = (to: Parameters<typeof setMind>[3]) => { if (game && texts && thing) change(setMind(texts, game, thing.kind, to)); };
   const put = (kind: string) => {
     if (!game) return;
     const by = thing ?? null, wide = 1.5, from = by?.at ?? game.file.start, way = ((game.file.facing ?? 0) * Math.PI) / 180;
@@ -323,7 +375,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
 
   // ---- What Mobius changed ----
   const waiting = useWaiting(review, busy, path, texts, game);
-  const say = onAsk && ((words: string) => { if (game) onAsk(changePrompt(words, path, game, chosen ? `${nameOf(game, chosen.kind)} (${mode === 'rules' ? `kind ${chosen.kind}` : chosen.id})` : null), true); });
+  const say = onAsk && ((words: string) => { if (game) onAsk(changePrompt(words, path, game, chosen && !map ? `${nameOf(game, chosen.kind)} (${mode === 'rules' ? `kind ${chosen.kind}` : chosen.id})` : null), true); });
 
   // ---- Keys ----
   useEffect(() => {
@@ -341,7 +393,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       if (e.altKey) return;
       const at = '123'.indexOf(k);
       if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
-      else if (e.key === 'Escape' && !e.repeat) does(() => { if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if (e.key === 'Escape' && !e.repeat) does(() => { if (map) setMap(false); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
       else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
     };
     window.addEventListener('keydown', onKey);
@@ -367,7 +419,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
 
   // ---- What is drawn ----
   // What there is to add, at the foot while building: what the game is about first, then the world, the rest under More.
-  const all = game ? [...listed(game).find, ...listed(game).world] : [];
+  const all = game ? [...listed(game).who, ...listed(game).find, ...listed(game).world] : [];
   const dot = (kind: string) => <span className="play-dot" style={{ background: (game && colourOf(game, kind)) ?? undefined }} />;
   const foot: BarTool[] = game ? [
     ...(onAsk ? [{ label: 'New…', name: 'Something new', title: 'Something new: say what, and Mobius makes it', icon: BAR_ICONS.add, run: () => setAsking(true) }] : []),
@@ -376,15 +428,15 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   ] : [];
   const fill = () => { void stage.current?.requestFullscreen?.().then(focus).catch(() => undefined); };
   const groups: BarTool[][] = mode === 'play' ? [[
-    { label: 'Start again', title: 'Start again: from the beginning', icon: ICONS.again, run: () => { ask({ do: 'again' }); focus(); } },
+    { label: 'Start again', title: 'Start again: from the beginning', icon: ICONS.again, run: () => { again(); focus(); } },
     { label: 'Fill the screen', title: 'Fill the screen', icon: ICONS.fill, run: fill },
     ...(onAsk ? [{ label: 'Change it', title: 'Change it: say what should be different, and go on playing', icon: BAR_ICONS.write, run: () => setAsking(true) }] : []),
-  ]] : [];
+  ]] : mode === 'build' && game ? [[{ label: 'Levels', title: 'Levels: all of them, and how one gets from one to the next', icon: ICONS.levels, pressed: map, run: () => (map ? setMap(false) : openMap()) }]] : [];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Change it with Mobius…', run: () => setAsking(true) }] : []),
     ...(mode === 'build' ? [{ label: 'How it plays and is lit', run: () => { chooseNothing(); showPanel('inspector'); } }] : []),
     { label: 'New game', run: () => newItemIn(notes, null, PLAY_WORDS.defaultGroup) }, { label: 'All games', run: onAll }, { label: 'Show the list of games', run: aside.show },
-    { label: 'Start again', separated: true, run: () => ask({ do: 'again' }) }, { label: 'Fill the screen', run: fill },
+    { label: 'Start again', separated: true, run: again }, { label: 'Fill the screen', run: fill },
   ];
   const partsPanel: PanelSpec = { id: 'parts', name: 'In this game', dock: 'left', group: 'side', over: '', render: () => game && <InThisGame game={game} chosen={chosen?.kind ?? null} onChoose={choose} onGame={() => { chooseNothing(); if (mode !== 'build') chooseMode('build'); showPanel('inspector'); }} /> };
   const share: MenuEntry[] = [
@@ -414,12 +466,17 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
           {!waiting && (note || refused) && <p className="play-word" role="status">{note ?? `The game can’t take the last change: ${refused}`}</p>}
         </div>
         {say && asking ? <ChangeField onAsk={(words) => { setAsking(false); say(words); }} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
-          : mode === 'build' && game && state !== 'stopped' && !waiting && <FootTools label="Add to the game" words tools={foot} />}
-        {game && mode !== 'play' && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
-          onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : {})}>
+          : mode === 'build' && !map && game && state !== 'stopped' && !waiting && <FootTools label="Add to the game" words tools={foot} />}
+        {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
+        {game && mode !== 'play' && !map && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
+          onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>
           {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} />
-            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
-            : <GamePanel game={game} onChange={(fn) => { if (texts) change(changeFile(texts, fn)); }} />}
+            : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
+                onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
+                <ThingPanel game={game} thing={thing} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
+              </MindPanel>
+            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
+            : <GamePanel game={game} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>
