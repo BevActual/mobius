@@ -290,7 +290,7 @@ fn a_turn_may_be_refused_as_too_long_again_after_a_step_that_answered() {
 fn a_model_that_counts_more_than_we_do_gets_less_the_next_time() {
     let sent = |real: u64| {
         let (mut core, engine) = setup(5);
-        numbers(&mut core, 4_000);
+        numbers(&mut core, 3_000);
         let (mut turn, step) = engine.start(&core, Vec::new(), "read the table", 1);
         let counted = close(request(&step)) as u64;
         let usage = mobius_agent::provider::Usage { input: counted * real / 100, ..Default::default() };

@@ -11,6 +11,8 @@ use std::collections::HashMap;
 
 /// The least a conversation must hold, in tokens, for a summary of it to make a request shorter.
 const WORTH_A_SUMMARY: usize = 1_000;
+/// Up to this many tokens of window, the tools are a good part of it.
+const SMALL_WINDOW: usize = 40_000;
 /// A tool's result shorter than this many bytes is not cut, and no more than this many cuts are made for one request.
 const LEAST_CUT: usize = 1_600;
 const MOST_CUTS: usize = 24;
@@ -90,7 +92,8 @@ impl Engine {
     /// The most a request may come to by the closer count: the window, less room for the answer.
     fn holds(&self, turn: &Turn) -> usize {
         let window = self.budget.context_tokens;
-        window - (window / 12).clamp(400, 4_000).max(turn.answer_needs.min(window / 3))
+        // A file of a few thousand tokens is what a long job ends in, and a small window has as much need of it.
+        window - (window / 12).max((window / 6).min(2_700)).clamp(400, 4_000).max(turn.answer_needs.min(window / 3))
     }
 
     /// The window was full before the model had written its call (a whole file, on a small window): the answer is let
@@ -151,6 +154,16 @@ impl Engine {
         let over = turn.is_over(&request, self.holds(turn)) && compaction::close_count(&request.system, &[], &request.tools) < self.holds(turn);
         if !force && !over && size <= limit {
             return None;
+        }
+        // On a small window the tools are most of it (13,300 of 16,384 tokens with the instructions, in a job that needed
+        // files and tasks): those nobody named or used go before anything of the work does.
+        if !turn.light && self.budget.context_tokens <= SMALL_WINDOW {
+            turn.light = true;
+            let fewer = self.request(core, turn);
+            let now = compaction::tokens_of(&fewer.system, &fewer.messages, &fewer.tools);
+            if now + WORTH_A_SUMMARY <= size {
+                return if force { None } else { self.shorten(core, turn, false) };
+            }
         }
         let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
         // After a refusal the window is smaller than assumed: keep a tail that is a part of what was refused.
