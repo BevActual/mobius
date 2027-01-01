@@ -419,6 +419,10 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
 /// always offered.
 const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
 
+/// Settings' tools are for changing them. Its words turn up in much else ("add a row: typing opens Settings"), and a kind
+/// brought in has a model on this computer read the whole conversation again, so one of these must be there too.
+const SETTING_WORDS: &[&str] = &["change", "turn", "set", "switch", "make", "enable", "disable", "mute", "unmute", "increase", "decrease", "raise", "lower", "reset", "zoom", "bigger", "smaller", "what", "which"];
+
 /// The kinds of tools the person's own words name (not what was read or attached for them).
 pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let own = text.split(READS_OPEN).next().unwrap_or(text);
@@ -428,6 +432,9 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     kinds.dedup();
     if words.iter().any(|w| FILE_WORDS.contains(w)) {
         kinds.retain(|k| *k != "photos");
+    }
+    if !words.iter().any(|w| SETTING_WORDS.contains(w)) {
+        kinds.retain(|k| *k != "settings");
     }
     kinds
 }
