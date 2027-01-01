@@ -235,6 +235,28 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue(/dev\.raman@mail\.example/);
 });
 
+for (let n = 0; n < 8; n++) test(`why a held name shows nothing ${n}`, async () => {
+  await start();
+  const row = people().getByRole('option', { name: /Priya Raman/ });
+  const name = row.getByText('Priya Raman', { exact: true });
+  await shell().evaluate(() => {
+    const w = window as unknown as { seen: string[] }; w.seen = [];
+    const say = (t: EventTarget | null) => (t === window ? 'window' : t === document ? 'document' : t instanceof Element ? `${t.tagName}.${t.className}` : String(t));
+    for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'scroll', 'blur', 'focus', 'dragstart', 'selectstart']) window.addEventListener(k, (e) => { const p = e as PointerEvent; w.seen.push(`${Math.round(performance.now())} ${k} ${say(e.target)} ${p.clientX ?? ''},${p.clientY ?? ''} b${p.button ?? ''} primary=${p.isPrimary ?? ''}`); }, true);
+  });
+  const box = (await name.boundingBox())!;
+  await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().waitForTimeout(1500);
+  const shows = await shell().getByRole('dialog', { name: 'Priya Raman' }).count();
+  const told = await shell().evaluate(async ({ x, y }) => {
+    const spot = document.caretPositionFromPoint?.(x, y);
+    return { seen: (window as unknown as { seen: string[] }).seen, node: spot?.offsetNode.nodeName, text: spot?.offsetNode instanceof Text ? spot.offsetNode.data : '', at: spot?.offset, under: document.elementsFromPoint(x, y).slice(0, 4).map((e) => `${e.tagName}.${e.className}`), people: (await window.mobius.contacts?.list() as { name: string }[]).map((p) => p.name), dpr: devicePixelRatio, size: [innerWidth, innerHeight], focus: document.hasFocus() };
+  }, { x: box.x + 12, y: box.y + box.height / 2 });
+  console.log('HELD', n, 'shows', shows, JSON.stringify(box), JSON.stringify(await name.boundingBox()), JSON.stringify(told));
+  await shell().mouse.up();
+});
+
 test('pressing and holding a name shows who it is, gone on letting go, and sliding onto Meet starts an event with them', async () => {
   await start();
   const row = people().getByRole('option', { name: /Priya Raman/ });
