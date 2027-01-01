@@ -185,6 +185,10 @@ it on 1 January 2027 ("Yes, build both").
   with Undo. Anything that opens something goes on in Mobius, which comes forward. A question is answered by the floating
   Mobius, over the same program.
 - **Answered as read.** A press says what its row said. When the row asks for something else by now, nothing is done.
+- **A stray click answers nothing.** The cards come up under a mouse that may be clicking fast in a game. So no card takes
+  a press of the mouse until half a second after it can be seen, and again when another row takes its place; a press
+  beside the cards in that time doesn't put the Desk away either. The keys work at once.
+- **An Undo goes with it.** Put away while an Undo shows, the Desk does not bring it back.
 - **Two windows, and nothing in the program.** One dims the screen; the other holds the page and is cut to its cards, so
   they are solid, with no shadow and no blur, and nothing is written between them. A program that has the screen to itself
   (exclusive full screen) is taken out of it by Windows, as by any window that comes over it.

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { appName } from '../../../apps';
 import { Field } from '../../../launcher/FloatWindow';
 import { MadeWorldContext, type MadeWorld } from '../../../common/made/made-data';
@@ -28,14 +28,21 @@ const close = () => void window.mobius.deskOver?.close();
 const press = (p: OverPress, leaves = false) => void window.mobius.deskOver?.press(p, leaves);
 
 /** What is a card, and so a piece of the window. The rest of it is not there: the program under it shows. */
-const CARDS = '.over-head, .dk-panel, .dk-field, .ui-undo';
+const CARDS = '.over-head > div, .dk-panel, .dk-field, .ui-undo';
 
-/** Tells the shell where the cards are, each time one comes, goes, moves or changes size. */
-function useCards(root: React.RefObject<HTMLElement | null>) {
+/** How long a card takes no press once it is on the screen: a hand that was clicking fast in a game answers nothing. */
+const SETTLES = 500;
+
+/**
+ * Tells the shell where the cards are, each time one comes, goes, moves or changes size. Gives back a way to have them
+ * told again, which answers once the shell has cut the window to them, so once they can be seen and pressed.
+ */
+function useCards(root: React.RefObject<HTMLElement | null>): (then: () => void) => void {
+  const again = useRef<(then: () => void) => void>(() => undefined);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return undefined;
-    let said = '', waiting = 0;
+    let said = '', waiting = 0, asked: (() => void)[] = [];
     const say = () => {
       waiting = 0;
       const dots = window.devicePixelRatio || 1;
@@ -46,12 +53,15 @@ function useCards(root: React.RefObject<HTMLElement | null>) {
         const x = Math.ceil(r.left * dots), y = Math.ceil(r.top * dots);
         return [[x, y, Math.floor(r.right * dots) - x, Math.floor(r.bottom * dots) - y, Math.round(Math.min(round, r.height / 2) * dots)]];
       });
-      const now = JSON.stringify(cards);
-      if (now === said) return;
+      const now = JSON.stringify(cards), told = asked;
+      if (now === said && told.length === 0) return;
       said = now;
-      void window.mobius.deskOver?.cards(cards);
+      asked = [];
+      const seen = () => { for (const then of told) then(); };
+      void Promise.resolve(window.mobius.deskOver?.cards(cards)).then(seen, seen);
     };
     const soon = () => { waiting ||= window.requestAnimationFrame(say); };
+    again.current = (then) => { asked.push(then); soon(); };
     const sizes = new ResizeObserver(soon);
     const look = () => { sizes.disconnect(); sizes.observe(el); for (const card of el.querySelectorAll(CARDS)) sizes.observe(card); soon(); };
     const pieces = new MutationObserver(look);
@@ -60,6 +70,28 @@ function useCards(root: React.RefObject<HTMLElement | null>) {
     look();
     return () => { sizes.disconnect(); pieces.disconnect(); window.removeEventListener('scroll', soon, true); window.cancelAnimationFrame(waiting); };
   }, [root]);
+  return useCallback((then) => again.current(then), []);
+}
+
+/** What lies where: when it changes, something else is under the pointer. A tick or the minutes of an event don't. */
+const layoutOf = (d: OverData | null) => d && JSON.stringify([d.needs.map((n) => [n.key, saidOf(n)]), d.events.map((e) => e.key), d.due.map((t) => [t.key, saidOf(t)]), d.widgets.map(({ tile }) => [tile.id, tile.card?.rows.map((r) => r.text), tile.card?.buttons]), d.undo?.text]);
+
+/** Takes no press of the mouse from when the Desk opens, or a row takes another's place, until SETTLES after it shows. */
+function useHeld(tellCards: (then: () => void) => void, opened: number, layout: string | null) {
+  const free = useRef(Infinity), turn = useRef(0), down = useRef(false);
+  useLayoutEffect(() => {
+    const mine = ++turn.current;
+    free.current = Infinity;
+    tellCards(() => { if (turn.current === mine) free.current = performance.now() + SETTLES; });
+  }, [tellCards, opened, layout]);
+  const stop = (e: React.SyntheticEvent) => { e.preventDefault(); e.stopPropagation(); };
+  const held = () => performance.now() < free.current;
+  const pressed = (e: React.SyntheticEvent) => { down.current = held(); if (down.current) stop(e); };
+  return {
+    onPointerDownCapture: pressed, onMouseDownCapture: pressed,
+    // One that began too early is not a press either. With the keys (detail 0) it is meant.
+    onClickCapture: (e: React.MouseEvent) => { if (e.detail > 0 && (down.current || held())) stop(e); },
+  };
 }
 
 function Row({ need, busy }: { need: OverNeed; busy: boolean }) {
@@ -99,10 +131,12 @@ export function DeskOver() {
   const [opened, setOpened] = useState(0);
   useEffect(() => window.mobius.deskOver?.onData((value) => { const next = dataOf(value); if (next) setData(next); }), []);
   useEffect(() => window.mobius.deskOver?.onShown(() => setOpened((n) => n + 1)), []);
+  // Put away, it forgets: opened again, it waits for what is so then.
+  useEffect(() => window.mobius.deskOver?.onOpen((open) => { if (!open) setData(null); }), []);
   // Locked while it is open: it goes, and Mobius has its lock.
   useEffect(() => window.mobius.lock?.onChange((locked) => { if (locked) close(); }), []);
   useEffect(() => { document.documentElement.classList.add('over-window'); return () => document.documentElement.classList.remove('over-window'); }, []);
-  useCards(root);
+  const held = useHeld(useCards(root), opened, layoutOf(data));
 
   const { keybindings } = preferences.value;
   useEffect(() => {
@@ -138,13 +172,15 @@ export function DeskOver() {
   ];
   return (
     <MadeWorldContext.Provider value={world}>
-      <div className="dk over" ref={root} role="region" aria-label="The Desk" onMouseDown={(e) => { if (!(e.target as HTMLElement).closest(CARDS)) close(); }}>
+      <div className="dk over" ref={root} role="region" aria-label="The Desk" {...held} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest(CARDS)) close(); }}>
         <div className="over-page">
           <header className="over-head">
-            <h1>Desk</h1>
-            <Clock />
-            <button type="button" className="dk-pill" onClick={() => press({ what: 'desk' }, true)}>Open Mobius</button>
-            <button type="button" className="dk-pill over-back" onClick={close}>Back{data?.keys && <kbd>{data.keys}</kbd>}</button>
+            <div><h1>Desk</h1></div>
+            <div>
+              <Clock />
+              <button type="button" className="dk-pill" onClick={() => press({ what: 'desk' }, true)}>Open Mobius</button>
+              <button type="button" className="dk-pill over-back" onClick={close}>Back{data?.keys && <kbd>{data.keys}</kbd>}</button>
+            </div>
           </header>
           {data && day && <div className="dk-overview">
             <section className="dk-panel dk-needs" aria-label="Needs you">

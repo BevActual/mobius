@@ -1,4 +1,4 @@
-//! The Desk over other programs (docs/design/floating-mobius.md, "The Desk over the screen"). Two windows: one that only
+//! The Desk over other programs (docs/design/desk.md, "Over other programs"). Two windows: one that only
 //! dims the whole screen, and over it one with the Desk's page, cut to its cards, so the program stays to be seen
 //! between them. Neither touches the program under it.
 //!
@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -31,6 +31,9 @@ const UNLOAD_AFTER: Duration = Duration::from_secs(5 * 60);
 static ON: AtomicBool = AtomicBool::new(false);
 /// Counts the times it was opened or put away, so a wait begun before the last of them ends nothing.
 static TURN: AtomicU64 = AtomicU64::new(0);
+/// When it was opened: a press that soon after was meant for the program, and doesn't put it away.
+static OPENED: Mutex<Option<Instant>> = Mutex::new(None);
+const SETTLES: Duration = Duration::from_millis(500);
 /// What the main window sent last, for a page that is only now being made.
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
 
@@ -71,19 +74,19 @@ pub fn open(app: &App) -> Result<Value, Value> {
         Some(window) => window,
         None => build_dim(app).map_err(failed)?,
     };
-    let (desk, new) = match app.window(LABEL) {
-        Some(window) => (window, false),
-        None => (build(app).map_err(failed)?, true),
+    let desk = match app.window(LABEL) {
+        Some(window) => window,
+        None => build(app).map_err(failed)?,
     };
     for window in [&dim, &desk] {
         let _ = window.set_position(screen.at);
         let _ = window.set_size(PhysicalSize::new(screen.size.width, screen.size.height));
     }
     ON.store(true, Ordering::SeqCst);
-    // Nothing of it shows until its page says where its cards are: an empty page would cover the program.
-    if new {
-        cut(&desk, &[]);
-    }
+    *OPENED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+    // Nothing of it shows until its page says where its cards are, each time: an empty page would cover the program, and
+    // the cards of last time could be pressed before the page knows it is open.
+    cut(&desk, &[]);
     front::show_behind(&dim);
     let _ = desk.show();
     crate::float::forward(app, &desk);
@@ -174,7 +177,12 @@ fn goes_behind(app: &App, window: &Window) {
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(50));
                 let is = |label: &str| app.window(label).is_some_and(|w| front::is(&w));
-                if is(DIM) {
+                let early = OPENED.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|at| at.elapsed() < SETTLES + Duration::from_millis(50));
+                if is(DIM) && early {
+                    if let Some(desk) = app.window(LABEL) {
+                        crate::float::forward(&app, &desk);
+                    }
+                } else if is(DIM) {
                     put_away(&app);
                 } else if !is(LABEL) {
                     hide(&app);
