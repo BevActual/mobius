@@ -10,7 +10,8 @@ test.afterAll(async () => { await fixture.close(); });
 test.afterEach(async () => { await mobius?.close(); mobius = undefined; });
 
 test('a tooltip under the top bar shows over the web page, which steps aside for it', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a native web page over the window' } }, async () => {
-  mobius = await launch(`${fixture.origin}/`);
+  // The Mobius panel stays closed, so the bar's buttons at the right stand over the page.
+  mobius = await launch(`${fixture.origin}/`, { openMobius: false });
   const shell = mobius.shell;
   await expect(shell.locator('.tab-title')).toHaveText(['Fixture home']);
   // A button with a tooltip right above the page (the strip's own, over the page's width), so its tip falls on the page.
