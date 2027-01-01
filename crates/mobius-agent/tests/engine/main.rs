@@ -1233,6 +1233,11 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     // Words in what was read or attached for the person don't count: only theirs.
     assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
     assert_eq!(mobius_agent::engine::kinds_named("brighten this photo"), ["photos"]);
+    for ask in ["Tell me when the budget total in B3 goes over 60", "Let me know when my list gets a new row", "Keep an eye on the plan"] {
+        assert!(mobius_agent::engine::kinds_named(ask).contains(&"watch"), "{ask}");
+    }
+    assert_eq!(mobius_agent::engine::kinds_named("On the website http://127.0.0.1:8094/ pick the blue one"), ["web", "browser"]);
+    assert_eq!(mobius_agent::engine::kinds_named("tell me what 18% of 2,450 is"), Vec::<&str>::new());
     assert_eq!(mobius_agent::engine::kinds_named("make me a picture of a harbor"), ["photos", "images"]);
     assert_eq!(mobius_agent::engine::kinds_named("what do the comments say"), ["comments"]);
     assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");

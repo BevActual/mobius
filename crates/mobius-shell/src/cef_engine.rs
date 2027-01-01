@@ -633,6 +633,8 @@ mod chromium {
                 if !speaks_for_tab(&self.shared, browser.as_deref()) {
                     return;
                 }
+                // CEF draws the page see-through over a window of its own, whatever color it is asked for.
+                frame.execute_java_script(Some(&CefString::from(mobius_browser::page_actions::canvas_script().as_str())), None, 0);
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
                     if let Some(b) = shared.links.tabs() {
