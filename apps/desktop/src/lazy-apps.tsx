@@ -37,6 +37,7 @@ type PdfApp = typeof import('./apps/docs/pdf/PdfApp');
 type Recorder = typeof import('./apps/recorder/RecorderApp');
 type Media = typeof import('./apps/media/MediaApp');
 type Passwords = typeof import('./apps/passwords/PasswordsApp');
+type Learn = typeof import('./window/learn/Guide');
 type Making = typeof import('./window/making-of/MakingOf');
 
 export const MusicEditor = later<Music['MusicEditor']>(() => import('./apps/music/Music').then((m) => m.MusicEditor));
@@ -83,3 +84,5 @@ export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./apps/me
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./apps/passwords/PasswordsApp').then((m) => m.PasswordsView));
 export const PasswordsSidebar = later<Passwords['PasswordsSidebar']>(() => import('./apps/passwords/PasswordsApp').then((m) => m.PasswordsSidebar));
 export const MakingOf = later<Making['MakingOf']>(() => import('./window/making-of/MakingOf').then((m) => m.MakingOf));
+/** The Guide, with all its pages. */
+export const Guide = later<Learn['Guide']>(() => import('./window/learn/Guide').then((m) => m.Guide));

@@ -60,8 +60,6 @@ import { askInline } from './launcher/launcher-ask';
 import { NewSpace, SpaceSettings } from './window/spaces/space-settings';
 import { liveTitle, statusText } from './common/library/notes-state';
 import { Pane, SplitDivider } from './window/SplitView';
-import { LearnPanel } from './window/learn/LearnPanel';
-import { LESSONS } from './window/learn/learn';
 import { Setup } from './window/setup/Setup';
 import { saveShare } from './window/split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './review/ReviewBar';
@@ -448,7 +446,7 @@ export function App() {
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <Boundary name="Guide" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} onSetUp={() => { closeLearn(); setSetup('open'); }} /></Boundary>
+            <Boundary name="Guide" onFailed={closeLearn}><Guide app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} onSetUp={() => { closeLearn(); setSetup('open'); }} /></Boundary>
             {resizer('right', 'Resize Guide')}
           </div>
         )}
