@@ -7,6 +7,7 @@ import type { LabMail, LabTestNow, LocalEntry } from '@mobius/shared';
 import type { NotesState } from '../../common/library/useNotes';
 import { Button, Checkbox, PanelTab, ToolbarUndoFrom } from '../../ui';
 import { Rows } from './LabCards';
+import { SmallerCopies } from './LabCopies';
 import { apart, besideBest, copyNames, gb, GROUP_NAMES, headline, inOrder, writeTest, type TestPage, type TestResult } from './test-format';
 
 const nothing = () => {};
@@ -21,7 +22,15 @@ function useTest() {
   useEffect(() => { window.addEventListener('focus', list); return () => window.removeEventListener('focus', list); }, [list]);
   const none = here?.length === 0;
   useEffect(() => { if (!none) return; const again = setInterval(list, 3000); return () => clearInterval(again); }, [none, list]);
-  return { now, mails, here, look };
+  return { now, mails, here, look, list };
+}
+
+/** Which model sorts mail: `local|<id>`, or '' for the one that talks. What it was before is kept while Lab is open, to go back to. */
+function useSorter() {
+  const [chosen, setChosen] = useState<string | null>(null), [before, setBefore] = useState<string | null>(null);
+  useEffect(() => { void window.mobius.preferences.get().then((p) => setChosen(p.mailModel)); return window.mobius.preferences.onChange((p) => setChosen(p.mailModel)); }, []);
+  const choose = async (to: string) => { const was = chosen; const now = await window.mobius.preferences.set({ mailModel: to }); setChosen(now.mailModel); setBefore(to === before ? null : was); };
+  return { chosen, before, choose };
 }
 
 /** What a model made of each mail; the ones it hasn't read yet stay grey. */
@@ -31,15 +40,17 @@ function Squares({ marks, of }: { marks: readonly boolean[]; of: number }) {
 }
 
 export function TestView({ notes, page, bar, onModels }: { notes: NotesState; page: TestPage; bar: ReactNode; onModels: () => void }) {
-  const { now, mails, here, look } = useTest();
+  const { now, mails, here, look, list } = useTest();
   const [again, setAgain] = useState(false), [chosen, setChosen] = useState<string | null>(null), [note, setNote] = useState<string | null>(null);
+  const sorter = useSorter(), sorts = (id: string) => sorter.chosen === `local|${id}`;
   const path = notes.page?.path ?? '', running = now?.page === path ? now : null, elsewhere = !!now && !running;
   useEffect(() => { setAgain(false); setChosen(null); setNote(null); }, [path]);
   const choosing = !running && (again || !page.results.length);
   const listed = useMemo(() => inOrder((here ?? []).map((e) => e.model)), [here]), ids = new Set(listed.map((m) => m.id));
   const picked = page.models.filter((id) => ids.has(id));
   const names = useMemo(() => copyNames([...new Set([...listed.map((m) => m.id), ...page.models, ...page.results.map((r) => r.id)])]), [listed, page]);
-  const called = (id: string) => names.get(id)?.whole ?? id;
+  const called = (id: string) => names.get(id)?.whole ?? copyNames([id]).get(id)!.whole;
+  const calledOf = (chosen: string) => (chosen ? called(chosen.slice('local|'.length)) : 'the model you talk to');
   const results = inOrder(page.results), best = results.filter((r) => !r.message).sort((a, b) => b.right - a.right)[0];
   const one = results.find((r) => r.id === chosen) ?? best ?? results[0];
 
@@ -57,7 +68,7 @@ export function TestView({ notes, page, bar, onModels }: { notes: NotesState; pa
     const name = names.get(r.id), marks = mails.map((m, k) => r.said[k] === m.group);
     return (
       <button key={r.id} type="button" className="lab-run" aria-pressed={r.id === one?.id} aria-label={r.message ? `${called(r.id)}: no result` : `${called(r.id)}: ${r.right} of ${mails.length} right`} onClick={() => setChosen(r.id)}>
-        <span><b>{name?.name ?? r.id}</b><small>{name?.copy}</small></span>
+        <span><b>{name?.name ?? r.id}</b><small>{[name?.copy, sorts(r.id) && 'sorts your mail'].filter(Boolean).join(', ')}</small></span>
         {r.message ? <em>{r.message}</em> : <><Squares marks={marks} of={mails.length} /><strong>{r.right}</strong><span>{Math.round(r.aMinute)}</span><span>{gb(r.memory)}</span></>}
       </button>
     );
@@ -74,9 +85,16 @@ export function TestView({ notes, page, bar, onModels }: { notes: NotesState; pa
   ) : choosing ? (
     <div className="lab-inspector">
       {here && !listed.length ? <><p>No models on this computer yet.</p><div className="lab-acts"><Button onClick={onModels}>Get a model</Button></div></> : <>
-        {[...new Set(listed.map((m) => names.get(m.id)!.name))].map((name) => (
-          <section key={name} className="lab-picks" aria-label={name}><h3>{name}</h3>{listed.filter((m) => names.get(m.id)!.name === name).map((m) => <div key={m.id}><Checkbox label={names.get(m.id)!.copy || 'As it came'} checked={picked.includes(m.id)} disabled={picked.length >= 8 && !picked.includes(m.id)} onChange={(on) => pick(m.id, on)} /><span>{gb(m.size)}</span></div>)}</section>
-        ))}
+        {[...new Set(listed.map((m) => names.get(m.id)!.name))].map((name) => {
+          const copies = listed.filter((m) => names.get(m.id)!.name === name);
+          return (
+            <section key={name} className="lab-picks" aria-label={name}>
+              <h3>{name}</h3>
+              {copies.map((m) => <div key={m.id}><Checkbox label={names.get(m.id)!.copy || 'As it came'} checked={picked.includes(m.id)} disabled={picked.length >= 8 && !picked.includes(m.id)} onChange={(on) => pick(m.id, on)} /><span>{gb(m.size)}</span></div>)}
+              <SmallerCopies model={copies[0]!} name={name} onNew={list} />
+            </section>
+          );
+        })}
         <div className="lab-acts"><Button kind="primary" disabled={!picked.length || elsewhere || !mails.length} onClick={() => void start()}>Start the test</Button>{again && <Button onClick={() => setAgain(false)}>Cancel</Button>}</div>
         <p>{elsewhere ? 'A test is running on another page.' : 'It stays on this computer, and gives way to games.'}</p>
       </>}
@@ -87,7 +105,13 @@ export function TestView({ notes, page, bar, onModels }: { notes: NotesState; pa
         <Rows rows={[['Right group', `${one.right} of ${one.said.length}`], ['Right about a question', `${one.asksRight} of ${one.said.length}`], ['Speed', `${Math.round(one.aMinute)} mails a minute`], ['Memory', gb(one.memory)]]} />
         {besideBest(one, results, called) && <p>{besideBest(one, results, called)}</p>}
       </>}
-      <div className="lab-acts"><Button onClick={() => setAgain(true)}>Test again</Button></div>
+      {sorts(one.id) && <p role="status">It sorts your mail now.</p>}
+      <div className="lab-acts">
+        {!one.message && !sorts(one.id) && ids.has(one.id) && <Button kind="primary" onClick={() => void sorter.choose(`local|${one.id}`)}>Use for sorting mail</Button>}
+        {sorts(one.id) && <Button onClick={() => void sorter.choose(sorter.before ?? '')}>Go back to {calledOf(sorter.before ?? '')}</Button>}
+        <Button onClick={() => setAgain(true)}>Test again</Button>
+      </div>
+      {!one.message && !sorts(one.id) && ids.has(one.id) && <p>Only this job changes, and you can go back in one press. Now {calledOf(sorter.chosen ?? '')} does it.</p>}
     </div>
   );
 

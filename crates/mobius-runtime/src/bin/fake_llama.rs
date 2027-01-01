@@ -14,6 +14,16 @@ const ARCHIVE: &str = r#"{"choices":[{"message":{"role":"assistant","content":"{
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Called llama-quantize, it makes a "smaller copy": half of the file it is given.
+    if std::env::current_exe().is_ok_and(|p| p.file_stem().is_some_and(|n| n == "llama-quantize")) {
+        for k in 1..=10 {
+            eprintln!("[{k:4}/  10] blk.{k}.attn_q.weight - [ 1024 ]");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let whole = std::fs::read(&args[1]).unwrap();
+        std::fs::write(&args[2], &whole[..whole.len() / 2]).unwrap();
+        return;
+    }
     let value = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     // What the real program prints for these. FAKE_LLAMA_DEVICES: one device name per `;`, empty for none.
     if args.iter().any(|a| a == "--version") {

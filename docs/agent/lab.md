@@ -26,3 +26,8 @@ so a page with an empty `changes` list shows it as it came, and taking a change 
 Layers early in the model work on what the words are, the middle ones on what they mean together, and the last ones on what to
 say. A nudge works best between layers 5 and 15. You can't run the model yourself: write the page, and the person sees what it
 does in Lab. Never say what the model will answer as if you had seen it.
+
+A page with `"kind": "test"` compares models on this computer at one job (`"job": "mail"`, sorting 76 made-up mails). `models` are the
+ids of the ones picked. Lab writes `results` itself as the test runs: `right` is how many of the 76 it put in the right group, `aMinute`
+how many it did a minute, `memory` in bytes, and `message` why it has no result. Read them to answer a question about a test; never
+write or change them. Fewer than four mails apart could be chance. The person starts a test in Lab: you can't.

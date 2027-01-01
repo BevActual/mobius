@@ -34,6 +34,8 @@ export type LabAnswer<K extends LabQuestion['ask']> = { ok: true } & LabAnswers[
 export interface LabMail { from: string; subject: string; group: string }
 /** How a test is getting on: the page it is for, the model at work and its place in the line, and its mails so far. `waiting` is for a game to give the graphics card back. */
 export interface LabTestNow { page: string; id: string; at: number; of: number; state: 'opening' | 'testing' | 'waiting'; marks: boolean[] }
+/** A smaller copy there could be: made on this computer, or (`file`) fetched from where the model came from. */
+export interface LabCopy { bits: number; /** In bytes; about, for one that is made here. */ size: number; file: string | null }
 
 export interface LabBridge {
   /** The Lab app: pages kept like notes, as JSON in `lab/<folder>/<page>.json` (a sentence and what is changed in the model), and the engine that reads a small model on this computer. Only the desktop shell has it. */
@@ -50,6 +52,11 @@ export interface LabBridge {
     /** Tests models on this computer one after another, by the ids `models.local()` gives them. Each result is put in the page. */
     startTest(page: string, models: string[]): Promise<{ ok: true } | { ok: false; message: string }>;
     stopTest(): Promise<{ ok: true } | { ok: false; message: string }>;
+    copies(id: string): Promise<{ ok: true; copies: LabCopy[] } | { ok: false; message: string }>;
+    /** Makes one here, from a full model. How far it is comes with `copying()`, and `onTest` says when to ask again. */
+    makeCopy(id: string, bits: number): Promise<{ ok: true } | { ok: false; message: string }>;
+    copying(): Promise<{ id: string; bits: number; done: number } | { message: string } | null>;
+    stopCopy(): Promise<{ ok: true } | { ok: false; message: string }>;
     onTest(listener: () => void): () => void;
     ask<Q extends LabQuestion>(question: Q): Promise<LabAnswer<Q['ask']> | { ok: false; message: string }>;
   };

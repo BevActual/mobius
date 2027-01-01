@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fakeLlama, patterned } from '../../hub-fixture';
+import { fakeLlama, patterned, startHub } from '../../hub-fixture';
 import { deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
 
 /** Lab in a window, over a small made-up model with the layers and heads of the real one: what it says is nonsense, and how it is worked out is not. */
@@ -185,10 +185,65 @@ test('two copies of a model do the mail test, side by side, and the results stay
   await rows.nth(1).click();
   await expect(card()).toContainText(`${kept.results[1]!.right} of 76`);
   await shot('test-result');
+  await card().getByRole('button', { name: 'Use for sorting mail' }).click();
+  await expect(card()).toContainText('It sorts your mail now.');
+  const sorter = () => shell().evaluate(async () => (await window.mobius.preferences.get()).mailModel);
+  expect(await sorter()).toBe('local|acme/Little-9B-GGUF/Little-9B-Q4_K_M.gguf');
+  await shot('test-in-use');
+  await card().getByRole('button', { name: 'Go back to the model you talk to' }).click();
+  await expect(card().getByRole('button', { name: 'Use for sorting mail' })).toBeVisible();
+  expect(await sorter()).toBe('');
 
   // Again with one of them, and stopped: what was there before stays.
   await card().getByRole('button', { name: 'Test again' }).click();
   await card().getByRole('button', { name: 'Start the test' }).click();
   await card().getByRole('button', { name: 'Stop' }).click();
   await expect(rows).toHaveCount(2, { timeout: 20_000 });
+});
+
+test('a smaller copy is made here from a full model, or fetched for one that is small already, each when asked', async () => {
+  const end = process.platform === 'win32' ? '.exe' : '', programs = path.join(userData, 'programs'), models = path.join(userData, 'models'), snapshot = path.join(models, 'models--acme--Small-4B-GGUF', 'snapshots', 'a1');
+  for (const folder of [programs, snapshot]) fs.mkdirSync(folder, { recursive: true });
+  for (const name of ['llama-server', 'llama-quantize']) fs.copyFileSync(fakeLlama(), path.join(programs, name + end));
+  fs.writeFileSync(path.join(models, 'Full-9B-BF16.gguf'), patterned(900_000));
+  fs.writeFileSync(path.join(snapshot, 'Small-4B-Q8_0.gguf'), patterned(400_000));
+  const hub = await startHub([{ id: 'acme/Small-4B-GGUF', files: [{ path: 'Small-4B-Q8_0.gguf', bytes: patterned(400_000) }, { path: 'Small-4B-Q4_K_M.gguf', bytes: patterned(200_000) }] }]);
+  try {
+    await start({ MOBIUS_TEST_LLAMA: path.join(programs, 'llama-server' + end), MOBIUS_TEST_HUB: hub.url });
+    await shell().getByRole('button', { name: 'Add' }).first().click();
+    await shell().getByRole('menuitem', { name: 'Test models on a job' }).click();
+    await card().getByRole('button', { name: 'Add a smaller copy of Full 9B' }).click();
+    await expect(card().getByRole('list', { name: 'Smaller copies of Full 9B' }).getByRole('listitem')).toHaveCount(5);
+    expect(hub.requests).toEqual([]);
+    await shot('test-copies');
+    await card().getByRole('button', { name: 'Make the 4-bit copy' }).click();
+    await expect(card()).toContainText('Making the 4-bit copy');
+    const full = card().getByRole('region', { name: 'Full 9B' });
+    await expect(full.getByRole('checkbox', { name: '4-bit copy' })).toBeVisible({ timeout: 15_000 });
+    expect(fs.readdirSync(path.join(models, 'Made in Lab'))).toEqual(['Full-9B-Q4_K_M.gguf']);
+
+    await card().getByRole('button', { name: 'Add a smaller copy of Small 4B' }).click();
+    await card().getByRole('button', { name: 'Get the 4-bit copy' }).click();
+    await expect(card().getByRole('region', { name: 'Small 4B' }).getByRole('checkbox', { name: '4-bit copy' })).toBeVisible({ timeout: 15_000 });
+    expect(hub.requests.filter((r) => r.includes('/resolve/'))).toHaveLength(1);
+  } finally { await hub.close(); }
+});
+
+/** With a real llama-server and real model files, by hand: MOBIUS_LAB_LLAMA is the program, MOBIUS_LAB_GGUF a folder of models. */
+test('real models do the mail test', async () => {
+  test.skip(!process.env.MOBIUS_LAB_GGUF, 'needs real models');
+  test.setTimeout(3_600_000);
+  fs.symlinkSync(process.env.MOBIUS_LAB_GGUF!, path.join(userData, 'models'));
+  await start({ MOBIUS_TEST_LLAMA: process.env.MOBIUS_LAB_LLAMA! });
+  await shell().getByRole('button', { name: 'Add' }).first().click();
+  await shell().getByRole('menuitem', { name: 'Test models on a job' }).click();
+  const boxes = card().getByRole('checkbox');
+  await expect(boxes.first()).toBeVisible();
+  for (const box of await boxes.all()) await box.click();
+  const many = await boxes.count();
+  await card().getByRole('button', { name: 'Start the test' }).click();
+  await expect(lab().locator('button.lab-run')).toHaveCount(many, { timeout: 3_500_000 });
+  await expect(card().getByRole('button', { name: 'Test again' })).toBeVisible();
+  await shot('test-real');
+  fs.copyFileSync(path.join(userData, 'workspace', 'lab', 'Lab', files()[0]!), path.join(os.tmpdir(), 'lab-test-real.json'));
 });

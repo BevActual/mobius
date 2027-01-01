@@ -1,7 +1,9 @@
 //! Lab: the model it looks inside, fetched only when the person asks for it, and the engine that reads it
 //! (`crates/mobius-lab`), a program of its own that runs while Lab is used. A model is never changed: what a page in Lab
 //! changes is a recipe in its file.
+pub mod copies;
 mod engine;
+pub mod job;
 pub mod test;
 
 use engine::Engine;

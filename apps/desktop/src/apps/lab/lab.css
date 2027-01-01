@@ -61,9 +61,9 @@
 
 /* Test. */
 .lab-test { height: auto; }
-.lab-test h3 { margin: var(--sp-7) 0 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.lab-test h3 { margin: var(--sp-8) 0 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .lab-runs { display: grid; gap: 2px; margin: var(--sp-6) -14px 0; }
-.lab-run { display: grid; grid-template-columns: 168px minmax(0, 1fr) 44px 64px 64px; align-items: center; gap: 14px; padding: 12px 14px; border: 0; border-radius: var(--radius-lg); background: none; color: inherit; font: inherit; text-align: right; cursor: default; }
+.lab-run { display: grid; grid-template-columns: 168px minmax(0, 1fr) 44px 64px 64px; align-items: center; gap: 14px; padding: 12px 14px; border: 0; border-radius: var(--radius-group); background: none; color: inherit; font: inherit; text-align: right; cursor: default; }
 .lab-view button.lab-run:hover { background: color-mix(in srgb, var(--fill) 50%, transparent); }
 .lab-view button.lab-run[aria-pressed="true"] { background: var(--fill); }
 .lab-run[aria-hidden] { align-items: end; padding-block: 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-tight); }
@@ -85,8 +85,14 @@
 .lab-table small { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .lab-table td[data-wrong] { color: var(--danger); font-weight: var(--fw-semibold); }
 .lab-inspector .lab-picks { gap: 0; padding: 0; border: 0; }
-.lab-picks > div { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 32px; }
-.lab-picks > div > span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.lab-picks > div:not([class]) { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 32px; }
+.lab-picks > div:not([class]) > span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.lab-copies { padding-top: 2px; }
+.lab-inspector .lab-copies .lab-link { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: default; }
+.lab-inspector .lab-copies .lab-link:hover { color: var(--ink); }
+.lab-copies li { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: var(--sp-3); min-height: 36px; list-style: none; }
+.lab-copies li > span:nth-child(2) { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.lab-coming { display: grid; gap: var(--sp-2); justify-items: start; padding-top: var(--sp-1); }
 
 /* The card. */
 .lab-inspector { display: flex; flex-direction: column; }

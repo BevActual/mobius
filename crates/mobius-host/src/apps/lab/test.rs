@@ -182,7 +182,7 @@ impl Run {
 }
 
 /// Why a model can't run with what is free now.
-fn too_big(size: u64, hardware: &Hardware) -> Option<String> {
+pub(super) fn too_big(size: u64, hardware: &Hardware) -> Option<String> {
     let fit = assess(size, hardware);
     (fit.fit == Fit::TooBig).then(|| format!("It needs about {:.0} GB of memory, and less is free now.", fit.needed as f64 / 1e9))
 }

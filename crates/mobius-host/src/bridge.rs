@@ -773,6 +773,9 @@ pub struct Bridge {
     /// Maps: a map's places in `maps/<folder>/<map>.json`, and the streets it has fetched, kept on this computer.
     maps: mobius_workspace::notes::Notes,
     streets: crate::apps::maps::Streets,
+    lab_copies: crate::apps::lab::copies::Copies,
+    /// The model on this computer that sorts mail, where one is chosen for it.
+    sorter: crate::apps::lab::job::JobModel,
     /// Forms (Apps lead): forms in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`).
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
@@ -1027,6 +1030,8 @@ impl Bridge {
             last_notice: Mutex::new(None),
             letters: Mutex::default(),
             models: OnceLock::new(),
+            sorter: crate::apps::lab::job::JobModel::new(model_memory.clone()),
+            lab_copies: crate::apps::lab::copies::Copies::new(emit.clone(), &data_dir.join("models")),
             lab_test: crate::apps::lab::test::Test::new(emit.clone(), calls::lab::keep(&data_dir, emit.clone()), model_memory.clone()),
             model_memory,
             quick: Mutex::new(None),
@@ -1494,6 +1499,8 @@ impl Bridge {
         self.device_clips.stop();
         self.device_models.stop();
         self.lab_test.stop();
+        self.lab_copies.stop();
+        self.sorter.end();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
