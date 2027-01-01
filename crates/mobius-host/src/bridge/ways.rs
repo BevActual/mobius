@@ -319,8 +319,10 @@ impl Bridge {
                         said.push_str(&wrong);
                     }
                     let now = std::fs::read_to_string(workspace.root().join(&path)).unwrap_or_default();
+                    let change = crate::apps::Changed { root: workspace.root(), path: &path, before: before.as_deref(), now: &now };
+                    said.push_str(&crate::apps::made::said(&change));
                     for check in crate::apps::checks_after(tool, &path) {
-                        said.push_str(&check(&crate::apps::Changed { root: workspace.root(), path: &path, before: before.as_deref(), now: &now }).unwrap_or_default());
+                        said.push_str(&check(&change).unwrap_or_default());
                     }
                     self.changed_here(&thing);
                 }

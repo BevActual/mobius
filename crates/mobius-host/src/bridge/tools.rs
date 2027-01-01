@@ -230,8 +230,10 @@ impl Bridge {
                 said.push_str(&wrong);
             }
             if !checks.is_empty() && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
+                let change = crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now };
+                said.push_str(&crate::apps::made::said(&change));
                 for check in checks {
-                    said.push_str(&check(&crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now }).unwrap_or_default());
+                    said.push_str(&check(&change).unwrap_or_default());
                 }
             }
             self.moved(&moved);

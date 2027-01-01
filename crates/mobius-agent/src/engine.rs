@@ -487,6 +487,9 @@ fn passing(error: &ProviderError) -> bool {
 /// Said to a model that told the person something was made or changed when nothing was.
 const NOTHING_CHANGED: &str = "(A check by Mobius, not written by the person.) Your last answer says you made or changed something, but no tool that makes or changes anything has worked since the person's message, so nothing was made or changed. If they asked for it, do it now with the right tool, then say in one sentence what you did. If you cannot, or it was done earlier, say so plainly. Do not mention this check.";
 
+/// Said when an answer ends on what the model is about to do, and it did not do it.
+const STOPPED_SHORT: &str = "(A check by Mobius, not written by the person.) Your last answer says what you are going to do next and then stops, so that has not been done. Do all of it now with your tools, then say in one or two sentences what you did. If something can't be done, say so plainly. If the person only asked for a plan, or asked you to wait, change nothing and give your answer again. Do not mention this check.";
+
 /// Said to a model that ended its turn on a step in another program that may not have worked, without looking.
 const LOOK_FIRST: &str = "(A check by Mobius, not written by the person.) Your last step in that program changed nothing that showed, or was not done, and you have not looked since. Look now with computer.read or computer.look and compare what is there with what the person asked for. If it did work, say so in one short sentence. If it did not, put it right if you can, then say what is done and what is not. Before pressing anything that sends, pays, deletes or confirms a second time, be sure the first time did not work. Do not mention this check.";
 
@@ -1010,6 +1013,10 @@ impl Engine {
         }
         let Some(Message::Assistant { text, .. }) = since.last() else { return None };
         let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
+        // A question ("How would you sort these?") may be answered with what would be changed; only looking is then a step left.
+        if !turn.setup.plan_only && let Some(step) = claims::stops_before(text) && (step == claims::Step::Look || !(turn.setup.read_only || claims::asks_for_nothing_new(asked))) {
+            return Some(STOPPED_SHORT.to_owned());
+        }
         // A small model now and then writes a call into its answer ("facts-calc(formulas=…)"), where it runs nothing. The
         // name as it is sent, with its dash, is no code anyone would write.
         if let Some(tool) = core.tools().into_iter().map(|t| crate::openai::to_wire_name(&t.name)).find(|t| t.contains('-') && text.contains(&format!("{t}(")) && !asked.contains(t.as_str())) {

@@ -10,6 +10,7 @@ pub mod files;
 pub mod forms;
 pub mod health;
 pub mod looked;
+pub mod made;
 pub mod media;
 pub mod messages;
 pub mod money;

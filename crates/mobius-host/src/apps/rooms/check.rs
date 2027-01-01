@@ -281,6 +281,19 @@ fn furnished(home: &Value, l: &Level, walls: &[Wall], rooms: &[Room], openings: 
     }
 }
 
+/// The floor areas of the rooms its walls close round, level by level, to a tenth of a square metre.
+pub fn areas(home: &Value) -> Vec<f64> {
+    let mut levels: Vec<&str> = list(home, "levels").iter().map(|l| words(l, "id")).collect();
+    levels.dedup();
+    levels.iter().flat_map(|level| {
+        let walls: Vec<Wall> = list(home, "walls").iter().filter(|w| words(w, "level") == *level).filter_map(|w| {
+            let (a, b) = (point(&w["a"])?, point(&w["b"])?);
+            (dist(a, b) >= 0.01).then(|| Wall { id: words(w, "id").to_owned(), a, b, thickness: w["thickness"].as_f64().unwrap_or(0.15) })
+        }).collect();
+        plan::rooms(&walls).iter().map(|r| (plan::area(&r.floor) * 10.0).round() / 10.0).collect::<Vec<_>>()
+    }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

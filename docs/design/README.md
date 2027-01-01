@@ -123,6 +123,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
 | [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
 | [App cards](app-cards.md) | Each app says once what it is, and the rest of Mobius reads it | Plan |
+| [Looking at what another model made](checking-what-a-model-made.md) | How Mobius looks at a picture, shot, song or voice before it says it is done | Plan, not built |
 | [Handing work over](handing-over.md) | One menu, "Use in…", for every two apps that fit | Partly built: pictures, lines, formatted words |
 | [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Built |
 

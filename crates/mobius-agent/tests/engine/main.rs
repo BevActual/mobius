@@ -200,6 +200,29 @@ fn checks(request: &mobius_agent::provider::ChatRequest) -> Vec<usize> {
 }
 
 #[test]
+fn an_answer_that_stops_before_the_work_is_sent_on_once() {
+    let about_to = "Two are paid already. Now I will create the workbook and a task for each.";
+    let mut w = world(10);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![text(about_to), calls("", vec![call("c1", "demo.echo", json!({}))]), text("The workbook is there.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Put what we owe in a workbook", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 3);
+    assert_eq!(checks(&provider.requests()[1]).len(), 1);
+    // Once a turn, and never when it was only asked how, or for a plan.
+    let provider = ScriptedProvider::new(vec![text(about_to), text(about_to)]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Put what we owe in a workbook", 2);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 2);
+    for (said, setup) in [("How would you keep track of what we owe?", TurnSetup::default()), ("Put it in a workbook", TurnSetup { read_only: true, ..TurnSetup::default() })] {
+        let provider = ScriptedProvider::new(vec![text(about_to)]);
+        let (mut turn, step) = w.engine.start_with(&w.core, vec![], said, 3, setup);
+        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+        assert_eq!(provider.requests().len(), 1, "{said}");
+    }
+}
+
+#[test]
 fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
     let claim = "I've created a note called Q3 summary with 3 bullet points.";
     let mut w = world(10);

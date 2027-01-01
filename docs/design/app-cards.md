@@ -144,6 +144,9 @@ What they look for, in this order: a file the app can't open; what the app would
 it does not know, a second thing with one id, a number past its end, a name of something that is not there); and the mistakes of the
 app's own work (walls that do not meet, stickies on top of each other, two lines of code run together, the bank's own figures changed).
 
+A new file's answer also says how much is in it ("It has 4 slides."), from `crates/mobius-host/src/apps/made.rs`: a small model said
+"with 5 slides" of the four it had written. An app whose files are made of things people count adds its words there.
+
 How a check that runs by itself behaves:
 
 - It runs after each change and reports only what that change made wrong. What was wrong before is the person's own work, and the
