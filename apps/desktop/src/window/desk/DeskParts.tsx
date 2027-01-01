@@ -53,3 +53,6 @@ const thingIn = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'age
 
 /** Three dots: the rest of what can be done with a row or a card. */
 export const Dots = () => <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15" cy="10" r="1.3" /></svg>;
+
+/** Asks Mobius about the card it is on, which opens up into the answer. */
+export const AskAbout = ({ name, onPress }: { name: string; onPress: () => void }) => <button type="button" className="dk-dots dk-ask-about" aria-label={`Ask about ${name}`} title="Ask about this" onClick={onPress}><MobiusMark size={16} /></button>;
