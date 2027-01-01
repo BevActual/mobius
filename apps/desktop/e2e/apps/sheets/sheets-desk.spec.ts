@@ -243,7 +243,7 @@ test('Undo takes a PivotTable\'s sheet out again, back to the table it was made 
 });
 
 test('a pivot starts from the chosen column and counts when the only numbers are an id; a chart of it is one press away, lying or standing as asked', async () => {
-  fs.writeFileSync(path.join(book(), 'Work.csv'), 'id,Name,App\n1,Fix the list,Tasks\n2,Move a page,Docs\n3,Sort by day,Tasks\n4,Name a table,Database\n5,Repeat weekly,Tasks\n');
+  fs.writeFileSync(path.join(book(), 'Work.csv'), 'id,Name,App\n1,Fix the list,Tasks\n2,Move a page,Docs\n3,Sort by day,Tasks\n4,Name a table,Database\n5,Repeat weekly,Tasks\n6,Ask Ruth,\n');
   await start();
   await shell().getByRole('tab', { name: 'Work', exact: true }).click();
   await cell('C3').click();
@@ -257,7 +257,10 @@ test('a pivot starts from the chosen column and counts when the only numbers are
   await expect(cell('B4')).toHaveAttribute('aria-selected', 'true');
   await add('Bar chart');
   const card = cards().locator('.sheet-chart');
-  await expect(card.getByRole('listitem')).toHaveText(['Database1', 'Docs1', 'Tasks3']);
+  await expect(card.getByRole('listitem')).toHaveText(['Database1', 'Docs1', 'Tasks3', '(empty)1']);
+  await expect(card.locator('strong')).toHaveText('Half are Tasks');
+  // The row with no app is counted too.
+  await expect(cell('B8')).toHaveText('6');
   await shot('pivot-bar');
   await shell().getByRole('button', { name: 'Chart type' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Column' }).click();
