@@ -16,4 +16,8 @@ retry?: string,
 /**
  * When the last turn failed: why, as the person was told.
  */
-why?: string, };
+why?: string, 
+/**
+ * The person took over its task: it is still "working", but does nothing until they hand back.
+ */
+theirs?: boolean, };
