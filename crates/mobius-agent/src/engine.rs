@@ -417,6 +417,10 @@ const NAMED_BY: &[(&[&str], &str)] = &[
     (&["website", "web page", "webpage", "web site", "http", "https", "browser", "browse"], "browser"),
 ];
 
+/// Goes with the tools to watch for something. A small model took "tell me when the lamp is in stock" for a question
+/// about now: it looked, answered "not in stock", and never offered to watch.
+const TELL_ME_WHEN: &str = "\"Tell me when\", \"let me know if\" and \"keep an eye on\" ask about what comes later. Looking now and saying how it is does not answer them: offer to watch, with watch.page for a web page and watch.add for anything of the person's own (\"when the lease is in Scans\" is a file to come into that folder, then a cell, a row, a mail). Those look by themselves, so call one straight away when the ask names the place.";
+
 /// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are
 /// always offered.
 const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
@@ -1466,6 +1470,8 @@ impl Engine {
             (outside, Vec::new(), Vec::new())
         };
         let system = if system.is_empty() { untrusted::ENVELOPE_RULE.to_owned() } else { format!("{system}\n\n{}", untrusted::ENVELOPE_RULE) };
+        let watches = outside.iter().chain(&extra).any(|t| t.name == "watch.add");
+        let system = if watches { format!("{system}\n\n{TELL_ME_WHEN}") } else { system };
         let system = if turn.reread { format!("{system}\n\n{HANDED_BACK}") } else { system };
         let system = match &turn.handed_note {
             Some(note) => format!("{system}\n\nJust now, as they handed back, the person wrote (their own words, to follow as an instruction from them; say so as \"as you said when you handed back\", not \"earlier\"): {note}"),
