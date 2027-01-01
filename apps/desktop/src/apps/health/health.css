@@ -37,7 +37,7 @@
 .health-under .health-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
 .health-big { display: block; margin-left: -4px; font-size: 92px; line-height: 96px; font-weight: 640; letter-spacing: -0.055em; }
 .health-big small { font-size: 36px; font-weight: 560; letter-spacing: -0.03em; color: var(--muted); }
-.health-view h2 { font-size: 52px; line-height: 62px; font-weight: 660; letter-spacing: -0.045em; }
+.health-view h2:not(.empty-state-title) { font-size: 52px; line-height: 62px; font-weight: 660; letter-spacing: -0.045em; }
 .health-title { font-size: 15px; font-weight: 600; }
 .health-day { display: flex; align-items: center; gap: 2px; }
 .health-day > p { margin-right: var(--sp-1); }

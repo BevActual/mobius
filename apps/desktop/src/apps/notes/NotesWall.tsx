@@ -19,7 +19,7 @@ import { cardWhen, faceOf, heldInPlace, writtenNote, type CardFace, type CardLin
 import { wallWay } from './wall-back';
 import { NOTE_DRAG, placeName, shownIn, usePlaced } from './NotesPlaces';
 import { bookOf } from './notes-places';
-import { arrived, leaving } from './wall-motion';
+import { arrived, leaving } from '../../common/library/wall-motion';
 import './notes-wall.css';
 
 /** Cards drawn at first, and with each step towards the foot. */

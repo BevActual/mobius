@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { slideChoices } from './ui/slide-choice';
 import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
 import { App } from './App';
@@ -96,6 +97,7 @@ async function start(): Promise<void> {
   // The saved preferences first (a moment, from this computer), so the window opens with the person's shortcuts working.
   await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(resolve, 1500))]);
 
+  slideChoices();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <WindowBoundary>

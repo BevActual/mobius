@@ -136,6 +136,8 @@ div.dk-doing { position: relative; min-width: 0; }
 :is(.dk-card, .dk-start-face) .files-recent-look { width: 100%; height: 100%; margin: 0; }
 .dk-card .files-recent-page { inset: 0; width: 125%; height: 125%; margin: 0; padding: 22px 26px; border-radius: 0; background: none; box-shadow: none; transform: scale(0.8); }
 :is(.dk-card, .dk-start-face) .files-recent-look > .wall-cover { width: auto; min-width: 100%; height: 100%; }
+/* A deck shows its whole first slide. */
+.dk-start-face .files-recent-look[data-kind="deck"] > .wall-cover { width: 100%; min-width: 0; height: auto; }
 :is(.dk-card, .dk-start-face) .files-recent-look:has(> .files-recent-page) { background: var(--raised); }
 :is(.dk-card, .dk-start-face) .files-recent-page[data-cells] { padding: 0; }
 .dk-card .files-recent-look[data-kind="pdf"] > img { width: 60%; }
