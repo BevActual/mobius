@@ -399,7 +399,7 @@ The rest of this page is the same either way.
   **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter, F2 or a letter types into a cell, Tab goes on
-  to the next one while typing (Shift+Tab back), Delete
+  to the next one while typing (Shift+Tab back; from the last cell it starts a new row), Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
 - **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a
