@@ -53,6 +53,7 @@ export function modelsCalls(): ModelsBridge {
     },
     usage: {
       query: (range) => call('usage', 'query', [range], () => []),
+      month: () => call('usage', 'month', [], () => null),
       clear: async () => { await call('usage', 'clear', [], () => null); },
       exportCsv: (csv) => call('usage', 'exportCsv', [csv], () => ({ ok: false as const, error: 'Export is not available here.' })),
       onChange: (listener) => on<unknown>('mobius:usage-changed', () => listener()),

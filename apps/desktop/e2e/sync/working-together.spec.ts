@@ -157,7 +157,7 @@ test('one switch and a code keep two computers in step, with no server and no ad
   const [studio, laptop] = [await copy('studio', { [at]: 'First.\n' }), await copy('laptop', { 'docs/Mine.md': 'Only here.\n' })];
   const settings = async (page: Page): Promise<Locator> => {
     await openSettings(page);
-    await goToSection(page, 'Sync and backup');
+    await goToSection(page, 'Computers and phones');
     const r = page.getByRole('region', { name: 'Settings' });
     await expect(r.getByRole('switch', { name: 'Keep my computers in step' })).not.toBeChecked();
     return r;

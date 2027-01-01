@@ -13,7 +13,7 @@ your team. You can always see, correct and forget what it remembers.
 
 ## What Mobius remembers
 
-**Settings › What Mobius remembers** shows every fact, grouped as About you, Preferences, Projects, People and Learned
+**Settings › Instructions and memory** shows every fact, grouped as About you, Preferences, Projects, People and Learned
 skills. Only you and your Mobius see it. It used to be the How I work page in Knowledge, and Ctrl+K still finds it by
 that name.
 

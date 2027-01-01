@@ -43,7 +43,7 @@ Pick a permission in the message box. The same choice is in **Settings › What 
 | **Ask me first** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › What Mobius can do › Always allowed**, where you can remove any of them. |
 | **Show me first** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
 | **Go ahead** | Like Show me first, but each turn's changes go in at once. **Undo** takes them back. |
-| **Auto** | Mobius runs on its own, and checks each step first. Your model **For quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
+| **Auto** | Mobius runs on its own, and checks each step first. Your model for **Quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
 
 ### What always asks
 
@@ -77,7 +77,7 @@ still mislead it, so use it for work you can undo. Turn it off in the same menu.
 ### Using other programs
 
 Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
-beside the message box or in **Settings › What Mobius can do › Other programs on this computer**.
+beside the message box or in **Settings › What Mobius can do › In other programs**.
 
 - While it is on, Mobius opens, reads, clicks and types in other programs without asking each time, whichever permission
   you chose, also **Ask me first**. Sending, paying, deleting and confirming there still ask.
@@ -95,7 +95,7 @@ No other kind of step can be allowed this way.
 
 ### Per-app access
 
-**Settings › What Mobius can do › What Mobius may do in each app** sets each app to
+**Settings › What Mobius can do › In apps** sets each app to
 **Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask as
 [above](#what-always-asks), whatever you pick here. A
 [space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.

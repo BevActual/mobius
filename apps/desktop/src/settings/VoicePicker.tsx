@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MOBIUS_VOICE, NANO_BASE_VOICES, type MyVoice } from '@mobius/shared';
+import { playAloud } from '../common/media/sound-devices';
 
 /** Each voice saying hello, kept with the app so a press is heard at once, before anything is downloaded. */
 const SAMPLES = Object.fromEntries(
@@ -49,7 +50,7 @@ export function VoiceCards({ mine, picked, waiting, onPick, onHear }: { mine: re
     const done = () => setPlaying((now) => (audio.current === player ? null : now));
     player.onended = done;
     setPlaying(card.key);
-    player.play().catch(done);
+    playAloud(player).catch(done);
   };
   const cards = voiceCards(mine, picked, all);
   const groups = all ? [['yours', 'Yours'], ['women', 'Women'], ['men', 'Men']] as const : [['', '']] as const;

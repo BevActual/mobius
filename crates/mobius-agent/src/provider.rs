@@ -93,8 +93,11 @@ pub enum ProviderError {
     #[error("{}", not_there(.model, .address, *.here))]
     NotThere { model: String, address: String, here: bool },
     /// The person's rule is on that only models on this computer are asked, and this one is elsewhere. Nothing was sent.
-    #[error("{} Choose a model on this computer in Settings, AI model, or turn Only this computer off there.", crate::only_here::refusal(.model))]
+    #[error("{} Choose a model on this computer in Settings, Models, or turn Only this computer off there.", crate::only_here::refusal(.model))]
     OnlyHere { model: String },
+    /// The person's limit for the month is reached, and this model is paid for by what it is asked. Nothing was sent.
+    #[error("{} Raise the limit in Settings, Models, Usage, or choose a model on this computer.", crate::only_here::month_used(.model))]
+    MonthUsed { model: String },
     #[error("the provider sent something unexpected: {0}")]
     Protocol(String),
     #[error("cancelled")]
@@ -103,9 +106,9 @@ pub enum ProviderError {
 
 fn not_there(model: &str, address: &str, here: bool) -> String {
     if here {
-        format!("{model} isn't answering: nothing is running at {address} on this computer, so nothing was sent. If Mobius runs it, start it in Settings, AI model, Models on this computer; if another program does, start that program. Then try again, or choose another model in Settings, AI model.")
+        format!("{model} isn't answering: nothing is running at {address} on this computer, so nothing was sent. If Mobius runs it, start it in Settings, Models, Models on this computer; if another program does, start that program. Then try again, or choose another model in Settings, Models.")
     } else {
-        format!("{model} isn't answering: {address} can't be reached. Check your connection and try again, or choose another model in Settings, AI model.")
+        format!("{model} isn't answering: {address} can't be reached. Check your connection and try again, or choose another model in Settings, Models.")
     }
 }
 

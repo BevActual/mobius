@@ -127,7 +127,7 @@ impl Bridge {
     }
 
     pub(super) fn focused(&self) -> bool {
-        self.dialogs.get().is_some_and(|d| d.window_focused())
+        !self.is_locked() && self.dialogs.get().is_some_and(|d| d.window_focused())
     }
 
     /// The window was brought to the front. If that follows closely on a notice about a conversation, the person most likely
@@ -142,10 +142,25 @@ impl Bridge {
     }
 
     /// Shows a notice; while testing it is recorded instead, because a test window never has the focus and nobody is watching.
+    /// Tells something for an app, as the person chose for it; false when it was not shown.
+    pub(super) fn tell_for(&self, app: &str, title: String, body: String) -> bool {
+        let prefs = lock(&self.preferences).get();
+        let told = notify::of_app(&prefs, app)
+            .map(|silent| Notice { kind: "reminder", title, body, conversation: None, silent })
+            .and_then(|n| notify::hush(n, notify::quiet_now(&prefs)));
+        if let Some(notice) = &told {
+            self.tell(notice);
+        }
+        told.is_some()
+    }
+
     pub(super) fn tell(&self, notice: &Notice) {
         if let Some(c) = &notice.conversation {
             *lock(&self.last_notice) = Some((c.clone(), std::time::Instant::now()));
         }
+        // Who wrote and what they said stay covered with the rest.
+        let hidden = (notice.kind == "reminder" && self.is_locked()).then(|| Notice { title: "Mobius".into(), body: "Something new. Open Mobius to see it.".into(), ..notice.clone() });
+        let notice = hidden.as_ref().unwrap_or(notice);
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
             lock(&self.notices).push(notice.to_json());
         } else if let Some(d) = self.dialogs.get() {

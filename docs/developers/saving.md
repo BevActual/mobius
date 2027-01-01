@@ -102,6 +102,31 @@ Left out of the copy: documents, the search index (made again from them), models
 clearing the history must clear all of it. A new file of a person's in a subfolder of the data folder needs a line in
 `INNER` in `before_update.rs`.
 
+## Backing up everything
+
+`mobius_save::backup` copies what is in Mobius to a folder the person chooses, every night or every week, and goes back to
+one (Settings › Storage and backup; the calls and the clock are in `bridge/calls/backup.rs`).
+
+```
+<chosen>/Mobius backup/<computer>/
+  Files/            the workspace, as it was the last time
+  Mobius/           the files the copy before a new version also takes: settings, lists, databases
+  Earlier/<id>/     what backup <id> replaced or found gone, in the same two folders
+  Lists/<id>.json   what belongs to backup <id>: every file with its size and time. Written last
+```
+
+- A file as it was in a backup is in the first `Earlier` folder after it that holds the file, or else in `Files` or `Mobius`.
+  So nothing is copied twice, a backup cut off half way spoils none before it, and the folder can be read without Mobius.
+- Databases are copied with `VACUUM INTO` while they are open. 30 backups are kept.
+- Never copied: vaults (`passwords`, `.kdbx`), anything named after a secret or a key, sign-ins and ties to other computers
+  (`TIES`), values typed as `env` or `headers` in `mcp.json`, visited pages, models and `node_modules`. A new file in the
+  data folder that holds a key needs a line in `TIES`. Keys belong in the system's own store, which is not in the folder.
+- Going back happens at the next start, before anything is opened and before the copy for a new version (`start.rs`). All of
+  it is first copied into `.going-back` in the data folder; only then does each file take its place, and what was there moves
+  to `backups/<id> before going back`. A start that is cut off goes on with it at the next one. Files made since stay. What is
+  there now is backed up before the person is asked to restart, so they can come back to it.
+- After a week without one while they are on, the window says so (`NoBackupNotice`).
+
 ## Data from released versions
 
 `crates/mobius-host/tests/fixtures/older/<version>/` holds a small data folder that a released version made, and what it

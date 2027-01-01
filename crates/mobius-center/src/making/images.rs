@@ -1,4 +1,4 @@
-//! Making pictures, for Photo, Design and Slides: the model chosen in Settings, AI model, Pictures, on a gateway that makes
+//! Making pictures, for Photo, Design and Slides: the model chosen in Settings, Models, Pictures, on a gateway that makes
 //! them. OpenRouter has one address for every maker's models (`POST /images`, reference pictures in `input_references`,
 //! what it cost in `usage.cost`). OpenAI makes new pictures at `/images/generations` and works from others at
 //! `/images/edits`; xAI does the same with its own names for the shape and the pictures.
@@ -63,7 +63,7 @@ pub fn find(gateway: &str, id: &str) -> Option<&'static ImageModel> {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": "images.generate",
-        "description": "Make a picture from a description, with the image model chosen in Settings, AI model, Pictures, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document, and what it cost when the service says. Each picture may cost money on the person's account, unless the model chosen runs on this computer.",
+        "description": "Make a picture from a description, with the image model chosen in Settings, Models, Pictures, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document, and what it cost when the service says. Each picture may cost money on the person's account, unless the model chosen runs on this computer.",
         "capability": "images.generate",
         "input_schema": { "type": "object", "properties": {
             "prompt": { "type": "string", "description": "What the picture shows, its style and its mood, in a few sentences." },
@@ -148,7 +148,7 @@ fn cost(model: &str, usage: &Value) -> Option<f64> {
 }
 
 fn made(model: &str, body: &Value) -> Result<Made, String> {
-    let data = body.pointer("/data/0/b64_json").and_then(Value::as_str).filter(|d| !d.is_empty()).ok_or("The image service answered without a picture. Choose a model that makes pictures in Settings, AI model, Pictures.")?;
+    let data = body.pointer("/data/0/b64_json").and_then(Value::as_str).filter(|d| !d.is_empty()).ok_or("The image service answered without a picture. Choose a model that makes pictures in Settings, Models, Pictures.")?;
     let ext = ending(data).ok_or("The image service answered with a kind of picture Mobius cannot keep.")?;
     Ok(Made { data: data.to_owned(), ext, cost: cost(model, &body["usage"]) })
 }
@@ -239,7 +239,7 @@ fn multipart(boundary: &str, fields: &[(&str, &str)], files: &[(&str, &str, &[u8
 pub fn fill(to: &Service, picture: &str, mask: &str, marked: &str, prompt: &str) -> Result<String, String> {
     let model = to.model.as_str();
     if !can_fill(&to.gateway, model) {
-        return Err(format!("{model} cannot fill part of a picture. Choose another picture model in Settings, AI model, Pictures."));
+        return Err(format!("{model} cannot fill part of a picture. Choose another picture model in Settings, Models, Pictures."));
     }
     let ask = if prompt.trim().is_empty() { "Remove what is in the marked part and fill it with what would be behind it, matching the rest of the picture." } else { prompt.trim() };
     if to.gateway != "openai" {

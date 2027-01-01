@@ -86,7 +86,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
   (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **AI services** (not Gateways or Providers), **Home** (the name people see for the Agent
   app; its section heading stays `## Agent` so Learn can find it). Code names appear only
   in `developers/` and `adr/`, in `code` style.
-- **Menu paths:** with `›`, in bold: **Settings › AI model › Usage**.
+- **Menu paths:** with `›`, in bold: **Settings › Models › Usage**.
 - **Keys:** as written on a Windows keyboard: Ctrl+K, Shift+Tab, Esc.
 
 ## Style

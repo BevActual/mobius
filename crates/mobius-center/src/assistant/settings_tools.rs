@@ -203,7 +203,7 @@ mod tests {
         for field in [
             "approvalMode", "appAccess", "websiteUse", "websiteRules", "computerUse", "agentPrivateUrls", "notifyNeedsYou", "liveStartWord", "installedApps", "quickModel", "imageModel", "videoModel", "hearingModel", "hearingUrl",
             "listenWith", "listenUrl", "speakWith", "speakUrl", "soundUrl", "loopUrl", "autoUpdate", "keybindings", "mailImagesFrom", "mailSignatures",
-            "foresight", "foresightMost", "foresightLooks", "foresightStop", "foresightModel", "foresightWriter",
+            "foresight", "foresightMost", "foresightLooks", "foresightStop", "monthLimit", "foresightModel", "foresightWriter",
         ] {
             assert!(split(&json!({ "changes": { field: true } })).is_err(), "{field}");
             // Nor beside one that is allowed: the whole change is refused.

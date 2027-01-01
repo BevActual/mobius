@@ -11,7 +11,8 @@
   --side-icon: color-mix(in srgb, var(--ink) 62%, transparent);
   --side: var(--frame);
   --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
-  --page: var(--raised);
+  /* One ground for every app's page, its bar and its lists, in every theme. */
+  --page: var(--paper);
   /* The chosen one in a list of people, letters or logins: a soft ground, whatever app it is in. A group of rows on a
      page has a fainter one, and no lines. */
   --row-pick: color-mix(in srgb, var(--ink) 7%, transparent);
@@ -183,7 +184,6 @@
 /* A list that stands beside the page and folds away (`stands`, docs/design/apps-and-the-desk.md, The list at the left): one
    ground with the page, as Contacts and Notes have it, with no column of its own and no header. */
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands], .app[data-one] .ui-dock[data-stands] { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page-light, var(--page)); }
-:root:not([data-panels="flat"]) .app[data-one] .ui-panels:not([data-app="files"]) > .ui-dock[data-stands] { background: var(--paper); }
 .ui-dock[data-stands] > .ui-panel > .ui-panel-head { display: none; }
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands] + .ui-panels-main > .ui-panels-content { box-shadow: none; }
 .app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table, .side-new-row) { min-height: 36px; border-radius: 12px; }
@@ -271,7 +271,11 @@
 /* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
    Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
 .app[data-one][data-settings] { --one-tint: #6b7280; }
-:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--side); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--page); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-dock, .app[data-one][data-settings] .settings-frame .ui-dock { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page); box-shadow: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-panel > .ui-panel-head { display: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-panels-main > .ui-panels-content { border: 0; box-shadow: none; }
 .app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }

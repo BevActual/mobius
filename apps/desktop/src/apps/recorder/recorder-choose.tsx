@@ -4,28 +4,9 @@ import type { RecordingSource } from '@mobius/shared';
 import { Busy, Button, Dialog, Switch } from '../../ui';
 import { KIND_ICONS, PAGE, PART, WINDOW } from './recorder-icons';
 import type { RecorderChoice, RecorderState } from './recorder-state';
+import { useDevices } from '../../common/media/sound-devices';
 
 type Sources = Awaited<ReturnType<NonNullable<typeof window.mobius.recording>['sources']>>;
-
-/**
- * The cameras or microphones there are, looked for only while `on`: asking starts the window's own video and sound
- * services, tens of megabytes that stay. What was found is still known once it is off.
- */
-export function useDevices(kind: 'videoinput' | 'audioinput', on: boolean): { id: string; name: string }[] {
-  const [list, setList] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => {
-    if (!on) return undefined;
-    let live = true;
-    const read = () => void navigator.mediaDevices?.enumerateDevices().then((all) => {
-      // Names come only once the person has allowed the device; without one there is nothing to choose by.
-      if (live) setList(all.filter((d) => d.kind === kind && d.label && d.deviceId && !['default', 'communications'].includes(d.deviceId)).map((d) => ({ id: d.deviceId, name: d.label })));
-    }).catch(() => undefined);
-    read();
-    navigator.mediaDevices?.addEventListener?.('devicechange', read);
-    return () => { live = false; navigator.mediaDevices?.removeEventListener?.('devicechange', read); };
-  }, [kind, on]);
-  return list;
-}
 
 /** Which camera or microphone, where there is more than one. */
 export function DevicePick({ label, usual = 'The usual one', list, value, set }: { label: string; usual?: string; list: { id: string; name: string }[]; value: string; set: (id: string) => void }) {

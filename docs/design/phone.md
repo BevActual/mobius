@@ -25,7 +25,7 @@ The phone is a window onto the computer. What it shows, it asks for, so it needs
 server.
 
 1. The computer and each phone make a key of their own. Neither key ever leaves its device.
-2. Settings › Sync and backup › Connect a phone shows a code to scan. It holds the computer's public key, the relay's address and a one-time word, good for
+2. Settings › Computers and phones › Connect a phone shows a code to scan. It holds the computer's public key, the relay's address and a one-time word, good for
    one phone and ten minutes. Five wrong words end it.
 3. From then on the computer knows the phone by its key. Removing a phone hangs up on it and leaves the others alone.
 4. A web page can't open a direct connection to a computer, so a relay carries what they say, sealed between the two keys.
@@ -78,7 +78,7 @@ the store would have these.
 | `crates/mobius-host/src/sync/phone.rs` | Opens it once a phone is wanted, and hands each question to the window |
 | `apps/desktop/src/mobius/phone-answers.ts` | What Mobius answers |
 | `apps/desktop/src/mobius/phone-apps.ts` | What the apps' pages show, and what a press there does. A new app is added here |
-| `apps/desktop/src/settings/Phones.tsx` | Settings › Sync and backup › Phones |
+| `apps/desktop/src/settings/Phones.tsx` | Settings › Computers and phones › Phones |
 | `apps/phone` | The page: `App.tsx` holds what is open, `here.tsx` what every page uses, and each app has a file. `link/` is its end of the link, in Rust, built for browsers |
 
 To try all of it on one computer, run a relay there, then in `apps/phone` `npm run link` and `npm run build`, and in

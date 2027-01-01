@@ -185,7 +185,7 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
   const preferences = usePreferences();
   // Best fit: short questions go to the quick model chosen in Settings. Without one it changes nothing, so it is off.
   const [bestFitOn, setBestFitOn] = useState(loadBestFit);
-  // Settings › AI model has the same switch.
+  // Settings › Models has the same switch.
   useEffect(() => {
     const read = () => setBestFitOn(loadBestFit());
     window.addEventListener(BEST_FIT_EVENT, read);

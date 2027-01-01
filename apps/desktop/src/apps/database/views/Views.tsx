@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from '../../../common/basics/ContextMenu';
-import { BAR_ICONS, Button, Dialog, OneBarTools, useListPlace, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarTools, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
 import { EmptyState } from '../../../common/basics/EmptyState';
+import { WorkWall } from '../../../common/library/WorkWall';
+import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
 import { APP_ICONS } from '../../../common/basics/Rail';
@@ -230,6 +232,20 @@ interface Props {
   databases?: readonly DbInfo[];
 }
 
+/** A dashboard by its picture: where its tiles stand, each in its app's color. */
+function ViewCover({ path, modified }: { path: string; modified: number }) {
+  const [tiles, setTiles] = useState<readonly Tile[]>([]);
+  useEffect(() => {
+    let gone = false;
+    void window.mobius.views?.read(path).then((got) => {
+      const read = isNotesFailure(got) ? null : parseView(got.content);
+      if (!gone && read && 'view' in read) setTiles(read.view.tiles.slice(0, 8));
+    }, () => undefined);
+    return () => { gone = true; };
+  }, [path, modified]);
+  return <span className="wall-cover views-cover" aria-hidden="true">{tiles.map((t) => <span key={t.id} data-app={tileKind(t.kind).app} data-wide={t.size === 'wide' || undefined}><svg viewBox="0 0 20 20">{APP_ICONS[tileKind(t.kind).app]}</svg></span>)}</span>;
+}
+
 /** One view: its tiles in a grid, each live from its app. Edit rearranges them; Mobius's changes come dashed. */
 export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases = [] }: Props) {
   const schedules = useSchedules();
@@ -261,13 +277,17 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const proposed = useMemo(() => (view && beforeView !== undefined ? changedTiles(beforeView, view) : new Set<string>()), [view, beforeView]);
   const gone = useMemo(() => (view && beforeView !== undefined ? removedTiles(beforeView, view) : []), [view, beforeView]);
 
-  const listPlace = useListPlace();
   if (!views.page) {
     if (!views.loaded) return <section className="views-page" aria-label="Dashboards"><div className="views-scroll"><Placeholder /></div></section>;
     const none = views.notebooks.every((nb) => nb.pages.length === 0);
+    if (!none) return (
+      <section className="views-page empty" data-wall aria-label="Dashboards">
+        <WorkWall notes={views} app="views" item="dashboard" items="dashboards" onNew={() => newView(views)} onOpen={(f) => void views.open(f.path, f.title)} cover={(f) => <ViewCover path={f.path} modified={f.modified} />} />
+      </section>
+    );
     return (
       <section className="views-page" aria-label="Dashboards">
-        <EmptyState app="views" title={none ? 'No dashboards yet' : `Choose a dashboard ${listPlace}`} line={none ? 'A dashboard puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New dashboard', run: () => newView(views) }} />
+        <EmptyState app="views" title="No dashboards yet" line="A dashboard puts your tasks, calendar, notes and tables on one page." action={{ label: 'New dashboard', run: () => newView(views) }} />
       </section>
     );
   }

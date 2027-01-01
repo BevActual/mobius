@@ -7,6 +7,7 @@ mod accounts;
 mod assistants;
 mod browser;
 mod calls;
+pub use calls::Who;
 mod code;
 mod conversations;
 mod documents;
@@ -612,6 +613,22 @@ pub trait Dialogs: Send + Sync {
     fn window_focused(&self) -> bool;
     /// Tell the person something, outside the window.
     fn show_notice(&self, notice: &Notice);
+    /// How long nobody has touched the computer, in any program.
+    fn idle(&self) -> Duration {
+        Duration::ZERO
+    }
+    /// Whether the screen is being kept on, as a film or a call does.
+    fn is_watching(&self) -> bool {
+        false
+    }
+    /// Whether this computer can tell who someone is (Windows Hello is set up).
+    fn can_ask_who(&self) -> bool {
+        false
+    }
+    /// Has the computer ask who this is, over the window. Returns when it is answered.
+    fn ask_who(&self, _why: &str) -> Who {
+        Who::NotSetUp
+    }
     /// The system's way of stopping the computer sleeping.
     fn awake_blocker(&self) -> Box<dyn Blocker>;
     /// The system's global shortcut registration.
@@ -828,7 +845,7 @@ pub struct Bridge {
     device_sing: Arc<crate::sound::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
     device_studio: Arc<crate::sound::sound_local::DeviceSound>,
-    /// The listening model on this computer (Settings, AI model, Hearing).
+    /// The listening model on this computer (Settings, Models, Hearing).
     device_listener: Arc<crate::sound::sound_local::DeviceSound>,
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
     device_pictures: Arc<crate::sound::sound_local::DeviceSound>,
@@ -916,6 +933,10 @@ pub struct Bridge {
     antigravity: Arc<crate::model::antigravity::Antigravity>,
     /// This bridge, once it is shared: Antigravity's turns run on threads of their own and report back through it.
     me: OnceLock<std::sync::Weak<Bridge>>,
+    /// One backup at a time.
+    backing_up: std::sync::atomic::AtomicBool,
+    /// Covered until the person says who they are (calls/away.rs).
+    locked: std::sync::atomic::AtomicBool,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
@@ -1059,6 +1080,7 @@ impl Bridge {
             only_here: {
                 let rule = crate::model::only_here::OnlyHere::open(data_dir.join("only-here.json"));
                 agent.keep_to(rule.shared());
+                agent.keep_within(rule.month());
                 rule
             },
             agent,
@@ -1126,6 +1148,8 @@ impl Bridge {
             copilot_command: Mutex::new(None),
             antigravity: Arc::new(crate::model::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
             me: OnceLock::new(),
+            backing_up: std::sync::atomic::AtomicBool::new(false),
+            locked: std::sync::atomic::AtomicBool::new(false),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1368,6 +1392,9 @@ impl Bridge {
             ("circuits", _) => self.circuits_calls(method, args),
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
+            ("backup", _) => self.backup_calls(method, args),
+            ("lock", _) => self.lock_calls(method),
+            ("taken", _) => self.space_calls(method),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
             ("lab", _) => self.lab_calls(method, args),
@@ -1606,6 +1633,10 @@ impl Bridge {
                 }
                 if before["computerUse"] != value["computerUse"] {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
+                }
+                if ["monthLimit", "monthTellAt"].iter().any(|k| before[k] != value[k]) {
+                    self.look_at_month();
+                    (self.emit)("mobius:usage-changed", json!({}));
                 }
                 if ["appAccess", "computerUse", "websiteUse", "websiteRules"].iter().any(|k| before[k] != value[k]) {
                     if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {

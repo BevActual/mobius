@@ -72,7 +72,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   // Messages' accounts (from the Messages app).
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
   // Docs and Notes on every computer, through a Mobius server; and every setting in one file.
-  sync: (props) => (props.subpage === 'backup' ? <AdvancedSection {...props} /> : props.subpage === 'computers' ? <><YourComputers highlight={props.highlight} /><Phones highlight={props.highlight === 'phones'} /></> : <ServerSyncSettings highlight={props.highlight} />),
+  storage: AdvancedSection,
+  sync: (props) => (props.subpage === 'computers' ? <><YourComputers highlight={props.highlight} /><Phones highlight={props.highlight === 'phones'} /></> : <ServerSyncSettings highlight={props.highlight} />),
   apps: (props) => <AppsSettings {...props} />,
   launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
@@ -105,7 +106,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   const results = useRef<HTMLUListElement>(null);
   const current = findSection(section);
   const parent = current?.parent ? findSection(current.parent) : undefined;
-  const under = sectionsUnder(section, isInstalled);
+  const under = sectionsUnder(section, isInstalled).filter((s) => !current?.subpages.some((page) => page.leadsTo === s.id));
   const hits = useMemo(() => searchSettings(query), [query]);
   const View = VIEWS[section];
   // Another section, page or account turns the page: it rises out of a light fade, as System Settings does.
@@ -120,6 +121,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   // The app sidebar (zone 2), from the shared pieces: search, then the sections under their headings, as in System Settings.
   const nav = (
     <AppSidebar label="Sections">
+      <p className="settings-side-title" aria-hidden="true">Settings</p>
       <label className="settings-search">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
         <input type="search" aria-label="Search settings" title="Search settings (Ctrl+F)" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
@@ -262,13 +264,14 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   const split = current?.linksAfter ?? current?.subpages.length;
   const group = (page: SettingsSubpage) => current && (
     <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
-    {(current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.label}</h3>}
+    {!page.bare && (current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.leadsTo ? <button type="button" className="settings-group-link" onClick={() => go(page.leadsTo!)}><span>{page.label}</span><svg className="settings-link-go" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.500 3 7.500 6 4.500 9" /></svg></button> : page.label}</h3>}
     <div className="settings-card"><PageBoundary key={`${section}.${page.id}`}><View subpage={page.id} highlight={highlight} onGo={(id, sub, row) => go(id, sub, row)} onOpen={(next) => { if (next) go(section, page.id, undefined, next); }} {...rest} /></PageBoundary></div>
   </section>
   );
   /** The rows that lead to the pages under this one. */
   const links = current && under.length > 0 && (
     <section className="settings-group" aria-label={`More in ${current.label}`}>
+      {current.linksLabel && <h3 className="settings-group-title">{current.linksLabel}</h3>}
       <ul role="list" className="settings-card settings-links">
         {under.map((item) => (
           <li key={item.id}>

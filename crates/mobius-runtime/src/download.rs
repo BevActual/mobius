@@ -58,7 +58,9 @@ fn io(error: &std::io::Error) -> DownloadError {
     DownloadError::Io(error.to_string())
 }
 
-fn free_space(path: &Path) -> Option<u64> {
+/// What is free on the disk that holds `path`.
+#[must_use]
+pub fn free_space(path: &Path) -> Option<u64> {
     let path = fs::canonicalize(path).ok()?;
     let disks = sysinfo::Disks::new_with_refreshed_list();
     disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space)

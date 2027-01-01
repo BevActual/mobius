@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { heardFrom } from '../common/media/sound-devices';
 
 export type DictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -79,7 +80,7 @@ export function useDictation(onText: (text: string) => void, maxSeconds = MAX_RE
     setProblem(null);
     setSetup(false);
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = await navigator.mediaDevices.getUserMedia({ audio: heardFrom() });
       stream.current = media;
       const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type));
       const next = new MediaRecorder(media, preferred ? { mimeType: preferred } : undefined);

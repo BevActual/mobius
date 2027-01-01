@@ -2,19 +2,19 @@ import { useState } from 'react';
 import { APPS, appName, isInstalled, isListed, type AppInfo } from '../apps';
 import { APP_ICONS } from '../common/basics/Rail';
 import { appSettings, type AppOption, type NumberOption, type TextOption } from './app-settings';
-import { FOLDED_INTO_APP, settingPath, type SectionId } from './manifest';
+import { FOLDED_INTO_APP, findSection, settingPath, type SectionId } from './manifest';
 import { MailAccountsSettings } from '../apps/mail/MailAccounts';
 import { CalendarAccountsSettings } from '../apps/calendar/CalendarAccounts';
 import { ContactsAccountsSettings } from '../apps/contacts/ContactsAccounts';
 import { MessagesAccountsSettings } from '../apps/messages/MessagesAccounts';
 import { Empty, Row } from './primitives';
-import { AppAccessChoice, Choice, hasAppAccess, Toggle, type SectionProps } from './sections';
+import { AppAccessChoice, BrowserSection, Choice, hasAppAccess, Toggle, type SectionProps } from './sections';
 
 /** The apps that get a page: every app added, not Home and not a mode folded into another app. */
 export const appsWithPages = (): AppInfo[] =>
   APPS.filter((app) => app.available && isListed(app) && isInstalled(app.id) && app.id !== 'agent').sort((a, b) => a.name.localeCompare(b.name));
 
-const AppIcon = ({ id, large }: { id: string; large?: boolean }) => (
+export const AppIcon = ({ id, large }: { id: string; large?: boolean }) => (
   <svg className={large ? 'app-settings-icon large' : 'app-settings-icon'} viewBox="0 0 20 20" aria-hidden="true" data-app={id} style={{ background: `var(--app-${id}, var(--muted))` }}>{APP_ICONS[id]}</svg>
 );
 const Chevron = () => <svg className="acct-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg>;
@@ -74,8 +74,9 @@ function FoldedAccounts({ section, highlight }: { section: SectionId; highlight:
   return null;
 }
 
-/** One app's page: what Mobius may do there, its options under their headings, then where its accounts are. */
-function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: AppInfo } & Pick<SectionProps, 'highlight' | 'preferences' | 'onPreferences' | 'onGo'>) {
+/** One app's page, in the same order in every app: how it shows things, what it is signed in to, then what Mobius may do there. */
+function AppPage({ app, ...section }: { app: AppInfo } & SectionProps) {
+  const { highlight, preferences, onPreferences, onGo } = section;
   const { options, links: allLinks = [] } = appSettings(app.id);
   // Accounts shown here in full; other links lead to their part of Settings.
   const folded = allLinks.filter((link) => FOLDED_INTO_APP[link.section] === app.id);
@@ -84,7 +85,7 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
   const access = hasAppAccess(app.id);
   return (
     <div className="acct-page app-settings-page" data-setting={`apps.${app.id}`}>
-      <p className="settings-crumb">Apps › {app.name}</p>
+      <p className="settings-crumb"><button type="button" className="settings-up" onClick={() => onGo?.('apps')}>Apps</button> › {app.name}</p>
       <div className="acct-head">
         <AppIcon id={app.id} large />
         <div className="acct-head-text">
@@ -92,16 +93,13 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           <p className="acct-state">{summary(app)}</p>
         </div>
       </div>
-      {access && (
-        <section className="settings-group" aria-label="Mobius in this app">
-          <h3 className="settings-group-title">Mobius in {app.name}</h3>
-          <div className="settings-card">
-            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules." highlight={highlight === 'access'}>
-              <AppAccessChoice app={app.id} preferences={preferences} onPreferences={onPreferences} />
-            </Row>
-          </div>
+      {/* The Browser's own settings are all here; they have no page beside this one. */}
+      {app.id === 'browser' && findSection('browser')!.subpages.map((page) => (
+        <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
+          <h3 className="settings-group-title">{page.label}</h3>
+          <div className="settings-card"><BrowserSection {...section} subpage={page.id} /></div>
         </section>
-      )}
+      ))}
       {groups.map((group) => (
         <section key={group || 'options'} className="settings-group" aria-label={group || 'Options'}>
           <h3 className="settings-group-title">{group || 'Options'}</h3>
@@ -110,7 +108,7 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           </div>
         </section>
       ))}
-      {folded.map((link) => (
+      {folded.filter((link) => link.section !== 'browser').map((link) => (
         <section key={link.section} className="settings-group" aria-label="Accounts">
           <h3 className="settings-group-title">Accounts</h3>
           <div className="settings-card"><FoldedAccounts section={link.section} highlight={highlight} /></div>
@@ -131,6 +129,16 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           </ul>
         </section>
       )}
+      {access && (
+        <section className="settings-group" aria-label="Mobius in this app">
+          <h3 className="settings-group-title">Mobius in {app.name}</h3>
+          <div className="settings-card">
+            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules." highlight={highlight === 'access'}>
+              <AppAccessChoice app={app.id} preferences={preferences} onPreferences={onPreferences} />
+            </Row>
+          </div>
+        </section>
+      )}
       {!access && options.length === 0 && allLinks.length === 0 && <Empty>{app.name} has nothing to set yet.</Empty>}
     </div>
   );
@@ -140,23 +148,18 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
  * Settings › Apps › All apps: every app added, A to Z, each opening its own page (as System Settings opens an
  * account from Internet Accounts). The pages are drawn from app-settings.ts, so a new option is one row there.
  */
-export function AppsSettings({ detail, onOpen, highlight, preferences, onPreferences, onGo }: SectionProps) {
+export function AppsSettings(props: SectionProps) {
+  const { detail, onOpen } = props;
   const apps = appsWithPages();
   const open = detail ? apps.find((a) => a.id === detail) : undefined;
-  if (detail && open) return <AppPage app={open} highlight={highlight} preferences={preferences} onPreferences={onPreferences} {...(onGo ? { onGo } : {})} />;
+  if (detail && open) return <AppPage {...props} app={open} />;
   if (detail) return <Empty>{appName(detail)} isn't added. Add it from Store to see its settings.</Empty>;
   return (
-    <ul className="conn-list" aria-label="Apps">
-      {apps.map((app) => (
-        <li key={app.id} className="conn-row acct-row">
-          <button type="button" className="acct-row-button" onClick={() => onOpen?.(app.id)}>
-            <AppIcon id={app.id} />
-            <span className="conn-main">
-              <span className="conn-account">{app.name}</span>
-              <span className="conn-service">{summary(app)}</span>
-            </span>
-            <Chevron />
-          </button>
+    <ul className="app-wall" aria-label="Apps">
+      {/* Store is the row under them: it is where apps come from. */}
+      {apps.filter((app) => app.id !== 'skills').map((app) => (
+        <li key={app.id}>
+          <button type="button" title={summary(app)} onClick={() => onOpen?.(app.id)}><AppIcon id={app.id} /><span>{app.name}</span></button>
         </li>
       ))}
     </ul>

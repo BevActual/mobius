@@ -15,11 +15,13 @@ to page and attaches files from your workspace.
 
 ## If you want it stricter
 
-**Settings › What Mobius can do › What Mobius may do in each app** sets Browser to **Always ask**: then Mobius asks at every
-round of steps, not once for the site. **Off** keeps it out of web pages.
+**Settings › What Mobius can do**, under **Where it differs**, has a part for websites. **Fill in, tick and click** is asked
+**Once for each job**, or **Ask every time**: then Mobius asks at every round of steps, not once for the site.
 
-One website can have a rule of its own: **Ask every time**, or **Only look**, where Mobius reads the page and never
-fills in or presses anything. The rule covers all of that site.
+One website can have a rule of its own: type its address under **Add a website**, then choose **Ask every time**, or **Only
+look**, where Mobius reads the page and never fills in or presses anything. The rule covers all of that site.
+
+To keep Mobius out of web pages altogether, set Browser to **Off** under **In apps**.
 
 ## What it can't do
 
