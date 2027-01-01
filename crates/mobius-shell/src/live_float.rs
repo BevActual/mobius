@@ -294,7 +294,7 @@ fn placed_right(app: &App, shape: Shape) -> bool {
 /// A program fills the screen in front (a film, a game, a presentation), as Windows tells apps that would otherwise
 /// show a notification.
 #[cfg(windows)]
-fn full_screen_in_front() -> bool {
+pub(crate) fn full_screen_in_front() -> bool {
     use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     // SAFETY: a plain query with no arguments.
     unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))
@@ -312,7 +312,7 @@ fn in_the_way(full_screen: bool, card: bool, state: &Value) -> bool {
 }
 
 fn out_of_the_way(app: &App, state: &Value) -> bool {
-    in_the_way(full_screen_in_front(), crate::float::showing(app), state)
+    in_the_way(full_screen_in_front() || crate::desk_over::showing(), crate::float::showing(app), state)
 }
 
 /// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.

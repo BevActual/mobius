@@ -125,6 +125,8 @@ export interface PreferencesSettings {
   clock: ClockChoice;
   /** Minimising the window hides it to the tray (the notification area), off the taskbar. */
   minimizeToTray: boolean;
+  /** Leaves the keys for Mobius from anywhere to a program that fills the screen: a game, a film, slides. */
+  leaveKeysInFullScreen: boolean;
   /** The language Mobius's own words are shown in. */
   language: LanguageId;
   /** How much text a local model keeps in view. More uses more graphics memory. */
@@ -295,7 +297,7 @@ export const NOTICE_USUAL: Record<NoticeApp, NoticeHow> = { calendar: 'sound', m
 export const noticeOf = (p: Pick<PreferencesSettings, 'appNotices' | 'notifyDownloads'>, app: NoticeApp): NoticeHow =>
   app === 'browser' && !p.notifyDownloads ? 'off' : p.appNotices?.[app] ?? NOTICE_USUAL[app];
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, leaveKeysInFullScreen: true, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -311,6 +313,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
   clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
+  leaveKeysInFullScreen: isFlag,
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),
   localRest: (v): v is number => v === 0 || v === 10 || v === 60,

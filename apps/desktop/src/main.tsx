@@ -7,6 +7,7 @@ import { App } from './App';
 import { WindowBoundary } from './window/AppBoundary';
 import { LockGate } from './window/LockGate';
 import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
+import { DeskOver, isDeskOverWindow } from './window/desk/over/DeskOver';
 import { LiveWindow, isLiveBarWindow } from './live/LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './apps/recorder/RecorderBar';
 import { RecorderPin, isRecorderPinWindow } from './apps/recorder/RecorderPin';
@@ -71,7 +72,7 @@ else await start();
 
 async function start(): Promise<void> {
   // The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
-  const mainWindow = !isFloatWindow() && !isLiveBarWindow();
+  const mainWindow = !isFloatWindow() && !isLiveBarWindow() && !isDeskOverWindow();
   if (mainWindow) await carryOverViewState();
 
   // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
@@ -106,7 +107,7 @@ async function start(): Promise<void> {
     <StrictMode>
       <WindowBoundary>
       <MotionRoot>
-        {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+        {isFloatWindow() ? <FloatWindow /> : isDeskOverWindow() ? <DeskOver /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
         {/* Recorder's bar has only its clock and its buttons, which stop a recording. */}
         {!isRecorderBarWindow() && <LockGate locked={locked} small={!mainWindow} />}
       </MotionRoot>

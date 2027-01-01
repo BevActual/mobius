@@ -868,6 +868,7 @@ mod browser {
         keys: Arc<std::sync::Mutex<Vec<String>>>,
         forwarded: std::sync::atomic::AtomicUsize,
         launched: std::sync::atomic::AtomicUsize,
+        desks: std::sync::atomic::AtomicUsize,
     }
     struct SpyKeys(Arc<std::sync::Mutex<Vec<String>>>);
     impl mobius_host::quick_entry::Registrar for SpyKeys {
@@ -919,6 +920,9 @@ mod browser {
         }
         fn show_launcher(&self) {
             self.0.launched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn show_desk(&self) {
+            self.0.desks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -1043,6 +1047,30 @@ mod browser {
         keys["launcherAnywhere"] = json!("");
         call(&b, "preferences", "set", json!([{ "keybindings": keys }]));
         assert_eq!(call(&b, "window", "launcherKeyActive", json!([])), json!(false), "turned off");
+    }
+
+    #[test]
+    fn a_program_that_fills_the_screen_keeps_ctrl_space_and_the_desk_s_key_comes_over_it() {
+        let (b, spy, _d) = with_spy();
+        b.enable_test_hooks();
+        let held = || spy.keys.lock().unwrap().clone();
+        let (space, home) = ("CommandOrControl+Space".to_owned(), "Alt+Home".to_owned());
+        assert!(held().contains(&space) && !held().contains(&home), "a browser keeps its own Alt+Home");
+        b.set_full_screen(true);
+        assert!(!held().contains(&space) && held().contains(&home), "{:?}", held());
+        call(&b, "test", "deskKeyPress", json!([]));
+        assert_eq!(spy.desks.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Turned off while the program is there: the keys are Mobius's everywhere again.
+        call(&b, "preferences", "set", json!([{ "leaveKeysInFullScreen": false }]));
+        assert!(held().contains(&space) && held().contains(&home), "{:?}", held());
+        call(&b, "preferences", "set", json!([{ "leaveKeysInFullScreen": true }]));
+        let mut keys = defaults_keys();
+        keys["launcherAnywhere"] = json!("mod+alt+l");
+        keys["desk"] = json!("alt+d");
+        call(&b, "preferences", "set", json!([{ "keybindings": keys }]));
+        assert!(held().contains(&"Alt+D".to_owned()) && !held().contains(&"CommandOrControl+Alt+L".to_owned()), "{:?}", held());
+        b.set_full_screen(false);
+        assert!(held().contains(&"CommandOrControl+Alt+L".to_owned()) && !held().contains(&"Alt+D".to_owned()), "{:?}", held());
     }
 
     #[test]

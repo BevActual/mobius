@@ -91,7 +91,7 @@ type Change = (to: (view: View) => View) => Promise<boolean>;
 export function WidgetBody({ tile, content, open, onSay, change, as, onTick }: { tile: Tile; content: TileContent; open: (target: TileContent['target']) => void; onSay: (words: string, card: MadeCard) => void; change: Change; as?: MadeCard | undefined; onTick?: ((row: number, done: boolean) => void) | undefined }) {
   const { card } = tile;
   if (as) return <MadeBody card={as} onSay={onSay} onTick={onTick} />;
-  if (card) return <MadeBody card={card} onSay={onSay} onTick={(row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) }))} onCompared={(compared) => void change((v) => changeTile(v, tile.id, { card: { ...card, compared } }))} />;
+  if (card) return <MadeBody card={card} onSay={onSay} onTick={onTick ?? ((row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) })))} onCompared={(compared) => void change((v) => changeTile(v, tile.id, { card: { ...card, compared } }))} />;
   return (
     <div className="made">
       {content.count && <p className="made-until"><b>{countText(content.count)}</b>{content.count.label}</p>}

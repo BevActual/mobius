@@ -87,6 +87,7 @@ import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
+import { OverFeed } from './window/desk/over/OverFeed';
 import { DeskBack, deskPlaces } from './window/desk/DeskBack';
 import { DeskIcon } from './window/desk/DeskParts';
 import { useDeskThread } from './window/desk/useDeskThread';
@@ -417,6 +418,7 @@ export function App() {
               : [pane];
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
+          {deskHere && <OverFeed w={w} keys={keysReady ? bindings.desk : ''} say={madeWorld.say} />}
           {toast && <div className="toast" role="status">{toast}</div>}
           {kept.said}
           <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />

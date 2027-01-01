@@ -25,8 +25,11 @@ is never more than one Mobius over your work.
   Live bar and its mark never take it, and an answer opened from them waits until you click in it.
 - **Choosing goes to Mobius, asking stays here.** An app, a page, a file or a command brings the main window forward with
   it open. A question starts a new chat and is answered in the same place.
+- **A program that fills the screen keeps its keys.** Ctrl+Space is let go while one is in front, as it is a key of many
+  games, unless the person turns that off in Settings › Keyboard. Alt+Home then lays [the Desk](desk.md#over-other-programs)
+  over it, and asks go through that.
 - **Solid, not glass.** Its window can't blur the program behind it, so it is solid with one thin line around it.
-- **Little to press.** The field has three buttons: say it, talk with Live, ask. The answer has three: keep it above other
+- **Little to press.** The field has four buttons: your Desk over the program (until you type), say it, talk with Live, ask. The answer has three: keep it above other
   windows, open it in Mobius, close. A new chat is in the title's menu.
 - **It isn't cut off.** The page says how tall it is and the window is no taller, up to the screen's room; past that it
   scrolls.

@@ -93,7 +93,7 @@ export type Shortcut = 'launcher' | 'desk' | 'address' | 'new-tab' | 'close-tab'
 export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
 
 /** What the floating Mobius shows: the field alone, or the conversation; `keys`: it has the keyboard. */
-export interface FloatShown { shows: 'field' | 'chat'; keys: boolean; /** What the person was doing in the program it opened over; null when that can't be seen. */ here?: FloatHere | null }
+export interface FloatShown { shows: 'field' | 'chat'; keys: boolean; /** What the person was doing in the program it opened over; null when that can't be seen. */ here?: FloatHere | null; /** A question asked elsewhere over the same program, to be asked as it opens. */ ask?: string | null }
 
 /**
  * The program the floating Mobius opened over: the words selected there, and whether they were in a box that takes
@@ -117,7 +117,9 @@ export type LaunchChoice =
   | { kind: 'ask-about'; app: string; label: string; detail?: string }
   /** Something the main window found for the launcher's window (`LauncherAnswer`), or one of its commands, by id. */
   | { kind: 'found'; id: string }
-  | { kind: 'command'; id: string };
+  | { kind: 'command'; id: string }
+  /** A thing of one of the apps, as a notice names it: an event, a message, a file. */
+  | { kind: 'open'; target: { app: string } & Record<string, unknown> };
 
 /** One piece of copied text in the clipboard history; `at` is milliseconds since 1970. */
 export interface ClipboardEntry {
@@ -273,6 +275,11 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
       return label ? { kind: 'ask-about', app, label, ...(detail ? { detail } : {}) } : null;
     }
     case 'found': case 'command': { const id = text('id', 400); return id ? (v.kind === 'found' ? { kind: 'found', id } : { kind: 'command', id }) : null; }
+    case 'open': {
+      const t = v.target as Record<string, unknown> | null;
+      if (!t || typeof t !== 'object' || typeof t.app !== 'string' || !t.app || JSON.stringify(t).length > 4000) return null;
+      return { kind: 'open', target: { ...t, app: t.app } };
+    }
     default: return null;
   }
 }
@@ -420,6 +427,29 @@ export interface ShellBridge {
     find(query: string): Promise<LauncherAnswer>;
     /** In the main window: answer the field. */
     onFind(answer: (query: string) => Promise<LauncherAnswer> | LauncherAnswer): () => void;
+  };
+  /**
+   * The Desk over other programs (docs/design/desk.md): a window of its own over the whole screen, cut to its cards.
+   * The main window works out what it shows and sends it while it is open; what is pressed there comes back.
+   */
+  deskOver?: {
+    /** From the floating field: over the program it was opened on. */
+    open(): Promise<void>;
+    /** In the main window: it opened, or was put away. Says at once which it is now. */
+    onOpen(listener: (open: boolean) => void): () => void;
+    send(data: unknown): Promise<void>;
+    onPress(listener: (press: unknown) => void): () => void;
+    /** In its own window: what was sent last and from now on. */
+    onData(listener: (data: unknown) => void): () => void;
+    /** In its own window: it has just been opened again. */
+    onShown(listener: () => void): () => void;
+    /** In its own window: where its cards are, in the screen's own pixels: left, top, width, height, corner. The window is only those. */
+    cards(cards: readonly (readonly number[])[]): Promise<void>;
+    /** In its own window. `leaves`: it goes on in Mobius, which comes forward. */
+    press(press: unknown, leaves: boolean): Promise<void>;
+    /** In its own window: the floating Mobius answers, over the same program. */
+    ask(text: string): Promise<void>;
+    close(): Promise<void>;
   };
   /**
    * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
