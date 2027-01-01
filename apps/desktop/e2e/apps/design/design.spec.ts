@@ -1337,7 +1337,10 @@ test('Find and replace changes a word in every text layer at once, shows where i
 
 test('All designs shows every design by its picture: a click opens one, and the open one again comes back to it', async () => {
   const other = { ...HOME, frames: [{ ...HOME.frames[0]!, name: 'Poster', fill: '#ff3b30' }] };
-  fs.writeFileSync(path.join(path.dirname(file()), 'Poster.json'), JSON.stringify(other));
+  const poster = path.join(path.dirname(file()), 'Poster.json');
+  fs.writeFileSync(poster, JSON.stringify(other));
+  // Older than Home: Design opens the newest one.
+  fs.utimesSync(poster, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   await start();
   await runTool(shell(), 'Designs as pictures');
   const wall = shell().getByRole('group', { name: 'Your designs' });
