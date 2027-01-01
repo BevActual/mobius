@@ -1386,4 +1386,9 @@ test('a change waits on its card and in its app after its thread is put away, an
   await shell().keyboard.press('Alt+Home');
   await expect(card('Round 1')).toBeVisible();
   await expect(card('Round 1')).not.toContainText('Needs you');
+  // Threads that began alike are told apart by when each was last used.
+  await desk().getByRole('button', { name: '1 thread', exact: true }).click();
+  await expect(shell().getByRole('menuitem')).toHaveCount(1);
+  await expect(shell().getByRole('menuitem')).toContainText(/Just now|min ago/);
+  await shot('waits-threads');
 });

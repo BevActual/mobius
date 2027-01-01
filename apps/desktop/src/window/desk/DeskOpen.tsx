@@ -2,6 +2,7 @@ import { givesOf, useIn } from '../../common/between/handing';
 import { workParcel } from './work-parcel';
 import { useState } from 'react';
 import { appName } from '../../apps';
+import { relativeTime } from '../../common/time/relative-time';
 import { Menu, PointMenu, type MenuEntry } from '../../ui';
 import { ThingCard, ThingRow } from './DeskOverview';
 import { Dots, thingName } from './DeskParts';
@@ -27,7 +28,12 @@ export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: b
     ...(t.path && givesOf(t.path).length ? [{ label: 'Use in…', separated: true, run: () => useIn([workParcel(t.path!, t.label || undefined)]) }] : []),
     { label: 'Close', separated: true, run: () => closeWork(t.tab!) },
   ];
-  const needsYou = (t: DeskThing) => (t.conversation ? (conversation.list.find((c) => c.id === t.conversation)?.waiting ?? 0) > 0 : t.tab !== undefined && workMarks.get(t.tab)?.mark === 'waiting');
+  const markOf = (t: DeskThing) => (t.tab === undefined ? undefined : workMarks.get(t.tab));
+  const needsYou = (t: DeskThing) => (t.conversation ? (conversation.list.find((c) => c.id === t.conversation)?.waiting ?? 0) > 0 : markOf(t)?.mark === 'waiting' && markOf(t)!.own);
+  /** Mobius was in its app since it was last looked at, and nothing there waits for an answer: only said when this is the one it can be. */
+  const changed = (t: DeskThing) => { const m = markOf(t); return !t.conversation && m?.mark === 'waiting' && !m.own && things.filter((o) => o.app === t.app).length === 1; };
+  /** Threads can begin with the same words: when each was last used tells them apart. */
+  const when = (t: DeskThing) => { const c = t.conversation ? conversation.list.find((l) => l.id === t.conversation) : undefined; return c ? { detail: relativeTime(c.updated_ms, Date.now()) } : {}; };
   const counts = countsOf(also);
   const Thing = rows ? ThingRow : ThingCard;
   return (
@@ -37,7 +43,7 @@ export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: b
           {things.map((t) => (
             <li key={t.key} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, thing: t }); }}
               onKeyDown={(e) => { if (e.key === 'Delete' && t.tab && !t.pinned) { e.preventDefault(); closeWork(t.tab); } }}>
-              <Thing thing={t} w={w} open={() => open(t)} mark={needsYou(t) ? <span className="dk-waits">Needs you</span> : undefined}>
+              <Thing thing={t} w={w} open={() => open(t)} mark={needsYou(t) ? <span className="dk-waits">Needs you</span> : changed(t) ? <span className="dk-changed">Changed</span> : undefined}>
                 <Menu label={`More for ${thingName(t)}`} align="end" entries={entries(t)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${thingName(t)}`}><Dots /></button>} />
               </Thing>
             </li>
@@ -47,7 +53,7 @@ export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: b
       {counts.length > 0 && (
         <p className="dk-also" data-fades>
           <span>Also {space ? `in ${name}` : 'on the Desk'}</span>
-          {counts.map((c) => <Menu key={c.app} label={c.words} side="top" entries={c.things.slice(0, LISTED).map((t) => ({ label: t.label || appName(t.app), run: () => open(t) }))} trigger={<button type="button" className="dk-quiet">{c.words}</button>} />)}
+          {counts.map((c) => <Menu key={c.app} label={c.words} side="top" entries={c.things.slice(0, LISTED).map((t) => ({ label: t.label || appName(t.app), ...when(t), run: () => open(t) }))} trigger={<button type="button" className="dk-quiet">{c.words}</button>} />)}
         </p>
       )}
       {menu && <PointMenu x={menu.x} y={menu.y} label={`More for ${thingName(menu.thing)}`} entries={entries(menu.thing)} onClose={() => setMenu(null)} />}

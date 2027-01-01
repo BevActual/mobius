@@ -104,12 +104,13 @@ export function useAppData() {
   const views = useNotes('views', used('views') || used('database') || used('forms')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
-  // Changes are named by the pages' titles as they are now, not the file names they were made with.
-  useEffect(() => { rememberTitles('notes', notes.notebooks); }, [notes.notebooks]);
-  useEffect(() => { rememberTitles('docs', docs.notebooks); }, [docs.notebooks]);
-  useEffect(() => { rememberTitles('slides', slides.notebooks); }, [slides.notebooks]);
-  useEffect(() => { rememberTitles('research', research.notebooks); }, [research.notebooks]);
-  useEffect(() => { rememberTitles('reading', reading.notebooks); }, [reading.notebooks]);
+  // Changes are named by the pages' titles as they are now, not the file names they were made with. (In the render, so
+  // what this same render names has them.)
+  useMemo(() => rememberTitles('notes', notes.notebooks), [notes.notebooks]);
+  useMemo(() => rememberTitles('docs', docs.notebooks), [docs.notebooks]);
+  useMemo(() => rememberTitles('slides', slides.notebooks), [slides.notebooks]);
+  useMemo(() => rememberTitles('research', research.notebooks), [research.notebooks]);
+  useMemo(() => rememberTitles('reading', reading.notebooks), [reading.notebooks]);
   const wiki = useNotes('wiki');
   const wikiIncoming = useWikiIncoming();
   const learnedMemory = useLearnedMemory();
