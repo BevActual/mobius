@@ -41,7 +41,7 @@ export function HelpersSection({ subpage, highlight, preferences, onGo }: Sectio
 const size = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 const FINDS = [
   { what: 'documents', row: 'find-meaning', title: 'Documents and notes by meaning', model: 'words', says: 'Notes, documents and decks are found when they say it in other words, under what the words themselves find. Locked notes are left out.', one: 'file' },
-  { what: 'photos', row: 'find-photos', title: 'Photos by what is in them', model: 'photos', says: 'Type what is in a photo, such as boats on the water. It knows things and places, not who somebody is.', one: 'photo' },
+  { what: 'photos', row: 'find-photos', title: 'Photos by what is in them', model: 'photos', says: 'Type what is in a photo, such as boats on the water. It knows things and places, not who somebody is, and reads JPEG and PNG files.', one: 'photo' },
 ] as const;
 
 /** Finding by meaning: each turned on apart, as each has a model of its own. */

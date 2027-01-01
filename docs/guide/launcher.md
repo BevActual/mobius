@@ -15,7 +15,7 @@ were.
 - **What you mean, in other words.** `can I have a pet` finds the lease that says "one cat or one small dog", and `photos of
   boats` finds the photos with boats in them. Press **Turn on** where it is offered, or in **Settings › What Mobius can do ›
   Sorting and finding**. It is done on this computer, after a download of 35 MB for documents and notes and 156 MB for
-  photos. It can be wrong, so these come last, and Enter doesn't open them until you choose one.
+  photos (JPEG and PNG). It can be wrong, so these come last, and Enter doesn't open them until you choose one.
 - **Words that match nothing.** The launcher offers to ask Mobius or search the web. Choose what it offers, and in what
   order, in **Settings › Keyboard and shortcuts › Launcher › Fallbacks**.
 

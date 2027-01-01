@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { HelpersState } from '@mobius/shared';
-import { copyNames } from '../../apps/lab/test-format';
+import { copyNames } from './model-names';
 
 /** The small helpers as they stand (docs/design/small-helpers.md): null until known, and where there are none. */
 export function useHelpers(): HelpersState | null {

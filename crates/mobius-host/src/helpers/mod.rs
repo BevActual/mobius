@@ -100,8 +100,9 @@ impl Helpers {
     pub fn read(&self, kind: Kind, go_on: &mut dyn FnMut(usize, usize) -> bool) -> Result<bool, String> {
         if !self.fetched(kind).here() { return Ok(false) }
         self.meaning.read(kind, &|piece| match piece {
-            Piece::Line { title, text } => self.reader()?.of(&format!("{title}. {text}")),
-            Piece::Photo { rgb, wide, high } => held(&self.look, &self.photos, || Look::open(&self.photos.folder().join(PHOTOS.files[2].0)))?.of(rgb, *wide, *high),
+            // What one line or photo makes the model fail on is passed over; only a model that cannot be used ends the round.
+            Piece::Line { title, text } => Ok(self.reader()?.of(&format!("{title}. {text}")).ok()),
+            Piece::Photo { rgb, wide, high } => Ok(held(&self.look, &self.photos, || Look::open(&self.photos.folder().join(PHOTOS.files[2].0)))?.of(rgb, *wide, *high).ok()),
         }, go_on)
     }
 

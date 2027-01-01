@@ -38,8 +38,8 @@ pub enum Piece<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Near { pub path: String, pub title: String, pub line: usize, pub text: String, pub near: f32 }
 
-/// What a model gives for one piece.
-pub type Reads<'a> = dyn Fn(&Piece<'_>) -> Res<Vec<f32>> + Sync + 'a;
+/// What a model gives for one piece: nothing for one it cannot read, and an error where the model itself cannot be used.
+pub type Reads<'a> = dyn Fn(&Piece<'_>) -> Res<Option<Vec<f32>>> + Sync + 'a;
 
 pub struct Meaning { root: PathBuf, file: PathBuf }
 
@@ -199,7 +199,7 @@ impl Meaning {
         if kind == Kind::Photos {
             let Some((rgb, wide, high)) = crate::similar::pixels(&bytes) else { return Ok(Vec::new()) };
             let (rgb, wide, high) = upright(&bytes, rgb, wide, high);
-            let row = reads(&Piece::Photo { rgb: &rgb, wide, high })?;
+            let Some(row) = reads(&Piece::Photo { rgb: &rgb, wide, high })? else { return Ok(Vec::new()) };
             let title = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path).to_owned();
             return Ok(vec![Kept { title, line: 0, text: String::new(), row: small(&row) }]);
         }
@@ -207,7 +207,7 @@ impl Meaning {
         let text = String::from_utf8_lossy(&bytes);
         let text = crate::notes::searchable(&text);
         let title = crate::index::title_of(Path::new(path), &text);
-        pieces(&text).into_iter().map(|(line, text)| reads(&Piece::Line { title: &title, text: &text }).map(|row| Kept { title: title.clone(), line, text, row: small(&row) })).collect()
+        pieces(&text).into_iter().filter_map(|(line, text)| reads(&Piece::Line { title: &title, text: &text }).map(|row| row.map(|row| Kept { title: title.clone(), line, text, row: small(&row) })).transpose()).collect()
     }
 
     /// What fits a row best: each file once, by its best line, none under `least` nor more than `within` under the best.
@@ -252,12 +252,13 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Pets lie one way, heat another, and a red photo with the pets.
-    fn pretend(piece: &Piece<'_>) -> Res<Vec<f32>> {
+    fn pretend(piece: &Piece<'_>) -> Res<Option<Vec<f32>>> {
         let way = match piece {
             Piece::Line { text, .. } => if text.contains("cat") || text.contains("dog") { [1.0, 0.0] } else if text.contains("boiler") { [0.0, 1.0] } else { [0.0, 0.0] },
+            Piece::Photo { rgb, .. } if rgb[1] > 250 => return Ok(None),
             Piece::Photo { rgb, .. } => if rgb[0] > 128 { [1.0, 0.0] } else { [0.0, 1.0] },
         };
-        Ok(way.to_vec())
+        Ok(Some(way.to_vec()))
     }
 
     #[test]
@@ -303,7 +304,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("workspace");
-        for (name, colour) in [("red", [200u8, 0, 0, 255]), ("blue", [0, 0, 200, 255])] {
+        for (name, colour) in [("red", [200u8, 0, 0, 255]), ("blue", [0, 0, 200, 255]), ("unread", [0, 255, 0, 255])] {
             let mut map = tiny_skia::Pixmap::new(8, 8).unwrap();
             map.data_mut().chunks_exact_mut(4).for_each(|p| p.copy_from_slice(&colour));
             fs::create_dir_all(root.join("photos/Trip")).unwrap();
@@ -311,7 +312,9 @@ mod tests {
         }
         fs::write(root.join("photos/Trip/broken.jpg"), b"no photo").unwrap();
         let m = Meaning::new(&root, dir.path().join("found.sqlite"));
-        m.read(Kind::Photos, &pretend, &mut |_, _| true).unwrap();
+        let mut last = (0, 0);
+        assert!(m.read(Kind::Photos, &pretend, &mut |done, of| { last = (done, of); true }).unwrap(), "one that cannot be read doesn't hold up the rest");
+        assert_eq!(last, (4, 4));
         let found = m.near(Kind::Photos, &[1.0, 0.0], 0.27, 0.025, 4).unwrap();
         assert_eq!(found.iter().map(|n| n.path.as_str()).collect::<Vec<_>>(), ["photos/Trip/red.png"]);
         assert!(m.near(Kind::Words, &[1.0, 0.0], 0.1, 0.1, 4).unwrap().is_empty());

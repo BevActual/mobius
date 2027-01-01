@@ -39,7 +39,8 @@ numbers on this computer, used only for email like the one moved from the same s
 ## Finding
 
 - **What is read**: notes, documents and decks line by line, with their title; short lines together, long ones cut at their
-  sentences. Photos once each, turned the way they were held. Locked notes are left out. New and changed files are read
+  sentences. Photos (JPEG and PNG; not yet HEIC, WebP or a camera's raw files) once each, turned the way they were held. One the
+  model can't read is passed over. Locked notes are left out. New and changed files are read
   within a minute, the latest first, two at a time, so a first reading doesn't take the computer over.
 - **Where it shows**: in the launcher, under everything the words themselves found, as **Close in meaning** (the title, and
   the line that fits) and **Photos** (small pictures in a row). A file the words found is not said twice.
