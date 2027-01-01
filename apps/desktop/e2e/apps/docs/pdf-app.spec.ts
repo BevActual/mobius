@@ -133,6 +133,12 @@ test('Contents lists the PDF’s own outline, goes to a part when chosen, and ma
   await contents.getByRole('button', { name: /^Rent/ }).click();
   await expect(status()).toContainText('Page 2 of 3');
   await expect(contents.getByRole('button', { name: /^Rent/ })).toHaveAttribute('aria-current', 'location');
+  // Opened again, it is on the page it was left on.
+  await shell().reload();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Lease');
+  await shell().getByRole('option', { name: /^Lease/ }).first().click();
+  await expect(status()).toContainText('Page 2 of 3', { timeout: 15_000 });
 });
 
 test('a PDF with no outline says Contents has nothing to list', async () => {
