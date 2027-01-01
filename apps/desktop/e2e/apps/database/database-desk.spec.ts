@@ -118,7 +118,11 @@ test('the chosen row stands beside the table and is changed there, and rows are 
   await shot('pictures');
   await shell.getByRole('radio', { name: 'Calendar' }).click();
   await expect(card).toBeHidden();
-  await page.getByRole('button', { name: 'Battery pack 72 kWh' }).click();
+  // Due six days ago: early in a month that is the month before.
+  const late = page.getByRole('button', { name: 'Battery pack 72 kWh' });
+  await expect(page.getByRole('button', { name: 'Cooling plate' })).toBeVisible();
+  if (!(await late.isVisible())) await page.getByRole('button', { name: 'Previous month' }).click();
+  await late.click();
   await expect(card.getByRole('heading', { name: 'Battery pack 72 kWh' })).toBeVisible();
   await shot('calendar');
 });

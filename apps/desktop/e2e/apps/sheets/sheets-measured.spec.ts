@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, openNamed, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 
 /** Measurements in a sheet: what stands out in them, and their units. */
 let fixture: Fixture;
@@ -28,12 +28,9 @@ const grid = (): Locator => shell().getByRole('grid');
 const cell = (name: string): Locator => grid().getByRole('gridcell', { name, exact: true });
 
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
   await resizeWindow(mobius.app, 1440, 900);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Sheets');
-  await shell().keyboard.press('Enter');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await openNamed(shell(), 'Offsite budget');
   await expect(grid()).toBeVisible();
 }
 

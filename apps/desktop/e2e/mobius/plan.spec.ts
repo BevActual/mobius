@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection, openComposerMenu } from '../harness';
+import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection, openComposerMenu } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'The plan and questions are built in the Tauri shell');
@@ -196,16 +196,12 @@ test('a schedule is made in Settings, kept, and Run now starts it as a conversat
   expect(JSON.stringify(model!.requests[0])).toContain('What should I do first today?');
 });
 
-test('the Agent app’s Activity tab shows what finished today, and what is scheduled', async () => {
+test('Activity shows what finished today, and what is scheduled', async () => {
   await start([says(['Done.'])]);
   await say('tidy my inbox');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Done.');
   await shell().evaluate(() => window.mobius.schedules!.add({ title: 'Morning brief', prompt: 'Brief me', time: '08:00', days: [1, 2, 3, 4, 5], enabled: true }));
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
-  await shell().keyboard.press('Enter');
-  await openAllApps(shell());
-  await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
+  await goToPlace(shell(), 'Activity');
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
   await expect(activity.getByRole('list', { name: 'Done today' })).toContainText('tidy my inbox');
   await expect(activity.getByRole('list', { name: 'Scheduled requests' })).toContainText(/Weekdays at (?:0?8:00|8:00\s?AM)/);

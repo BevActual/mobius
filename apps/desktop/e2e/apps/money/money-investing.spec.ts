@@ -36,7 +36,8 @@ const KEY = 'PKSTANDIN1234', SECRET = 'stand-in-secret';
 interface Order { id: string; client_order_id: string; symbol: string; side: string; type: string; qty?: string; notional?: string; limit_price?: string; stop_price?: string; status: string; filled_qty: string; filled_avg_price: string | null; submitted_at: string; filled_at: string | null }
 interface Alpaca { url: string; asked: string[]; orders: Order[]; open: boolean; close: () => Promise<void> }
 async function startAlpaca(): Promise<Alpaca> {
-  const at = new Date().toISOString(), today = at.slice(0, 10);
+  // A trading day is New York's: in the evening there it is tomorrow in UTC already.
+  const at = new Date().toISOString(), today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   let cash = 100000;
   const held = new Map<string, { shares: number; paid: number }>();
   /** A wavy way from a year ago's price to last evening's, the same each time. */

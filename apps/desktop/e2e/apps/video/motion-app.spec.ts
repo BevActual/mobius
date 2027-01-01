@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deskFrom, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from '../../harness';
+import { deskFrom, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Key = { t: number; v: number | string; ease?: string };
@@ -120,8 +120,7 @@ test('an animation is layers on a stage: draw a shape, key its place over time w
 
   // A ready-made move: fade in from the playhead.
   await scrubTo(0);
-  await shell().getByRole('button', { name: 'Animate', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Fade in' }).click();
+  await panel().getByRole('button', { name: 'Fade', exact: true }).click();
   await expect.poll(() => { const o = saved().layers[0]?.props.opacity; return Array.isArray(o) ? o.map((k) => k.v) : o; }).toEqual([0, 1]);
 
   // Words: the T tool and a click on the stage, then type in the Inspector.
@@ -178,7 +177,7 @@ test('a layer comes in, moves and goes out by choosing pictures, and the time is
 
 test('animation settings change the stage size, frame rate and length', async () => {
   await start();
-  await shell().getByRole('button', { name: 'Settings…' }).first().click();
+  await runTool(shell(), 'Settings…');
   const dialog = shell().getByRole('dialog', { name: 'Animation settings' });
   await dialog.getByRole('radio', { name: /^Square/ }).click();
   await dialog.getByRole('radio', { name: '60', exact: true }).click();
@@ -234,7 +233,7 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
   await start([says(['I set the keys.'])]);
 
   // From a slide: choose the deck, its second slide, and animate it.
-  await shell().getByLabel('This animation', { exact: true }).getByRole('button', { name: 'Start from a slide…' }).click();
+  await runTool(shell(), 'Start from a slide…');
   const dialog = shell().getByRole('dialog', { name: 'Start from a slide' });
   await dialog.getByRole('listbox', { name: 'Decks' }).getByRole('option', { name: /Fair/ }).click();
   await dialog.getByRole('listbox', { name: 'Slides' }).getByRole('option', { name: /Spring fair on the green/ }).click();
@@ -255,8 +254,7 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
 
   // In words: Mobius is asked, with the layers and the playhead.
   await timeline().getByRole('button', { name: 'Title', exact: true }).click();
-  await shell().getByRole('button', { name: 'Animate', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Animate with Mobius…' }).click();
+  await runTool(shell(), 'Animate with Mobius…');
   const ask = shell().getByRole('dialog', { name: 'Animate with Mobius' });
   await expect(ask).toContainText('Mobius starts from Title');
   await ask.getByRole('button', { name: 'Fade it all out over the last half second' }).click();

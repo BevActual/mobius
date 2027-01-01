@@ -12,26 +12,6 @@
 .cal-step > .cal-today:hover { background: var(--fill-hover); }
 
 /* Quick add: one line, said in words; what it will add shows underneath before Enter. */
-/* Calendar's controls in the toolbar's middle: where to go, the view, quick add and New. */
-.ui-toolbar-slot:has(.cal-tools) { flex: 1 1 auto; min-width: 0; }
-.ui-toolbar-group:has(> .cal-tools) { flex: 1; }
-/* Calendar's title ("November 2026") takes only its own width, so the controls get the rest of the toolbar. */
-.cal-tools { flex: 1; min-width: 0; container-type: inline-size; }
-.cal-tools-row { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-width: 0; }
-/* When the toolbar is narrow (Mobius open beside a small window), Today's word goes first, then the view switch. T, N, D, W, M and the arrow keys still do what they did. */
-@container (max-width: 300px) { .cal-tools-row .cal-step > .btn { display: none; } }
-/* Squeezed further, the view switch goes too: Back and Forward are used more, and D, W and M still switch the view. */
-@container (max-width: 230px) { .cal-tools-row .ui-views { display: none; } }
-.cal-tools { position: relative; }
-.cal-quick-at { position: absolute; right: 0; top: 100%; }
-.cal-quick { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: 300px; box-shadow: var(--shadow-3); display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--control-h); padding: 0 var(--sp-3); border-radius: var(--radius-control); background: var(--paper); border: var(--hairline-w) solid var(--line); }
-.cal-quick:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); background: var(--bg); }
-.cal-quick > svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
-.cal-quick input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: inherit; outline: none; }
-.cal-quick-hint { position: absolute; z-index: 6; top: calc(100% + 6px); right: 0; width: max(100%, 300px); margin: 0; padding: 8px 12px; border-radius: var(--radius-group); background: var(--bg); box-shadow: var(--shadow-3); font-size: var(--fs-sm); color: var(--muted); display: none; }
-.cal-quick:focus-within .cal-quick-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.cal-quick-hint b { color: var(--ink); font-weight: var(--fw-semibold); }
-.cal-quick-hint kbd { margin-left: auto; padding: 0 5px; border-radius: var(--radius-small); background: var(--field); font: inherit; font-size: var(--fs-xs); }
 
 /* Day headings: the date large, today in an accent circle; a heading opens its day. */
 .calendar-page .cal-days { border-bottom: 1px solid var(--line); }
@@ -327,25 +307,18 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 @container cal-block (max-width: 76px) {
   .calendar-page .cal-column > .cal-event .cal-event-when { display: none; }
 }
-
-/* Panel look (marked): the tool row sits centred under the title, as in every app: Today, ‹ ›, the views, New event. */
-.context-strip[data-titled] > .ui-toolbar-slot:has(.cal-tools) { justify-content: flex-start; }
-.context-strip[data-titled] .ui-toolbar-group:has(> .cal-tools) { flex: 0 1 auto; }
-.context-strip[data-titled] .cal-tools { flex: none; width: min(520px, calc(100vw - 360px)); }
-.cal-tools-row .cal-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Mobius's change in Day and Week: its floating bar under the event, above the hours. */
 .calendar-page .cal-change-float { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); pointer-events: auto; }
 .calendar-page .cal-change-float[data-edge="start"] { left: 2px; transform: none; }
 .calendar-page .cal-change-float[data-edge="end"] { left: auto; right: 2px; transform: none; }
 .calendar-page .cal-change-float .change-float { margin: 0; align-items: stretch; }
 /* Quick add: what was understood, as pills (Fantastical): when, where, which calendar. */
-.cal-quick-hint { align-items: center; }
-:is(.cal-quick-hint, .cal-foot-said) .cal-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-panel); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; }
-:is(.cal-quick-hint, .cal-foot-said) .cal-pill[data-kind="calendar"] { color: var(--muted); }
+:is(.cal-foot-said) .cal-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-panel); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; }
+:is(.cal-foot-said) .cal-pill[data-kind="calendar"] { color: var(--muted); }
 /* With more than one calendar the pill is a menu: the same pill, with a chevron, and a fill on hover. */
-:is(.cal-quick-hint, .cal-foot-said) button.cal-pill { gap: 4px; padding-right: 6px; border: 0; font: inherit; font-size: var(--fs-xs); cursor: default; }
-:is(.cal-quick-hint, .cal-foot-said) button.cal-pill:hover, :is(.cal-quick-hint, .cal-foot-said) button.cal-pill[aria-expanded="true"] { background: var(--line); color: var(--ink); }
-:is(.cal-quick-hint, .cal-foot-said) button.cal-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:is(.cal-foot-said) button.cal-pill { gap: 4px; padding-right: 6px; border: 0; font: inherit; font-size: var(--fs-xs); cursor: default; }
+:is(.cal-foot-said) button.cal-pill:hover, :is(.cal-foot-said) button.cal-pill[aria-expanded="true"] { background: var(--line); color: var(--ink); }
+:is(.cal-foot-said) button.cal-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Month: an event across days is one bar per week row: the edge only where it truly starts, its title once. */
 .calendar-page .cal-month-cell .cal-event.cal-event[data-joins-before], .calendar-page .cal-month-cell .cal-event.cal-event[data-compact][data-span][data-joins-before]:not([data-all-day]) { border-left: 0; padding-left: 9px; }
@@ -486,16 +459,7 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-clash { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--danger) 10%, var(--paper)); color: var(--danger); font-size: var(--fs-sm); }
 
 /* ---- The new look (new-look.css): moving through time and the views stand over the calendar, with quick add under Add. */
-.cal-over { position: relative; z-index: 6; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 48px; padding: 0 var(--sp-3); }
-.cal-over .cal-step { flex-direction: row; }
 /* A new event in words: a pop-up out of New event, its field as large as a title, what was understood under it. */
-.cal-over .cal-quick-at { box-sizing: border-box; right: auto; top: 0; width: min(380px, calc(100vw - 24px)); max-width: none; padding: var(--sp-4); border-radius: 18px; }
-.cal-over .cal-quick { position: static; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-2); width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.cal-over .cal-quick input { flex: none; height: 28px; padding: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
-.cal-over .cal-quick .cal-quick-hint { position: static; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: auto; min-height: 20px; padding: 0; background: none; box-shadow: none; }
-.cal-quick-foot { display: flex; justify-content: space-between; margin-top: var(--sp-2); }
-.cal-over .ui-views { border-radius: 14px; }
-.cal-over .cal-quick input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .app[data-one] .stage .calendar-page { padding-top: var(--bar-h); }
 /* An event opened to read: a little more room round it than the form has. */
 .cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }

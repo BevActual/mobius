@@ -1,6 +1,6 @@
 // The timeline, the tabs, and the box to ask for something.
 import { type ReactNode, useState, useEffect } from 'react';
-import { Button, useToolbarTabs, useContextualTab, Dialog } from '../../../ui';
+import { Button, Dialog } from '../../../ui';
 import { SCENE_IDEAS } from '../scene-format';
 import { type Animation, MAX_FRAME, FPS_CHOICES } from '../scene-anim';
 import { Icon } from './parts';
@@ -44,17 +44,6 @@ export function Timeline({ anim, frame, playing, keys, canKey, clips, onFrame, o
       {onLeave && <button type="button" className="scene-eye scene-tl-leave" aria-label="Put the timeline away" title="Put the timeline away" onClick={onLeave}><Icon><path d="M5.500 5.500l9 9M14.500 5.500l-9 9" /></Icon></button>}
     </div>
   );
-}
-
-/** 3D's tabs: Home (add, edit, modify), Look (shading and views), Render (pictures, films, glTF); Mesh while editing, Sculpt while sculpting. */
-export const SCENE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'look', label: 'Look', key: 'L' }, { id: 'render', label: 'Render', key: 'R' }] as const;
-export const meshIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3M10 9v8" /></svg>;
-export const sculptIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16c2-6 6-10 10-11M13 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0" /></svg>;
-export function SceneTabs({ editing, sculpting }: { editing: boolean; sculpting: boolean }) {
-  useToolbarTabs(SCENE_TABS);
-  useContextualTab({ id: 'mesh', label: 'Mesh', icon: meshIcon, key: 'M', when: editing });
-  useContextualTab({ id: 'sculpt', label: 'Sculpt', icon: sculptIcon, key: 'S', when: sculpting });
-  return null;
 }
 
 /** Scene with Mobius: say what to make or change, and the scene comes back to keep or discard. */

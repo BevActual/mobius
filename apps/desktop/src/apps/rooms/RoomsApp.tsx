@@ -5,7 +5,7 @@
  */
 import { APP_SETTING_EVENT } from '../../settings/app-settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -14,7 +14,7 @@ import { SvgPreview } from '../../common/library/StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useShowPanelTab, useToolbarTabs, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarUndoFrom, useShowPanelTab, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, ROOF, ROOF_COLOURS, STAIR, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Roof, type RoofKind, type Stair, type StairShape, type Vec2, type Wall } from './rooms-format';
 import {
   FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, sizeWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
@@ -25,7 +25,7 @@ import { besideWalls, layStairs, levelAbove, onStairs, stairMarks, stairsOn } fr
 import { eavesOn } from './rooms-roofs';
 import { openingsWorkbook, shoppingWorkbook } from './rooms-lists';
 import { footprint, measureAt, saidAcross, softPath } from './rooms-space';
-import { PIECE_COLOURS, PieceCard } from './PieceCard';
+import { PieceCard } from './PieceCard';
 import { Num } from './RoomsFields';
 import { WalkAround } from './WalkAround';
 import { useCovered } from './useCovered';
@@ -63,9 +63,6 @@ const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactN
   { id: 'window', label: 'Window', key: 'N', title: 'Put a window in a wall: click the wall (N)', icon: <><rect x="3" y="8" width="14" height="4" /><path d="M3 10h14" /></> },
   { id: 'stairs', label: 'Stairs', key: 'S', title: 'Put stairs to the level above: click where they go (S)', icon: <path d="M3 16h3.500v-3H10v-3h3.500V7H17V4" /> },
 ];
-const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
-function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
-const SOFA = <path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.500M16 15v1.500" />;
 const RENDERED = <><circle cx="10" cy="10" r="6.500" /><path d="M6.200 8.200a4.500 4.500 0 0 1 3-2.400" /><path d="M4.500 13.500c3.500 1.800 8.500 1 11-3" /></>;
 const INSIDE = <><path d="M3 16V6l7-3 7 3v10" opacity="0.5" /><path d="M3 16h14M3 12.500h14M8 16v-3.500" /></>;
 const LEVELS = <path d="m10 3.500 7 3.500-7 3.500L3 7zM3 10.500l7 3.500 7-3.500M3 13.500l7 3.500 7-3.500" />;
@@ -147,7 +144,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => (notes.page ? parseHome(notes.text) : null), [notes.page, notes.text]);
   const home = parsed && 'home' in parsed ? parsed.home : null;
-  const one = useOneBar(), foot = useNoSide(), showPanel = useShowPanelTab();
+  const showPanel = useShowPanelTab();
   const [levelId, setLevelId] = useState<string | null>(null);
   const level = home?.levels.find((l) => l.id === levelId) ?? home?.levels[0];
   const [tool, setTool] = useState<Tool>('select');
@@ -183,7 +180,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   }, []);
   const svg = useRef<SVGSVGElement>(null);
   const root = useRef<HTMLElement>(null);
-  const covered = useCovered(root, foot, path);
+  const covered = useCovered(root, true, path);
   useEffect(() => { setChosen(null); setChain(null); setTyped(''); setMeasured(null); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
   useEffect(() => { if (tool !== 'measure') setMeasured(null); }, [tool]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
@@ -231,15 +228,15 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     return () => watch.disconnect();
   }, [path, show]);
   /** The small picture of the home in 3D has a place beside the plan: with the Desk on, where the plan leaves room for it. */
-  const around = foot && size[0] >= AROUND_FROM[0] && size[1] >= AROUND_FROM[1] && !!home?.walls.length;
+  const around = size[0] >= AROUND_FROM[0] && size[1] >= AROUND_FROM[1] && !!home?.walls.length;
   const fit = useCallback(() => {
     if (!home) return;
     const { min, max } = boundsOf(home, lv);
     // Above the tools at the foot.
-    const tall = size[1] - (foot ? 72 : 0), wide = size[0] - (around ? ASIDE : 0);
-    const k = Math.max(8, Math.min(400, Math.min(wide / (max[0] - min[0]), tall / (max[1] - min[1])) * (foot ? 0.98 : 0.9)));
+    const tall = size[1] - 72, wide = size[0] - (around ? ASIDE : 0);
+    const k = Math.max(8, Math.min(400, Math.min(wide / (max[0] - min[0]), tall / (max[1] - min[1])) * 0.98));
     setView({ k, x: wide / 2 - ((min[0] + max[0]) / 2) * k, y: tall / 2 + ((min[1] + max[1]) / 2) * k });
-  }, [home, lv, size, foot, around]);
+  }, [home, lv, size, around]);
   /** Until the person moves or zooms the plan, it keeps the whole home in sight as the panel changes size. */
   const following = useRef(true);
   useEffect(() => { following.current = true; }, [path, lv]);
@@ -666,7 +663,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         if (tool === 'stairs') setStairTurn((t) => turned(t, 90)); else if (chosenStairs) editStairs(chosenStairs.id, (s) => { s.turn = turned(s.turn, e.shiftKey ? -15 : 90); });
         return;
       }
-      if (k === 'm' && foot && show === 'plan') { e.preventDefault(); setTool('measure'); setMeasured(null); setChain(null); setTyped(''); return; }
+      if (k === 'm' && show === 'plan') { e.preventDefault(); setTool('measure'); setMeasured(null); setChain(null); setTyped(''); return; }
       if (k === 'u' && show === 'plan') { e.preventDefault(); setTool('furniture'); setChain(null); setTyped(''); return; }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t && show === 'plan') { e.preventDefault(); setTool(t.id); setChain(null); setTyped(''); setHover(null); return; }
@@ -698,9 +695,9 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
     { label: 'Open in 3D', disabled: !window.mobius.scene, run: () => void openInScene() },
     ...(onSheet ? [{ label: 'Doors and windows in Sheets', disabled: !home.openings.length, run: doorsList }] : []),
-    ...(foot && onSheet ? [{ label: 'Shopping list in Sheets', disabled: !home.furniture.length, run: shopping }] : []),
+    ...(onSheet ? [{ label: 'Shopping list in Sheets', disabled: !home.furniture.length, run: shopping }] : []),
   ];
-  const menu: MenuEntry[] = foot ? [
+  const menu: MenuEntry[] = [
     ...levelRows,
     { label: home.roof ? 'Change the roof' : 'Add a roof', disabled: !home.walls.length, run: () => { if (!home.roof) change((h) => { h.roof = { ...ROOF }; }); atHome(); } },
     { label: 'Rooms and sizes', run: atHome, separated: true },
@@ -709,13 +706,6 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     { label: 'Fit the plan', run: () => { following.current = true; fit(); }, separated: true },
     { label: units === 'metric' ? 'Show feet and inches' : 'Show meters', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
     ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
-  ] : [
-    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
-    ...saves,
-    { label: 'Add a level', run: addLevel, separated: true },
-    { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
-    { label: units === 'metric' ? 'Show feet and inches' : 'Show meters', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
     { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
   ];
   const ghost = (() => {
@@ -744,64 +734,29 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   ];
   /** Every tool by name for Ctrl+K, wherever it stands. */
   const asRow = (t: BarTool): MenuEntry => ({ label: t.label, icon: t.icon, run: t.run ?? (() => undefined) });
-  const found: ToolList[] | undefined = foot && show === 'plan' ? [{ label: 'Draw', entries: [...drawTools, measureTool].map(asRow) }, { label: 'Furniture', entries: furniture.map(({ label, run }) => ({ label, run })) }] : undefined;
-  const long = foot ? sizeWords : lengthWords;
+  const found: ToolList[] | undefined = show === 'plan' ? [{ label: 'Draw', entries: [...drawTools, measureTool].map(asRow) }, { label: 'Furniture', entries: furniture.map(({ label, run }) => ({ label, run })) }] : undefined;
+  const long = sizeWords;
   return (
     <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one && <>
-        <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
+      <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
           {...(found ? { tools: found } : {})}
-          groups={show === 'plan' ? foot ? levels.length > 1 ? [[levelTool()]] : [] : [
-            [
-              ...TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) })),
-              { label: 'Furniture', title: 'Put furniture in a room: choose a piece, then click where it goes (U)', icon: <Icon>{SOFA}</Icon>, pressed: tool === 'furniture', menu: furniture },
-            ],
-            [levelTool()],
-          ] : [[
+          groups={show === 'plan' ? (levels.length > 1 ? [[levelTool()]] : []) : [[
             { label: 'Rendered', title: 'Rendered: light followed ray by ray, with soft shadows and reflections', icon: <Icon>{RENDERED}</Icon>, pressed: look3d.rendered, run: () => setLook3d({ rendered: !look3d.rendered }) },
             { label: 'See inside', title: 'See inside: walls in the way are cut down', icon: <Icon>{INSIDE}</Icon>, pressed: look3d.inside, run: () => setLook3d({ inside: !look3d.inside }) },
           ], ...(look3d.inside && levels.length > 1 ? [[levelTool()]] : [])]} />
-        {foot && show === 'plan' && <OneBarEnd><OneTool align="end" tool={measureTool} /></OneBarEnd>}
+        {show === 'plan' && <OneBarEnd><OneTool align="end" tool={measureTool} /></OneBarEnd>}
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
-      </>}
-      {!one && <>
-      <RoomsTabs />
-      <ToolbarControls label="Draw">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => pickTool(t.id)}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
-        ))}
-        <Menu label="Furniture" entries={furniture}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Put furniture in a room: choose a piece, then click where it goes (U)" aria-pressed={tool === 'furniture'} disabled={show !== 'plan'}><Icon>{SOFA}</Icon><span>Furniture</span></button>} />
-      </ToolbarControls>
-      <ToolbarControls label="Show">
-        <Segmented label="Show" value={show} onChange={chooseShow} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
-      </ToolbarControls>
-      <ToolbarControls label="Level">
-        <Menu label="Level" entries={levelRows}
-          trigger={<button type="button" className="strip-btn bar-text-btn" title="The level shown on the plan">{level.name} ▾</button>} />
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Say what to draw or change; Mobius changes the home" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <ToolbarControls label="Save" tab="make">
-        <button type="button" className="strip-btn bar-text-btn" title="The plan at 1:50, with rooms, areas and wall lengths" onClick={savePlan}>Plan (SVG)</button>
-        <button type="button" className="strip-btn bar-text-btn" title="A picture of the home in 3D" onClick={savePicture}>Picture</button>
-        <button type="button" className="strip-btn bar-text-btn" title="The home in 3D as a glTF file, for Blender, SketchUp and others" onClick={saveGltf}>glTF</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Make a 3D scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in 3D</button>
-      </ToolbarControls>
-      <AppMenu label="Rooms" entries={menu} />
-      </>}
       <div className="rooms-body" style={covered ? { paddingRight: covered } : undefined}>
         {show === 'plan' ? (
-          <div className="rooms-stage" data-tool={tool} data-desk={foot || undefined} data-gesture={gesture?.moved ? gesture.kind : undefined}>
+          <div className="rooms-stage" data-tool={tool} data-desk data-gesture={gesture?.moved ? gesture.kind : undefined}>
             <svg ref={svg} className="rooms-plan" role="application" aria-label="Plan" data-view={`${r3(v.x)} ${r3(v.y)} ${r3(v.k)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { if (!gesture) setHover(null); }} onContextMenu={(e) => e.preventDefault()}>
               <defs>
                 <pattern id="rooms-grid" width={v.k} height={v.k} patternUnits="userSpaceOnUse" x={v.x} y={v.y}>
                   <path d={`M${v.k} 0H0V${v.k}`} className="rooms-grid-line" />
                 </pattern>
               </defs>
-              {v.k >= 12 && (!foot || tool !== 'select' || gesture) && <rect width="100%" height="100%" fill="url(#rooms-grid)" />}
+              {v.k >= 12 && (tool !== 'select' || gesture) && <rect width="100%" height="100%" fill="url(#rooms-grid)" />}
               <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
                 {below?.map((w) => <path key={`below-${w.id}`} d={pathOf(wallOutline(shown, w))} className="rooms-below" />)}
                 {roomList.map((r, i) => (
@@ -831,8 +786,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
                 {piecesHere.map((f) => (
                   <g key={f.id} className="rooms-piece" data-kind={f.kind} data-chosen={chosenPiece?.id === f.id || undefined}>
                     <title>{FURNITURE[f.kind].name}</title>
-                    {foot && chosenPiece?.id === f.id && <path d={softPath(footprint({ ...f, w: f.w + 0.16, d: f.d + 0.16 }), 0.1)} className="rooms-ring" vectorEffect="non-scaling-stroke" />}
-                    {planParts(f).map((part, i) => <path key={i} d={foot && part.outline.length === 4 ? softPath(part.outline, 0.05) : pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : foot && part.tone === 'soft' && CUSHIONED.has(f.kind) ? `color-mix(in srgb, ${toneColour(f)} 72%, #fff)` : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
+                    {chosenPiece?.id === f.id && <path d={softPath(footprint({ ...f, w: f.w + 0.16, d: f.d + 0.16 }), 0.1)} className="rooms-ring" vectorEffect="non-scaling-stroke" />}
+                    {planParts(f).map((part, i) => <path key={i} d={part.outline.length === 4 ? softPath(part.outline, 0.05) : pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : part.tone === 'soft' && CUSHIONED.has(f.kind) ? `color-mix(in srgb, ${toneColour(f)} 72%, #fff)` : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
                   </g>
                 ))}
                 {eaves.map((e, i) => <path key={`eaves-${i}`} d={pathOf(e)} className="rooms-eaves" vectorEffect="non-scaling-stroke" />)}
@@ -843,7 +798,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
               </g>
               {v.k >= 25 && wallsHere.map((w) => {
                 const m = lengthMark(w, roomList);
-                if ((m.inner || (foot && saidAcross(w, wallsHere))) && chosenWall?.id !== w.id) return null;
+                if ((m.inner || saidAcross(w, wallsHere)) && chosenWall?.id !== w.id) return null;
                 const [x, y] = toScreen(m.at);
                 return <text key={`len-${w.id}`} x={x} y={y} className="rooms-length" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${m.deg} ${x} ${y})`}>{long(wallLength(w))}</text>;
               })}
@@ -872,7 +827,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
                 return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}` : long(len)}</text>;
               })()}
             </svg>
-            {foot && <FootTools label="Draw and furnish" words tools={footTools} />}
+            <FootTools label="Draw and furnish" words tools={footTools} />
             {around && <WalkAround home={home} busy={!!draft || !!gesture} geometry={geometry} onOpen={() => chooseShow('3d')} />}
             <div className="rooms-status" aria-live="polite">
               {home.levels.length > 1 && <span>{level.name}</span>}
@@ -888,9 +843,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         )}
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name={foot ? 'Rooms and sizes' : 'Inspector'} shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null} onSay={onAsk && chosenIs ? (words) => onAsk(roomsPrompt(words, home, level, chosenIs)) : undefined}>
-        {chosenPiece && foot ? <PieceCard key={chosenPiece.id} f={chosenPiece} home={shown} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
-          : chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
+      <PanelTab id="inspector" name="Rooms and sizes" shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null} onSay={onAsk && chosenIs ? (words) => onAsk(withSteps(words, roomsPrompt(words, home, level, chosenIs))) : undefined}>
+        {chosenPiece ? <PieceCard key={chosenPiece.id} f={chosenPiece} home={shown} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
           : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn, live) => editOpening(chosenOpening.id, fn, live)} onDelete={remove} />
           : chosenStairs ? <StairsInspector s={chosenStairs} home={shown} onEdit={(fn, live) => editStairs(chosenStairs.id, fn, live)} onAddLevel={addLevel} onDelete={remove} />
@@ -900,7 +854,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
               onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); h.stairs = h.stairs.filter((s) => s.level !== level.id); }); setLevelId(null); } : undefined}
               />}
       </PanelTab>
-      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(withSteps(words, roomsPrompt(words, home, level))); }} />}
     </section>
   );
 }
@@ -1054,28 +1008,6 @@ function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; l
   );
 }
 
-function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void, live?: boolean) => void; onDelete: () => void }) {
-  const t = FURNITURE[f.kind];
-  const colour = toneColour(f);
-  return (
-    <div className="rooms-inspector" aria-label={`This ${t.name.toLowerCase()}`}>
-      <strong data-own-name>{t.name}</strong>
-      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.w = v; }, live)} />
-      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.d = v; }, live)} />
-      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v, live) => onEdit((x) => { x.h = v; }, live)} />
-      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v, live) => onEdit((x) => { x.turn = turned(v, 0); }, live)} />
-      <div className="rooms-row"><Button title="Turn a quarter (R)" onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button></div>
-      <div className="rooms-group" role="group" aria-label="Color">
-        <span className="muted">Color</span>
-        <div className="rooms-swatches">
-          {PIECE_COLOURS.map(([c]) => <button key={c} type="button" className="rooms-swatch" style={{ background: c }} aria-label={c} aria-pressed={colour === c} onClick={() => onEdit((x) => { x.colour = c; })} />)}
-          <input type="color" aria-label="Furniture color" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
-        </div>
-      </div>
-      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and color</Button><Button danger onClick={onDelete}>Delete</Button></div>
-    </div>
-  );
-}
 
 function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void, live?: boolean) => void; onDelete: () => void }) {
   const len = wall ? wallLength(wall) : 10;

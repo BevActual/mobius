@@ -5,7 +5,7 @@ import type { AppId } from '../../apps';
 import type { HubTarget } from '../../common/work/search-hub';
 
 /**
- * The Inbox on Home (docs/apps/assistant.md), as Linear's Inbox: everything across the apps that waits on you, in one
+ * The Inbox on the Desk (docs/apps/assistant.md), as Linear's Inbox: everything across the apps that waits on you, in one
  * list. Each item can be opened, set aside until later (Later, as Linear's snooze), or cleared (Done). Done does what
  * the item asks where it can (a task is ticked off); otherwise it clears the item until it comes up again.
  */

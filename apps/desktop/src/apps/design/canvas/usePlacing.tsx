@@ -11,7 +11,7 @@ import type { WithDrawing } from './useDrawing';
 
 export function usePlacing(w: WithDrawing) {
   const {
-    designs, doc, newLook, part, page, frameAt, one, shownFrames, setSelected, setTool, change, onAskMobius, copied,
+    designs, doc, part, page, frameAt, one, shownFrames, setSelected, setTool, change, onAskMobius, copied,
   } = w;
   /** The design's pictures, as `data:` addresses to draw, by the `src` each image layer keeps. */
   const [pictures, setPictures] = useState<Record<string, string>>({});
@@ -32,7 +32,7 @@ export function usePlacing(w: WithDrawing) {
     }
     return () => { live = false; };
   }, [pagePath, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
-  const siteOn = newLook && part === 'site';
+  const siteOn = part === 'site';
   const site = useDesignSite(siteOn, doc, page, pictures, pagePath, setNotice);
   const pickFile = useRef<HTMLInputElement>(null);
   /**

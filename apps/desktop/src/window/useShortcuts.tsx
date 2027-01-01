@@ -17,9 +17,7 @@ import type { Guest } from '../common/people/guest-pages';
 import { CARDS_WORDS, FORMS_WORDS, PDF_WORDS, PUBLISH_WORDS } from '../common/people/guest-words';
 import { readFallbacks, searchUrl } from '../launcher/launcher-fallbacks';
 import { readQuicklinks } from '../launcher/launcher-commands';
-import { SHOW_TOOLS, type MenuEntry } from '../ui';
-import { loadBar } from '../ui/toolbarTabs';
-import type { HubAction } from './AppHub';
+import { type MenuEntry } from '../ui';
 import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../common/library/notes-state';
 import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
 import { NOTICES, sideIcon } from './parts';
@@ -28,6 +26,9 @@ import { useSpaceApp } from './desk/useSpaceApp';
 import type { ShelfApp } from './desk/desk-shelf';
 import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
 import type { WithOpening } from './useOpening';
+
+/** Something to start from anywhere: a thread, a note, a task, a page. */
+interface StartAction { id: string; label: string; app: AppId; run: () => void; /** Its own key, when not the usual New key (Browser's New tab: mod+t). */ keys?: string }
 
 export function useShortcuts(w: WithOpening) {
   const {
@@ -43,7 +44,6 @@ export function useShortcuts(w: WithOpening) {
   const closeSettings = useCallback(() => { setSettingsOpen(false); setSettingsSection(undefined); }, []);
   // The Browser's address: its tools come back first when the View tab is showing, where they are hidden.
   const toAddress = useCallback((select: boolean) => {
-    window.dispatchEvent(new Event(SHOW_TOOLS));
     // Find stands in the address's place while it is open.
     setFindOpen(false);
     // The tools show a frame or two after they are asked for, so it is tried until the box can take the cursor.
@@ -59,9 +59,9 @@ export function useShortcuts(w: WithOpening) {
     void window.mobius.browser.open().then((id) => { ownTab(id); toAddress(false); });
   }, [toAddress]);
   // One kind of new tab (Andrew, 15 December 2026: "a new browser tab [should] just be like a new tab with the rest of
-  // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
-  // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
-  const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
+  // our apps"): with the work tabs on, Ctrl+T and New tab open the Desk, in the Browser too. An
+  // address typed in its field opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
+  const anyNewTab = useCallback(() => homeTab.current(), []);
   const { stepDesk, stepForward } = useDeskStep(w);
   const { openInSpace, makeIn } = useSpaceApp(w);
   // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
@@ -94,7 +94,7 @@ export function useShortcuts(w: WithOpening) {
   // The same shortcuts when the shell itself has the keyboard (pages are handled by the main process). Until the saved
   // shortcuts are known, presses are kept rather than answered (the defaults would answer keys the person may have given to
   // something else), then answered with the saved ones: a shortcut pressed as the window opens still works.
-  const newIn = useRef<(id: AppId) => HubAction | undefined>(() => undefined);
+  const newIn = useRef<(id: AppId) => StartAction | undefined>(() => undefined);
   const keysReady = preferences.loaded;
   useEffect(() => {
     if (keysReady) document.documentElement.dataset.keysReady = 'true';
@@ -215,7 +215,7 @@ export function useShortcuts(w: WithOpening) {
     ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: true, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
-  const createActions: HubAction[] = [
+  const createActions: StartAction[] = [
     { id: 'conversation', label: 'New thread', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); makeIn('notes', notes, 'Notes'); } },
     // Notes: today's dated page in the Journal notebook, opened if it was made already, otherwise made.
@@ -230,7 +230,7 @@ export function useShortcuts(w: WithOpening) {
       if (book) await notes.createPage(book, todayNoteTitle(), `# ${todayNoteTitle()}\n\n${body}`);
     })(); } },
     { id: 'task', label: 'New task', app: 'tasks', run: () => { closeSettings(); tasks.setView({ kind: 'list', name: 'Inbox' }); openApp('tasks'); setTaskFocus((n) => n + 1); } },
-    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); if (loadBar().work) homeTab.current(); else { openApp('browser'); newTab(); } } },
+    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); homeTab.current(); } },
     { id: 'doc', label: 'New document', app: 'docs', run: () => { closeSettings(); makeIn('docs', docs, DEFAULT_FOLDER); } },
     { id: 'message', label: 'New message', app: 'mail', run: () => { closeSettings(); openApp('mail'); mail.compose(); } },
     { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); makeIn('slides', slides, 'Presentations', 'Untitled deck'); } },
@@ -279,10 +279,10 @@ export function useShortcuts(w: WithOpening) {
   /** The one thing worth starting in the app you are in: the panel's New button changes with it. */
   // The open app's New, or none: an app with nothing to make from here (Projects, Photo, Files, Review...) shows no Create,
   // rather than one that starts a conversation.
-  const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
+  const createFor = (id: AppId): StartAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'maps', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'maps', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];
   // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
   const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
   const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];

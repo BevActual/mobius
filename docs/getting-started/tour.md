@@ -15,8 +15,7 @@ One row runs along the top of the window. Hover a button for its name and its ke
 - **The tools** come next, as icons: Undo and Redo, **Add** (or the one thing the app makes), then the app's own.
 - **At the right** are **Comments**, **Ask Mobius** and **Share**, in the apps that have them.
 
-What you don't see in the bar is in the name's menu or in Ctrl+K, which finds every command by name. Where an app still
-has two rows, its tools are on tabs such as **Home**, **Insert** and **View**.
+What you don't see in the bar is in the name's menu or in Ctrl+K, which finds every command by name.
 
 ## Open work
 

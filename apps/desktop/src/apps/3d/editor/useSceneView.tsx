@@ -12,7 +12,7 @@ import type { Later } from './later';
 export function useSceneView(had: WithShownScene, later: Later) {
   const {
     geometry, doc, size, chosen, editing, picked, world, viewCam, setThrough, setCam, setNote, canvas, path, setLook,
-    viewFov, desk,
+    viewFov,
   } = had;
   const boxOf = (objects: readonly SceneObject[]): { min: Vec3; max: Vec3 } | null => {
     if (!objects.length) return null;
@@ -61,7 +61,7 @@ export function useSceneView(had: WithShownScene, later: Later) {
     frame('3d', true);
     following.current = true;
     // With the Desk on a scene opens as the picture its camera takes, filling the window; a drag turns it from there.
-    const own = desk && doc.objects.find((o) => o.kind === 'camera' && (!doc.camera || o.id === doc.camera));
+    const own = doc.objects.find((o) => o.kind === 'camera' && (!doc.camera || o.id === doc.camera));
     if (own) {
       const ray = { o: own.at, d: lookOf(own) }, hit = pickObject(doc.objects.filter((o) => o.kind !== 'light' && o.kind !== 'camera' && !o.hidden), geometry, ray), far = hit && hitObject(hit, geometry(hit), ray);
       if (far) { following.current = false; const { fov } = cameraFrame(own.camera?.lens ?? 50, el.clientWidth, el.clientHeight), from = throughCamera(own, Math.max(0.2, far)); setCam({ ...from, dist: (from.dist * Math.tan(fov / 2)) / Math.tan(FOV / 2) }); }

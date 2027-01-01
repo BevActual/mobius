@@ -57,7 +57,7 @@ const text = (): Locator => shell().locator('.doc-editor').getByRole('textbox', 
 /** Mobius with the brief open, its crash test moved by a day as a person types it. */
 async function moveTheDay(): Promise<void> {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await goTo(shell(), 'Docs');
   await expect(text().getByText(`The crash test is on ${long(OLD)}.`)).toBeVisible();

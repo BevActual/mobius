@@ -6,8 +6,8 @@ import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMe
 import { EmptyState } from '../../common/basics/EmptyState';
 import { FromMobius } from '../../common/between/FromMobius';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
-import { onCommand, sendCommand } from '../../common/basics/commands';
-import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../../review/ReviewStrip';
+import { type AppCommand, onCommand, sendCommand } from '../../common/basics/commands';
+import { KEPT_EVENT, fileKept, turnId } from '../../review/ReviewStrip';
 import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { IS_MAC, keyLabel, rankFiles } from './code-edit';
@@ -27,14 +27,13 @@ import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './cod
 import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, branchWaits, takeBranchName } from './code-branch';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { withSteps, isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { TurnRunningContext } from '../../review/ReviewBar';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { GuestList } from '../../common/people/GuestList';
 import type { Guest } from '../../common/people/guest-pages';
-import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useNoSide, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
+import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, type MenuEntry, type PanelSpec } from '../../ui';
 import { CodeBar, DebugOver } from './CodeBar';
-import { setCodePart, useCodePart, type CodeWay } from './code-part';
 import { CodeFoot } from './CodeFoot';
 import { NothingToUndo } from './text/EditorUndo';
 import { Compare, Line, Suggestion, forgetKeptParts, type FileParts } from './CodeCompare';
@@ -59,7 +58,7 @@ const CODE_PANEL_EVENT = 'mobius:code-panel';
 const askPanel = (panel: 'changes' | 'history') => window.dispatchEvent(new CustomEvent(CODE_PANEL_EVENT, { detail: panel }));
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
-export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** The space the window is in: its projects are listed, and the others a press away. */ space?: { name: string; projects: readonly string[] } | undefined; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
+export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed, onReview }: { code: CodeState; /** The space the window is in: its projects are listed, and the others a press away. */ space?: { name: string; projects: readonly string[] } | undefined; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
   // With a notebook on screen no file is the open one, and opening or making one brings Code back.
   const code = useMemo((): CodeState => {
     if (!onCode) return own;
@@ -72,8 +71,11 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const [notebookFolder, setNotebookFolder] = useState(false);
   const [naming, setNaming] = useState<'project' | 'file' | null>(null);
   const [name, setName] = useState('');
-  useEffect(() => onCommand('new-project', () => { setNaming('project'); setName(''); }), []);
-  useEffect(() => onCommand('new-file', () => { if (code.project) { setNaming('file'); setName(''); } }), [code.project]);
+  // With the Desk on, Changes stands beside the Explorer from the same parts: what is new is named in the Explorer alone.
+  const onlyChanges = useContext(OnlyChanges);
+  const onNew = useCallback((command: AppCommand, run: () => void) => (onlyChanges ? undefined : onCommand(command, run)), [onlyChanges]);
+  useEffect(() => onNew('new-project', () => { setNaming('project'); setName(''); }), [onNew]);
+  useEffect(() => onNew('new-file', () => { if (code.project) { setNaming('file'); setName(''); } }), [code.project, onNew]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = naming === 'project' ? (await code.createProject(name.trim() || 'Project')) !== null : await code.createFile(name.trim());
@@ -81,7 +83,7 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   };
   const [remoteForm, setRemoteForm] = useState(false);
   const [cloneForm, setCloneForm] = useState(false);
-  useEffect(() => onCommand('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), []);
+  useEffect(() => onNew('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), [onNew]);
   const linkedFolder = code.projects.find((p) => p.name === code.project)?.folder;
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ project: string; path: string; x: number; y: number } | null>(null);
@@ -99,19 +101,11 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const [closedUp, setClosedUp] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const [addingProject, setAddingProject] = useState<{ x: number; y: number } | null>(null);
-  // In the one-row bar, New is Add's, the projects are under the file's name, and the list shows what its way of
-  // working needs: the files to write in, what changed to commit, or the tasks to run.
-  const one = useOneBar();
-  const desk = useNoSide(), onlyChanges = useContext(OnlyChanges), way = useCodePart();
-  const part: CodeWay = onlyChanges ? 'changes' : desk ? 'write' : way;
-  useEffect(() => onCommand('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), []);
+  useEffect(() => onNew('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), [onNew]);
   return (
     <AppSidebar label={onlyChanges ? 'Changes' : 'Explorer'} className="code-side">
-      {code.project && !one && (
-<SideNew item="file" title="New file, in the folder of the open one" onNew={() => { setNaming('file'); setName(code.open ? code.open.path.split('/').slice(0, -1).concat('').join('/') : ''); }} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
-      )}
-      {code.project && (!one || part !== 'changes') && (
-<input className="side-search code-filter" type="search" aria-label="Filter files" placeholder={one ? 'Find a file' : 'Filter'} value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); if (e.key === 'Enter' && filter.trim()) firstMatch(); }} />
+      {code.project && !onlyChanges && (
+<input className="side-search code-filter" type="search" aria-label="Filter files" placeholder="Find a file" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); if (e.key === 'Enter' && filter.trim()) firstMatch(); }} />
       )}
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -131,7 +125,7 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
-      {code.projects.length > 0 && (!one || !code.project) && (
+      {code.projects.length > 0 && !code.project && (
         <SidebarSection title="Projects" action={<>
           {pin}
           <button type="button" className="strip-btn code-add-project" aria-label="Add a project" title="Open a folder, clone a repository or start a new project" aria-haspopup="menu" onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); setAddingProject({ x: at.left, y: at.bottom }); }}>
@@ -143,12 +137,11 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
           {space && listed.length < code.projects.length && <li><button type="button" className="side-space" onClick={() => setEverywhere(true)}>Show every project</button></li>}
         </SidebarSection>
       )}
-      {code.project && code.git.repo && (!one || part === 'changes') && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
-      {code.project && one && part === 'changes' && !code.git.repo && <p className="side-empty">This project isn’t a Git repository, so there are no changes to show.</p>}
-      {code.project && one && part === 'write' && !filter.trim() && <ChangedFiles code={code} />}
-      {code.project && one && part === 'run' && !filter.trim() && <TaskList code={code} />}
+      {code.project && code.git.repo && onlyChanges && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
+      {code.project && onlyChanges && !code.git.repo && <p className="side-empty">This project isn’t a Git repository, so there are no changes to show.</p>}
+      {code.project && !onlyChanges && !filter.trim() && <ChangedFiles code={code} />}
       {code.project && !onlyChanges && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
-      {code.project && (!one || part !== 'changes') && (
+      {code.project && !onlyChanges && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head">
             <h3 className="side-title">Files</h3>
@@ -207,7 +200,7 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
           )}
         </nav>
       )}
-      {desk && !onlyChanges && code.project && code.git.repo && !filter.trim() && <Versions git={code.git} />}
+      {!onlyChanges && code.project && code.git.repo && !filter.trim() && <Versions git={code.git} />}
       {notebooks && !onlyChanges && <GuestList guest={notebooks} title="Notebooks" query={filter} naming={notebookFolder} onNamed={() => setNotebookFolder(false)} onFolder={() => setNotebookFolder(true)} />}
       {menu && (
         <FileMenu x={menu.x} y={menu.y} label={menu.path} onClose={() => setMenu(null)} items={[
@@ -313,7 +306,6 @@ function Versions({ git }: { git: Extract<CodeState['git'], { repo: true }> }) {
 
 /** While writing: the files that changed since the last commit, to go back to one. Changes has the rest. */
 function ChangedFiles({ code }: { code: CodeState }) {
-  const desk = useNoSide();
   const marks = code.git.repo ? [...gitMarks(code.git.changes)].filter(([, m]) => m.letter !== 'D') : [];
   if (marks.length === 0) return null;
   return (
@@ -321,22 +313,11 @@ function ChangedFiles({ code }: { code: CodeState }) {
       {marks.slice(0, SHOWN_CHANGES).map(([path, mark]) => (
         <SidebarRow key={path} label={path.split('/').pop() ?? path} title={`${path}, ${mark.label.toLowerCase()}`} trail={<span className="code-row-hint">{mark.letter === '?' || mark.letter === 'A' ? 'New' : mark.letter === 'C' ? 'Conflict' : 'Edited'}</span>} onSelect={() => void code.openFile(path)} />
       ))}
-      {marks.length > SHOWN_CHANGES && <SidebarRow label={`${marks.length - SHOWN_CHANGES} more`} onSelect={() => (desk ? askPanel('changes') : setCodePart('changes'))} />}
+      {marks.length > SHOWN_CHANGES && <SidebarRow label={`${marks.length - SHOWN_CHANGES} more`} onSelect={() => askPanel('changes')} />}
     </SidebarSection>
   );
 }
 
-/** While running: the project's own tasks, the one run last first; a press runs it. */
-function TaskList({ code }: { code: CodeState }) {
-  const tasks = useProjectTasks(code);
-  if (!tasks) return null;
-  return (
-    <SidebarSection title="Tasks">
-      {tasks.slice(0, 8).map((t) => <SidebarRow key={`${t.from}:${t.command}`} label={t.label ?? t.command} title={`Run ${t.command} (${t.from})`} {...(t.keep ? { trail: <span className="code-row-hint">keeps running</span> } : {})} onSelect={() => window.dispatchEvent(new CustomEvent(CODE_RUN_TASK_EVENT, { detail: t }))} />)}
-      <SidebarRow label={tasks.length === 0 ? 'Run a command…' : 'Another task…'} onSelect={() => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT))} />
-    </SidebarSection>
-  );
-}
 
 /** A changed file opened from Changes opens in Compare: the file it is for, until the editor has it open. */
 const COMPARE_EVENT = 'mobius:code-compare';
@@ -1137,19 +1118,6 @@ function NoFileOpen({ code, onQuick }: { code: CodeState; onQuick: () => void })
   );
 }
 
-/** The open file: as Mobius changed it (to keep or discard) or as you type it, and the project's tests below. */
-/** Code's own tabs in the top bar (View is the shell's): Home, Run and Source; Debug comes while debugging. */
-const CODE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'run', label: 'Run', key: 'R' }, { id: 'source', label: 'Source', key: 'S' }] as const;
-const debugIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7.5a3 3 0 0 1 6 0v4a3 3 0 0 1-6 0zM10 7.5v7M4 10h3M13 10h3M5 5.5l2 1.5M15 5.5l-2 1.5M5 15l2-1.5M15 15l-2-1.5" /></svg>;
-function CodeTabs({ debugging }: { debugging: boolean }) {
-  useToolbarTabs(CODE_TABS);
-  useContextualTab({ id: 'debug', label: 'Debug', icon: debugIcon, key: 'J', when: debugging });
-  return null;
-}
-const codeText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean } = {}) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled}
-    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false, background }: { /** Background tasks of this project, each in its own worktree. */ background?: CodeTasksProps; /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
@@ -1265,21 +1233,18 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener(COMPARE_EVENT, take);
   }, [code.open?.path]);
   const splitRef = useRef<() => void>(() => {});
-  const one = useOneBar(), desk = useNoSide();
-  splitFirst.current = desk && code.open !== null;
-  const part = useCodePart();
+  splitFirst.current = code.open !== null;
   // Changes and History, asked for from the list (Versions), and Changes for a task's branch, which it then offers.
   const [showChanges, setShowChanges] = useState(0);
   const historyNow = useRef<() => void>(() => {});
   useEffect(() => {
-    if (!desk) return undefined;
     const changes = () => setShowChanges((n) => n + 1);
     const asked = (e: Event) => { if ((e as CustomEvent<string>).detail === 'history') historyNow.current(); else changes(); };
     if (branchWaits()) changes();
     window.addEventListener(CODE_PANEL_EVENT, asked);
     window.addEventListener(START_BRANCH_EVENT, changes);
     return () => { window.removeEventListener(CODE_PANEL_EVENT, asked); window.removeEventListener(START_BRANCH_EVENT, changes); };
-  }, [desk]);
+  }, []);
   // A command Mobius runs shows where it can be seen: the Console panel opens for it.
   const assistantRuns = code.consoleRuns.filter((r) => r.by === 'assistant').length;
   const [kept, setKept] = useState(false);
@@ -1311,12 +1276,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [turnView, setTurnView] = useState(false);
   const showTurn = turnView && !!review && turnFiles.paths.length > 0;
   useEffect(() => { if (turnFiles.paths.length === 0) setTurnView(false); }, [turnFiles.paths.length]);
-  const keepAll = async () => {
-    if (!review) return;
-    const id = await turnShown(review.conversation, 'code');
-    if (id) keepTurn(id, 'code');
-    setKept(true);
-  };
   /** Keeps what the turn did to the open file alone: its other files still wait, each under its own lines. */
   const keepFile = async () => {
     if (!review || !file) return;
@@ -1455,7 +1414,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showLocalHistory, setShowLocalHistory] = useState(0);
   const [showTasks, setShowTasks] = useState(0);
   // The Terminal and Pull requests panels, brought up from the Run and Source tabs.
-  const [showTerminal, setShowTerminal] = useState(0);
   const [showPulls, setShowPulls] = useState(0);
   const [showHistory, setShowHistory] = useState(0);
   const startDebug = (path: string | null) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
@@ -1485,7 +1443,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     edit: (line: number) => { if (!debug.breakpoints.get(path)?.some((b) => b.line === line)) debug.toggle(path, line); debug.edit({ path, line }); setShowDebug((n) => n + 1); },
   } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
-  const fixFor = (path: string, problem: CodeProblem, project = code.project) => { if (onAsk && project) onAsk(fixPrompt(project, path, problem)); };
+  const fixFor = (path: string, problem: CodeProblem, project = code.project) => { if (onAsk && project) onAsk(withSteps(`Fix this: ${problem.message.split('\n')[0]!.slice(0, 200)}`, fixPrompt(project, path, problem))); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p, state.project) : undefined);
   /** Run buttons beside a pane's tests: the file saved first, then the project's test command narrowed to that test. */
   const runnerFor = (state: CodeState): ComponentProps<typeof CodeText>['runner'] => {
@@ -1523,7 +1481,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
-      if (e.key === 'Enter') { e.preventDefault(); void (desk ? keepFile() : keepAll()); }
+      if (e.key === 'Enter') { e.preventDefault(); void keepFile(); }
       if (e.key === 'Backspace') { e.preventDefault(); void discardAll(); }
     };
     window.addEventListener('keydown', onKey);
@@ -1545,7 +1503,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       return <LinkedOutput text={text} files={termFiles.get(project ?? '') ?? NO_FILES} within={within} onGo={(p) => void lsp.goTo(project ? { ...p, project } : p)} />;
     },
   };
-  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', reveal: showTerminal, render: () => terminal(termTools) }] : [];
+  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', render: () => terminal(termTools) }] : [];
   if (!code.available) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="Code is not available here" /></section></PanelLayout>;
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'Open folder…', run: () => void code.openFolder() }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
@@ -1561,7 +1519,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   // With the Desk on, what changed is a panel of its own beside the code, and the list keeps to the files.
   historyNow.current = () => setShowHistory((n) => n + 1);
   const list = listPanels.find((p) => p.id === 'list');
-  const changesPanel: PanelSpec | null = desk && list && code.git.repo ? { id: 'changes', name: 'Changes', dock: 'left', shown: false, reveal: showChanges, render: () => <OnlyChanges.Provider value>{list.render()}</OnlyChanges.Provider> } : null;
+  const changesPanel: PanelSpec | null = list && code.git.repo ? { id: 'changes', name: 'Changes', dock: 'left', shown: false, reveal: showChanges, render: () => <OnlyChanges.Provider value>{list.render()}</OnlyChanges.Provider> } : null;
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
   const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(project, path, line, character) => void lsp.goTo({ project, path, line, character })} /> } : null;
@@ -1575,16 +1533,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const tasksPanel: PanelSpec | null = background ? { id: 'tasks', name: 'Background tasks', dock: 'right', shown: false, reveal: showTasks, render: () => <CodeTasksPanel tasks={background} focus={showTasks} /> } : null;
   const keysPanel: PanelSpec = { id: 'keys', name: 'Keyboard shortcuts', dock: 'right', shown: false, render: () => <KeysPanel /> };
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
-  // The one-row bar's three ways of working (CodeBar). Changes opens on what changed, beside the last commit.
-  const toPart = (to: CodeWay) => {
-    setCodePart(to);
-    if (to === 'changes') {
-      const marks = code.git.repo ? [...gitMarks(code.git.changes)].filter(([, m]) => m.letter !== 'D') : [];
-      if (code.open && marks.some(([path]) => path === code.open?.path)) setCompare(true);
-      else if (marks[0]) { void code.openFile(marks[0][0]); askCompare(marks[0][0]); }
-    } else setCompare(false);
-    if (to === 'run') setShowTests((n) => n + 1);
-  };
   const tabCount = code.folders.reduce((n, f) => n + f.tabs.length, 0);
   const asSplit = code.open && code.open.text !== null && panes < MOST_PANES ? () => { if (code.open) addPane(code.open.path); } : null;
   const togglePreview = () => void preview.open().then(() => document.querySelector<HTMLTextAreaElement>('.code-page .ed-input')?.focus({ preventScroll: true }));
@@ -1612,8 +1560,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   ];
   return (
     <PanelLayout app="code" panels={[...listPanels, ...(changesPanel ? [changesPanel] : []), ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...(tasksPanel ? [tasksPanel] : []), keysPanel, ...bottomPanels]}>
-    <section className="code-page" aria-label="Code" data-foot={desk || undefined}>
-      {one ? <CodeBar desk={desk} part={part} onPart={toPart} changes={code.git.repo ? code.git.changes.length : 0} mod={IS_MAC ? '⌘' : 'Ctrl+'}
+    <section className="code-page" aria-label="Code" data-foot>
+      <CodeBar mod={IS_MAC ? '⌘' : 'Ctrl+'}
         add={[
           { label: 'New file…', keys: keyLabel('N'), run: () => sendCommand('new-file') },
           { label: 'Open folder…', separated: true, run: () => void code.openFolder() }, { label: 'Clone repository…', run: () => sendCommand('clone-repo') },
@@ -1631,58 +1579,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
         onTests={() => setShowTests((n) => n + 1)} debug={canStart ? { title: debugTitle, starting: debug.starting, run: () => startDebug(code.open?.path ?? null) } : undefined} onConsole={() => setShowConsole((n) => n + 1)}
         onBackground={background ? () => setShowTasks((n) => n + 1) : undefined}
         preview={window.mobius.code?.preview && code.open ? { on: preview.url !== null, toggle: togglePreview, pick: preview.url ? { on: preview.picking, toggle: () => void preview.pick() } : null, screen: preview.tab && window.mobius.browser?.emulate ? { label: screenLabel(preview.tab.emulation), menu: screens } : null } : undefined}
-        save={{ needed: code.dirty, run: () => void lsp.save() }} /> : <>
-      <CodeTabs debugging={debug.running} />
-      {/* Home: getting around the project and the open file. */}
-      <ToolbarControls label="Files">
-        {codeText('Open…', `Open a file by name (${keyLabel('P')})`, () => setQuick(true), { disabled: !code.project })}
-        {window.mobius.code?.search && codeText('Search', 'Search every file in the project', () => setShowSearch((n) => n + 1), { disabled: !code.project })}
-        {review && turnFiles.paths.length > 0 && codeText(`Mobius's changes (${turnFiles.paths.length})`, 'Every file Mobius changed in its last turn, one under another, to keep or put back', () => setTurnView((v) => !v), { pressed: showTurn })}
-        <ToolbarItem priority="low">{codeText('Problems', 'What the language tools found wrong', () => setShowProblems((n) => n + 1))}</ToolbarItem>
-      </ToolbarControls>
-      {code.open && code.open.text !== null && (
-        <ToolbarControls label="Editor">
-          {base !== undefined && codeText('Compare', 'Compare with the last commit, side by side', () => setCompare((c) => !c), { pressed: compare })}
-          {panes < MOST_PANES && codeText('Split', side.state ? `Another editor beside these, up to ${MOST_PANES}` : `Split the editor: a second file beside this one (${keyLabel('\\')})`, () => { if (code.open) addPane(code.open.path); })}
-        </ToolbarControls>
-      )}
-      {/* Run: tasks, tests, the debugger, the page preview and the terminal. */}
-      <ToolbarControls label="Run" tab="run">
-        {codeText('Run task…', 'Run one of the project’s tasks (Ctrl+Shift+B)', () => setTasks(true), { disabled: !code.project })}
-        {background && codeText('Background task…', 'Ask Mobius to work on something in its own worktree, beside you', () => setShowTasks((n) => n + 1), { disabled: !code.project })}
-        {debug.available && (debug.chosen || (code.open && canDebug(code.open.path))) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', debug.chosen ? `Debug ${debug.chosen.name} (F5); the Debug panel has the other ways to run` : "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open?.path ?? null), { disabled: debug.starting })}
-        {codeText('Tests', 'The project’s tests and what they found', () => setShowTests((n) => n + 1))}
-        {codeText('Console', 'What the project’s runs printed', () => setShowConsole((n) => n + 1))}
-        {terminal && codeText('Terminal', 'A terminal in the project folder (Ctrl+`)', () => setShowTerminal((n) => n + 1))}
-      </ToolbarControls>
-      {window.mobius.code?.preview && code.open && (
-        <ToolbarControls label="Preview" tab="run">
-          {codeText('Preview', 'Show the project’s page in the Browser beside Code; saving reloads it', () => void preview.open().then(() => document.querySelector<HTMLTextAreaElement>('.code-page .ed-input')?.focus({ preventScroll: true })), { pressed: preview.url !== null })}
-          {preview.url && codeText('Pick', 'Click an element on the page to go to its code', () => void preview.pick(), { pressed: preview.picking })}
-          {preview.tab && window.mobius.browser?.emulate && (
-            <button type="button" className="strip-btn bar-text-btn" aria-pressed={preview.tab.emulation !== null} aria-haspopup="menu" title="The screen the preview's page is shown on: its width, light or dark" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setScreenMenu({ x: r.left, y: r.bottom + 4 }); }}>
-              {screenLabel(preview.tab.emulation)}
-            </button>
-          )}
-        </ToolbarControls>
-      )}
-      {/* Source: what changed and where it came from. */}
-      <ToolbarControls label="Source" tab="source">
-        {code.git.repo && codeText('History', 'The project’s commits', () => setShowHistory((n) => n + 1))}
-        {code.git.repo && window.mobius.code?.prList && codeText('Pull requests', 'The project’s pull requests', () => setShowPulls((n) => n + 1))}
-        {window.mobius.code?.localHistory && codeText('Local history', 'Earlier saves of the open file, kept here', () => setShowLocalHistory((n) => n + 1))}
-      </ToolbarControls>
-      {!code.git.repo && (
-        <ToolbarControls label="No repository" tab="source">
-          <span className="code-tab-note">This project isn’t a Git repository, so there are no commits yet.</span>
-        </ToolbarControls>
-      )}
-      {/* Debug, while a program runs under the debugger. */}
-      {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
-      </>}
+        save={{ needed: code.dirty, run: () => void lsp.save() }} />
       {!code.open?.path.endsWith('.ipynb') && <NothingToUndo />}
-      {desk && !zen && <CodeFoot code={code} run={run} ways={ways} />}
-      {one && debug.running && <DebugOver><DebugBar debug={debug} /></DebugOver>}
+      {!zen && <CodeFoot code={code} run={run} ways={ways} />}
+      {debug.running && <DebugOver><DebugBar debug={debug} /></DebugOver>}
       <div ref={mainRef} className="code-main" data-split={panes > 1 && !zen ? '' : undefined} data-panes={panes} data-zen={zen || undefined}>
         {zen && <button type="button" className="code-zen-leave" title="Leave Zen mode (Esc)" onClick={() => setZen(false)}>Leave Zen mode</button>}
        <div className="code-pane code-pane-main" {...dropTo((key) => { const at = placeOf(key, code.project ?? ''); return code.openIn(at.project, at.path); })}>
@@ -1690,25 +1590,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
           <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
         ) : code.open ? (
           <>
-            {(!one || tabCount > 1) && <FileTabs code={code} />}
+            {tabCount > 1 && <FileTabs code={code} />}
             {/* In the one-row bar the file's name, whether it is saved, and what is done to it are the bar's. */}
-            {!one && <header className="code-file-head">
-              <nav className="code-crumbs" aria-label="Where this file is">
-                <span>{code.project}</span>
-                {code.open.path.split('/').map((part, i, parts) => (
-                  <Fragment key={i}>
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-                    {i === parts.length - 1 ? <span className="code-path"><FileGlyph />{part}</span> : <span>{part}</span>}
-                  </Fragment>
-                ))}
-              </nav>
-              {code.dirty && <span className="code-dirty" role="status">Not saved</span>}
-              <span className="code-head-actions">
-                {isMarkdown(code.open.path) && code.open.text !== null && <button type="button" className="btn quiet" aria-pressed={mdPreview} title={`${mdPreview ? 'Back to the text' : 'The file as it reads'} (${keyLabel('Shift+V')})`} onClick={() => setMdPreview((v) => !v)}>{mdPreview ? 'Edit' : 'Preview'}</button>}
-                {code.dirty && <button type="button" className="btn" onClick={() => code.setDraft(code.open?.text ?? '')}>Revert</button>}
-                {code.open.text !== null && <Button kind={code.dirty ? 'primary' : 'quiet'} disabled={!code.dirty} title={`Save (${keyLabel('S')})`} onClick={() => void lsp.save()}>Save</Button>}
-              </span>
-            </header>}
             {code.message && (
               <p className="tasks-message" role="alert">
                 {code.message}
@@ -1722,7 +1605,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             {code.open.text === null ? (
               isPicture(code.open.path) && code.project ? <PictureView project={code.project} path={code.open.path} /> : <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
-              <Suggestion key={`${file}|${review?.settled}`} rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => code.write(t)} file={file ?? ''} placed={desk} onKeepAll={() => void (desk ? keepFile() : keepAll())} onDiscardAll={() => discardAll()} {...(review ? { conversation: review.conversation } : {})} {...(turnFiles.paths.length > 1 ? { others: turnFiles.paths.length, onAll: () => setTurnView(true) } : {})} />
+              <Suggestion key={`${file}|${review?.settled}`} rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => code.write(t)} file={file ?? ''} onKeepAll={() => void keepFile()} onDiscardAll={() => discardAll()} {...(review ? { conversation: review.conversation } : {})} {...(turnFiles.paths.length > 1 ? { others: turnFiles.paths.length, onAll: () => setTurnView(true) } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (
@@ -1912,7 +1795,7 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
         <span className="ed-hover-mark" aria-hidden="true" />
         <span className="code-preview-text">The page has an error: {error.message}{where ? ` · ${where}` : ''}{more}</span>
         {file && <Button kind="quiet" onClick={() => void lsp.goTo({ path: file, line: Math.max(0, (error.line ?? 1) - 1), character: Math.max(0, (error.column ?? 1) - 1) })}>Go to it</Button>}
-        {onAsk && <Button kind="quiet" onClick={() => { onAsk(`The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it, then check the page with code.preview.`); preview.clearErrors(); }}>Fix with Mobius</Button>}
+        {onAsk && <Button kind="quiet" onClick={() => { onAsk(withSteps(`Fix this error on the page: ${error.message.split('\n')[0]!.slice(0, 200)}`, `The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it, then check the page with code.preview.`)); preview.clearErrors(); }}>Fix with Mobius</Button>}
         <button type="button" className="ed-peek-close" aria-label="Dismiss" onClick={preview.clearErrors}>×</button>
       </div>
     );

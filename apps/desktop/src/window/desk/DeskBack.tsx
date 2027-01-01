@@ -13,7 +13,7 @@ export function deskPlaces(w: WithRequests, keys?: string, findKeys?: string): M
   const { spaceInfo, work, workProjects, space, chooseWork, stepDesk, openLauncher, settingsOpen } = w;
   const others = openIn(work.tabs, workProjects, space).filter((t) => settingsOpen || t.tab !== work.active).slice(0, ALSO_OPEN);
   return [
-    ...others.map((t, i): MenuEntry => ({ ...(i === 0 ? { heading: 'Also open' } : {}), label: t.label || appName(t.app), icon: <DeskIcon app={t.app} size={18} />, run: () => chooseWork(t.tab!) })),
+    ...others.map((t, i): MenuEntry => ({ ...(i === 0 ? { heading: 'Also open' } : {}), label: `${t.label || appName(t.app)}${t.away ? ', in its own window' : ''}`, icon: <DeskIcon app={t.app} size={18} />, run: () => chooseWork(t.tab!) })),
     { label: spaceInfo ? `Go to ${spaceInfo.name}` : 'Go to the Desk', separated: true, run: stepDesk, ...(keys ? { keys } : {}) },
     { label: 'Find or open…', run: () => openLauncher(true), ...(findKeys ? { keys: findKeys } : {}) },
   ];
@@ -36,11 +36,11 @@ export function DeskBack({ w, waiting, keys, findKeys, menu, page }: { w: WithRe
   const back = own ?? { label: name, run: stepDesk };
   const entries: MenuEntry[] = [
     ...(own ? [{ label: `Back to ${name}`, run: stepDesk, ...(keys ? { keys } : {}) }] : []),
-    ...openIn(work.tabs, workProjects, space).map((t, i): MenuEntry => ({ ...(own && i === 0 ? { separated: true } : {}), label: t.label || appName(t.app), icon: <DeskIcon app={t.app} size={18} />, checked: !settingsOpen && t.tab === work.active, run: () => chooseWork(t.tab!) })),
+    ...openIn(work.tabs, workProjects, space).map((t, i): MenuEntry => ({ ...(own && i === 0 ? { separated: true } : {}), label: `${t.label || appName(t.app)}${t.away ? ', in its own window' : ''}`, icon: <DeskIcon app={t.app} size={18} />, checked: !settingsOpen && t.tab === work.active, run: () => chooseWork(t.tab!) })),
     { label: 'Find or open…', separated: true, run: () => openLauncher(true), ...(findKeys ? { keys: findKeys } : {}) },
   ];
   return (<>
-    <div className="dk-back" data-page={page ? '' : undefined} role="group" aria-label={name} onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>
+    <div className="dk-back" data-tauri-drag-region data-page={page ? '' : undefined} role="group" aria-label={name} onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>
       <button type="button" className="dk-back-to" aria-label={`Back to ${back.label}${needs ? `. ${needs}` : ''}`} title={`Back to ${back.label}${keys && !own ? ` (${keys})` : ''}`} onClick={back.run}>
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4 6 9l5 5" /></svg>{!page && <span>{back.label}</span>}{waiting > 0 && <i aria-hidden="true" />}
       </button>

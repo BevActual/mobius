@@ -12,12 +12,12 @@ import { pagesToPrint, printDoc } from '../../../common/pages/print-doc';
 import { OPEN_PDF_EVENT, takeLanding } from '../../../common/pages/save-pdf';
 import { onPrintKey } from '../../../ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn } from '../../../common/library/NotesSidebar';
 import { PDF_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import type { NotesState } from '../../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarUndoFrom, type BarTool, type MenuEntry } from '../../../ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
 import { ChangeBar } from '../../../review/ReviewBar';
 import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
@@ -97,7 +97,6 @@ const barSvg = (d: ReactNode) => <svg viewBox="-1 -1 20 20" aria-hidden="true">{
 const icon = (d: ReactNode) => <svg viewBox="0 0 18 18" aria-hidden="true">{d}</svg>;
 
 export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (prompt: string, text: string) => void }) {
-  const one = useOneBar();
   const path = notes.page?.path ?? null;
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -576,7 +575,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       text += `\n--- Page ${i} ---\n${content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join('')}`;
     }
     if (fields.length === 0) { setNote('This PDF has no fields to fill in.'); return; }
-    onAsk(fillPrompt(`pdf/${path}`), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
+    onAsk(withSteps('Fill in this form for me', fillPrompt(`pdf/${path}`)), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
   });
 
   const ask = () => reading(async (pdf) => {
@@ -606,9 +605,6 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     setTool(tool === t ? 'select' : t);
   };
   const forgetSignature = () => { localStorage.removeItem(SIGNATURE_KEY); setSignature(null); if (tool === 'sign') setTool('select'); };
-  const toolButton = (t: Tool, label: string, keys?: string) => (
-    <IconButton label={label} {...(keys ? { keys } : {})} icon={icon(ICONS[t])} pressed={tool === t} onClick={() => choose(t)} />
-  );
 
   const views = <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />;
   const marks: BarTool[] = [
@@ -640,70 +636,30 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void bringIn([...e.dataTransfer.files]); } }}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={editorUndo.undo || back.current.length > 0} canRedo={editorUndo.redo || ahead.current.length > 0} />
-      {one && <OneBarTools app="pdf" {...(view === 'pages' ? { add: [{ label: 'Pages from a PDF on this computer…', run: () => insertPicker.current?.click() }, ...others.map((o, i) => ({ ...o, label: `Pages from ${o.label}`, separated: i === 0 }))] } : {})}
+      <OneBarTools app="pdf" {...(view === 'pages' ? { add: [{ label: 'Pages from a PDF on this computer…', run: () => insertPicker.current?.click() }, ...others.map((o, i) => ({ ...o, label: `Pages from ${o.label}`, separated: i === 0 }))] } : {})}
         groups={view === 'read' ? [marks, readTools] : [paging]}
         name={[
           { label: 'Print…', keys: 'Ctrl+P', run: () => void print() },
           ...(onAsk ? [...(hasFields ? [{ label: 'Fill in with Mobius', separated: true, run: () => void askFill() }] : []), { label: 'Ask about this PDF', separated: !hasFields, run: () => void ask() }] : []),
           ...(signature ? [{ label: 'Change my signature…', separated: true, run: () => setSigning(true) }, { label: 'Forget my signature', run: forgetSignature }] : []),
         ]}
-        tools={view === 'read' ? [{ label: 'Mark up', entries: asRows(marks) }, { label: 'View', entries: [{ label: 'Find in this PDF', keys: 'Ctrl+F', run: () => setFinding(true) }, ...zooms, ...asRows(readTools)] }] : [{ label: 'Pages', entries: asRows(paging) }]} />}
-      {!one && <>
-      {view === 'read' ? (
-        <ToolbarControls label="Mark up">
-          {toolButton('select', 'Select', 'Esc')}
-          {toolButton('highlight', 'Highlight')}
-          {toolButton('draw', 'Draw')}
-          {toolButton('text', 'Text')}
-          {toolButton('comment', 'Comment')}
-          {toolButton('sign', signature ? 'Sign' : 'Sign…')}
-          {signature && <Menu label="Signature" entries={[{ label: 'Change my signature…', run: () => setSigning(true) }, { label: 'Forget my signature', run: forgetSignature }]}
-            trigger={<button type="button" className="strip-btn bar-tool-btn pdf-more" aria-label="Signature options">⌄</button>} />}
-        </ToolbarControls>
-      ) : (
-        <ToolbarControls label="Pages">
-          <IconButton label="Rotate left" icon={icon(ICONS.left)} onClick={() => rotate(-90)} />
-          <IconButton label="Rotate right" icon={icon(ICONS.right)} onClick={() => rotate(90)} />
-          <IconButton label="Delete pages" icon={icon(ICONS.remove)} onClick={remove} disabled={total <= acting.length} />
-          <IconButton label="Extract as a new PDF" icon={icon(ICONS.extract)} onClick={() => void extract()} />
-          <Menu label="Put in pages from" entries={[{ label: 'A PDF on this computer…', run: () => insertPicker.current?.click() }, ...(others.length ? [{ label: 'Your PDFs', separated: true, disabled: true, run: () => undefined }, ...others] : [])]}
-            trigger={<button type="button" className="strip-btn bar-tool-btn" aria-label="Put in pages from another PDF">{icon(ICONS.insert)}<span>Put in pages</span></button>} />
-        </ToolbarControls>
-      )}
-      <ToolbarControls label="Zoom" place="view">
-        {view === 'read' && <>
-          <IconButton label="Find" keys="Ctrl+F" icon={icon(ICONS.find)} pressed={finding} onClick={() => setFinding(!finding)} />
-          <IconButton label="Zoom out" icon={icon(ICONS.zoomOut)} onClick={() => viewer.current?.decreaseScale()} />
-          <span className="pdf-zoom" aria-label="Zoom">{Math.round(scale * 100)}%</span>
-          <IconButton label="Zoom in" icon={icon(ICONS.zoomIn)} onClick={() => viewer.current?.increaseScale()} />
-          <IconButton label="Fit the width" icon={icon(ICONS.fit)} onClick={() => { if (viewer.current) viewer.current.currentScaleValue = 'page-width'; }} />
-          <IconButton label="Contents" icon={icon(ICONS.contents)} pressed={contentsOpen} onClick={() => setContentsOpen(!contentsOpen)} />
-          <IconButton label="Comments and marks" icon={icon(ICONS.marks)} pressed={listing} onClick={() => setListing(!listing)} />
-        </>}
-        <AppMenu label="PDF" entries={[{ label: 'Print…', keys: 'Ctrl+P', run: () => void print() }]} />
-        {views}
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius" place="mobius">
-        {hasFields && <button type="button" className="strip-btn bar-tool-btn" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</button>}
-        <button type="button" className="strip-btn bar-tool-btn" onClick={() => void ask()}>Ask about this PDF</button>
-      </ToolbarControls>}
-      </>}
+        tools={view === 'read' ? [{ label: 'Mark up', entries: asRows(marks) }, { label: 'View', entries: [{ label: 'Find in this PDF', keys: 'Ctrl+F', run: () => setFinding(true) }, ...zooms, ...asRows(readTools)] }] : [{ label: 'Pages', entries: asRows(paging) }]} />
 
       <div className="pdf-status" role="status">
         <span className="pdf-where">{total ? `Page ${page} of ${total}` : ''}</span>
-        {one && view === 'read' && <span className="pdf-zooms" role="group" aria-label="Zoom">
+        {view === 'read' && <span className="pdf-zooms" role="group" aria-label="Zoom">
           <IconButton label="Zoom out" icon={icon(ICONS.zoomOut)} onClick={() => viewer.current?.decreaseScale()} />
           <Menu label="Zoom" entries={zooms} trigger={<button type="button" className="over-menu" aria-label={`Zoom: ${Math.round(scale * 100)}%`}>{Math.round(scale * 100)}%</button>} />
           <IconButton label="Zoom in" icon={icon(ICONS.zoomIn)} onClick={() => viewer.current?.increaseScale()} />
         </span>}
-        {one && <OverViews>{views}</OverViews>}
+        <OverViews>{views}</OverViews>
         {tool === 'sign' && <span className="pdf-hint">Click where the signature goes.</span>}
         {tool === 'highlight' && <span className="pdf-hint">Select words to highlight them, or drag over a picture.</span>}
         {tool === 'text' && <span className="pdf-hint">Click on the page to write there.</span>}
         {tool === 'comment' && <span className="pdf-hint">Click where the comment goes.</span>}
         <span className="spacer" />
         {note && <span className="pdf-note">{note}</span>}
-        {one && onAsk && hasFields && view === 'read' && !filling && <Button kind="quiet" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</Button>}
+        {onAsk && hasFields && view === 'read' && !filling && <Button kind="quiet" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</Button>}
         <span className="pdf-saved">{saving === 'kept' ? 'Kept' : saving === 'keeping' ? 'Keeping…' : 'Changed'}</span>
       </div>
       {problem && <p className="pdf-problem" role="alert">{problem}</p>}

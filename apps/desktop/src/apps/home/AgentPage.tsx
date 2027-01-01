@@ -57,7 +57,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // How it starts: when you ask, or also at a time of day (a schedule, as in Settings › Schedules), or when mail comes
-  // from someone it looks out for (then it works on that mail on its own, and its result lands in Home's Inbox).
+  // from someone it looks out for (then it works on that mail on its own, and its result lands on the Desk's Inbox).
   const [starts, setStarts] = useState<Starts>(initial.mailFrom ? 'mail' : 'ask');
   const [time, setTime] = useState('08:00');
   const [days, setDays] = useState<'weekdays' | 'daily'>('weekdays');
@@ -95,7 +95,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
               <input type="text" value={draft.mailFrom ?? ''} maxLength={MAX_MAIL_FROM} spellCheck={false} placeholder="An address or a name, such as billing@ or Acme" onChange={(e) => setDraft({ ...draft, mailFrom: e.target.value })} />
             </label>
           )}
-          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you on Home, and it never sends anything without asking.</span>}
+          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you on the Desk, and it never sends anything without asking.</span>}
           {starts === 'schedule' && (
             <span className="botform-when">
               <Segmented label="Which days" value={days} choices={DAYS} onChange={setDays} />

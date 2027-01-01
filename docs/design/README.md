@@ -35,14 +35,13 @@ request, or move it to the archive with a line saying what replaced it.
 | Page | What it is | State |
 | --- | --- | --- |
 | [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
-| [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [What is open](work-tabs.md) | One list of what is open, across every app, and windows of their own | In |
 | [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
-| [The Desk](desk.md) | One place to start from, in place of Home, the list of open work and the launcher's window | Partly, and off |
+| [The Desk](desk.md) | One place to start from, in place of Home, the list of open work and the launcher's window | In |
 | [An app, with the Desk on](apps-and-the-desk.md) | How apps open, what they bring to the Desk, and their tools | Docs, Sheets and Slides first |
-| [Home](home.md) | One Inbox for what needs you | In |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
-| [Foresight](foresight.md) | Things ready before you ask, on Home | In |
+| [Foresight](foresight.md) | Things ready before you ask, on the Desk | In |
 | [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
 | [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
 | [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |

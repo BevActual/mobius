@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, deskFrom, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 import { webmSeconds } from '../../../src/common/media/webm-length';
 
@@ -39,8 +39,15 @@ const saved = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as typeof ROU
 const footage = (): Locator => shell().getByRole('region', { name: 'Footage' });
 const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' });
 
-/** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
-const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
+/** The film's own settings, all in one card, found under the film's name. */
+const filmSettings = () => runTool(shell(), 'Film settings');
+/** One page of the chosen shot's card, Cut, Look, Titles or Sound; with no shot chosen, the film's own settings, which has them all. */
+async function videoPart(name: string): Promise<void> {
+  const parts = card().getByRole('group', { name: 'More for this shot' }), back = card().getByRole('button', { name: 'Back to the shot' });
+  if (!(await parts.or(back).first().isVisible())) { await filmSettings(); return; }
+  if (await back.isVisible()) await back.click();
+  await parts.getByRole('button', { name, exact: true }).click();
+}
 
 async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>, before?: (() => Promise<void>) | null, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
@@ -79,7 +86,7 @@ test('clips are played through the media address, added to the cut as shots, tri
   await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:07.5');
 
   const before = await shell().getByLabel('Time', { exact: true }).textContent();
-  await shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' }).click();
+  await shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().getByLabel('Time', { exact: true })).not.toHaveText(before ?? '', { timeout: 5000 });
   await expect(shell().getByRole('status').filter({ hasText: 'cannot be played' })).toHaveCount(0);
 
@@ -302,31 +309,15 @@ test('when the window’s MP4 recorder fails part way (as on some graphics drive
   expect(await shell().evaluate(() => localStorage.getItem('mobius.video.mp4Failed'))).toBe('1');
 });
 
-test('Cut, Look, Titles and Sound each bring their own tools and their part of the Shot panel; what is done to the chosen shot stays', async () => {
+test('what is done to the chosen shot stays chosen: moved earlier, muted, and Edit title goes to its title', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();
-  const bar = barTools(shell());
   const panel = shell().getByRole('region', { name: 'Shot' });
-  await expect(shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio')).toHaveText(['Cut', 'Look', 'Titles', 'Sound']);
-  // Nothing chosen: nothing to remove, and the film's own shape and size in the panel.
-  await expect(bar.getByRole('button', { name: 'Remove shot' })).toBeDisabled();
-  await expect(panel.getByRole('radiogroup', { name: 'Shape' })).toBeVisible();
   await timeline().getByRole('option', { name: /^Shot 2: terrace\.webm/ }).click();
-  await expect(panel.getByRole('region', { name: 'Trim' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Split at the playhead' })).toBeVisible();
-  await videoPart('Look');
-  await expect(panel.getByRole('radiogroup', { name: 'Look' })).toBeVisible();
-  await expect(panel.getByRole('region', { name: 'Trim' })).toHaveCount(0);
-  await expect(bar.getByRole('button', { name: 'Remove shot' })).toBeEnabled();
-  // Sound has the shot's and the film's in one place; the shot is muted from the bar.
-  await videoPart('Sound');
-  await expect(panel.getByRole('combobox', { name: 'Music' })).toBeVisible();
-  await bar.getByRole('button', { name: 'Mute shot' }).click();
+  await runTool(shell(), 'Mute shot');
   await expect.poll(() => (saved().shots[1] as { volume?: number }).volume).toBe(0);
-  await expect(bar.getByRole('button', { name: 'Mute shot' })).toHaveAttribute('aria-pressed', 'true');
   await runTool(shell(), 'Move earlier');
   await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['terrace.webm', 'sunset.webm']);
-  // Edit title goes to Titles with the cursor in the shot's Title.
   await runTool(shell(), 'Edit title');
   await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await expect(shell().getByRole('button', { name: 'Export', exact: true })).toBeVisible();
@@ -439,6 +430,7 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   const panel = shell().getByRole('region', { name: 'Shot' });
 
   // Speed: twice as fast, so the 2-second shot lasts 1 second and the film 3.
+  await videoPart('Cut');
   await panel.getByRole('combobox', { name: 'Speed' }).selectOption('2');
   await expect.poll(() => file().shots[0]!.speed).toBe(2);
   await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:03.0');
@@ -465,7 +457,8 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   // With no shot chosen, the panel is the film's: music under it, and its shape.
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('Escape');
-  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await filmSettings();
+  await expect(card().getByRole('heading', { name: /^Film/ }).first()).toBeVisible();
   await videoPart('Sound');
   await panel.getByRole('combobox', { name: 'Music' }).selectOption('song.wav');
   await panel.getByRole('slider', { name: 'Music volume' }).fill('40');
@@ -486,7 +479,8 @@ test('captions read in from an .srt, shown at their time, written and saved out 
   type Saved = { shots: Record<string, unknown>[]; captions?: { id: string; at: number; end: number; text: string }[]; size?: number };
   const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
   const panel = shell().getByRole('region', { name: 'Shot' });
-  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await filmSettings();
+  await expect(card().getByRole('heading', { name: /^Film/ }).first()).toBeVisible();
   const captions = panel.getByRole('region', { name: 'Captions' });
   await videoPart('Titles');
   await shell().getByLabel('Caption file').setInputFiles({ name: 'recap.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\r\n00:00:00,200 --> 00:00:01,500\r\nWelcome to <b>Lisbon</b>.\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,500\r\nThe terrace, day one.\r\n') });
@@ -547,9 +541,9 @@ test('a film of title cards alone plays by the clock, from start to end', async 
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
   await expect(shell().locator('.video-frame .video-title')).toHaveText('One');
-  await shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' }).click();
+  await shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().locator('.video-frame .video-title')).toHaveText('Two', { timeout: 3000 });
-  await expect(shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 3000 });
+  await expect(shell().getByRole('toolbar', { name: 'Transport' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 3000 });
   await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:01.2');
 });
 
@@ -574,7 +568,7 @@ test('a cross dissolve: set on a shot after the first, saved, and played as the 
   await transport.getByRole('button', { name: 'Previous edit' }).click();
   await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:00.0');
   await expect(shell().locator('.video-frame .video-title')).toHaveText('One');
-  await transport.getByRole('button', { name: 'Play' }).click();
+  await transport.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().locator('.video-frame .video-title')).toHaveText('Two', { timeout: 3000 });
   await expect(layer).toHaveCSS('opacity', '1');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(250); await shell().locator('.video-frame').screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-dissolve-playing.png') }); }
@@ -592,13 +586,14 @@ test('a sound is placed at the playhead in a lane under the shots, moved, made s
   type Saved = { sounds?: { id: string; clip: string; at: number; in: number; out: number; volume: number }[] };
   const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
   const panel = shell().getByRole('region', { name: 'Shot' });
-  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await filmSettings();
+  await expect(card().getByRole('heading', { name: /^Film/ }).first()).toBeVisible();
   await videoPart('Sound');
   await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
   await expect.poll(() => file().sounds?.map((a) => [a.id, a.clip, a.at, a.in, a.volume])).toEqual([['a1', 'voice.wav', 0, 0, 1]]);
   const lane = shell().getByRole('listbox', { name: 'Sounds' });
   await expect(lane.getByRole('option', { name: 'voice.wav at 0:00.0' })).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('heading', { name: 'Sound' })).toBeVisible();
+  await expect(card().getByRole('heading', { name: 'Sound' }).first()).toBeVisible();
 
   // Its start typed in, and its volume.
   await panel.getByRole('spinbutton', { name: 'Starts at (seconds)' }).fill('1.5');
@@ -630,12 +625,13 @@ test('a clip goes over the shots in a lane above them: a cutaway or a corner pic
   type Saved = { overlays?: { id: string; clip: string; at: number; in: number; out: number; place: string; volume: number }[] };
   const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
   const panel = shell().getByRole('region', { name: 'Shot' });
-  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await filmSettings();
+  await expect(card().getByRole('heading', { name: /^Film/ }).first()).toBeVisible();
   await panel.getByRole('combobox', { name: 'Put a clip over the shots at the playhead' }).selectOption('terrace.webm');
   await expect.poll(() => file().overlays?.map((v) => [v.id, v.clip, v.at, v.in, v.place, v.volume])).toEqual([['v1', 'terrace.webm', 0, 0, 'full', 0]]);
   const lane = shell().getByRole('listbox', { name: 'Over the shots' });
   await expect(lane.getByRole('option', { name: 'terrace.webm at 0:00.0' })).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.getByRole('heading', { name: 'Over the shots' })).toBeVisible();
+  await expect(card().getByRole('heading', { name: 'Over the shots' }).first()).toBeVisible();
   // It shows over the picture at the playhead, covering it.
   const over = shell().locator('video[data-overlay="v1"]');
   await expect(over).toBeVisible();
@@ -699,7 +695,7 @@ test('an animation from Paint goes over the shots, see-through and still the one
   const file = () => (JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved).overlays?.[0];
   await expect.poll(file).toMatchObject({ clip: '@paint/The leap', out: 1, shadow: true });
   const panel = shell().getByRole('region', { name: 'Shot' });
-  await expect(panel.getByRole('heading', { name: 'The leap' })).toBeVisible();
+  await expect(card().getByRole('heading', { name: 'The leap' }).first()).toBeVisible();
 
   // The box is round the red square: a corner pulled makes it larger, and it is dragged across.
   const frame = shell().locator('.video-frame'), box = shell().getByRole('group', { name: 'Place of The leap' });
@@ -739,8 +735,10 @@ test('an animation from Paint goes over the shots, see-through and still the one
   const page = shell().getByRole('img', { name: 'The leap, 320 × 180' });
   await expect(page).toBeVisible();
   await expect(shell().getByRole('group', { name: 'Timeline' })).toBeVisible();
-  await shell().waitForTimeout(500);
-  const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2;
+  // The page comes to rest once the timeline under it has opened.
+  await expect.poll(async () => { const a = JSON.stringify(await page.boundingBox()); await shell().waitForTimeout(900); return JSON.stringify(await page.boundingBox()) === a; }, { timeout: 10_000 }).toBe(true);
+  // The page stands 20 px below the middle of its area, clear of the bar.
+  const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2 + 20;
   await shell().mouse.move(sheet.x + sheet.width * 0.4, y);
   await shell().mouse.down();
   await shell().mouse.move(sheet.x + sheet.width * 0.6, y, { steps: 12 });
@@ -941,7 +939,7 @@ test('cutting the pauses takes the quiet out of what is said, closes the film up
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
   await videoPart('Cut');
-  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await runTool(shell(), 'Cut the pauses');
   await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toContainText('seconds shorter');
   await expect(timeline().getByRole('option')).toHaveCount(3);
   await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['voice.wav', 'voice.wav', 'terrace.webm']);
@@ -960,7 +958,7 @@ test('cutting the pauses takes the quiet out of what is said, closes the film up
   await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toHaveCount(0);
   // The picture alone, whose sound is off, has nothing to cut.
   await timeline().getByRole('option').nth(1).click();
-  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await runTool(shell(), 'Cut the pauses');
   await expect(shell().getByRole('status').filter({ hasText: 'plays without its sound' })).toBeVisible();
 });
 
@@ -1106,7 +1104,7 @@ test('color: a film look, a wheel, another shot matched, and the exported pictur
   // The still frame saved is what the viewer shows: drawn by the canvas with the same filter, not as it was shot.
   const picture = async () => {
     fs.rmSync(path.join(project(), 'Exports'), { recursive: true, force: true });
-    await shell().getByRole('button', { name: 'Save still frame' }).click();
+    await runTool(shell(), 'Save still frame');
     const dir = path.join(project(), 'Exports');
     await expect.poll(() => (fs.existsSync(dir) ? fs.readdirSync(dir).length : 0)).toBe(1);
     const png = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]!)).toString('base64');
@@ -1143,8 +1141,8 @@ test('a title set in a style, coming in word by word, a second line, a wipe and 
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-transitions.png') }); }
   await videoPart('Titles');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-titles.png') }); }
-  await videoPart('Cut');
   await shell().keyboard.press('Escape');
+  await filmSettings();
   await shell().getByRole('checkbox', { name: 'Cinema bars' }).check();
   await expect.poll(() => (saved() as unknown as { bars?: boolean }).bars).toBe(true);
   await expect(shell().locator('.video-frame .video-title')).toContainText('A film by nobody');
@@ -1259,7 +1257,8 @@ async function makeShots(join: boolean): Promise<void> {
     await takes.getByRole('button', { name: 'Discard' }).click();
     await expect.poll(() => fs.existsSync(path.join(project(), 'Discarded', second))).toBe(true);
     await expect(timeline().getByRole('option')).toHaveCount(2);
-    await timeline().getByRole('option').first().click();
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: join ? 'Make a shot to the next…' : 'Make a shot after this…' }).click();
     await shell().getByRole('button', { name: `Try ${first} in the film` }).click();
     await expect(takes).toContainText('Cost $0.40, with Veo 3.1 Fast.');
     await takes.getByRole('button', { name: 'Keep in the film' }).click();

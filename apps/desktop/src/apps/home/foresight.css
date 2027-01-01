@@ -1,12 +1,8 @@
-/* Foresight on Home: rows as Home's others, each with Edit, Discard and Keep, opening in place into the work itself. */
+/* Foresight on the Desk: rows as Home's others, each with Edit, Discard and Keep, opening in place into the work itself. */
 .desk-head .fs-n { float: right; margin-right: 2px; font-size: var(--fs-sm); font-weight: var(--fw-regular); letter-spacing: 0; color: var(--muted); }
-.desk-rows > .fs { display: block; padding: 0; }
-.desk-rows > .fs:hover { background: none; }
 :is(.fs-top, .fs-why) { box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); min-height: 60px; padding: 7px 14px; }
 .fs[data-open] { background: var(--changed); }
-.desk-rows > .fs[data-open]:hover { background: var(--changed); }
 .fs[data-open]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--changed-edge); }
-.fs[data-open] :is(.desk-name, .desk-text) { white-space: normal; }
 .fs .desk-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The work, as a sheet of its own. Its words are always the person's to change. */
 .fs-body { padding: 0 14px 14px 50px; }
@@ -34,6 +30,5 @@
 .fs-change:hover { text-decoration: underline; text-underline-offset: 2px; }
 @container (max-width: 520px) {
   .fs-top { flex-wrap: wrap; justify-content: flex-end; }
-  .fs-top .desk-open { flex-basis: 100%; }
   .fs-body { padding-left: 14px; }
 }

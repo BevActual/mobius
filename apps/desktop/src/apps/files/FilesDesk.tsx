@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FoundEntry } from '@mobius/shared';
-import { Look } from '../../common/library/FilesRecent';
+import { Look } from '../../common/library/FileLook';
 import { FileIcon } from '../../common/library/file-icons';
 import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from '../../common/time/dates';
 import { appOf } from '../../things';

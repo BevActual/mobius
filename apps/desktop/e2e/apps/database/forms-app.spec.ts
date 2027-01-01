@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { barShare, barTools, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from '../../harness';
+import { barShare, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Form = { quiz?: boolean; send?: unknown; questions: { id: string; kind: string; title: string; choices?: string[]; go?: Record<string, string> }[] };
@@ -85,7 +85,7 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   await expect(questions.getByRole('listitem')).toHaveCount(5);
 
   // A one-choice question added from Add opens to edit; typing its words is one step of Undo.
-  await barTools(shell()).getByRole('button', { name: 'Add' }).click();
+  await shell().getByRole('toolbar', { name: 'Add to the form' }).getByRole('button', { name: 'Add a question' }).click();
   await shell().getByRole('menuitem', { name: 'One choice' }).click();
   const title = view('Beach clean-up').getByRole('textbox', { name: 'Question', exact: true });
   await expect(title).toBeFocused();
@@ -103,7 +103,7 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   await expect.poll(() => form('Beach clean-up').questions[5]?.choices).toEqual(['Small', 'Large']);
 
   // Fill in: Submit with nothing asks for the name; No to driving skips the seats.
-  await shell().getByRole('radio', { name: 'Fill in', exact: true }).click();
+  await runTool(shell(), 'Fill it in yourself');
   const fill = shell().getByRole('form', { name: 'Fill in Beach clean-up' });
   await fill.getByRole('button', { name: 'Submit' }).click();
   await expect(fill.getByRole('alert').first()).toHaveText('This question needs an answer.');
@@ -163,7 +163,8 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   expect(rows('Beach clean-up')[2]).toMatch(/,Bo,Yes,3,,,$/);
 
   // Answers: summed up by question, or each one in a table.
-  await expect(shell().getByRole('radio', { name: 'Answers 2', exact: true })).toBeChecked();
+  await runTool(shell(), 'All answers as a table');
+  await view('Beach clean-up').getByRole('radio', { name: 'Summary' }).click();
   const drive = view('Beach clean-up').getByRole('region', { name: 'Can you drive others?' });
   await expect(drive.getByRole('meter', { name: 'Yes' })).toHaveAttribute('aria-valuenow', '1');
   await expect(drive.getByRole('meter', { name: 'No' })).toHaveAttribute('aria-valuenow', '1');
@@ -175,12 +176,12 @@ test('a form is built, filled in with its branch, and its answers kept and summe
 
 test('a quiz is marked, and each answer goes on to the sheet it names', async () => {
   await start('Pub quiz');
-  await expect(view('Pub quiz').getByText('This form is a quiz')).toBeVisible();
+  await expect(view('Pub quiz').getByText('A quiz: each answer gets a score.')).toBeVisible();
   await view('Pub quiz').getByRole('listitem', { name: 'Capital of France' }).click();
   await expect(view('Pub quiz').getByRole('combobox', { name: 'Right answer' })).toHaveValue('Paris');
   await shot('04-quiz-edit.png');
 
-  await shell().getByRole('radio', { name: 'Fill in', exact: true }).click();
+  await runTool(shell(), 'Fill it in yourself');
   const fill = shell().getByRole('form', { name: 'Fill in Pub quiz' });
   await fill.getByRole('textbox', { name: 'Name' }).fill('Cy');
   await fill.getByRole('radio', { name: 'Paris' }).check();
@@ -218,7 +219,7 @@ test('answers are checked, narrowed by a choice, read one by one, and a test ans
   await shot('07-check-edit.png');
 
   // Filling in: a bad email and a code not in the form asked are refused, with the form's own message.
-  await shell().getByRole('radio', { name: 'Fill in', exact: true }).click();
+  await runTool(shell(), 'Fill it in yourself');
   const fill = shell().getByRole('form', { name: 'Fill in Workshop' });
   await fill.getByRole('textbox', { name: 'Email' }).fill('cy at home');
   await fill.getByRole('radio', { name: 'Other' }).check();
@@ -231,7 +232,8 @@ test('answers are checked, narrowed by a choice, read one by one, and a test ans
   await expect.poll(() => rows('Workshop').length).toBe(5);
 
   // Answers narrowed to students, then read one by one, newest first.
-  await shell().getByRole('radio', { name: /^Answers/ }).click();
+  await runTool(shell(), 'All answers as a table');
+  await view('Workshop').getByRole('radio', { name: 'Summary' }).click();
   const answersPage = view('Workshop');
   await answersPage.getByRole('combobox', { name: 'Only answers where' }).selectOption({ label: 'Role: Student' });
   await expect(answersPage.getByRole('heading', { name: '2 of 4 answers' })).toBeVisible();

@@ -36,9 +36,7 @@ type Tools = readonly { id: Tool; label: string; key: string }[];
 const toolOf = (tools: Tools, tool: Tool, onTool: (tool: Tool) => void) => (id: Tool): BarTool => { const t = tools.find((x) => x.id === id)!; return { label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: ICONS[id], pressed: tool === id, run: () => onTool(id) }; };
 const pictureTool = (run: () => void): BarTool => ({ label: 'Add picture', title: 'Picture: from this computer, or paste one', icon: I.picture, run });
 
-export function WhiteboardBar({ foot, timer, tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
-  /** The tools are at the foot of the board (`BoardFoot`): the bar only knows them by name, for Ctrl+K. */
-  foot: boolean;
+export function WhiteboardBar({ timer, tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
   /** Given what starts the timer, where it is started from the foot. */
   timer: { current: (minutes: number) => void };
   tools: Tools;
@@ -55,17 +53,15 @@ export function WhiteboardBar({ foot, timer, tools, tool, onTool, onPicture, vot
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
 }) {
-  const does = toolOf(tools, tool, onTool), picture = pictureTool(onPicture), shareAs = foot ? 'Share' : 'Export';
+  const does = toolOf(tools, tool, onTool), picture = pictureTool(onPicture), shareAs = 'Share';
   const groups = [[does('select')], [does('sticky'), does('shape'), does('text')], [does('section'), does('arrow'), does('pen'), picture]];
   return <>
-    <OneBarTools app="board" name={name} groups={foot ? [] : groups} tools={[
+    <OneBarTools app="board" name={name} groups={[]} tools={[
       { label: 'Board', entries: [...groups.flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run! })), { label: 'Vote', icon: vote, run: onVote }, ...(sections ? [{ label: 'Present', icon: present, run: onPresent }] : []), ...more] },
       { label: shareAs, entries: share },
     ]} />
     <OneBarEnd><span data-board>
-      <BoardTimer one onDone={onTimeUp} {...(foot ? { starts: timer } : {})} />
-      {!foot && <><OneTool align="end" tool={{ label: 'Vote', title: 'Vote: click an idea to give it a dot, Shift-click to take one back', icon: vote, pressed: voting, run: onVote }} />
-      <OneTool align="end" tool={{ label: 'Present', title: sections ? 'Present: the sections one at a time' : 'Present: add a section first', icon: present, run: onPresent, disabled: !sections }} /></>}
+      <BoardTimer onDone={onTimeUp} starts={timer} />
     </span></OneBarEnd>
     <OneBarEnd last><OneTool align="end" tool={{ label: shareAs, title: `${shareAs}: by email, as a picture or a drawing`, icon: I.share, menu: share }} /></OneBarEnd>
   </>;
@@ -158,17 +154,6 @@ export function BoardChosen({ room = 60, chosen, shapes, onColor, onShape, onSiz
         <Menu label="Arrange" align="end" entries={arrange} trigger={<button type="button" className="board-icon" aria-label="Arrange" title="Arrange: order, line up, copy, lock">{barIcon('M10 3.500 3.500 7 10 10.500 16.500 7zM3.500 10.300 10 13.800l6.500-3.500M3.500 13.500 10 17l6.500-3.500')}</button>} />
         <button type="button" className="board-icon" aria-label="Delete" title="Delete" onClick={onDelete}>{I.trash}</button>
       </span>
-    </div>
-  );
-}
-
-/** What the tool in hand will draw: which shape, in which color, and what to do with it. */
-export function BoardPaint({ tool, hint, shapes, shape, paint, onShape, onColor }: { tool: Tool; hint: string; shapes: readonly { id: ShapeKind; label: string }[]; shape: ShapeKind; paint: BoardColor; onShape: (s: ShapeKind) => void; onColor: (c: BoardColor) => void }) {
-  return (
-    <div className="board-caps board-paint glass-over" role="group" aria-label="Tool settings" {...HELD}>
-      {tool === 'shape' && <div className="board-shapes" role="radiogroup" aria-label="Shape kind">{shapes.map((s) => <button key={s.id} type="button" role="radio" className="board-icon" aria-checked={shape === s.id} aria-label={s.label} title={s.label} onClick={() => onShape(s.id)}>{shapeIcon(s.id)}</button>)}</div>}
-      {tool !== 'arrow' && tool !== 'text' && <Colors now={paint} onColor={onColor} />}
-      <span className="board-count">{hint}</span>
     </div>
   );
 }

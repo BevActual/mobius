@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { CodeWay } from './code-part';
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, usePanelEntries, type BarTool, type MenuEntry } from '../../ui';
 import { useOneBarShell } from '../../ui/AppFrame';
 
@@ -26,27 +25,13 @@ const ICONS = {
   console: barIcon('M4 5.500h12M4 9h8M4 12.500h10M4 16h5'),
   background: barIcon('M6.500 5V3.500h9.500V13h-1.500', <rect x="3.500" y="6" width="10" height="10.500" rx="1.500" />),
 };
-const NONE: readonly BarTool[] = [];
 const row = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run ?? (() => undefined), ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
-const PARTS: readonly { id: CodeWay; label: string; title: string }[] = [
-  { id: 'write', label: 'Write', title: 'Write: the files and the editor' },
-  { id: 'changes', label: 'Changes', title: 'Changes: what is different since the last commit, to commit and push' },
-  { id: 'run', label: 'Run', title: 'Run: tasks, tests, the debugger and the page preview' },
-];
 
-/** Under Add or in the bar already, so not again under the file's name. */
-const ELSEWHERE = ['Open folder…', 'Add folder to this project…', 'Clone repository…', 'Run tests', 'Run task…', 'Search', 'Problems', 'Terminal', 'Tests', 'Console', 'Debug', 'History', 'Pull requests', 'Local history', 'Background tasks'];
-
-/** With the Desk on: at the foot or in the bar, so not under the name. */
+/** Running, tests, changes and the terminal are at the foot (CodeFoot.tsx), and the bar keeps what is for the file: at the foot or in the bar, so not under the name. */
 const AT_FOOT = ['Open folder…', 'Add folder to this project…', 'Clone repository…', 'Run tests', 'Run task…', 'Search', 'Terminal', 'Tests', 'Console', 'Debug', 'Debug console', 'Changes', 'Background tasks'];
 
 /** A tool's presses, each null (or left out) while there is nothing for it to do. */
 export interface CodeBarProps {
-  /** The Desk is on: running, tests, changes and the terminal are at the foot (CodeFoot.tsx), and the bar keeps what is for the file. */
-  desk?: boolean;
-  part: CodeWay;
-  onPart: (part: CodeWay) => void;
-  changes: number;
   /** The folders in Projects, to switch between under the file's name. */
   projects: readonly MenuEntry[];
   add: readonly MenuEntry[];
@@ -107,19 +92,15 @@ export function CodeBar(p: CodeBarProps) {
     p.preview?.screen && { label: 'Screen', name: p.preview.screen.label, title: 'The screen the page is shown on: its width, light or dark', icon: ICONS.screen, menu: p.preview.screen.menu },
   );
   const background = some(p.onBackground && { label: 'Background task…', title: 'Background task: Mobius works on something on its own branch, beside you', icon: ICONS.background, run: p.onBackground });
-  const groups: Record<CodeWay, BarTool[][]> = { write: [write, some(review)], changes: [changes, some(review)], run: [running, page, background] };
-  const parts = PARTS.map((x) => (x.id === 'changes' && p.changes > 0 ? { ...x, label: `Changes ${p.changes > 99 ? '99+' : p.changes}` } : x));
   // With the Desk on, Split and Compare are done to the file, so they are under its name.
   const deskBar = [some(write.find((t) => t.label === 'Search'), write.find((t) => t.label === 'Preview')), some(review)];
-  const toFile = p.desk ? [fixed.find((t) => t.label === 'Split')!, ...changes.filter((t) => t.label === 'Compare')].map((t) => ({ ...row(t), icon: undefined, label: t.label === 'Split' ? 'Split the editor' : 'Compare with the last commit' })) : [];
-  const ways = p.desk ? {} : { modes: { label: 'Work on', now: p.part, items: parts, choose: (id: string) => p.onPart(id as CodeWay) } };
+  const toFile = [fixed.find((t) => t.label === 'Split')!, ...changes.filter((t) => t.label === 'Compare')].map((t) => ({ ...row(t), icon: undefined, label: t.label === 'Split' ? 'Split the editor' : 'Compare with the last commit' }));
   return <>
-    <OneBarTools app="code" add={p.add} fixed={p.desk ? NONE : fixed} {...ways} groups={p.desk ? deskBar : groups[p.part]} name={[...p.file, ...toFile, ...p.projects]} omit={p.desk ? AT_FOOT : ELSEWHERE}
+    <OneBarTools app="code" add={p.add} groups={deskBar} name={[...p.file, ...toFile, ...p.projects]} omit={AT_FOOT}
       tools={[
         { label: 'Code', entries: [...fixed.map(row), { label: 'Open a file…', keys: `${p.mod}P`, run: p.onOpen }, ...write.map(row), ...(review ? [row(review)] : [])] },
         { label: 'Changes', entries: changes.map(row) },
         { label: 'Run', entries: [...running, ...page.filter((t) => t.run && t.label !== 'Preview'), ...background].map(row).concat(p.preview ? [{ label: 'Preview the page', icon: ICONS.preview, checked: p.preview.on, run: p.preview.toggle }] : []) },
-        ...(p.desk ? [] : [{ label: 'Work on', entries: PARTS.map((x) => ({ label: x.label, checked: x.id === p.part, run: () => p.onPart(x.id) })) }]),
       ]} />
     <OneBarEnd>{p.save.needed && <><span className="sr-only" role="status">Not saved</span><button type="button" className="btn primary code-save" title={`Save (${p.mod}S)`} onClick={p.save.run}>Save</button></>}</OneBarEnd>
   </>;

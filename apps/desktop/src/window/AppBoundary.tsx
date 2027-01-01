@@ -58,7 +58,7 @@ export function AppBoundary({ name, app, resetKey, onHome, children }: {
       <div className="app-stopped" role="alert">
         <EmptyState {...(app ? { app } : {})} title={`${name} ran into a problem`} line="The rest of Mobius still works."
           action={{ label: `Open ${name} again`, run: again }}
-          {...(onHome ? { also: { label: 'Go to Home', run: onHome } } : {})} />
+          {...(onHome ? { also: { label: 'Go to the Desk', run: onHome } } : {})} />
       </div>
     )}>{children}</Boundary>
   );

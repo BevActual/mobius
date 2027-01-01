@@ -13,7 +13,7 @@ Approved 24 December 2026, as drawn. For people: [the guide](../guide/try-it-bot
 - **What is not Calendar asks about the real calendar**: alerts, reminders, meetings starting, an email's event, checks.
 - **Keeping can be undone** the same way: what was there before becomes a way of its own.
 - **What a way made is not deleted** by putting the other back.
-- The switch at the left always says which way the apps show. The drawing left both sides empty on Home, but the apps
+- The switch at the left always says which way the apps show. The drawing left both sides empty on the Desk, but the apps
   beside Home still showed one of the two, so it says which. With the Desk on it is on the space's Desk, and a button beside
   the space's name in every app (`DeskBack.tsx`).
 - **Keep** is the one filled button, and with three ways none is: no way is better than another by itself. While ways are

@@ -321,7 +321,7 @@ test('conversation text size changes only the conversation', async () => {
 });
 
 test('approvals: what you allowed for good is listed, and removing it makes the agent ask again', async () => {
-  await start([callsTool('clock-now'), says(['one']), callsTool('clock-now'), says(['two'])]);
+  await start([callsTool('clock-now', {}), says(['one']), callsTool('clock-now', {}), says(['two'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant').last()).toHaveText('one');
@@ -339,7 +339,7 @@ test('approvals: what you allowed for good is listed, and removing it makes the 
 });
 
 test('activity lists what was asked, allowed and run, in plain words and never what was typed', async () => {
-  await start([callsTool('clock-now'), says(['done'])]);
+  await start([callsTool('clock-now', {}), says(['done'])]);
   await say('my secret request text');
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('done');
@@ -414,7 +414,7 @@ test('the conversation menu in the panel switches between conversations and star
   await expect(log().locator('.msg.assistant')).toHaveText('Beta reply.');
   await shell().getByRole('button', { name: 'All threads' }).click();
   const menu = shell().getByRole('menu', { name: 'Threads' });
-  await expect(menu.getByRole('menuitem')).toContainText(['New thread', 'Beta topic', 'Alpha topic']);
+  await expect(menu.getByRole('menuitem')).toContainText(['Beta topic', 'Alpha topic', 'New thread']);
   await menu.getByRole('menuitem', { name: /Alpha topic/ }).click();
   await expect(menu).toHaveCount(0);
   await expect(log().locator('.msg.user')).toHaveText('Alpha topic');
@@ -447,7 +447,7 @@ test('a technical setting Mobius decides by itself is off its page, found by sea
 });
 
 test('Advanced: at the step limit Mobius answers with what it found', async () => {
-  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['Found the time; nothing is left.'])]);
+  await start([callsTool('clock-now', {}), says(['unreachable']), callsTool('clock-now', {}), says(['Found the time; nothing is left.'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant')).toHaveText('unreachable');
@@ -871,7 +871,7 @@ test('Accounts lists one row per account, opens its own page, and Add account of
   await expect(page().locator('[data-setting$=".contacts-accounts"]')).toBeVisible();
 });
 
-test('the morning brief: Write one now asks in Ask mode, and it lands in the Inbox written, with Play and Done', async () => {
+test('the morning brief: Write one now asks in Ask mode, and it lands on the Desk written, with Play and Done', async () => {
   await start([says(['## Today\n\n- Two tasks due, one overdue\n- Dentist at 15:00'])]);
   // The test window often does not have the focus, so a finished request says so in a notice, and the window coming to
   // the front just after opens that request's chat (the person most likely came for it). Here the Inbox is the point.
@@ -882,7 +882,7 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
   // The tests start with it off, so nothing is asked on its own.
   await expect(brief).not.toBeChecked();
   await page().getByRole('button', { name: 'Write one now' }).click();
-  await expect(page().getByRole('status').filter({ hasText: 'It will be on Home' })).toBeVisible();
+  await expect(page().getByRole('status').filter({ hasText: 'It will be on the Desk' })).toBeVisible();
   // It only reads, and only in the apps it looks at.
   await expect.poll(() => model!.requests.length).toBe(1);
   const request = model!.requests[0]!;
@@ -897,19 +897,18 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
 
   await shell().keyboard.press('Escape');
   await expect(page()).toHaveCount(0);
-  await goToPlace(shell(), 'Home');
-  const desk = shell().getByRole('region', { name: 'Desk' });
-  await expect(desk).toBeVisible();
+  await goToPlace(shell(), 'Desk');
+  const desk = shell().getByRole('region', { name: 'The Desk' });
   // It is listed once its chat is no longer working and what it wrote is read back (each a read of the core, which
   // takes most of a second on a busy Windows runner).
-  const inbox = desk.getByRole('group', { name: 'Needs you' });
-  await expect(inbox.getByRole('button', { name: 'Open Morning brief' })).toBeVisible({ timeout: 15_000 });
-  await expect(inbox.getByRole('list', { name: 'Morning brief, as written' }).getByRole('listitem')).toHaveText(['Today', 'Two tasks due, one overdue', 'Dentist at 15:00']);
+  const inbox = desk.getByRole('region', { name: 'Made for you' });
+  await expect(inbox.getByRole('button', { name: 'Morning brief', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(inbox.getByRole('list').first().getByRole('listitem')).toHaveText(['Today', 'Two tasks due, one overdue', 'Dentist at 15:00']);
   // Nothing speaks until Play; with no voice chosen, it says so and how to set one up.
   await inbox.getByRole('button', { name: 'Play Morning brief' }).click();
   await expect(inbox.getByRole('alert')).toBeVisible();
   await inbox.getByRole('button', { name: 'Done with Morning brief' }).click();
-  await expect(inbox.getByRole('button', { name: 'Open Morning brief' })).toHaveCount(0);
+  await expect(inbox.getByRole('button', { name: 'Morning brief', exact: true })).toHaveCount(0);
 });
 
 test('Foresight: turned on in Settings it reads what is there, asks no model for nothing, and turns off as easily', async () => {

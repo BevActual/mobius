@@ -53,17 +53,16 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from '../../common/library/SideNew';
-import { CalendarBar, CalendarOver } from './CalendarBar';
+import { CalendarBar } from './CalendarBar';
 import { CalendarFoot } from './CalendarFoot';
 import { readEvent } from '../../common/time/said-event';
-import { QuickEvent } from './QuickEvent';
 import { allDayLanes, dayAndNext, dayShares, freeTime, type Lane } from './calendar-desk';
 import { Face } from '../../common/people/Face';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, ViewSwitch, ToolbarUndoFrom } from '../../ui';
 import { GoesWith } from '../../common/between/GoesWith';
 import { taskId } from '../../common/between/goes-with';
 import { useIn } from '../../common/between/handing';
@@ -244,11 +243,9 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
             </SidebarSection>
           )}
           {calendar.accounts.map((a) => (
-            <SidebarSection key={a.id} title={a.name} action={
-              <button type="button" className="strip-btn" aria-label={`Refresh ${a.name}`} title={`Refresh ${a.name}`} disabled={calendar.syncing} onClick={() => void calendar.sync(a.id)}>
+            <SidebarSection key={a.id} title={a.name} action={<button type="button" className="strip-btn" aria-label={`Refresh ${a.name}`} title={`Refresh ${a.name}`} disabled={calendar.syncing} onClick={() => void calendar.sync(a.id)}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
-              </button>
-            }>
+              </button>}>
               {a.problem && <li className="calendar-account-problem" role="alert">{a.problem}</li>}
               {calendar.sources.filter((s) => s.account === a.name).map((s) => row(s.name))}
             </SidebarSection>
@@ -1598,14 +1595,6 @@ function changeSaid(changed: readonly CalendarEvent[], first: CalendarEvent): st
     : `Mobius changed ${changed.length} events in its last turn, from ${when}.`;
 }
 
-const CALENDAR_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
-function CalendarTabs() {
-  useToolbarTabs(CALENDAR_TABS);
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 /** The last Meet that opened an event, so coming back to Calendar does not open it again. */
 let metFor = 0;
@@ -1613,10 +1602,8 @@ let metFor = 0;
 let madeFor = 0;
 
 export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen, onEmail }: { /** A new event asked for elsewhere: someone to invite, from Contacts, or time for a task. */ meetWith?: EventFor; /** Starts an email to these addresses. */ onEmail?: (to: string) => void; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
-  const one = useOneBar();
   // With no side bar (docs/design/desk.md) where you are in time and the views stand in the bar, where there is room.
   const wide = useWideWindow(1000), roomForSteps = useWideWindow(780);
-  const desk = useNoSide() && one;
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1674,7 +1661,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     else setEditing({ event, ...(at ? { at } : {}), ...(edit ? { edit } : {}) });
   };
   // A small window with the Desk on shows a day with the next one beside it.
-  const days = desk && !wide && calendar.mode === 'day' ? dayAndNext(calendar.anchor) : daysFor(calendar.mode, calendar.anchor);
+  const days = !wide && calendar.mode === 'day' ? dayAndNext(calendar.anchor) : daysFor(calendar.mode, calendar.anchor);
   const writable = calendar.calendars.filter((c) => !calendar.readOnly(c));
   const into = writable.find((c) => !calendar.hidden.has(c)) ?? writable[0] ?? 'Calendar';
   // Moving through time slides the view the way you went; switching views crossfades.
@@ -1718,7 +1705,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   const [placed, setPlaced] = useState<Pending | null>(null);
   // Or as it is said in the field at the foot.
   const [saying, setSaying] = useState<Pending | null>(null);
-  const pending = editing && !('event' in editing) ? placed : desk && !editing ? saying : null;
+  const pending = editing && !('event' in editing) ? placed : !editing ? saying : null;
 
   /** What is on screen for a picked-out key, and where it is drawn, for the editor to open beside. */
   const find = (key: string | null) => (key ? onScreen(calendar).find((e) => keyOf(e) === key) : undefined);
@@ -1827,7 +1814,6 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   useArrivals(page, `${calendar.mode} ${firstDay}`, calendar.made, 'down', (root, key) => root.querySelector(`[data-key="${CSS.escape(key)}"]`));
   // Quick event, opened by Q or from the Calendar menu.
   const [quick, setQuick] = useState(false);
-  const closeQuick = useCallback(() => setQuick(false), []);
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
   const [viewSettings, setViewSettings] = useState(false);
   useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);
@@ -1881,17 +1867,17 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     </button>
   );
   // In the bar, Today stands between back and forward; the smallest window has it alone, with the days under the name.
-  const steps = <div className="cal-step" role="group" aria-label="Go to">{desk ? roomForSteps ? <>{by(-1)}{today}{by(1)}</> : today : <>{today}{by(-1)}{by(1)}</>}</div>;
+  const steps = <div className="cal-step" role="group" aria-label="Go to">{roomForSteps ? <>{by(-1)}{today}{by(1)}</> : today}</div>;
   // A small window names the view it shows, and a press lists them all.
   const shows = MODES.find((m) => m.id === calendar.mode)!.name;
-  const views = desk && !wide
+  const views = !wide
     ? <Menu label="View" entries={MODES.map((m) => ({ label: m.name, keys: m.keys, checked: m.id === calendar.mode, run: () => calendar.setMode(m.id) }))}
         trigger={<button type="button" className="btn cal-view-pick" aria-label={`View: ${shows}`} title="Choose the view">{shows}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5" /></svg></button>} />
     : <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
   // Said in words at the foot: the calendar goes to it, and it can be taken back.
   const [reveal, setReveal] = useState<string | null>(null);
   const [asked, setAsked] = useState(0);
-  useEffect(() => { if (quick && desk) { setQuick(false); setAsked((n) => n + 1); } }, [quick, desk]);
+  useEffect(() => { if (quick) { setQuick(false); setAsked((n) => n + 1); } }, [quick]);
   const canTakeBack = (made: CalendarEvent) => {
     if (!days.some((d) => sameDay(d, localDate(made.start)))) calendar.setAnchor(localDate(made.start));
     setUndoable({ text: `Added “${made.title}”.`, undo: () => calendar.remove(made) });
@@ -1905,47 +1891,18 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     const link = meetingLink(`${event.location}\n${event.notes}`), call = event.meeting;
     return link ? () => void window.mobius.browser.open(link) : call && onJoinCall ? () => onJoinCall(call, roomName(rooms, call)) : null;
   };
-  const quickEntry = quick && !desk && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(made) => { setQuick(false); canTakeBack(made); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
   return (
-    <LightTasks><DeskLook.Provider value={desk}><section className="calendar-page" aria-label="Calendar" ref={page} data-desk={desk || undefined}>
-      {one ? (
-        <>
-          <CalendarBar atFoot={desk} onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
+    <LightTasks><DeskLook.Provider value><section className="calendar-page" aria-label="Calendar" ref={page} data-desk>
+      <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
             readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent), onUse: () => useIn([eventParcel(pickedEvent)]),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
           } : null} />
-          {desk && <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least={wide ? 520 : 240}>{steps}{views}</div></ToolbarControls>}
-          {!desk && <CalendarOver>{steps}{views}{quickEntry}</CalendarOver>}
-        </>
-      ) : (
-        <>
-      <ToolbarControls label="Calendar">
-        <div className="cal-tools">
-          <div className="cal-tools-row">
-          {steps}
-          {views}
-          <button type="button" className="strip-btn bar-tool-btn cal-new" aria-label="New event" title="New event (Q): say it in words" aria-expanded={quick} onClick={() => setQuick(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Event</span></button>
-          {quickEntry}
-          </div>
-        </div>
-      </ToolbarControls>
-      <CalendarTabs />
-        </>
-      )}
+          <ToolbarControls label="Calendar view"><div className="one-bar-field cal-bar" data-least={wide ? 520 : 240}>{steps}{views}</div></ToolbarControls>
       {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
       {printing && <CalendarPrint mode={calendar.mode} anchor={calendar.anchor} events={calendar.events} colors={(name) => calendarColor(calendar.calendars, name)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
-      {!one && pickedEvent && !pickedEvent.suggestion && (
-        <ToolbarControls label="Event">
-          {barText(movable(calendar, pickedEvent) ? 'Open' : 'Details', 'Open the event (Enter)', () => open(pickedEvent, rectOf(keyOf(pickedEvent))))}
-          {barText('Duplicate', 'Duplicate the event (Ctrl+D)', () => void duplicate(pickedEvent))}
-          {pickedEvent.meeting && onJoinCall && barText('Join call', `Join the team call in ${roomLabel(rooms, pickedEvent.meeting)}`, () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)))}
-          {onMeeting && barText('Record meeting', 'A note for this meeting, listening', () => onMeeting(pickedEvent))}
-          {movable(calendar, pickedEvent) && barText('Delete', 'Delete the event (Delete)', () => void removeEvent(pickedEvent))}
-        </ToolbarControls>
-      )}
       {review && firstChange && !working && !changeOnGrid && (
         <div className="note-review cal-review" role="status">
           <span className="review-dot" aria-hidden="true" />
@@ -1974,10 +1931,10 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={canTakeBack} onChanged={() => setUndoable(null)} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} {...(desk && 'event' in editing ? { onMore: (x: number, y: number) => { const event = editing.event; setEditing(null); eventMenu(event, x, y); } } : {})} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={canTakeBack} onChanged={() => setUndoable(null)} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} {...('event' in editing ? { onMore: (x: number, y: number) => { const event = editing.event; setEditing(null); eventMenu(event, x, y); } } : {})} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
-      {desk && <CalendarFoot calendar={calendar} into={into} choices={writable} focus={asked} onSaid={setSaying} onAdded={added} onTakeBack={() => void takeBack()} onDetails={(said) => setEditing({ start: newStart(calendar.anchor), allDay: false, said })} />}
+      <CalendarFoot calendar={calendar} into={into} choices={writable} focus={asked} onSaid={setSaying} onAdded={added} onTakeBack={() => void takeBack()} onDetails={(said) => setEditing({ start: newStart(calendar.anchor), allDay: false, said })} />
     </section></DeskLook.Provider></LightTasks>
   );
 }

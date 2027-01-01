@@ -241,10 +241,9 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
 
 test('the Inspector shows the picked item and changes its text and size', async () => {
   await start();
-  await showInspector();
-  const whole = shell().getByLabel('This board');
-  await expect(whole).toContainText('Sticky');
   await board().getByLabel('Sticky: Walkable').click();
+  await showInspector();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'All settings' }).click();
   const about = shell().getByLabel('About Sticky');
   await about.getByRole('textbox', { name: 'Text' }).fill('Walkable and quiet');
   await expect.poll(() => saved().items.find((x) => x.id === 's1')?.text).toBe('Walkable and quiet');
@@ -259,7 +258,9 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   const item = (name: RegExp) => board().getByRole('button', { name });
   const section = item(/^Section: Section$/);
   await expect(section).toBeVisible();
-  const s = await section.boundingBox();
+  // The board stands still: opening fits it to the page.
+  let s = await section.boundingBox();
+  await expect.poll(async () => { const was = s; s = await section.boundingBox(); return JSON.stringify(was) === JSON.stringify(s); }, { intervals: [250] }).toBe(true);
   // Pressed in its margin, left of the first sticky.
   await shell().mouse.move(s!.x + 12, s!.y + 12);
   await shell().mouse.down();
@@ -340,6 +341,7 @@ test('chosen notes become tasks with their days, one Undo takes them out, and a 
 
   // One note, from the capsule beside it.
   await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'Fit', exact: true }).click();
   await item(/^Sticky: Far away/).click();
   await chosen().getByRole('button', { name: 'Mobius…' }).click();
   await shell().getByRole('menuitem', { name: 'Make a task' }).click();
@@ -467,7 +469,7 @@ test('the bar, the capsule beside a note and the list: every tool has a place, s
   await expect(chosen().getByRole('radio', { name: 'yellow' })).toBeChecked();
   const n = (await note.boundingBox())!, c = (await chosen().boundingBox())!;
   expect(c.y >= n.y + n.height || c.y + c.height <= n.y).toBe(true);
-  expect(c.x).toBeGreaterThanOrEqual(view.x);
+  expect(c.x).toBeGreaterThanOrEqual((await board().boundingBox())!.x);
   // Vote beside a note gives it a dot, Shift-click takes it back.
   await chosen().getByRole('button', { name: 'Vote' }).click();
   await expect.poll(() => (saved().items.find((x) => x.id === 's1') as { votes?: number }).votes).toBe(1);
@@ -502,6 +504,7 @@ test('the bar, the capsule beside a note and the list: every tool has a place, s
 
 test('a sketch held still becomes the real thing: a box, an arrow between notes, a section around them; and a pasted list becomes notes', async () => {
   await start();
+  await shell().getByRole('button', { name: 'Close Mobius' }).click();
   const at = async (l: Locator) => { const b = (await l.boundingBox())!; return { x: b.x, y: b.y, w: b.width, h: b.height, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; };
   /** Draws through the points, rests until it has become something, and lets go. */
   const sketch = async (points: [number, number][], says: string | null) => {

@@ -69,7 +69,7 @@ test('channels by account, a channel read and its thread, Send only from the per
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  await expect(side.getByRole('region', { name: 'Northway · Slack' })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^general/ })).toHaveAttribute('title', /Northway · Slack/);
   await side.getByRole('button', { name: /^general/ }).click();
   const log = shell().getByRole('log', { name: '#general', exact: true });
   await expect(log).toContainText('Priya Nair');
@@ -249,7 +249,7 @@ test('a Matrix room this device cannot read yet shows one line instead of its me
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  await expect(side.getByRole('region', { name: '@ana:example.org · Matrix' })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^Lee Park/ })).toHaveAttribute('title', /@ana:example\.org · Matrix/);
   await side.getByRole('button', { name: /^Lee Park/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Encrypted: verify this device in Settings > Messages to read' })).toHaveCount(1);
   await expect(shell().getByRole('textbox', { name: 'Message Lee Park' })).toHaveCount(0);
@@ -376,7 +376,7 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   await expect(side.getByRole('button', { name: /^random/ })).not.toContainText('3');
   await shell().getByRole('button', { name: /^File: / }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pin to the top' }).click();
-  await expect(side.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: /^general/ })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^general/ })).toHaveAttribute('title', /Pinned/);
   if (shots) await shell().screenshot({ path: path.join(shots, 'messages-pinned.png') });
 
   // Earlier messages come in above when the log is scrolled to its top. (Not by clicking Show earlier messages: the
@@ -516,10 +516,10 @@ test('a team’s chat shows as the team, people by name, and its + makes a chann
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  const team = side.getByRole('region', { name: 'Northway · Team' });
-  await expect(team).toBeVisible();
-  await expect(side.getByRole('region', { name: 'Friends · Slack' })).toBeVisible();
-  await expect(side.getByRole('region', { name: 'Friends · Slack' }).getByRole('button', { name: 'Add to Friends' })).toHaveCount(0);
+  // One list for every account; only a team's own chat has a +.
+  const team = side;
+  await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toHaveAttribute('title', /Northway · Team/);
+  await expect(side.getByRole('button', { name: 'Add to Friends' })).toHaveCount(0);
   // A direct conversation shows the other person's name in the team, not their chat id.
   await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toBeVisible();
   await expect(team).not.toContainText('@pb:team.example');

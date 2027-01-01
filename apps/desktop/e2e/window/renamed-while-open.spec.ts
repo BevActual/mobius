@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { goTo, launch, openNamed, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, toDesk } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 // What is open follows its file when the file gets another name or folder while it is open: what is typed next goes to
@@ -33,14 +33,14 @@ const rename = async (from: string, name: string) => expect(await shell().evalua
 /** Longer than anything here waits before it saves. */
 const settled = () => shell().waitForTimeout(1500);
 
-async function start(app: string, replies: ModelReply[] = []): Promise<void> {
+/** Mobius with an app open, or with the thing called `named` open in it. */
+async function start(app: string, replies: ModelReply[] = [], named?: string): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
-  await shell().keyboard.press('Enter');
+  if (named) return openNamed(shell(), named);
+  await goTo(shell(), app);
 }
 
 test('a note renamed by Mobius keeps what is typed in it before and after, with its caret and its undo', async () => {
@@ -48,7 +48,7 @@ test('a note renamed by Mobius keeps what is typed in it before and after, with 
   await start('Notes', [
     callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }),
     says(['Renamed it.']),
-  ]);
+  ], 'Trip');
   const page = shell().locator('.ProseMirror[contenteditable="true"]').first();
   await expect(page).toContainText('Pack');
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
@@ -118,7 +118,7 @@ test('a document and a board renamed while a change is on its way keep it, and t
 test('a workbook, one of its sheets, and a file in a project go on under their new names', async () => {
   put('sheets/Costs/Year.csv', 'Rent,900\n');
   put('code/Site/index.html', '<p>one</p>\n');
-  await start('Sheets');
+  await start('Sheets', [], 'Costs');
   const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
   await cell('B1').click();
   await rename('sheets/Costs', 'Budget');
@@ -198,9 +198,8 @@ test('a database, a painting and a photo go on under their new names', async () 
 
   await go('Photo');
   await expect(shell().getByRole('img', { name: 'The photo with edits' })).toBeVisible();
-  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('radio', { name: 'Adjust', exact: true }).click();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('radio', { name: 'Adjust', exact: true }).click();
   const panel = shell().getByRole('region', { name: 'Adjustments' });
-  await panel.getByRole('button', { name: 'Add adjustment' }).click();
   await panel.getByRole('slider', { name: 'Warmth' }).fill('30');
   await rename('photos/Lisbon/coast.png', 'shore.png');
   const warmth = () => { const words = has('photos/Lisbon/shore.png.edits.json'); return words && JSON.parse(words).adjustments[0]?.warmth; };
@@ -217,7 +216,7 @@ test('Mobius moves an open document and an open workbook with its own tool, and 
     says(['Moved the document.']),
     callsTool('files-move', { folder: 'sheets', moves: [{ from: 'Costs', to: 'Budget' }] }),
     says(['Moved the workbook.']),
-  ]);
+  ], 'Plan');
   const allow = async (words: string) => {
     const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
     await composer.fill(words);
@@ -242,9 +241,7 @@ test('Mobius moves an open document and an open workbook with its own tool, and 
   await settled();
   expect(has('docs/Work/Plan.md')).toBe('');
 
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Sheets');
-  await shell().keyboard.press('Enter');
+  await openNamed(shell(), 'Costs');
   const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
   await expect(cell('B1')).toBeVisible();
   const moveBook = await allow('Move the workbook');
@@ -275,7 +272,7 @@ test('a photo that is not open keeps its edits and its stars when it is renamed 
 
 test('Discard of a rename gives a page written on since its old name back, with the newer words, and typing goes on in it', async () => {
   put('notes/Work/Trip.md', '# Trip\n\nPack\n');
-  await start('Notes', [callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }), says(['Renamed it.'])]);
+  await start('Notes', [callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }), says(['Renamed it.'])], 'Trip');
   const page = shell().locator('.ProseMirror[contenteditable="true"]').first();
   await expect(page).toContainText('Pack');
   await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Call it Holiday');
@@ -299,7 +296,7 @@ test('Discard of a rename gives a page written on since its old name back, with 
 
 test('a photo open in Photo is still open there after Files renamed it', async () => {
   put('photos/Lisbon/coast.png', PNG);
-  await start('Photo');
+  await start('Photo', [], 'coast.png');
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
   const go = async (app: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app); await shell().keyboard.press('Enter'); };
   await expect(photo).toBeVisible();
@@ -326,7 +323,7 @@ test('a step whose page can not have its old name back says why, in its row', as
   await start('Notes', [
     callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }),
     says(['Renamed it.']),
-  ]);
+  ], 'Trip');
   await expect(shell().locator('.ProseMirror[contenteditable="true"]').first()).toContainText('Pack');
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
@@ -343,7 +340,7 @@ test('a step whose page can not have its old name back says why, in its row', as
   expect(has('notes/Work/Trip.md')).toContain('Another one');
 });
 
-test('a photo found by its name stays open when Files, in the same place, renames it, and its tab has the new name', async () => {
+test('a photo found by its name stays open when Files, in the same place, renames it, and it is open under the new name', async () => {
   for (const name of ['aaa.png', 'Zq open e.png', 'zed.png']) put(`photos/Made-up trip/${name}`, PNG);
   put('photos/Porto/river.png', PNG);
   await start('Mail');
@@ -357,7 +354,7 @@ test('a photo found by its name stays open when Files, in the same place, rename
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
   await go('Zq open', /^Zq open e\.png/);
   await expect(photo).toBeVisible();
-  await expect(shell().getByRole('tab', { name: 'Photo: Zq open e.png' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'File: Zq open e.png' })).toBeVisible();
   await go('Files', /^Files/);
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('row', { name: 'Photo', exact: true }).dblclick();
@@ -369,11 +366,12 @@ test('a photo found by its name stays open when Files, in the same place, rename
   await keys.type('Zq new f.png');
   await keys.press('Enter');
   await expect.poll(() => fs.existsSync(at('photos/Made-up trip/Zq new f.png'))).toBe(true);
-  const tab = shell().getByRole('tab', { name: 'Photo: Zq new f.png' });
-  await expect(tab).toBeVisible();
-  await tab.click();
+  // On the Desk it is open under its new name, and opens from there.
+  await toDesk(shell());
+  await shell().getByRole('radio', { name: 'Open', exact: true }).click();
+  await shell().getByRole('button', { name: 'Zq new f.png, in Photo', exact: true }).click();
   await expect(photo).toBeVisible();
   await settled();
   await expect(photo).toBeVisible();
-  await expect(tab).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'File: Zq new f.png' })).toBeVisible();
 });

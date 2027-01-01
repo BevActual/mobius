@@ -21,7 +21,7 @@ const THEMES = ['light', 'mid', 'dark', 'cool'] as const;
 type Theme = (typeof THEMES)[number];
 /** Where axe looks: [the name the person knows, how to get there]. */
 const PLACES: Array<[string, (shell: Page) => Promise<void>]> = [
-  ['Home', (shell) => goToPlace(shell, 'Home')],
+  ['Home', (shell) => goToPlace(shell, 'Desk')],
   ...['Notes', 'Tasks', 'Calendar', 'Mail', 'Docs', 'Files', 'Browser'].map((name): [string, (shell: Page) => Promise<void>] => [name, (shell) => goTo(shell, name)]),
   ['Settings', (shell) => goToPlace(shell, 'Settings')],
 ];

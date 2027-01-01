@@ -1,52 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { FilePeek, FoundEntry } from '@mobius/shared';
-import { appName } from '../../apps';
-import { agoLabel } from '../time/home-view';
-import { ownerOf } from '../../review/review-view';
+import type { FilePeek } from '@mobius/shared';
 import { appOf } from '../../things';
 import { FileIcon } from './file-icons';
 import { RichText } from '../../mobius/RichText';
-import { shownName } from './files-view';
 import { eventsIn, personIn } from './file-cards';
 import { Avatar } from '../../ui';
 import { parseCsv } from '../../apps/sheets/sheets-view';
 import { isLockedNote } from './note-lock';
 import { DeckCover } from '../../apps/slides/Slides';
 import { useCover, type CoverKind, type FileCover } from './work-cover';
-
-/**
- * The top of the workspace in Files, on the one-row bar: what was worked on last as cards that show what is inside, so
- * the way back to it is one click. Only in the workspace itself, never in a folder, where the list is the point.
- */
-const MOST = 4;
-
-export function FilesRecent({ onOpen, version }: { onOpen: (path: string) => void; /** Changes when the workspace's files do. */ version: unknown }) {
-  const [list, setList] = useState<readonly FoundEntry[]>([]);
-  useEffect(() => {
-    let live = true;
-    void window.mobius.files?.recent?.(12).then((got) => {
-      if (live && !('error' in got)) setList(got.entries.filter((e) => e.type === 'file' && !e.name.startsWith('.')).slice(0, MOST));
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, [version]);
-  if (list.length < 2) return null;
-  const now = new Date();
-  return (
-    <section className="files-recent" aria-label="Recent work">
-      {list.map((e) => {
-        const app = ownerOf(e.path), name = shownName(e).replace(/\.[a-z0-9]{1,5}$/i, '');
-        const about = [app ? appName(app) : null, e.modified ? agoLabel(e.modified, now) : null].filter(Boolean).join(' · ');
-        return (
-          <button key={e.path} type="button" className="files-recent-card" data-app={app ?? undefined} title={e.path} onClick={() => onOpen(e.path)}>
-            <Look path={e.path} modified={e.modified ?? 0} />
-            <span className="files-recent-name">{name}</span>
-            <span className="files-recent-about">{about}</span>
-          </button>
-        );
-      })}
-    </section>
-  );
-}
 
 /** The apps' own files that are drawn as pictures (work-cover-draw.ts), by the folder they are in. */
 const DRAWN: Record<string, CoverKind> = { designs: 'designs', boards: 'boards', cad: 'cad', scene: 'scene', circuits: 'circuits' };

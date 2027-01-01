@@ -1,11 +1,10 @@
 // The main window, part 14: the menus, and what the launcher finds and runs.
 import { setAppReflexes } from '../mobius/app-reflex';
 import { useCallback, useRef, useEffect } from 'react';
-import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from './menus';
+import { type MenuContext, buildMenus, buildFileMenu, buildOwnMenu, menusAsData, findItem } from './menus';
 import { sendCommand } from '../common/basics/commands';
 import { isNotesFailure, describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
-import { deskOn } from './desk/desk-on';
 import { hereOf } from '../mobius/surface';
 import { shelfNow } from './desk/desk-shelf';
 import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
@@ -19,8 +18,6 @@ import { saveToReader } from '../apps/browser/reader/Reader';
 import { stepSpace, pageOutput } from '../apps/browser/Browser';
 import { pickFile, readFile } from '../common/library/note-files';
 import { calendarPrefs, setCalendarPrefs } from '../common/time/calendar-view';
-import { setNewLook } from '../new-look';
-import { loadBar } from '../ui/toolbarTabs';
 import { DEFAULT_LIST_NAME } from '../common/time/tasks-view';
 import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../common/work/search-hub';
 import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
@@ -35,10 +32,10 @@ import { SPACE_KEY } from './parts';
 
 export function useMenus(w: WithAsking) {
   const {
-    workProjects, space, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
+    workProjects, space, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
     conversation, createActions, openSettings, openInSpace, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
-    setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
+    setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openAllApps, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, openChangedFile, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
@@ -50,7 +47,7 @@ export function useMenus(w: WithAsking) {
     apps: APPS.filter((a) => isListed(a) && isAvailable(a.id)),
     keys: bindings,
     state: {
-      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', newLook, glow: look === 'glow',
+      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', glow: look === 'glow',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
       notes: { hasPage: notes.page !== null, locked: notes.lock && notes.page && notes.lock.path === notes.page.path ? notes.lock.state : null, anyOpenLocked: notes.lock?.state === 'open', pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
@@ -74,13 +71,12 @@ export function useMenus(w: WithAsking) {
       toggleComments: () => setCommenting((on) => !on),
       toggleSplit,
       toggleMini,
-      toggleNewLook: () => setNewLook(!newLook),
       toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
       toggleGlow: () => setWorkingLook(look === 'glow' ? 'matrix' : 'glow'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
-      allApps: openHub,
+      allApps: openAllApps,
       launcher: () => openLauncher(),
       browser: {
         back: () => { if (active) window.mobius.browser.back(active.id); },
@@ -296,7 +292,7 @@ export function useMenus(w: WithAsking) {
   };
   const menus = buildMenus(menuContext);
   const fileMenu = buildFileMenu(menuContext);
-  const homeMenu = buildHomeMenu(menuContext);
+  const ownMenu = buildOwnMenu(menuContext);
   // The launcher finds every menu command by name. Going to apps is already there, and editing needs the place you
   // were typing in, so those are left out.
   const launcherCommands: LauncherCommand[] = menus.flatMap((m) => m.items.flatMap((i) => (i.kind === 'item' && !i.disabled && !i.id.startsWith('go-') && !['undo', 'redo', 'cut', 'copy', 'paste', 'select-all', 'launcher', 'all-apps'].includes(i.id)
@@ -308,11 +304,12 @@ export function useMenus(w: WithAsking) {
   // Agents app (marked): it is a side of the Agent app, so it is found here by name.
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
   // What a new document, workbook or deck can start from, by name ("Invoice"): the Desk is where work begins.
-  if (deskOn()) for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
-  // A space by its name, on the Desk.
-  if (deskOn() && space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
-  if (deskOn()) for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
-  launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
+  for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
+  // A space by its name, on the Desk, and a new one: before there is any, this is where one is made.
+  if (w.projects.available) launcherCommands.push({ id: 'new-space', label: 'New space', detail: 'Keeps one job’s things and threads together', run: () => { closeSettings(); w.setSpaceSheet('new'); } });
+  if (space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
+  for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
+  launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, A to Z', run: openAllApps });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).
   /** Ctrl+K's Show here, for what has a piece. */
@@ -387,7 +384,7 @@ export function useMenus(w: WithAsking) {
     ask: settings?.configured ? (question: string) => {
       setChatOpen(true); setFocusToken((n) => n + 1);
       // With the Desk on, what is open goes along, as it does from the thread's own message box.
-      const here = deskOn() && app !== 'agent' ? hereOf(w.surface) : null;
+      const here = app !== 'agent' ? hereOf(w.surface) : null;
       sendAsked(question, here ? [here.item] : []);
     } : undefined,
   };
@@ -405,7 +402,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'recent') { if (findApp(chosen.app)) l.openRecent({ app: chosen.app as AppId, ref: chosen.ref, label: chosen.label }); }
     else if (chosen.kind === 'place') l.places[chosen.place]();
     else if (chosen.kind === 'tab') l.activateTab(chosen.id);
-    else if (chosen.kind === 'new-tab') { if (loadBar().work) homeTab.current(); else l.newTab(); }
+    else if (chosen.kind === 'new-tab') homeTab.current();
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'live') { setChatOpen(true); setTalkToken((n) => n + 1); }
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
@@ -438,7 +435,7 @@ export function useMenus(w: WithAsking) {
     if (item && !item.disabled) item.run();
   }), []);
   return {
-    menuContext, menus, fileMenu, homeMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
+    menuContext, menus, fileMenu, ownMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
     nativeMenus,
   };
 }

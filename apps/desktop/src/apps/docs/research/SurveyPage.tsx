@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Button, TextField, ToolbarControls } from '../../../ui';
+import { Button, OneBarEnd, TextField } from '../../../ui';
 import { aboutOf, inCell, linesOf, linesText, lookWider, nearest, READ_ALL, survey, surveyText, wrongWith, type Look, type Placed, type Plan, type Survey } from './survey';
 import './survey.css';
 
@@ -87,7 +87,7 @@ export function SurveyPage({ survey: s, busy, onText }: { survey: Survey; busy: 
   const choose = (r: number, c: number) => { setAt({ r, c }); setError(null); };
   return (
     <>
-      <ToolbarControls label="Report"><span className="spacer" />{!changing && <button type="button" className="btn" onClick={() => setChanging(true)}>Change the words</button>}</ToolbarControls>
+      {!changing && <OneBarEnd><button type="button" className="btn" onClick={() => setChanging(true)}>Change the words</button></OneBarEnd>}
       <article className="survey" aria-label="Report">
         <h1>{s.title}</h1>
         {changing ? <SurveyForm plan={s} busy={busy} onCancel={() => setChanging(false)} onDone={(_t, text) => { onText(text); setChanging(false); }} /> : (
