@@ -20,7 +20,7 @@ const ROUND: Color = Color::srgb(0.80, 0.24, 0.42);
 const TAKES: f32 = 16.0;
 const WIDE: f32 = 16.0;
 /// Over the ground, so that grass does not hide it all.
-const OVER: f64 = 0.07;
+const OVER: f64 = 0.28;
 
 /// How far along its steps it is, and how far up it is now, in its own size.
 #[derive(Component, Default)]
@@ -57,7 +57,7 @@ pub fn plugin(app: &mut App) {
 }
 
 fn keep(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let see = materials.add(StandardMaterial { base_color: SIGHT.with_alpha(0.2), unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, fog_enabled: false, depth_bias: 40.0, ..default() });
+    let see = materials.add(StandardMaterial { base_color: SIGHT.with_alpha(0.12), unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, fog_enabled: false, depth_bias: 40.0, ..default() });
     commands.insert_resource(Kept { font: fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), disc: meshes.add(Circle::new(1.0).mesh().resolution(96)), see });
 }
 
@@ -129,7 +129,7 @@ fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<New
 /// Hurt a moment ago, it comes and goes.
 fn blink(time: Res<Time>, building: Res<Building>, mut who: Query<(&Player, &mut Visibility)>) {
     for (p, mut seen) in &mut who {
-        let hidden = p.safe > 0.0 && !building.on && (time.elapsed_secs() * 9.0) as u32 % 2 == 0;
+        let hidden = p.safe > 0.0 && !building.on && ((time.elapsed_secs() * 9.0) as u32).is_multiple_of(2);
         seen.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
     }
 }

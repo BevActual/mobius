@@ -73,7 +73,7 @@ pub fn over(world: &mut World) {
     for t in pack.stands().filter(|t| about.contains(&&*t.kind) || pack.kind(&t.kind).is_some_and(|k| pack.kinds[k].mind.is_some())) { let at = Vector::from(t.at); (low, high) = (low.min(at), high.max(at)) }
     let wide = (high - low).length();
     let mut b = world.resource_mut::<Building>();
-    (b.about, b.way, b.down, b.far) = ((low + high) * 0.5, pack.game.facing.to_radians(), 0.5, (wide * 1.15 + 9.0).min(600.0));
+    (b.about, b.way, b.down, b.far) = ((low + high) * 0.5, pack.game.facing.to_radians(), 0.5, (wide * 0.9 + 7.0).min(600.0));
 }
 
 /// Another game is looked at from its own start.
@@ -87,7 +87,9 @@ pub fn choose(world: &mut World, id: Option<&str>, see: bool) {
     // Its middle, and from far enough that what is round it is seen too.
     let sight = at.and_then(|(k, p, size)| world.resource::<Kinds>().get(k).map(|d| {
         let middle = (d.low + d.high) * 0.5;
-        (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, f64::from((d.high - d.low).length()) * size)
+        // One that looks about is seen with most of what it sees.
+        let sees = world.resource::<Playing>().0.kinds[k].mind.as_ref().map_or(0.0, |m| m.sees);
+        (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, (f64::from((d.high - d.low).length()) * size).max(sees))
     }));
     let to = sight.filter(|_| see).map(|(middle, wide)| { let far = (wide * 2.6).clamp(6.0, 400.0); (middle, far, clear_way(world, id, middle, far)) });
     let mut b = world.resource_mut::<Building>();

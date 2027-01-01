@@ -12,7 +12,7 @@ import { callsTool, says, startModel, type ModelFixture, type ModelReply } from 
  */
 const STAND_IN = `<!doctype html><meta charset="utf-8"><title>Play</title><!--game-->
 <style>body { margin: 0; height: 100vh; background: #46559a } </style>
-<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button>
+<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button>
 <script type="module" src="play.js"></script>`;
 const STAND_IN_JS = `
 const tell = (what) => parent.postMessage(what, '*');
@@ -25,10 +25,13 @@ addEventListener('message', (e) => {
   li.textContent = JSON.stringify(ask) + (ask.do === 'change' ? ' ' + Object.keys(came).sort().join(' ') : '');
   document.querySelector('ol').append(li);
   if (ask.do === 'open') { tell({ ready: true }); tell({ opened: JSON.parse(files['game.json']).name, changed: false }); }
+  if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
 });
 document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2', at: [1.23456, 2, 0.5] } });
 document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
+document.querySelector('#sees').onclick = () => tell({ sees: { kind: 'shade', to: 9.5 } });
+document.querySelector('#round').onclick = () => tell({ round: { id: 'shade-1', to: [[1, 2, 0], [3.00049, 0, 0]] } });
 addEventListener('pointerdown', () => tell({ pressed: true }), true);
 addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape') tell({ key: { key: 'Escape', code: 'Escape', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
 tell({ here: true });`;
@@ -212,6 +215,90 @@ test('Mobius changes the game while it plays, and what is different is kept or p
   await expect.poll(() => read('Lantern Island.json').moves.jump).toBe(1.2);
   await expect(said).toHaveCount(0);
   await expect(asked().filter({ hasText: '{"do":"change"} game.json' })).toHaveCount(2);
+});
+
+type Mind = { then: string; sees: number; throws?: string };
+const trail = <T,>(name: string) => JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Trail files', name), 'utf8')) as T;
+const rules = () => trail<{ rules: { in?: string; when: Record<string, unknown>; do: unknown[] }[] }>('rules.json').rules;
+async function openTrail(): Promise<void> {
+  await start();
+  await shell().getByRole('button', { name: /^Lantern Trail/ }).click();
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+}
+
+test('one that moves by itself is a sentence whose words are pressed, and is tried from just out of its sight', async () => {
+  await openTrail();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Trail' }).click();
+  await shell().getByRole('menuitem', { name: /^In this game/ }).click();
+  await list().getByRole('region', { name: 'Who lives here' }).getByRole('button', { name: /^Shades/ }).click();
+  await expect(inspector()).toContainText('When it sees you, it chases you.');
+  await expect(inspector()).toContainText('When it catches you, you lose a heart.');
+  await shot('play-07-shade.png');
+  const mind = () => trail<{ mind: Mind }>('kinds/shade.json').mind;
+  const pick = async (words: RegExp, to: string) => { await inspector().getByRole('button', { name: words }).click(); await shell().getByRole('menuitemradio', { name: to }).click(); };
+  await pick(/^When it catches you/, 'You go back');
+  await expect.poll(() => rules().find((r) => JSON.stringify(r.when).includes('"touches":{"what":"shade"'))!.do).toEqual(['back_to_start', { play: 'back' }]);
+  await pick(/^When it sees you/, 'Throws something');
+  await expect.poll(mind).toMatchObject({ then: 'throws', throws: 'snowball' });
+  await expect(inspector()).toContainText('It throws a snowball.');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(mind).toMatchObject({ then: 'chases' });
+
+  // What it sees and where it walks are dragged on the ground, in the game.
+  await game().getByRole('button', { name: 'Sees' }).click();
+  await expect.poll(() => mind().sees).toBe(9.5);
+  await expect(inspector().getByRole('slider', { name: 'Sees' })).toHaveAttribute('aria-valuetext', '9.5 m');
+  await game().getByRole('button', { name: 'Round' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
+  await inspector().getByRole('button', { name: 'All settings' }).click();
+  await expect(inspector().getByRole('slider', { name: 'Size' })).toBeVisible();
+
+  await inspector().getByRole('button', { name: 'Try this one' }).click();
+  await expect(mode('Play')).toBeChecked();
+  await expect(asked().last()).toHaveText('{"do":"near","id":"shade-1"}');
+  await expect(asked().filter({ hasText: '{"do":"build","on":false}' }).last()).toBeAttached();
+});
+
+test('levels are a map with how each went, and one is added, named, joined another way and taken out', async () => {
+  await openTrail();
+  await mode('Build').click();
+  await barTools(shell()).getByRole('button', { name: 'Levels' }).click();
+  const map = shell().getByRole('region', { name: 'Levels of Lantern Trail' }), level = (name: string) => map.getByRole('region', { name, exact: true });
+  await expect(level('Night Watch')).toContainText(/\d+ s/, { timeout: 60_000 });
+  await expect(level('First Light').getByRole('meter')).not.toHaveAttribute('aria-valuenow', '0');
+  await expect(map.getByRole('button', { name: 'Through the gate' })).toBeVisible();
+  // Each is shown in the game behind, for its picture.
+  for (const id of ['snow-harbor', 'night-watch']) await expect(asked().filter({ hasText: `{"do":"level","id":"${id}"}` }).first()).toBeAttached({ timeout: 20_000 });
+  await expect(level('Night Watch').locator('img')).toBeVisible({ timeout: 20_000 });
+  await shot('play-08-levels.png');
+
+  await map.getByRole('button', { name: 'Through the gate' }).click();
+  await shell().getByRole('menuitem', { name: 'All lanterns lit' }).click();
+  await expect(map.getByRole('button', { name: 'All lanterns lit' })).toHaveCount(2);
+
+  await map.getByRole('toolbar', { name: 'Levels' }).getByRole('button', { name: 'New level' }).click();
+  await shell().getByRole('menuitem', { name: 'Only the ground one starts on' }).click();
+  await map.getByRole('textbox', { name: 'What it is called' }).fill('Deep Cave');
+  await shell().keyboard.press('Enter');
+  await expect(level('Deep Cave')).toBeVisible();
+  await expect.poll(() => trail<{ name: string }>('levels/level-4/level.json').name).toBe('Deep Cave');
+  await expect.poll(() => rules().filter((r) => r.do.includes('win')).map((r) => r.in)).toEqual(['level-4']);
+
+  // Pressed once more, it is built in: what is added then is its own.
+  await level('Night Watch').getByRole('button', { name: 'Night Watch', exact: true }).first().click();
+  await level('Night Watch').getByRole('button', { name: 'Night Watch: build in it' }).click();
+  await expect(map).toHaveCount(0);
+  await expect(asked().filter({ hasText: '{"do":"level","id":"night-watch"}' }).last()).toBeAttached();
+  await shell().getByRole('toolbar', { name: 'Add to the game' }).getByRole('button', { name: 'Add: Lantern', exact: true }).click();
+  await expect(asked().last()).toHaveText(/^\{"do":"choose"|levels\/night-watch\/squares/);
+  await expect(asked().filter({ hasText: '{"do":"change"} levels/night-watch/squares/' }).first()).toBeAttached();
+
+  await barTools(shell()).getByRole('button', { name: 'Levels' }).click();
+  await level('Deep Cave').locator('.play-level-name').click();
+  await shell().getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(level('Deep Cave')).toHaveCount(0);
+  await expect.poll(() => rules().filter((r) => r.do.includes('win')).map((r) => r.in)).toEqual(['night-watch']);
 });
 
 test('a game is made from words, and opens as Mobius starts it', async () => {

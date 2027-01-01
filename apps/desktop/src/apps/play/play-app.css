@@ -53,7 +53,7 @@
 .play-rule li > :first-child { flex: 1; min-width: 0; }
 .play-rule :is(h3, li) > button { opacity: 0; }
 .play-rule :is(h3, li):is(:hover, :focus-within) > button { opacity: 1; }
-.play-more { min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-align: left; }
+.play-more { min-height: 32px; justify-self: start; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-align: left; }
 .play-more:hover, .play-more[data-popup-open] { color: var(--ink); }
 
 .play-new { display: grid; gap: var(--sp-4); width: min(760px, 100% - 48px); margin: auto; padding: var(--sp-6) 0; justify-items: start; text-align: left; }
@@ -73,7 +73,7 @@
 /* What one that moves by itself does, as sentences whose words are pressed (docs/design/play.md). */
 .play-says { display: grid; gap: 8px; font-size: var(--fs-md); }
 .play-says p { line-height: 30px; }
-.play-pick { display: inline; padding: 4px 9px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--app-play) 15%, transparent); color: color-mix(in srgb, var(--app-play) 72%, var(--ink)); font: inherit; font-weight: var(--fw-medium); }
+.play-pick { display: inline; min-height: 0; padding: 4px 9px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--app-play) 15%, transparent); color: color-mix(in srgb, var(--app-play) 72%, var(--ink)); font: inherit; font-weight: var(--fw-medium); }
 .play-pick:hover { background: color-mix(in srgb, var(--app-play) 24%, transparent); }
 .play-pick[data-popup-open] { background: var(--app-play); color: #fff; }
 .play-pick:focus-visible { outline: 2px solid var(--app-play); outline-offset: 1px; }
@@ -81,7 +81,7 @@
 .play-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
 /* The map of levels, over the game as a blur of its own colors. */
-.play-levels { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: calc(var(--one-bar-h, 48px) + 22px); background: rgb(24 20 58 / 0.42); color: #fff; backdrop-filter: blur(46px) saturate(1.25); animation: play-levels-in 220ms ease-out; }
+.play-levels { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: calc(var(--bar-h) + 30px); background: rgb(24 20 58 / 0.42); color: #fff; backdrop-filter: blur(46px) saturate(1.25); animation: play-levels-in 220ms ease-out; }
 @keyframes play-levels-in { from { opacity: 0; } }
 .play-levels h2 { margin: 0; font-size: 22px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; text-align: center; }
 .play-map { min-height: 0; overflow: auto; padding-bottom: var(--foot-room); scrollbar-width: none; }
@@ -102,7 +102,7 @@
 @keyframes play-goes { to { transform: translateX(233%); } }
 .play-level p { min-height: 1.5em; margin: 0; color: rgb(255 255 255 / 0.76); font-size: var(--fs-sm); }
 .play-way { position: absolute; display: grid; transform: translate(-50%, -50%); }
-.play-way button { padding: 6px 12px; border: 0; border-radius: 15px; background: rgb(28 24 44 / 0.86); color: #fff; font: inherit; font-size: var(--fs-sm); line-height: 1.25; }
+.play-way button { min-height: 0; padding: 6px 12px; border: 0; border-radius: 15px; background: rgb(28 24 44 / 0.86); color: #fff; font: inherit; font-size: var(--fs-sm); line-height: 1.25; }
 .play-way button:is(:hover, [data-popup-open]) { background: rgb(28 24 44); }
 .play-joining { gap: 8px; padding: 0 8px 0 18px; }
 .play-joining.play-joining button.play-chip { padding: 0 14px; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: var(--fs-sm); }

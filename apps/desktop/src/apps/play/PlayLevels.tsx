@@ -83,7 +83,7 @@ export function PlayLevels({ path, title, game: g, texts, onOpen, onChange, onSh
   const map = useMemo(() => mapOf(g), [g]), joined = useMemo(() => ways(g), [g]);
   const columns = Math.max(...[...map.values()].map((m) => m.across)) + 1, rows = Math.max(...[...map.values()].map((m) => m.down)) + 1;
   // Three and a way between them fit beside each other; more are a scroll away.
-  const gap = Math.max(72, Math.min(170, wide * 0.085)), each = Math.max(190, Math.min(340, (wide - 80 - gap * (Math.max(columns, 3) - 1)) / Math.max(columns, 3)));
+  const gap = Math.max(84, Math.min(190, wide * 0.11)), each = Math.max(190, Math.min(340, (wide - 80 - gap * (Math.max(columns, 3) - 1)) / Math.max(columns, 3)));
   const tall = each * 0.625, row = tall + 120, width = Math.max(wide, columns * each + (columns - 1) * gap + 80), left = (width - columns * each - (columns - 1) * gap) / 2;
   const middle = Math.max(20, (high - rows * row) / 2 - 20);
   const place = (id: string) => { const m = map.get(id)!; return { x: left + m.across * (each + gap), y: middle + m.down * row + (columns > 1 ? [0.35, -0.35, 0.55, 0][m.across % 4]! * Math.min(70, Math.max(0, middle - 20)) : 0) }; };

@@ -115,7 +115,7 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
     const id = ++next.current;
     pictures.current.set(id, done);
     post({ picture: { wide, id } });
-    window.setTimeout(() => { if (pictures.current.delete(id)) done(null); }, 4000);
+    window.setTimeout(() => { if (pictures.current.delete(id)) done(null); }, 15_000);
   }), [post]);
   return useMemo(() => ({
     frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,

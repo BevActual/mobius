@@ -115,7 +115,7 @@ fn two() -> Held {
       {{"when":{{"falls_below":-8}},"do":["go_back"]}}"#);
     let mut held = files(r#"{"sees":5,"speed":3}"#, r#",{"id":"a","kind":"lamp","at":[8,8,0]}"#, &rules);
     held.0.insert("levels/snow/level.json".into(), r##"{"version":1,"name":"Snow","start":[3,3,0.02],"sky":{"top":"#ffffff"}}"##.into());
-    held.0.insert("levels/snow/squares/0_0.json".into(), format!(r#"{{"version":1,"things":[{{"id":"floor","kind":"floor","at":[10,10,0]}},{{"id":"a","kind":"lamp","at":[16,16,0]}},{{"id":"gate","kind":"gate","at":[4,16,0]}},{{"id":"s","kind":"shade","at":[10,9,0]}}]}}"#).into());
+    held.0.insert("levels/snow/squares/0_0.json".into(), r#"{"version":1,"things":[{"id":"floor","kind":"floor","at":[10,10,0]},{"id":"a","kind":"lamp","at":[16,16,0]},{"id":"gate","kind":"gate","at":[4,16,0]},{"id":"s","kind":"shade","at":[10,9,0]}]}"#.into());
     held
 }
 

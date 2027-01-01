@@ -94,7 +94,7 @@ export function MindPanel({ game: g, thing: t, all, onAll, onMind, onMeets, onTr
       {(mind.alone !== 'stands' || !['talks', 'throws', 'nothing'].includes(then)) && <Amount label="Speed" value={mind.speed!} min={0.5} max={10} step={0.1} format={(v) => speedWords(g, v)} onSet={(v) => onMind({ speed: rounded(v, 10) })} />}
       <div className="play-buttons"><Button onClick={onTry}>Try this one</Button><Button onClick={onMore}>One more</Button></div>
       {all && children}
-      <AllSettings all={all} onAll={onAll} {...(howMany(g, t.kind) > 1 ? { note: `All ${howMany(g, t.kind)} do the same` } : {})} />
+      <AllSettings all={all} onAll={onAll} {...(howMany(g, t.kind) > 1 ? { note: howMany(g, t.kind) === 2 ? 'Both do the same' : `All ${howMany(g, t.kind)} do the same` } : {})} />
     </div>
   );
 }
