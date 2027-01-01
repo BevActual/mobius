@@ -499,7 +499,9 @@ mod chromium {
                     callback.cancel();
                     return 1;
                 }
-                let menu = mobius_browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), items };
+                // Words picked in a field of the page are the field's: the page's own selection does not have them.
+                let selected = params.is_editable() == 0 && !CefString::from(&params.selection_text()).to_string().trim().is_empty();
+                let menu = mobius_browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), selected, items };
                 bridge.page_menu(menu, Box::new(move |command| {
                     post_to_ui(move || match command {
                         Some(command) => callback.cont(command, EventFlags::default()),

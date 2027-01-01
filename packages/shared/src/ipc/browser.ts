@@ -140,6 +140,8 @@ export interface PageMenu {
   tabId: string;
   x: number;
   y: number;
+  /** Words of the page are selected, so the menu has what can be done with them too. */
+  selected?: boolean;
   items: Array<{ command: number; label: string; enabled: boolean; checked: boolean; separated: boolean }>;
 }
 

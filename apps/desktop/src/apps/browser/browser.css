@@ -61,7 +61,7 @@
 .browser-chrome .address { min-width: 64px; }
 /* In a narrow toolbar the address keeps its room: the star and the selection menu step out (both are in ⋯ too). */
 @container (max-width: 260px) {
-  .browser-chrome > [aria-label="This page"], .browser-chrome > .selection-menu-wrap { display: none; }
+  .browser-chrome > [aria-label="This page"] { display: none; }
 }
 /* Find needs room for its field, count and three buttons; in a narrow toolbar it takes the row while it is open. */
 .browser-chrome > .findbar { flex: 0 0 auto; }
@@ -428,7 +428,7 @@
 .page-row:is([data-small], [data-alone]) .page-open { flex: 1 1 auto; }
 .page-row[data-small] .address-rest .address-host { max-width: 100%; }
 .page-row[data-small] .address-path { display: none; }
-.browser-chrome[data-pages] > .selection-menu-wrap:empty { display: none; }
+.page-open > .selection-menu-wrap { position: absolute; left: 0; bottom: 0; }
 .app[data-one] .page-open .address { flex: 1 1 auto; max-width: none; margin: 0; }
 .app[data-one] .page-open .address input { height: 32px; border-radius: 16px; padding: 0 12px 0 40px; }
 .app[data-one] .page-open .address:not([data-editing]) input { padding-right: 40px; background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: none; }

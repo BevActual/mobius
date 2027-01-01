@@ -3127,15 +3127,15 @@ fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
     let picked = Arc::new(Mutex::new(Vec::new()));
     let p = picked.clone();
     let item = |command, label: &str, enabled| Item { command, label: label.into(), enabled, checked: false, separated: false };
-    b.page_menu(Menu { tab: "tab-1".into(), x: 5.0, y: 6.0, items: vec![item(100, "Back", true), item(101, "Print…", false)] }, Box::new(move |c| p.lock().unwrap().push(c)));
+    b.page_menu(Menu { tab: "tab-1".into(), x: 5.0, y: 6.0, selected: true, items: vec![item(100, "Back", true), item(101, "Print…", false)] }, Box::new(move |c| p.lock().unwrap().push(c)));
     let open = call(&b, "sitePermissions", "pageMenu", json!([]));
-    assert_eq!((open["tabId"].clone(), open["items"][0]["label"].clone()), (json!("tab-1"), json!("Back")));
+    assert_eq!((open["tabId"].clone(), open["items"][0]["label"].clone(), open["selected"].clone()), (json!("tab-1"), json!("Back"), json!(true)));
     assert!(events.lock().unwrap().iter().any(|(n, v)| n == "mobius:page-menu" && v["id"] == open["id"]));
     assert_eq!(call(&b, "sitePermissions", "answerMenu", json!([open["id"], 100])), json!(true));
     assert_eq!(call(&b, "sitePermissions", "answerMenu", json!([open["id"], 100])), json!(false), "answered once");
     assert_eq!(call(&b, "sitePermissions", "pageMenu", json!([])), json!(null));
     let p = picked.clone();
-    b.page_menu(Menu { tab: "tab-1".into(), x: 0.0, y: 0.0, items: vec![item(100, "Back", true)] }, Box::new(move |c| p.lock().unwrap().push(c)));
+    b.page_menu(Menu { tab: "tab-1".into(), x: 0.0, y: 0.0, selected: false, items: vec![item(100, "Back", true)] }, Box::new(move |c| p.lock().unwrap().push(c)));
     b.site_permission_tab_moved("tab-1", Some("https://elsewhere.example/"));
     assert_eq!(*picked.lock().unwrap(), [Some(100), None], "the page moved on: closed unpicked");
     assert!(matches!(b.call("sitePermissions", "answerMenu", &[json!("x")]), Err(_)));
