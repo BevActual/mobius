@@ -1,7 +1,7 @@
 // The main window, part 1: what each app holds (its files, lists and accounts), read once for the whole window.
 import { useMemo, useState, useEffect, useRef } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
-import { rememberTitles } from '../review/ReviewStrip';
+import { rememberTitles } from '../common/work/titles';
 import { setInstalledApps, type AppId, isInstalled } from '../apps';
 import type { SideMode } from '../apps/home/ConversationSidebar';
 import type { AgentView } from '../apps/home/AgentPage';

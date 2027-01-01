@@ -1,4 +1,5 @@
 import { attachmentApp } from './surface';
+import { describeAction } from '../common/work/actions';
 import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type ConversationInfo, type Message, type TodoItem } from '@mobius/shared';
 
 /** Tools the agent answers itself: shown as a plan or a question, never as tool steps. */
@@ -411,6 +412,23 @@ export function endedWithReply(items: readonly Item[]): boolean {
   if (lastAssistant < 0 || lastAssistant < lastUser) return false;
   if ((items[lastAssistant] as Extract<Item, { kind: 'assistant' }>).streaming) return false;
   return items.slice(lastAssistant + 1).every((item) => item.kind === 'tool' && item.status !== 'running' && item.status !== 'waiting');
+}
+
+/**
+ * Reads that found nothing, when one just after them read the same thing: the person gave a page's title, and the file
+ * it is in has another name. Nothing went wrong, so these rows don't say Failed. Give it a turn's items, or more.
+ */
+export function foundAfter(items: readonly Item[]): Set<Item['id']> {
+  const found = new Set<Item['id']>();
+  items.forEach((item, i) => {
+    if (item.kind !== 'tool' || item.status !== 'failed' || !isReadTool(item.name)) return;
+    const sought = describeAction(item.name, item.args)?.toLowerCase();
+    for (const next of items.slice(i + 1)) {
+      if (next.kind === 'user') return;
+      if (sought && next.kind === 'tool' && next.status === 'done' && describeAction(next.name, next.args)?.toLowerCase() === sought) { found.add(item.id); return; }
+    }
+  });
+  return found;
 }
 
 /** Several finished reads in a row, as one line: "Read your mail and calendar". */
