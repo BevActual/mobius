@@ -285,6 +285,41 @@ export function parseActivityLimit(value: unknown): number {
 export interface ScheduleDraft { title: string; prompt: string; time: string; days: number[]; enabled: boolean; bot?: string }
 export interface ScheduleInfo extends ScheduleDraft { id: string; lastRunMs: number | null }
 
+/** Something the person asked to be told of (docs/design/tell-me-when.md). Mobius offers it; they turn it on. */
+export interface WatchInfo {
+  id: string;
+  /** What is waited for: "The chair costs under $200". */
+  title: string;
+  /** The app it is seen in. */
+  app: string;
+  what: { kind: string; url?: string };
+  /** Each time, or once. */
+  each: boolean;
+  untilMs: number;
+  state: 'offered' | 'on' | 'paused' | 'told' | 'over' | 'declined';
+  lookedMs: number;
+  /** What was seen at the last look: "$249". */
+  saw: string;
+  /** It is so already, so it is told the next time. */
+  already: boolean;
+  trouble?: { said: string; signIn?: boolean };
+  /** What Mobius gets ready when it happens, and the steps of it. */
+  then?: string;
+  steps?: string[];
+  /** The agent that does it; Mobius without one. */
+  bot?: string;
+  conversation?: string;
+  /** The call that offered it, by which the thread finds its card. */
+  asked?: unknown;
+}
+/** One time it happened, until it is read. `open` names one thing: a message, a file, a page, a sheet, an event or a book. */
+export interface WatchTold {
+  id: string; watch: string; at: number; app: string; title: string; line: string;
+  open: { mail?: string; file?: string; url?: string; sheet?: string; database?: string; event?: string; day?: string; book?: string; from?: string; watch?: string } | null;
+  /** Mobius can't see it any more. */
+  blind?: boolean;
+}
+
 /** A skill another agent keeps on this computer. */
 /** The skills found in a GitHub repository: `from` on each is the repository, `folder` its folder there. */
 export interface RepoSkills {
@@ -351,6 +386,25 @@ export interface AgentBridge {
     remove(id: string): Promise<void>;
     /** Runs it now; says which conversation it started. */
     runNow(id: string): Promise<{ ok: true; conversation: string } | AgentFailure>;
+    onChange(listener: () => void): () => void;
+  };
+  /** What Mobius is watching for, and what it has to tell. */
+  watches?: {
+    list(): Promise<{ watches: WatchInfo[]; told: WatchTold[] }>;
+    /** One the person makes in a form, on at once. `watch` is written as the tool's own (`watching/mod.rs`, `read`). */
+    add(watch: Record<string, unknown>): Promise<{ ok: true; watch: string } | AgentFailure>;
+    /** Turn on, pause or say no; each time or once; until which day (YYYY-MM-DD). */
+    set(id: string, change: { state?: 'on' | 'paused' | 'declined'; each?: boolean; until?: string }): Promise<{ ok: true } | AgentFailure>;
+    /** Stops it for good. `was` puts it back. */
+    remove(id: string): Promise<{ ok: true; was: unknown } | AgentFailure>;
+    putBack(was: unknown): Promise<{ ok: true } | AgentFailure>;
+    /** A told one was opened or put away. */
+    read(id: string): Promise<unknown>;
+    /** Looks at it now. */
+    look(id: string): Promise<{ ok: true } | AgentFailure>;
+    /** A file that came, to open a copy of; or shown in its folder. */
+    file(id: string): Promise<{ ok: true; name: string; base64: string } | AgentFailure>;
+    show(id: string): Promise<{ ok: true } | AgentFailure>;
     onChange(listener: () => void): () => void;
   };
   /** What Mobius remembers about the person between conversations. */

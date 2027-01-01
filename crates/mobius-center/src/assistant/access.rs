@@ -90,10 +90,11 @@ const COMPUTER: &[&str] = &["computer.list", "computer.read", "computer.open", "
 pub fn rules_of(preferences: &Value) -> Value {
     let mut all = rules(&preferences["appAccess"]);
     // Pointing at something on Mobius's own screen reads and changes nothing; nor does a card, whose rows are each
-    // looked at under their own app's level (bridge/made.rs).
+    // looked at under their own app's level (bridge/made.rs); nor does offering to watch for something, which the person
+    // turns on (bridge/watch.rs).
     if let Some(list) = all["rules"].as_array_mut() {
         list.extend(on_websites(preferences));
-        list.extend(["show.point", "show.card"].map(|c| json!({ "capability": c, "effect": "allow" })));
+        list.extend(["show.point", "show.card", "watch.add"].map(|c| json!({ "capability": c, "effect": "allow" })));
     }
     if preferences["computerUse"] == Value::Bool(true)
         && let Some(list) = all["rules"].as_array_mut()

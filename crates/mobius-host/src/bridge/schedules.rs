@@ -91,7 +91,8 @@ impl Bridge {
     /// Starts `bot` on `ask` in a chat of its own, as a schedule does, and tells the window so the run lands in Home's
     /// Inbox.
     pub(super) fn start_agent_run(&self, bot: &str, title: &str, ask: &str) -> bool {
-        let conversation = crate::assistant::schedules::conversation_for_run(Some(bot));
+        // Mobius itself is no agent: its run is its own, as a schedule's is.
+        let conversation = crate::assistant::schedules::conversation_for_run(Some(bot).filter(|b| *b != MAIN_ID));
         let Some(request) = agent::parse_send(&json!({ "conversation": conversation, "text": ask })) else {
             return false;
         };
@@ -250,6 +251,7 @@ impl Bridge {
             }
         });
         self.watch_mail();
+        self.start_watching();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {
             while let Some(bridge) = weak.upgrade() {
@@ -293,6 +295,7 @@ impl Bridge {
             (self.emit)("mobius:mail-changed", json!({ "by": "another app" }));
         }
         self.run_mail_triggers();
+        self.look_at_watches();
     }
 }
 

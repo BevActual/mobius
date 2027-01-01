@@ -106,6 +106,9 @@ impl Bridge {
             }
             return result;
         }
+        if crate::watching::is_watch_tool(tool) {
+            return self.watch_tool(tool, &args, conversation).map(Value::String);
+        }
         if crate::assistant::settings_tools::is_settings_tool(tool) {
             return self.settings_tool(tool, &args).map(Value::String);
         }

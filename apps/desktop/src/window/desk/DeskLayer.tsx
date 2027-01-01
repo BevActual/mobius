@@ -18,6 +18,8 @@ import { DeskBar } from './DeskBar';
 import { UNASKED } from '../../launcher/unasked';
 import { DeskOpen } from './DeskOpen';
 import { splitBody } from '../../apps/mail/mail-body';
+import { WatchList } from '../../common/watch/WatchList';
+import { going, useWatches } from '../../common/watch/watches';
 import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
@@ -31,7 +33,7 @@ import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
 import { useMadeSpot } from '../../common/made/useMadeSpot';
 import { usePinnedView } from '../../apps/database/views/Views';
-import { useDeskNeeds } from './useDeskNeeds';
+import { useDeskNeeds, WATCHING } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
 
@@ -214,7 +216,9 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   ];
   const card = useMadeSpot(space), widgets = usePinnedView(space);
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
-  const empty = !space && !card.spot && !widgets && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
+  const watching = going(useWatches().watches).length > 0, [watchList, setWatchList] = useState(false);
+  useEffect(() => { const on = () => setWatchList(true); window.addEventListener(WATCHING, on); return () => window.removeEventListener(WATCHING, on); }, []);
+  const empty = !space && !card.spot && !widgets && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !watching && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
   return (
     <div ref={desk} className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
@@ -252,6 +256,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       {shape === 'none' && <DeskBar w={w} name={name} field={field} open={open} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />
+      <WatchList open={watchList} onOpenChange={setWatchList} onNew={() => { setWatchList(false); w.startWithMobius('Tell me when '); }} onUrl={(url) => { setWatchList(false); w.openTarget({ app: 'browser', url }); }} onUndo={(text, undo) => needs.setUndo({ text, undo })} onProblem={w.setToast} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}
     </div>
   );

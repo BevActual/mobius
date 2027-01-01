@@ -12,6 +12,8 @@ import { useFirstApprovals, useInboxKept } from '../../apps/home/home-state';
 import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../apps/home/inbox';
 import { undoSendMs } from '../../apps/mail/mail-prefs';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
+import { targetOfTold, useWatches } from '../../common/watch/watches';
+import { appForFile, openFile } from '../../common/between/open-file';
 import { doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
 import { smartView } from '../../common/time/tasks-view';
@@ -61,6 +63,9 @@ const failedKey = (c: ConversationInfo) => `failed:${c.id}:${c.updated_ms}`;
 /** Taken back for a while after it is discarded or kept. */
 export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void; /** How long it can be. */ ms?: number }
 
+/** Opens the list of what Mobius watches for, over the Desk. */
+export const WATCHING = 'mobius:watching';
+
 const UNDO_MS = 10_000;
 
 /** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
@@ -71,6 +76,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const { ready } = useForesightState();
   const follow = useFollowUps();
   const jobs = useServerJobs();
+  const { told } = useWatches();
   const [undo, setUndo] = useState<DeskUndo | null>(null);
   useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), undo.ms ?? UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
   const away = useAway();
@@ -210,6 +216,26 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     return { key: `account:${app}:${a.id}`, app, title: `Connect ${a.name} again`, line: 'It can’t be signed in to, so nothing new comes in', verb: 'Connect', open, act: open, more: [] };
   }));
 
+  // ---- What the person asked to be told of, newest first. It is read once it was opened.
+  const toldNeed = (t: typeof told[number]): Need => {
+    const api = window.mobius.watches, page = t.open?.url, file = t.open?.file;
+    const read = () => api?.read(t.id).catch(() => undefined);
+    const show = async () => {
+      if (t.blind) { window.dispatchEvent(new Event(WATCHING)); return; }
+      const target = targetOfTold(t);
+      if (target) openTarget(target);
+      else if (file?.startsWith('files/')) w.openChangedFile(file);
+      else if (file && appForFile(file)) {
+        const got = await api?.file(t.id).catch(() => null);
+        if (!got?.ok) { setToast(got?.error ?? 'That file could not be opened.'); return; }
+        openFile({ name: got.name, base64: got.base64, from: `watch:${file}:${got.base64.length}`, into: 'From Files', first: 'This is a copy. The file that came stays as it is.' });
+      } else if (file) { const r = await api?.show(t.id).catch(() => null); if (r && !r.ok) setToast(r.error); }
+    };
+    const open = () => void show().then(read);
+    return { key: `told:${t.id}`, at: t.at, app: t.app as AppId, title: t.title, line: t.line || whenLabel(new Date(t.at), now), verb: t.blind ? 'Look' : file && !file.startsWith('files/') && !appForFile(file) ? 'Show' : 'Open', open, act: open,
+      more: [...(file && !file.startsWith('files/') ? [{ label: 'Show in its folder', run: () => void api?.show(t.id) }] : []), ...(page || !t.blind ? [{ label: 'What Mobius watches for', run: () => { window.dispatchEvent(new Event(WATCHING)); } }] : []), { label: 'Put away', separated: true, run: () => void read() }] };
+  };
+
   const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
   const setup: Need[] = space ? [] : [
@@ -230,6 +256,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
         verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
         more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void no() }] : [] };
     }),
+    ...(space ? [] : [...told].reverse()).map(toldNeed),
     ...lockedOut,
     ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
     ...(foresight ? ready.map(readyNeed) : []),
@@ -257,7 +284,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + lines.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
 
   // What happened while the person was away is on its own card on the Desk, and not said twice.
   const { rest, ...gone } = splitAway(needs, space ? null : away);
