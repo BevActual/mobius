@@ -10,6 +10,7 @@ export function mailCalls(): MailBridge {
       removeAccount: (id) => call('mail', 'removeAccount', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       sync: (id) => call('mail', 'sync', [id], () => []),
       list: (box, category, query) => call('mail', 'list', [box, category, query], () => []),
+      older: (ask) => call('mail', 'older', [ask], () => ({ ok: false as const, message: 'Mail is not available.' })),
       counts: () => call('mail', 'counts', [], () => ({ primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 })),
       read: (id) => call('mail', 'read', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       attachment: (id, index) => call('mail', 'attachment', [id, index], () => ({ ok: false as const, message: 'Mail is not available.' })),

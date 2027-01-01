@@ -4,6 +4,7 @@ import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { asksFirst, foldedOf, oneList, sentIn, withAsks, type Folded } from './mail-needs';
+import { useOlder } from './useOlder';
 import { undoSendMs } from './mail-prefs';
 import { mailLabel, sayMail } from './mail-gone';
 import { listOf } from '../../common/between/handing';
@@ -160,7 +161,7 @@ export function useMail() {
     return () => clearTimeout(t);
   }, [undo]);
   const clearUndo = useCallback(() => setUndo(null), []);
-  const subjectOf = (id: string) => messages.find((m) => m.id === id)?.subject || live.current.open?.subject || 'the message';
+  const subjectOf = (id: string) => (messages.find((m) => m.id === id) ?? live.current.older.messages.find((m) => m.id === id))?.subject || live.current.open?.subject || 'the message';
   // The inbox's own split tabs, from Settings (or made from the list head).
   const { value: prefs, set: setPrefs } = usePreferences();
   const splits = useMemo(() => prefs.mailSplits ?? [], [prefs.mailSplits]);
@@ -171,8 +172,10 @@ export function useMail() {
   oneList.on = grouped;
   /** What the one list is made with beside its messages: when each conversation was last written in, and its folded rows. */
   const [around, setAround] = useState<{ sent: ReadonlyMap<string, number>; folded: Folded[] }>({ sent: new Map(), folded: [] });
-  const live = useRef({ view, query, open, splits, grouped, only });
-  live.current = { view, query, open, splits, grouped, only };
+  const older = useOlder(view, query, only, accounts.some((a) => !a.local && (!only || a.id === only)));
+  const dropOlder = older.drop;
+  const live = useRef({ view, query, open, splits, grouped, only, older });
+  live.current = { view, query, open, splits, grouped, only, older };
 
   // Several reads of the list can be under way at once (after a change, and when Mail says it changed). Only the
   // newest is shown: one that began before a change would bring back what the change took out of the inbox.
@@ -400,6 +403,7 @@ export function useMail() {
       if (done && isNotesFailure(done)) setMessage(done.message);
     };
     for (const one of all) await run(one, true);
+    if (action === 'done' || action === 'delete') dropOlder(all);
     if (all.some((one) => live.current.open?.id === one) && (action === 'done' || action === 'delete')) setOpen(null);
     const n = ids.length;
     const what = `${n} conversation${n === 1 ? '' : 's'}`;
@@ -421,6 +425,7 @@ export function useMail() {
       if (!done || isNotesFailure(done)) { if (done) setMessage(done.message); return; }
     }
     if (!next) setOpen((cur) => (cur && ids.includes(cur.id) ? null : cur));
+    dropOlder(ids);
     setUndo({ text: on ? `Deleted “${subjectOf(id)}”` : `Moved “${subjectOf(id)}” to Inbox`, run: async () => { setUndo(null); for (const one of ids) await api?.trash?.(one, !on); await refresh(); } });
     await refresh();
     if (next) await read(next);
@@ -437,6 +442,7 @@ export function useMail() {
     }
     // With a next one to open, the reading pane goes straight to it: closed for a frame first, the list shifts.
     if (!next) setOpen((cur) => (cur && ids.includes(cur.id) ? null : cur));
+    dropOlder(ids);
     setUndo(on ? { text: `Done: “${subjectOf(id)}”`, run: async () => { setUndo(null); for (const one of ids) await api?.archive?.(one, false); await refresh(); } } : null);
     await refresh();
     if (next) await read(next);
@@ -453,6 +459,7 @@ export function useMail() {
     }
     if (at !== null) {
       if (!next) setOpen((cur) => (cur && ids.includes(cur.id) ? null : cur));
+      dropOlder(ids);
       setUndo({ text: `“${subjectOf(id)}” comes back ${backAt(at)}`, run: async () => { setUndo(null); for (const one of ids) await api?.remind?.(one, null); await refresh(); } });
     }
     await refresh();
@@ -545,7 +552,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, grouped, group, only, setOnly, whole, asks, folded: around.folded, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { older, splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, grouped, group, only, setOnly, whole, asks, folded: around.folded, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

@@ -14,6 +14,8 @@ import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, UndoToast, useListFolded, useOneBarShell, useStepBack } from '../../ui';
+import { MailOlder, ROW_HEIGHT } from './MailOlder';
+import { LongRows } from '../../common/library/LongRows';
 import { findSenderMail, senderMailNow, type SenderMail } from './sender-mail';
 import { MailDay } from './MailDay';
 import { Invite } from './MailInvite';
@@ -326,7 +328,8 @@ function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?:
   return <iframe ref={frame} className="mail-html" data-plain={own ? undefined : true} title="Message" sandbox="allow-same-origin" srcDoc={doc} style={{ height }} />;
 }
 
-const sendTime = (ms: number) => formatWith(ms, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+/** A day and time in full, with its year for one of a year gone by. */
+const sendTime = (ms: number) => formatWith(ms, { weekday: 'short', day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() < new Date().getFullYear() ? { year: 'numeric' as const } : {}), hour: 'numeric', minute: '2-digit' });
 
 /** `hour`:00 on the next `weekday` (0 Sunday … 6 Saturday), or tomorrow when there is none. */
 export function nextAt(hour: number, weekday: number | null, now = new Date()): number {
@@ -1063,12 +1066,15 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     { label: 'Open', run: () => void mail.read(m.id) },
     // Pieces (docs/design/pieces.md): the conversation beside whatever app is open.
     { label: 'Show beside', run: () => showPiece('mail.thread', m.id, 'you', m.subject || '(no subject)') },
+    // Older mail stays on its server as it is.
+    ...(m.older ? [] : [
     { label: m.seen ? 'Mark as unread' : 'Mark as read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
     { label: m.flagged ? 'Unflag' : 'Flag', run: () => void mail.flag(m.id, 'flagged', !m.flagged) },
     m.trashed ? { label: 'Move to Inbox', run: () => void outOfList(m.id, () => mail.trash(m.id, false)) } : m.archived ? { label: 'Move to Inbox', run: () => void mail.archive(m.id, false) } : { label: 'Done', keys: 'E', run: () => void outOfList(m.id, () => mail.archive(m.id)) },
     ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
     ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
+    ]),
     ...(window.mobius.calendar ? [{ label: 'Make an event…', separated: true, run: () => onEvent(m.id) }] : []),
     ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a rule from this…', separated: !window.mobius.calendar, run: () => onRule({ from: m.from.email }) }] : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
@@ -1370,10 +1376,12 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       const reading = Boolean(t?.closest('.mail-reader, article'));
       const down = (e.key === 'ArrowDown' && !reading) || (e.key === 'j' && !e.shiftKey);
       const up = (e.key === 'ArrowUp' && !reading) || (e.key === 'k' && !e.shiftKey);
-      if ((down || up) && m.view.kind === 'box' && m.rows.length > 0 && onList) {
+      // The list goes on into the older mail under it.
+      const stops = (down || up) && m.view.kind === 'box' && onList ? [...m.rows.map((t) => ({ m: t.latest, ids: t.messages.map((x) => x.id) })), ...m.older.messages.map((x) => ({ m: x, ids: [x.id] }))] : [];
+      if (stops.length > 0) {
         e.preventDefault();
-        const i = m.open ? m.rows.findIndex((t) => t.messages.some((x) => x.id === m.open!.id)) : -1;
-        const next = m.rows[i < 0 ? 0 : Math.max(0, Math.min(m.rows.length - 1, i + (down ? 1 : -1)))]!.latest;
+        const i = m.open ? stops.findIndex((s) => s.ids.includes(m.open!.id)) : -1;
+        const next = stops[i < 0 ? 0 : Math.max(0, Math.min(stops.length - 1, i + (down ? 1 : -1)))]!.m;
         if (next.id !== m.open?.id) void m.read(next.id).then(() => {
           const row = document.querySelector<HTMLElement>(`.mail-row[data-id="${CSS.escape(next.id)}"]`);
           row?.scrollIntoView({ block: 'nearest' });
@@ -1384,6 +1392,8 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       }
       if (!m.open) return;
       const key = e.key.toLowerCase();
+      // Older mail is only read from its server: nothing there is moved or marked from here.
+      if (m.open.older && !['r', 'f'].includes(key)) return;
       if (key === 'e') { e.preventDefault(); const id = m.open.id; void outOfList(id, () => m.archive(id)); }
       else if (e.key === '#' || e.key === 'Delete') { e.preventDefault(); const id = m.open.id; if (!m.messages.find((x) => x.id === id)?.trashed) void outOfList(id, () => m.trash(id)); }
       else if (key === 'r') { e.preventDefault(); void m.reply(m.open, e.shiftKey); }
@@ -1413,6 +1423,13 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         chosen={chosen.has(t.key)} many={chosen.size > 0} onChoose={(range) => choose(t.key, range)} onDelete={m.trashed ? undefined : () => void outOfList(m.id, () => mail.trash(m.id))}
         onDone={inInbox ? () => void outOfList(m.id, () => mail.archive(m.id)) : undefined} onLater={inInbox && (m.laterMs ?? 0) <= Date.now() ? () => setLaterFor(m.id) : undefined} />;
   };
+  const openId = mail.open?.id;
+  const rows = (of: readonly Thread[], before: number) => <LongRows items={of} row={listed} height={ROW_HEIGHT} before={before} total={mail.rows.length} keep={openId ? of.findIndex((t) => t.messages.some((m) => m.id === openId)) : -1} />;
+  // One row each: what is older in a conversation is not gathered here, so nothing is hidden behind a number.
+  const olderRow = (m: MailMessage) => <Row key={m.id} t={{ key: m.id, latest: m, messages: [m], unread: !m.seen, flagged: m.flagged }} on={openId === m.id} onOpen={() => void mail.read(m.id)} onMenu={(x, y) => setRowMenu({ m, x, y })} />;
+  const searching = Boolean(mail.query.trim());
+  // A list is not said to be at its end while there may be more of it on the server.
+  const ended = !mail.older.offered || (searching ? mail.older.state === 'all' && mail.older.messages.length === 0 : mail.rows.length === 0 && mail.older.messages.length === 0);
   const count = v.kind === 'drafts' ? drafts.length : v.kind === 'waiting' ? waiting.length : mail.rows.length;
   const pickLater = (at: number) => { const id = laterFor; setLaterFor(null); if (id) void outOfList(id, () => mail.later(id, at)); };
   return (
@@ -1435,13 +1452,14 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         ) : (
           <div role="listbox" aria-label="Messages" className="mail-list" aria-keyshortcuts="E R Shift+R F U H">
             {mail.asks > 0 ? <>
-              <div role="group" aria-label={`Needs an answer, ${mail.asks}`}><h3 className="mail-group-name" aria-hidden="true">Needs an answer<span>{mail.asks}</span></h3>{mail.rows.slice(0, mail.asks).map(listed)}</div>
-              {mail.rows.length > mail.asks && <div role="group" aria-label="Other mail"><h3 className="mail-group-name" aria-hidden="true">Other mail</h3>{mail.rows.slice(mail.asks).map(listed)}</div>}
-            </> : mail.rows.map(listed)}
+              <div role="group" aria-label={`Needs an answer, ${mail.asks}`}><h3 className="mail-group-name" aria-hidden="true">Needs an answer<span>{mail.asks}</span></h3>{rows(mail.rows.slice(0, mail.asks), 0)}</div>
+              {mail.rows.length > mail.asks && <div role="group" aria-label="Other mail"><h3 className="mail-group-name" aria-hidden="true">Other mail</h3>{rows(mail.rows.slice(mail.asks), mail.asks)}</div>}
+            </> : rows(mail.rows, 0)}
           </div>
         )}
-        {!mail.loaded ? <ListLoading /> : !(mail.whole && count > 0) && <ListEnd mail={mail} count={count} />}
+        {!mail.loaded ? <ListLoading /> : !(mail.whole && count > 0) && ended && <ListEnd mail={mail} count={count} />}
         {mail.loaded && mail.whole && <TheRest mail={mail} waiting={waiting} setEditing={setSplitAsked} />}
+        {mail.loaded && v.kind === 'box' && <MailOlder older={mail.older} searching={searching} above={mail.rows.length} open={openId ?? null} row={olderRow} />}
       </div>
       <div className="mail-reading-pane">
         {/* Too narrow for the list and a readable message side by side: the message takes the list's place, with Back. */}
@@ -1451,7 +1469,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
-              : mail.opening ? <Coming m={mail.messages.find((m) => m.id === mail.opening)} /> : !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
+              : mail.opening ? <Coming m={(mail.messages.find((m) => m.id === mail.opening) ?? mail.older.messages.find((m) => m.id === mail.opening))} /> : !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
               : count > 0 && <p className="mail-reading-idle">Choose a message to read it here</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {
           // Closed without a choice: the keys go back to the row it was for.
