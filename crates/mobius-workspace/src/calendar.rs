@@ -215,15 +215,18 @@ fn without_people(mut v: Value) -> Value {
 }
 
 /// Refuses a day that is not on the weekday the person said, with the dates that are: small models count days wrong.
-fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<()> {
+/// Past the next five weeks a person gives the date and hardly ever the day alone, and it is the weekday the model
+/// guessed: the event goes on its date and the answer says which day that is. Refused, a model moved a trip on by a
+/// day four times over and then added it four times.
+fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<Option<String>> {
     const NAMES: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
     let said = said.to_lowercase();
     // "Next Tuesday" is a Tuesday; words that name no single weekday ("weekend") say nothing to check.
     let mut named = NAMES.iter().enumerate().filter(|(_, n)| said.contains(*n));
-    let (Some((wanted, name)), None) = (named.next(), named.next()) else { return Ok(()) };
+    let (Some((wanted, name)), None) = (named.next(), named.next()) else { return Ok(None) };
     let at = |d: NaiveDate| d.weekday().num_days_from_monday() as usize;
     if at(day) == wanted {
-        return Ok(());
+        return Ok(None);
     }
     // The one nearest the day it worked out, and not behind the person: two dates to choose from had it pick the later.
     let after = (wanted + 7 - at(day)) % 7;
@@ -232,6 +235,9 @@ fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<()> {
         right += Duration::days(7);
     }
     let is = NAMES.get(at(day)).copied().unwrap_or_default();
+    if day > today + Duration::days(35) {
+        return Ok(Some(format!("{day} is a {is}, not a {name}. It is on that date, which is right if the person gave the date; only if they gave the day by its name alone, change it to {right}")));
+    }
     Err(format!("{day} is a {is}, not a {name}: the {name} there is {right}. Try again with that; if the person gave this date themselves, give its own weekday"))
 }
 
@@ -1941,9 +1947,10 @@ impl Calendar {
         let calendar = text("calendar").unwrap_or(DEFAULT_CALENDAR);
         // The agent neither sees nor sets who is invited yet: a CalDAV server can email an invitation on its own.
         let draft = || Draft { attendees: None, organizer: None, ..Draft::from_json(args) };
-        if let (Some(said), Some(start)) = (text("weekday"), text("start").and_then(When::parse)) {
-            on_weekday(said, start.date(), Local::now().date_naive())?;
-        }
+        let day_note = match (text("weekday"), text("start").and_then(When::parse)) {
+            (Some(said), Some(start)) => on_weekday(said, start.date(), Local::now().date_naive())?,
+            _ => None,
+        };
         let result = match tool {
             "calendar.list" => {
                 let today = Local::now().date_naive();
@@ -1997,7 +2004,11 @@ impl Calendar {
             }
             _ => return Err("unknown tool".into()),
         };
-        Ok(without_people(result).to_string())
+        let mut result = without_people(result);
+        if let Some(note) = day_note && result.is_object() {
+            result["weekday_note"] = json!(note);
+        }
+        Ok(result.to_string())
     }
 
     /// An event just added or changed, with `day`, its day in words, to tell the person, and `clashes`: the other events at its time, in any calendar but a room's. All-day
@@ -2710,6 +2721,10 @@ mod tests {
         assert_eq!(run("calendar.list", json!({ "find": "call" })), json!([]));
         let added: Value = serde_json::from_str(&call(friday).unwrap()).unwrap();
         assert!(added["day"].as_str().unwrap().starts_with("Friday "), "{added}");
+        // Far ahead it is the date that was given, and the weekday that was guessed.
+        let far = (0..7).map(|n| Local::now().date_naive() + Duration::days(60 + n)).find(|d| d.weekday() == chrono::Weekday::Sat).unwrap();
+        let added: Value = serde_json::from_str(&call(far).unwrap()).unwrap();
+        assert!(added["start"].as_str().unwrap().starts_with(&far.to_string()) && added["weekday_note"].as_str().unwrap().contains("is a saturday, not a friday"), "{added}");
         // Right after is no clash, and neither is the event itself.
         let moved = run("calendar.update", json!({ "calendar": "Calendar", "id": lunch["id"], "start": format!("{}T16:00", day(12)), "end": format!("{}T17:00", day(12)) }));
         assert_eq!(moved["clashes"], json!([]));
