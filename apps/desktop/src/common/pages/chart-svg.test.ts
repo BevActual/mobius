@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { barRows, chartDrawing } from './chart-svg';
+import { chartDrawing } from './chart-svg';
 
-it('a bar chart is a row for each name with its figure, as tall as its rows; what bars can’t show stands as columns', () => {
-  const one = [{ name: 'Cost', values: [48000, 9400.5, null] }];
-  const rows = barRows(['Packs & more', 'Motor', 'None yet'], one, 688)!;
-  expect(rows.marks.match(/<rect/g)).toHaveLength(2);
-  expect(rows.marks).toContain('Packs &amp; more');
-  expect(rows.marks).toContain('>9,400.5</text>');
-  expect(chartDrawing('Cost by Item', ['Packs', 'Motor', 'None yet'], one, 'bar').height).toBeLessThan(chartDrawing('Cost by Item', ['Packs', 'Motor', 'None yet'], one, 'column').height);
-  expect(barRows(['A', 'B'], [{ name: 'Left', values: [1, -2] }], 688)).toBeNull();
-  expect(barRows(['A'], [...one, ...one], 688)).toBeNull();
+it('a bar chart is a row for each name with its figure, as tall as its rows; without rows it stands as columns', () => {
+  const one = [{ name: 'Cost', values: [48000, 9400.5] }], names = ['Packs & more', 'Motor'];
+  const rows = chartDrawing({ says: null, about: 'Cost by Item', bars: [{ name: names[0]!, value: 48000, text: '$48,000' }, { name: 'Motor', value: 9400.5, text: '$9,400.50' }] }, names, one, 'bar');
+  expect(rows.svg.match(/<rect [^>]*rx="3"/g)).toHaveLength(2);
+  expect(rows.svg).toContain('Packs &amp; more');
+  expect(rows.svg).toContain('>$9,400.50</text>');
+  const stands = chartDrawing({ says: null, about: 'Cost by Item', bars: null }, names, one, 'bar');
+  expect(stands.svg).toContain('>40K<');
+  expect(rows.height).toBeLessThan(stands.height);
 });

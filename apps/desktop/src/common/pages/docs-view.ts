@@ -22,9 +22,10 @@ export function fillTemplate(text: string, now: Date): string {
   return text.replace(/\{\{\s*date\s*\}\}/gi, date);
 }
 
-/** The Markdown as the words a reader sees: no marks, links as their words, pictures and code fences gone. */
+/** The Markdown as the words a reader sees: no marks, links as their words, pictures, code fences and hidden notes (a picture's look, where a number is from) gone. */
 export function readableText(markdown: string): string {
   return markdown
+    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/^```.*$/gm, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

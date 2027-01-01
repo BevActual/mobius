@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { RuleChange, RuleTone, RuleWhen, SheetRule } from '@mobius/shared';
 import { Button, Dialog, Select, TextField } from '../../ui';
 import { RULE_KINDS, RULE_TONES, ruleText, toneColour } from './sheets-rules';
-import { whenIn } from './sheets-when';
+import { whenIn } from '../../common/library/sheet-when';
 
 /** What cells can be more or less than: a number, a day or a time. */
 const amount = (v: string) => Number.isFinite(Number(v)) || whenIn(v.trim()) !== null;
