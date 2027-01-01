@@ -8,7 +8,7 @@ export function helpersCalls(): HelpersBridge {
     helpers: {
       state: () => call('helpers', 'state', [], () => null),
       turn: (which, yes) => call('helpers', 'turn', [which, yes], NONE),
-      stop: () => call('helpers', 'stop', [], NONE),
+      find: (asked) => call('helpers', 'find', [asked], NONE),
       place: (id, group) => call('helpers', 'place', [id, group], NONE),
       forget: () => call('helpers', 'forget', [], NONE),
       onChange: (listener) => on<unknown>('mobius:helpers', () => listener()),

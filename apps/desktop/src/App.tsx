@@ -497,6 +497,7 @@ export function App() {
         taskWhere={launcherOpen && taskInCode() ? `In a worktree of ${code.project}` : undefined}
         about={launcherAbout}
         onOpenUrl={showPage}
+        onOpenFile={launch.openFile}
         clipboard={clipboardHistory}
         system={systemSearch}
         recent={launcherOpen ? recentItems() : []}

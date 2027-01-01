@@ -258,6 +258,7 @@ impl Bridge {
         });
         self.watch_mail();
         self.start_sorting();
+        self.start_finding();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {
             while let Some(bridge) = weak.upgrade() {

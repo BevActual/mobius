@@ -4,8 +4,9 @@ pub mod fetched;
 
 use fetched::{Fetched, Known};
 use mobius_apps::Emit;
-use mobius_meaning::{Row, sorter::{self, Learned}, words::Words};
-use serde_json::Value;
+use mobius_meaning::{Row, photos::{Asked, Look}, sorter::{self, Learned}, words::Words};
+use mobius_workspace::meaning::{Kind, Meaning, Piece};
+use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGuard, PoisonError}, time::{Duration, Instant}};
 
 /// bge-small-en-v1.5 by BAAI, under the MIT license; the copy with its numbers in eight bits, made by Xenova.
@@ -18,6 +19,22 @@ const WORDS: Known = Known {
     ],
 };
 
+/// CLIP ViT-B/32 by OpenAI, under the MIT license; the copy with its numbers in eight bits, made by Xenova.
+const PHOTOS: Known = Known {
+    repo: "Xenova/clip-vit-base-patch32",
+    revision: "6b7c523703ae26e39be4b03774966f8571c7f523",
+    files: &[
+        ("tokenizer.json", 2_224_119, "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"),
+        ("onnx/text_model_quantized.onnx", 64_504_507, "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a"),
+        ("onnx/vision_model_quantized.onnx", 89_117_001, "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"),
+    ],
+};
+
+/// What counts as close, as tried with questions in other words (docs/design/small-helpers.md): at least so near, and
+/// hardly further off than the best. Few are shown, since something is always the nearest.
+const DOCUMENTS: (f32, f32, usize) = (0.565, 0.06, 3);
+const PICTURES: (f32, f32, usize) = (0.27, 0.025, 4);
+
 /// A model nobody has used for this long is put away, and its memory given back.
 const RESTS_AFTER: Duration = Duration::from_secs(3 * 60);
 
@@ -25,30 +42,34 @@ pub const EVENT: &str = "mobius:helpers";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(PoisonError::into_inner) }
 
-pub struct Helpers { pub words: Fetched, open: Mutex<Option<(Arc<Words>, Instant)>>, learned: Mutex<Learned>, learned_at: PathBuf }
+type Held<T> = Mutex<Option<(Arc<T>, Instant)>>;
+
+pub struct Helpers { pub words: Fetched, pub photos: Fetched, meaning: Meaning, open: Held<Words>, look: Held<Look>, asked: Held<Asked>, learned: Mutex<Learned>, learned_at: PathBuf }
 
 impl Helpers {
-    pub fn new(data_dir: &Path, emit: Emit) -> Helpers {
+    /// `workspace` is where what is found lies.
+    pub fn new(data_dir: &Path, workspace: &Path, emit: Emit) -> Helpers {
         let learned_at = data_dir.join("mail").join("learned.json");
-        let words = Fetched::new(&WORDS, data_dir.join("helpers"), emit, EVENT).hub(std::env::var("MOBIUS_HELPERS_HUB").ok()).stand_in(std::env::var_os("MOBIUS_HELPERS_WORDS").map(PathBuf::from));
-        Helpers { words, open: Mutex::default(), learned: Mutex::new(mobius_save::read_json(&learned_at).unwrap_or_default()), learned_at }
+        let fetched = |known, stand_in: &str| Fetched::new(known, data_dir.join("helpers"), emit.clone(), EVENT).hub(std::env::var("MOBIUS_HELPERS_HUB").ok()).stand_in(std::env::var_os(stand_in).map(PathBuf::from));
+        let (words, photos) = (fetched(&WORDS, "MOBIUS_HELPERS_WORDS"), fetched(&PHOTOS, "MOBIUS_HELPERS_PHOTOS"));
+        Helpers { words, photos, meaning: Meaning::new(workspace, data_dir.join("helpers").join("found.sqlite")), open: Mutex::default(), look: Mutex::default(), asked: Mutex::default(), learned: Mutex::new(mobius_save::read_json(&learned_at).unwrap_or_default()), learned_at }
     }
 
     /// The model that reads words, opened when it is needed.
     fn reader(&self) -> Result<Arc<Words>, String> {
-        let mut open = lock(&self.open);
-        if let Some((words, used)) = open.as_mut() { *used = Instant::now(); return Ok(words.clone()) }
-        if !self.words.here() { return Err("What sorts and finds by meaning isn’t on this computer yet.".into()) }
-        let folder = self.words.folder();
-        let words = Arc::new(Words::open(&folder.join(WORDS.files[1].0), &folder.join(WORDS.files[0].0))?);
-        *open = Some((words.clone(), Instant::now()));
-        Ok(words)
+        let at = self.words.folder();
+        held(&self.open, &self.words, || Words::open(&at.join(WORDS.files[1].0), &at.join(WORDS.files[0].0)))
     }
 
     /// Puts away what has not been used for a while. Called now and then.
     pub fn rest(&self) {
-        let mut open = lock(&self.open);
-        if open.as_ref().is_some_and(|(_, used)| used.elapsed() >= RESTS_AFTER) { *open = None }
+        fn put_away<T>(held: &Held<T>) {
+            let mut held = lock(held);
+            if held.as_ref().is_some_and(|(_, used)| used.elapsed() >= RESTS_AFTER) { *held = None }
+        }
+        put_away(&self.open);
+        put_away(&self.look);
+        put_away(&self.asked);
     }
 
     /// Where an email seems to belong, and whether that is sure. Where the person put one like it from the same sender
@@ -72,5 +93,51 @@ impl Helpers {
         Ok(())
     }
 
-    pub fn state(&self) -> Value { self.words.state() }
+    /// What a kind of finding reads with.
+    fn fetched(&self, kind: Kind) -> &Fetched { match kind { Kind::Words => &self.words, Kind::Photos => &self.photos } }
+
+    /// Reads what is new among the documents or the photos, as long as `go_on` says so. Answers whether all is read.
+    pub fn read(&self, kind: Kind, go_on: &mut dyn FnMut(usize, usize) -> bool) -> Result<bool, String> {
+        if !self.fetched(kind).here() { return Ok(false) }
+        self.meaning.read(kind, &|piece| match piece {
+            Piece::Line { title, text } => self.reader()?.of(&format!("{title}. {text}")),
+            Piece::Photo { rgb, wide, high } => held(&self.look, &self.photos, || Look::open(&self.photos.folder().join(PHOTOS.files[2].0)))?.of(rgb, *wide, *high),
+        }, go_on)
+    }
+
+    /// What is close in meaning to what was asked for: documents with the line that fits, and photos.
+    pub fn find(&self, asked: &str, documents: bool, photos: bool) -> Result<Value, String> {
+        let near = |kind, row: &Row, (least, within, most): (f32, f32, usize)| self.meaning.near(kind, row, least, within, most);
+        let mut found = json!({ "documents": [], "photos": [] });
+        if documents && self.words.here() {
+            found["documents"] = near(Kind::Words, &self.reader()?.of_question(asked)?, DOCUMENTS)?.into_iter().map(|n| json!({ "path": n.path, "title": n.title, "line": n.line, "text": n.text })).collect();
+        }
+        if photos && self.photos.here() {
+            let at = self.photos.folder();
+            let row = held(&self.asked, &self.photos, || Asked::open(&at.join(PHOTOS.files[1].0), &at.join(PHOTOS.files[0].0)))?.of(asked)?;
+            found["photos"] = near(Kind::Photos, &row, PICTURES)?.into_iter().map(|n| json!({ "path": n.path, "title": n.title })).collect();
+        }
+        Ok(found)
+    }
+
+    /// Throws away what was read of the documents or the photos.
+    pub fn forget_read(&self, kind: Kind) -> Result<(), String> { self.meaning.forget(kind) }
+
+    /// Nothing uses a model any more: it is not fetched on, and its room on the disk is given back.
+    pub fn let_go(&self, kind: Kind) {
+        let fetched = self.fetched(kind);
+        fetched.stop();
+        match kind { Kind::Words => *lock(&self.open) = None, Kind::Photos => { *lock(&self.look) = None; *lock(&self.asked) = None } }
+        fetched.remove();
+    }
+}
+
+/// A model, opened when it is needed and kept while it is used.
+fn held<T>(held: &Held<T>, fetched: &Fetched, open: impl FnOnce() -> Result<T, String>) -> Result<Arc<T>, String> {
+    let mut held = lock(held);
+    if let Some((model, used)) = held.as_mut() { *used = Instant::now(); return Ok(model.clone()) }
+    if !fetched.here() { return Err("What this needs isn’t on this computer yet.".into()) }
+    let model = Arc::new(open()?);
+    *held = Some((model.clone(), Instant::now()));
+    Ok(model)
 }

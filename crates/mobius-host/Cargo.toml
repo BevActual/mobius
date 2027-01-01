@@ -80,6 +80,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 dev-bridge = []
 
 [dev-dependencies]
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]

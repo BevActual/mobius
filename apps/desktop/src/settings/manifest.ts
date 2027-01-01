@@ -364,6 +364,10 @@ const SECTIONS: readonly SettingsSection[] = [
         row('sort-reader', 'Who reads the unsure ones', 'The model for sorting mail. One that runs online is sent those emails.', 'model', 'online', 'private'),
         row('sort-learn', 'Learn from what I move', 'What it learns stays on this computer, and can be cleared.', 'learning', 'forget', 'clear', 'consent'),
       ] },
+      { id: 'finding', label: 'Finding', rows: [
+        row('find-meaning', 'Documents and notes by meaning', 'Notes, documents and decks are found when they say it in other words. Read on this computer.', 'search', 'semantic', 'other words', 'similar'),
+        row('find-photos', 'Photos by what is in them', 'Type what is in a photo, such as boats on the water. Looked at on this computer.', 'search', 'pictures', 'image search', 'things', 'places'),
+      ] },
     ],
   },
   {

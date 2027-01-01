@@ -5708,6 +5708,7 @@ dependencies = [
  "sha2 0.11.1",
  "sys-locale",
  "tempfile",
+ "tiny-skia",
  "tokio",
  "tract-linalg",
  "tract-onnx",

@@ -21,6 +21,7 @@ import { calendarPrefs, setCalendarPrefs } from '../common/time/calendar-view';
 import { DEFAULT_LIST_NAME } from '../common/time/tasks-view';
 import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../common/work/search-hub';
 import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
+import { showSlideWith } from '../apps/slides/slides-view';
 import { useDailyLauncherSources, useMoreLauncherSources } from '../launcher/app-launcher';
 import { useNoteQuickOpen, recentNotes } from '../apps/notes/note-quick-open';
 import { setCheckedLast } from '../common/work/checked-last';
@@ -359,6 +360,8 @@ export function useMenus(w: WithAsking) {
     // Everything found in your apps: what Mobius already holds, then what each app's own source finds.
     find: (query: string) => findInSources(query, launcherFind(launcherSources(), query).slice(0, 8).map((r) => ({ id: r.key, app: targetApp(r.target) ?? (r.target.app === 'calendar' ? 'calendar' : 'agent'), label: r.title, detail: r.where, run: () => { opener.current = null; closeSettings(); openTarget(r.target, r.title); }, ...withShow(r.target, r.title) }))),
     commands: allCommands,
+    /** A file close in meaning, at the line that fits. */
+    openFile: (path: string, says?: string) => { opener.current = null; closeSettings(); if (says && path.startsWith('slides/')) showSlideWith(path.slice(7), says); openChangedFile(path); },
     /** 'shelf' where the app has nothing to open, and the Desk shows what it can start from instead. */
     openApp: (id: AppId): 'shelf' | undefined => {
       opener.current = null; closeSettings(); if (id === 'agent') setSideMode('sessions');

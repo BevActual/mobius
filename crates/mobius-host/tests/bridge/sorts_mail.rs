@@ -56,3 +56,50 @@ fn email_is_sorted_as_it_arrives_once_it_is_turned_on() {
     let said = String::from_utf8_lossy(&ran.stdout);
     assert!(ran.status.success() && said.contains("1 passed"), "{said}");
 }
+
+/// Run by the test below, with both pretend models named to it.
+#[test]
+#[ignore = "run by the next one, with the pretend models"]
+fn finds_with_the_pretend_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |rel: &str, bytes: &[u8]| { let at = dir.path().join("workspace").join(rel); std::fs::create_dir_all(at.parent().unwrap()).unwrap(); std::fs::write(at, bytes).unwrap(); };
+    write("docs/Home/Lease.md", b"# Lease\n\nOne cat is fine.\n\nThe boiler is looked after by the owner.");
+    write("docs/Home/Plan.md", b"# Plan\n\nPaint the hall.");
+    for (name, colour) in [("red", [220u8, 30, 30, 255]), ("blue", [30, 30, 220, 255])] {
+        let mut map = tiny_skia::Pixmap::new(32, 32).unwrap();
+        map.data_mut().chunks_exact_mut(4).for_each(|p| p.copy_from_slice(&colour));
+        write(&format!("photos/Trip/{name}.png"), &map.encode_png().unwrap());
+    }
+    let (b, _core, events, _dir) = bridge_in(dir);
+    let b = Arc::new(b);
+    let find = |words: &str| call(&b, "helpers", "find", json!([words]));
+    let state = || call(&b, "helpers", "state", json!([]))["find"].clone();
+    b.read_for_finding_now();
+    assert_eq!(find("pet"), json!({ "documents": [], "photos": [] }), "nothing is read until it is turned on");
+    assert_eq!(state()["documents"], json!({ "on": "", "done": 0, "of": 0, "problem": null }));
+
+    assert_eq!(call(&b, "helpers", "turn", json!(["documents", true]))["ok"], true);
+    b.read_for_finding_now();
+    assert_eq!(state()["documents"], json!({ "on": "on", "done": 2, "of": 2, "problem": null }));
+    assert!(events.lock().unwrap().iter().any(|(n, _)| n == "mobius:helpers"));
+    let found = find("pet");
+    assert_eq!(found["documents"], json!([{ "path": "docs/Home/Lease.md", "title": "Lease", "line": 3, "text": "One cat is fine." }]), "{found}");
+    assert_eq!(found["photos"], json!([]));
+
+    assert_eq!(call(&b, "helpers", "turn", json!(["photos", true]))["ok"], true);
+    b.read_for_finding_now();
+    assert_eq!(find("red")["photos"], json!([{ "path": "photos/Trip/red.png", "title": "red.png" }]));
+
+    assert_eq!(call(&b, "helpers", "turn", json!(["documents", false]))["ok"], true);
+    b.read_for_finding_now();
+    assert_eq!(find("pet")["documents"], json!([]));
+    assert_eq!(find("red")["photos"].as_array().unwrap().len(), 1, "the photos stay");
+}
+
+#[test]
+fn documents_and_photos_are_found_by_meaning_once_that_is_turned_on() {
+    let models = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../mobius-meaning/tests");
+    let ran = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "sorts_mail::finds_with_the_pretend_models", "--ignored"]).env("MOBIUS_HELPERS_WORDS", models.join("pretend-words")).env("MOBIUS_HELPERS_PHOTOS", models.join("pretend-photos")).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success() && said.contains("1 passed"), "{said}");
+}

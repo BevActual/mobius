@@ -1,4 +1,5 @@
 //! What a text or a picture is about, as a row of numbers: two that mean the same have rows that point the same way.
+pub mod photos;
 pub mod sorter;
 pub mod words;
 

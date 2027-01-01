@@ -3,6 +3,7 @@
 use super::super::*;
 use crate::apps::mail::store;
 use crate::assistant::ask_each::{Ask, Job};
+use mobius_workspace::meaning::Kind;
 use std::collections::HashMap;
 
 /// What the thread that sorts email waits for, and what it remembers.
@@ -13,7 +14,16 @@ pub(in crate::bridge) struct Sorting {
     tries: Mutex<HashMap<String, (usize, std::time::Instant)>>,
     /// Why the unsure ones are not being read, for the person.
     problem: Mutex<Option<String>>,
+    finding: Arc<(Mutex<bool>, std::sync::Condvar)>,
+    /// How many of the documents, and of the photos, are read, of how many; and why the last round ended.
+    read: [Mutex<Read>; 2],
 }
+
+#[derive(Default, Clone, PartialEq)]
+struct Read { done: usize, of: usize, problem: Option<String> }
+
+const KINDS: [Kind; 2] = [Kind::Words, Kind::Photos];
+fn setting(kind: Kind) -> &'static str { match kind { Kind::Words => "findMeaning", Kind::Photos => "findPhotos" } }
 
 impl Sorting {
     /// New email may have come: the sorting thread looks.
@@ -38,10 +48,16 @@ impl Bridge {
             "state" => self.helpers_state(),
             "turn" => match (text(0), on(1)) {
                 (Some("mail"), Some(on)) => self.turn_mail_sorting(on),
+                (Some("documents"), Some(on)) => self.turn_finding(Kind::Words, on),
+                (Some("photos"), Some(on)) => self.turn_finding(Kind::Photos, on),
                 (Some("learn"), Some(on)) => { self.prefer(json!({ "sortLearns": if on { "on" } else { "off" } })); json!({ "ok": true }) }
                 _ => json!({ "ok": false, "message": "That can’t be turned on." }),
             },
-            "stop" => self.helpers.words.stop(),
+            // What is close in meaning, of what is turned on.
+            "find" => match text(0).map(str::trim).filter(|t| !t.is_empty()) {
+                Some(asked) => self.helpers.find(asked, self.on(Kind::Words), self.on(Kind::Photos)).unwrap_or_else(|message| json!({ "ok": false, "message": message })),
+                None => json!({ "documents": [], "photos": [] }),
+            },
             // The person put an email somewhere else. It is learned from only where they said yes to that.
             "place" => match (text(0), text(1)) {
                 (Some(id), Some(group)) => done(self.mail.place(id, group).map(|(from, prompt)| {
@@ -64,8 +80,14 @@ impl Bridge {
     }
 
     fn helpers_state(&self) -> Value {
+        let finds = |kind: Kind| {
+            let read = lock(&self.sorting.read[kind as usize]).clone();
+            json!({ "on": self.preference(setting(kind)), "done": read.done, "of": read.of, "problem": read.problem })
+        };
         json!({
             "words": self.helpers.words.state(),
+            "photos": self.helpers.photos.state(),
+            "find": { "documents": finds(Kind::Words), "photos": finds(Kind::Photos) },
             "mail": { "on": self.preference("sortMail"), "learns": self.preference("sortLearns"), "learned": self.helpers.learned(), "problem": lock(&self.sorting.problem).clone() },
         })
     }
@@ -75,13 +97,68 @@ impl Bridge {
         if !on {
             self.mail.forget_places();
             *lock(&self.sorting.problem) = None;
+            if !self.on(Kind::Words) { self.helpers.let_go(Kind::Words); }
             (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
             (self.emit)(crate::helpers::EVENT, json!({}));
             return json!({ "ok": true });
         }
         lock(&self.sorting.tries).clear();
-        let due = self.sorting.due.clone();
-        self.helpers.words.get(move || ring(&due))
+        self.get_words()
+    }
+
+    /// Fetches what reads words, then lets both that use it go on.
+    fn get_words(&self) -> Value {
+        let (sorting, finding) = (self.sorting.due.clone(), self.sorting.finding.clone());
+        self.helpers.words.get(move || { ring(&sorting); ring(&finding) })
+    }
+
+    fn on(&self, kind: Kind) -> bool { self.preference(setting(kind)) == "on" }
+
+    fn turn_finding(&self, kind: Kind, on: bool) -> Value {
+        let mut change = serde_json::Map::new();
+        change.insert(setting(kind).into(), json!(if on { "on" } else { "off" }));
+        self.prefer(Value::Object(change));
+        if on {
+            let due = self.sorting.finding.clone();
+            return match kind { Kind::Words => self.get_words(), Kind::Photos => self.helpers.photos.get(move || ring(&due)) };
+        }
+        // What was read goes too; a round under way sees to it itself as it stops.
+        ring(&self.sorting.finding);
+        *lock(&self.sorting.read[kind as usize]) = Read::default();
+        let forgotten = self.helpers.forget_read(kind);
+        if kind == Kind::Photos || self.preference("sortMail") != "on" { self.helpers.let_go(kind); }
+        (self.emit)(crate::helpers::EVENT, json!({}));
+        forgotten.map_or_else(|message| json!({ "ok": false, "message": message }), |()| json!({ "ok": true }))
+    }
+
+    /// Reads the documents and photos that are new, in the background, for as long as the bridge lives.
+    pub(in crate::bridge) fn start_finding(self: &Arc<Self>) {
+        let (weak, due) = (Arc::downgrade(self), self.sorting.finding.clone());
+        ring(&due);
+        std::thread::spawn(move || {
+            loop {
+                {
+                    let held = lock(&due.0);
+                    let (mut held, _) = due.1.wait_timeout_while(held, Duration::from_secs(60), |d| !*d).unwrap_or_else(std::sync::PoisonError::into_inner);
+                    *held = false;
+                }
+                for kind in KINDS {
+                    let Some(helpers) = weak.upgrade().map(|b| b.helpers.clone()) else { return };
+                    read_now(&weak, &helpers, kind);
+                }
+            }
+        });
+    }
+
+    /// One round of reading, at once.
+    pub fn read_for_finding_now(self: &Arc<Self>) { for kind in KINDS { read_now(&Arc::downgrade(self), &self.helpers, kind); } }
+
+    fn say_read(&self, kind: Kind, now: Read) {
+        let mut said = lock(&self.sorting.read[kind as usize]);
+        if *said == now { return }
+        *said = now;
+        drop(said);
+        (self.emit)(crate::helpers::EVENT, json!({}));
     }
 
     /// Sorts email as it comes, for as long as the bridge lives, and puts away the model nobody has used for a while.
@@ -139,5 +216,27 @@ impl Bridge {
         *said = problem;
         drop(said);
         (self.emit)(crate::helpers::EVENT, json!({}));
+    }
+}
+
+/// Reads what is new of one kind, without keeping the bridge: it may go while this is at work.
+fn read_now(bridge: &std::sync::Weak<Bridge>, helpers: &crate::helpers::Helpers, kind: Kind) {
+    let on = || bridge.upgrade().filter(|b| b.on(kind));
+    if on().is_none() { return }
+    let (mut at, mut told) = ((0, 0), None::<std::time::Instant>);
+    let ended = helpers.read(kind, &mut |done, of| {
+        at = (done, of);
+        let Some(bridge) = on() else { return false };
+        // Said about once a second, and at its end.
+        if done == of || told.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+            told = Some(std::time::Instant::now());
+            bridge.say_read(kind, Read { done, of, problem: None });
+        }
+        true
+    });
+    match (on(), ended) {
+        (None, _) => { let _ = helpers.forget_read(kind); }
+        (Some(bridge), Err(why)) => bridge.say_read(kind, Read { done: at.0, of: at.1, problem: Some(why) }),
+        _ => {}
     }
 }

@@ -118,7 +118,7 @@ pub struct Look {
 }
 
 /// Pixels of a photo as RGB, decoded from JPEG or PNG.
-fn pixels(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
+pub(crate) fn pixels(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         let mut d = zune_jpeg::JpegDecoder::new_with_options(bytes, zune_jpeg::zune_core::options::DecoderOptions::default().jpeg_set_out_colorspace(zune_jpeg::zune_core::colorspace::ColorSpace::RGB));
         let rgb = d.decode().ok()?;
@@ -202,7 +202,7 @@ fn is_photo(rel: &str) -> bool {
 }
 
 /// Every photo under `photos/`, with its time and size.
-fn photos_on_disk(root: &Path) -> Vec<(String, i64, i64)> {
+pub(crate) fn photos_on_disk(root: &Path) -> Vec<(String, i64, i64)> {
     let mut out = Vec::new();
     let mut stack = vec![root.join(crate::photos::FOLDER)];
     while let Some(dir) = stack.pop() {

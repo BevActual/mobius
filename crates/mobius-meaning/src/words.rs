@@ -9,15 +9,26 @@ const MOST: usize = 256;
 /// What is put before a question, so it is matched with what answers it (the model's own words).
 const ASKING: &str = "Represent this sentence for searching relevant passages: ";
 
-pub struct Words { plan: Arc<TypedSimplePlan>, list: Tokenizer, takes: Vec<String> }
+pub(crate) type Plan = Arc<TypedSimplePlan>;
+
+/// Opens a model file, with the names of what it takes; `given` is the shape of the one thing it takes, where that is always the same.
+pub(crate) fn open(model: &Path, given: Option<TypedFact>) -> Result<(Plan, Vec<String>), String> {
+    let why = |e: TractError| format!("the model could not be opened: {e}");
+    let reads = tract_onnx::onnx();
+    // With its size known, the sizes the file leaves open are worked out from it.
+    let reads = if given.is_some() { reads.with_ignore_value_info(true).with_ignore_output_shapes(true) } else { reads };
+    let mut model = reads.model_for_path(model).map_err(why)?;
+    if let Some(given) = given { model.set_input_fact(0, given.into()).map_err(why)?; }
+    let takes = model.input_outlets().map_err(why)?.iter().map(|o| model.node(o.node).name.clone()).collect();
+    Ok((model.into_optimized().and_then(|m| m.into_runnable()).map_err(why)?, takes))
+}
+
+pub struct Words { plan: Plan, list: Tokenizer, takes: Vec<String> }
 
 impl Words {
     /// Opens a model file and its list of words.
     pub fn open(model: &Path, list: &Path) -> Result<Words, String> {
-        let why = |e: TractError| format!("the model could not be opened: {e}");
-        let model = tract_onnx::onnx().model_for_path(model).map_err(why)?;
-        let takes: Vec<String> = model.input_outlets().map_err(why)?.iter().map(|o| model.node(o.node).name.clone()).collect();
-        let plan = model.into_optimized().and_then(|m| m.into_runnable()).map_err(why)?;
+        let (plan, takes) = open(model, None)?;
         let mut list = Tokenizer::from_file(list).map_err(|e| format!("the model’s words could not be read: {e}"))?;
         list.with_padding(None).with_truncation(Some(tokenizers::TruncationParams { max_length: MOST, ..Default::default() })).map_err(|e| e.to_string())?;
         Ok(Words { plan, list, takes })
