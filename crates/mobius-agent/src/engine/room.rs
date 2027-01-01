@@ -48,9 +48,7 @@ impl Turn {
 
     /// It refused the last request, so that one was over the window whatever was counted here.
     pub(super) fn was_refused(&mut self, window: usize) {
-        if self.counted > 0 {
-            self.runs_over = self.runs_over.max((window * 105 / self.counted).min(200));
-        }
+        self.runs_over = self.runs_over.max((window * 105).checked_div(self.counted).unwrap_or(0).min(200));
     }
 
     fn is_over(&self, request: &ChatRequest, holds: usize) -> bool {
