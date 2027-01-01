@@ -13,6 +13,7 @@ mod design;
 mod files;
 mod forms;
 mod health;
+pub(super) mod lab;
 mod maps;
 mod money;
 mod music;

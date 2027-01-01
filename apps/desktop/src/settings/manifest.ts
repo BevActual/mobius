@@ -92,6 +92,9 @@ const SECTIONS: readonly SettingsSection[] = [
         row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
         row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
       ] },
+      { id: 'jobs', label: 'Smaller jobs', rows: [
+        row('mail-model', 'Sorting mail', 'Which group each mail goes in: with your main model, or one on this computer.', 'sort mail', 'triage', 'inbox', 'models by task', 'local', 'private', 'lab', 'test'),
+      ] },
       { id: 'picks', label: 'How it picks', rows: [
         row('only-here', 'Only this computer', 'No AI model online is asked anything. Models on this computer answer, or Mobius says that none can.', 'local only', 'offline', 'private', 'privacy', 'on device', 'no cloud', 'cloud', 'never send', 'stay on this computer'),
         row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),

@@ -1624,6 +1624,24 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
 
+## Lab
+
+Look inside a small language model, and change its mind. It runs on your own computer, and nothing you type is sent anywhere.
+
+- **Get the model** the first time: Qwen3 0.6B, 1.5 GB from Hugging Face. It is small enough to open in a few seconds.
+- **Give it a sentence** to finish, in the field at the bottom. Keep it to about twenty words.
+- **Sentence** shows what it would say next after each of its 28 layers, and the answer taking shape in the last column. Press a word,
+  say what to nudge it **toward**, and drag: "The capital of France is" goes from Paris to Rome.
+- **Model** shows all its layers, darker where this answer needs them more. Press one to go into it.
+- **Layer** shows where each of its 16 heads looks. Turn one off to see what it was for.
+- **Numbers** shows the numbers that decide where a head looks. Press one and change it.
+- **Nothing is ever changed for good.** A page keeps the sentence and your changes, Undo takes back the last one, and **Keep as a copy** puts them
+  on a page of their own. The model's own file stays as it came.
+- **Remove the model from this computer** is under the page's name.
+- Pages are `lab/<folder>/<name>.json`, so Mobius can read and write them ([docs/agent/lab.md](../agent/lab.md)).
+
+What a word, a head or a layer seems to do here is what was measured for your sentence. It isn't proof of what it is for.
+
 ## Circuits
 
 Circuits drawn from parts and wires, checked while you draw, tried out before anything is soldered, and laid out on a

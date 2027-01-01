@@ -7,6 +7,7 @@ import { BackupPane } from './BackupFile';
 import { LockAway } from './LockAway';
 import { TakesSpace } from './TakesSpace';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
+import { MailModelRow } from './MailModel';
 import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
 import { speaksWith } from './Voice';
@@ -56,7 +57,7 @@ export interface SectionProps {
   onRefreshConversations: () => Promise<void>;
   coreStatus: CoreStatus;
   /** Open an app (Extensions) and leave Settings. */
-  onOpenApp?: (id: 'skills' | 'files') => void;
+  onOpenApp?: (id: 'skills' | 'files' | 'lab') => void;
   /** What the open chat has asked and waits on: a fact Mobius would like to remember is answered here too. */
   asking?: readonly Item[] | undefined;
   onAnswer?: ((requestId: number, approve: boolean) => void) | undefined;
@@ -303,11 +304,12 @@ function OnlyHere({ path, highlight, settings }: { path: string; highlight: bool
 }
 
 /** Settings › Models: a card for each job with the model that does it, how Mobius picks among them, then the ones kept on this computer. */
-export function ModelSection({ subpage, highlight, settings, preferences, onPreferences, onGo }: SectionProps) {
+export function ModelSection({ subpage, highlight, settings, preferences, onPreferences, onGo, onOpenApp }: SectionProps) {
   const [where, setWhere] = useState('');
   if (subpage === 'here') return <ModelsHere {...(onGo ? { onGo } : {})} />;
   if (!settings) return <Placeholder />;
   const at = (row: string) => ({ path: rowPath('model', subpage, row), highlight: highlight === row });
+  if (subpage === 'jobs') return <MailModelRow {...at('mail-model')} chosen={preferences.mailModel} onChoose={(mailModel) => void onPreferences({ mailModel })} {...(onOpenApp ? { onLab: () => onOpenApp('lab') } : {})} />;
   if (subpage === 'main') return (
     <div className="job-cards">
       <Row {...at('chat-model')} job="talk" title="Talk and work" description={where}>
@@ -457,6 +459,7 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'circuits', label: 'Circuits', help: { off: 'Mobius cannot open or change your circuits.', ask: 'Mobius asks before it opens or changes a circuit.', read: 'Mobius opens and runs your circuits without asking, and asks before changing one.', act: 'Mobius opens and changes your circuits without asking. You can still keep or discard what it changed.' } },
   { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
   { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
+  { id: 'lab', label: 'Lab', help: { off: 'Mobius cannot open or change your pages in Lab.', ask: 'Mobius asks before it opens or changes a page in Lab.', read: 'Mobius opens your pages in Lab without asking, and asks before changing one.', act: 'Mobius opens and changes your pages in Lab without asking.' } },
   { id: 'maps', label: 'Maps', help: { off: 'Mobius cannot open or change your maps.', ask: 'Mobius asks before it opens or changes a map.', read: 'Mobius opens your maps without asking, and asks before changing one.', act: 'Mobius opens and changes your maps without asking. You can still keep or discard what it changed.' } },
   { id: 'health', label: 'Health', help: { off: 'Mobius cannot open or change what you eat, train and track.', ask: 'Mobius asks before it opens or changes your health record.', read: 'Mobius opens your health record without asking, and asks before changing it.', act: 'Mobius opens and changes your health record without asking.' } },
   { id: 'money', label: 'Finance', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },

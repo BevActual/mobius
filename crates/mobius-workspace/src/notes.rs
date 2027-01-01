@@ -488,6 +488,11 @@ pub fn notebook_starter(title: &str) -> String {
     )
 }
 
+/// What a new page in Lab holds: a sentence to finish, and the model as it came. See `docs/agent/lab.md` for the format.
+pub fn lab_starter(_title: &str) -> String {
+    "{\n  \"version\": 1,\n  \"model\": \"qwen3-0.6b\",\n  \"text\": \"The capital of France is\",\n  \"changes\": []\n}\n".to_owned()
+}
+
 /// What a new circuit holds: nothing yet. See `docs/agent/circuits.md` for the format.
 pub fn circuit_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"parts\": [],\n  \"joints\": [],\n  \"wires\": []\n}\n".to_owned()

@@ -11,6 +11,7 @@ import type { CalendarBridge } from './ipc/calendar';
 import type { FilesBridge } from './ipc/files';
 import type { NotesBridge } from './ipc/notes';
 import type { SheetsBridge } from './ipc/sheets';
+import type { LabBridge } from './ipc/lab';
 import type { MediaBridge } from './ipc/media';
 import type { RecorderBridge } from './ipc/recorder';
 import type { CodeBridge } from './ipc/code';
@@ -36,6 +37,7 @@ export * from './ipc/calendar';
 export * from './ipc/files';
 export * from './ipc/notes';
 export * from './ipc/sheets';
+export * from './ipc/lab';
 export * from './ipc/media';
 export * from './ipc/recorder';
 export * from './ipc/code';
@@ -46,4 +48,4 @@ export * from './ipc/phone';
 export * from './ipc/ways';
 export * from './ipc/made';
 
-export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, MediaBridge, RecorderBridge, CodeBridge, ProjectsBridge, ForesightBridge, PhoneBridge, FollowBridge, WaysBridge, MadeBridge {}
+export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, LabBridge, MediaBridge, RecorderBridge, CodeBridge, ProjectsBridge, ForesightBridge, PhoneBridge, FollowBridge, WaysBridge, MadeBridge {}

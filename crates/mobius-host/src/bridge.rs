@@ -783,9 +783,16 @@ pub struct Bridge {
     money: mobius_workspace::notes::Notes,
     /// Health: records in `health/<folder>/<record>.json`, each year's food, sets and numbers beside them as CSV.
     health: mobius_workspace::notes::Notes,
+    /// Lab: pages in `lab/<folder>/<page>.json`, each a sentence and what is changed in the model for it.
+    lab_pages: mobius_workspace::notes::Notes,
+    lab: crate::apps::lab::Lab,
+    lab_test: crate::apps::lab::test::Test,
     /// Maps: a map's places in `maps/<folder>/<map>.json`, and the streets it has fetched, kept on this computer.
     maps: mobius_workspace::notes::Notes,
     streets: crate::apps::maps::Streets,
+    lab_copies: crate::apps::lab::copies::Copies,
+    /// The model on this computer that sorts mail, where one is chosen for it.
+    sorter: crate::apps::lab::job::JobModel,
     /// Forms (Apps lead): forms in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`).
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
@@ -1030,6 +1037,7 @@ impl Bridge {
         phone.start();
         let code_tools = Arc::new(crate::apps::code::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
+        let model_memory = crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect));
         let bridge = Bridge {
             brought,
             made,
@@ -1043,7 +1051,10 @@ impl Bridge {
             last_notice: Mutex::new(None),
             letters: Mutex::default(),
             models: OnceLock::new(),
-            model_memory: crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
+            sorter: crate::apps::lab::job::JobModel::new(model_memory.clone()),
+            lab_copies: crate::apps::lab::copies::Copies::new(emit.clone(), &data_dir.join("models")),
+            lab_test: crate::apps::lab::test::Test::new(emit.clone(), calls::lab::keep(&data_dir, emit.clone()), model_memory.clone()),
+            model_memory,
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
@@ -1183,6 +1194,8 @@ impl Bridge {
             maps: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "maps").of_files("json", crate::apps::maps::starter),
             streets: crate::apps::maps::Streets::new(data_dir.join("map-streets")),
             health: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "health").of_files("json", mobius_workspace::health::starter).with_files(),
+            lab_pages: calls::lab::pages(&data_dir),
+            lab: crate::apps::lab::Lab::new(data_dir.join("lab-models"), emit.clone()),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
@@ -1384,6 +1397,7 @@ impl Bridge {
             ("taken", _) => self.space_calls(method),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
+            ("lab", _) => self.lab_calls(method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),
             ("cards", _) => self.cards_calls(namespace, method, args),
             ("pdf", _) => self.pdf_calls(namespace, method, args),
@@ -1511,6 +1525,9 @@ impl Bridge {
         self.device_pictures.stop();
         self.device_clips.stop();
         self.device_models.stop();
+        self.lab_test.stop();
+        self.lab_copies.stop();
+        self.sorter.end();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();

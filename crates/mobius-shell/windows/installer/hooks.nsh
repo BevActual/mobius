@@ -31,6 +31,8 @@
   StrCmp ${RESULT} 0 mobius_found
   !insertmacro MOBIUS_FIND "mobius-cad.exe" ${RESULT}
   StrCmp ${RESULT} 0 mobius_found
+  !insertmacro MOBIUS_FIND "mobius-lab.exe" ${RESULT}
+  StrCmp ${RESULT} 0 mobius_found
   !insertmacro MOBIUS_FIND "mobius-plugins.exe" ${RESULT}
   mobius_found:
 !macroend
@@ -55,6 +57,8 @@
       nsExec::Exec 'taskkill /F /T /IM "mobius-inert-mcp.exe"'
       Pop $R9
       nsExec::Exec 'taskkill /F /T /IM "mobius-cad.exe"'
+      Pop $R9
+      nsExec::Exec 'taskkill /F /T /IM "mobius-lab.exe"'
       Pop $R9
       nsExec::Exec 'taskkill /F /T /IM "mobius-plugins.exe"'
       Pop $R9
