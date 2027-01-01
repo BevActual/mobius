@@ -1,4 +1,5 @@
 import type { HubTarget } from './search-hub';
+import { titleAt } from './titles';
 import { dayLabel } from '../time/dates';
 import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from '../../apps/database/db-view';
@@ -74,7 +75,10 @@ export function describeAction(name: string, args: unknown): string | null {
     if (/^skills\/.+\/SKILL\.md$/i.test(clean)) return `the skill ${quote(clean.slice('skills/'.length, -'/SKILL.md'.length))}`;
     const t = clean.includes('/') ? thingOf(clean) : null;
     // One of these is a folder of files, and what a file in it is depends on its name.
-    if (t && !['sheets', 'database', 'photo', 'video', 'recorder', 'code', 'skills', 'wiki'].includes(t.app)) return `the ${t.one} ${quote(nameIn(t, clean).replace('/', ' › '))}`;
+    if (t && !['sheets', 'database', 'photo', 'video', 'recorder', 'code', 'skills', 'wiki'].includes(t.app)) {
+      const name = nameIn(t, clean), title = titleAt(clean);
+      return `the ${t.one} ${quote((title ? [...name.split('/').slice(0, -1), title].join('/') : name).replace('/', ' › '))}`;
+    }
     if (clean.startsWith('photos/') && /\.edits\.json$/i.test(clean)) return `the edits of the photo ${quote(clean.slice('photos/'.length).replace(/\.edits\.json$/i, '').replace('/', ' › '))}`;
     if (clean.startsWith('video/') && clean.endsWith('/cut.json')) return `the cut of the video ${quote(clean.slice('video/'.length, -'/cut.json'.length))}`;
     if (clean.startsWith('code/')) { const [project, ...rest] = clean.slice('code/'.length).split('/'); return rest.length ? `${quote(rest.join('/'))} in the project ${quote(project ?? '')}` : `the project ${quote(project ?? '')}`; }

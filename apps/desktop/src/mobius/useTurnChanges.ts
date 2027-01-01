@@ -4,8 +4,8 @@ import { turnRead } from '../review/shown-turn';
 import { databaseOfFile } from '../apps/database/db-view';
 
 /** What the last agent turn changed, as note page paths and task list names, so Notes and Tasks can mark them. */
-export interface TurnMarks { /** The changed workspace files still waiting for Keep. */ files: readonly string[]; notes: ReadonlySet<string>; lists: ReadonlySet<string>; docs: ReadonlySet<string>; sheets: ReadonlySet<string>; slides: ReadonlySet<string>; /** `project/path` of code files. */ code: ReadonlySet<string>; designs: ReadonlySet<string>; boards: ReadonlySet<string>; research: ReadonlySet<string>; reading: ReadonlySet<string>; /** Database names. */ databases: ReadonlySet<string>; /** `album/photo` whose edits changed. */ photos: ReadonlySet<string>; songs: ReadonlySet<string>; /** Video projects whose cut changed. */ video: ReadonlySet<string>; skills: ReadonlySet<string>; /** Calendar app: calendar names whose .ics file changed. */ calendars: ReadonlySet<string> }
-const NONE: TurnMarks = { files: [], notes: new Set(), lists: new Set(), docs: new Set(), sheets: new Set(), slides: new Set(), code: new Set(), designs: new Set(), boards: new Set(), research: new Set(), reading: new Set(), databases: new Set(), photos: new Set(), songs: new Set(), video: new Set(), skills: new Set(), calendars: new Set() };
+export interface TurnMarks { /** The changed workspace files still waiting for Keep. */ files: readonly string[]; /** The thread they were changed in: for a moment after another is taken in hand, still the one before. */ conversation?: string; notes: ReadonlySet<string>; lists: ReadonlySet<string>; docs: ReadonlySet<string>; sheets: ReadonlySet<string>; slides: ReadonlySet<string>; /** `project/path` of code files. */ code: ReadonlySet<string>; designs: ReadonlySet<string>; boards: ReadonlySet<string>; research: ReadonlySet<string>; reading: ReadonlySet<string>; /** Database names. */ databases: ReadonlySet<string>; /** `album/photo` whose edits changed. */ photos: ReadonlySet<string>; songs: ReadonlySet<string>; /** Video projects whose cut changed. */ video: ReadonlySet<string>; skills: ReadonlySet<string>; /** Calendar app: calendar names whose .ics file changed. */ calendars: ReadonlySet<string> }
+export const NONE: TurnMarks = { files: [], notes: new Set(), lists: new Set(), docs: new Set(), sheets: new Set(), slides: new Set(), code: new Set(), designs: new Set(), boards: new Set(), research: new Set(), reading: new Set(), databases: new Set(), photos: new Set(), songs: new Set(), video: new Set(), skills: new Set(), calendars: new Set() };
 
 export function marksOf(files: readonly string[]): TurnMarks {
   const notes = new Set<string>();
@@ -53,6 +53,27 @@ export function marksOf(files: readonly string[]): TurnMarks {
 export const TURN_FILES_EVENT = 'mobius:turn-files';
 export interface TurnFiles { conversation: string; files: readonly string[] }
 
+/** Calls `then` when the person, or an Undo, changes something in any app that keeps files. */
+export function onPutRight(then: () => void): () => void {
+  const again = (change: { by: string }) => { if (change.by === 'person' || change.by === 'undo') then(); };
+  const offNotes = window.mobius.notes?.onChanged(again);
+  const offTasks = window.mobius.tasks?.onChanged(again);
+  const offDocs = window.mobius.docs?.onChanged(again);
+  const offSheets = window.mobius.sheets?.onChanged(again);
+  const offSlides = window.mobius.slides?.onChanged(again);
+  const offCode = window.mobius.code?.onChanged(again);
+  const offDesigns = window.mobius.designs?.onChanged(again);
+  const offBoards = window.mobius.boards?.onChanged(again);
+  const offResearch = window.mobius.research?.onChanged(again);
+  const offReading = window.mobius.reading?.onChanged(again);
+  const offDatabases = window.mobius.databases?.onChanged(again);
+  const offPhotos = window.mobius.photos?.onChanged(again);
+  const offSongs = window.mobius.songs?.onChanged(again);
+  const offVideo = window.mobius.video?.onChanged(again);
+  const offSkills = window.mobius.skills?.onChanged(again);
+  return () => { offSkills?.(); offVideo?.(); offSongs?.(); offPhotos?.(); offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offCode?.(); offDesigns?.(); offBoards?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+}
+
 /** Read when a turn ends, when another conversation is shown, and after anything is put back. While the turn runs,
  * `progress` (how many calls it has finished) changing reads what it changed so far, for `TURN_FILES_EVENT`. `reading`
  * is set while a read is out (on a busy computer one takes most of a second), so what it may find is not yet known. */
@@ -79,8 +100,10 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     const id = result && 'files' in result ? turnId(conversation, result.checkpoint) : null;
     if (result && 'files' in result) turnRead(conversation, result.checkpoint, result.files);
     // One app's Keep takes only its own files' dashed edges away.
-    setMarks(result && 'files' in result && !(id && keptTurns().includes(id)) ? marksOf(result.files.filter((f) => !(id && fileKept(id, f)))) : NONE);
+    setMarks(result && 'files' in result && !(id && keptTurns().includes(id)) ? { ...marksOf(result.files.filter((f) => !(id && fileKept(id, f)))), conversation } : NONE);
   }, [conversation, reading]);
+  const readNow = useRef(readOnce);
+  readNow.current = readOnce;
   const load = useCallback(async (): Promise<void> => {
     if (out.current) {
       again.current = true;
@@ -90,12 +113,13 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     const run = (async () => {
       do {
         again.current = false;
-        await readOnce();
+        // As it is asked for now: another thread may have been taken in hand while the last read was out.
+        await readNow.current();
       } while (again.current);
     })();
     out.current = run;
     try { await run; } finally { out.current = null; }
-  }, [readOnce, reading]);
+  }, [readOnce, reading]); // eslint-disable-line react-hooks/exhaustive-deps -- asked again when the thread changes.
   useEffect(() => { if (!busy) void load(); }, [busy, load]);
   // A burst of calls is one read, a moment after the last of them.
   useEffect(() => {
@@ -115,24 +139,6 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     window.addEventListener(KEPT_EVENT, kept);
     return () => window.removeEventListener(KEPT_EVENT, kept);
   }, [load]);
-  useEffect(() => {
-    const again = (change: { by: string }) => { if (change.by === 'person' || change.by === 'undo') void load(); };
-    const offNotes = window.mobius.notes?.onChanged(again);
-    const offTasks = window.mobius.tasks?.onChanged(again);
-    const offDocs = window.mobius.docs?.onChanged(again);
-    const offSheets = window.mobius.sheets?.onChanged(again);
-    const offSlides = window.mobius.slides?.onChanged(again);
-    const offCode = window.mobius.code?.onChanged(again);
-    const offDesigns = window.mobius.designs?.onChanged(again);
-    const offBoards = window.mobius.boards?.onChanged(again);
-    const offResearch = window.mobius.research?.onChanged(again);
-    const offReading = window.mobius.reading?.onChanged(again);
-    const offDatabases = window.mobius.databases?.onChanged(again);
-    const offPhotos = window.mobius.photos?.onChanged(again);
-    const offSongs = window.mobius.songs?.onChanged(again);
-    const offVideo = window.mobius.video?.onChanged(again);
-    const offSkills = window.mobius.skills?.onChanged(again);
-    return () => { offSkills?.(); offVideo?.(); offSongs?.(); offPhotos?.(); offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offCode?.(); offDesigns?.(); offBoards?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
-  }, [load]);
+  useEffect(() => onPutRight(() => void load()), [load]);
   return marks;
 }

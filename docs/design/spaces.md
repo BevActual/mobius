@@ -54,7 +54,7 @@ each part of the Projects app went:
 | New project, Rename, Delete | New space… in the switcher; the name and Delete space… in Space settings |
 | A project's page: threads, side threads, what waits, links, what Mobius made, memory | The Desk, while the space is showing: what it holds and what Mobius made are cards under Carry on, what waits is under Needs you, and its dated tasks, milestones and events are under Coming up. An event is the space's when its calendar has the space's name, or when one name begins with the other and they share at least two words. Empty parts are not drawn |
 | Rules, what it is for (about), links | Space settings |
-| Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the list is chosen in Space settings, or "Use this list for <space>" in Tasks) |
+| Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the first list made in the space; another is chosen in Space settings, or with "Use this list for <space>" in Tasks) |
 | Updates and their history | Details at the head of its Tasks list: Post update, and the earlier ones under the latest (each deleted from its menu) |
 | Inbox "No update yet" / "An update is due" | Opens the space's Tasks list, or its Desk when it has no list |
 | Folder in Files, memory in Knowledge, pieces kept beside, trying it another way ([both ways](both-ways.md)) and the making of (docs/guide/the-making-of.md) | The ⋯ ("More for <space>") on the space's Desk |

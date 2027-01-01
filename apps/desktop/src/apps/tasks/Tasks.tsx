@@ -11,7 +11,7 @@ import { useArrivals } from '../../common/basics/arrive';
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { keepTurn, turnId } from '../../review/ReviewStrip';
 import { useTurnFileChanged } from '../../common/work/liveMarks';
-import { tasksIn } from '../../common/time/tasks-view';
+import { listChangeSaid, tasksWere } from '../../common/time/tasks-view';
 import type { HubTarget } from '../../common/work/search-hub';
 import { LongRows, drawAllRows } from '../../common/library/LongRows';
 import { NewTask, NewTaskFoot } from './NewTask';
@@ -140,7 +140,7 @@ function ListIcon({ name }: { name: string }) {
 
 /** The lists: a search field, the views across every list as tiles, then each list with how many tasks are open. */
 /** `changed`: lists the agent's last turn changed. */
-export function TasksSidebar({ tasks, pin, changed, pinned, onPin, onStart }: { tasks: TasksState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (name: string) => void; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
+export function TasksSidebar({ tasks, pin, onMade, changed, pinned, onPin, onStart }: { tasks: TasksState; pin: ReactNode; /** A list was just made here, by name. */ onMade?: ((name: string) => void) | undefined; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (name: string) => void; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const [naming, setNaming] = useState(false);
   // The menus' New list opens the same naming field.
   useEffect(() => onCommand('new-list', () => setNaming(true)), []);
@@ -157,7 +157,8 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, onStart }: { 
   const current = (kind: 'list' | 'smart', id: string) => (!searching && tasks.view.kind === kind && (tasks.view.kind === 'list' ? tasks.view.name : tasks.view.id) === id ? 'page' : undefined);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await tasks.createList(name.trim() || 'List')) { setNaming(false); setName(''); }
+    const made = await tasks.createList(name.trim() || 'List');
+    if (made) { setNaming(false); setName(''); onMade?.(made); }
   };
   const drop = (list: string) => ({
     onDragOver: (e: DragEvent) => { if (isTaskDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropOn(list); } },
@@ -175,7 +176,7 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, onStart }: { 
   return (
     <AppSidebar label="Lists">
       <SidebarSearch label="Search tasks" value={tasks.query} onChange={tasks.setQuery} />
-      <SideNew item="list" onNew={() => setNaming(true)} />
+      <SideNew item="list" keys={false} onNew={() => setNaming(true)} />
       <nav className="task-lists tasks-nav" aria-label="Lists">
         <SidebarSection title="Smart lists">
           {SMART_VIEWS.map((v) => (
@@ -534,7 +535,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
  */
 function useListReview(conversation: string | null, list: string | null) {
   // The tasks the list had before the turn; null until read. A list the turn made had none.
-  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
+  const [before, setBefore] = useState<ReadonlyMap<string, boolean> | null>(null);
   const [turn, setTurn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Read again as the running turn changes the list, so a later turn never reads the earlier one's before.
@@ -549,13 +550,15 @@ function useListReview(conversation: string | null, list: string | null) {
       const before = await window.mobius.changes?.before(conversation, `tasks/${list}.md`).catch(() => null);
       if (!live) return;
       setTurn(last && 'checkpoint' in last ? turnId(conversation, last.checkpoint) : null);
-      setBefore(before && before.ok ? tasksIn(before.text ?? '') : null);
+      setBefore(before && before.ok ? tasksWere(before.text ?? '') : null);
     })();
     return () => { live = false; };
   }, [conversation, list, asked]);
   return {
     /** A task Mobius added in that turn. */
     isNew: (text: string) => before !== null && !before.has(text),
+    /** What it did to the tasks that were there, in words. */
+    said: (now: readonly TaskItem[]) => (before ? listChangeSaid(before, now) : null),
     problem,
     keep: () => { if (turn) keepTurn(turn, 'tasks'); },
     discard: async () => {
@@ -584,7 +587,7 @@ function remembered<T extends string>(key: string, allowed: readonly T[], fallba
   return fallback;
 }
 
-export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, onOpen, listPanels = [], goal, milestones }: { /** The milestones of the space a list belongs to, for its timeline. */ milestones?: (list: string) => readonly ProjectMilestone[]; /** Opens what a task was made from. */ onOpen?: (target: HubTarget) => void; /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
+export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, onOpen, onMade, listPanels = [], goal, milestones }: { /** A list was just made from a start, by name. */ onMade?: ((name: string) => void) | undefined; /** The milestones of the space a list belongs to, for its timeline. */ milestones?: (list: string) => readonly ProjectMilestone[]; /** Opens what a task was made from. */ onOpen?: (target: HubTarget) => void; /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
   const [showDone, setShowDone] = useState(false);
   const [dropEnd, setDropEnd] = useState(false);
   // The tool row's Sort and Filter, kept on this device.
@@ -594,6 +597,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   const choose = <T extends string>(key: string, set: (v: T) => void) => (v: T) => { set(v); try { window.localStorage.setItem(key, v); } catch { /* Not kept. */ } };
   // New task (N, or the tool row's +): the add row takes the keys.
   const [newToken, setNewToken] = useState(0);
+  // A list just made takes them too, so its first task can be typed at once; not one made before this page was opened.
+  const madeBefore = useRef(tasks.listsMade);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // With no side bar Ctrl+N is for a task as well: the field is all there is to press.
@@ -810,7 +815,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </>
     );
     if (open.length === 0 && split.open.length > 0) empty = 'No tasks match this filter.';
-    else if (open.length === 0 && done.length === 0 && heads.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
+    else if (open.length === 0 && done.length === 0 && heads.length === 0) empty = 'No tasks yet. Add the first one below, or ask Mobius to plan it with you.';
     else if (open.length === 0 && heads.length === 0) empty = 'All done.';
   } else if (day) {
     const rows = smartView('today', tasks.all, now);
@@ -883,7 +888,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   useEffect(() => { if (wasBeside.current && !besideOpen) pick(null); wasBeside.current = besideOpen; }, [besideOpen, pick]);
   const panels: readonly PanelSpec[] = listPanels;
   const adding = {
-    tasks, target: addTo?.list ?? target, heading: addTo?.heading, focusToken: focusToken + newToken + (addTo?.token ?? 0),
+    tasks, target: addTo?.list ?? target, heading: addTo?.heading, focusToken: focusToken + newToken + tasks.listsMade - madeBefore.current + (addTo?.token ?? 0),
     defaultWhen: addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null),
     placeholder: addTo ? `Add a task ${addTo.label}` : 'Call the bank tomorrow at 9',
   };
@@ -914,7 +919,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
       {(() => {
         const name = !query && (
-        <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}{day && left > 0 && <span className="tasks-title-count">{left} left</span>}</h1>
+        <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return (tasks.all[view.name] ?? []).length > 0 && <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}{day && left > 0 && <span className="tasks-title-count">{left} left</span>}</h1>
         );
         // With no side bar Show and Sort are under the page's name, and stand here only while they are on.
         const over = look.filtered !== null || look.sorted !== null;
@@ -925,7 +930,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       {review && !working && view.kind === 'list' && !changeShown && (
         <div className="note-review" role="status">
           <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">Mobius changed this list in its last turn.<WhyThis conversation={review.conversation} /></span>
+          <span className="note-review-text">{`Mobius ${proposal.said(tasks.all[view.name] ?? []) ?? 'changed this list'} in its last turn.`}<WhyThis conversation={review.conversation} /></span>
           <ReviewActions onKeep={proposal.keep} onDiscard={proposal.discard} discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
           {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
         </div>
@@ -936,7 +941,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       {empty && <p className="tasks-empty">{empty}</p>}
       {/* Nothing in any list yet: a list to start from. */}
       {!query && tasks.loaded && tasks.canStart && Object.values(tasks.all).every((l) => l.length === 0) && (
-        <Starts label="Start a list from" starts={TASK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview title={s.name} markdown={s.text} />, run: () => void tasks.startList(s) }))} />
+        <Starts label="Start a list from" starts={TASK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview title={s.name} markdown={s.text} />, run: () => void tasks.startList(s).then((made) => { if (made) onMade?.(made); }) }))} />
       )}
     </>
   );
@@ -982,7 +987,7 @@ export function TasksListPiece({ tasks, list }: { tasks: TasksState; list: strin
   return (
     <div className="tasks-main tasks-piece">
       <NewTask tasks={tasks} target={list} focusToken={0} defaultWhen={null} placeholder={`Add to ${list}`} />
-      {open.length === 0 ? <p className="tasks-empty">All done.</p> : (
+      {open.length === 0 ? <p className="tasks-empty">{all.length === 0 ? 'No tasks yet.' : 'All done.'}</p> : (
         <ul className="task-items" role="list" aria-label={`To do in ${list}`}>
           {open.filter((t) => t.parent == null).map((task) => (
             <TaskRow key={`${list}:${task.line}:${task.text}`} tasks={tasks} list={list} task={task} subtasks={subsOf(task)} showList={false} now={now} />

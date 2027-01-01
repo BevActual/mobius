@@ -323,12 +323,15 @@ impl Bridge {
     }
 
     /// What waits for the person's Keep, a file at a time: each conversation's last finished turn that began at or
-    /// after `since`, and what it changed that is neither kept nor put back. Newest first.
+    /// after `since`, and what it changed that is neither kept nor put back. Newest first. A file that a newer
+    /// conversation changed as well is that one's: the older change was built on, and can't be put back by itself.
     fn waiting_for_keep(&self, since: u64) -> Vec<Value> {
-        let mut turns = self.turn_history.waiting(since);
-        turns.sort_by_key(|(_, t)| std::cmp::Reverse(t.when));
+        let turns = self.turn_history.newest(since);
+        // Kept whole, a turn has nothing waiting; it is read only for what older ones may still have.
+        let last = turns.iter().rposition(|(_, t)| t.end.is_some() && !t.all_kept()).map_or(0, |i| i + 1);
         let mut out = Vec::new();
-        for (conversation, turn) in turns.iter().filter(|(_, t)| t.end.is_some()) {
+        let mut newer = std::collections::HashSet::new();
+        for (conversation, turn) in turns[..last].iter().filter(|(_, t)| t.end.is_some()) {
             let files = match hands::changes_of(&self.workspace, turn).and_then(|changes| self.still_changed(turn, &changes)) {
                 Ok((files, _)) => files,
                 Err(e) => {
@@ -336,7 +339,12 @@ impl Bridge {
                     continue;
                 }
             };
-            out.extend(files.iter().filter(|f| !turn.kept(f)).map(|f| json!({ "path": f, "conversation": conversation, "start": turn.start, "when": turn.when })));
+            for file in files {
+                if !newer.contains(&file) && !turn.kept(&file) {
+                    out.push(json!({ "path": file, "conversation": conversation, "start": turn.start, "when": turn.when }));
+                }
+                newer.insert(file);
+            }
         }
         out
     }

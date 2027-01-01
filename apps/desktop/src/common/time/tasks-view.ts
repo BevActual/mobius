@@ -9,14 +9,33 @@ export { parseWhen };
 /** The list every task lands in when no list is named (matches the Rust side). */
 export const DEFAULT_LIST_NAME = 'Inbox';
 
-/** The text of each task in a list's Markdown, done or not, without what follows it: "- [ ] Call Sam (due 2026-11-10 09:00) (every week) (flagged)". */
-export function tasksIn(markdown: string): ReadonlySet<string> {
-  const found = new Set<string>();
+/** Each task in a list's Markdown by its text, and whether it is done, without what follows it: "- [ ] Call Sam (due 2026-11-10 09:00) (every week) (flagged)". */
+export function tasksWere(markdown: string): ReadonlyMap<string, boolean> {
+  const found = new Map<string, boolean>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^\s*[-*] \[[ xX]\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged|after ".*?"|from \[[^\]]*\]\([a-z]+:[^)\s]+\))\))*\s*$/.exec(line);
-    if (m && m[1]) found.add(m[1]);
+    const m = /^\s*[-*] \[([ xX])\] (.*?)(?:\s+\((?:due \d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?|when (?:\d{4}-\d{2}-\d{2}|someday)|done \d{4}-\d{2}-\d{2}|every [^)]+|flagged|after ".*?"|from \[[^\]]*\]\([a-z]+:[^)\s]+\))\))*\s*$/.exec(line);
+    if (m && m[2]) found.set(m[2], m[1] !== ' ');
   }
   return found;
+}
+
+/** The text of each task in a list's Markdown, done or not. */
+export const tasksIn = (markdown: string): ReadonlySet<string> => new Set(tasksWere(markdown).keys());
+
+/** What Mobius did to a list that still has every task it began with, or fewer: "ticked off “Call Sam” and took out “Milk”"; null when it is none of these. */
+export function listChangeSaid(before: ReadonlyMap<string, boolean>, now: readonly { text: string; done: boolean }[]): string | null {
+  const is = new Map(now.map((t) => [t.text, t.done]));
+  const of = (verb: string, which: (text: string, done: boolean) => boolean) => {
+    const all = [...before].filter(([text, done]) => which(text, done)).map(([text]) => text);
+    if (all.length === 0) return [];
+    return [`${verb} ${all.length > 1 ? `${all.length} tasks` : `“${all[0]!.length > 60 ? `${all[0]!.slice(0, 59)}…` : all[0]}”`}`];
+  };
+  const parts = [
+    ...of('ticked off', (text, done) => !done && is.get(text) === true),
+    ...of('unticked', (text, done) => done && is.get(text) === false),
+    ...of('took out', (text) => !is.has(text)),
+  ];
+  return parts.length === 0 ? null : parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 
 export type DueTone = 'late' | 'today' | 'soon' | 'later';

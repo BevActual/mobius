@@ -389,7 +389,7 @@ test('a column becomes a pick list: colored choices in its cells, picked or adde
   const page = shell.getByRole('region', { name: 'Database' });
   const grid = page.getByLabel('Rows', { exact: true });
   await expect(grid.getByRole('row')).toHaveCount(6);
-  const sidecar = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.choices.json'), 'utf8')) as Record<string, Record<string, { name: string; colour: string }[]>>;
+  const sidecar = () => JSON.parse(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.choices.json')) ? fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.choices.json'), 'utf8') : '{}') as Record<string, Record<string, { name: string; colour: string }[]>>;
 
   // Make a pick list: its choices are the values it holds, the most used first.
   await grid.getByRole('columnheader', { name: 'Status' }).click({ button: 'right' });
@@ -558,7 +558,7 @@ test('a column links to another table’s rows: picked by name, shown as chips, 
   await expect(grid.getByRole('row')).toHaveCount(4);
   await tables.locator('input[type="file"]').setInputFiles({ name: 'trips.csv', mimeType: 'text/csv', buffer: Buffer.from('Trip,Hotel\nLisbon spring,\nPorto weekend,\nAlfama week,\n') });
   await expect(grid.getByRole('row', { name: /Porto weekend/ })).toBeVisible();
-  const sidecar = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'), 'utf8')) as Record<string, Record<string, string>>;
+  const sidecar = () => JSON.parse(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.links.json')) ? fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'), 'utf8') : '{}') as Record<string, Record<string, string>>;
 
   // Link the Hotel column to hotels.
   await grid.getByRole('columnheader', { name: 'Hotel' }).click({ button: 'right' });

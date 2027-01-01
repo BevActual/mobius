@@ -1341,3 +1341,49 @@ test('the window’s own buttons answer the first press with a dialog or Ctrl+K 
   await expect(shell().locator('html')).toHaveAttribute('data-top-edge', '');
 });
 
+test('a change waits on its card and in its app after its thread is put away, and once kept it is gone from both', async () => {
+  put('tasks/Round 1.md', '# Round 1\n\n- [ ] Track findings\n- [ ] Count them\n');
+  put('docs/Documents/Plan files/Frame 1.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#7480ff"/></svg>');
+  put('docs/Documents/Sled.md', '# Sled hire\n\nWhat we do.\n\n![Frame 1.svg](Plan%20files/Frame%201.svg)\n');
+  await model.close();
+  model = await startModel([callsTool('tasks-update', { list: 'Round 1', task: 'Track findings', done: true }), says(['Ticked it off.'])]);
+  await start();
+  for (const [name, app, words] of [['Sled hire', 'docs', 'What we do.'], ['Round 1', 'tasks', 'Count them']] as const) {
+    await field().fill(name);
+    await desk().getByRole('option', { name: new RegExp(`^${name}`) }).first().click();
+    await expect(shell().locator('.app')).toHaveAttribute('data-app', app);
+    await expect(shell().getByText(words).first()).toBeVisible();
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+  }
+  await desk().getByRole('button', { name: 'Open', exact: true }).or(desk().getByRole('radio', { name: 'Open', exact: true })).first().click();
+  const card = (name: string) => desk().getByRole('list', { name: 'Open in Desk' }).getByRole('listitem').filter({ hasText: name });
+  // A page's card has its picture, and not the code for it.
+  await expect(card('Sled hire').locator('.files-recent-page img')).toBeVisible();
+  await expect(card('Sled hire')).not.toContainText('![');
+  await expect(card('Round 1')).not.toContainText('Needs you');
+  await field().fill('Tick off Track findings in Round 1');
+  await field().press('Enter');
+  await desk().getByRole('button', { name: 'Allow once' }).click();
+  await expect(desk().getByText('Ticked it off.')).toBeVisible({ timeout: 20_000 });
+  await desk().getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('complementary', { name: 'In this thread' })).toContainText('Round 1');
+  await shot('waits-thread');
+  // The thread is put away, its change is not.
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toContainText('Needs you');
+  await shot('waits');
+  // Its name opens it as well.
+  await card('Round 1').locator('.dk-name > span').first().click();
+  const said = shell().locator('.tasks-page .note-review');
+  await expect(said).toContainText('Mobius ticked off “Track findings” in its last turn.');
+  await shot('waits-tasks');
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toContainText('Needs you');
+  await card('Round 1').getByRole('button', { name: /Round 1/ }).first().click();
+  await said.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect(said).toHaveCount(0);
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toBeVisible();
+  await expect(card('Round 1')).not.toContainText('Needs you');
+});
