@@ -53,9 +53,6 @@
 .db-card-line { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-page[data-desk] :is(.db-gallery, .db-calendar) { padding-bottom: var(--foot-room); }
 
-/* A name of more than one line makes its head taller, and the lines under it move down. */
-.dock.inspector[data-beside]:has(.db-one) .panel-tabs-head { height: auto; min-height: 44px; }
-
 /* The chosen row: where it stands, then a line for each thing known, changed where it is read. */
 .db-one { box-sizing: border-box; max-height: 100%; padding: 0 var(--sp-4) var(--sp-4); overflow: auto; }
 .db-one-picture { display: block; width: 100%; max-height: 180px; margin-bottom: var(--sp-3); object-fit: contain; border-radius: var(--radius-control); background: var(--field); }
