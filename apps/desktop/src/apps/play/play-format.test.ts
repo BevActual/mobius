@@ -51,7 +51,7 @@ describe('in words', () => {
   });
   it('the list has what the rules are about first', () => {
     expect(listed(island)).toMatchObject({ you: 'explorer', find: ['lighthouse', 'lantern'].sort((a, b) => island.things.findIndex((t) => t.kind === a) - island.things.findIndex((t) => t.kind === b)) });
-    expect(['Bush', 'Berry', 'Key', 'Lantern'].map(several)).toEqual(['Bushes', 'Berries', 'Keys', 'Lanterns']);
+    expect(['Bush', 'Berry', 'Key', 'Lantern', 'Snowman'].map(several)).toEqual(['Bushes', 'Berries', 'Keys', 'Lanterns', 'Snowmen']);
   });
   it('a change is said', () => {
     const higher = game(apply(TEXTS, changeFile(TEXTS, (f) => { f.moves = { ...f.moves, jump: 1.8 }; })));

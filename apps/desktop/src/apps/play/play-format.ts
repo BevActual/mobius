@@ -132,7 +132,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const nameOf = (g: Game, kind: string): string => g.kinds.get(kind)?.name ?? cap(kind.replace(/-/g, ' '));
 /** "Lanterns", "Bushes", "Berries". */
-export const several = (name: string): string => (/(s|x|z|ch|sh)$/i.test(name) ? `${name}es` : /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : `${name}s`);
+export const several = (name: string): string => (/(s|x|z|ch|sh)$/i.test(name) ? `${name}es` : /[^aeiou]y$/i.test(name) ? `${name.slice(0, -1)}ies` : /man$/.test(name) ? `${name.slice(0, -2)}en` : `${name}s`);
 const a = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${lower(name)}`;
 /** All of one kind, in the order of their numbers. */
 export const ofKind = (g: Game, kind: string) => g.things.filter((t) => t.kind === kind).sort((x, y) => x.id.localeCompare(y.id, 'en', { numeric: true }));

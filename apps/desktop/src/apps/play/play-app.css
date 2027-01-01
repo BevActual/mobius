@@ -81,7 +81,7 @@
 .play-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
 /* The map of levels, over the game as a blur of its own colors. */
-.play-levels { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: calc(var(--bar-h) + 30px); background: rgb(24 20 58 / 0.42); color: #fff; backdrop-filter: blur(46px) saturate(1.25); animation: play-levels-in 220ms ease-out; }
+.play-levels { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: calc(var(--bar-h) + 30px); background: rgb(24 20 58 / 0.42); color: #fff; backdrop-filter: blur(46px) saturate(1.25); animation: play-levels-in var(--dur-med) var(--ease); }
 @keyframes play-levels-in { from { opacity: 0; } }
 .play-levels h2 { margin: 0; font-size: 22px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; text-align: center; }
 .play-map { min-height: 0; overflow: auto; padding-bottom: var(--foot-room); scrollbar-width: none; }
@@ -96,9 +96,9 @@
 .play-level-name, .play-level header input { min-width: 0; margin: -3px -7px; padding: 3px 7px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); text-align: left; }
 .play-level-name:is(:hover, [data-popup-open]), .play-level header input { background: rgb(255 255 255 / 0.14); }
 .play-hard { height: 5px; overflow: hidden; border-radius: 3px; background: rgb(255 255 255 / 0.24); }
-.play-hard i { display: block; height: 100%; border-radius: 3px; background: #8fe0b0; transition: width 400ms ease-out; }
+.play-hard i { display: block; height: 100%; border-radius: 3px; background: #8fe0b0; transition: width var(--dur-slow) var(--ease); }
 .play-hard[data-hard] i { background: #ff9a5c; }
-.play-hard[data-playing] i { width: 30% !important; background: rgb(255 255 255 / 0.7); animation: play-goes 1.4s ease-in-out infinite alternate; }
+.play-hard[data-playing] i { width: 30% !important; background: rgb(255 255 255 / 0.7); animation: play-goes var(--dur-loop) linear infinite alternate; }
 @keyframes play-goes { to { transform: translateX(233%); } }
 .play-level p { min-height: 1.5em; margin: 0; color: rgb(255 255 255 / 0.76); font-size: var(--fs-sm); }
 .play-way { position: absolute; display: grid; transform: translate(-50%, -50%); }
