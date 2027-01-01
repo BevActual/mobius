@@ -44,7 +44,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         crate::index::tool_description(),
         crate::similar::tool_description(),
         json!({ "name": "files.write", "description": "Create a text file in the workspace, or replace one completely. A checkpoint is taken first so the person can undo it. Prefer files.edit for small changes to an existing file.", "capability": "files.write", "resource_arg": "path",
-            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." }, "replace": { "type": "boolean", "description": "Only when told that most of a file would go, and the person wants that." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there. To add a line, give the line before it as old, and that line and the new one here." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence that stands on its own: \"3 March\" leaves \"13 March\" as it is, and `left` in the answer names what was left. Defaults to false." } }, "required": ["path", "old", "new"] } }),
         json!({ "name": "files.rename", "description": "Rename many files of one folder by a pattern, such as photos to Lisbon 01, Lisbon 02. The files are found and numbered here, in name order (IMG_9 before IMG_10), so there is no need to list them first or write out each name. Endings are kept; nothing is ever replaced. A checkpoint is taken first, so the person can undo it all. Answers every old and new name.", "capability": "files.write", "resource_arg": "folder",
@@ -1193,6 +1193,24 @@ impl Workspace {
                 "slides" => "Presentations",
                 _ => return Ok(relative.to_owned()),
             },
+            // The apps that keep one JSON file a thing list only what is in a folder as well: where each app's own new one
+            // goes. Finance and Health keep books and logs in ways of their own.
+            Some((app, page)) if !page.contains('/') && page.len() > 6 && page.to_lowercase().ends_with(if app == "notebooks" { ".ipynb" } else { ".json" }) => match app {
+                "boards" => "Boards",
+                "cad" => "Parts",
+                "cards" => "Cards",
+                "circuits" => "Circuits",
+                "designs" => "Designs",
+                "forms" => "Forms",
+                "motion" => "Animations",
+                "notebooks" => "Notebooks",
+                "publish" => "Publications",
+                "rooms" => "Homes",
+                "scene" => "Scenes",
+                "studio" => "Songs",
+                "type" => "Fonts",
+                _ => return Ok(relative.to_owned()),
+            },
             _ => return Ok(relative.to_owned()),
         };
         if self.inside(relative)?.exists() {
@@ -1354,6 +1372,9 @@ impl Workspace {
                 let relative = &self.in_a_folder(relative)?;
                 // What was there, when it can be read as text: a file written again to change one line can lose another.
                 let before = self.inside(relative).ok().filter(|f| f.is_file()).and_then(|f| Self::read_text(&f).ok()).unwrap_or_default();
+                if args.get("replace") != Some(&Value::Bool(true)) && let Some(why) = would_gut(relative, &before, content) {
+                    return Err(why);
+                }
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
                 if mostly_kept(&before, content) {
                     say_gone(&mut saved, &before, content);
@@ -1828,6 +1849,20 @@ fn mostly_kept(old: &str, new: &str) -> bool {
     let there: std::collections::HashSet<&str> = new.lines().map(str::trim).collect();
     let lines: Vec<&str> = old.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     !lines.is_empty() && lines.iter().filter(|l| there.contains(*l)).count() * 3 >= lines.len() * 2
+}
+
+/// Why a write over a file that is there is not done at once: what comes in its place is less than half as long and most
+/// of its lines would go. A small model wrote three tasks over the note that held a flat's measurements. A rewrite the
+/// person asked for is taken with `replace`; as it is short, sending it again costs little.
+fn would_gut(path: &str, old: &str, new: &str) -> Option<String> {
+    let lines: Vec<&str> = old.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let there: std::collections::HashSet<&str> = new.lines().map(str::trim).collect();
+    let gone: Vec<&str> = lines.iter().copied().filter(|l| !there.contains(l)).collect();
+    if lines.len() < 4 || new.len() * 2 >= old.len() || gone.len() * 2 <= lines.len() {
+        return None;
+    }
+    let first = gone.iter().take(3).map(|l| format!("\"{}\"", l.chars().take(60).collect::<String>())).collect::<Vec<_>>().join(", ");
+    Some(format!("Nothing was written: {path} is there already, and {} of its {} lines would go ({first}). If what you write is something new, give it another name; to change a part, use files.edit. Only if the person asked for this file to be replaced or cut down, send the same call with \"replace\": true.", gone.len(), lines.len()))
 }
 
 /// Adds to a tool's answer the lines this change took out, if any, and what to do about them.

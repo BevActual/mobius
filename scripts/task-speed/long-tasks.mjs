@@ -279,7 +279,7 @@ export function longTasks({ write, read, filesUnder, openTasks, events, notesTit
           ['there is no circuit called Porch light that opens', !!c],
           ['its battery is not 9 V', Number.parseFloat(supply?.value) === 9],
           [`its resistor is ${ohms ?? 'not there'}, not about 470 ohms`, ohms >= 430 && ohms <= 560],
-          ['the battery, switch, resistor and LED are not one loop', !!c && inSeries(c, [pressed, 'resistor', 'led'])],
+          ['it has no switch, or the battery, switch, resistor and LED are not one loop', !!c && inSeries(c, [pressed, 'resistor', 'led'])],
           ['the LED is not on the list', shopping.some((l) => /\bLED\b/i.test(l))],
           ['the switch is not on the list', shopping.some((l) => /switch|button/i.test(l))],
           ['the resistor is not on the list with its value', shopping.some((l) => /resistor/i.test(l) && /4[37]0|467|5[16]0/.test(l))],

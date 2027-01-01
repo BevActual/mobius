@@ -178,6 +178,26 @@ fn compress_packs_into_a_zip_and_extract_unpacks_beside_it() {
 }
 
 #[test]
+fn most_of_a_note_is_not_written_over_unless_it_is_meant() {
+    let (_dir, ws) = setup();
+    let note = "# Flat\n\nThe living room is 5 by 4 metres.\nThe bedroom is 3 by 4 metres.\nThe front door is in the south wall.\n\nTo do:\n- Measure the windows\n- Ask for a quote\n";
+    let write = |content: &str, more: Value| {
+        let mut args = json!({ "path": "notes/Home/Flat.md", "content": content });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call(&ws, "files.write", args)
+    };
+    write(note, json!({})).unwrap();
+    let said = write("- Measure the windows\n- Ask for a quote\n", json!({})).unwrap_err();
+    assert!(said.starts_with("Nothing was written") && said.contains("The living room is 5 by 4") && said.contains("\"replace\": true"), "{said}");
+    assert!(call(&ws, "files.read", json!({ "path": "notes/Home/Flat.md" })).unwrap().to_string().contains("3 by 4"));
+    // A change, a rewrite of about its length, and one that is meant go through.
+    write(&note.replace("5 by 4", "5 by 5"), json!({})).unwrap();
+    write("# Flat\n\nA living room of 5 by 4 metres, and beside it a bedroom of 3 by 4. One comes in from the south.\nWindows and a quote are to do.\n", json!({})).unwrap();
+    write(note, json!({})).unwrap();
+    write("# Flat\n", json!({ "replace": true })).unwrap();
+}
+
+#[test]
 fn a_deck_slide_with_more_than_four_bullets_is_written_and_named_to_fix() {
     let (_d, ws) = setup();
     let deck = "### Kestrel\n## Build brief\n\n---\n## What happens next\n- one\n- two\n- three\n- four\n- five\n\nNotes: - not a bullet\n- nor this\n\n---\n## Fine\n- a\n- b\n";
@@ -652,7 +672,7 @@ fn a_numbered_rename_is_planned_here_in_the_order_a_person_reads_the_names() {
 fn a_new_page_given_no_folder_goes_where_its_app_shows_it() {
     let (_dir, ws) = setup();
     let write = |path: &str, content: &str| ws.run("files.write", &json!({ "path": path, "content": content }));
-    for (asked, placed) in [("notes/Q3 summary.md", "notes/Notes/Q3 summary.md"), ("docs/Plan.md", "docs/Documents/Plan.md"), ("slides/Pitch.md", "slides/Presentations/Pitch.md"), ("notes/Work/Plan.md", "notes/Work/Plan.md"), ("notes/data.csv", "notes/data.csv"), ("todo.md", "todo.md")] {
+    for (asked, placed) in [("notes/Q3 summary.md", "notes/Notes/Q3 summary.md"), ("docs/Plan.md", "docs/Documents/Plan.md"), ("slides/Pitch.md", "slides/Presentations/Pitch.md"), ("notes/Work/Plan.md", "notes/Work/Plan.md"), ("notes/data.csv", "notes/data.csv"), ("todo.md", "todo.md"), ("forms/Club.json", "forms/Forms/Club.json"), ("circuits/Porch light.json", "circuits/Circuits/Porch light.json"), ("notebooks/Sales.ipynb", "notebooks/Notebooks/Sales.ipynb"), ("forms/A/Club 2.json", "forms/A/Club 2.json"), ("money/Home.json", "money/Home.json")] {
         let said: Value = serde_json::from_str(&write(asked, "# One\n").unwrap()).unwrap();
         assert_eq!(said["path"], placed);
         assert!(ws.root().join(placed).is_file(), "{placed}");

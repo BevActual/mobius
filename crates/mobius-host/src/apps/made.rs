@@ -24,13 +24,18 @@ fn lost(path: &str) -> Option<String> {
     if matches!(folder, "money" | "health" | "pdf") || !thing.ends.iter().any(|e| inner.ends_with(e.as_str())) || inner.contains(" files/") {
         return None;
     }
+    let moved = |to: &str| format!("Move it with files.move: {{\"folder\": \"{folder}\", \"moves\": [{{\"from\": \"{inner}\", \"to\": \"{to}\"}}]}}.");
     let Some((inside, file)) = inner.split_once('/') else {
-        return Some(format!("{} does not show it there: it lists only what is in a folder. Move it to {folder}/{}/{inner} (files.move, or write it there and delete this one).", card.name, card.name));
+        return Some(format!("{} does not show it there: it lists only what is in a folder. {}", card.name, moved(&format!("{}/{inner}", card.name))));
     };
+    if let Some((_, file)) = file.rsplit_once('/') {
+        return Some(format!("{} does not show it there: it is too deep, and the app lists {folder}/<folder>/<name>. {}", card.name, moved(&format!("{inside}/{file}"))));
+    }
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
     let plain = |s: &str| s.to_lowercase().replace([' ', '-', '_'], "");
     let after_its_kind = [&thing.one, &thing.label, &card.name].iter().any(|k| plain(k) == plain(stem)) && plain(inside) != plain(stem);
-    (after_its_kind && !file.ends_with(".md")).then(|| format!("Its title is the file's name, so the person sees it as \"{stem}\". If they gave it a name, that is the file's: {folder}/{inside}/<name>.{}.", file.rsplit_once('.').map_or("json", |(_, e)| e)))
+    let end = file.rsplit_once('.').map_or("json", |(_, e)| e);
+    (after_its_kind && !file.ends_with(".md")).then(|| format!("Its title is the file's name, so the person sees it as \"{stem}\". Unless that is what they called it, give it its name. {}", moved(&format!("{inside}/{inside}.{end}"))))
 }
 
 /// The lists that tell an app's file by what is in it.
@@ -41,6 +46,10 @@ fn astray(path: &str, text: &str) -> Option<String> {
     let folder = path.split('/').next()?;
     let apps = || mobius_apps::things().filter(|t| t.page && !t.is_folder);
     // Code keeps files of any kind, and an app's own folder has been looked at.
+    if path.ends_with(".md") && apps().any(|t| t.folder == folder && !t.ends.iter().any(|e| e == ".md")) && !path.contains(" files/") {
+        let name = path.rsplit('/').next()?;
+        return Some(format!("No app shows a page there. A note goes in notes/<notebook>/{name}, a document in docs/<folder>/{name}: write it there and delete this one."));
+    }
     if !path.ends_with(".json") || folder == "code" || apps().any(|t| t.folder == folder && t.ends.iter().any(|e| e == ".json")) || path.contains(" files/") {
         return None;
     }
@@ -116,11 +125,12 @@ mod tests {
         for (path, text) in [("notes/A/B.md", "# B"), ("cards/A/B.json", r#"{"cards":[]}"#), ("cards/A/B.json", "no"), ("designs/A/B.json", "{}")] {
             assert_eq!(count(path, text), None, "{path}");
         }
-        for (path, part) in [("forms/Club.json", Some("Move it to forms/Forms/Club.json")), ("boards/Retro/board.json", Some("sees it as \"board\"")), ("boards/Retro/whiteboard.json", Some("boards/Retro/<name>.json")), ("boards/Retro/Retro.json", None), ("docs/Plan.md", Some("docs/Docs/Plan.md")), ("docs/Work/Document.md", None), ("money/Home.json", None), ("code/app/form.json", None), ("forms/A/B files/answers.csv", None)] {
+        for (path, part) in [("forms/Club.json", Some("\"to\": \"Forms/Club.json\"")), ("boards/Retro/board.json", Some("sees it as \"board\"")), ("boards/Retro/whiteboard.json", Some("\"to\": \"Retro/Retro.json\"")), ("boards/Retro/Retro.json", None), ("cards/Lesson 4/cards/Lesson 4.json", Some("\"to\": \"Lesson 4/Lesson 4.json\"")), ("docs/Plan.md", Some("Docs/Plan.md")), ("docs/Work/Document.md", None), ("money/Home.json", None), ("code/app/form.json", None), ("forms/A/B files/answers.csv", None)] {
             assert_eq!(lost(path).is_some(), part.is_some(), "{path}");
             assert!(part.is_none_or(|p| lost(path).unwrap().contains(p)), "{:?}", lost(path));
         }
         assert!(said(&changed("docs/Spanish/Lesson 4.json", None, r#"{"cards":[{}]}"#)).contains("write it to cards/Spanish/Lesson 4.json"));
+        assert!(said(&changed("notebooks/Sales/Best month.md", None, "April")).contains("notes/<notebook>/Best month.md"));
         assert!(said(&changed("Club.json", None, r#"{"questions":[]}"#)).contains("forms/Forms/Club.json"));
         for (path, text) in [("code/app/cards.json", r#"{"cards":[]}"#), ("docs/A/data.json", r#"{"rows":[]}"#), ("docs/A/B.md", "# B"), ("docs/A/B files/x.json", r#"{"cards":[]}"#)] {
             assert_eq!(said(&changed(path, None, text)), "", "{path}");
