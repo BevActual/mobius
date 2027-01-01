@@ -3,7 +3,7 @@ import { mathMarkup } from '../../../common/pages/math';
 import { piecesOf, setAside } from './math-text';
 import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type NbTable, type Notebook } from '../code-notebook';
 import { casesOf, casesPlot, FITS, fitOf, pointsOf, pointsPlot, withOff } from './notebook-plot';
-import { chartLabels, chartNumber, chartTicks } from '../../../ui/Chart';
+import { CHART_COLORS, chartMarks, escapeHtml } from '../../../common/pages/chart-svg';
 
 /**
  * A notebook taken out of Mobius: as a script (the code cells in the "percent" format VS Code, Spyder and Jupytext run
@@ -27,7 +27,6 @@ export function notebookScript(nb: Notebook, title: string): { text: string; ext
   return { text: `${parts.join('\n\n')}\n`, ext: js ? 'js' : 'py' };
 }
 
-const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** Links only to the web and mail; anything else (javascript:, file:) stays as its words. */
 const safeHref = (href: string) => /^(https?:|mailto:|#)/i.test(href.trim());
 const md = new Marked({
@@ -50,55 +49,11 @@ img{max-width:100%}.math{margin:12px 0;overflow-x:auto}.more{color:#86868b;font-
 .chart{margin:8px 0}.chart svg{width:100%;height:auto;font:11px -apple-system,system-ui,sans-serif;fill:#86868b}.legend{display:flex;gap:14px;font-size:12px;margin-bottom:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 @media (prefers-color-scheme:dark){body{background:#161617;color:#f5f5f7}.code{background:#232325}th,td{border-color:#38383a}}`;
 
-/** The light page's chart colours, in the app's series order (tokens.css --chart-*). */
-const CHART_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#b8a000'];
-
-/**
- * A table's chart as a still SVG, drawn as the app draws it (one axis from zero, hairline grid, columns, lines or
- * areas), with a legend for two or more series. The table itself follows it on the page.
- */
+/** A table's chart as a still SVG (chart-svg.ts), with a legend for two or more series. The table itself follows it on the page. */
 export function chartSvg(categories: readonly string[], series: readonly { name: string; values: readonly (number | null)[] }[], kind: NbChart['kind'], label: string): string {
-  const W = 720, H = 260, AXIS = 44, TOP = 8, LABELS = 22;
-  const n = categories.length;
-  const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
-  const ticks = chartTicks(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1);
-  const lo = ticks[0]!, hi = ticks[ticks.length - 1]!;
-  const plotW = W - AXIS, plotH = H - TOP - LABELS;
-  const band = n ? plotW / n : plotW;
-  const x = (i: number) => AXIS + band * (i + 0.5);
-  const y = (v: number) => TOP + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
-  const r = (v: number) => Math.round(v * 10) / 10;
-  const out: string[] = [];
-  for (const t of ticks) out.push(`<line x1="${AXIS}" x2="${W}" y1="${r(y(t))}" y2="${r(y(t))}" stroke="currentColor" stroke-opacity="${t === 0 ? 0.35 : 0.12}"/><text x="${AXIS - 6}" y="${r(y(t)) + 4}" text-anchor="end">${escapeHtml(chartNumber(t))}</text>`);
-  const { every, letters } = chartLabels(categories, plotW);
-  categories.forEach((c, i) => {
-    if (i % every) return;
-    const shown = c.length > letters ? `${c.slice(0, Math.max(1, letters - 1)).trimEnd()}…` : c;
-    out.push(`<text x="${r(x(i))}" y="${H - 6}" text-anchor="middle">${escapeHtml(shown)}</text>`);
-  });
-  const barW = series.length ? Math.max(2, Math.min(24, (band * 0.72 - 2 * (series.length - 1)) / series.length)) : 0;
-  const groupW = barW * series.length + 2 * Math.max(0, series.length - 1);
-  series.forEach((s, k) => {
-    const color = CHART_COLORS[k % CHART_COLORS.length]!;
-    if (kind === 'column') {
-      s.values.forEach((v, i) => {
-        if (v === null) return;
-        const left = x(i) - groupW / 2 + k * (barW + 2);
-        const top = Math.min(y(v), y(0)), h = Math.abs(y(v) - y(0));
-        out.push(`<rect x="${r(left)}" y="${r(top)}" width="${r(barW)}" height="${r(h)}" rx="2" fill="${color}"/>`);
-      });
-      return;
-    }
-    const runs: [number, number][][] = [[]];
-    s.values.forEach((v, i) => { if (v === null) runs.push([]); else runs[runs.length - 1]!.push([r(x(i)), r(y(v))]); });
-    for (const run of runs.filter((p) => p.length)) {
-      const line = run.map(([px, py], j) => `${j ? 'L' : 'M'} ${px} ${py}`).join(' ');
-      if (kind === 'area') out.push(`<path d="${line} L ${run[run.length - 1]![0]} ${r(y(0))} L ${run[0]![0]} ${r(y(0))} Z" fill="${color}" fill-opacity="0.18"/>`);
-      out.push(`<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`);
-    }
-  });
+  const W = 720, H = 260;
   const legend = series.length > 1 ? `<div class="legend">${series.map((s, k) => `<span><i style="background:${CHART_COLORS[k % CHART_COLORS.length]}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>` : '';
-  return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${out.join('')}</svg></figure>`;
+  return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${chartMarks(categories, series, kind === 'line' || kind === 'area' ? kind : 'column', { width: W, height: H })}</svg></figure>`;
 }
 
 /** Points or a map of cases as a still SVG, from the same shapes the app draws, with what the fitted line says under it. */
