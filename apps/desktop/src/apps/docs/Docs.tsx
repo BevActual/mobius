@@ -1225,10 +1225,12 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [reading, setReading] = useState(true);
   useEffect(() => { setReading(true); }, [path, review?.conversation]);
   const landed = useLanded(docs);
+  /** The document the changes are of. In the render that shows another, the ones at hand are still the last one's. */
+  const changesOf = useRef(path);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
   useEffect(() => {
-    if (busy || !diff || before === null || reckoned.current !== docs.reloads) return;
+    if (changesOf.current !== path || busy || !diff || before === null || reckoned.current !== docs.reloads) return;
     const next = carryEdits(diff, docs.text);
     if (next.length === diff.length && next.every((l, i) => l === diff[i])) return;
     if (!next.some((l) => l.kind !== 'same')) { void keepAll(); return; }
@@ -1236,11 +1238,11 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     setDiff(next);
   }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
+    if (!review || kept || !path || (diff && changesOf.current === path && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
     // Read again with nothing changed: compared from the file now, words the person typed and saved since the turn
     // would count as Mobius's, and Discard would take them away.
-    if (diff && docs.sameAgain.current) return;
+    if (diff && changesOf.current === path && docs.sameAgain.current) return;
     setReading(true);
     return readBefore(review.conversation, `docs/${path}`, (text) => {
       setReading(false);
@@ -1249,6 +1251,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
     }, () => { setReading(false); });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { changesOf.current = path; }, [path]);
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
     if (!review) return;
