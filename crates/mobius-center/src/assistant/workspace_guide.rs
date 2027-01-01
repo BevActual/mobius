@@ -45,7 +45,7 @@ const MAKING: [&str; 18] = ["make", "create", "build", "draw", "design", "write"
 /// The reads that hand those guides over with the person's message.
 pub fn reads_for(said: &str) -> impl Iterator<Item = (String, serde_json::Value)> {
     // An app that asks for something in the person's place names its guide itself: it is there before the model is asked.
-    let named = mobius_apps::cards().iter().find(|c| c.guide_text.is_some() && said.contains(&format!("skills.read app:{} ", c.id))).map(|c| c.id.as_str());
+    let named = mobius_apps::cards().iter().find(|c| c.guide_text.is_some() && said.contains(&format!("{} app:{} ", mobius_agent::engine::READ_GUIDE, c.id))).map(|c| c.id.as_str());
     let asked = apps_asked_for(said).into_iter().filter(move |a| Some(*a) != named);
     named.into_iter().chain(asked).take(2).map(|app| (mobius_agent::engine::READ_GUIDE.to_owned(), serde_json::json!({ "name": format!("app:{app}"), "handed": true })))
 }
