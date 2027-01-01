@@ -1143,3 +1143,37 @@ test('what takes space is counted, and the largest files can go', async () => {
   await expect(trash).toContainText('0 B');
   expect(fs.existsSync(path.join(work, 'recordings', 'Long talk.wav'))).toBe(false);
 });
+
+test('Mobius is locked when nobody is there, and opens for the person', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-lock-'));
+  const away = path.join(userData, 'away.json');
+  const says = (is: object) => fs.writeFileSync(away, JSON.stringify(is));
+  says({ idle: 0, who: 'refused' });
+  await start([], userData, { MOBIUS_TEST_AWAY: away });
+  await openSettings();
+  await go('Privacy');
+  await page().getByRole('combobox', { name: 'Lock Mobius when I am away' }).click();
+  await shell().getByRole('option', { name: 'After 15 minutes' }).click();
+  const cover = shell().getByRole('dialog', { name: 'Mobius is locked' });
+  // A film keeps the screen on, so it is not locked then.
+  says({ idle: 3600, watching: true, who: 'refused' });
+  await shell().waitForTimeout(600);
+  await expect(cover).toHaveCount(0);
+  says({ idle: 3600, who: 'refused' });
+  await expect(cover).toBeVisible();
+  // Nothing under it is reached: not by a shortcut, not by what reads the window out.
+  await shell().keyboard.press('Control+k');
+  await expect(shell().locator('.launcher')).toHaveCount(0);
+  await expect(page()).toHaveCount(0);
+  await cover.getByRole('button', { name: 'Open' }).click();
+  await expect(cover).toContainText('Still locked. Try again.');
+  // Closing it is no way in.
+  await mobius!.close({ keepUserData: true });
+  await start([], userData, { MOBIUS_TEST_AWAY: away });
+  await expect(cover).toBeVisible();
+  says({ idle: 0, who: 'them' });
+  await cover.getByRole('button', { name: 'Open' }).click();
+  await expect(cover).toHaveCount(0);
+  await shell().keyboard.press('Control+k');
+  await expect(shell().getByRole('combobox', { name: /Find apps/ })).toBeVisible();
+});

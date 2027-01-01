@@ -159,7 +159,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 70] = [
+static FIELDS: [Field; 71] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -244,6 +244,8 @@ static FIELDS: [Field; 70] = [
     // Every night, every week or never, and the folder it goes to.
     Field { name: "backupWhen", default: || json!(""), check: |v| one_of(v, &["", "night", "week"]) },
     Field { name: "backupTo", default: || json!(""), check: |v| v.as_str().is_some_and(|p| p.is_empty() || (p.len() <= 1000 && std::path::Path::new(p).is_absolute())) },
+    // Minutes without anyone at the computer after which Mobius is locked; 0 for never.
+    Field { name: "lockAfter", default: || json!(0), check: |v| v.as_u64().is_some_and(|n| [0, 5, 15, 30, 60].contains(&n)) },
     // How each app tells the person something while Mobius is in the background; whose mail and which messages.
     Field { name: "appNotices", default: || json!({}), check: is_app_notices },
     Field { name: "mailNoticesFrom", default: || json!("contacts"), check: |v| one_of(v, &["contacts", "everyone"]) },

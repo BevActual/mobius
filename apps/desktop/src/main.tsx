@@ -5,6 +5,7 @@ import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
 import { App } from './App';
 import { WindowBoundary } from './window/AppBoundary';
+import { LockGate } from './window/LockGate';
 import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
 import { LiveWindow, isLiveBarWindow } from './live/LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './apps/recorder/RecorderBar';
@@ -95,7 +96,9 @@ async function start(): Promise<void> {
   if ((window as unknown as { __MOBIUS_SYSTEM__?: { reducedTransparency?: boolean } }).__MOBIUS_SYSTEM__?.reducedTransparency) document.documentElement.dataset.transparency = 'reduced';
 
   // The saved preferences first (a moment, from this computer), so the window opens with the person's shortcuts working.
-  await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  // Whether Mobius was locked when it was closed, so nothing shows before the cover does.
+  let locked = false;
+  await Promise.race([Promise.all([preloadPreferences(), window.mobius?.lock?.state().then((s) => { locked = s.locked; }, () => undefined)]), new Promise((resolve) => setTimeout(resolve, 1500))]);
 
   slideChoices();
   createRoot(document.getElementById('root')!).render(
@@ -103,6 +106,8 @@ async function start(): Promise<void> {
       <WindowBoundary>
       <MotionRoot>
         {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+        {/* Recorder's bar has only its clock and its buttons, which stop a recording. */}
+        {!isRecorderBarWindow() && <LockGate locked={locked} small={!mainWindow} />}
       </MotionRoot>
       </WindowBoundary>
     </StrictMode>,

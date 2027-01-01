@@ -3,6 +3,7 @@ import { MobiusMark } from '../common/basics/MobiusMark';
 import { Segmented, Select, useKeyboardClaim } from '../ui';
 import { Websites } from './Websites';
 import { BackupEverything } from './BackupEverything';
+import { LockAway } from './LockAway';
 import { TakesSpace } from './TakesSpace';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { Instructions } from './Instructions';
@@ -533,6 +534,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <Row path={path('privacy-report')} title="Privacy report" description="What Mobius read and changed in the last seven days, by app, and where your requests are answered." highlight={highlight === 'privacy-report'}>
           <PrivacyReport baseUrl={settings?.baseUrl ?? ''} onlyHere={settings?.onlyHere === true} />
         </Row>
+        <LockAway path={path('lock-away')} highlight={highlight === 'lock-away'} preferences={preferences} onPreferences={onPreferences} />
         <Row path={path('key-storage')} title="Key storage" description="Whether your API key is stored encrypted by the system or only kept until you quit." highlight={highlight === 'key-storage'}>
           <p className="srow-text">{storage}</p>
         </Row>

@@ -7,6 +7,7 @@ mod accounts;
 mod assistants;
 mod browser;
 mod calls;
+pub use calls::Who;
 mod code;
 mod conversations;
 mod documents;
@@ -612,6 +613,22 @@ pub trait Dialogs: Send + Sync {
     fn window_focused(&self) -> bool;
     /// Tell the person something, outside the window.
     fn show_notice(&self, notice: &Notice);
+    /// How long nobody has touched the computer, in any program.
+    fn idle(&self) -> Duration {
+        Duration::ZERO
+    }
+    /// Whether the screen is being kept on, as a film or a call does.
+    fn is_watching(&self) -> bool {
+        false
+    }
+    /// Whether this computer can tell who someone is (Windows Hello is set up).
+    fn can_ask_who(&self) -> bool {
+        false
+    }
+    /// Has the computer ask who this is, over the window. Returns when it is answered.
+    fn ask_who(&self, _why: &str) -> Who {
+        Who::NotSetUp
+    }
     /// The system's way of stopping the computer sleeping.
     fn awake_blocker(&self) -> Box<dyn Blocker>;
     /// The system's global shortcut registration.
@@ -911,6 +928,8 @@ pub struct Bridge {
     me: OnceLock<std::sync::Weak<Bridge>>,
     /// One backup at a time.
     backing_up: std::sync::atomic::AtomicBool,
+    /// Covered until the person says who they are (calls/away.rs).
+    locked: std::sync::atomic::AtomicBool,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
@@ -1119,6 +1138,7 @@ impl Bridge {
             antigravity: Arc::new(crate::model::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
             me: OnceLock::new(),
             backing_up: std::sync::atomic::AtomicBool::new(false),
+            locked: std::sync::atomic::AtomicBool::new(false),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1360,6 +1380,7 @@ impl Bridge {
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
             ("backup", _) => self.backup_calls(method, args),
+            ("lock", _) => self.lock_calls(method),
             ("taken", _) => self.space_calls(method),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),

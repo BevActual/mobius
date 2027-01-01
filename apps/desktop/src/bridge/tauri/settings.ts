@@ -13,6 +13,12 @@ export function settingsCalls(): SettingsBridge {
     settingsByMobius: {
       onChanged: (listener) => on<SettingByMobius[]>('mobius:settings-changed-by-mobius', listener),
     },
+    lock: {
+      state: () => call('lock', 'state', [], () => ({ locked: false, can: false })),
+      now: () => call('lock', 'now', [], () => ({ ok: false })),
+      open: () => call('lock', 'open', [], () => ({ open: false, busy: true })),
+      onChange: (listener) => on<boolean>('mobius:lock-changed', listener),
+    },
     taken: { look: () => call('taken', 'look', [], () => null) },
     backup: {
       state: () => call('backup', 'state', [], () => NO_BACKUP),

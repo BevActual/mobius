@@ -34,6 +34,7 @@ mod computer_scroll;
 mod fonts;
 mod system;
 mod autostart;
+mod away;
 mod default_browser;
 mod float;
 mod float_here;
@@ -103,6 +104,22 @@ impl SystemDialogs {
     }
 }
 impl Dialogs for SystemDialogs {
+    fn idle(&self) -> std::time::Duration {
+        away::idle()
+    }
+    fn is_watching(&self) -> bool {
+        away::is_watching()
+    }
+    fn can_ask_who(&self) -> bool {
+        away::can_ask_who()
+    }
+    fn ask_who(&self, why: &str) -> mobius_host::bridge::Who {
+        #[cfg(windows)]
+        let over = self.handle.windows().into_values().find(front::is).and_then(|w| w.hwnd()).or_else(|| self.window.hwnd()).unwrap_or(0);
+        #[cfg(not(windows))]
+        let over = 0;
+        away::ask_who(over, why)
+    }
     fn pick_text_file(&self) -> Option<PathBuf> {
         self.ask(|d| d.add_filter("Text", &["txt", "md", "json", "csv", "log", "rs", "ts", "tsx", "js", "py", "html", "css", "toml", "yaml", "yml"]).pick_file())
     }
@@ -757,6 +774,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     bridge.start_models();
     bridge.start_schedules();
     bridge.start_backups();
+    bridge.start_lock();
     // The core may have become ready before the bridge existed.
     bridge.on_core_status(core.status());
     if test_mode {

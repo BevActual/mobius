@@ -208,6 +208,8 @@ export interface PreferencesSettings {
   monthLimit: number;
   /** The percent of it at which Mobius says so; 0 for never. */
   monthTellAt: number;
+  /** Minutes without anyone at the computer after which Mobius is locked; 0 for never. */
+  lockAfter: number;
   /** How often everything is backed up: every night, every week, or never. */
   backupWhen: '' | 'night' | 'week';
   /** The folder or drive backups are kept on (an absolute path), or empty for none chosen. */
@@ -289,7 +291,7 @@ export const NOTICE_USUAL: Record<NoticeApp, NoticeHow> = { calendar: 'sound', m
 export const noticeOf = (p: Pick<PreferencesSettings, 'appNotices' | 'notifyDownloads'>, app: NoticeApp): NoticeHow =>
   app === 'browser' && !p.notifyDownloads ? 'off' : p.appNotices?.[app] ?? NOTICE_USUAL[app];
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -348,6 +350,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   messagesNoticesFrom: oneOf<PreferencesSettings['messagesNoticesFrom']>('everyone', 'direct'),
   monthLimit: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000,
   monthTellAt: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 95,
+  lockAfter: (v): v is number => [0, 5, 15, 30, 60].includes(v as number),
   backupWhen: oneOf<PreferencesSettings['backupWhen']>('', 'night', 'week'),
   backupTo: (v): v is string => typeof v === 'string' && v.length <= 1000 && (v === '' || /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(v)),
   websiteRules: isWebsiteRules,
@@ -396,6 +399,15 @@ export interface SettingsBridge {
   /** Settings Mobius changed because the person asked (settings_tools.rs), for the Undo that is shown. */
   settingsByMobius?: {
     onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
+  };
+  /** Mobius locked while the person is away, and opened again by the computer's own way of telling who they are. */
+  lock?: {
+    /** `can`: this computer has such a way (Windows Hello is set up). Without one Mobius never locks. */
+    state(): Promise<{ locked: boolean; can: boolean }>;
+    now(): Promise<{ ok: boolean }>;
+    /** Asks, and answers once the person has. `busy`: it could not ask now. */
+    open(): Promise<{ open: boolean; busy: boolean }>;
+    onChange(listener: (locked: boolean) => void): () => void;
   };
   /** What takes space on this computer's disk. Counted when asked, which takes a moment with many files. */
   taken?: { look(): Promise<SpaceTaken | null> };

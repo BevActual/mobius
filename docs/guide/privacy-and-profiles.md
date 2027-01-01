@@ -23,6 +23,20 @@ your requests were answered.
 **Key storage** says whether your keys are stored encrypted by Windows or, where that isn't possible, kept only until
 you quit.
 
+## Lock Mobius when you are away
+
+**Settings › Privacy › Lock Mobius when I am away** covers Mobius after 5, 15, 30 or 60 minutes without anyone at the
+keyboard or mouse. **Lock now** covers it at once. Press **Open** and say who you are to Windows Hello, with your PIN, face or
+finger, and everything is as you left it.
+
+- What Mobius is working on goes on while it is locked. If it needs an answer from you, it waits.
+- Notices say only that there is something new, not who wrote or what.
+- It does not lock while a film or a call keeps the screen on.
+- Closing Mobius and opening it again leaves it locked.
+- It keeps people from looking. It does not encrypt your files: someone who can use your Windows account can still find them in
+  its folders, so lock Windows too when you leave.
+- It needs Windows Hello. If you turn Windows Hello off while Mobius is locked, Mobius opens without asking.
+
 ## The activity log
 
 **Settings › What Mobius can do › Activity** is a record of what was asked, allowed and run. It never contains what

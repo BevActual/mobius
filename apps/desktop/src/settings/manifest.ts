@@ -525,6 +525,7 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'privacy', label: 'Privacy', rows: [
         row('privacy-report', 'Privacy report', 'What Mobius read and changed in the last seven days, by app, and where your requests are answered.', 'privacy', 'report', 'what was read', 'data', 'local', 'on device', 'where'),
+        row('lock-away', 'Lock Mobius when I am away', 'Opens again with Windows Hello. What it is working on goes on.', 'lock', 'away', 'idle', 'pin', 'password', 'fingerprint', 'face', 'hello', 'screen lock', 'timeout'),
         row('key-storage', 'Key storage', 'Whether your API key is stored encrypted by the system or only kept until you quit.', 'keychain', 'encrypted', 'secret'),
         row('web-content', 'Web content', 'Text from web pages is treated as untrusted and never as instructions.', 'prompt injection', 'untrusted', 'pages'),
         row('remove-data', 'Remove my data', 'Delete everything Mobius keeps on this computer, then close.', 'delete', 'erase', 'reset', 'wipe', 'uninstall', 'clear all', 'factory'),

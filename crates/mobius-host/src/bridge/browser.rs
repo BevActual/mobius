@@ -127,7 +127,7 @@ impl Bridge {
     }
 
     pub(super) fn focused(&self) -> bool {
-        self.dialogs.get().is_some_and(|d| d.window_focused())
+        !self.is_locked() && self.dialogs.get().is_some_and(|d| d.window_focused())
     }
 
     /// The window was brought to the front. If that follows closely on a notice about a conversation, the person most likely
@@ -158,6 +158,9 @@ impl Bridge {
         if let Some(c) = &notice.conversation {
             *lock(&self.last_notice) = Some((c.clone(), std::time::Instant::now()));
         }
+        // Who wrote and what they said stay covered with the rest.
+        let hidden = (notice.kind == "reminder" && self.is_locked()).then(|| Notice { title: "Mobius".into(), body: "Something new. Open Mobius to see it.".into(), ..notice.clone() });
+        let notice = hidden.as_ref().unwrap_or(notice);
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
             lock(&self.notices).push(notice.to_json());
         } else if let Some(d) = self.dialogs.get() {

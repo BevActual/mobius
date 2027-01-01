@@ -5482,6 +5482,7 @@ dependencies = [
  "url",
  "webkit2gtk",
  "windows 0.61.3",
+ "windows-future 0.2.1",
  "wry",
  "zeroize",
  "zune-jpeg",
