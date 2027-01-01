@@ -70,7 +70,7 @@ Longer documents, with an outline and comments.
 - **The bar** has three tools, all icons; rest the pointer on one for its name and keys. **Add** (+) puts in a picture,
   a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
   **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
-- **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
+- **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. Several lines also have **Use in…**, which puts them in a note, a slide or another app. A picture has
   **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
   columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
   choose **Right, words beside it** in its place to have the text run next to it.
@@ -114,7 +114,11 @@ Longer documents, with an outline and comments.
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
   Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too. Press a citation to see where
   the paper's own PDF comes closest to your sentence ([how it works](../guide/citations-that-show-the-passage.md)).
-- **Numbers that keep up**: a number pasted from a sheet or a notebook, and a notebook's figure, remember where they came
+- **A chart from a workbook** (**Add**): pick it from your workbooks' charts, and it goes in where the cursor is, as a picture.
+- **A checklist becomes tasks**: right-click it and choose **Make 4 tasks** (however many are still open), choose a few of its lines for
+  the same button over them, or use **Make tasks of its checklist** under the document's name. They go to your Inbox in Tasks, each
+  with the day its line says and a link back. Undo takes them out again, and the document stays as it is.
+- **Numbers that keep up**: a number pasted from a sheet or a notebook, a workbook's chart and a notebook's figure remember where they came
   from. When that changes, a card offers the new one, and nothing moves until you keep it
   ([how it works](../guide/numbers-that-keep-up.md)). Before you share, [Second look](../guide/second-look.md) also works
   p values out again and looks the papers you cite up.

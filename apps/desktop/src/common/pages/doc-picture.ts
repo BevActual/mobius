@@ -16,7 +16,7 @@ import { fileAddress, noteImage } from '../library/note-files';
 import { GRIPS, SIDE_NAMES, dragCrop, pictureCrop, tenth, within, type PictureCrop } from '../media/picture-crop';
 
 export type PicturePlace = 'center' | 'right' | 'beside left' | 'beside right';
-export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace; /** The notebook's figure it is (notebook-figure.ts). It stays in the file, never in a copy. */ from?: string }
+export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace; /** The notebook's figure or workbook's chart it is (notebook-figure.ts). It stays in the file, never in a copy. */ from?: string }
 
 export const PICTURE_PLACES: readonly { place: PicturePlace | undefined; label: string }[] = [
   { place: undefined, label: 'Left' }, { place: 'center', label: 'Center' }, { place: 'right', label: 'Right' },

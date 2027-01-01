@@ -19,10 +19,10 @@ a picture too. These are made only once the person has said where: the dialog sa
 in a new scene takes the place of the cube the scene starts with. A song's MP3 stays in Exports, and a Paint animation with
 sounds gives no film, as its film would be silent. Paint's film over Video's shots, Recorder's draft in Mail and "Send to Video" in 3D and Paint stay
 as they are: each does something a copy at the end does not.
-**Remembers where it came from:** a number copied from Sheets or a notebook's output, and a figure a notebook's code drew, into Docs (`number-source.ts`, `notebook-figure.ts`, `doc-from.ts`).
+**Remembers where it came from:** a number copied from Sheets or a notebook's output, a figure a notebook's code drew, and a workbook's chart, into Docs (`number-source.ts`, `notebook-figure.ts`, `sheet-chart.ts`, `doc-from.ts`).
 The document offers the new one when the source changes, and changes nothing by itself. Every copy that leaves is without the links. Andrew picked this on 31 December 2026.
 
-**Not yet:** a drag from card to card, and the same for whole tables and Mobius's own charts.
+**Not yet:** a drag from card to card, and the same for whole tables and the charts Mobius draws from a notebook's table.
 
 ## What there is today
 Each pair of apps has its own code. Recorder writes a draft in Mail, 3D and Paint write into Video, Rooms makes a 3D scene, the

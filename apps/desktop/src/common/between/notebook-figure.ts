@@ -4,7 +4,9 @@ import { pictureFile } from './handing';
 /**
  * A figure a notebook's code drew, remembered by the document it was put in (doc-picture.ts keeps `from …` in the
  * picture's comment): the notebook, the cell, which of its figures, and a print of how it was drawn. When the notebook
- * draws it differently, the document offers the new one. Charts Mobius draws from a table are not among these yet.
+ * draws it differently, the document offers the new one. A workbook's chart is kept the same way (sheet-chart.ts): its
+ * sheet, what tells the chart apart there, and a print of its numbers. Charts Mobius draws from a notebook's table are
+ * not among these yet.
  */
 export interface FigureFrom { path: string; cell: string; n: number; print: string }
 
@@ -13,7 +15,7 @@ export const figureText = (f: FigureFrom): string => `${f.path.split('/').map(pa
 export function readFigure(text: string | undefined): FigureFrom | null {
   const [path, cell, n, print] = (text ?? '').split(' ');
   try {
-    return path?.startsWith('notebooks/') && cell !== undefined && /^\d+$/.test(n ?? '') && print ? { path: decodeURIComponent(path), cell: decodeURIComponent(cell), n: Number(n), print } : null;
+    return (path?.startsWith('notebooks/') || path?.startsWith('sheets/')) && cell !== undefined && /^\d+$/.test(n ?? '') && print ? { path: decodeURIComponent(path), cell: decodeURIComponent(cell), n: Number(n), print } : null;
   } catch { return null; }
 }
 
@@ -51,5 +53,10 @@ async function readNotebook(path: string): Promise<string | null> {
   return got && !isNotesFailure(got) ? got.content : null;
 }
 
-export const figureName = (from: FigureFrom): string => from.path.split('/').pop()!.replace(/\.ipynb$/, '');
+/** Whether it is a workbook's chart, and not a notebook's figure. */
+export const isChart = (from: FigureFrom): boolean => from.path.startsWith('sheets/');
+export const figureName = (from: FigureFrom): string => {
+  const [, book = '', ...rest] = from.path.replace(/\.(ipynb|csv)$/, '').split('/'), last = rest.at(-1) ?? book;
+  return isChart(from) && last !== book ? `${book}, ${last}` : last;
+};
 export const figureFile = (png: string, title: string): Promise<File> => pictureFile(`data:image/png;base64,${png}`, title);

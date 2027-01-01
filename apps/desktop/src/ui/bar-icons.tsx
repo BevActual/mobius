@@ -23,6 +23,7 @@ export const BAR_ICONS = {
   task: barIcon('M3.5 5.6 4.8 7l2.4-2.800M3.5 13.100l1.3 1.4 2.4-2.800M10 5.600h6.500M10 13.100h6.5'),
   quote: barIcon('M5 8.500c0-2 1-3 2.5-3.500M5 8.500h2.500v3H5zM11 8.500c0-2 1-3 2.5-3.500M11 8.500h2.500v3H11z'),
   picture: barIcon('m4 14 4-3.5 3 2.5 2-1.5 3.5 2.5', <><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><circle cx="7.5" cy="8.3" r="1.1" /></>),
+  chart: barIcon('M3.5 16h13M5.5 16v-5M10 16V5M14.5 16V8.5'),
   table: barIcon('M3.5 8.500h13M3.5 12h13M8 4.500v11M12 4.500v11', <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />),
   row: barIcon('M3.5 8h13M3.5 12h13', <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />),
   column: barIcon('M8 4.500v11M12 4.500v11', <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />),
