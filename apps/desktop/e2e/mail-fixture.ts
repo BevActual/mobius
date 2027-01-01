@@ -16,9 +16,17 @@ const shut = (server: net.Server) => new Promise<void>((done) => {
 
 /** A tiny IMAP server for the tests: one account, an INBOX of the messages given, and a Sent mailbox. */
 export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; /** The password is another from now on, and who is signed in is put out. */ newPassword: (to: string) => void; close: () => Promise<void> }
-export interface FakeMessage { uid: number; flags: string; raw: string }
+export interface FakeMessage { uid: number; flags: string; raw: string; /** Older than what Mobius keeps: only a search finds it. */ old?: boolean }
 
-export async function startMailServers(password: string, messages: FakeMessage[]): Promise<MailFixture> {
+/** Whether a message meets a search (`FROM "rui" TEXT "lamp" UNSEEN …`), as a mail server reads it. */
+function meets(m: FakeMessage, command: string): boolean {
+  const head = m.raw.slice(0, m.raw.indexOf('\r\n\r\n')), line = (name: string) => (new RegExp(`^${name}: (.*)$`, 'im').exec(head)?.[1] ?? '').toLowerCase();
+  const asked = [...command.matchAll(/(TEXT|FROM|SUBJECT|OR TO) "((?:[^"\\]|\\.)*)"/g)];
+  return asked.every(([, key, value]) => (key === 'TEXT' ? m.raw : line(key === 'OR TO' ? 'To' : key!)).toLowerCase().includes(value!.toLowerCase()))
+    && (!/ UNSEEN\b/.test(command) || !m.flags.includes('Seen')) && (!/ FLAGGED\b/.test(command) || m.flags.includes('Flagged')) && (!command.includes('multipart/mixed') || head.includes('multipart/mixed'));
+}
+
+export async function startMailServers(password: string, messages: FakeMessage[], /** What is in the account's Archive, when it has one. */ archive?: FakeMessage[]): Promise<MailFixture> {
   const sent: string[] = [];
   const commands: string[] = [];
   // What the app put in Sent itself (APPEND), as a mail server keeps it.
@@ -53,24 +61,30 @@ export async function startMailServers(password: string, messages: FakeMessage[]
         const command = rest.join(' ');
         commands.push(command);
         const upper = command.toUpperCase();
-        const list = box === 'INBOX' ? messages : kept;
+        const list = box === 'INBOX' ? messages : box === 'Archive' ? archive ?? [] : kept;
         if (upper.startsWith('LOGIN')) socket.write(command.includes(`"${password}"`) ? `${tag} OK logged in\r\n` : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`);
         else if (upper === 'CAPABILITY') socket.write(`* CAPABILITY IMAP4rev1 IDLE\r\n${tag} OK done\r\n`);
         else if (upper === 'IDLE') {
           let known = list.length;
           idling = { tag: tag ?? '', watch: setInterval(() => { if (list.length !== known) { known = list.length; socket.write(`* ${known} EXISTS\r\n`); } }, 100) };
           socket.write('+ idling\r\n');
-        } else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${tag} OK done\r\n`);
-        else if (upper.startsWith('EXAMINE') || upper.startsWith('SELECT')) { box = command.includes('"Sent"') ? 'Sent' : 'INBOX'; socket.write(`* ${list.length} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`); }
+        } else if (upper.startsWith('LIST')) socket.write(`* LIST (\\HasNoChildren) "/" "INBOX"\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent"\r\n${archive ? '* LIST (\\HasNoChildren \\Archive) "/" "Archive"\r\n' : ''}${tag} OK done\r\n`);
+        else if (upper.startsWith('EXAMINE') || upper.startsWith('SELECT')) { box = command.includes('"Sent"') ? 'Sent' : archive && command.includes('"Archive"') ? 'Archive' : 'INBOX'; socket.write(`* ${list.length} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`); }
         else if (upper.startsWith('UID SEARCH HEADER')) socket.write(`* SEARCH ${list.filter((m) => m.raw.includes(command.split('"')[1] ?? '?')).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('APPEND')) { coming = { tag: tag ?? '', size: Number(/\{(\d+)\}$/.exec(command)?.[1] ?? 0) }; socket.write('+ go ahead\r\n'); }
-        else if (upper.startsWith('UID SEARCH')) socket.write(`* SEARCH ${list.map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
+        else if (upper.startsWith('UID SEARCH')) socket.write(`* SEARCH ${list.filter((m) => (upper.startsWith('UID SEARCH SINCE') ? !m.old : meets(m, command))).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
         else if (upper.startsWith('UID FETCH')) {
           const wanted = (command.split(' ')[2] ?? '').split(',').map(Number);
           const parts: Buffer[] = [];
           list.forEach((m, i) => {
             if (!wanted.includes(m.uid)) return;
             const body = Buffer.from(m.raw, 'utf8');
+            if (!command.includes('BODY.PEEK[]')) {
+              // For a list: the headers, and the start of the words.
+              const at = body.indexOf('\r\n\r\n') + 4, head = body.subarray(0, at), words = body.subarray(at, at + 4096);
+              parts.push(Buffer.from(`* ${i + 1} FETCH (UID ${m.uid} FLAGS (${m.flags}) INTERNALDATE "08-Nov-2026 09:02:00 +0000" BODYSTRUCTURE ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 1 1) BODY[HEADER] {${head.length}}\r\n`), head, Buffer.from(` BODY[TEXT]<0> {${words.length}}\r\n`), words, Buffer.from(')\r\n'));
+              return;
+            }
             parts.push(Buffer.from(`* ${i + 1} FETCH (UID ${m.uid} FLAGS (${m.flags}) INTERNALDATE "08-Nov-2026 09:02:00 +0000" BODY[] {${body.length}}\r\n`), body, Buffer.from(')\r\n'));
           });
           parts.push(Buffer.from(`${tag} OK done\r\n`));

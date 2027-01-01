@@ -114,9 +114,9 @@ pub fn parse(line: &[u8]) -> Res<Vec<Item>> {
     items(line, &mut at, false)
 }
 
-/// A string as IMAP wants it quoted.
+/// A string as IMAP wants it quoted. A line break in it would end the command and begin another: it is a space.
 pub fn quote(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    format!("\"{}\"", s.replace(|c: char| c.is_control(), " ").replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// Mailbox names are modified UTF-7 (RFC 3501 5.1.3): `&AOk-` is é.
@@ -168,6 +168,39 @@ pub struct Fetched {
     pub flags: Vec<String>,
     pub internal_date: String,
     pub raw: Vec<u8>,
+}
+
+/// How much of a message's words is read to show the start of them.
+const GLANCE: usize = 4096;
+
+/// One thing a search asks: `FROM` with a value, or `UNSEEN` with none. `bare`: the value is no string (a day).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ask {
+    pub key: &'static str,
+    pub value: Option<String>,
+    pub bare: bool,
+}
+
+/// A message as a list shows it: its headers and the start of its words (in `raw`), and what its files are called.
+#[derive(Debug, Clone)]
+pub struct Glance {
+    pub message: Fetched,
+    pub files: Vec<String>,
+}
+
+/// The names of the files a BODYSTRUCTURE tells of: every part's disposition is `("attachment" ("filename" "a.pdf"))`.
+fn files_in(part: &Item, out: &mut Vec<String>) {
+    let items = part.list();
+    if items.first().and_then(Item::text).is_some_and(|t| t.eq_ignore_ascii_case("attachment")) {
+        let about = items.get(1).map(Item::list).unwrap_or_default();
+        let name = about.chunks(2).find(|p| p[0].text().is_some_and(|k| k.to_ascii_lowercase().starts_with("filename"))).and_then(|p| p.get(1)?.text());
+        // A name sent encoded is told once the message is open.
+        out.push(name.filter(|n| !n.starts_with("=?") && !n.contains("''")).unwrap_or_else(|| "attachment".to_owned()));
+        return;
+    }
+    for i in items {
+        files_in(i, out);
+    }
 }
 
 pub fn tls_config() -> Res<Arc<rustls::ClientConfig>> {
@@ -309,6 +342,93 @@ impl Imap {
             let t = String::from_utf8_lossy(&line);
             if let Some(rest) = t.strip_prefix("* SEARCH") {
                 out.extend(rest.split_whitespace().filter_map(|n| n.parse::<u32>().ok()));
+            }
+        }
+        Ok(out)
+    }
+
+    /// UIDs in the open mailbox that meet every one of these, oldest first. Words outside ASCII go as literals, each once
+    /// the server asks for it, as quoted strings cannot hold them.
+    pub fn search(&mut self, asks: &[Ask]) -> Res<Vec<u32>> {
+        let plain = asks.iter().all(|a| a.value.as_deref().is_none_or(str::is_ascii));
+        self.tag += 1;
+        let tag = format!("m{}", self.tag);
+        let mut now = format!("{tag} UID SEARCH{}", if plain { "" } else { " CHARSET UTF-8" });
+        if asks.is_empty() {
+            now.push_str(" ALL");
+        }
+        for ask in asks {
+            now.push(' ');
+            now.push_str(ask.key);
+            let Some(value) = ask.value.as_deref() else { continue };
+            now.push(' ');
+            if value.is_ascii() {
+                now.push_str(&if ask.bare { value.to_owned() } else { quote(value) });
+                continue;
+            }
+            let value = value.replace(|c: char| c.is_control(), " ");
+            now.push_str(&format!("{{{}}}\r\n", value.len()));
+            self.write(&now)?;
+            loop {
+                let go = self.line()?;
+                if go.starts_with(b"+") {
+                    break;
+                }
+                if go.starts_with(tag.as_bytes()) {
+                    return Err(String::from_utf8_lossy(&go[tag.len()..]).trim().to_owned());
+                }
+            }
+            now = value;
+        }
+        now.push_str("\r\n");
+        self.write(&now)?;
+        let mut out = Vec::new();
+        for line in self.finish(&tag)? {
+            let t = String::from_utf8_lossy(&line);
+            if let Some(rest) = t.strip_prefix("* SEARCH") {
+                out.extend(rest.split_whitespace().filter_map(|n| n.parse::<u32>().ok()));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        Ok(out)
+    }
+
+    fn write(&mut self, text: &str) -> Res<()> {
+        let stream = self.reader.get_mut();
+        stream.write_all(text.as_bytes()).and_then(|()| stream.flush()).map_err(|e| e.to_string())
+    }
+
+    /// What a list shows of these messages: their headers, the start of their words and the names of their files. Nothing
+    /// is marked read, and no whole message is brought.
+    pub fn glance(&mut self, uids: &[u32]) -> Res<Vec<Glance>> {
+        if uids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let mut out = Vec::new();
+        for line in self.run(&format!("UID FETCH {set} (UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER] BODY.PEEK[TEXT]<0.{GLANCE}>)"))? {
+            let items = parse(&line)?;
+            if items.get(2).and_then(Item::text).is_none_or(|t| !t.eq_ignore_ascii_case("FETCH")) {
+                continue;
+            }
+            let mut g = Glance { message: Fetched { uid: 0, flags: Vec::new(), internal_date: String::new(), raw: Vec::new() }, files: Vec::new() };
+            let mut words = Vec::new();
+            for pair in items.get(3).map(Item::list).unwrap_or_default().chunks(2) {
+                let (Some(key), Some(value)) = (pair[0].text(), pair.get(1)) else { continue };
+                match key.to_ascii_uppercase().as_str() {
+                    "UID" => g.message.uid = value.text().and_then(|t| t.parse().ok()).unwrap_or(0),
+                    "FLAGS" => g.message.flags = value.list().iter().filter_map(Item::text).collect(),
+                    "INTERNALDATE" => g.message.internal_date = value.text().unwrap_or_default(),
+                    "BODYSTRUCTURE" => files_in(value, &mut g.files),
+                    k if k.starts_with("BODY[HEADER") => g.message.raw = value.bytes().map(<[u8]>::to_vec).unwrap_or_default(),
+                    k if k.starts_with("BODY[TEXT") => words = value.bytes().map(<[u8]>::to_vec).unwrap_or_default(),
+                    _ => {}
+                }
+            }
+            if g.message.uid != 0 {
+                g.message.raw.extend(words);
+                out.push(g);
             }
         }
         Ok(out)

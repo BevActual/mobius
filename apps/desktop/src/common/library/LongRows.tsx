@@ -23,13 +23,20 @@ export function drawnFirst(count: number, before: number, keep: number): number[
   return keep >= 0 && keep < count && !(first.length && keep < STRETCH) ? [...first, Math.floor(keep / STRETCH)] : first;
 }
 
+/** What the list scrolls in: a margin round the window alone counts for nothing inside it. A box that may scroll but is
+ *  as tall as what it holds is not it: the gaps would all be in it at once. */
+function scrollerOf(el: Element): Element | null {
+  for (let up = el.parentElement; up; up = up.parentElement) if (up.clientHeight < up.scrollHeight && /auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
+  return null;
+}
+
 function Gap({ height, onNear }: { height: number; onNear: () => void }) {
   const el = useRef<HTMLLIElement>(null);
   const near = useRef(onNear);
   near.current = onNear;
   useEffect(() => {
     if (!el.current || typeof IntersectionObserver === 'undefined') { near.current(); return undefined; }
-    const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) near.current(); }, { rootMargin: '1000px 0px' });
+    const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) near.current(); }, { root: scrollerOf(el.current), rootMargin: '1000px 0px' });
     seen.observe(el.current);
     return () => seen.disconnect();
   }, []);
