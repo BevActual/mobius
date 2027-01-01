@@ -149,6 +149,15 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
         if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ size: {}, shown: {}, kept: { list: true } }));
       }
     }, [...APPS.map((a) => a.id as string), 'canvas.edit']);
+    // The window starts on a page in the Browser, which had read what it keeps before this: it starts again with it.
+    const app = launched.shell.locator('.app');
+    await app.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+    if ((await app.first().getAttribute('data-app').catch(() => null)) === 'browser' && (await launched.shell.locator('.tab-title').count()) === 0) {
+      await launched.shell.reload();
+      await app.first().waitFor({ timeout: 20_000 });
+      await launched.shell.waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 }).catch(() => undefined);
+      if (!LOCAL) await launched.shell.locator('.tab-title').first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+    }
   }
   if (options.openMobius !== false && !setupScreens) {
     // The Mobius panel starts closed, so open it with its button, as a person would. An app with no Mobius button

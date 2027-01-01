@@ -104,7 +104,7 @@
 .address-rest { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-start; gap: 6px; padding: 0 var(--sp-3); pointer-events: none; color: var(--ink); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
 .address-rest > span { overflow: hidden; text-overflow: ellipsis; }
 .address-rest .address-host { flex: none; max-width: 60%; font-weight: var(--fw-medium); }
-.address-rest .address-path { flex: 0 1 auto; min-width: 0; color: var(--muted); }
+.address-rest .address-path { flex: 0 1 auto; min-width: 0; color: color-mix(in srgb, var(--muted) 50%, var(--ink)); }
 .address-rest svg { flex: none; width: var(--sp-3); height: var(--sp-3); fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .address input { text-overflow: ellipsis; }
 .address[data-editing] input { text-align: left; }

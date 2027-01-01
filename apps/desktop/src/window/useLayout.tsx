@@ -105,7 +105,7 @@ export function useLayout(w: WithWorkTabs) {
   // kept, as for Mail.
   const mobiusDocked = chatOpen && appearance.value.rightSidebar !== 'floating';
   // The Browser in half the window (beside Code's preview, say) starts without its tabs, so the page has the pane's room;
-  // the Panels menu brings them back, and that choice is kept.
+  // they open over it, also for someone who keeps them at the side.
   const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && split ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   // With the Desk on, these apps have no side bar: their list opens over the page, from the file's name (docs/design/desk.md).
   // Messages keeps its conversations beside the open one: going from one to the next is the work.
@@ -117,7 +117,7 @@ export function useLayout(w: WithWorkTabs) {
   const openIn: Partial<Record<string, string>> = { [app]: openHere, mail: JSON.stringify(mail.view), photo: `${photos.album ?? ''}|${photos.open?.path ?? ''}|${photos.browsing}` };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
     { id: 'list', name: id === 'agent' ? homeListName : name, dock: 'left', shown: listShown(id), render: () => ownListRef.current(id as AppId) },
-  ].map((p): PanelSpec => (id !== 'agent' ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(stands(id) ? { stands: true } : id === 'notes' ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
+  ].map((p): PanelSpec => (id !== 'agent' ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(id === 'browser' && split ? { tight: true } : {}), ...(stands(id) ? { stands: true } : id === 'notes' ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')

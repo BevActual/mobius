@@ -22,6 +22,7 @@ test('the window comes back by itself when its page\'s process ends', async () =
   await ended;
   let again: Page | undefined;
   await expect.poll(async () => { again = await mainWindowAgain(mobius!.app); return !!again; }, { timeout: 20_000 }).toBe(true);
+  await again!.waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 });
   // It shows the app and reaches Rust: going to another app works.
   await goTo(again!, 'Tasks');
   await goTo(again!, 'Notes');
