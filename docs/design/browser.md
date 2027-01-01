@@ -26,6 +26,13 @@ closes, by you or by Today clearing itself, is remembered (the last 25, on this 
 latest under **Recently closed**, above the days; one Today closed says "Cleared by Today" in place of its time. A click
 opens it again in a new tab. Clear history forgets these too.
 
+## A link to words on a page
+
+A link to a page that is already open brings its tab forward, at the place the link names (`#prices`, or `#:~:text=` and
+the words), without loading the page again (`placeIn`, `common/between/web-link.ts`). Words the page no longer has leave it
+where it opens. When Mobius writes a link whose place is a number of `browser.look`'s (a link that ends in `#29`), which is no
+place on the page, the link is saved leading to the words it stands beside (`files/page_numbers.rs`).
+
 ## Copy the address (round 2)
 
 Ctrl+Shift+C copies the page's address and says "Copied the link", as Arc's Copy URL (Cmd+Shift+C) does.
