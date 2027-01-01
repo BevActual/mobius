@@ -280,8 +280,8 @@ test('a third way is tried beside the two, and keeping one leaves the other to t
   await dialog.getByRole('button', { name: 'Keep March' }).click();
   await expect(three).toHaveCount(0);
   await expect(ways()).toHaveCount(0);
-  expect(kept('docs/Kestrel/Build brief.md')).toContain('March 8');
-  expect(kept('notes/Kestrel/Supplier notes.md')).toContain('14th');
+  await expect.poll(() => kept('docs/Kestrel/Build brief.md')).toContain('March 8');
+  await expect.poll(() => kept('notes/Kestrel/Supplier notes.md')).toContain('14th');
   await expect(shell().getByRole('button', { name: 'Put “As planned” back' })).toBeVisible();
   await screen('three-kept');
   await shell().getByRole('button', { name: 'Try it again' }).click();
@@ -435,6 +435,7 @@ test('events are moved the other way over the real calendar, and whoever must he
   await screen('events-keep');
   await dialog.getByRole('button', { name: 'Keep March' }).click();
   await expect(both).toHaveCount(0);
+  await expect.poll(() => kept('calendar/Calendar.ics')).toContain('DTSTART:20270311T090000');
   const now = kept('calendar/Calendar.ics');
   expect(now).toContain('DTSTART:20270311T090000');
   expect(now).toContain('DTSTART:20270310T090000');

@@ -40,7 +40,7 @@ const commit = (words: string, control: string) => (t: Told) => callsTool('brows
 const ends = (text: string) => expect(log().locator('.msg.assistant').last()).toHaveText(text, { timeout: 20_000 });
 
 // The same tools on made-up sites, whole jobs: websites.spec.ts. Here they work in the app's own browser.
-test('filling in a page asks once for the site, and it is done there', async () => {
+test('filling in a page asks once for the site, and it is done there', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([look(), act((t) => [{ do: 'fill', n: t.n('"Search"'), text: 'blue shoes' }]), act((t) => [{ do: 'press', n: t.n('More details') }]), say('Done.')]);
   await ask('search for shoes');
   const approval = card('browser.act');
@@ -53,7 +53,7 @@ test('filling in a page asks once for the site, and it is done there', async () 
   expect(await outText()).toBe('clicked-more');
 });
 
-test('a step that may not be taken back is asked about every time', async () => {
+test('a step that may not be taken back is asked about every time', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([look(), commit('Press me', 'Press me'), say('Pressed.')]);
   await ask('press it');
   await expect(card('browser.commit')).toContainText('Press Press me?');
@@ -71,7 +71,7 @@ test('a password field is never typed into', { tag: '@shell', annotation: { type
   expect(await inPage('document.getElementById("pw").value')).toBe('');
 });
 
-test('Not now leaves the page alone', async () => {
+test('Not now leaves the page alone', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([look(), act((t) => [{ do: 'fill', n: t.n('"Search"'), text: 'nope' }]), say('Understood.')]);
   await ask('type');
   await card('browser.act').getByRole('button', { name: 'Not now' }).click();
