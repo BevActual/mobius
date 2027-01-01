@@ -2,7 +2,7 @@ import type { ChatAccount, ChatChannel, ChatMessage, ChatService, ContextItem, S
 import { MAX_CONTEXT_ITEM_CHARS } from '@mobius/shared';
 import { dayLabel, daysFrom, timeLabel, weekdayLabel } from '../../common/time/dates';
 
-export const SERVICE_NAMES: Record<ChatService, string> = { slack: 'Slack', matrix: 'Matrix', teams: 'Teams', discord: 'Discord', telegram: 'Telegram' };
+export const SERVICE_NAMES: Record<ChatService, string> = { slack: 'Slack', matrix: 'Matrix', teams: 'Teams', discord: 'Discord', telegram: 'Telegram', phone: 'Phone' };
 
 /** How a channel is named in lists and headings: `#general` for a channel, the person's name for a direct message. */
 export const channelLabel = (c: Pick<ChatChannel, 'name' | 'kind'>): string => (c.kind === 'channel' ? `#${c.name.replace(/^#/, '')}` : c.name);

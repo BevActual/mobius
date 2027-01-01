@@ -345,7 +345,7 @@ export function useMessages(active = true) {
     link: api?.permalink !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
     // Changing and deleting the person's own messages: Slack's and Matrix's.
     edit: api?.edit !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
-    remove: api?.deleteMessage !== undefined && (account?.service === 'slack' || account?.service === 'matrix'),
+    remove: api?.deleteMessage !== undefined && (account?.service === 'phone' || account?.service === 'slack' || account?.service === 'matrix'),
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };

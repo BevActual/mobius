@@ -924,7 +924,15 @@ impl Bridge {
                 _ => Err("That isn't your team's chat.".to_owned()),
             },
             "markRead" => match (text(0), text(1), text(2)) {
-                (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
+                (Some(a), Some(c), Some(ts)) => {
+                    let waited = accounts.phone_line(a).is_some_and(|line| !accounts.calls.waiting(a, &line).is_empty());
+                    accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })).inspect(|_| {
+                        // Needs you lists a call until it is read. Said only then, as reading is asked for on each change.
+                        if waited && accounts.phone_line(a).is_some_and(|line| accounts.calls.waiting(a, &line).iter().all(|w| w["channel"] != c)) {
+                            changed(a, Some(c));
+                        }
+                    })
+                }
                 _ => Err("a conversation is needed".to_owned()),
             },
             "markUnread" => match (text(0), text(1), text(2)) {

@@ -35,11 +35,13 @@ pub struct Call {
     ears: Ears,
     over: Arc<AtomicBool>,
     began: Instant,
+    /// How long they were quiet before the last thing heard.
+    pub paused: Duration,
 }
 
 impl Call {
     pub(crate) fn new(caller: Caller, media: Media, over: Arc<AtomicBool>) -> Call {
-        Call { caller, media, ears: Ears::default(), over, began: Instant::now() }
+        Call { caller, media, ears: Ears::default(), over, began: Instant::now(), paused: Duration::ZERO }
     }
 
     pub fn lasted(&self) -> Duration {
@@ -84,7 +86,12 @@ impl Call {
         loop {
             match self.media.next(TICK) {
                 Some(frame) => {
-                    if let Some(turn) = self.ears.hear(&frame) {
+                    let was = self.ears.speaking();
+                    let turn = self.ears.hear(&frame);
+                    if !was && self.ears.speaking() {
+                        self.paused = began.elapsed();
+                    }
+                    if let Some(turn) = turn {
                         return words(turn);
                     }
                 }

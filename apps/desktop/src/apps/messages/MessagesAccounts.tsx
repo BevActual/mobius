@@ -1,3 +1,4 @@
+import { PhoneLine } from './PhoneLine';
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type ChatAccount, type MatrixVerification } from '@mobius/shared';
 import { Row, Empty } from '../../settings/primitives';
@@ -114,7 +115,7 @@ export function MessagesAccountsSettings({ highlight }: { highlight?: boolean })
                     </>
                   ) : (
                     <>
-                      {a.status === 'signed-out' && a.service !== 'telegram' && <button type="button" className="btn" aria-label={`Sign in to ${a.name} again`} disabled={waiting !== null || (a.service === 'slack' && notSetUp) || (a.service === 'teams' && teamsNotSetUp)} onClick={() => again(a)}>Sign in again</button>}
+                      {a.status === 'signed-out' && a.service !== 'telegram' && a.service !== 'phone' && <button type="button" className="btn" aria-label={`Sign in to ${a.name} again`} disabled={waiting !== null || (a.service === 'slack' && notSetUp) || (a.service === 'teams' && teamsNotSetUp)} onClick={() => again(a)}>Sign in again</button>}
                       <button type="button" className="btn" aria-label={`Remove ${a.name}`} onClick={() => setRemoving(a.id)}>Remove…</button>
                     </>
                   )}
@@ -159,6 +160,7 @@ export function MessagesAccountsSettings({ highlight }: { highlight?: boolean })
             </form>
           )}
           {!waiting && api.telegramSignIn && <TelegramSignIn onDone={() => void load()} />}
+          {!waiting && api.phoneConnect && <PhoneLine onDone={() => void load()} />}
         </>
       )}
     </Row>

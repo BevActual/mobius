@@ -14,6 +14,7 @@ import { undoSendMs } from '../../apps/mail/mail-prefs';
 import { splitBody } from '../../apps/mail/mail-body';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
 import { useWatches } from '../../common/watch/watches';
+import { useCallsWaiting } from '../../apps/messages/calls-waiting';
 import { openTold, WATCHING } from '../../common/watch/open-told';
 import { appForFile } from '../../common/between/open-file';
 import { doneText, type BackgroundDone } from '../../mobius/background';
@@ -76,6 +77,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const follow = useFollowUps();
   const jobs = useServerJobs();
   const { told } = useWatches();
+  const calls = useCallsWaiting();
   const [undo, setUndo] = useState<DeskUndo | null>(null);
   useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), undo.ms ?? UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
   const away = useAway();
@@ -230,6 +232,12 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       more: [...(file && !file.startsWith('files/') ? [{ label: 'Show in its folder', run: () => void api?.show(t.id) }] : []), ...(page || !t.blind ? [{ label: 'What Mobius watches for', run: () => { window.dispatchEvent(new Event(WATCHING)); } }] : []), { label: 'Put away', separated: true, run: () => void read() }] };
   };
 
+  // ---- Calls Mobius answered with something in them for the person. Opening one reads it.
+  const callNeed = (c: typeof calls[number]): Need => {
+    const open = () => openTarget({ app: 'messages', account: c.account, channel: c.channel, message: c.id, title: c.name });
+    return { key: `call:${c.id}`, at: c.at, app: 'messages', title: c.title, line: [`${c.name} called`, c.line].filter(Boolean).join('. '), verb: 'Open', open, act: open, more: [{ label: 'Put away', run: () => void window.mobius.messages?.markRead(c.account, c.channel, c.id) }] };
+  };
+
   const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
   const setup: Need[] = space ? [] : [
@@ -251,6 +259,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
         more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void no() }] : [] };
     }),
     ...(space ? [] : [...told].reverse()).map(toldNeed),
+    ...(space ? [] : [...calls].reverse()).map(callNeed),
     ...lockedOut,
     ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
     ...(foresight ? ready.map(readyNeed) : []),
@@ -278,7 +287,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + calls.length + lockedOut.length + lines.length + all.length);
 
   // The row that was open has gone: come back by Undo, it is a row again.
   const gone = opened !== null && ![...needs, ...aways].some((n) => n.key === opened.key);
