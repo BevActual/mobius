@@ -125,6 +125,10 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'How Mobius hears you, and how it sounds.',
     keywords: ['models', 'speech', 'talk'],
     subpages: [
+      { id: 'devices', label: 'Microphone and speaker', rows: [
+        row('voice-microphone', 'Microphone', 'Used for talking, dictation, meetings and recordings.', 'mic', 'input', 'headset', 'device', 'microphone'),
+        row('voice-speaker', 'Speaker', 'What Mobius\'s voice comes from.', 'output', 'headphones', 'device', 'speakers', 'earphones'),
+      ] },
       { id: 'speaking', label: 'Speaking', rows: [
         row('speak-pick', 'Voice', 'Pick how Mobius sounds. Pressing a voice plays it.', 'voice', 'voices', 'speaker', 'narrator', 'man', 'woman', 'sample', 'my voices'),
         row('speak-new', 'New voice', 'Describe a voice, or copy one from a recording.', 'custom voice', 'make a voice', 'describe a voice', 'clone', 'copy', 'record', 'recording', 'character', 'villain'),

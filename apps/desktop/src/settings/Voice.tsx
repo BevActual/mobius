@@ -16,6 +16,7 @@ import { Select } from '../ui';
 import { Slider } from '../ui/Slider';
 import { useSpeech } from '../mobius/useSpeech';
 import { AdvancedSection, AppearanceSection, RemoveDataRow, SafetySection, Toggle, type SectionProps } from './sections';
+import { chooseSound, useChosenSound, useDevices, type SoundKind } from '../common/media/sound-devices';
 
 const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [
   { id: 'device', label: 'This computer (free)' },
@@ -398,11 +399,36 @@ function PickVoice({ preferences, own, status, onChange }: { preferences: Prefer
 }
 
 /** Who listens when you dictate, and who speaks answers aloud: each with its own service and a fallback. */
+/** The microphone and the speaker, by their own names; each list is looked up only once its row is reached for. */
+function SoundDevices({ path, highlight }: { path: (row: string) => string; highlight: string | null }) {
+  return (
+    <>
+      <SoundDevicePick kind="microphone" path={path('voice-microphone')} highlight={highlight === 'voice-microphone'} />
+      <SoundDevicePick kind="speaker" path={path('voice-speaker')} highlight={highlight === 'voice-speaker'} />
+    </>
+  );
+}
+function SoundDevicePick({ kind, path, highlight }: { kind: SoundKind; path: string; highlight: boolean }) {
+  const [on, setOn] = useState(false);
+  const mic = kind === 'microphone', chosen = useChosenSound(kind), list = useDevices(mic ? 'audioinput' : 'audiooutput', on);
+  const gone = on && chosen !== null && list.length > 0 && !list.some((d) => d.id === chosen.id);
+  const all = chosen && !list.some((d) => d.id === chosen.id) ? [...list, chosen] : list;
+  const title = mic ? 'Microphone' : 'Speaker';
+  return (
+    <Row path={path} title={title} highlight={highlight} description={`${mic ? 'Used for talking, dictation, meetings and recordings.' : 'What Mobius’s voice comes from. Music, films and web pages use the one Windows has chosen.'}${gone ? ` ${chosen.name} isn’t connected, so the one Windows has chosen is used.` : ''}`}>
+      <span onPointerEnter={() => setOn(true)} onFocus={() => setOn(true)}>
+        <Select label={title} hideLabel value={chosen?.id ?? ''} choices={[{ value: '', label: 'The one Windows uses' }, ...all.map((d) => ({ value: d.id, label: d.name }))]} onChange={(id) => chooseSound(kind, all.find((d) => d.id === id) ?? null)} />
+      </span>
+    </Row>
+  );
+}
+
 export function VoiceSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => settingPath('voice', subpage, row);
   const set = (change: Partial<PreferencesSettings>) => void onPreferences(change);
   const [voiceStatus] = useDeviceModel(deviceVoiceModel(preferences.speakVoice));
   const urlProblem = 'Use an address starting with http:// or https://, with no spaces.';
+  if (subpage === 'devices') return <SoundDevices path={path} highlight={highlight} />;
   if (subpage === 'speaking') {
     const local = preferences.speakWith === 'local' || preferences.speakFallback === 'local';
     const device = preferences.speakWith === 'device' || preferences.speakFallback === 'device';

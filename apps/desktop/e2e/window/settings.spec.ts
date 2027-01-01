@@ -1032,6 +1032,28 @@ test('a website has a rule of its own, and every website is asked about once for
   await expect(page().locator('[data-setting="safety.differs.website-rules"]')).toHaveAttribute('data-highlight', 'true');
 });
 
+test('the microphone and the speaker are chosen by name, looked up only when reached for', async () => {
+  await start([]);
+  await shell().evaluate(() => {
+    const w = window as unknown as { looked: number; asked: unknown[] };
+    w.looked = 0; w.asked = [];
+    navigator.mediaDevices.enumerateDevices = () => { w.looked += 1; return Promise.resolve([['audioinput', 'default', 'Default'], ['audioinput', 'm1', 'Desk microphone'], ['audiooutput', 's1', 'Headphones']].map(([kind, deviceId, label]) => ({ kind, deviceId, label, groupId: '', toJSON: () => ({}) })) as MediaDeviceInfo[]); };
+    navigator.mediaDevices.getUserMedia = (ask) => { w.asked.push(ask?.audio); return Promise.reject(new DOMException('no', 'NotFoundError')); };
+  });
+  await openSettings();
+  await go('Voice');
+  const mic = page().getByRole('combobox', { name: 'Microphone' });
+  await expect(mic).toHaveText('The one Windows uses');
+  expect(await shell().evaluate(() => (window as unknown as { looked: number }).looked)).toBe(0);
+  await mic.click();
+  await expect(shell().getByRole('option')).toHaveText(['The one Windows uses', 'Desk microphone']);
+  await shell().getByRole('option', { name: 'Desk microphone' }).click();
+  await expect(mic).toHaveText('Desk microphone');
+  await page().getByRole('combobox', { name: 'Speaker', exact: true }).click();
+  await shell().getByRole('option', { name: 'Headphones' }).click();
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.sound-devices'))).toBe('{"microphone":{"id":"m1","name":"Desk microphone"},"speaker":{"id":"s1","name":"Headphones"}}');
+});
+
 test('a limit for the month shows how far it has come, says so, and stops what is paid for', async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-month-'));
   const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
