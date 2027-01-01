@@ -21,7 +21,10 @@ fn many(count: usize, one: &str) -> String {
 fn count(path: &str, text: &str) -> Option<String> {
     let folder = path.split('/').next()?;
     if folder == "slides" && path.ends_with(".md") {
-        return Some(many(mobius_workspace::look::slide_count(text), "slide"));
+        let slides = mobius_workspace::look::slide_count(text);
+        // Every slide written under the one before, with no line between them: all of it is on one slide.
+        let run_on = slides == 1 && text.lines().filter(|l| l.starts_with("### ") || l.starts_with("## ")).count() > 2;
+        return Some(many(slides, "slide") + if run_on { ": nothing parts them. Put a line with only --- between one slide and the next" } else { "" });
     }
     if !path.ends_with(".json") && !path.ends_with(".ipynb") {
         return None;
@@ -58,6 +61,7 @@ mod tests {
     #[test]
     fn a_new_file_is_counted_in_the_words_of_its_app() {
         assert_eq!(count("slides/Work/Q3.md", "<!-- theme: {} -->\n\n## One\n\n---\n\n## Two\n").unwrap(), "2 slides");
+        assert!(count("slides/Work/Q3.md", "### One\n- a\n\n### Two\n- b\n\n### Three\n- c\n").unwrap().starts_with("1 slide: nothing parts them."));
         assert_eq!(count("cards/A/B.json", &example(include_str!("../../../../docs/agent/cards.md")).to_string()).unwrap(), "3 cards");
         assert_eq!(count("forms/A/B.json", &example(include_str!("../../../../docs/agent/forms.md")).to_string()).unwrap(), "5 questions");
         assert_eq!(count("circuits/A/B.json", &example(include_str!("../../../../docs/agent/circuits.md")).to_string()).unwrap(), "4 parts, 5 wires");
