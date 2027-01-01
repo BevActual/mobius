@@ -373,6 +373,7 @@ export function parsePreferencesPatch(value: unknown): Partial<PreferencesSettin
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface BackupState {
+  /** Where this computer's own are, in `to`. */ root?: string | null;
   to: string;
   /** Whether that folder or drive is there now. */
   there: boolean;

@@ -33,6 +33,9 @@ const ASKED: &str = "go-back.json";
 const WENT: &str = "went-back.json";
 /// In the data folder: what is about to take its place. Everything is in it before anything is replaced.
 const READY: &str = ".going-back";
+/// What is replaced goes to a folder in `backups` with the time in front of this. Those stay until the person takes them
+/// out: they can hold the only copy of newer work.
+pub(crate) const REPLACED: &str = "before going back";
 /// Written when all of it is there.
 const WHOLE: &str = "whole.json";
 const SERVERS: &str = "mcp.json";
@@ -74,6 +77,15 @@ struct List {
     about: Backup,
     /// Every file by its place in the backup, with `/`.
     all: BTreeMap<String, Stat>,
+}
+
+/// What `WHOLE` says: which backup it is, and the folder that what it replaces goes to. A start that goes on with one that
+/// was cut off uses the same folder, and every going back has its own.
+#[derive(Serialize, Deserialize)]
+struct Whole {
+    #[serde(flatten)]
+    about: Backup,
+    aside: String,
 }
 
 /// Where this computer's backups are in the place the person chose.
@@ -120,6 +132,12 @@ pub fn save(data: &Path, root: &Path, version: &str, copy_db: CopyDb) -> io::Res
     let id = next_id(root);
     let mut missed = Vec::new();
     let now = what_is_there(data, &mut missed)?;
+    // A folder that could not be read stands for the files the backup before has of it.
+    missed = missed.into_iter().flat_map(|name| {
+        let inside = format!("{FILES}/{name}/");
+        let had: Vec<String> = old.map(|o| o.keys().filter(|k| k.starts_with(&inside)).map(|k| k[FILES.len() + 1..].to_owned()).collect()).unwrap_or_default();
+        if had.is_empty() { vec![name] } else { had }
+    }).collect();
     let mut all: BTreeMap<String, Stat> = BTreeMap::new();
 
     // What is gone moves first, so a name that only changed its capitals is free again. What is there and on no list
@@ -229,7 +247,7 @@ fn back(data: &Path, what: &Value) -> Result<(Backup, usize), String> {
     let ready = data.join(READY);
     let whole = ready.join(WHOLE);
     // A start that was cut off while it put things in their places goes on with that, with or without the drive.
-    let about: Backup = if let Some(about) = crate::read_json(&whole) { about } else {
+    let Whole { about, aside } = if let Some(whole) = crate::read_json(&whole) { whole } else {
         if !root.is_dir() {
             return Err("The drive with the backup is not connected. Nothing was changed.".into());
         }
@@ -246,10 +264,11 @@ fn back(data: &Path, what: &Value) -> Result<(Backup, usize), String> {
             let from = find(&root, id, name).ok_or("This backup is not whole.")?;
             bring(&from, &ready.join(name), *stat, || Ok(())).map_err(|e| format!("The backup could not be copied back: {e}. Nothing was changed."))?;
         }
-        crate::json(&whole, &about).map_err(|e| e.to_string())?;
-        about
+        let ready = Whole { about, aside: free_name(&data.join(before_update::FOLDER), &format!("{} {REPLACED}", stamp())) };
+        crate::json(&whole, &ready).map_err(|e| e.to_string())?;
+        ready
     };
-    let aside = data.join(before_update::FOLDER).join(format!("{} before going back", about.id));
+    let aside = data.join(before_update::FOLDER).join(aside);
     let mut files = 0;
     for (part, home) in [(MOBIUS, data.to_path_buf()), (FILES, data.join("workspace"))] {
         let mut waiting = Vec::new();
@@ -264,17 +283,23 @@ fn back(data: &Path, what: &Value) -> Result<(Backup, usize), String> {
     Ok((about, files))
 }
 
-/// One file takes its place; what was there, and a database's journal with it, moves aside.
+/// The name, or the first with a number after it that nothing there has.
+fn free_name(folder: &Path, name: &str) -> String {
+    std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name} ({n})"))).find(|n| !folder.join(n).exists()).unwrap_or_else(|| name.to_owned())
+}
+
+/// One file takes its place; what was there, and a database's journal with it, moves aside. Nothing that was moved aside
+/// before is ever replaced: if a start was cut off and the file was made again since, both are kept.
 fn put(from: &Path, to: &Path, kept: &Path) -> io::Result<()> {
     for folder in [to.parent(), kept.parent()].into_iter().flatten() {
         fs::create_dir_all(folder)?;
     }
     let beside = |p: &Path, end: &str| { let mut n = p.as_os_str().to_owned(); n.push(end); PathBuf::from(n) };
-    for end in ["", "-wal", "-shm", "-journal"] {
-        let (was, goes) = (beside(to, end), beside(kept, end));
-        if (end.is_empty() || is_db(to)) && was.exists() && !goes.exists() {
-            crate::patiently(|| fs::rename(&was, &goes))?;
-        }
+    let there: Vec<&str> = ["", "-wal", "-shm", "-journal"].into_iter().filter(|end| (end.is_empty() || is_db(to)) && beside(to, end).exists()).collect();
+    let taken = |n: &str| there.iter().any(|end| beside(kept, &format!("{n}{end}")).exists());
+    let number = std::iter::once(String::new()).chain((2..).map(|n| format!(" ({n})"))).find(|n| !taken(n)).unwrap_or_default();
+    for end in there {
+        crate::patiently(|| fs::rename(beside(to, end), beside(kept, &format!("{number}{end}"))))?;
     }
     crate::patiently(|| fs::rename(from, to))
 }
@@ -286,6 +311,11 @@ type There = BTreeMap<String, (PathBuf, Stat)>;
 fn what_is_there(data: &Path, missed: &mut Vec<String>) -> io::Result<There> {
     let mut found = Vec::new();
     let workspace = data.join("workspace");
+    if let Err(e) = fs::read_dir(&workspace)
+        && e.kind() != ErrorKind::NotFound
+    {
+        return Err(Error::new(e.kind(), format!("Your files could not be read: {e}")));
+    }
     walk(&workspace, "", &|name, is_folder| !(is_folder && MADE_AGAIN.contains(&name.rsplit('/').next().unwrap_or(name))) && !name.eq_ignore_ascii_case(VAULTS) && !name.to_ascii_lowercase().ends_with(".kdbx"), &mut found, missed);
     let mut all: There = found.into_iter().map(|(name, stat)| (format!("{FILES}/{name}"), (workspace.join(&name), stat))).collect();
     for file in before_update::what_to_copy(data).into_iter().chain([PathBuf::from("last-version")]) {
@@ -364,22 +394,33 @@ fn stat_of(m: &fs::Metadata) -> Stat {
     (m.len(), m.modified().map_or(0, ms))
 }
 
-/// Every file under a folder by its place in it. Links are not followed: they can lead anywhere.
+/// Every file under a folder by its place in it. Links are not followed: they can lead anywhere. A folder that can't be read
+/// is missed by its own name: what is in it is not known, which is not the same as gone.
 fn walk(folder: &Path, at: &str, take: &dyn Fn(&str, bool) -> bool, found: &mut Vec<(String, Stat)>, missed: &mut Vec<String>) {
-    let Ok(read) = fs::read_dir(folder) else { return };
+    let read = match fs::read_dir(folder) {
+        Ok(read) => read,
+        Err(e) => {
+            if e.kind() != ErrorKind::NotFound { missed.push(at.to_owned()) }
+            return;
+        }
+    };
     for entry in read.flatten() {
         let name = entry.file_name();
         // A name that is no text can't be on a list.
         let Some(name) = name.to_str() else { missed.push(name.to_string_lossy().into_owned()); continue };
         let place = if at.is_empty() { name.to_owned() } else { format!("{at}/{name}") };
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(kind) = entry.file_type() else { missed.push(place); continue };
         if kind.is_symlink() || name.ends_with(crate::UNFINISHED) || name.ends_with(".part") || !take(&place, kind.is_dir()) {
             continue;
         }
         if kind.is_dir() {
             walk(&entry.path(), &place, take, found, missed);
-        } else if let Ok(m) = entry.metadata() {
-            found.push((place, stat_of(&m)));
+        } else {
+            match entry.metadata() {
+                Ok(m) => found.push((place, stat_of(&m))),
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(_) => missed.push(place),
+            }
         }
     }
 }
@@ -506,6 +547,12 @@ mod tests {
         }
         fn read(&self, name: &str) -> String { fs::read_to_string(self.data().join(name)).unwrap() }
         fn save(&self) -> Backup { save(&self.data(), &self.root(), "1.0.0", &|a, b| fs::copy(a, b).map(|_| ())).unwrap() }
+        /// What every going back moved aside.
+        fn kept(&self) -> Vec<String> {
+            let mut all = Vec::new();
+            walk(&self.data().join("backups"), "", &|_, _| true, &mut all, &mut Vec::new());
+            all.iter().map(|(n, _)| self.read(&format!("backups/{n}"))).collect()
+        }
         fn back(&self, id: &str) -> Value {
             ask(&self.data(), &self.root(), id).unwrap();
             go_back(&self.data());
@@ -533,7 +580,7 @@ mod tests {
         assert_eq!((t.read("workspace/docs/Plan.md"), t.read("conversations.db")), ("first".into(), "threads one".into()));
         // What was made since stays, and what was replaced is kept.
         assert_eq!(t.read("workspace/New.md"), "new");
-        assert_eq!(t.read(&format!("backups/{} before going back/Files/docs/Plan.md", one.id)), "second, longer");
+        assert!(t.kept().contains(&"second, longer".to_owned()));
         t.back(&three.id);
         assert_eq!(t.read("workspace/docs/Plan.md"), "third one, longer still");
         assert!(went(&t.data()).is_none() && !t.data().join(ASKED).exists() && !t.data().join(READY).exists());
@@ -613,11 +660,44 @@ mod tests {
         let ready = t.data().join(READY);
         fs::create_dir_all(ready.join("Files/docs")).unwrap();
         fs::write(ready.join("Files/docs/Plan.md"), "first").unwrap();
-        crate::json(&ready.join(WHOLE), &one).unwrap();
+        crate::json(&ready.join(WHOLE), &Whole { about: one, aside: "a before going back".into() }).unwrap();
+        // The file it replaced was aside already, and was made again before this start.
+        t.write("backups/a before going back/Files/docs/Plan.md", "mine before");
         fs::rename(t.dir.path().join("drive"), t.dir.path().join("away")).unwrap();
         go_back(&t.data());
         assert_eq!(went(&t.data()).unwrap()["files"], 1);
         assert_eq!(t.read("workspace/docs/Plan.md"), "first");
+        let kept = t.kept();
+        assert!(kept.contains(&"mine before".to_owned()) && kept.contains(&"mine now".to_owned()), "{kept:?}");
+    }
+
+    #[test]
+    fn going_back_twice_to_the_same_one_keeps_what_was_there_each_time() {
+        let t = Two::new();
+        let one = t.save();
+        for (plan, threads) in [("mine, once", "threads two"), ("mine, later on", "threads three")] {
+            t.write("workspace/docs/Plan.md", plan);
+            t.write("conversations.db", threads);
+            t.write("conversations.db-wal", &format!("journal of {threads}"));
+            t.back(&one.id);
+            assert!(!t.data().join("conversations.db-wal").exists(), "the journal of another database stays beside it");
+        }
+        let kept = t.kept();
+        for text in ["mine, once", "threads two", "journal of threads two", "mine, later on", "threads three", "journal of threads three"] {
+            assert!(kept.iter().any(|k| k == text), "{text} is not in {kept:?}");
+        }
+    }
+
+    #[test]
+    fn files_of_a_folder_that_cannot_be_read_are_missed_and_not_gone() {
+        let t = Two::new();
+        t.save();
+        // Another program has the folder: here something that is no folder stands in for that.
+        let mut missed = Vec::new();
+        walk(&t.data().join("preferences.json"), "docs", &|_, _| true, &mut Vec::new(), &mut missed);
+        assert_eq!(missed, ["docs"]);
+        walk(&t.data().join("nowhere"), "gone", &|_, _| true, &mut Vec::new(), &mut missed);
+        assert_eq!(missed, ["docs"]);
     }
 
     #[test]

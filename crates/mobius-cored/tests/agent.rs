@@ -961,7 +961,7 @@ fn a_conversation_can_be_sent_with_its_own_instructions_and_model_and_bad_ones_a
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("\n\nToday is ") && system.contains("where the person is"), "{system}");
     }
-    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(16_001) })] {
+    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(30_001) })] {
         let mut params = json!({ "conversation": "z", "text": "hi" });
         params.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert!(d.call(4, "agent.send", params).get("error").is_some(), "{bad}");

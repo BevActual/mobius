@@ -147,4 +147,4 @@ night** or **every week**. Choose another drive than the one Mobius is on, so a 
 **Go back to a backup** lists them with the date and how much is in each. Choose one and press **Go back and restart**: your
 files, threads and settings become what they were then. Files made since stay, and what is there now is backed up first, so
 you can come back to it. On a new computer, press **Look in another folder…** and choose the drive; then sign in to your
-accounts again.
+accounts again. What such a backup replaces is kept in the `backups` folder of Mobius's data.

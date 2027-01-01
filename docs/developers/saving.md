@@ -123,8 +123,11 @@ one (Settings › Storage and backup; the calls and the clock are in `bridge/cal
   data folder that holds a key needs a line in `TIES`. Keys belong in the system's own store, which is not in the folder.
 - Going back happens at the next start, before anything is opened and before the copy for a new version (`start.rs`). All of
   it is first copied into `.going-back` in the data folder; only then does each file take its place, and what was there moves
-  to `backups/<id> before going back`. A start that is cut off goes on with it at the next one. Files made since stay. What is
-  there now is backed up before the person is asked to restart, so they can come back to it.
+  to `backups/<time> before going back`, a new folder each time, which `whole.json` names and no later copy takes away. A start
+  that is cut off goes on with it at the next one. Files made since stay. What is there now is backed up before the person is
+  asked to restart, so they can come back to it; not when the backup is from another folder or computer, where that folder
+  in `backups` is all there is.
+- A folder that can't be read is missed, not gone: the files the last backup has of it stay in the next one.
 - After a week without one while they are on, the window says so (`NoBackupNotice`).
 
 ## Data from released versions

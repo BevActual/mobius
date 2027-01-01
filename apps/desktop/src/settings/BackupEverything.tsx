@@ -59,13 +59,13 @@ export function BackupEverything({ highlight, preferences, onPreferences }: { hi
         <Button onClick={() => setChoosing(true)}>Choose…</Button>
         {went && <span className={went.ok ? 'field-ok' : 'field-error'} role={went.ok ? 'status' : 'alert'}>{went.text}</span>}
       </Row>
-      {choosing && <GoBack onClose={() => setChoosing(false)} />}
+      {choosing && <GoBack own={state?.root ?? null} onClose={() => setChoosing(false)} />}
     </>
   );
 }
 
 /** Which backup, what is in it, and then the one button that goes back. */
-function GoBack({ onClose }: { onClose: () => void }) {
+function GoBack({ own, onClose }: { /** Where this computer's own backups are. */ own: string | null; onClose: () => void }) {
   const [all, setAll] = useState<BackupMade[] | null>(null);
   const [picked, setPicked] = useState<BackupMade | null>(null);
   const [problem, setProblem] = useState('');
@@ -92,7 +92,7 @@ function GoBack({ onClose }: { onClose: () => void }) {
   const several = new Set(all?.map((b) => b.computer)).size > 1;
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }} title="Go back to a backup" className="go-back"
-      description="Your files, threads and settings become what they were then. Files made since stay, and what is here now is backed up first, so you can come back to it."
+      description={`Your files, threads and settings become what they were then. Files made since stay, and ${!picked || picked.root === own ? 'what is here now is backed up first, so you can come back to it.' : 'what is replaced is kept in the backups folder of Mobius’s data.'}`}
       actions={<>
         <Button onClick={() => void elsewhere()} disabled={busy}>Look in another folder…</Button>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
