@@ -967,10 +967,12 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   // After the turn, the page read again (a step of it put back by its Undo) is compared again with the page before it:
   // what was put back stops showing as Mobius's, and with nothing left the review goes.
   const reckoned = useRef(notes.reloads);
+  /** The note the changes are of. In the render that shows another, the ones at hand are still the last one's. */
+  const changesOf = useRef(path);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
   useEffect(() => {
-    if (working || !changes || was === null || reckoned.current !== notes.reloads) return;
+    if (changesOf.current !== path || working || !changes || was === null || reckoned.current !== notes.reloads) return;
     const next = carryEdits(changes, notes.text);
     if (next.length === changes.length && next.every((l, i) => l === changes[i])) return;
     if (!next.some((l) => l.kind !== 'same')) { void keepChanges(); return; }
@@ -980,10 +982,11 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   useEffect(() => {
     if (reckoned.current === notes.reloads) return;
     reckoned.current = notes.reloads;
-    if (working || was === null || !changes) return;
+    if (changesOf.current !== path || working || was === null || !changes) return;
     const d = diffLines(was, notes.text);
     setChanges(d.some((l) => l.kind !== 'same') ? d : null);
   }, [notes.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { changesOf.current = path; }, [path]);
   // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
   useDiscardTurn(review?.conversation, path ? `notes/${path}` : null, changes && was !== null && !kept ? async () => { notes.edit(was); await keepChanges(); } : null, !kept && readingBefore);
   // One change kept takes it into "before", so it stops showing; one discarded is put back. The last one settles the turn.
