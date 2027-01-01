@@ -1,7 +1,7 @@
 import { useStepBack } from '../../ui';
 import { OPEN_SOURCE_EVENT } from '../../mobius/second-look';
 import type { HubTarget } from '../../common/work/search-hub';
-import { leaving } from './wall-motion';
+import { leaving } from '../../common/library/wall-motion';
 
 /** What was opened from the wall of notes, and what goes back to its card there, by the card's key. */
 export const wallWay: { out: string | null; back: string | null } = { out: null, back: null };

@@ -100,7 +100,7 @@ impl Dialogs for NoWindow {
     fn window_focused(&self) -> bool {
         true
     }
-    fn show_notice(&self, _: &Notice) {}
+    fn show_notice(&self, _: &Notice, _: Box<dyn Fn() + Send>) {}
     fn awake_blocker(&self) -> Box<dyn Blocker> {
         Box::new(Awake)
     }

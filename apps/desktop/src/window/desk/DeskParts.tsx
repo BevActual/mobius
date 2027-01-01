@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { appName, type AppId } from '../../apps';
-import { APP_ICONS } from '../../common/basics/Rail';
+import { APP_ICONS, OWN_ICONS } from '../../common/basics/Rail';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { Look } from '../../common/library/FileLook';
 import { plainLines, withoutMarks } from '../../common/pages/markdown';
@@ -10,7 +10,7 @@ import type { DeskThing } from './desk-view';
 /** An app's own tile, and Mobius's mark for a chat. */
 export function DeskIcon({ app, size = 20 }: { app: string; size?: number }) {
   if (app === 'agent') return <MobiusMark size={size} className="dk-mark" />;
-  return <svg viewBox="0 0 20 20" aria-hidden="true" className="dk-icon" data-app={app} style={{ width: size, height: size, padding: size * 0.18 }}>{APP_ICONS[app as AppId]}</svg>;
+  return <svg viewBox="0 0 20 20" aria-hidden="true" className="dk-icon" data-app={app} style={{ width: size, height: size, padding: size * 0.18 }}>{APP_ICONS[app as AppId] ?? OWN_ICONS[app as keyof typeof OWN_ICONS]}</svg>;
 }
 
 /** A file's picture, drawn again when the file changes, from a card's button on this page too. */

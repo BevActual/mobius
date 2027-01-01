@@ -1,5 +1,7 @@
 /* App tiles (docs/design/ease.md): each app's white icon on its own flat colour, where apps are chosen or listed. An
    app's colour is one line here and one token (--app-<id>, tokens.css). Home keeps the plain Mobius mark. */
+/* Settings is no app, but stands where one does, at the top left. */
+[data-app="settings"] { --app-tile: var(--app-agent); }
 [data-app="search"] { --app-tile: var(--app-search); }
 [data-app="browser"] { --app-tile: var(--app-browser); }
 [data-app="notes"] { --app-tile: var(--app-notes); }
@@ -37,6 +39,7 @@
 [data-app="forms"] { --app-tile: var(--app-forms); }
 [data-app="media"] { --app-tile: var(--app-media); }
 [data-app="health"] { --app-tile: var(--app-health); }
+[data-app="lab"] { --app-tile: var(--app-lab); }
 [data-app="maps"] { --app-tile: var(--app-maps); }
 [data-app="money"] { --app-tile: var(--app-money); }
 [data-app="notebook"] { --app-tile: var(--app-notebook); }

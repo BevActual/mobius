@@ -37,6 +37,8 @@ export function arrived(key: string, el: HTMLElement | null, opening: boolean): 
     // The page is as large as it will be; what shows of it grows out of the card.
     s.remove();
     sheet = null;
+    // Around it is the page's own ground, as the wall was, not the window's frame.
+    el.parentElement?.animate([{ backgroundColor: 'var(--page)' }, { backgroundColor: 'var(--page)' }], time);
     el.animate([{ clipPath: clip(from, 16) }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], time);
     return true;
   }

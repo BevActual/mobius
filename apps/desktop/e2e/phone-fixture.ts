@@ -27,7 +27,7 @@ export async function startPhone(): Promise<PhoneFixture> {
 /** Asks Settings for a code, as the person does, and answers the part of its link a phone needs. */
 export async function phoneCode(shell: Page): Promise<string> {
   await shell.keyboard.press('Control+,');
-  await shell.getByRole('button', { name: 'Sync and backup' }).first().click();
+  await shell.getByRole('button', { name: 'Computers and phones' }).first().click();
   await shell.getByRole('button', { name: 'Connect a phone…' }).click();
   await shell.evaluate(() => { Object.defineProperty(navigator.clipboard, 'writeText', { value: async (t: string) => { (window as unknown as { copied: string }).copied = t; } }); });
   await shell.getByRole('button', { name: 'Copy link' }).click({ timeout: 20_000 });

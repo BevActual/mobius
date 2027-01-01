@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::download::Progress;
+use crate::download::{Progress, free_space};
 
 /// Where releases are listed. The `latest` release is not used: the project tags builds `b<number>`, and other
 /// tags have appeared there.
@@ -357,12 +357,6 @@ fn find_server(dir: &Path) -> Option<PathBuf> {
         return Some(direct);
     }
     fs::read_dir(dir).ok()?.filter_map(Result::ok).map(|e| e.path().join(server_name())).find(|p| p.is_file())
-}
-
-fn free_space(path: &Path) -> Option<u64> {
-    let path = fs::canonicalize(path).ok()?;
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space)
 }
 
 /// Download, check and unpack `plan` into `dir`, then make it the engine Mobius uses. The engine in use until now

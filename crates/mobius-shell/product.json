@@ -6,7 +6,7 @@
   "home": "https://github.com/BevActual/mobius",
   "version": "0.1.0",
   "updateKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJGRjREMEZCNDk4MTI4QzkKUldUSktJRkorOUQwTCtLcHhpWUI5QlpreTRWajc2N3dWeGVXRklmUXlmcnVxYklWQ3dJV2kvazkK",
-  "programs": ["mobius-cored", "mobius-inert-mcp", "mobius-cad", "mobius-plugins"],
+  "programs": ["mobius-cored", "mobius-inert-mcp", "mobius-cad", "mobius-lab", "mobius-plugins"],
   "licences": {
     "../../LICENSE": "licences/LICENSE.txt",
     "../../THIRD_PARTY_NOTICES.md": "licences/THIRD_PARTY_NOTICES.md",

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_ICONS } from '../basics/Rail';
 import { Starts, type Start } from './StartChoices';
 import { relativeTime } from '../time/relative-time';
 import { useOwnWork } from './own-work';
 import type { NotesState } from './useNotes';
 import { useCover, type CoverKind } from './work-cover';
+import { goesBack, opensFrom, useOpens } from './use-opens';
 import './work-wall.css';
 
 /** How many files the wall shows before the list on the left has to do. */
@@ -35,7 +36,7 @@ export const hasWork = (notes: NotesState) => notes.notebooks.some((n) => n.page
 export function useWall(path: string | undefined): { open: boolean; show: () => void; hide: () => void } {
   const [over, setOver] = useState<string | null>(null);
   const open = over !== null && over === path;
-  const show = useCallback(() => setOver(path ?? null), [path]);
+  const show = useCallback(() => { goesBack(); setOver(path ?? null); }, [path]);
   const hide = useCallback(() => setOver(null), []);
   useEffect(() => {
     if (!open) return undefined;
@@ -64,12 +65,14 @@ export function WorkWall({ notes, app, item, items, onNew, onOpen, starts = [], 
   cover: CoverKind | ((file: { path: string; modified: number; way?: string }) => ReactNode);
 }) {
   const now = Date.now();
+  const wall = useRef<HTMLDivElement>(null);
+  useOpens(() => wall.current?.querySelector<HTMLElement>('.wall-tile[aria-current] > .wall-cover') ?? null);
   // In a space, its own; every one there is when all were asked for over an open one, and in the app's list.
   const space = useOwnWork(), own = notes.page ? null : space;
   const title = own ? `${items[0]!.toUpperCase()}${items.slice(1)} in ${own.name}` : `Your ${items}`;
   const files = notes.notebooks.flatMap((n) => n.pages).filter((f) => !own || own.holds(notes.kind, f.path)).sort((a, b) => b.modified - a.modified).slice(0, MOST);
   return (
-    <div className="wall" data-app={app}>
+    <div ref={wall} className="wall" data-app={app}>
       <h2 className="wall-title">{title}</h2>
       <div className="wall-grid" role="group" aria-label={title}>
         <button type="button" className="wall-tile" onClick={onNew}>
@@ -77,7 +80,7 @@ export function WorkWall({ notes, app, item, items, onNew, onOpen, starts = [], 
           <span className="wall-tile-name">{`New ${item}`}</span>
         </button>
         {files.map((f) => (
-          <button key={f.path} type="button" className="wall-tile" aria-current={f.path === notes.page?.path ? 'page' : undefined} onClick={() => onOpen(f)}>
+          <button key={f.path} type="button" className="wall-tile" aria-current={f.path === notes.page?.path ? 'page' : undefined} onClick={(e) => { opensFrom(e.currentTarget.querySelector('.wall-cover')); onOpen(f); }}>
             {typeof cover === 'function' ? cover(f) : <Cover className="wall-cover" kind={cover} app={app} path={f.path} modified={f.modified} way={f.way} />}
             <span className="wall-tile-name">{f.title}</span>
             <span className="wall-tile-when">{`Edited ${relativeTime(f.modified, Math.max(now, f.modified)).replace(/^(Just|Yesterday)/, (w) => w.toLowerCase())}`}</span>

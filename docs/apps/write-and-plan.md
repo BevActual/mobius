@@ -14,8 +14,8 @@ Quick pages, saved as you type.
 - **Your notebooks stand at the left**, with Pinned and your tags. Click one to see only its notes; what you write then goes in
   it. The arrow beside a notebook lists its notes, and the list stays while a note is open, so the next one is a click away.
   Drag a card onto a notebook to move it there, or right-click the card; **Undo** puts it back. **+** makes a notebook; right-click one to rename it.
-  The button beside the page icon folds the list away and brings it back (Alt+L or Ctrl+\), and Notes remembers which. In a small
-  window the notebooks are under the page icon, or Alt+L.
+  The button beside the app icon folds the list away and brings it back (Alt+L or Ctrl+\), and Notes remembers which. In a small
+  window the notebooks are under the app icon, or Alt+L.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
   [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New
@@ -74,7 +74,7 @@ Longer documents, with an outline and comments.
   **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
   columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
   choose **Right, words beside it** in its place to have the text run next to it.
-- **The page icon** at the top left has the document's name and its menu: rename, duplicate, move, page setup, versions, open a Word file.
+- **The app icon** at the top left has the document's name and its menu: rename, duplicate, move, page setup, versions, open a Word file.
 - **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
 - **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
   Click one to go there.
@@ -154,7 +154,7 @@ unless it is overdue.
 
 - Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
-  bank tomorrow at 9". Your lists and the search are under the page icon at the top left. The order between events is only
+  bank tomorrow at 9". Your lists and the search are under the app icon at the top left. The order between events is only
   how they are shown: no date changes.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the

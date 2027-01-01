@@ -27,6 +27,7 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
   apps: <><rect x="3" y="3" width="5.5" height="5.5" rx="1.5" /><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5" /><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.5" /><circle cx="14.25" cy="14.25" r="2.75" /></>,
   launcher: <><rect x="2.5" y="5" width="15" height="10" rx="2.5" /><path d="M6 10h4M12.5 8l2 2-2 2" /></>,
   sync: <path d="M15.5 8A5.5 5.5 0 0 0 5.2 6.2M4.5 12a5.5 5.5 0 0 0 10.3 1.8M5 3v3.5h3.5M15 17v-3.5h-3.5" />,
+  storage: <><rect x="3" y="3.5" width="14" height="5.5" rx="1.5" /><rect x="3" y="11" width="14" height="5.5" rx="1.5" /><path d="M6 6.250h.01M6 13.750h.01" /></>,
   sessions: <path d="M3 4.5h14v9H8l-4 3v-3H3z" />,
   extensions: <><rect x="3" y="3" width="6" height="6" rx="1" /><rect x="11" y="3" width="6" height="6" rx="1" /><rect x="3" y="11" width="6" height="6" rx="1" /><rect x="11" y="11" width="6" height="6" rx="1" /></>,
   advanced: <path d="M3 5.5h8M14 5.5h3M3 10h3M9 10h8M3 14.5h10M16 14.5h1M11 4v3M6 8.5v3M13 13v3" />,
@@ -37,7 +38,7 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
 const TILE: Record<SectionId, string> = {
   general: 'agent', appearance: 'tasks', notifications: 'calendar', keyboard: 'agent', launcher: 'agent', sessions: 'messages', advanced: 'agent',
   model: 'code', providers: 'docs', local: 'messages', usage: 'slides', safety: 'slides', schedules: 'calendar', foresight: 'agent', voice: 'cad', memory: 'studio',
-  connections: 'docs', apps: 'skills', extensions: 'skills', browser: 'browser', sync: 'rooms', mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages',
+  connections: 'docs', apps: 'skills', extensions: 'skills', browser: 'browser', sync: 'rooms', storage: 'cad', mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages',
   privacy: 'docs', about: 'agent',
 };
 

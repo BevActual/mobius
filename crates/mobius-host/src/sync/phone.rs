@@ -23,7 +23,8 @@ type Res<T> = Result<T, String>;
 
 /// Where this computer's own key for phones is kept.
 const SECRET: &str = "phone:key";
-/// The free relay iroh's makers run, for development and hobby use; `MOBIUS_PHONE_RELAY` names another.
+/// The free relay iroh's makers run, for development and hobby use; `MOBIUS_PHONE_RELAY` names another. Before this changes,
+/// the new one goes in `OURS` in apps/phone/src/link.ts and the page is published, so connected phones follow.
 const RELAY: &str = "https://usw1-1.relay.n0.iroh.link";
 /// How long the window has to answer.
 const ANSWER_WAIT: Duration = Duration::from_secs(60);

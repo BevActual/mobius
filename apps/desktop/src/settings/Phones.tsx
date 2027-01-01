@@ -68,7 +68,7 @@ function ConnectPhone({ known, onClose }: { known: readonly string[]; onClose: (
   );
 }
 
-/** Settings › Sync and backup › Phones: connect one, and those connected with Remove (docs/design/phone.md). */
+/** Settings › Computers and phones › Phones: connect one, and those connected with Remove (docs/design/phone.md). */
 export function Phones({ highlight }: { highlight: boolean }) {
   const phone = window.mobius.phone;
   const [phones, setPhones] = useState<PhoneDevice[]>([]);

@@ -168,8 +168,9 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       const id = active.current;
       sending.current = id;
       ownTurn.current = id;
-      const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off', saysThis(text));
-      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
+      const inLive = liveNow().status !== 'off';
+      const reads = withLiveReads(options.reads ?? [], inLive, saysThis(text));
+      const extra = { ...(inLive ? { live: true } : {}), ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);

@@ -3,6 +3,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { encodeWav } from '../../bridge/wav';
 import { toBase64 } from '../../common/media/video-export';
 import { meetingRecording } from '../../mobius/speak-when';
+import { heardFrom } from '../../common/media/sound-devices';
 
 const MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
@@ -55,7 +56,7 @@ export function useVoiceOver(project: string | null, begun: () => void, done: (p
     void (async () => {
       let mic: MediaStream | null = null;
       try {
-        mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mic = await navigator.mediaDevices.getUserMedia({ audio: heardFrom() });
         const mimeType = MIME.find((m) => MediaRecorder.isTypeSupported(m));
         const rec = new MediaRecorder(mic, mimeType ? { mimeType } : undefined), parts: Blob[] = [], from = performance.now();
         const said = () => Math.round((performance.now() - from) / 10) / 100;

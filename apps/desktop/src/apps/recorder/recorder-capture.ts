@@ -1,5 +1,6 @@
 import type { RecordedClick, RecordingAbout, RecordingKind } from '@mobius/shared';
 import { isNotesFailure, type NotesFailure } from '@mobius/shared';
+import { heardFrom } from '../../common/media/sound-devices';
 
 /**
  * Recording, with the window's own recorder: what is chosen is opened, written to disk piece by piece as it comes, and
@@ -275,7 +276,7 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
   try {
     // The mic and the camera first: they may ask the person, and the screen's leave lasts only a moment.
     const mic = wish.mic !== null || wish.kind === 'voice'
-      ? await get('microphone', { audio: { ...byId(wish.mic ?? ''), echoCancellation: wish.sound, noiseSuppression: true, autoGainControl: true } }, wish.kind === 'voice') : null;
+      ? await get('microphone', { audio: heardFrom({ ...byId(wish.mic ?? ''), echoCancellation: wish.sound, noiseSuppression: true, autoGainControl: true }) }, wish.kind === 'voice') : null;
     const camera = wish.camera !== null || wish.kind === 'camera'
       ? await get('camera', { video: { ...byId(wish.camera ?? ''), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }, wish.kind === 'camera') : null;
     let screen: MediaStream | null = null;

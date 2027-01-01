@@ -7,6 +7,7 @@ mod accounts;
 mod assistants;
 mod browser;
 mod calls;
+pub use calls::Who;
 mod code;
 mod conversations;
 mod documents;
@@ -610,8 +611,25 @@ pub trait Dialogs: Send + Sync {
     fn cancel_download(&self, path: &Path);
     /// Whether a Mobius window has the focus; notices are for when it does not.
     fn window_focused(&self) -> bool;
-    /// Tell the person something, outside the window.
-    fn show_notice(&self, notice: &Notice);
+    /// Tell the person something, outside the window. `clicked` is for where the system says that it was: it opens what
+    /// the notice is about, and the window is brought forward after it.
+    fn show_notice(&self, notice: &Notice, clicked: Box<dyn Fn() + Send>);
+    /// How long nobody has touched the computer, in any program.
+    fn idle(&self) -> Duration {
+        Duration::ZERO
+    }
+    /// Whether the screen is being kept on, as a film or a call does.
+    fn is_watching(&self) -> bool {
+        false
+    }
+    /// Whether this computer can tell who someone is (Windows Hello is set up).
+    fn can_ask_who(&self) -> bool {
+        false
+    }
+    /// Has the computer ask who this is, over the window. Returns when it is answered.
+    fn ask_who(&self, _why: &str) -> Who {
+        Who::NotSetUp
+    }
     /// The system's way of stopping the computer sleeping.
     fn awake_blocker(&self) -> Box<dyn Blocker>;
     /// The system's global shortcut registration.
@@ -665,7 +683,7 @@ pub struct Bridge {
     engine: std::sync::OnceLock<String>,
     endpoints: Mutex<crate::model::endpoints::Endpoints>,
     archive: Mutex<mobius_store::archive::Archive>,
-    last_notice: Mutex<Option<(String, std::time::Instant)>>,
+    last_notice: Arc<Mutex<Option<(String, std::time::Instant)>>>,
     /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
     letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::model::models::Models>>,
@@ -766,9 +784,16 @@ pub struct Bridge {
     money: mobius_workspace::notes::Notes,
     /// Health: records in `health/<folder>/<record>.json`, each year's food, sets and numbers beside them as CSV.
     health: mobius_workspace::notes::Notes,
+    /// Lab: pages in `lab/<folder>/<page>.json`, each a sentence and what is changed in the model for it.
+    lab_pages: mobius_workspace::notes::Notes,
+    lab: crate::apps::lab::Lab,
+    lab_test: crate::apps::lab::test::Test,
     /// Maps: a map's places in `maps/<folder>/<map>.json`, and the streets it has fetched, kept on this computer.
     maps: mobius_workspace::notes::Notes,
     streets: crate::apps::maps::Streets,
+    lab_copies: crate::apps::lab::copies::Copies,
+    /// The model on this computer that sorts mail, where one is chosen for it.
+    sorter: crate::apps::lab::job::JobModel,
     /// Forms (Apps lead): forms in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`).
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
@@ -821,7 +846,7 @@ pub struct Bridge {
     device_sing: Arc<crate::sound::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
     device_studio: Arc<crate::sound::sound_local::DeviceSound>,
-    /// The listening model on this computer (Settings, AI model, Hearing).
+    /// The listening model on this computer (Settings, Models, Hearing).
     device_listener: Arc<crate::sound::sound_local::DeviceSound>,
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
     device_pictures: Arc<crate::sound::sound_local::DeviceSound>,
@@ -909,6 +934,10 @@ pub struct Bridge {
     antigravity: Arc<crate::model::antigravity::Antigravity>,
     /// This bridge, once it is shared: Antigravity's turns run on threads of their own and report back through it.
     me: OnceLock<std::sync::Weak<Bridge>>,
+    /// One backup at a time.
+    backing_up: std::sync::atomic::AtomicBool,
+    /// Covered until the person says who they are (calls/away.rs).
+    locked: std::sync::atomic::AtomicBool,
     /// The Claude Code CLI to use; tests set a fake one.
     claude_command: Mutex<Option<PathBuf>>,
     /// Other apps using Mobius's tools over MCP.
@@ -1009,6 +1038,7 @@ impl Bridge {
         phone.start();
         let code_tools = Arc::new(crate::apps::code::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
+        let model_memory = crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect));
         let bridge = Bridge {
             brought,
             made,
@@ -1019,10 +1049,13 @@ impl Bridge {
             endpoints: Mutex::new(crate::model::endpoints::Endpoints::open(data_dir.join("endpoints.json"), secrets.clone())),
             engine: std::sync::OnceLock::new(),
             archive: Mutex::new(mobius_store::archive::Archive::open(data_dir.join("archive.json"))),
-            last_notice: Mutex::new(None),
+            last_notice: Arc::default(),
             letters: Mutex::default(),
             models: OnceLock::new(),
-            model_memory: crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect)),
+            sorter: crate::apps::lab::job::JobModel::new(model_memory.clone()),
+            lab_copies: crate::apps::lab::copies::Copies::new(emit.clone(), &data_dir.join("models")),
+            lab_test: crate::apps::lab::test::Test::new(emit.clone(), calls::lab::keep(&data_dir, emit.clone()), model_memory.clone()),
+            model_memory,
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
@@ -1048,6 +1081,7 @@ impl Bridge {
             only_here: {
                 let rule = crate::model::only_here::OnlyHere::open(data_dir.join("only-here.json"));
                 agent.keep_to(rule.shared());
+                agent.keep_within(rule.month());
                 rule
             },
             agent,
@@ -1115,6 +1149,8 @@ impl Bridge {
             copilot_command: Mutex::new(None),
             antigravity: Arc::new(crate::model::antigravity::Antigravity::new(data_dir.join("workspace"), data_dir.join("antigravity"))),
             me: OnceLock::new(),
+            backing_up: std::sync::atomic::AtomicBool::new(false),
+            locked: std::sync::atomic::AtomicBool::new(false),
             claude_command: Mutex::new(None),
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1159,6 +1195,8 @@ impl Bridge {
             maps: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "maps").of_files("json", crate::apps::maps::starter),
             streets: crate::apps::maps::Streets::new(data_dir.join("map-streets")),
             health: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "health").of_files("json", mobius_workspace::health::starter).with_files(),
+            lab_pages: calls::lab::pages(&data_dir),
+            lab: crate::apps::lab::Lab::new(data_dir.join("lab-models"), emit.clone()),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
@@ -1355,8 +1393,12 @@ impl Bridge {
             ("circuits", _) => self.circuits_calls(method, args),
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
+            ("backup", _) => self.backup_calls(method, args),
+            ("lock", _) => self.lock_calls(method),
+            ("taken", _) => self.space_calls(method),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
+            ("lab", _) => self.lab_calls(method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),
             ("cards", _) => self.cards_calls(namespace, method, args),
             ("pdf", _) => self.pdf_calls(namespace, method, args),
@@ -1484,6 +1526,9 @@ impl Bridge {
         self.device_pictures.stop();
         self.device_clips.stop();
         self.device_models.stop();
+        self.lab_test.stop();
+        self.lab_copies.stop();
+        self.sorter.end();
         self.antigravity.stop();
         self.meetings.shut();
         self.core.stop_shared();
@@ -1539,6 +1584,13 @@ impl Bridge {
                 Ok(Value::Null)
             }
             "notices" => Ok(Value::Array(lock(&self.notices).clone())),
+            // The last one shown, clicked.
+            "clickNotice" => {
+                let last = lock(&self.notices).last().cloned().unwrap_or(Value::Null);
+                let conversation = last.get("conversation").and_then(Value::as_str).map(str::to_owned);
+                self.on_click(conversation, last.get("open").filter(|o| !o.is_null()).cloned())();
+                Ok(Value::Null)
+            }
             "awake" => Ok(json!(lock(&self.keep_awake).as_ref().is_some_and(KeepAwake::is_holding))),
             "probe" => {
                 let name = arg(0).as_str().ok_or_else(|| BridgeError::Invalid("a name is needed".into()))?;
@@ -1589,6 +1641,10 @@ impl Bridge {
                 }
                 if before["computerUse"] != value["computerUse"] {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
+                }
+                if ["monthLimit", "monthTellAt"].iter().any(|k| before[k] != value[k]) {
+                    self.look_at_month();
+                    (self.emit)("mobius:usage-changed", json!({}));
                 }
                 if ["appAccess", "computerUse", "websiteUse", "websiteRules"].iter().any(|k| before[k] != value[k]) {
                     if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {

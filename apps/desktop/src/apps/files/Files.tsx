@@ -22,6 +22,7 @@ import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, tagg
 import { relativeTime } from '../../common/time/relative-time';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { showPiece } from '../../common/between/pieces';
+import { useTurn } from '../../common/basics/motion';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { FileIcon, GLYPH, placeIcon, size } from '../../common/library/file-icons';
 import { AddDrivePage, DriveBars, DrivePage, isPlace, useDrives, type DrivePlace } from './Drives';
@@ -906,6 +907,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     listRef.current?.querySelector<HTMLElement>('[role=row][tabindex="0"]')?.focus({ preventScroll: true });
   }, [listShown, here, rows[0]?.path, files.listedFor]);
   useUndoKeys('.files-page', files.undoLast, () => undefined);
+  // Another folder turns the page once it is read.
+  useTurn(listRef, files.loading ? null : here);
   // The folder whose sync is about to be stopped. Before the return below, as every hook must be.
   const [stopping, setStopping] = useState<string | null>(null);
   if (!files.available) return <section className="skills-page empty" aria-label="Files"><p className="note-empty">Files are not available here.</p></section>;

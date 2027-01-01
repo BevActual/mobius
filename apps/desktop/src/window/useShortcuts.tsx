@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { sendCommand } from '../common/basics/commands';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../common/between/email-file';
 import { type KeyPress, actionForPress } from '@mobius/shared';
-import type { AppId } from '../apps';
+import { isAvailable, type AppId } from '../apps';
 import { pinnedApps } from '../launcher/Launcher';
 import { pressOf, takeEarlyKeys } from '../common/basics/early-keys';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
@@ -36,7 +36,7 @@ export function useShortcuts(w: WithOpening) {
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
     preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, addressDraft, inReader, settings,
     setNotice, setAddressDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, health, maps, setTerminalFocus, setAskingResearch,
+    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, health, lab, maps, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
  // eslint-disable-line react-hooks/exhaustive-deps
@@ -215,7 +215,7 @@ export function useShortcuts(w: WithOpening) {
     ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: true, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
-  const createActions: StartAction[] = [
+  const allActions: StartAction[] = [
     { id: 'conversation', label: 'New thread', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); makeIn('notes', notes, 'Notes'); } },
     // Notes: today's dated page in the Journal notebook, opened if it was made already, otherwise made.
@@ -248,6 +248,7 @@ export function useShortcuts(w: WithOpening) {
     { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); makeIn('type', faces, 'Fonts', 'Untitled typeface'); } },
     { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); makeIn('cards', decks, 'Cards', 'Untitled deck'); } },
     { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); makeIn('forms', formsList, 'Forms', 'Untitled form'); } },
+    { id: 'lab-page', label: 'New page in Lab', app: 'lab', run: () => { closeSettings(); makeIn('lab', lab, 'Lab', 'The capital of France'); } },
     { id: 'map', label: 'New map', app: 'maps', run: () => { closeSettings(); makeIn('maps', maps, 'Maps', 'Untitled map'); } },
     { id: 'health-record', label: 'New health record', app: 'health', run: () => { closeSettings(); makeIn('health', health, 'Health', 'My health'); } },
     { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
@@ -260,9 +261,12 @@ export function useShortcuts(w: WithOpening) {
     { id: 'skill', label: 'New skill', app: 'skills', run: () => { closeSettings(); openApp('skills'); setExtPlace('skills'); skills.close(); requestNewSkill(); } },
     { id: 'event', label: 'New event', app: 'calendar', run: () => { closeSettings(); openApp('calendar'); setEventToken((n) => n + 1); } },
   ];
+  // An app still in the Store: its page there opens, and nothing is made that it isn't here to show.
+  const createActions = allActions.map((a) => (isAvailable(a.app) ? a : { ...a, run: () => { closeSettings(); openApp(a.app); } }));
   /** Starts a new one from the Desk's shelf (desk/DeskShelf.tsx): empty, or from the start with this id. */
   const startFrom = (id: ShelfApp, from?: string): void => {
     closeSettings();
+    if (!isAvailable(id)) { openApp(id); return; }
     if (id === 'sheets') { const s = SHEET_STARTS.find((x) => x.id === from); openApp('sheets'); void (s ? sheets.startWorkbook(s) : sheets.createWorkbook('Workbook')); return; }
     const now = new Date(), into = [id === 'docs' ? docs : slides, id === 'docs' ? DEFAULT_FOLDER : 'Presentations'] as const;
     // One of the person's own templates, by its path.
@@ -282,7 +286,7 @@ export function useShortcuts(w: WithOpening) {
   const createFor = (id: AppId): StartAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'maps', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'lab', 'maps', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];
   // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
   const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
   const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];

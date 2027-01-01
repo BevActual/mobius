@@ -8,6 +8,7 @@ import { Avatar } from '../../ui';
 import { parseCsv } from '../../apps/sheets/sheets-view';
 import { isLockedNote } from './note-lock';
 import { DeckCover } from '../../apps/slides/Slides';
+import { drawsItself } from './app-covers';
 import { useCover, type CoverKind, type FileCover } from './work-cover';
 
 /** The apps' own files that are drawn as pictures (work-cover-draw.ts), by the folder they are in. */
@@ -23,6 +24,7 @@ export function Look({ path, modified: changed }: { path: string; /** When it la
   const modified = path.startsWith('photos/') ? Math.max(now, changed ?? 0) : changed ?? now;
   const at = path.indexOf('/'), top = path.slice(0, Math.max(0, at)), kind = DRAWN[top];
   if (kind && /\.json$/i.test(path)) return <Drawn kind={kind} path={path} inside={path.slice(at + 1)} modified={modified} />;
+  if (drawsItself(path)) return <Drawn kind="own" path={path} inside={path} modified={modified} />;
   const whole = WHOLE.find(([like]) => like.test(path))?.[1];
   if (whole) return <Drawn kind={whole} path={path} inside={path} modified={modified} />;
   return <Peeked path={path} modified={modified} deck={top === 'slides' && /\.md$/i.test(path)} />;

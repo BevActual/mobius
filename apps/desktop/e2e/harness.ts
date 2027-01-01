@@ -539,6 +539,9 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
 /** The notices the app would have shown (the test window never has the focus, so they are recorded instead). */
 export const recordedNotices = <T = unknown>(app: AppHandle): Promise<T[]> => testHook<T[]>(app, 'notices', []);
 
+/** Clicks the last notice recorded, as the system does where it tells of clicks. */
+export const clickNotice = (app: AppHandle): Promise<void> => testHook<void>(app, 'clickNotice', []);
+
 /** Whether the app is holding the computer awake. */
 export const holdingAwake = (app: AppHandle): Promise<boolean> => testHook<boolean>(app, 'awake', []);
 
@@ -753,13 +756,13 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Browser: 'Apps', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {
   const under = UNDER_SECTION[name];
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: under ?? name, exact: true }).click();
-  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').filter({ has: shell.getByText(name, { exact: true }) }).click();
+  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').or(shell.locator('.settings-group-link, .app-wall button')).filter({ has: shell.getByText(name, { exact: true }) }).click();
 }
 
 /** Finds a setting by name with Settings' own search and goes to it: the way to a technical one, which its page leaves out

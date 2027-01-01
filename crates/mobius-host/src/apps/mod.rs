@@ -8,6 +8,7 @@ pub mod design;
 pub mod docs;
 pub mod files;
 pub mod health;
+pub mod lab;
 pub mod maps;
 pub mod media;
 pub mod messages;

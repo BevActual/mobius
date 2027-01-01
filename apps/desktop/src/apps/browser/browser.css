@@ -435,7 +435,7 @@
 .app[data-one] .page-open .address:not([data-editing]) input:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
 .page-open .address-rest { padding: 0 40px 0 40px; }
 .page-open .address-rest .address-host { max-width: 80%; font-weight: var(--fw-semibold); }
-.address-unsafe { flex: none; color: var(--danger); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.address-unsafe { flex: none; color: color-mix(in srgb, var(--danger) 75%, var(--ink)); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .page-open .address-suggestions { min-width: min(420px, 80vw); }
 .page-row :is(.page-icon, .page-main, .page-sound, .page-close, .page-new, .page-all) { display: inline-grid; place-items: center; flex: none; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: default; }
 .page-row :is(.page-icon, .page-main, .page-sound, .page-close, .page-new, .page-all) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

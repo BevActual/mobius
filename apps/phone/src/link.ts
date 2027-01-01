@@ -6,7 +6,7 @@ import type { Computer } from './keep';
 
 interface Call { ask(head: string, body: Uint8Array): Promise<string>; hang_up(): void }
 interface End { call(): Promise<Call> }
-interface Module { default(): Promise<unknown>; PhoneEnd: { open(key: Uint8Array, computer: string, relay: string): Promise<End> } }
+interface Module { default(): Promise<unknown>; PhoneEnd: { open(key: Uint8Array, computer: string, relays: string[]): Promise<End> } }
 
 /** The computer can't be reached: it is off, asleep, or there is no connection. */
 export class Away extends Error {}
@@ -22,6 +22,16 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T> => {
   return Promise.race([p, new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Away('no answer')), ms); })]).finally(() => clearTimeout(timer));
 };
 
+/**
+ * The relays Mobius itself has used or is moving to. A phone keeps the one that was in its code, and a computer moves with
+ * an update, so a phone that has one of these calls through all of them and nobody scans again. Add the new relay here and
+ * publish the page before a release uses it (`RELAY` in crates/mobius-host/src/sync/phone.rs).
+ */
+const OURS: readonly string[] = ['https://usw1-1.relay.n0.iroh.link'];
+const plain = (relay: string) => { try { return new URL(relay).href.replace(/\.?\/$/, ''); } catch { return relay; } };
+/** Where to call a computer whose code named this relay. One a person chose is called alone: theirs is no business of ours. */
+export const relaysFor = (relay: string, ours = OURS): string[] => (ours.some((o) => plain(o) === plain(relay)) ? [relay, ...ours.filter((o) => plain(o) !== plain(relay))] : [relay]);
+
 let module: Promise<Module> | undefined;
 const load = () => (module ??= (async () => {
   const m = (await import(/* @vite-ignore */ new URL('link/mobius_phone_page.js', document.baseURI).href)) as Module;
@@ -34,7 +44,7 @@ export interface Link { ask<T>(ask: object, body?: Uint8Array): Promise<T> }
 export function linkTo(c: Computer): Link {
   let end: Promise<End> | undefined, call: Promise<Call> | undefined;
   const reach = () => (call ??= (async () => {
-    end ??= load().then((m) => m.PhoneEnd.open(c.key, c.computer, c.relay));
+    end ??= load().then((m) => m.PhoneEnd.open(c.key, c.computer, relaysFor(c.relay)));
     return within((await end.catch((e: unknown) => { end = undefined; throw e; })).call(), CALL_WAIT);
   })());
   const once = async (head: string, body: Uint8Array): Promise<string> => {

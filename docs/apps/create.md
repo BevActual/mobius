@@ -250,7 +250,7 @@ Your pictures, with edits you can always take back.
   **All settings** opens everything else (layers, curve, color mixer, grading, detail); **Fewer settings** goes back, and
   Photo remembers which you left. **Say what to change** asks Mobius in your own words; its change comes back to keep or
   discard. The card's first button keeps it open at the side; put away, the ways to edit are in the bar again. The
-  arrow at the top left goes back to the album (**Esc**), other albums open from the page icon (**Alt+L**), and
+  arrow at the top left goes back to the album (**Esc**), other albums open from the app icon (**Alt+L**), and
   **Pick** is in the bar beside Compare. Stars, info, keywords and
   people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
@@ -554,7 +554,7 @@ A studio for writing, recording and mixing songs.
   the song's own, or Alt+L, folds the list away and brings it back, and Music remembers which. In a small window Alt+L opens
   it over the song. **Play it live** goes to Session and back
   (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
-  tracks' own sliders. Without it, everything is still under the page icon at the top left, or with Ctrl+K. The rest of
+  tracks' own sliders. Without it, everything is still under the app icon at the top left, or with Ctrl+K. The rest of
   this page says what each does; where it names a side panel, All tools shows it.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
@@ -852,7 +852,7 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   Pause, Discard and Stop.
 - Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
   window, your camera, your voice and the computer's sound, then Record. Your camera and microphone stay closed until you
-  press them. Waiting three seconds, and which camera or microphone, are under the page icon at the top left. While it records
+  press them. Waiting three seconds, and which camera or microphone, are under the app icon at the top left. While it records
   you see how loud it is, and Start again begins afresh. Your newest recordings are at the foot.
 - **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
   the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
@@ -1623,6 +1623,24 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
+
+## Lab
+
+Look inside a small language model, and change its mind. It runs on your own computer, and nothing you type is sent anywhere.
+
+- **Get the model** the first time: Qwen3 0.6B, 1.5 GB from Hugging Face. It is small enough to open in a few seconds.
+- **Give it a sentence** to finish, in the field at the bottom. Keep it to about twenty words.
+- **Sentence** shows what it would say next after each of its 28 layers, and the answer taking shape in the last column. Press a word,
+  say what to nudge it **toward**, and drag: "The capital of France is" goes from Paris to Rome.
+- **Model** shows all its layers, darker where this answer needs them more. Press one to go into it.
+- **Layer** shows where each of its 16 heads looks. Turn one off to see what it was for.
+- **Numbers** shows the numbers that decide where a head looks. Press one and change it.
+- **Nothing is ever changed for good.** A page keeps the sentence and your changes, Undo takes back the last one, and **Keep as a copy** puts them
+  on a page of their own. The model's own file stays as it came.
+- **Remove the model from this computer** is under the page's name.
+- Pages are `lab/<folder>/<name>.json`, so Mobius can read and write them ([docs/agent/lab.md](../agent/lab.md)).
+
+What a word, a head or a layer seems to do here is what was measured for your sentence. It isn't proof of what it is for.
 
 ## Circuits
 

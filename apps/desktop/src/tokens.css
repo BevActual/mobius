@@ -22,7 +22,7 @@
   /* A reading page (Home, a note, a doc): one centred column. */
   --reading-w: 680px;
   /* A settings page and search results (docs/design/guide.md, Column widths). */
-  --settings-w: 720px;
+  --settings-w: 812px;
   /* A row in a side panel (Mailboxes, Sections, Library): 28px in both densities (the guide, Type and density). */
   --row-side-panel: 28px;
   --lh-tight: 1.25;
@@ -256,6 +256,7 @@
   --app-media: #c43f55;
   --app-money: #238a5c;
   --app-health: #6b9a1f;
+  --app-lab: #3f6fd1;
   --app-maps: #2f7fc4;
   --app-notebook: #1b8794;
   --app-passwords: #5b6b84;

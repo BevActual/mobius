@@ -9,6 +9,8 @@ import type { WritingTool } from '../apps/docs/Docs';
 import type { SlidesTool } from '../apps/slides/Slides';
 import { hiddenCalendars as calendarHidden } from '../common/time/calendar-view';
 import type { AskOffer } from '../mobius/AskBox';
+import { eventTarget } from '../common/work/projects-view';
+import type { HubTarget } from '../common/work/search-hub';
 import { calendarDay, meetingStarting, meetingKey, OFFER_SHOWN_MS } from '../common/time/meeting-start';
 import { alertDue, alertSaid } from '../apps/calendar/calendar-alerts';
 import { BIRTHDAYS, birthdayEvents, birthdayAlert } from '../apps/calendar/birthday-events';
@@ -198,7 +200,7 @@ export function useRequests(w: WithMenus) {
         const said = alertSaid(due, now);
         setAlerting({ event: due, said });
         // In the background, the system says it too (the pill is for when the window is in front).
-        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar').catch(() => undefined);
+        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar', 'calendar', eventTarget(due)).catch(() => undefined);
       }
     };
     void look();
@@ -235,7 +237,7 @@ export function useRequests(w: WithMenus) {
       reminded.current.add(due.key);
       setReminding(due);
       const said = reminderSaid(due);
-      void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
+      void window.mobius.notices?.remind(said.title, said.body, 'tasks', { app: 'tasks', list: due.list, task: due.task.text } satisfies HubTarget).catch(() => undefined);
     };
     void look();
     const timer = window.setInterval(() => void look(), 30_000);

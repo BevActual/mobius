@@ -182,7 +182,7 @@ fn nothing_is_fetched_when_the_disk_is_too_full() {
     let server = serving("M-Q4_K_M.gguf", bytes.clone());
     let dest = tmp("space");
     let client = HubClient::new(&server.url()).unwrap();
-    let options = Options { available_space: Some(5_000) };
+    let options = Options { available_space: Some(5_000), ..Options::default() };
     let err = download(&client, "org/Model-GGUF", &[file("M-Q4_K_M.gguf", &bytes)], &dest, &Progress::default(), &AtomicBool::new(false), &options).unwrap_err();
     assert!(matches!(err, DownloadError::NoSpace { .. }), "{err:?}");
     assert!(server.paths().is_empty());
@@ -289,5 +289,23 @@ fn cancelling_part_way_stops_at_once_keeps_the_piece_and_can_be_finished_later()
     let paths = download(&client, "org/Model-GGUF", &files, &dest, &Progress::default(), &AtomicBool::new(false), &Options::default()).unwrap();
     assert_eq!(std::fs::read(&paths[0]).unwrap(), bytes);
     stop.store(true, Ordering::SeqCst);
+    std::fs::remove_dir_all(dest).ok();
+}
+
+#[test]
+fn a_models_own_files_need_a_version_and_a_hash() {
+    let bytes = data(9_000);
+    let version = "c1899de289a04d12100db370d81485cdf75e47ca";
+    let served = bytes.clone();
+    let server = Server::start(move |req| if req.path == format!("/org/Model/resolve/{version}/model.safetensors") { Resp::bytes(200, served.clone()) } else { Resp::status(404, "no") });
+    let dest = tmp("version");
+    let client = HubClient::new(&server.url()).unwrap();
+    let get = |file: RepoFile, revision: Option<&str>| download(&client, "org/Model", &[file], &dest, &Progress::default(), &AtomicBool::new(false), &Options { revision: revision.map(Into::into), ..Options::default() });
+    assert!(matches!(get(file("model.safetensors", &bytes), None), Err(DownloadError::BadName)));
+    assert!(matches!(get(file("model.safetensors", &bytes), Some("../main")), Err(DownloadError::BadName)));
+    assert!(matches!(get(RepoFile { sha256: None, ..file("model.safetensors", &bytes) }, Some(version)), Err(DownloadError::BadName)));
+    let paths = get(file("model.safetensors", &bytes), Some(version)).unwrap();
+    assert!(paths[0].ends_with(format!("models--org--Model/snapshots/{version}/model.safetensors")));
+    assert_eq!(std::fs::read(&paths[0]).unwrap(), bytes);
     std::fs::remove_dir_all(dest).ok();
 }

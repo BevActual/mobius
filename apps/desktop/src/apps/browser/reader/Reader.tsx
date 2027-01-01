@@ -8,7 +8,7 @@ import type { NotesState } from '../../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { newKeys } from '../../../common/library/SideNew';
-import { KeyCaps, ListenButton, PanelTab, ToolbarControls, UndoToast } from '../../../ui';
+import { FootField, KeyCaps, ListenButton, PanelTab, ToolbarControls, UndoToast } from '../../../ui';
 import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 
@@ -133,7 +133,8 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
     setLink('');
     setAdding(false);
   };
-  const submit = (e: FormEvent) => { e.preventDefault(); if (link.trim()) void save(/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`); };
+  const saveLink = () => void save(/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`);
+  const submit = (e: FormEvent) => { e.preventDefault(); if (link.trim()) saveLink(); };
   /** The articles beside this one in its list, for J and K. */
   const listOf = (path: string) => reading.notebooks.find((nb) => nb.name === path.split('/')[0])?.pages ?? [];
   const step = (by: 1 | -1) => {
@@ -246,10 +247,14 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
         <ToolbarControls label="Reader">
           <button type="button" className="strip-btn" aria-label="Save a link" title={`Save a link (${newKeys()})`} onClick={startAdding}><LinkGlyph /></button>
         </ToolbarControls>
-        {saveBar}
-        {message && <p className="reader-message" role="alert">{message}</p>}
+        <FootField label="Link to save" example="Paste a link to read later" value={link} onChange={setLink} onEnter={() => { if (link.trim() && !saving) saveLink(); }} inputRef={field}
+          {...(message ? { above: <p className="ui-foot-problem" role="alert">{message}</p> } : {})}
+          end={<>
+            {tab && /^https?:/i.test(tab.url) && !link.trim() && <button type="button" className="btn" disabled={saving} title={tab.url} onClick={() => void save(tab.url)}>Save this tab</button>}
+            {(link.trim() || saving) && <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>}
+          </>} />
         <EmptyState app="reader" label="No article open" title={reading.notebooks.some((n) => n.pages.length) ? 'No article open' : 'Nothing saved yet'}
-          line="Paste a link above and Reader keeps just its words: no menus, no adverts, nothing that loads while you read." />
+          line="Paste a link below and Reader keeps just its words: no menus, no adverts, nothing that loads while you read." />
         {toast}
       </section>
     );

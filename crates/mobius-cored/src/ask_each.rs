@@ -63,9 +63,9 @@ pub struct OnlyParam {
     pub model: String,
     #[serde(default)]
     pub api_key: Option<String>,
-    /// Sent with every model the host describes; a job of this kind is asked the same way wherever it runs.
-    #[serde(default, rename = "here")]
-    pub _here: bool,
+    /// On this computer. A job of this kind is asked the same way wherever it runs; a turn there is asked not to reason.
+    #[serde(default)]
+    pub here: bool,
 }
 
 #[derive(Deserialize, Clone)]

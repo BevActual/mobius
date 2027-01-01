@@ -8,7 +8,7 @@ import { needWords, openIn } from './desk-view';
 import type { WithRequests } from '../useRequests';
 import './desk.css';
 
-/** What the page icon in an app lists first, before what is done to the page: the other things open in the space, the space itself, and finding any other. */
+/** What the app icon in an app lists first, before what is done to the page: the other things open in the space, the space itself, and finding any other. */
 export function deskPlaces(w: WithRequests, keys?: string, findKeys?: string): MenuEntry[] {
   const { spaceInfo, work, workProjects, space, chooseWork, stepDesk, openLauncher, settingsOpen } = w;
   const others = openIn(work.tabs, workProjects, space).filter((t) => settingsOpen || t.tab !== work.active).slice(0, ALSO_OPEN);
@@ -26,7 +26,7 @@ const ALSO_OPEN = 5;
  * what is open there, so going from one thing to another needs neither the keys nor the Desk between. While the space is
  * tried two ways, which of them the app shows is said here, and changed.
  */
-export function DeskBack({ w, waiting, keys, findKeys, menu, page }: { w: WithRequests; /** In an app, the page icon and its menu: the button is then an arrow alone, and that menu has what is open. */ page?: ReactNode; /** How many things wait for the person. */ waiting: number; /** The keys that step back, and that find. */ keys?: string; findKeys?: string; /** What is for all of Mobius, on the right button. */ menu: readonly MenuEntry[] }) {
+export function DeskBack({ w, waiting, keys, findKeys, menu, page }: { w: WithRequests; /** In an app, the app icon and its menu: the button is then an arrow alone, and that menu has what is open. */ page?: ReactNode; /** How many things wait for the person. */ waiting: number; /** The keys that step back, and that find. */ keys?: string; findKeys?: string; /** What is for all of Mobius, on the right button. */ menu: readonly MenuEntry[] }) {
   const { spaceInfo, work, workProjects, space, chooseWork, stepDesk, openLauncher, settingsOpen, app } = w;
   const ways = waysChoice(w.ways);
   const own = useStepBackOf(settingsOpen ? 'settings' : app);

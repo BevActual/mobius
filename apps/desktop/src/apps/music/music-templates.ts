@@ -16,7 +16,7 @@ export interface SongTemplate {
   short: string;
   tempo: number;
   /** Starter clips by id, each on a track of its own, with the effects it gets. */
-  parts: { clip: string; /** What plays it, when not the clip's own sound: an instrument's preset. */ plays?: { instrument: Instrument; preset: string }; fx?: EffectKind[]; /** How loud it is (0.8 when left out). */ volume?: number; /** How deep it ducks to the first part's kick (Pump's amount). */ pump?: number }[];
+  parts: { clip: string; /** What plays it, when not the clip's own sound: an instrument's preset. */ plays?: { instrument: Instrument; preset: string }; fx?: EffectKind[]; /** How loud it is, 0 to 1 as a song keeps it (0.8 when left out). */ volume?: number; /** How deep it ducks to the first part's kick (Pump's amount). */ pump?: number }[];
   /** Main's effects. */
   main?: { kind: EffectKind; set: Record<string, number | string | boolean> }[];
 }
@@ -25,9 +25,9 @@ export interface SongTemplate {
 const loud = (gain: number): SongTemplate['main'] => [{ kind: 'limiter', set: { gain, ceiling: -1 } }];
 
 export const TEMPLATES: readonly SongTemplate[] = [
-  { id: 'band', name: 'Live band', line: 'Drums, an upright bass, electric piano and a hook at 108', short: 'Drums, a walking bass, four chords', tempo: 108, parts: [{ clip: 'backbeat' }, { clip: 'walking', plays: { instrument: 'string', preset: 'Old Upright' }, volume: 1.25 }, { clip: 'four-chord', plays: { instrument: 'electric', preset: 'Classic Tine' }, volume: 0.5 }, { clip: 'hook', fx: ['reverb'] }], main: loud(3) },
+  { id: 'band', name: 'Live band', line: 'Drums, an upright bass, electric piano and a hook at 108', short: 'Drums, a walking bass, four chords', tempo: 108, parts: [{ clip: 'backbeat', volume: 0.64 }, { clip: 'walking', plays: { instrument: 'string', preset: 'Old Upright' }, volume: 1 }, { clip: 'four-chord', plays: { instrument: 'electric', preset: 'Classic Tine' }, volume: 0.4 }, { clip: 'hook', volume: 0.64, fx: ['reverb'] }], main: loud(4.94) },
   { id: 'beat', name: 'Late night beat', line: 'A breakbeat, an off-beat bass and soft keys at 92', short: 'A breakbeat under soft keys', tempo: 92, parts: [{ clip: 'breakbeat', fx: ['compressor'] }, { clip: 'off-beat' }, { clip: 'circle', plays: { instrument: 'electric', preset: 'Mellow' }, volume: 0.55, fx: ['reverb'] }], main: loud(4.5) },
-  { id: 'dance', name: 'Club', line: 'Four on the floor, an octave bass, a dark pad and an arpeggio at 124', short: 'Four on the floor and an arpeggio', tempo: 124, parts: [{ clip: 'four-floor' }, { clip: 'octave-bounce', plays: { instrument: 'analog', preset: 'Warm Bass' }, volume: 1.25 }, { clip: 'night-drive', fx: ['reverb'] }, { clip: 'arp-rise', fx: ['delay'] }], main: loud(2) },
+  { id: 'dance', name: 'Club', line: 'Four on the floor, an octave bass, a dark pad and an arpeggio at 124', short: 'Four on the floor and an arpeggio', tempo: 124, parts: [{ clip: 'four-floor', volume: 0.64 }, { clip: 'octave-bounce', plays: { instrument: 'analog', preset: 'Warm Bass' }, volume: 1 }, { clip: 'night-drive', volume: 0.64, fx: ['reverb'] }, { clip: 'arp-rise', volume: 0.64, fx: ['delay'] }], main: loud(3.94) },
   { id: 'french-house', name: 'French house', line: 'A hard kick, a funk bass, a filtered disco loop and a robot that talks, all breathing with the kick, at 123', short: 'Funk bass, disco chops, a robot voice', tempo: 123,
     parts: [{ clip: 'house' }, { clip: 'funk-line', plays: { instrument: 'analog', preset: 'Funk Pluck' }, volume: 0.16, pump: 0.6 }, { clip: 'filter-disco', volume: 0.32, pump: 0.8 }, { clip: 'robot-hook', volume: 0.8, pump: 0.35 }],
     main: [{ kind: 'compressor', set: { threshold: -16, ratio: 2, attack: 0.02, release: 0.12 } }, { kind: 'eq', set: { low: -1, lowFreq: 90, high: 2.5, highFreq: 5000 } }, { kind: 'limiter', set: { gain: -0.5, ceiling: -1, release: 0.08 } }] },

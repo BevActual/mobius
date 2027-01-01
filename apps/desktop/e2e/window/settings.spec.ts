@@ -20,9 +20,10 @@ test.afterEach(async () => {
   await fixture.close();
 });
 
-async function start(replies: ModelReply[], userData?: string): Promise<Launched> {
+async function start(replies: ModelReply[], userData?: string, env: Record<string, string> = {}): Promise<Launched> {
+  await model?.close();
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' }, ...(userData ? { userData } : {}) });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -148,25 +149,25 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // Sections with icons in groups, search at the top of the sidebar.
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'AI model', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'Models', 'What Mobius can do', 'Voice', 'Instructions and memory', 'Accounts', 'Apps', 'Computers and phones', 'Storage and backup', 'Privacy', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last thread' })).toBeVisible();
   await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['More in What Mobius can do', 'Approvals', 'Activity']);
-  await go('What Mobius remembers');
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Permission', 'Where it differs', 'More in What Mobius can do', 'Always allowed and always asked', 'What it did']);
+  await go('Instructions and memory');
   await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
-  await go('AI model');
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['How Mobius picks', 'More in AI model', 'Pictures and sound']);
+  await go('Models');
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['A model for each job', 'Smaller jobs', 'How it picks', 'Models on this computer', 'More in Models']);
   // The chat model is a pop-up of what the services offer; the server's address is in AI services, Custom server.
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   // Less used pages are a row on the page they belong to, which stays marked in the sidebar and leads back.
   await page().getByRole('button', { name: /^AI services/ }).click();
-  await expect(page().locator('.settings-crumb')).toHaveText('AI model › AI services');
-  await expect(nav.locator('[aria-current="page"]')).toHaveText('AI model');
+  await expect(page().locator('.settings-crumb')).toHaveText('Models › AI services');
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Models');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   await expect(page().getByLabel('Server address')).toHaveValue(model!.url);
-  await page().locator('.settings-crumb').getByRole('button', { name: 'AI model' }).click();
+  await page().locator('.settings-crumb').getByRole('button', { name: 'Models' }).click();
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   await go('Keyboard and shortcuts');
   await expect(page().getByText('Ctrl+K')).toBeVisible();
@@ -180,8 +181,8 @@ test('search finds a setting by what it is about and jumps to it', async () => {
   const hit = page().getByRole('button', { name: /Always allowed/ });
   await expect(hit).toBeVisible();
   await hit.click();
-  await expect(page().locator('.settings-group[aria-label="Approvals"]')).toBeVisible();
-  await expect(page().locator('[data-setting="safety.approvals.always-allowed"]')).toHaveAttribute('data-highlight', 'true');
+  await expect(page().locator('.settings-group[aria-label="Always allowed and always asked"]')).toBeVisible();
+  await expect(page().locator('[data-setting="safety.kept.always-allowed"]')).toHaveAttribute('data-highlight', 'true');
   await expect(search).toHaveValue('');
   await search.fill('qqqzzz');
   await expect(page().getByText('No settings match')).toBeVisible();
@@ -264,7 +265,7 @@ test('Back and Forward go between the sections visited, and Escape while typing 
 test('settings back up to a file in Exports, a backup loads back, and Reset settings asks first', async () => {
   await start([]);
   await openSettings();
-  await go('Sync and backup', 'Back up and reset');
+  await go('Storage and backup', 'Settings only');
   await page().getByRole('button', { name: 'Save a backup' }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved in Files as Exports/Mobius settings' })).toBeVisible();
   // The file it saved loads back: every value in it is one Mobius knows.
@@ -326,7 +327,7 @@ test('approvals: what you allowed for good is listed, and removing it makes the 
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant').last()).toHaveText('one');
   await openSettings();
-  await go('What Mobius can do', 'Approvals');
+  await go('What Mobius can do');
   const list = page().getByRole('list', { name: 'Always allowed' });
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list).toContainText('clock.read');
@@ -344,7 +345,7 @@ test('activity lists what was asked, allowed and run, in plain words and never w
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('done');
   await openSettings();
-  await go('What Mobius can do', 'Activity');
+  await go('What Mobius can do', 'What it did');
   const rows = page().getByRole('list', { name: 'Activity log' });
   await expect(rows).toContainText('Asked you about clock.read');
   await expect(rows).toContainText('You allowed clock.read');
@@ -493,8 +494,8 @@ test('About shows the versions, the core, and where the data is', async () => {
 test('the approvals page lists everything that is asked about every time, including acting on web pages', async () => {
   await start([]);
   await openSettings();
-  await go('What Mobius can do', 'Approvals');
-  const row = page().locator('[data-setting="safety.approvals.each-time"]');
+  await go('What Mobius can do');
+  const row = page().locator('[data-setting="safety.kept.each-time"]');
   await expect(row).toContainText('Running commands');
   await expect(row).toContainText('on a website or in another program');
 });
@@ -537,7 +538,7 @@ test('Voice: who listens and who speaks are saved, checked, and still there afte
   await expect(page().getByRole('switch', { name: 'Listen back' })).toHaveCount(0);
   await expect(page().getByRole('combobox', { name: 'Voice', exact: true })).toHaveCount(0);
   await choose(page(), 'Speak with', 'ElevenLabs');
-  await expect(page().getByText('ElevenLabs needs its key, added in AI model, AI services.')).toBeVisible();
+  await expect(page().getByText('ElevenLabs needs its key, added in Models, AI services.')).toBeVisible();
   await page().getByRole('button', { name: 'Try speaking' }).click();
   await expect(page().locator('.settings-group[aria-label="Speaking"]').getByRole('alert')).toContainText('AI services');
   // The field saves itself when you leave it.
@@ -982,4 +983,205 @@ test('Browser › Privacy and Downloads keep their choices, choose a folder and 
   await page().getByRole('button', { name: /Page zoom/ }).first().click();
   await expect(page().locator('[data-setting="browser.general.default-zoom"]')).toHaveAttribute('data-highlight', 'true');
   await expect(page().getByRole('switch', { name: 'Check spelling in web pages' })).toBeChecked();
+});
+
+test('your instructions go with every message, and an app\'s own with them', async () => {
+  await start([says(['Short.'])]);
+  await openSettings();
+  await go('Instructions and memory');
+  await page().getByRole('textbox', { name: 'Your instructions' }).fill('Write short.\nNo jargon.');
+  await page().getByRole('combobox', { name: 'Add instructions for an app' }).click();
+  await shell().getByRole('option', { name: 'Mail', exact: true }).click();
+  await page().getByRole('textbox', { name: 'Instructions for Mail' }).fill('Sign off with my first name.');
+  await page().getByRole('heading', { name: 'Instructions and memory' }).click();
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.ownInstructions, p.appInstructions]))).toEqual(['Write short.\nNo jargon.', { mail: 'Sign off with my first name.' }]);
+  await shell().keyboard.press('Escape');
+  await expect(page()).toHaveCount(0);
+  await say('hello');
+  await expect(log()).toContainText('Short.', { timeout: 15_000 });
+  const told = JSON.stringify(model!.requests[0]);
+  expect(told).toContain('No jargon.');
+  expect(told).toContain('For work in Mail: Sign off with my first name.');
+});
+
+test('a website has a rule of its own, and every website is asked about once for the job or every time', async () => {
+  await start([]);
+  await openSettings();
+  await go('What Mobius can do');
+  await page().getByRole('radio', { name: 'On websites' }).click();
+  const kept = () => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.websiteUse, p.websiteRules]));
+  await page().getByRole('combobox', { name: 'Fill in, tick and click' }).click();
+  await shell().getByRole('option', { name: 'Ask every time' }).click();
+  await expect.poll(kept).toEqual(['ask', []]);
+  const site = page().getByRole('textbox', { name: 'Website' });
+  await site.fill('not a site');
+  await site.press('Enter');
+  await expect(page().getByRole('alert')).toHaveText('Type the website’s address, such as mybank.example.');
+  // An address pasted whole is kept as its site.
+  await site.fill('https://www.MyBank.example/login?next=1');
+  await site.press('Enter');
+  await page().getByRole('combobox', { name: 'Rule for mybank.example' }).click();
+  await shell().getByRole('option', { name: 'Only look' }).click();
+  await expect.poll(kept).toEqual(['ask', [{ site: 'mybank.example', rule: 'look' }]]);
+  await page().getByRole('button', { name: 'Remove the rule for mybank.example' }).click();
+  await expect.poll(kept).toEqual(['ask', []]);
+  // Searching for it opens the part it is in.
+  await page().getByRole('radio', { name: 'In apps' }).click();
+  await page().getByRole('searchbox').or(shell().getByRole('searchbox', { name: 'Search settings' })).first().fill('only look');
+  await page().getByRole('button', { name: /Websites with their own rule/ }).first().click();
+  await expect(page().locator('[data-setting="safety.differs.website-rules"]')).toHaveAttribute('data-highlight', 'true');
+});
+
+test('the microphone and the speaker are chosen by name, looked up only when reached for', async () => {
+  await start([]);
+  await shell().evaluate(() => {
+    const w = window as unknown as { looked: number; asked: unknown[] };
+    w.looked = 0; w.asked = [];
+    navigator.mediaDevices.enumerateDevices = () => { w.looked += 1; return Promise.resolve([['audioinput', 'default', 'Default'], ['audioinput', 'm1', 'Desk microphone'], ['audiooutput', 's1', 'Headphones']].map(([kind, deviceId, label]) => ({ kind, deviceId, label, groupId: '', toJSON: () => ({}) })) as MediaDeviceInfo[]); };
+    navigator.mediaDevices.getUserMedia = (ask) => { w.asked.push(ask?.audio); return Promise.reject(new DOMException('no', 'NotFoundError')); };
+  });
+  await openSettings();
+  await go('Voice');
+  const mic = page().getByRole('combobox', { name: 'Microphone' });
+  await expect(mic).toHaveText('The one Windows uses');
+  expect(await shell().evaluate(() => (window as unknown as { looked: number }).looked)).toBe(0);
+  await mic.click();
+  await expect(shell().getByRole('option')).toHaveText(['The one Windows uses', 'Desk microphone']);
+  await shell().getByRole('option', { name: 'Desk microphone' }).click();
+  await expect(mic).toHaveText('Desk microphone');
+  await page().getByRole('combobox', { name: 'Speaker', exact: true }).click();
+  await shell().getByRole('option', { name: 'Headphones' }).click();
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.sound-devices'))).toBe('{"microphone":{"id":"m1","name":"Desk microphone"},"speaker":{"id":"s1","name":"Headphones"}}');
+});
+
+test('a limit for the month shows how far it has come, says so, and stops what is paid for', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-month-'));
+  const now = new Date(), day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // A model with no known price is counted at $10 for a million tokens read.
+  fs.writeFileSync(path.join(userData, 'usage.json'), JSON.stringify([{ day, gateway: 'openai', model: 'nobody-knows-it', app: 'agent', kind: 'chat', requests: 3, input: 1_650_000, output: 0, cached: 0 }]));
+  await start([], userData);
+  await openSettings();
+  await go('Usage');
+  const notice = () => shell().locator('.update-notice').filter({ visible: true });
+  await expect(page().getByRole('meter')).toHaveCount(0);
+  const pick = async (box: string, option: string) => { await page().getByRole('combobox', { name: box }).click(); await shell().getByRole('option', { name: option, exact: true }).click(); };
+  await pick('Stop online models at', '$20 a month');
+  await expect(page().getByRole('region', { name: 'This month' })).toContainText('About $16.50 of $20 this month');
+  await expect(notice()).toHaveText('About $16 of this month’s $20 is used');
+  await pick('Tell me at', '90%');
+  await expect(notice()).toHaveCount(0);
+  await pick('Stop online models at', '$10 a month');
+  await expect(page().getByRole('region', { name: 'This month' })).toContainText('are stopped until');
+  await expect(notice()).toHaveText('This month’s $10 is used · Online models are stopped');
+  await notice().click();
+  await expect(notice()).toHaveCount(0);
+  await pick('Stop online models at', 'No limit');
+  await expect(page().getByRole('meter')).toHaveCount(0);
+});
+
+test('everything is backed up to a folder, and Mobius goes back to it', async () => {
+  const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-drive-'));
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-backup-'));
+  await start([], userData, { MOBIUS_TEST_BACKUP_FOLDER: drive });
+  const plan = path.join(userData, 'workspace', 'docs', 'Plan.md');
+  fs.mkdirSync(path.dirname(plan), { recursive: true });
+  fs.writeFileSync(plan, '# As it was');
+  await openSettings();
+  await go('Storage and backup');
+  const row = (name: string) => page().getByRole('region', { name, exact: true });
+  // Turning it on asks where, and makes the first one.
+  await page().getByRole('combobox', { name: 'Back up everything' }).click();
+  await shell().getByRole('option', { name: 'Every night' }).click();
+  await expect(row('Where')).toContainText(/Last one: Today at/, { timeout: 30_000 });
+  await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.backupWhen, p.backupTo]))).toEqual(['night', drive]);
+  fs.writeFileSync(plan, '# Spoiled');
+  await page().getByRole('button', { name: 'Choose…' }).click();
+  const dialog = () => shell().getByRole('dialog', { name: 'Go back to a backup' });
+  await expect(dialog().getByRole('radio')).toHaveCount(1);
+  await shell().evaluate(() => { (window.mobius.backup as { restart: () => Promise<void> }).restart = () => Promise.resolve(); });
+  await dialog().getByRole('button', { name: 'Go back and restart' }).click();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'go-back.json')), { timeout: 30_000 }).toBe(true);
+  // Nothing is replaced while Mobius is open.
+  expect(fs.readFileSync(plan, 'utf8')).toBe('# Spoiled');
+  await mobius!.close({ keepUserData: true });
+  await start([], userData, { MOBIUS_TEST_BACKUP_FOLDER: drive });
+  expect(fs.readFileSync(plan, 'utf8')).toBe('# As it was');
+  await openSettings();
+  await go('Storage and backup');
+  await expect(row('Go back to a backup').getByRole('status')).toContainText('Mobius went back to today at');
+  // What was there before going back is the newest backup now.
+  await page().getByRole('button', { name: 'Choose…' }).click();
+  await expect(dialog().getByRole('radio')).toHaveCount(2);
+});
+
+test('what takes space is counted, and the largest files can go', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-space-'));
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'recordings'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'recordings', 'Long talk.wav'), Buffer.alloc(3_000_000));
+  fs.writeFileSync(path.join(work, 'recordings', 'Short talk.wav'), Buffer.alloc(1_000_000));
+  await start([], userData);
+  await openSettings();
+  await go('Storage and backup');
+  const media = page().getByRole('region', { name: 'Recordings and renders' });
+  await expect(media).toContainText('4.0 MB');
+  await expect(page().getByText(/ used, .* free$/)).toBeVisible();
+  await media.getByRole('button', { name: 'Show largest' }).click();
+  const list = shell().getByRole('dialog', { name: 'Your largest recordings and renders' });
+  await expect(list.locator('.space-name')).toHaveText(['Long talk.wav', 'Short talk.wav']);
+  await list.getByRole('button', { name: 'Move Long talk.wav to the Trash' }).click();
+  await expect(list).toContainText('In the Trash');
+  await list.getByRole('button', { name: 'Put back Long talk.wav' }).click();
+  await list.getByRole('button', { name: 'Move Long talk.wav to the Trash' }).click();
+  await expect(list).toContainText('In the Trash');
+  await list.getByRole('button', { name: 'Done' }).click();
+  await expect(media).toContainText('1.0 MB');
+  const trash = page().getByRole('region', { name: 'Trash', exact: true });
+  await expect(trash).toContainText('3.0 MB');
+  await trash.getByRole('button', { name: 'Empty…' }).click();
+  await shell().getByRole('dialog', { name: 'Empty the Trash?' }).getByRole('button', { name: 'Empty the Trash' }).click();
+  await expect(trash).toContainText('0 B');
+  expect(fs.existsSync(path.join(work, 'recordings', 'Long talk.wav'))).toBe(false);
+});
+
+test('Mobius is locked when nobody is there, and opens for the person', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-lock-'));
+  const away = path.join(userData, 'away.json');
+  const says = (is: object) => fs.writeFileSync(away, JSON.stringify(is));
+  says({ idle: 0, who: 'refused' });
+  await start([], userData, { MOBIUS_TEST_AWAY: away });
+  await openSettings();
+  await go('Privacy');
+  await page().getByRole('combobox', { name: 'Lock Mobius when I am away' }).click();
+  await shell().getByRole('option', { name: 'After 15 minutes' }).click();
+  const cover = () => shell().getByRole('dialog', { name: 'Mobius is locked' });
+  // A film keeps the screen on, so it is not locked then.
+  says({ idle: 3600, watching: true, who: 'refused' });
+  await shell().waitForTimeout(600);
+  await expect(cover()).toHaveCount(0);
+  says({ idle: 3600, who: 'refused' });
+  await expect(cover()).toBeVisible();
+  // Nothing under it is reached: not by a shortcut, not by what reads the window out.
+  await shell().keyboard.press('Control+k');
+  await expect(shell().locator('dialog.launcher[open]')).toHaveCount(0);
+  await expect(page()).toHaveCount(0);
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toContainText('Still locked. Try again.');
+  // Closing it is no way in.
+  await mobius!.close({ keepUserData: true });
+  mobius = await launch('about:blank', { userData, env: { MOBIUS_TEST_AWAY: away }, openMobius: false });
+  await expect(cover()).toBeVisible();
+  says({ idle: 0, who: 'them' });
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toHaveCount(0);
+  await shell().keyboard.press('Control+k');
+  const find = shell().getByRole('combobox', { name: /Find apps/ });
+  await expect(find).toBeVisible();
+  // With the launcher open it is covered too, and is there again after.
+  await shell().evaluate(() => window.mobius.lock!.now());
+  await expect(cover()).toBeVisible();
+  await expect(find).toBeHidden();
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toHaveCount(0);
+  await expect(find).toBeVisible();
 });

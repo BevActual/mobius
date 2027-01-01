@@ -1,7 +1,7 @@
 # What is open
 
 People move between pieces of work (a budget, an inbox, a draft), not between apps. Mobius keeps one list of what is
-open, across every app. It is shown on the Desk's **Open** and in the page icon's menu, not as a row of tabs: the row and
+open, across every app. It is shown on the Desk's **Open** and in the app icon's menu, not as a row of tabs: the row and
 the list at the left that came before are [history](../archive/work-tabs.md). The rules are in
 `apps/desktop/src/window/work-tabs.ts`; what each app says it shows is in `window/useWorkTabs.tsx`.
 
@@ -41,7 +41,7 @@ nothing else. There is no way back to the Desk in it.
 - **One place at a time.** It is put away in the main window and stays on the Desk, marked as in its own window. Opening
   it from anywhere brings that window forward.
 - **It follows.** A new name, or another document opened in its place, shows on the Desk too.
-- **Back.** Closing the window puts it back as an ordinary open document. **Move to main window**, under the page icon,
+- **Back.** Closing the window puts it back as an ordinary open document. **Move to main window**, under the app icon,
   does that and shows it. What is still being typed is written first.
 - **Nothing else opens there.** Another app, or a thing from another app, opens in the main window.
 - **Size and place** are kept for each app. A second window opens a little further down and right.

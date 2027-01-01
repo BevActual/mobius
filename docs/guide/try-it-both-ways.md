@@ -15,7 +15,7 @@ one you want. Nothing real changes until you do.
 ## Look at both
 
 While another way is being tried, a switch says which one every app shows: **As planned** or, say, **In March**. It is on the
-space's Desk, and beside the page icon at the top left of every app. Your apps then open the files that way, and in Docs and Notes the words that differ from
+space's Desk, and beside the app icon at the top left of every app. Your apps then open the files that way, and in Docs and Notes the words that differ from
 the real page are marked. In Calendar the events that differ have a violet edge, and everything else on your calendar still
 shows, so you see what they would run into.
 
