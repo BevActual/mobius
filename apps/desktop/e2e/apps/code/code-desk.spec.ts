@@ -136,7 +136,8 @@ test('the capsule at the foot runs, tests, and opens the changes and the termina
   await foot().getByRole('button', { name: 'Terminal' }).click();
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
-  await expect(async () => { if (!(await foot().isVisible())) await openCode(); await expect(foot()).toBeVisible(); }).toPass({ timeout: 20_000 });
+  // The window opens on Code again by itself; opening it from here as well would race that.
+  await expect(foot()).toBeVisible({ timeout: 20_000 });
   await expect(foot().getByRole('button', { name: '1 change' })).toHaveAttribute('aria-pressed', 'true');
 });
 
