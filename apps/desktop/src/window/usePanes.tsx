@@ -188,6 +188,7 @@ export function usePanes(w: WithAppData) {
   const inNotebook = app === 'notebook';
   const inMoney = app === 'money';
   const inHealth = app === 'health';
+  const inLab = app === 'lab';
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';
@@ -246,7 +247,7 @@ export function usePanes(w: WithAppData) {
     setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
     inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
     inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
-    inNotebook, inMoney, inHealth, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
+    inNotebook, inMoney, inHealth, inLab, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
     inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
     shows, changed, setChanged, mobiusChanged, setMobiusChanged, here, showBeside,
   };

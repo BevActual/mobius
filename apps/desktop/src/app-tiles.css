@@ -37,6 +37,7 @@
 [data-app="forms"] { --app-tile: var(--app-forms); }
 [data-app="media"] { --app-tile: var(--app-media); }
 [data-app="health"] { --app-tile: var(--app-health); }
+[data-app="lab"] { --app-tile: var(--app-lab); }
 [data-app="money"] { --app-tile: var(--app-money); }
 [data-app="notebook"] { --app-tile: var(--app-notebook); }
 [data-app="passwords"] { --app-tile: var(--app-passwords); }

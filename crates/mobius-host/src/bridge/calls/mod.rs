@@ -9,6 +9,7 @@ mod design;
 mod files;
 mod forms;
 mod health;
+mod lab;
 mod money;
 mod music;
 mod notebooks;

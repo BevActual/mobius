@@ -57,6 +57,7 @@ function samplesIn(all: Record<string, string>, folder: string): Record<string, 
 const ALL = sampleFiles();
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 const STORES: Answers = {
+  ...folderStore('lab', 'json', samplesIn(ALL, 'lab'), () => json({ version: 1, model: 'qwen3-0.6b', text: 'The capital of France is', changes: [] })),
   ...folderStore('health', 'json', samplesIn(ALL, 'health'), () => json({ version: 1, units: 'us', goals: {}, meals: [], routines: [], exercises: [], numbers: [] })),
   ...folderStore('money', 'json', samplesIn(ALL, 'money'), () => json({ version: 1, currency: 'USD', accounts: [{ id: 'a1', name: 'Everyday account', kind: 'checking', opening: 0 }], categories: [], rules: [] })),
   ...folderStore('forms', 'json', samplesIn(ALL, 'forms'), () => json({ version: 1, questions: [{ id: 'q1', kind: 'text', title: 'Your name' }] })),

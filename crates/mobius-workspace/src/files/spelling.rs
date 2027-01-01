@@ -3,9 +3,9 @@
 //! refused unless its first folder is written as it is on the disk: what was judged is what is opened.
 
 /// The apps' folders, for one that is not on the disk yet. app-lists.test.ts holds it against the apps.
-const FOLDERS: [&str; 35] = [
+const FOLDERS: [&str; 36] = [
     "notes", "docs", "slides", "sheets", "tasks", "calendar", "contacts", "research", "reading", "code", "databases", "designs", "boards", "photos", "canvas",
-    "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "circuits", "notebooks", "money", "health", "forms", "cards", "type", "pdf", "media", "recordings", "wiki", "views",
+    "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "circuits", "notebooks", "money", "health", "lab", "forms", "cards", "type", "pdf", "media", "recordings", "wiki", "views",
 ];
 
 /// How the first folder of `path` has to be written, when it was written another way. `real` is its name on the disk,

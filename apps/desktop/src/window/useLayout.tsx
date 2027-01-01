@@ -22,10 +22,10 @@ import type { WithWorkTabs } from './useWorkTabs';
 export function useLayout(w: WithWorkTabs) {
   const {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
-    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, formsList,
+    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
-    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inHealth, inForms, inCards, inType, inViews, inResearch,
+    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inHealth, inLab, inForms, inCards, inType, inViews, inResearch,
     inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inMusic, inVideo, inSkills, inNotes, inDocs,
     inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen, openHere,
   } = w;
@@ -63,6 +63,7 @@ export function useLayout(w: WithWorkTabs) {
     circuits: some(circuits.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'circuit'),
     rooms: some(homes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'home'),
     notebook: some(nbooks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'notebook'),
+    lab: some(lab.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'page'),
     health: some(health.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'record'),
     money: some(books.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'book'),
     forms: some(formsList.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'form'),
@@ -184,7 +185,7 @@ export function useLayout(w: WithWorkTabs) {
   ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(stands(id) ? { stands: true } : id === 'notes' ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inLab || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;

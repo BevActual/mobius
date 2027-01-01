@@ -192,6 +192,7 @@ These have no picture here yet.
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
 | [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |
 | [**Circuits**](docs/apps/create.md#circuits) | Circuits drawn, checked and tried out |
+| [**Lab**](docs/apps/create.md#lab) | See how a small AI model picks each word, and change its mind |
 | [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
 | [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
 

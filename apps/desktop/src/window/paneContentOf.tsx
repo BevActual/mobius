@@ -16,7 +16,7 @@ import { MailPage } from '../apps/mail/Mail';
 import { MessagesPage } from '../apps/messages/Messages';
 import { SlidesEditor } from '../apps/slides/Slides';
 import { CodeEditor, CodeGlance } from '../apps/code/Code';
-import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, HealthView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
+import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, HealthView, LabView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
 import { ViewPage, PinnedView } from '../apps/database/views/Views';
 import { ResearchPage } from '../apps/docs/research/Research';
 import { researchSteps } from '../apps/docs/research/research-format';
@@ -63,7 +63,7 @@ export function paneContentOf(w: WithRequests) {
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
     cad, settings, coreStatus, shows, openRight, setFocusToken, scenes, homes, circuits, openTarget, nbooks, pw, media, recorder,
-    decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, health, motion, publish, boards, code,
+    decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, health, lab, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
     setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, mobiusChanged, activity,
@@ -267,6 +267,8 @@ export function paneContentOf(w: WithRequests) {
           if (!ready || !formsList.page) { startWithMobius(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' })]);
         }} />;
+      case 'lab':
+        return <LabView lab={lab} />;
       case 'health':
         return <HealthView health={health} onAsk={(prompt, images) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

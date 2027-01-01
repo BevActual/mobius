@@ -766,6 +766,9 @@ pub struct Bridge {
     money: mobius_workspace::notes::Notes,
     /// Health: records in `health/<folder>/<record>.json`, each year's food, sets and numbers beside them as CSV.
     health: mobius_workspace::notes::Notes,
+    /// Lab: pages in `lab/<folder>/<page>.json`, each a sentence and what is changed in the model for it.
+    lab_pages: mobius_workspace::notes::Notes,
+    lab: crate::apps::lab::Lab,
     /// Forms (Apps lead): forms in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`).
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
@@ -1154,6 +1157,8 @@ impl Bridge {
             notebook_pages: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "notebooks").of_files("ipynb", mobius_workspace::notes::notebook_starter),
             money: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "money").of_files("json", mobius_workspace::notes::money_starter).with_files(),
             health: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "health").of_files("json", mobius_workspace::health::starter).with_files(),
+            lab_pages: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "lab").of_files("json", mobius_workspace::notes::lab_starter),
+            lab: crate::apps::lab::Lab::new(data_dir.join("lab-models"), emit.clone()),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
@@ -1351,6 +1356,7 @@ impl Bridge {
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
+            ("lab", _) => self.lab_calls(method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),
             ("cards", _) => self.cards_calls(namespace, method, args),
             ("pdf", _) => self.pdf_calls(namespace, method, args),

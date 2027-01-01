@@ -49,6 +49,9 @@ impl Progress {
 pub struct Options {
     /// Free space to assume instead of asking the disk (tests use this).
     pub available_space: Option<u64>,
+    /// The version of the repository to fetch from, by its commit, in place of the newest. With it a model's own files
+    /// may be fetched too (`.safetensors` and the `.json` beside it), each with the hash it must have.
+    pub revision: Option<String>,
 }
 
 fn io(error: &std::io::Error) -> DownloadError {
@@ -83,13 +86,19 @@ fn part_path(final_path: &Path) -> PathBuf {
 
 /// Fetches the files of one model (every part, when split) into `dest_root`, in the layout Hugging Face's own tools use.
 pub fn download(client: &HubClient, repo: &str, files: &[RepoFile], dest_root: &Path, progress: &Progress, cancel: &AtomicBool, options: &Options) -> Result<Vec<PathBuf>, DownloadError> {
-    if !valid_repo_id(repo) || files.iter().any(|f| !safe_file_path(&f.path) || !f.path.to_ascii_lowercase().ends_with(".gguf")) {
+    let revision = options.revision.as_deref();
+    let allowed = |f: &RepoFile| {
+        let ends = |with: &str| f.path.to_ascii_lowercase().ends_with(with);
+        ends(".gguf") || (revision.is_some() && f.sha256.is_some() && (ends(".safetensors") || ends(".json")))
+    };
+    if !valid_repo_id(repo) || revision.is_some_and(|r| r.len() != 40 || !r.bytes().all(|b| b.is_ascii_hexdigit())) || files.iter().any(|f| !safe_file_path(&f.path) || !allowed(f)) {
         return Err(DownloadError::BadName);
     }
+    let version = revision.unwrap_or("main");
     if files.is_empty() {
         return Err(DownloadError::Empty);
     }
-    let folder = dest_root.join(format!("models--{}", repo.replace('/', "--"))).join("snapshots").join("main");
+    let folder = dest_root.join(format!("models--{}", repo.replace('/', "--"))).join("snapshots").join(version);
     let target = |file: &RepoFile| folder.join(&file.path);
 
     let total: u64 = files.iter().map(|f| f.size).sum();
@@ -126,16 +135,16 @@ pub fn download(client: &HubClient, repo: &str, files: &[RepoFile], dest_root: &
         if let Some(parent) = final_path.parent() {
             fs::create_dir_all(parent).map_err(|e| io(&e))?;
         }
-        fetch_one(&agent, client.base(), repo, file, &final_path, progress, cancel)?;
+        fetch_one(&agent, &format!("{}/{repo}/resolve/{version}", client.base()), file, &final_path, progress, cancel)?;
         paths.push(final_path);
     }
     Ok(paths)
 }
 
-fn fetch_one(agent: &ureq::Agent, base: &str, repo: &str, file: &RepoFile, final_path: &Path, progress: &Progress, cancel: &AtomicBool) -> Result<(), DownloadError> {
+fn fetch_one(agent: &ureq::Agent, base: &str, file: &RepoFile, final_path: &Path, progress: &Progress, cancel: &AtomicBool) -> Result<(), DownloadError> {
     let part = part_path(final_path);
     let encoded: Vec<String> = file.path.split('/').map(percent_encode).collect();
-    let url = format!("{base}/{repo}/resolve/main/{}", encoded.join("/"));
+    let url = format!("{base}/{}", encoded.join("/"));
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if have > file.size {
         fs::remove_file(&part).ok();
