@@ -382,6 +382,9 @@ impl Bridge {
         if mobius_workspace::contacts::is_contact_tool(tool) {
             return Some(apps::contacts::tool(&self.contacts, emit, tool, args));
         }
+        if apps::maps::is_map_tool(tool) {
+            return Some(self.streets.tool(args));
+        }
         if mobius_workspace::health::is_health_tool(tool) {
             return Some(apps::health::tool(&self.health, emit, tool, args));
         }

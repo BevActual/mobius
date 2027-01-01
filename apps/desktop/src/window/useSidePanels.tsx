@@ -17,7 +17,7 @@ import { MailSidebar, MailThreadPiece } from '../apps/mail/Mail';
 import { MessagesSidebar } from '../apps/messages/Messages';
 import { SlidesSidebar } from '../apps/slides/Slides';
 import { CodeSidebar } from '../apps/code/Code';
-import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, HealthSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, HealthSidebar, MapsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../apps/database/views/Views';
 import { ResearchSidebar } from '../apps/docs/research/Research';
 import { feeds as readerFeeds, FeedsSection } from '../apps/browser/reader/ReaderFeeds';
@@ -47,7 +47,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
     formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, media, recorder, pw, faces,
-    contacts, books, health, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
+    contacts, books, health, maps, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
     createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
@@ -149,6 +149,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <PasswordsSidebar pw={pw} />;
         case 'contacts':
           return <ContactsSidebar c={contacts} />;
+        case 'maps':
+          return <MapsSidebar maps={maps} pin={null} starts={later.current.startsFor('maps')} onStart={later.current.startWithMobius} />;
         case 'health':
           return <HealthSidebar health={health} pin={null} starts={later.current.startsFor('health')} onStart={later.current.startWithMobius} />;
         case 'money':

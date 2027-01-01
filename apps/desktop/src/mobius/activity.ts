@@ -64,6 +64,7 @@ const LABELS: Record<string, string> = {
   'show.doc': 'Showing a document beside you',
   'show.point': 'Pointing something out',
   'show.card': 'Making a card for you',
+  'maps.find': 'Looking a place up',
   'health.foods': 'Looking foods up',
   'health.log': 'Writing down a meal',
   'health.days': 'Reading your days in Health',

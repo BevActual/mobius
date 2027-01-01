@@ -149,6 +149,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'video.make_shot': return s('project') ? `have a shot made for ${quote(s('project'))}, on your account` : 'have a shot made, on your account';
     case 'studio.bass_and_pad': return 'add a bass and a pad to the song';
     case 'terminal.read': return 'read what the terminal shows';
+    case 'maps.find': return s('query') ? `look up “${s('query')}” at OpenStreetMap` : 'look a place up at OpenStreetMap';
     case 'health.foods': return 'read the food table';
     case 'health.log': return s('meal') ? `add ${s('meal').toLowerCase()} to Health` : 'add a meal to Health';
     case 'health.days': return 'read your days in Health';

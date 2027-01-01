@@ -1,6 +1,9 @@
 /** A food from the table (USDA). `per100` holds only what is known, by nutrient id; `grams` is one ordinary portion, `one` its words. */
 export interface HealthFood { id: string; name: string; usda: string; grams: number; one: string; weights: { grams: number; word: string }[]; per100: Record<string, number> }
 
+/** Somewhere on Earth that a name led to. `where` is what it is in; `kind` is OpenStreetMap's word for it, or `city` for one that comes with Mobius. */
+export interface FoundPlace { name: string; where: string; lat: number; lon: number; kind: string }
+
 /** Sheets and databases. */
 import type { MobiusBridge } from '../ipc';
 import type { NotesFailure } from './notes';
@@ -183,6 +186,18 @@ export interface SheetsBridge {
     /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
     view?(workbook: string, sheet: string, view: SheetView): Promise<{ workbook: string; sheet: string; view: SheetView } | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
+  };
+  /** The Maps app: maps kept like notes, as JSON in `maps/<folder>/<map>.json` (places, lines, the sheets shown as points). Only the Tauri shell has it. */
+  maps?: NonNullable<MobiusBridge['notes']> & {
+    /** One tile of the streets (a vector tile, base64), from this computer or fetched and kept. Empty where there is nothing. */
+    tile(z: number, x: number, y: number): Promise<{ ok: true; base64: string } | { ok: false; message: string }>;
+    /** The world's cities that come with Mobius, a line each: name, region, country, latitude, longitude, people, time zone, rank, capital. */
+    cities(): Promise<string>;
+    /** Looks a place up at OpenStreetMap. Only when the person asked for it (Enter), never while typing. */
+    find(words: string): Promise<{ ok: true; places: FoundPlace[] } | { ok: false; message: string }>;
+    /** How many bytes of streets are kept on this computer, and letting go of them. */
+    kept(): Promise<number>;
+    forget(): Promise<{ ok: true } | { ok: false; message: string }>;
   };
   /** The Health app: records kept like notes, as JSON in `health/<folder>/<record>.json` (goals, saved meals, routines), what happened beside each as CSV, one file a year of each kind (`food-2026`, `sets-2026`, `numbers-2026`). Only the Tauri shell has it. */
   health?: NonNullable<MobiusBridge['notes']> & {

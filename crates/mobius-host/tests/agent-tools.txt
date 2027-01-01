@@ -25,6 +25,7 @@ contacts.save
 health.foods
 health.log
 health.days
+maps.find
 photos.edit
 canvas.read
 canvas.add_layers

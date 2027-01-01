@@ -311,6 +311,29 @@ Your whole workspace as a drive.
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
   delete more than 10 files asks first. Right-click the folder for **Sync now** and **Stop syncing…**.
 
+## Maps
+
+One app that goes from your street to the stars. Choose **Street**, **Earth**, **Planets** or **Sky** at the foot, or go on zooming out.
+
+- **Search** finds your own places, a position, a city, people in Contacts who have an address, what the map shows near you ("cafe") and
+  planets, stars and constellations. Mobius knows 7,300 cities itself. For an address or a shop, choose **Look up** or press Enter,
+  and OpenStreetMap is asked.
+- **Press the map** to see what is there. **Keep** makes it a place of yours, with a name, a note and a color; drag its pin to move it.
+- **Where you are** is what you say it is. Maps never looks it up by itself.
+- **Your day**: the next thing in Calendar that is somewhere, with when to leave, how far it is on foot and the way there.
+- **On foot**: a way to anywhere within about five miles, worked out on this computer. It knows no hills and no closed gates, so its time is a guess.
+  There are no ways by car, bike or bus yet.
+- **Measure** a line or a field, or how far apart two planets are. **Keep the line** puts it on your map.
+- **Layers › A sheet's places…** shows the rows of a sheet as points, colored by a column of numbers. It follows the sheet.
+  **Day and night** shows where it is dark.
+- **Planets** has each where it is at the hour you choose. Press one for how far it is now; **Let the days run** sets them going.
+- **Sky** shows the stars, planets and constellations over where you are, at any hour. Drag to look round.
+
+The Earth, the planets and the sky need no internet. Streets are fetched for what you look at and kept, so they are there again without it.
+See [how it works](../guide/maps.md).
+
+**Kept in:** `workspace/maps/<folder>/<map>.json`, one plain file a map. See the agent guide, [docs/agent/maps.md](../agent/maps.md).
+
 ## Media
 
 Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in

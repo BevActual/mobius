@@ -30,6 +30,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Units in a sheet](guide/units.md) | A column's unit, what formulas come to, and what can't be added |
 | [Citations that show the passage](guide/citations-that-show-the-passage.md) | Where a paper's own PDF comes closest to the sentence you cite it for |
 | [A folder others can repeat](guide/a-folder-others-can-repeat.md) | A paper with its data, notebooks and references in one folder, run from the start first |
+| [From your street to the stars](guide/maps.md) | Finding places, when to leave on foot, a sheet on the map, the planets and the sky |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |
 | [The making of](guide/the-making-of.md) | A short film of a space's work growing from nothing to finished |
 | [Try it both ways](guide/try-it-both-ways.md) | Trying a space's work another way beside the real one, and keeping one |
@@ -48,7 +49,7 @@ you want to build or change Mobius, go to **Developers**.
 [All apps](apps/README.md), grouped by what they are for:
 
 - [Assistant](apps/assistant.md): Home (your conversations, Agents, Activity and Changes), Store
-- [Browse and find](apps/browse-and-find.md): Browser (with Reader), Mail, Contacts, Messages, Research, Files, Media, Passwords
+- [Browse and find](apps/browse-and-find.md): Browser (with Reader), Mail, Contacts, Messages, Research, Files, Maps, Media, Passwords
 - [Write and plan](apps/write-and-plan.md): Notes, Docs, Tasks, Calendar, Sheets, Database, Knowledge, and more, with spaces (once Projects)
 - [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code (with Terminal), Paint, Whiteboard, CAD, 3D and more
 - [Review](apps/review.md): Dashboards and comments on anything; Changes is in [Home](apps/assistant.md#changes)
