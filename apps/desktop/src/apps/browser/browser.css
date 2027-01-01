@@ -500,7 +500,7 @@
 
 /* Standing at the left (`stands`), the tabs are the same list as in every other app: on the page's own ground, rows of one
    height, the open one in the list's grey, and nothing between the list and its foot. */
-.app[data-one] .ui-dock[data-stands] .browser-side { --tab-row: 36px; }
+.app[data-one] .ui-dock[data-stands] .browser-side { --tab-row: var(--row-side); }
 .app[data-one] .ui-dock[data-stands] .browser-side :is(.tab, .from-mobius-filter) { border-radius: 12px; }
 .app[data-one] .ui-dock[data-stands] .browser-side :is(.tab:not([aria-current="page"]), .from-mobius-filter):hover { background: var(--group); }
 .app[data-one] .ui-dock[data-stands] .browser-side :is(.tab[aria-current="page"], .from-mobius-filter[aria-pressed="true"]) { background: var(--row-pick); }
