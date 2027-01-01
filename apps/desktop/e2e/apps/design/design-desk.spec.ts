@@ -52,6 +52,7 @@ const canvas = (): Locator => shell().getByRole('application', { name: 'Canvas' 
 const foot = (): Locator => shell().getByRole('toolbar', { name: 'Draw' });
 const card = (): Locator => shell().getByRole('complementary', { name: 'Inspector' });
 const layer = (id: string): Record<string, unknown> => { try { return (JSON.parse(fs.readFileSync(file(), 'utf8')) as typeof TRIP).frames.flatMap((f) => f.children).find((c) => c.id === id) ?? {}; } catch { return {}; } };
+const home = () => { try { return (JSON.parse(fs.readFileSync(file(), 'utf8')) as typeof TRIP).frames[0]!; } catch { return { children: [] as Layer[] }; } };
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) }); } };
 const nameMenu = async (row: string | RegExp) => { await shell().getByRole('button', { name: 'File: Alps trip' }).click(); await shell().getByRole('menuitem', { name: row }).or(shell().getByRole('menuitemcheckbox', { name: row })).first().click(); };
 async function open(name: string): Promise<void> {
@@ -106,9 +107,22 @@ test('nothing stands at the sides; what is chosen has the settings that matter f
 
 test('the tools at the foot draw, and Try it plays the design', async () => {
   await open('Alps trip');
-  await foot().getByRole('button', { name: 'Ellipse' }).click();
+  // A press takes the tool; the drag after it draws where it goes.
+  const ellipse = foot().getByRole('button', { name: 'Ellipse' }), made = () => home().children.filter((c) => c.name === 'Ellipse').map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), w: Math.round(c.w) }));
+  await ellipse.click();
+  await expect(ellipse).toHaveAttribute('aria-pressed', 'true');
+  const map = (await canvas().getByLabel('Rectangle Photo').boundingBox())!, z = map.width / 390;
+  await shell().mouse.move(map.x + 40 * z, map.y + 60 * z);
+  await shell().mouse.down();
+  await shell().mouse.move(map.x + 140 * z, map.y + 160 * z, { steps: 4 });
+  await shell().mouse.up();
   await expect(foot().getByRole('button', { name: 'Move' })).toHaveAttribute('aria-pressed', 'true');
   await expect(card().getByRole('heading', { name: 'Ellipse' })).toBeVisible();
+  await expect.poll(() => made().length).toBe(1);
+  expect(Math.abs(made()[0]!.x - 40) + Math.abs(made()[0]!.y - 60) + Math.abs(made()[0]!.w - 100)).toBeLessThan(8);
+  // Pressed twice, it puts one in the middle, and the next one beside that.
+  for (const n of [2, 3]) { await ellipse.click(); await ellipse.click(); await expect.poll(() => made().length).toBe(n); }
+  expect(made()[2]!.x).toBe(made()[1]!.x + 16);
   await foot().getByRole('button', { name: 'More' }).click();
   await shell().getByRole('menuitemcheckbox', { name: /^Star/ }).or(shell().getByRole('menuitem', { name: /^Star/ })).click();
   await expect(shell().getByText(/to draw a star/)).toBeVisible();
@@ -117,6 +131,28 @@ test('the tools at the foot draw, and Try it plays the design', async () => {
   await shell().keyboard.press('Escape');
   await shell().getByRole('button', { name: 'Try it' }).click();
   await expect(shell().getByRole('dialog', { name: /^Present/ }).or(shell().getByLabel(/^Present/)).first()).toBeVisible();
+});
+
+test('a frame takes a ready size or a width from its card, and its size label is never selected', async () => {
+  await open('Alps trip');
+  await canvas().getByText('Who’s coming', { exact: true }).click();
+  const size = card().getByLabel('Size');
+  await expect(size).toHaveValue('');
+  await size.selectOption('Slide');
+  const frame = () => JSON.parse(fs.readFileSync(file(), 'utf8')).frames[2] as { w: number; h: number };
+  await expect.poll(() => [frame().w, frame().h]).toEqual([1920, 1080]);
+  await expect.poll(async () => { const f = (await canvas().getByLabel('Frame Who’s coming').boundingBox())!; return f.x + f.width; }).toBeLessThan(1110);
+  await shot('design-desk-size.png');
+  await card().getByRole('slider', { name: 'Width' }).focus();
+  await shell().keyboard.press('ArrowLeft');
+  await expect.poll(() => frame().w).toBe(1919);
+  const corner = (await canvas().locator('.design-handle[data-handle="se"]').boundingBox())!;
+  await shell().mouse.move(corner.x + 3, corner.y + 3);
+  await shell().mouse.down();
+  await shell().mouse.move(corner.x - 40, corner.y + 30, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => frame().w).toBeLessThan(1900);
+  expect(await shell().evaluate(() => String(getSelection()))).toBe('');
 });
 
 test('layers, colors, the website and hand-off open from the name', async () => {
