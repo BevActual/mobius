@@ -159,7 +159,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 72] = [
+static FIELDS: [Field; 73] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -254,6 +254,8 @@ static FIELDS: [Field; 72] = [
     Field { name: "websiteUse", default: || json!("job"), check: |v| one_of(v, &["job", "ask"]) },
     Field { name: "websiteRules", default: || json!([]), check: is_website_rules },
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
+    // The model that answers what is said to Live: empty (the chat's own) or `gateway|model`.
+    Field { name: "liveModel", default: || json!(""), check: is_quick_model },
     // The model that sorts mail: empty (the chat's own) or one on this computer, `local|<its id>`.
     Field { name: "mailModel", default: || json!(""), check: |v| v.as_str().is_some_and(|s| s.is_empty() || (s.starts_with("local|") && s.len() <= 1006 && !s.contains('\0'))) },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.

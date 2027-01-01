@@ -158,6 +158,10 @@ pub struct SendRequest {
     pub images: Vec<String>,
     /// Best fit chose the quick model for this message (a short question): the core uses it when one is set.
     pub quick: bool,
+    /// Said while Live listens: the model chosen for Live answers, where there is one.
+    pub live: bool,
+    /// The model that answers this message in place of the chat's, put there by the bridge.
+    pub with: Option<QuickModel>,
     /// The project the conversation belongs to: its rules count for the turn. Set by the host, never by the window.
     pub project: Option<String>,
     /// An app's own mode (Mail's Triage, say), from its card, with instructions the host holds; the window only names it.
@@ -212,6 +216,10 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => false,
         Some(q) => q.as_bool()?,
     };
+    let live = match v.get("live") {
+        None | Some(Value::Null) => false,
+        Some(l) => l.as_bool()?,
+    };
     let mode = match v.get("mode") {
         None | Some(Value::Null) => None,
         Some(m) => Some(mobius_apps::mode(m.as_str()?)?),
@@ -252,7 +260,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
     let code_beside = v.get("codeBeside").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|c| !c.is_empty() && c.len() <= 120).take(12).map(str::to_owned).collect()).unwrap_or_default();
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, live, with: None, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).
@@ -612,6 +620,9 @@ impl AgentService {
         // Best fit's quick model, unless the conversation is an agent's with its own model.
         if request.quick && !params.contains_key("model") {
             params.insert("quick".into(), json!(true));
+        }
+        if let Some(with) = request.with.clone().filter(|_| !params.contains_key("model")) {
+            params.insert("with".into(), self.model_params(with));
         }
         if !request.images.is_empty() {
             params.insert("images".into(), json!(request.images));

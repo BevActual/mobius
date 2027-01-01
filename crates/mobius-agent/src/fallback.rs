@@ -58,6 +58,12 @@ impl FallbackProvider {
     pub fn quick(quick: Arc<dyn Provider>, chat: Arc<dyn Provider>, chat_model: impl Into<String>, here: bool) -> Self {
         FallbackProvider { quick: true, first_answers_at_once: here, ..Self::new(quick, chat, chat_model, Box::new(|_, _| {})) }
     }
+
+    /// A model chosen for this kind of turn (Live's), with the chat model behind it. A request it refuses, as too large or
+    /// for its pictures, is the chat model's to answer, and the person is told.
+    pub fn chosen(first: Arc<dyn Provider>, chat: Arc<dyn Provider>, chat_model: impl Into<String>, here: bool, on_switch: Box<dyn Fn(&str, &str) + Send + Sync>) -> Self {
+        FallbackProvider { quick: true, first_answers_at_once: here, ..Self::new(first, chat, chat_model, on_switch) }
+    }
 }
 
 impl Provider for FallbackProvider {

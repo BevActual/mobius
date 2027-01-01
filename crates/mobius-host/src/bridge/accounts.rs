@@ -331,7 +331,7 @@ impl Bridge {
                 (self.emit)("mobius:agent-settings", self.agent.settings());
                 result
             }
-            "useFallback" | "useQuick" => failed("Antigravity works as its own agent, so it cannot stand in for another model."),
+            "useFallback" | "useQuick" | "useLive" => failed("Antigravity works as its own agent, so it cannot stand in for another model."),
             _ => failed("unknown"),
         }
     }

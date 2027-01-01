@@ -823,6 +823,39 @@ fn best_fit_sends_a_short_question_to_the_quick_model_and_the_rest_to_the_chat_m
 }
 
 #[test]
+fn a_model_chosen_for_a_turn_has_all_of_it_and_the_chat_model_steps_in_when_it_refuses() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let live = fake(vec![calls("demo-echo", "{\"text\":\"1\"}"), calls("demo-echo", "{\"text\":\"2\"}"), calls("demo-echo", "{\"text\":\"3\"}"), calls("demo-echo", "{\"text\":\"4\"}"), says(&["Echoed."], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(5, "permissions.set_mode", json!({ "mode": "off" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "echo four times", "with": { "base_url": live.url(), "model": "live-model" } }));
+    d.until_event("done");
+    let asked = live.bodies.lock().unwrap().clone();
+    assert_eq!(asked.len(), 5, "every round is its own");
+    assert!(asked.iter().all(|b| b["model"] == "live-model"));
+    assert!(chat.bodies.lock().unwrap().is_empty());
+    // The next message without it is the chat model's, with what was said.
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "and now" }));
+    d.until_event("done");
+    let chatted = chat.bodies.lock().unwrap().clone();
+    assert_eq!((chatted.len(), chatted[0]["model"].as_str()), (1, Some("chat-model")));
+    assert!(chatted[0]["messages"].to_string().contains("Echoed."));
+    assert!(d.call(4, "agent.send", json!({ "conversation": "c1", "text": "x", "with": { "base_url": live.url(), "model": " " } }))["error"].is_object());
+}
+
+#[test]
+fn the_chat_model_answers_a_turn_whose_own_model_cannot() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello", "with": { "base_url": "http://127.0.0.1:9/v1", "model": "live-model" } }));
+    let (seen, _) = d.until_event("done");
+    assert_eq!(chat.bodies.lock().unwrap()[0]["model"], "chat-model");
+    assert!(seen.iter().any(|n| n.to_string().contains("fallback")), "the person is told: {seen:?}");
+}
+
+#[test]
 fn the_chat_model_takes_over_when_a_quick_turn_goes_on_or_fails() {
     // Four rounds wanted: the quick model has three, and the chat model finishes.
     let chat = fake(vec![says(&["All echoed."], 0), says(&["No such tool."], 0)]);

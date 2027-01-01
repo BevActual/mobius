@@ -37,6 +37,7 @@ export function modelsCalls(): ModelsBridge {
       use: (id, model) => call('providers', 'use', [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       useFallback: (id, model) => call('providers', 'useFallback', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       useQuick: (id, model) => call('providers', 'useQuick', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      useLive: (id, model) => call('providers', 'useLive', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       videoModels: () => call('providers', 'videoModels', [], () => ({ choices: [], chosen: '' })),
       useVideo: (id, model) => call('providers', 'useVideo', [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
