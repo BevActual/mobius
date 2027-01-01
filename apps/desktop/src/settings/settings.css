@@ -431,7 +431,6 @@
 
 /* The list at the left, as the other apps' lists. */
 .settings-side-title { margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
-.settings-side .ui-side-row { min-height: 36px; border-radius: 12px; font-size: var(--fs-md); }
 
 /* Models: a card for each job. The model's name is the pop-up that changes it, and its Change stands in the corner. */
 .settings-page .job-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 14px; }
