@@ -373,11 +373,18 @@ test('Mobius’s change says which row and table, and marks them until it is kep
   await expect(grid.locator('tr[data-proposed]')).toHaveCount(1);
   await expect(grid.locator('tr[data-proposed]')).toContainText('Roof rack');
   await expect(grid.locator('td[data-proposed]')).toHaveText(['30']);
+  // The card beside is the new row's, in view, until the person picks another.
+  const card = shell.getByRole('complementary', { name: 'Inspector' });
+  await expect(card.getByRole('heading', { name: 'Roof rack' })).toBeVisible();
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeInViewport();
   await shot('db-said');
   await shell.getByRole('radio', { name: 'Board' }).click();
   await expect(page.locator('.db-card[data-proposed]')).toHaveCount(2);
   await shot('db-said-board');
   await shell.getByRole('radio', { name: 'Table' }).click();
+  await expect(card.getByRole('heading', { name: 'Roof rack' })).toBeVisible();
+  await grid.getByRole('row', { name: /Side mirror/ }).getByRole('gridcell').nth(1).click();
+  await expect(card.getByRole('heading', { name: 'Side mirror' })).toBeVisible();
   await page.getByRole('button', { name: 'Keep' }).click();
   await expect(bar).toHaveCount(0);
   await expect(grid.locator('[data-proposed]')).toHaveCount(0);
