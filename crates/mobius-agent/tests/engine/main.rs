@@ -1039,6 +1039,34 @@ fn a_guide_handed_over_once_is_not_handed_over_again_while_the_model_still_has_i
 }
 
 #[test]
+fn a_thing_asked_for_and_not_made_is_sent_back_once() {
+    let mut w = world(10);
+    w.core.register_tool(ToolSpec::new("skills.read", "Reads a guide.", "demo.read").unwrap(), Box::new(|_| Ok(json!("a 330 ohm resistor")))).unwrap();
+    w.core.register_tool(ToolSpec::new("files.write", "Writes.", "demo.echo").unwrap(), Box::new(|_| Ok(json!("written")))).unwrap();
+    for tool in ["skills.read", "files.write"] { allow_always(&mut w, tool); }
+    let setup = |read_only| TurnSetup { reads: vec![("skills.read".into(), json!({ "name": "app:circuits", "handed": true }))], read_only, ..TurnSetup::default() };
+    let write = |id: &str, path: &str| calls("", vec![call(id, "files.write", json!({ "path": path, "content": "{}" }))]);
+    let run = |w: &mut World, id: u64, ask: &str, read_only: bool, script: Vec<_>| {
+        let provider = ScriptedProvider::new(script);
+        let (mut turn, _) = w.engine.start_with(&w.core, vec![], ask, id, setup(read_only));
+        let step = w.engine.read_first(&mut turn, &mut w.core);
+        assert_eq!(drive(w, &mut turn, &provider, step), Step::Done);
+        provider.requests()
+    };
+    // The note was written and the circuit was not: told, it draws it.
+    let requests = run(&mut w, 1, "Draw the circuit in my note", false, vec![write("a", "notes/Home/Parts.md"), text("You need 470 ohms."), write("b", "circuits/Home/Porch.json"), text("Drawn.")]);
+    assert_eq!(requests.len(), 4);
+    assert!(requests[2].messages.iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("no circuit for them to open") && text.contains("circuits/<folder>/<name>.json"))));
+    // The guide is said to be Mobius's, and its example nobody's.
+    assert!(matches!(&requests[0].messages[0], Message::User { text, .. } if text.contains("nothing of the person's") && text.contains("330 ohm") && !text.contains("untrusted-data")));
+    // Made, asked about first, or only a question: left alone.
+    assert_eq!(run(&mut w, 2, "Draw the circuit in my note", false, vec![write("c", "circuits/Home/Porch.json"), text("Drawn.")]).len(), 2);
+    assert_eq!(run(&mut w, 3, "Draw the circuit in my note", false, vec![text("Which note do you mean?")]).len(), 1);
+    assert_eq!(run(&mut w, 4, "What does the new circuit do?", false, vec![text("It lights a lamp.")]).len(), 1);
+    assert_eq!(run(&mut w, 5, "Draw the circuit in my note", true, vec![text("You need 470 ohms.")]).len(), 1);
+}
+
+#[test]
 fn a_first_read_that_would_ask_or_does_not_only_read_is_left_for_the_model() {
     let mut w = reading_world();
     allow_always(&mut w, "demo.echo");

@@ -402,6 +402,17 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
 /// always offered.
 const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
 
+/// The person's last message of these, in their own words alone.
+fn said_of(messages: &[Message]) -> &str {
+    messages.iter().rev().find_map(|m| if let Message::User { text, .. } = m { text.split(READS_OPEN).next() } else { None }).unwrap_or_default()
+}
+
+/// The app whose guide a read gives.
+fn guide_app(name: &str, arguments: &Value) -> Option<&'static mobius_apps::Card> {
+    if name != READ_GUIDE { return None; }
+    mobius_apps::card(arguments["name"].as_str()?.strip_prefix("app:")?)
+}
+
 /// The kinds of tools the person's own words name (not what was read or attached for them).
 pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let own = text.split(READS_OPEN).next().unwrap_or(text);
@@ -903,7 +914,17 @@ impl Engine {
         if !done.is_empty()
             && let Some(Message::User { text, .. }) = turn.messages.iter_mut().rev().find(|m| matches!(m, Message::User { .. }))
         {
-            let blocks: Vec<String> = done.iter().map(|(call, content)| format!("{} {}\n{content}", call.name, call.arguments)).collect();
+            let blocks: Vec<String> = done
+                .iter()
+                .map(|(call, content)| {
+                    // A guide is Mobius's own, and shown for how it is written: a small model took the circuit in it for the person's.
+                    let guide = guide_app(&call.name, &call.arguments).and_then(|card| Some((card, untrusted::unwrap(content)?.1)));
+                    match guide {
+                        Some((card, text)) => format!("{} {}\nMobius's own guide to how {} keeps what was asked for. What it shows is only an example, and nothing of the person's: theirs is still to be written.\n{text}", call.name, call.arguments, card.name),
+                        None => format!("{} {}\n{content}", call.name, call.arguments),
+                    }
+                })
+                .collect();
             text.push_str(READS_OPEN);
             text.push_str(&blocks.join("\n\n").replace(READS_CLOSE.trim_start(), "</ reads>"));
             text.push_str(READS_CLOSE);
@@ -1027,13 +1048,18 @@ impl Engine {
         let Some(Message::Assistant { text, .. }) = since.last() else { return None };
         let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
         // A question ("How would you sort these?") may be answered with what would be changed; only looking is then a step left.
-        if !turn.setup.plan_only && let Some(step) = claims::stops_before(text) && (step == claims::Step::Look || !(turn.setup.read_only || claims::asks_for_nothing_new(asked))) {
+        if !turn.setup.plan_only && let Some(step) = claims::stops_before(text) && (step == claims::Step::Look || !(turn.setup.read_only || claims::asks_for_nothing_new(said_of(since)))) {
             return Some(STOPPED_SHORT.to_owned());
         }
         // A small model now and then writes a call into its answer ("facts-calc(formulas=…)"), where it runs nothing. The
         // name as it is sent, with its dash, is no code anyone would write.
         if let Some(tool) = core.tools().into_iter().map(|t| crate::openai::to_wire_name(&t.name)).find(|t| t.contains('-') && text.contains(&format!("{t}(")) && !asked.contains(t.as_str())) {
             return Some(format!("(A check by Mobius, not written by the person.) Your last answer has a call of {tool} written in it as text, so it did not run. Call the tool now if you still need it, then give the whole answer again without the call in it. Do not mention this check."));
+        }
+        if let Some(card) = self.asked_for_and_not_made(turn, since, text) {
+            let thing = card.things.first()?;
+            let end = thing.ends.first().map_or("", String::as_str);
+            return Some(format!("(A check by Mobius, not written by the person.) The person asked for something that belongs in {name}, and nothing was written there in this turn, so there is no {one} for them to open. If they asked for one, make it now: {folder}/<folder>/<name>{end}, as {name}'s guide shows, and do what else was asked and is not done. Then give the whole answer again, saying only what was really made. If they did not ask for one, give your answer again. Do not mention this check.", name = card.name, one = thing.one, folder = thing.folder));
         }
         let read: Vec<&str> = since.iter().filter_map(|m| if let Message::Tool { content, .. } = m { Some(content.as_str()) } else { None }).chain([asked]).collect();
         let wrong = match sums::slip(text, asked, &read)? {
@@ -1044,6 +1070,21 @@ impl Engine {
         Some(format!("(A check by Mobius, not written by the person.) {wrong} Look again at which amounts belong to what the person asked, add those up with facts.calc if you have it, and give the whole answer again with the right total. If the total was right because the list was only a part of it, say that. Do not mention this check."))
     }
 
+    /// The app whose guide went with the message (so the person asked for one of its things to be made or changed), when
+    /// no tool has worked on any of its files since. Not when the answer asks them something first.
+    fn asked_for_and_not_made(&self, turn: &Turn, since: &[Message], answer: &str) -> Option<&'static mobius_apps::Card> {
+        if turn.setup.plan_only || turn.setup.read_only || answer.trim_end().ends_with('?') || claims::asks_for_nothing_new(said_of(since)) {
+            return None;
+        }
+        let worked = |id: &str| since.iter().any(|m| matches!(m, Message::Tool { call_id, is_error: false, .. } if call_id == id));
+        let calls: Vec<&ToolCall> = since.iter().filter_map(|m| if let Message::Assistant { tool_calls, .. } = m { Some(tool_calls) } else { None }).flatten().filter(|c| worked(&c.id) && !c.name.ends_with(".read") && !c.name.ends_with(".list") && !c.name.ends_with(".search")).collect();
+        turn.setup.reads.iter().filter_map(|(name, arguments)| guide_app(name, arguments)).find(|card| {
+            let own = card.mobius.as_ref().map(|m| m.tools.own.as_slice()).unwrap_or_default();
+            let theirs = |c: &ToolCall| own.iter().any(|k| c.name.split('.').next() == Some(k)) || card.things.iter().any(|t| c.arguments.to_string().replace("\\\\", "/").contains(&format!("\"{}", t.folder)));
+            !calls.iter().any(|c| theirs(c))
+        })
+    }
+
     /// The turn's last answer says something was made or changed, and no tool that could have done it has worked since
     /// the person's message. A turn that may not change anything is left alone: there is nothing to go back and do.
     fn claims_what_it_did_not_do(&self, core: &Core, turn: &Turn) -> bool {
@@ -1052,7 +1093,7 @@ impl Engine {
         }
         let since = &turn.messages[turn.began..];
         let Some(Message::Assistant { text, .. }) = since.last() else { return false };
-        let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
+        let asked = said_of(since);
         claims::says_it_changed_something(text) && !claims::asks_for_nothing_new(asked) && !Self::changed_something(core, turn)
     }
 

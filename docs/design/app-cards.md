@@ -158,6 +158,10 @@ model on the PC wrote a page for a form and slides for flashcards: 12 of 18 runs
 it read no guide in any of them, as `skills.read` was not among its tools. Words that other apps have too are joined with one
 more ("notebook+csv"). A check that finds something also says where the guide is.
 
+The guide is said to be Mobius's own and its example nobody's: the model once took the circuit in it for the person's. When the turn
+ends and no tool has worked on that app's files, the model is told once that there is no circuit to open (`asked_for_and_not_made` in
+the agent's `engine.rs`); not in Ask or a plan, after a question, or when the answer asks the person something.
+
 How a check that runs by itself behaves:
 
 - It runs after each change and reports only what that change made wrong. What was wrong before is the person's own work, and the
