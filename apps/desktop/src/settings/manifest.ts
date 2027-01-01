@@ -188,6 +188,8 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'differs', label: 'Where it differs', rows: [
         row('app-access', 'What Mobius may do in each app', 'For the browser, notes and tasks: off, ask first, read without asking, or act without asking. Risky actions still ask.', 'per app', 'autonomy', 'access', 'permissions', 'browser', 'notes', 'tasks', 'off limits', 'read', 'act'),
+        row('website-use', 'Fill in, tick and click on websites', 'Ask once for each site and job, or every time.', 'website', 'websites', 'web', 'forms', 'fill in', 'click', 'job', 'browser'),
+        row('website-rules', 'Websites with their own rule', 'Ask every time on one website, or only let Mobius look at it.', 'website', 'bank', 'block a site', 'only look', 'site rule', 'never on'),
         row('computer-use', 'Other programs on this computer', 'Let Mobius read and use other programs\u2019 windows. Sending, paying and deleting still ask. Off until you turn it on, here or with the screen button beside the message box.', 'computer use', 'control the computer', 'other apps', 'programs', 'windows', 'desktop', 'skydive', 'operator'),
       ] },
       { id: 'kept', label: 'Always allowed and always asked', rows: [

@@ -479,3 +479,9 @@
 .app-words-head { display: flex; align-items: center; gap: var(--sp-3); }
 .app-words-head > .srow-title { flex: 1; }
 .settings-page .app-words .own-words { min-height: 56px; }
+
+/* What Mobius can do: where the permission differs, one place at a time. */
+.settings-page .differs-where { padding-bottom: var(--sp-2); }
+.settings-page .srow-says { color: var(--muted); font-size: var(--fs-md); white-space: nowrap; }
+.settings-page .website-add { display: flex; gap: var(--sp-2); }
+.settings-page .settings-card > .srow ~ .settings-group-title { margin-top: var(--sp-8); }

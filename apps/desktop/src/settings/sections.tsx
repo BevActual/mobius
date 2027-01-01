@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../common/basics/MobiusMark';
-import { Select, useKeyboardClaim } from '../ui';
+import { Segmented, Select, useKeyboardClaim } from '../ui';
+import { Websites } from './Websites';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
@@ -494,6 +495,11 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const permission = permissionOf(preferences.approvalMode, apply);
   // The page lists the apps that do not follow the permission; every app comes up when asked for.
   const [everyApp, setEveryApp] = useState(false);
+  const [where, setWhere] = useState<'apps' | 'websites' | 'programs'>('apps');
+  // A setting that was searched for, or linked to, opens the part it is in.
+  useEffect(() => {
+    if (subpage === 'differs' && highlight) setWhere(highlight.startsWith('website-') ? 'websites' : highlight === 'computer-use' ? 'programs' : 'apps');
+  }, [subpage, highlight]);
   const levelOf = (id: keyof AppAccess): AccessLevel => preferences.appAccess[id] ?? 'follow';
   const different = ACCESS_APPS.filter((a) => levelOf(a.id) !== 'follow');
   const choosePermission = (id: Permission) => {
@@ -535,7 +541,9 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   }
   if (subpage === 'differs') return (
     <>
-      <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
+      <div className="differs-where"><Segmented label="Where it differs" value={where} onChange={setWhere} choices={[{ value: 'apps', label: 'In apps' }, { value: 'websites', label: 'On websites' }, { value: 'programs', label: 'In other programs' }]} /></div>
+      {where === 'websites' && <Websites highlight={highlight} preferences={preferences} onPreferences={onPreferences} />}
+      {where === 'apps' && <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
         <button type="button" className="btn" aria-expanded={everyApp} onClick={() => setEveryApp((v) => !v)}>{everyApp ? 'Show fewer' : 'Choose for an app'}</button>
         {(everyApp || different.length > 0) && (
           <div className="access-grid">
@@ -559,10 +567,10 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
           </div>
         )}
         {(everyApp || different.length > 0) && <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>}
-      </Row>
-      <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
+      </Row>}
+      {where === 'programs' && <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
-      </Row>
+      </Row>}
     </>
   );
   if (subpage === 'kept') return (

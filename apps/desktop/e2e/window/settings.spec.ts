@@ -1002,3 +1002,31 @@ test('your instructions go with every message, and an app\'s own with them', asy
   expect(told).toContain('No jargon.');
   expect(told).toContain('For work in Mail: Sign off with my first name.');
 });
+
+test('a website has a rule of its own, and every website is asked about once for the job or every time', async () => {
+  await start([]);
+  await openSettings();
+  await go('What Mobius can do');
+  await page().getByRole('radio', { name: 'On websites' }).click();
+  const kept = () => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.websiteUse, p.websiteRules]));
+  await page().getByRole('combobox', { name: 'Fill in, tick and click' }).click();
+  await shell().getByRole('option', { name: 'Ask every time' }).click();
+  await expect.poll(kept).toEqual(['ask', []]);
+  const site = page().getByRole('textbox', { name: 'Website' });
+  await site.fill('not a site');
+  await site.press('Enter');
+  await expect(page().getByRole('alert')).toHaveText('Type the website’s address, such as mybank.example.');
+  // An address pasted whole is kept as its site.
+  await site.fill('https://www.MyBank.example/login?next=1');
+  await site.press('Enter');
+  await page().getByRole('combobox', { name: 'Rule for mybank.example' }).click();
+  await shell().getByRole('option', { name: 'Only look' }).click();
+  await expect.poll(kept).toEqual(['ask', [{ site: 'mybank.example', rule: 'look' }]]);
+  await page().getByRole('button', { name: 'Remove the rule for mybank.example' }).click();
+  await expect.poll(kept).toEqual(['ask', []]);
+  // Searching for it opens the part it is in.
+  await page().getByRole('radio', { name: 'In apps' }).click();
+  await page().getByRole('searchbox').or(shell().getByRole('searchbox', { name: 'Search settings' })).first().fill('only look');
+  await page().getByRole('button', { name: /Websites with their own rule/ }).first().click();
+  await expect(page().locator('[data-setting="safety.differs.website-rules"]')).toHaveAttribute('data-highlight', 'true');
+});
