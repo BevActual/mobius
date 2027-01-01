@@ -118,7 +118,7 @@ export function EarthView({ ref, dark, start, places, home, chosen, lines, point
     let still = true;
     void (async () => {
       if (!earth.current) {
-        const all = countriesOf((await import('./data/earth.json')).default);
+        const all = countriesOf((await import('../../common/earth/earth.json')).default);
         earth.current = all;
         named.current = set(all.features.map((f) => { const g = f.geometry as { type: string; coordinates: never }, m = middle((g.type === 'Polygon' ? [g.coordinates] : (g.coordinates as never[])).map((p: [number, number][][]) => p[0]!)); return { type: 'Feature', properties: { ...f.properties, size: m.size }, geometry: { type: 'Point', coordinates: m.at } }; }));
       }

@@ -140,6 +140,20 @@ test('the capsule at the foot runs, tests, and opens the changes and the termina
   await expect(foot().getByRole('button', { name: '1 change' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a file opened again is at the line it was left on', async () => {
+  await start();
+  await shell().getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
+  await shell().keyboard.press('Control+g');
+  await shell().getByRole('textbox', { name: 'Line number' }).fill('7');
+  await shell().keyboard.press('Enter');
+  const line = shell().locator('.code-editor').getByText(/^Ln 7, Col 1/);
+  await expect(line).toBeVisible();
+  // Resting there a moment is what keeps it.
+  await expect.poll(() => shell().evaluate(() => localStorage.getItem('mobius.stops') ?? '')).toContain('budget.js, line 7');
+  await shell().reload();
+  await expect(line).toBeVisible({ timeout: 15_000 });
+});
+
 test('files and branches stand at the left, other projects are under the name, and what left the bar is still found', async () => {
   await start();
   const list = shell().locator('.ui-dock[data-stands]');

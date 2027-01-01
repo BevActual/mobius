@@ -47,8 +47,13 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
   up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you ([while you were away](#while-you-were-away), else the morning brief, and a card Mobius made:
   [Made for you](made-for-you.md)). Three rows show, and the rest on
-  asking. What Mobius has got ready before being asked is a row of Needs you: it opens
-  to be read and changed, then kept or discarded. Carry on starts with what was used last. The top cards are as tall
+  asking. A row of Needs you with something to see first (an email, a reply ready to go, what a job changed, what a thread
+  wants to do) opens where it is: who it goes to, its words or its files, and the buttons that finish it. The other rows
+  step out and give it their room, so nothing else on the Desk moves, and come back when it is done or closed (Esc, the
+  cross or its name). Words Mobius wrote are changed there, behind Edit. Open goes to the thing itself. Carry on starts with what was used last, and
+  says where you stopped in it ("Pricing: … first ten people", "Slide 3 of 12", "Page 40 of 96"): it opens there, after a
+  restart too. What is said is kept on this computer (`src/common/pages/where-stopped.ts`), never for a locked note, and
+  nothing is said of a thing at its start. The top cards are as tall
   as what they hold, so none stands half empty. A card shows what is inside: words, a first page, a picture, a song's
   tracks, a home's plan (an app says how its files are drawn in `src/covers.ts`). Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
@@ -67,7 +72,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **How it moves** (Andrew, 30 December 2026: smoother and more fluid, "futuristic and useful"): everything goes from where
   it is to where it belongs on one spring (`desk-glide.ts`), whatever rearranged the page, and turns midway without
   stopping. Nothing appears or goes in a single frame: what is new comes up, what has gone leaves, a kept card travels
-  into the row, and the field becomes an answer's message box. No glow, blur or color bursts. A new part of the
+  into the row, the field becomes an answer's message box, and a card asked about widens into its answer and back (`about.ts`). No glow, blur or color bursts. A new part of the
   Overview gets `data-glide` with a name of its own. With Reduce Motion things only fade.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. The same
   question typed again is asked again; its old thread is in the list above. In an app, Ctrl+K answers in the thread beside
@@ -126,6 +131,12 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 - **Asked on the Desk, answered on the Desk.** The field becomes the thread, over a Desk that steps back; what the
   answer is about stays clear. The arrows open it as a page. Esc, the cross or a press on the Desk puts it away. One
   still working goes on, and is under Needs you when it is done.
+- **A card grows into its answer.** The mark on a widget or on a card Mobius made asks about it, and so does a question
+  that names it: its whole title, or a word of it that no other card has. The card opens up from its place into the top of
+  the answer, whole and live, its place empty meanwhile, and goes along with the question. An answer that changes the card
+  shows the change there, not as a second card, and it is only looked at until **Change the card**; then it is so on the
+  Desk, with Undo. **Leave it as it was** puts it back. Put away, it folds back into its place. Opened as a page, the card
+  is back in its place. A widget of an app's own goes along with what it shows, and is changed in its app.
 - **A card pressed under an answer** opens, with the thread beside it. A press anywhere else there puts the answer away.
 - **Mobius never splits the Desk.** What it writes meanwhile is marked, and stands beside the thread's page as a card. A split
   the Desk was opened from comes back with either of its apps.

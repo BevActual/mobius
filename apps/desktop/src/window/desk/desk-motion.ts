@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { FADE_MS } from '../../common/basics/motion';
-import { calm, canMove } from './desk-glide';
+import { calm, canMove } from '../../common/basics/spring';
 
 /** The one curve things on the Desk move on: a spring with no bounce, at rest within half a second. */
 const SPRING = (() => {

@@ -9,7 +9,7 @@ import { fitPages, nearest, SMALL_ROW } from './page-row';
 import { PRIVATE_ICON, SiteChip, TAB_DRIVER, TAB_DRIVER_TITLE, useTabDrag, type TabDrag } from './tab-bits';
 
 /**
- * The pages in the bar, where the Browser has no side bar (the Desk): the open one is the address, the others stand
+ * The pages in the bar, while the list of them at the left is folded away: the open one is the address, the others stand
  * beside it with their icon and name in the order of the list, pinned ones as icons alone. What does not fit folds: a
  * number says how many pages there are and opens the list of all of them. Nothing here hangs over the page, which the
  * system draws under the bar.
@@ -24,6 +24,8 @@ export interface PageRowProps {
   icon: ReactNode;
   /** A question from the page needs the row's whole room. */
   alone: boolean;
+  /** The list of pages stands at the left and says all of this: only the address is here. */
+  beside: boolean;
   onShow: (tab: BrowserTabState) => void;
   onMenu: (tab: BrowserTabState, x: number, y: number) => void;
   onNewTab: () => void;
@@ -31,7 +33,7 @@ export interface PageRowProps {
   listKeys: string;
 }
 
-export function PageRow({ pages, active, icon, children, alone, onShow, onMenu, onNewTab, onList, listKeys }: PageRowProps) {
+export function PageRow({ pages, active, icon, children, alone, beside, onShow, onMenu, onNewTab, onList, listKeys }: PageRowProps) {
   const row = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(SMALL_ROW);
   useLayoutEffect(() => {
@@ -60,10 +62,10 @@ export function PageRow({ pages, active, icon, children, alone, onShow, onMenu, 
     </ul>
   );
   return (
-    <div ref={row} className="page-row" data-tauri-drag-region role="group" aria-label="Pages" data-small={fit.small || undefined} data-alone={alone || undefined}
+    <div ref={row} className="page-row" data-tauri-drag-region role="group" aria-label="Pages" data-small={fit.small || undefined} data-alone={alone || undefined} data-beside={beside || undefined}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.leave(); }}>
       {list([...pinned.before, ...(active?.pinned ? [] : [...pinned.after, ...open.before])], 'Pages before')}
-      <div className="page-open" data-list-from data-drop={active && drag.over?.id === active.id ? (drag.over.after ? 'after' : 'before') : undefined}
+      <div className="page-open" data-drop={active && drag.over?.id === active.id ? (drag.over.after ? 'after' : 'before') : undefined}
         onDragOver={(e) => { if (active) drag.overTab(e, active.id); }} onDrop={drag.drop}
         onAuxClick={(e) => { if (e.button === 1 && active) { e.preventDefault(); window.mobius.browser.close(active.id); } }}>
         {icon}
@@ -73,7 +75,7 @@ export function PageRow({ pages, active, icon, children, alone, onShow, onMenu, 
       {fit.folded && !alone && (
         <button type="button" className="page-all" aria-label={`All ${pages.length} pages`} title={`All ${pages.length} pages (${listKeys})`} onClick={onList}>{pages.length}</button>
       )}
-      {!fit.small && !alone && (
+      {!fit.small && !alone && !beside && (
         <button type="button" className="page-new" aria-label="New tab" title="New tab (Ctrl+T)" onClick={onNewTab}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
         </button>

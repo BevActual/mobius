@@ -9,6 +9,7 @@ import { EmptyState as AppEmptyState } from '../../common/basics/EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from '../../common/work/search-hub';
+import { MailLaid, useFacts } from './MailLaid';
 import { firstTime, timeInMail, TimedText, TimeGlance, underlineTimes, type PickedDay, type PickedTime } from './MailTimes';
 import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
@@ -895,7 +896,9 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
   const [picked, setPicked] = useState<PickedTime & { choose?: boolean } | null>(null);
   // A deadline in it, or the message itself, offered as a task.
   const [task, setTask] = useState<Omit<PickedDay, 'due'> & { due: string | null } | null>(null);
-  useEffect(() => { setPicked(null); setTask(null); }, [content.id]);
+  // The email at a glance: open, or on its way back into its words.
+  const facts = useFacts(content), [laid, setLaid] = useState<'open' | 'closing' | null>(null);
+  useEffect(() => { setPicked(null); setTask(null); setLaid(null); }, [content.id]);
   const lines = useLinesMenu(content);
   const askedBefore = useRef(taskAsked);
   const head = useRef<HTMLElement>(null);
@@ -938,10 +941,12 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
           <Facts mail={mail} content={content} />
         </div>
         {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
+        {facts && <button type="button" className="btn mail-format" aria-pressed={laid === 'open'} title="Its days, costs and places, lifted out of the words" onClick={() => setLaid((was) => (was === 'open' ? 'closing' : 'open'))}>At a glance</button>}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
         <EmailMore />
       </header>
       {content.invite && <Invite mail={mail} content={content} invite={content.invite} />}
+      {facts && laid && <MailLaid key={`laid ${content.id}`} facts={facts} text={content.text} reader={() => reader.current} closing={laid === 'closing'} onClose={() => setLaid('closing')} onClosed={() => setLaid(null)} onPick={setPicked} />}
       {held && (
         <div className="mail-pictures" role="note">
           <span>Pictures are hidden, so {shownName(content.from)} can't tell you opened this.</span>

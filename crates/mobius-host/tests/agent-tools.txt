@@ -53,6 +53,9 @@ memory.remember
 memory.forget
 schedules.list
 schedules.add
+watch.add
+watch.page
+watch.list
 settings.read
 settings.change
 code.test

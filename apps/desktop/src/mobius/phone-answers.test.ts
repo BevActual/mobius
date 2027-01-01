@@ -39,6 +39,13 @@ describe('what Mobius answers a phone', () => {
     expect(await say({ kind: 'waiting' })).toMatchObject({ ok: { items: [{ key: 'ready:r1', app: 'mail', title: 'Reply to Priya' }, { key: 'chat:c-1', app: 'agent' }], chats: [{ conversation: 'c-1' }] } });
   });
 
+  it('says what the person asked to be told of first, an email as one to open', async () => {
+    const told = [{ id: 't1', watch: 'w', title: 'The chair is $189', line: 'It was $249', app: 'browser', at: 1, open: { url: 'https://a.example' } }, { id: 't2', watch: 'x', title: 'The quote is in', line: 'Jonas sent it', app: 'mail', at: 2, open: { mail: 'm9' } }];
+    Object.assign(api, { watches: { list: async () => ({ watches: [], told }) } });
+    const got = await say({ kind: 'waiting' }) as { ok: { items: { key: string; text: string }[] } };
+    expect(got.ok.items.slice(0, 2)).toMatchObject([{ key: 'mail:m9', app: 'mail' }, { key: 'told:t1', text: 'It was $249' }]);
+  });
+
   it('leaves out what Foresight had ready once it is off, as Home does', async () => {
     expect(await answerPhone({ kind: 'waiting' }, none, api as never, { foresight: false })).toMatchObject({ ok: { items: [{ key: 'chat:c-1' }] } });
   });

@@ -146,6 +146,10 @@ impl Bridge {
         let result = lock(&self.bots).remove(id);
         match result {
             Ok(()) => {
+                // What only started it goes with it.
+                if self.watches.forget_bot(id) {
+                    self.watches_changed();
+                }
                 self.announce_bots();
                 ok(json!({ "removedSessions": removed }))
             }
