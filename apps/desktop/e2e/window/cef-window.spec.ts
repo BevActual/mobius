@@ -109,12 +109,13 @@ public static class Screen{
 [Screen]::At(${Math.round(x)}, ${Math.round(y)})`], { encoding: 'utf8' }).trim();
 
 // A page that says nothing of its background lay on Chromium's own dark gray, its black words on it, in every theme
-// (the PC check, 1 January 2027). Seen on the screen, as the page's own picture leaves out what is behind it.
+// (the PC check, 1 January 2027). Seen on the screen, as the page's own picture leaves out what is behind it. The gray
+// is there when Windows is dark: CI's is light, so Chromium is told that it is dark. What a page gives: page-scripts.spec.ts.
 test('a page with no background of its own is drawn on white, also in the dark', async () => {
   const plain = http.createServer((_, res) => { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>Plain</title><p>Black words on nothing.</p>'); });
   await new Promise<void>((ready) => plain.listen(0, '127.0.0.1', ready));
   try {
-    mobius = await launch(`http://127.0.0.1:${(plain.address() as AddressInfo).port}/`, { env: { MOBIUS_HIDE_WINDOW: '0' } });
+    mobius = await launch(`http://127.0.0.1:${(plain.address() as AddressInfo).port}/`, { env: { MOBIUS_HIDE_WINDOW: '0', MOBIUS_CEF_SWITCHES: 'force-dark-mode' } });
     const { shell, app } = mobius;
     await resizeWindow(app, 900, 660);
     await moveWindow(app, 20, 20);

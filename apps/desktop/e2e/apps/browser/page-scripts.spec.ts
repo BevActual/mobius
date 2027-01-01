@@ -176,3 +176,55 @@ test('what an address carries that is secret stays out of what Mobius is told', 
   await page.goto('https://bad.example/in?user=ada&password=hunter2&token=abc');
   expect((await look() as Looked & { url: string }).url).toBe('https://bad.example/in?user=ada&password=kept-from-Mobius&token=kept-from-Mobius');
 });
+
+/**
+ * The color of the page's middle, as it lies see-through over whatever is behind it ("0,0,0,0": nothing), with the
+ * script that gives it a background run as it begins.
+ */
+async function colorOf(html: string, more: { late?: string; dark?: boolean } = {}): Promise<string> {
+  await page.emulateMedia({ colorScheme: more.dark ? 'dark' : 'light' });
+  await page.addInitScript(`(${script('page_canvas.js').trim()})()`);
+  await page.route('http://a.example/', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto('http://a.example/');
+  if (more.late) await page.evaluate(more.late);
+  const color = async () => {
+    const shot = (await page.screenshot({ omitBackground: true })).toString('base64');
+    return page.evaluate(async (shot) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+      const on = new OffscreenCanvas(picture.width, picture.height).getContext('2d')!;
+      on.drawImage(picture, 0, 0);
+      return [...on.getImageData(picture.width / 2, picture.height - 50, 1, 1).data].join();
+    }, shot);
+  };
+  // Settled: the same twice, more than a second apart, as the page is looked at again that often.
+  let last = '';
+  await expect.poll(async () => { const was = last; last = await color(); return was === last; }, { intervals: [1300] }).toBe(true);
+  return last;
+}
+const WHITE = '255,255,255,255', DARK = '18,18,18,255', RED = '255,0,0,255';
+
+for (const [name, html, more, color] of [
+  ['a page that says nothing lies on white', '<!doctype html><p>Words', {}, WHITE],
+  ['one that says nothing lies on white in the dark too', '<!doctype html><p>Words', { dark: true }, WHITE],
+  ['one made for the dark as well lies on dark there', '<!doctype html><meta name="color-scheme" content="light dark"><p>Words', { dark: true }, DARK],
+  ['one that says transparent lies on white', '<!doctype html><style>html,body{background:transparent}</style><p>Words', {}, WHITE],
+  ['a background of its body fills the page', '<!doctype html><style>body{background:red}</style><p>Words', {}, RED],
+  ['a background of its root stays', '<!doctype html><style>html{background:red}</style><p>Words', {}, RED],
+  ['a picture with holes lies on white', '<!doctype html><style>body{background:linear-gradient(transparent,transparent)}</style><p>Words', {}, WHITE],
+  ['a half clear color lies on white', '<!doctype html><style>body{background:rgba(255,0,0,.5)}</style><p>Words', {}, '255,128,128,255'],
+  ['a background given late to the body wins', '<!doctype html><p>Words', { late: 'void (document.body.style.background = "red")' }, RED],
+  ['a background given late to the root wins', '<!doctype html><style>html{background:transparent}</style><p>Words', { late: 'void (document.documentElement.style.background = "red")' }, RED],
+  ['a background given late by a rule wins', '<!doctype html><style>p{margin:0}</style><p>Words', { late: 'void document.styleSheets[0].insertRule("body{background:red;transition:background 1s}")' }, RED],
+  ['a background taken away leaves white', '<!doctype html><style>.a{background:red}</style><body class="a"><p>Words', { late: 'void document.body.classList.remove("a")' }, WHITE],
+  ['a page that sets its own list of styles keeps white', '<!doctype html><p>Words', { late: 'void (document.adoptedStyleSheets = [new CSSStyleSheet()])' }, WHITE],
+] as [string, string, { late?: string; dark?: boolean }, string][]) test(`what a page lies on: ${name}`, async () => {
+  expect(await colorOf(html, more)).toBe(color);
+});
+
+test('what a page lies on: pages in frames stay see-through, and paper is left alone', async () => {
+  expect(await colorOf('<!doctype html><style>body{margin:0;background:red}iframe{border:0;width:100%;height:100vh;display:block}</style><iframe srcdoc="<p>In a frame"></iframe>')).toBe(RED);
+  await page.evaluate(() => { document.body.style.background = 'none'; });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await page.emulateMedia({ media: 'print' });
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+});
