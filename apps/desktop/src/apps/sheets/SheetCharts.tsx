@@ -42,7 +42,7 @@ function Bars({ label, bars, news }: { label: string; bars: readonly ChartBar[];
  * A sheet's charts with the Desk on: cards over the grid at its right, each under a sentence that says what it shows
  * (sheets-says.ts). They stand over empty columns; where there are none, they open from the foot.
  */
-export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, values, show, formats, news, onChoose, onLeave }: {
+export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, values, show, formats, news, onChoose, onCopy, onMenu, onLeave }: {
   charts: readonly SheetChart[];
   idOf: (c: SheetChart) => string;
   /** Those Mobius made or changed, not yet kept. */
@@ -55,6 +55,10 @@ export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, val
   formats: Readonly<Record<number, NumberFormat>>;
   news: object | null | undefined;
   onChoose: (at: string) => void;
+  /** Ctrl+C with a chart in hand. */
+  onCopy: (c: SheetChart) => void;
+  /** Right-click, or the menu key: what can be done with it. */
+  onMenu: (c: SheetChart, x: number, y: number) => void;
   onLeave: () => void;
 }) {
   return (
@@ -66,7 +70,7 @@ export function SheetChartCards({ charts, idOf, fresh, chosen, width, cells, val
         const isNew = fresh.has(idOf(c));
         const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onLeave(); else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChoose(c.at); } };
         return (
-          <figure key={idOf(c)} className="sheet-chart" data-proposed={isNew || undefined} data-chosen={chosen === c.at || undefined} tabIndex={0} aria-label={`Chart: ${name}`} onClick={() => onChoose(c.at)} onKeyDown={key}>
+          <figure key={idOf(c)} className="sheet-chart" data-proposed={isNew || undefined} data-chosen={chosen === c.at || undefined} tabIndex={0} aria-label={`Chart: ${name}`} onClick={() => onChoose(c.at)} onCopy={(e) => { if (window.getSelection()?.isCollapsed === false) return; e.preventDefault(); onCopy(c); }} onContextMenu={(e) => { e.preventDefault(); onChoose(c.at); onMenu(c, e.clientX, e.clientY); }} onKeyDown={key}>
             <figcaption><strong>{said?.says ?? said?.about ?? name}</strong>{said?.says && <span>{said.about}</span>}</figcaption>
             {!drawn ? <p className="note-empty">No numbers in {c.range} to draw.</p>
               : said?.bars ? <Bars label={said.about} bars={said.bars} news={news} />

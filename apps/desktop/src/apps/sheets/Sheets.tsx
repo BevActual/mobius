@@ -13,6 +13,7 @@ import type { CellChange, RuleTone, SheetChart, SheetName, SheetView } from '@mo
 import { useWideWindow } from '../../common/basics/wide-window';
 import { copiedNumber } from '../../common/between/number-source';
 import { useIn, useInEntry } from '../../common/between/handing';
+import { chartParcel, copyChart } from '../../common/between/sheet-chart';
 import { tableOf } from '../../common/between/hand-table';
 import { onCommand } from '../../common/basics/commands';
 import { SHOW_COMMENTED } from '../../common/pages/Comments';
@@ -342,6 +343,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const [pick, setPick] = useState<{ start: number; end: number; from: Pos } | null>(null);
   const [fillTo, setFillTo] = useState<Pos | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [chartMenu, setChartMenu] = useState<{ of: SheetChart; x: number; y: number } | null>(null);
   // The chart chosen under the grid (by the cell it is placed at): it brings the Chart tab.
   const [chosenChart, setChosenChart] = useState<string | null>(null);
   // With the Desk on, per sheet and on this device: whether its chart cards are put away, and the sums
@@ -1370,6 +1372,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     if (!chart) return;
     void sheets.setCharts([{ at: chart.at, kind: change.kind ?? chart.kind, range: change.range ?? chart.range, ...(chart.title ? { title: chart.title } : {}) }]);
   };
+  const removeChart = (at: string) => { void sheets.setCharts([{ at, remove: true }]); setChosenChart(null); };
+  const useChart = (c: SheetChart) => { const p = chartParcel(data, c); if (p) useIn([p]); else setNotice(`There are no numbers in ${c.range} to draw.`); };
+  const chartToClipboard = (c: SheetChart) => void copyChart(data, c).then((ok) => setNotice(ok ? 'Chart copied' : 'The chart could not be copied.'));
   // The one-row bar's lists (SheetsBar.tsx).
   const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, ...(!canChartSel ? { disabled: true, detail: 'Choose cells with numbers first' } : k.id === 'bar' && !canBars ? { disabled: true, detail: 'Choose one short column of numbers' } : {}), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
@@ -1439,7 +1444,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
             { label: `Show ${chart.range}`, run: () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } } },
             { label: `Draw ${rangeName(toChart)} instead`, disabled: !canChartSel || rangeName(toChart) === chart.range, run: () => changeChart({ range: rangeName(toChart) }) },
           ],
-          remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
+          useIn: () => useChart(chart),
+          remove: () => removeChart(chart.at),
         } : null}
         name={wholeSheet} share={[useInEntry(() => handOver(true), { detail: 'The sheet, as a table', disabled: used.rows === 0 }), ...share]} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />
       {inTheBar(<div className="sheet-formula-row" data-in-bar={fieldInBar || undefined}>
@@ -1544,7 +1550,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         data-header={headerOn || undefined}
         data-freeze={freeze || undefined}
         onKeyDown={onGridKey}
-        onCopy={(e) => { if (!edit) copyRange(sel, e); }}
+        onCopy={(e) => { if (edit) return; if (chart) { e.preventDefault(); chartToClipboard(chart); } else copyRange(sel, e); }}
         onCut={(e) => { if (!edit) { copyRange(sel, e); clearRange(sel); } }}
         onPaste={(e) => {
           if (edit) return;
@@ -1733,7 +1739,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         document.body,
       )}
       {cards && <SheetChartCards charts={data.charts!} idOf={chartKey} fresh={newCharts} chosen={chosenChart} width={cardW} cells={data.cells} values={data.values} show={display} formats={formats} news={sheets.news}
-        onChoose={setChosenChart} onLeave={() => { setChosenChart(null); grid.current?.focus(); }} />}
+        onChoose={setChosenChart} onCopy={chartToClipboard} onMenu={(of, x, y) => setChartMenu({ of, x, y })} onLeave={() => { setChosenChart(null); grid.current?.focus(); }} />}
       </div>
       {edit && popupAt && (fnMatches.length > 0 || fnHint) && createPortal(
         <div className="sheet-suggest" style={{ top: popupAt.bottom + 4, left: Math.min(popupAt.left, window.innerWidth - 300) }} onMouseDown={keep}>
@@ -1751,6 +1757,11 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         </div>,
         document.body,
       )}
+      {chartMenu && <PointMenu x={chartMenu.x} y={chartMenu.y} label="Chart" onClose={() => setChartMenu(null)} entries={[
+        { label: 'Copy', keys: 'Ctrl+C', run: () => chartToClipboard(chartMenu.of) },
+        { label: 'Use in…', run: () => useChart(chartMenu.of) },
+        { label: 'Remove chart', separated: true, run: () => removeChart(chartMenu.of.at) },
+      ]} />}
       {menu && <PointMenu x={menu.x} y={menu.y} label="Cells" entries={cellEntries} onClose={() => setMenu(null)} />}
       {colMenu && <PointMenu x={colMenu.x} y={colMenu.y} label={`Column ${columnName(colMenu.c)}`} entries={columnEntries(colMenu.c)} onClose={() => setColMenu(null)} />}
       <SheetTabs sheets={sheets} charts={chartCount > 0 && !(cards && cardsFit) ? { count: chartCount, on: cards, flip: () => showCards(!cards) } : null}

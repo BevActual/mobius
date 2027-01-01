@@ -265,3 +265,37 @@ test('a pivot starts from the chosen column and counts when the only numbers are
   await expect(card.locator('.ui-chart')).toBeVisible();
   await shot('pivot-column');
 });
+
+test('a chosen chart goes into a document, by “Use in…” and by Ctrl+C and Ctrl+V, and its menu opens where it is pressed', async () => {
+  const doc = path.join(userData, 'workspace', 'docs', 'Work', 'Review.md'), read = () => fs.readFileSync(doc, 'utf8');
+  fs.mkdirSync(path.dirname(doc), { recursive: true });
+  fs.writeFileSync(doc, '# Review\n\nWhere the money went.\n');
+  await start();
+  await shell().getByRole('tab', { name: 'Timeline', exact: true }).click();
+  const chart = () => cards().getByRole('figure').first();
+  const pictures = () => shell().getByRole('textbox', { name: 'Document text' }).locator('img');
+  await chart().click({ button: 'right' });
+  const menu = shell().getByRole('menu', { name: 'Chart' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Copy/, 'Use in…', 'Remove chart']);
+  await shot('chart-menu');
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use / }).getByRole('button', { name: /^Review/ }).click();
+  await expect(pictures()).toHaveCount(1);
+  await expect.poll(read).toContain('sheets/P2%20budget/Timeline.csv');
+  await shot('chart-in-document');
+
+  // By the keys, drawn lying down.
+  fs.writeFileSync(path.join(book(), '.charts.json'), JSON.stringify([{ sheet: 'Costs', kind: 'bar', range: 'A1:B5', at: 'H4' }]));
+  await find('P2 budget');
+  await shell().getByRole('tab', { name: 'Costs', exact: true }).click();
+  await chart().click();
+  await shell().keyboard.press('Control+c');
+  await expect(shell().getByText('Chart copied')).toBeVisible();
+  await find('Review');
+  await shell().getByRole('textbox', { name: 'Document text' }).getByText('Review', { exact: true }).click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Control+v');
+  await expect(pictures()).toHaveCount(2);
+  await expect.poll(read).toContain('sheets/P2%20budget/Costs.csv');
+  await shot('bar-in-document');
+});

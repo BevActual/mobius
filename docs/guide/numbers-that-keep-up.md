@@ -8,6 +8,7 @@ offers the new one. Nothing changes until you keep it.
 - **From a sheet:** copy a cell and paste it into your sentence.
 - **From a notebook's output:** pick a number, copy it and paste it into your sentence.
 - **A workbook's chart:** in the document, choose **Add**, then **Chart from a workbook…**, and press the chart.
+  Or start in the workbook: click the chart, then choose **Use in…** and pick the document, or press Ctrl+C and paste it there.
 - **A notebook's figure:** open the cell's menu, choose **Use the figure in…** and pick the document.
 
 Paste within ten minutes of copying. A number you type yourself is not linked.

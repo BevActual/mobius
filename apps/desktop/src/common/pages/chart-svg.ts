@@ -60,9 +60,24 @@ export function chartMarks(categories: readonly string[], series: readonly Still
   return out.join('');
 }
 
+/** Most rows a bar chart lies down in; past this its names stand under columns, as they do with more than one series. */
+const MOST_ROWS = 20;
+/** A bar chart: a row for each name, in the sheet's order, with its figure at the end. Null when it can't be drawn so. */
+export function barRows(categories: readonly string[], series: readonly StillSeries[], W: number): { marks: string; height: number } | null {
+  const rows = categories.flatMap((name, i) => { const value = series[0]?.values[i] ?? null; return value === null ? [] : [{ name, value }]; });
+  if (series.length !== 1 || !rows.length || rows.length > MOST_ROWS || rows.some((b) => b.value < 0)) return null;
+  const ROW = 30, NAME = Math.round(W * 0.26), FIGURE = 84, room = W - NAME - FIGURE, top = Math.max(...rows.map((b) => b.value));
+  const marks = rows.map(({ name, value }, i) => {
+    const mid = i * ROW + ROW / 2;
+    return `<text x="4" y="${mid + 4}">${escapeHtml(cut(name.trim(), Math.floor((NAME - 16) / 6.2)))}</text><rect x="${NAME}" y="${mid - 6}" width="${Math.max(2, Math.round((top ? value / top : 0) * room * 10) / 10)}" height="12" rx="2" fill="${CHART_COLORS[0]}"/><text x="${W - 4}" y="${mid + 4}" text-anchor="end">${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}</text>`;
+  }).join('');
+  return { marks, height: rows.length * ROW };
+}
+
 /** The whole of a chart as one SVG file: what it shows, a legend for two or more series, and the chart, on white. */
-export function chartDrawing(title: string, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'line' | 'area'): { svg: string; width: number; height: number } {
-  const width = 720, pad = 16, head = 34, legend = series.length > 1 ? 24 : 0, plot = 274, height = pad + head + legend + plot + pad;
+export function chartDrawing(title: string, categories: readonly string[], series: readonly StillSeries[], kind: 'column' | 'bar' | 'line' | 'area'): { svg: string; width: number; height: number } {
+  const width = 720, pad = 16, rows = kind === 'bar' ? barRows(categories, series, width - 2 * pad) : null;
+  const head = 34, legend = series.length > 1 ? 24 : 0, plot = rows?.height ?? 274, height = pad + head + legend + plot + pad;
   let at = pad + 4;
   const keys = legend ? series.map((s, k) => {
     const name = cut(s.name, 24), x = at;
@@ -71,6 +86,6 @@ export function chartDrawing(title: string, categories: readonly string[], serie
   }).join('') : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" color="#6e6e73" fill="#6e6e73" font-family="Inter, system-ui, 'Segoe UI', sans-serif" font-size="11"><rect width="${width}" height="${height}" fill="#fff"/>`
     + `<text x="${pad + 4}" y="${pad + 14}" font-size="15" font-weight="600" fill="#1d1d1f">${escapeHtml(cut(title, 76))}</text>${keys}`
-    + `<g transform="translate(${pad} ${pad + head + legend})">${chartMarks(categories, series, kind, { width: width - 2 * pad, height: plot, lines: 2 })}</g></svg>`;
+    + `<g transform="translate(${pad} ${pad + head + legend})">${rows?.marks ?? chartMarks(categories, series, kind === 'bar' ? 'column' : kind, { width: width - 2 * pad, height: plot, lines: 2 })}</g></svg>`;
   return { svg, width, height };
 }
