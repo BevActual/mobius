@@ -66,6 +66,14 @@ impl Renewed {
 }
 
 pub fn plugin(app: &mut App) {
+    // The graphics can be taken away while a game runs (their driver starts again, or the screen changes hands): whoever
+    // shows the game says so and offers to start it again, rather than stay dark.
+    app.insert_resource(bevy::render::error_handler::RenderErrorHandler(|error, world, _| {
+        error!("The game stops: {:?} {}", error.ty, error.description);
+        say(&json!({ "stopped": "graphics" }));
+        world.write_message(AppExit::error());
+        bevy::render::error_handler::RenderErrorPolicy::StopRendering
+    }));
     app.init_resource::<Resting>().init_resource::<Renewed>();
     app.add_systems(First, hear.run_if(|a: Res<Asked>| a.live)).add_systems(Update, tell.in_set(Do::Show).run_if(|a: Res<Asked>| a.live));
     app.add_systems(Update, another_level.after(Do::Step).before(Do::Show));

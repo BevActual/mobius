@@ -198,6 +198,15 @@ test('a scene made in 3D comes into the game with what it is solid as, and goes 
   await expect.poll(() => thing('old-tower-1')).toBeUndefined();
 });
 
+test('a game whose graphics are taken away says so, and is started again', async () => {
+  await island();
+  await game().locator('body').evaluate(() => { parent.postMessage({ stopped: 'graphics' }, '*'); });
+  await expect(shell().getByRole('alert')).toContainText('graphics started again');
+  await shell().getByRole('button', { name: 'Start it again' }).click();
+  await expect(shell().getByRole('alert')).toHaveCount(0);
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+});
+
 test('what happens when is read and changed as sentences, and a page to share is saved', async () => {
   await island();
   await mode('Rules').click();

@@ -11,6 +11,7 @@ const status = (text) => { words.textContent = text; words.hidden = !text; };
 globalThis.playAsks = [];
 globalThis.playSays = (text) => {
   const what = JSON.parse(text);
+  if (what.stopped) { stop(what.stopped, 'The game stopped: this computer’s graphics started again. Load the page to go on.'); return; }
   if (what.ready) status('');
   if (own) keep(what);
   tell(what);

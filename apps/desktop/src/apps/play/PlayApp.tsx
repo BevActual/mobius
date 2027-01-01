@@ -481,13 +481,13 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const refused = !busy && (wrong ?? play.refused);
   return (
     <PanelLayout app="play" mode="edit" panels={mode === 'play' ? aside.panels : [...aside.panels, partsPanel]}>
-      <section ref={root} className="play-view" aria-label={`Game: ${title}`} tabIndex={-1} data-under="dark" data-to-edge>
+      <section ref={root} className="play-view" aria-label={`Game: ${title}`} tabIndex={-1} data-under={state === 'stopped' ? undefined : 'dark'} data-to-edge>
         <ToolbarUndoFrom undo={files.undo} redo={files.redo} canUndo={files.canUndo} canRedo={files.canRedo} />
         <OneBarTools app="play" name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={[{ label: 'Add', entries: all.map((k) => ({ label: nameOf(game!, k), run: () => put(k) })) }]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: one file that plays in a web browser', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
         <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: sky?.top }}>
           {state === 'stopped' ? <div className="play-stopped" role="alert">
-            <p>{play.why === 'no-webgpu' ? 'This computer’s graphics can’t draw games here. You can still change it, and share it as a page for a browser that can.' : 'The game stopped.'}</p>
+            <p>{play.why === 'no-webgpu' ? 'This computer’s graphics can’t draw games here. You can still change it, and share it as a page for a browser that can.' : play.why === 'graphics' ? 'This computer’s graphics started again, and the game stopped.' : 'The game stopped.'}</p>
             {play.why !== 'no-webgpu' && <Button onClick={play.restart}>Start it again</Button>}
           </div> : play.frame}
           {waiting && <div className="play-kept" role="status">

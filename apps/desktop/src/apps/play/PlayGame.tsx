@@ -17,7 +17,7 @@ export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
   state: 'waiting' | 'going' | 'stopped';
-  /** Why it stopped: `no-webgpu` where the computer cannot draw games. */
+  /** Why it stopped: `no-webgpu` where the computer cannot draw games, `graphics` when they were taken away while it ran. */
   why: string | null;
   /** What was wrong with the last change, which the game did not take. */
   refused: string | null;
