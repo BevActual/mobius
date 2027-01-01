@@ -484,3 +484,4 @@
 .settings-page .srow-says { color: var(--muted); font-size: var(--fs-md); white-space: nowrap; }
 .settings-page .website-add { display: flex; gap: var(--sp-2); }
 .settings-page .settings-card > .srow ~ .settings-group-title { margin-top: var(--sp-8); }
+.settings-page .field-inline { gap: var(--sp-2); }
