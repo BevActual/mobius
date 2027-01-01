@@ -90,7 +90,7 @@
 .dk-time { display: flex; gap: 14px; width: 100%; min-width: 0; padding: 9px 0; border: 0; border-radius: 8px; background: none; line-height: 20px; }
 .dk-time > span:first-child:not(.dk-two) { flex: none; width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dk-due { display: flex; align-items: center; gap: 12px; }
-.dk .dk-watching { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-top: auto; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; }
+.dk .dk-watching { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); min-height: 44px; margin: auto -8px 0; padding: 0 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
 .dk-watching b { flex: 1; font-weight: 550; }
 .dk-watching span { color: var(--danger); }
 .dk-watching > svg:last-child { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
