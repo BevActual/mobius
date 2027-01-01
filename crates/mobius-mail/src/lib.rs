@@ -3,8 +3,10 @@
 pub mod code_fill;
 pub mod imap;
 pub mod invite;
+pub mod older;
 pub mod rich;
 pub mod rules;
+pub mod search;
 pub mod sieve;
 pub mod store;
 pub mod watch;
