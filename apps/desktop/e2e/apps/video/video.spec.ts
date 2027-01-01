@@ -355,6 +355,8 @@ test('a film left part way says where on the Desk, shows that moment, and opens 
   await shell().keyboard.press('Alt+Home');
   await film.locator('.dk-card').click();
   await expect(timeline()).toBeVisible();
+  // The player says its time as it plays or is moved: it stands on the second shot, so the film stays at 0:02.
+  await shell().getByLabel('Viewer', { exact: true }).dispatchEvent('timeupdate');
   await shell().keyboard.press('Alt+Home');
   await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
 });
