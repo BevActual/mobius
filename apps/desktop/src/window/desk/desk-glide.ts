@@ -61,12 +61,12 @@ export function leaveBehind(el: HTMLElement, at: { left: number; top: number; wi
   run.onfinish = run.oncancel = () => ghost.remove();
 }
 
-interface Place { el: HTMLElement; left: number; top: number; width: number; height: number; card: number }
+interface Place { el: HTMLElement; /** What it is in, which takes it along. */ in: string | undefined; left: number; top: number; width: number; height: number; card: number }
 /** Where a thing stands in the page's layout, whatever is moving it just now. */
 function placeOf(el: HTMLElement): Place {
   let left = 0, top = 0;
   for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) { left += at.offsetLeft; top += at.offsetTop; }
-  return { el, left, top, width: el.offsetWidth, height: el.offsetHeight, card: el.querySelector<HTMLElement>(':scope > .dk-card')?.offsetWidth ?? 0 };
+  return { el, in: el.parentElement?.closest<HTMLElement>('[data-glide]')?.dataset.glide, left, top, width: el.offsetWidth, height: el.offsetHeight, card: el.querySelector<HTMLElement>(':scope > .dk-card')?.offsetWidth ?? 0 };
 }
 
 let passed: { key: string; at: number; place?: Place } | null = null;
@@ -94,6 +94,8 @@ export function useGlide(root: RefObject<HTMLElement | null>, apart: string): vo
       for (const [key, old] of before) {
         if (now.has(key)) continue;
         if (handed?.key === key) { handed.place = old; continue; }
+        // What is gone with the whole it was in leaves with it.
+        if (old.in && !now.has(old.in)) continue;
         const shift = offNow(old.el);
         leaveBehind(old.el, { left: old.left - corner.left + shift.x, top: old.top - corner.top + shift.y, width: old.width, height: old.height }, { scale: 0.96 }, page, key === 'made' ? 'dk-made' : '');
       }
@@ -101,9 +103,12 @@ export function useGlide(root: RefObject<HTMLElement | null>, apart: string): vo
       for (const [key, at] of now) {
         const old = before.get(key);
         if (old && old.el === at.el) {
-          if (still || (Math.abs(old.left - at.left) < 1 && Math.abs(old.top - at.top) < 1)) continue;
+          // Only how far it moved inside what it is in: that takes it along the rest of the way.
+          const whole = at.in === undefined ? undefined : { was: before.get(at.in), is: now.get(at.in) };
+          const x = old.left - at.left - (whole?.was && whole.is ? whole.was.left - whole.is.left : 0), y = old.top - at.top - (whole?.was && whole.is ? whole.was.top - whole.is.top : 0);
+          if (still || (Math.abs(x) < 1 && Math.abs(y) < 1)) continue;
           const off = offNow(at.el);
-          glideFrom(at.el, old.left + off.x - at.left, old.top + off.y - at.top);
+          glideFrom(at.el, x + off.x, y + off.y);
           // Its picture became smaller or larger with it.
           if (old.card && at.card && Math.abs(old.card / at.card - 1) > 0.1) at.el.querySelector(':scope > .dk-card')?.animate([{ transformOrigin: '0 0', transform: `scale(${old.card / at.card})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: REST_MS, easing: EASE_SPRING });
           continue;

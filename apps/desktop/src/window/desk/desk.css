@@ -71,6 +71,17 @@
 .dk-need { display: flex; align-items: center; gap: 6px; }
 /* Its light under the pointer goes past the icon, which stays in line with the heading. */
 .dk .dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; margin-left: -10px; padding: 0 0 0 10px; border: 0; border-radius: 8px; background: none; }
+/* A row opened where it is: what it holds, under its name. */
+.dk-look { padding: 2px 0 12px; animation: dk-look var(--dur-slow) var(--ease) backwards; }
+@keyframes dk-look { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .dk-look { animation-name: dk-look-still; } }
+@keyframes dk-look-still { from { opacity: 0; } }
+.dk-needs .dk-look { padding-left: 36px; }
+.dk-look-to { overflow: hidden; margin-bottom: 6px; color: var(--muted); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.dk-look-to[data-said] { margin: 8px 0 0; }
+.dk-look > p { max-height: 200px; margin: 0; overflow-y: auto; white-space: pre-line; line-height: 21px; overflow-wrap: anywhere; }
+.dk-look > textarea { display: block; box-sizing: border-box; width: calc(100% + 24px); min-height: 84px; max-height: 320px; margin: -2px -12px 0; padding: 8px 12px; border: 0; border-radius: 10px; outline: 0; field-sizing: content; background: var(--fill); color: var(--ink); font: inherit; line-height: 21px; resize: none; }
+.dk-look > ul > li { overflow: hidden; padding: 2px 0; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .dk-two { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 20px; }
 .dk-two > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-two b, .dk-work b { font-weight: 550; }
@@ -189,10 +200,6 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-made .dk-away > ul > li { display: block; padding: 0; }
 .dk .dk-away .dk-need-open { min-height: 50px; gap: 12px; background: none; }
 .dk-away .dk-pill { min-width: 0; }
-.dk-away-look { padding: 6px 0 12px; }
-.dk-away-to { overflow: hidden; margin-bottom: 6px; color: var(--muted); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.dk-away-look > p { max-height: 180px; margin: 0; overflow-y: auto; white-space: pre-line; line-height: 20px; }
-.dk-away-look > ul > li { overflow: hidden; padding: 2px 0; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .dk-away > .dk-made-foot { flex-wrap: wrap; gap: 8px 16px; }
 .dk-away > .dk-made-foot > .dk-pill { margin-left: auto; }
 .dk .dk-pill[data-keep] { background: var(--ink); color: var(--on-ink); }
@@ -261,10 +268,10 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 /* What was just done says so above the field, not on it. */
 .dk > .ui-undo, .dk ~ .ui-undo { bottom: 116px; }
 .dk:has(> .dk-all) > :is(.ui-undo, .dk-begin) { visibility: hidden; }
+/* Under an answer it waits out of sight: it would cover the answer's own words. */
+.dk:has(.dk-hand[data-shape="card"]) > .ui-undo { visibility: hidden; }
 .dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
 .dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.dk-ready textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; line-height: 1.55; resize: vertical; }
-.dk-ready p { color: var(--muted); }
 
 @container (max-width: 1080px) {
   .dk-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -368,6 +375,20 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 .dk-thread-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .app .dk .dk-hand[data-shape="card"] .chat.full .chat-scroll { box-sizing: border-box; min-height: 150px; margin-bottom: 10px; padding: 50px 24px 18px; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
 .app[data-one] .dk-hand[data-shape="card"] .chat.full .composer { margin-bottom: 0; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
+
+/* A card asked about opens up into the answer: it is the answer's upper part, and its place on the Desk waits for it. */
+.dk [data-taken] { visibility: hidden; transition: none !important; }
+.dk-about { flex: 0 1 auto; min-height: 92px; display: flex; flex-direction: column; margin-bottom: 10px; }
+.dk-about-card { box-sizing: border-box; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 17px 24px 18px; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); overflow: hidden; }
+.dk-about-card > b { flex: none; margin-bottom: 14px; padding-right: 80px; font-size: 15px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-about-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.dk-thread[data-about] .dk-thread-head { justify-content: flex-end; background: none; pointer-events: none; }
+.dk-thread[data-about] .dk-thread-head > * { pointer-events: auto; }
+.dk-thread[data-about]:not([data-begun]) .chat-scroll { display: none; }
+.dk-thread[data-about][data-begun] .dk-about { max-height: 52%; margin-bottom: 0; }
+.dk-thread[data-about][data-begun] .dk-about-card { border-radius: 28px 28px 0 0; }
+.app .dk .dk-hand[data-shape="card"] .dk-thread[data-about] .chat.full .chat-scroll { position: relative; min-height: 64px; padding-top: 4px; border-radius: 0 0 28px 28px; clip-path: inset(0 -60px -60px -60px); animation: dk-look-still var(--dur-slow) var(--ease) var(--dur-fast) backwards; }
+.dk-ghost-about { position: absolute; z-index: 5; pointer-events: none; box-shadow: var(--dk-card); }
 
 .dk-hand[data-shape="page"] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: calc(56px + var(--dk-strip, 0px)) var(--dk-edge) 0; }
 .dk-hand[data-shape="page"] .dk-thread { width: min(720px, 100%); }
