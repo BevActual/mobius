@@ -2,6 +2,7 @@
 //! (`crates/mobius-lab`), a program of its own that runs while Lab is used. A model is never changed: what a page in Lab
 //! changes is a recipe in its file.
 mod engine;
+pub mod test;
 
 use engine::Engine;
 use mobius_apps::Emit;

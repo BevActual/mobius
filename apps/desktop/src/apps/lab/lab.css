@@ -59,6 +59,35 @@
 .lab-numbers svg .lab-chosen { fill: none; stroke: var(--ink); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .lab-numbers svg:focus-visible .lab-chosen { stroke-width: 4px; }
 
+/* Test. */
+.lab-test { height: auto; }
+.lab-test h3 { margin: var(--sp-7) 0 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.lab-runs { display: grid; gap: 2px; margin: var(--sp-6) -14px 0; }
+.lab-run { display: grid; grid-template-columns: 168px minmax(0, 1fr) 44px 64px 64px; align-items: center; gap: 14px; padding: 12px 14px; border: 0; border-radius: var(--radius-lg); background: none; color: inherit; font: inherit; text-align: right; cursor: default; }
+.lab-view button.lab-run:hover { background: color-mix(in srgb, var(--fill) 50%, transparent); }
+.lab-view button.lab-run[aria-pressed="true"] { background: var(--fill); }
+.lab-run[aria-hidden] { align-items: end; padding-block: 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.lab-run > span { font-variant-numeric: tabular-nums; }
+.lab-run > span:first-child { min-width: 0; text-align: left; }
+.lab-run b { display: block; font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lab-run small { color: var(--muted); font-size: var(--fs-sm); }
+.lab-run strong { font-size: var(--fs-xl); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.lab-run em { grid-column: 2 / -1; color: var(--muted); font-style: normal; text-align: left; }
+.lab-squares { display: grid; grid-template-columns: repeat(38, minmax(0, 1fr)); gap: 3px; }
+.lab-squares i { height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.lab-squares i[data-mark="right"] { background: color-mix(in srgb, var(--lab) 34%, transparent); }
+.lab-squares i[data-mark="wrong"] { background: var(--danger); }
+.lab-wide { overflow-x: auto; }
+.lab-table { width: 100%; margin-top: var(--sp-5); border-collapse: collapse; text-align: left; }
+.lab-table th { padding: 6px 12px 6px 0; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); vertical-align: bottom; }
+.lab-table td { padding: 10px 12px 10px 0; border-top: var(--hairline-w) solid var(--line-soft); }
+.lab-table b { font-weight: var(--fw-semibold); }
+.lab-table small { margin-left: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.lab-table td[data-wrong] { color: var(--danger); font-weight: var(--fw-semibold); }
+.lab-inspector .lab-picks { gap: 0; padding: 0; border: 0; }
+.lab-picks > div { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 32px; }
+.lab-picks > div > span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
 /* The card. */
 .lab-inspector { display: flex; flex-direction: column; }
 .lab-inspector p { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-body); }
@@ -92,10 +121,11 @@
 .lab-getting { place-self: center; display: grid; justify-items: center; gap: var(--sp-3); width: min(360px, 90%); text-align: center; }
 .lab-getting h2 { font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
 .lab-getting p { color: var(--muted); font-variant-numeric: tabular-nums; }
-.lab-getting progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--sel); overflow: hidden; }
-.lab-getting progress::-webkit-progress-bar { background: var(--sel); }
-.lab-getting progress::-webkit-progress-value { background: var(--ink); transition: inline-size var(--dur-med) linear; }
+:is(.lab-getting, .lab-inspector) progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--sel); overflow: hidden; }
+:is(.lab-getting, .lab-inspector) progress::-webkit-progress-bar { background: var(--sel); }
+:is(.lab-getting, .lab-inspector) progress::-webkit-progress-value { background: var(--ink); transition: inline-size var(--dur-med) linear; }
 
+@media (max-width: 1100px) { .lab-run { grid-template-columns: minmax(0, 1fr) 44px 64px 64px; } .lab-run .lab-squares { grid-area: 2 / 1 / auto / -1; } .lab-run[aria-hidden] > :nth-child(2) { display: none; } }
 @media (max-width: 1000px) { .lab-stage { padding-inline: var(--sp-4) calc(var(--beside-w) + var(--sp-5)); } }
 @media (prefers-reduced-motion: no-preference) {
   .lab-zoom { animation: lab-out var(--dur-med) var(--ease); }

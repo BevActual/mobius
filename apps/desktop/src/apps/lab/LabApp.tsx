@@ -14,6 +14,8 @@ import { changeWords, NUDGE_LAYER, nudgeOf, numberAt, parseLab, withHead, withNu
 import { HeadsCard, ModelCard, NextCard, NumberCard } from './LabCards';
 import { LayerView, ModelView, NumbersView, SentenceView } from './LabViews';
 import { useAnswer, useLabModel } from './useLab';
+import { TestView } from './LabTest';
+import { NEW_TEST, parseTest } from './test-format';
 import './lab.css';
 
 export const LAB_WORDS: SidebarWords = {
@@ -29,7 +31,24 @@ export type Zoom = 'model' | 'sentence' | 'layer' | 'numbers';
 const ZOOMS: readonly Zoom[] = ['model', 'sentence', 'layer', 'numbers'];
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
-export function LabView({ lab: notes }: { lab: NotesState }) {
+/** A page of its own, in the folder there is or a first one. Whether it was made. */
+async function makePage(notes: NotesState, title: string, text: string): Promise<boolean> {
+  const folder = notes.notebooks[0]?.name ?? (await notes.createNotebook('Lab'));
+  return !!folder && !!(await notes.createPage(folder, title.replace(/[“”"\\/:*?<>|]/g, '').slice(0, 60), text));
+}
+const FRANCE = 'The capital of France is';
+const newPages = (notes: NotesState) => [
+  { label: 'Look inside a model', run: () => void makePage(notes, FRANCE, writeLab({ text: FRANCE, changes: [], rest: {} })) },
+  { label: 'Test models on a job', run: () => void makePage(notes, 'Sorting mail', NEW_TEST) },
+];
+
+/** A page looks inside one model, or tests several: its file says which. */
+export function LabView({ lab, onModels }: { lab: NotesState; /** Settings, where models are fetched. */ onModels: () => void }) {
+  const test = useMemo(() => parseTest(lab.text), [lab.text]);
+  return test && lab.page ? <TestView notes={lab} page={test} bar={<OneBarTools app="lab" add={newPages(lab)} />} onModels={onModels} /> : <LookView lab={lab} />;
+}
+
+function LookView({ lab: notes }: { lab: NotesState }) {
   const { model, get, stop, remove } = useLabModel();
   const parsed = useMemo(() => parseLab(notes.text), [notes.text]), path = notes.page?.path ?? null;
   const [zoom, setZoom] = useState<Zoom>('sentence'), [inward, setInward] = useState(true);
@@ -62,7 +81,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
   const seen = quick.answer, pieces = seen?.pieces ?? [], words = useMemo(() => wordsOf(seen?.pieces ?? []), [seen]);
   // The grid is of the sentence shown: an old one is never left standing under new words.
   const grid = full.answer && full.answer.pieces.length === pieces.length && full.answer.pieces.every((p, i) => p.text === pieces[i]!.text) ? full.answer.layers : null;
-  const nudge = page ? nudgeOf(page) : undefined, target = nudge ?? aim ?? (words.length ? { layer: NUDGE_LAYER, word: sentence === 'The capital of France is' ? 3 : Math.max(0, words.length - 2), toward: sentence === 'The capital of France is' ? 'Italy' : '' } : null);
+  const nudge = page ? nudgeOf(page) : undefined, target = nudge ?? aim ?? (words.length ? { layer: NUDGE_LAYER, word: sentence === FRANCE ? 3 : Math.max(0, words.length - 2), toward: sentence === FRANCE ? 'Italy' : '' } : null);
 
   const go = useCallback((to: Zoom) => setZoom((was) => { setInward(ZOOMS.indexOf(to) >= ZOOMS.indexOf(was)); return to; }), []);
   const aimAt = (next: Partial<Omit<Nudge, 'by' | 'kind'>>) => {
@@ -71,11 +90,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
     setAim(to);
     if (nudge) change(withNudge(page, to.toward && to.word === nudge.word ? { kind: 'nudge', ...to, by: nudge.by } : null));
   };
-  const newPage = async (sentenceOf = 'The capital of France is', given?: LabPage): Promise<boolean> => {
-    const folder = notes.notebooks[0]?.name ?? (await notes.createNotebook('Lab'));
-    const title = (given?.changes[0] ? changeWords(given.changes[0], words) : sentenceOf).replace(/[“”"\\/:*?<>|]/g, '').slice(0, 60);
-    return !!folder && !!(await notes.createPage(folder, title, writeLab(given ?? { text: sentenceOf, changes: [], rest: {} })));
-  };
+  const newPage = (sentenceOf = FRANCE, given?: LabPage) => makePage(notes, given?.changes[0] ? changeWords(given.changes[0], words) : sentenceOf, writeLab(given ?? { text: sentenceOf, changes: [], rest: {} }));
   /** What is changed here on a page of its own, and this one put back as it came. */
   const keepAsCopy = async () => {
     if (!kept?.changes.length) return;
@@ -87,7 +102,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
   const place: Place = { layer, head, ...cell }, shownNumbers = numbers.busy ? null : numbers.answer?.values ?? null, given = shownNumbers?.[cell.row - 1]?.[cell.column - 1];
 
   const more: MenuEntry[] = ready ? [{ label: 'Remove the model from this computer', run: () => void remove().then((r) => { if (!r.ok) setNote(r.message); }) }] : [];
-  const bar = <OneBarTools app="lab" add={[{ label: 'New page', run: () => void newPage() }]} name={more} />;
+  const bar = <OneBarTools app="lab" add={newPages(notes)} name={more} />;
   const problem = quick.problem ?? matter.problem ?? heads.problem ?? numbers.problem ?? about.problem;
 
   if (!model) return <section className="lab-view" aria-label="Lab" />;

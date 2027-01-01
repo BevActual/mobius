@@ -7,7 +7,7 @@ import { changeWords, isHeadOff, percent, shown, type LabPage, type Nudge, type 
 function Words({ words }: { words: readonly LabWord[] }) {
   return <ul className="lab-words" aria-label="Likeliest next words">{words.slice(0, 5).map(([word, chance], i) => <li key={`${word}${i}`}><b>{shown(word)}</b><i style={{ inlineSize: `${Math.max(1, chance * 100)}%` }} /><span>{percent(chance)}</span></li>)}</ul>;
 }
-function Rows({ rows }: { rows: readonly (readonly [string, string])[] }) {
+export function Rows({ rows }: { rows: readonly (readonly [string, string])[] }) {
   return <dl className="lab-rows">{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 

@@ -2,11 +2,15 @@
 //!
 //! FAKE_LLAMA_DELAY_MS   answers /health with 503 for this long
 //! FAKE_LLAMA_CRASH      prints this and exits with code 3
+//! FAKE_LLAMA_SORT_MS    takes this long over a mail to sort
 //! FAKE_LLAMA_LOG_LINES  prints this many log lines first
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
+
+const REPLY: &str = r#"{"choices":[{"message":{"role":"assistant","content":"{\"why\":\"x\",\"group\":\"reply\",\"asks_me\":true,\"urgent\":false,\"sure\":true}"},"finish_reason":"stop"}]}"#;
+const ARCHIVE: &str = r#"{"choices":[{"message":{"role":"assistant","content":"{\"why\":\"x\",\"group\":\"archive\",\"asks_me\":false,\"urgent\":false,\"sure\":true}"},"finish_reason":"stop"}]}"#;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -63,6 +67,11 @@ fn main() {
         let head = String::from_utf8_lossy(&data).into_owned();
         let (status, body) = if head.starts_with("GET /health") {
             if started.elapsed() < delay { ("503 Service Unavailable", r#"{"error":{"message":"Loading model"}}"#) } else { ("200 OK", r#"{"status":"ok"}"#) }
+        } else if head.starts_with("POST /v1/chat/completions") && head.contains("asks_me") {
+            // Mail to sort (Lab's Test): a smaller copy of a model puts all of it away, any other answers all of it.
+            std::thread::sleep(Duration::from_millis(std::env::var("FAKE_LLAMA_SORT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)));
+            let put_away = value("-m").is_some_and(|m| m.contains("Q4"));
+            ("200 OK", if put_away { ARCHIVE } else { REPLY })
         } else if head.starts_with("POST /v1/chat/completions") {
             ("200 OK", r#"{"choices":[{"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}"#)
         } else {

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fakeLlama, patterned } from '../../hub-fixture';
 import { deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
 
 /** Lab in a window, over a small made-up model with the layers and heads of the real one: what it says is nonsense, and how it is worked out is not. */
@@ -149,4 +150,45 @@ test('the model is fetched only when asked, and why it did not come is said', as
     await expect(lab().getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(asked).toBeGreaterThan(0);
   } finally { hub.close(); }
+});
+
+test('two copies of a model do the mail test, side by side, and the results stay in the page', async () => {
+  const snapshot = path.join(userData, 'models', 'models--acme--Little-9B-GGUF', 'snapshots', 'a1');
+  fs.mkdirSync(snapshot, { recursive: true });
+  fs.writeFileSync(path.join(snapshot, 'Little-9B-Q8_0.gguf'), patterned(900_000));
+  fs.writeFileSync(path.join(snapshot, 'Little-9B-Q4_K_M.gguf'), patterned(500_000));
+  await start({ MOBIUS_TEST_LLAMA: fakeLlama(), FAKE_LLAMA_SORT_MS: '40' });
+  // Look's own model isn't needed for a test.
+  await shell().getByRole('button', { name: 'Add' }).first().click();
+  await shell().getByRole('menuitem', { name: 'Test models on a job' }).click();
+  await expect(lab().getByRole('heading', { name: 'Which model is best at sorting mail?' })).toBeVisible();
+  await expect(lab().locator('.lab-table tbody tr')).toHaveCount(76);
+  const go = card().getByRole('button', { name: 'Start the test' });
+  await expect(go).toBeDisabled();
+  await card().getByRole('checkbox', { name: '8-bit copy' }).click();
+  await card().getByRole('checkbox', { name: '4-bit copy' }).click();
+  await shot('test-choose');
+  await go.click();
+  await expect(card()).toContainText(/Little 9B, 8-bit: \d+ of 76 mails/, { timeout: 20_000 });
+  await expect(lab().locator('.lab-run[data-now] i[data-mark]').nth(20)).toBeVisible();
+  await shot('test-running');
+
+  const rows = lab().locator('button.lab-run');
+  await expect(rows).toHaveCount(2, { timeout: 60_000 });
+  await expect(lab().getByRole('heading', { name: 'Where they disagree' })).toBeVisible();
+  await expect(rows.first().locator('.lab-squares i')).toHaveCount(76);
+  const kept = JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'lab', 'Lab', files()[0]!), 'utf8')) as { kind: string; results: { id: string; right: number; said: string[] }[] };
+  expect(kept.kind).toBe('test');
+  expect(files()).toHaveLength(1);
+  expect(kept.results.map((r) => r.id)).toEqual(['acme/Little-9B-GGUF/Little-9B-Q8_0.gguf', 'acme/Little-9B-GGUF/Little-9B-Q4_K_M.gguf']);
+  expect(kept.results.every((r) => r.said.length === 76 && r.right > 0 && r.right < 76)).toBe(true);
+  await rows.nth(1).click();
+  await expect(card()).toContainText(`${kept.results[1]!.right} of 76`);
+  await shot('test-result');
+
+  // Again with one of them, and stopped: what was there before stays.
+  await card().getByRole('button', { name: 'Test again' }).click();
+  await card().getByRole('button', { name: 'Start the test' }).click();
+  await card().getByRole('button', { name: 'Stop' }).click();
+  await expect(rows).toHaveCount(2, { timeout: 20_000 });
 });

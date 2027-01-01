@@ -9,7 +9,7 @@ mod design;
 mod files;
 mod forms;
 mod health;
-mod lab;
+pub(super) mod lab;
 mod maps;
 mod money;
 mod music;

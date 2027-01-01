@@ -253,7 +253,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' })]);
         }} />;
       case 'lab':
-        return <LabView lab={lab} />;
+        return <LabView lab={lab} onModels={() => openSettingsAt('local')} />;
       case 'maps':
         return <MapsView maps={maps} onOpen={openTarget} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
