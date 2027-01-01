@@ -3,7 +3,7 @@
 //! llama.cpp; from one that is small already, what its makers offer is listed, since making small twice over loses more.
 use super::{failed, lock};
 use mobius_apps::Emit;
-use mobius_runtime::{engine::free_space, gguf::parse_quant, hub::{HubClient, RepoFile, RepoSummary, candidates_from}, server::{Tied, end}};
+use mobius_runtime::{download::free_space, gguf::parse_quant, hub::{HubClient, RepoFile, RepoSummary, candidates_from}, server::{Tied, end}};
 use serde_json::{Value, json};
 use std::{io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}};
 

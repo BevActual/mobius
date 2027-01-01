@@ -58,12 +58,21 @@ fn io(error: &std::io::Error) -> DownloadError {
     DownloadError::Io(error.to_string())
 }
 
-/// What is free on the disk that holds `path`.
+/// What is free on the disk that holds `path`; `None` when nothing says.
 #[must_use]
 pub fn free_space(path: &Path) -> Option<u64> {
-    let path = fs::canonicalize(path).ok()?;
+    let path = plain(&fs::canonicalize(path).ok()?);
     let disks = sysinfo::Disks::new_with_refreshed_list();
     disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space)
+}
+
+/// A full path as Windows lists its disks: resolved, `D:\Mobius` is `\\?\D:\Mobius`, which is under no disk called `D:\`.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    text.strip_prefix(r"\\?\").map_or_else(|| path.to_path_buf(), PathBuf::from)
 }
 
 fn sha256_of(path: &Path) -> Result<String, DownloadError> {
@@ -209,4 +218,17 @@ fn fetch_one(agent: &ureq::Agent, base: &str, file: &RepoFile, final_path: &Path
         }
     }
     fs::rename(&part, final_path).map_err(|e| io(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resolved_windows_path_is_found_under_its_disk() {
+        assert_eq!(plain(Path::new(r"\\?\D:\Mobius\models")), PathBuf::from(r"D:\Mobius\models"));
+        assert_eq!(plain(Path::new(r"\\?\UNC\nas\share\models")), PathBuf::from(r"\\nas\share\models"));
+        assert_eq!(plain(Path::new("/home/someone")), PathBuf::from("/home/someone"));
+        assert!(free_space(&std::env::temp_dir()).is_some(), "what is free is told on every system");
+    }
 }
