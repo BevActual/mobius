@@ -117,9 +117,8 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
       {cloneForm && <CloneForm code={code} onDone={() => setCloneForm(false)} />}
       {code.projects.length === 0 && !naming && (
         <>
-          {/* The same New row every app's list starts with, then the quiet line. */}
+          {/* The same New row every app's list starts with, then what the page beside it does not offer, and the quiet line. */}
           <SideNew item="project" onNew={() => setNaming('project')} />
-          <button type="button" className="btn quiet code-remote-open" onClick={() => void code.openFolder()}>Open folder…</button>
           {!cloneForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setRemoteForm(false); setCloneForm(true); }}>Clone repository…</button>}
           {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setCloneForm(false); setRemoteForm(true); }}>Folder on another computer…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
