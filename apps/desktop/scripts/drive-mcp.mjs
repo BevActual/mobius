@@ -45,10 +45,18 @@ function shell() {
   return run.page;
 }
 
+/** Run in the window: asks as src/bridge/transport.ts does. */
+const ASK = async ({ method, args }) => {
+  const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify({ namespace: 'test', method, args }), headers: { 'mobius-door': window.__MOBIUS_DOOR__ } });
+  const value = await reply.json();
+  if (!reply.ok) throw new Error(value?.message ?? String(reply.status));
+  return value;
+};
+
 /** A test hook of the shell (only in test mode): the same bridge the end-to-end tests use. */
 async function hook(method, args) {
   if (run?.realData) throw new Error('The test hooks are off when driving your real data.');
-  return shell().evaluate(async ({ method, args }) => window.__TAURI_INTERNALS__.invoke('bridge', { namespace: 'test', method, args }), { method, args });
+  return shell().evaluate(ASK, { method, args });
 }
 
 /** An element by role and name, or by its text. */
@@ -209,7 +217,7 @@ const tools = {
 async function hookOn(browser, method) {
   const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('tauri.localhost'));
   if (!page) return;
-  await page.evaluate(async (m) => window.__TAURI_INTERNALS__.invoke('bridge', { namespace: 'test', method: m, args: [] }), method);
+  await page.evaluate(ASK, { method, args: [] });
 }
 
 // MCP over stdio: one JSON-RPC message per line.

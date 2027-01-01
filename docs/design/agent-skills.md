@@ -124,10 +124,12 @@ A PDF that is only pictures of pages says so; a Mac's Vision framework is the ne
 
 ## 6. Research compare-and-cite (built)
 
-`web.compare` (in `crates/mobius-host/src/assistant/web.rs`) reads 2 to 6 pages at once, each in its own thread, keeps from each
+`web.compare` (in `crates/mobius-center/src/assistant/web.rs`) reads 2 to 6 pages at once, each in its own thread, keeps from each
 only the passages that hold the question's words (at most six of 600 characters), numbers them as sources with the
 figures each gives, and lists pages it could not read. One step instead of six, and a fraction of the text, so the
 model compares and cites `[n](address)` instead of skimming. It asks as `web.read` does (once per question).
+A shop's page keeps what its plain text would lose: an old price reads `[old price: $499]`, and `shop_label` is the price
+the shop gives search engines, with whether people see the same one on the page (`assistant/shop.rs`).
 
 ## Exact numbers (`facts.calc`, built)
 

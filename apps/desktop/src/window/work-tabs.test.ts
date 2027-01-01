@@ -1,9 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
 describe('work tabs', () => {
+  it('stepping back to an app’s list again and again leaves one tab for it, in the space it was opened in', () => {
+    const photo = (path: string) => JSON.stringify({ app: 'photo', path });
+    let s = opened(NO_WORK, { app: 'photo', ref: photo('Trip/a.png'), label: 'a' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/a.png') }, 'p1');
+    expect(s.tabs.map((t) => [t.label, t.ref, t.group])).toEqual([['Trip', '', 'p1']]);
+    s = opened(s, { app: 'photo', ref: photo('Trip/b.png'), label: 'b' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/b.png') }, 'p1');
+    expect(s.tabs.map((t) => [t.label, t.group])).toEqual([['Trip', 'p1']]);
+    // Another space keeps its own.
+    s = opened(s, { app: 'photo', ref: photo('Trip/c.png'), label: 'c' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/c.png') }, 'p2');
+    expect(s.tabs.map((t) => t.group).sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('goes with its document when that is renamed or moved, and is still its tab', () => {
+    const plan = '{"app":"docs","path":"Work/Plan.md"}', costs = '{"app":"sheets","workbook":"Costs","sheet":"Rent"}';
+    let s = opened(opened(NO_WORK, { app: 'docs', ref: plan, label: 'Plan' }), { app: 'sheets', ref: costs, label: 'Costs' });
+    s = followed(followed(s, 'docs/Work', 'docs/Office'), 'sheets/Costs', 'sheets/Budget');
+    expect(s.tabs.map((t) => JSON.parse(t.ref))).toEqual([{ app: 'docs', path: 'Office/Plan.md' }, { app: 'sheets', workbook: 'Budget', sheet: 'Rent' }]);
+    expect(opened(s, { app: 'sheets', ref: '{"app":"sheets","workbook":"Budget","sheet":"Food"}', label: 'Budget' }).tabs).toHaveLength(2);
+    expect(followed(s, 'notes/Work', 'notes/Office')).toBe(s);
+  });
+
+  it('is called what its file is called now, before anyone goes back to it', () => {
+    const tab = (app: string, ref: object, label: string) => opened(NO_WORK, { app, ref: JSON.stringify({ app, ...ref }), label });
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon/coast.png', 'photos/Lisbon/shore.png'))).toEqual(['shore.png']);
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon', 'photos/Porto'))).toEqual(['coast.png']);
+    expect(labels(followed(tab('canvas', { path: 'Fox.ora' }, 'Fox'), 'canvas/Fox.ora', 'canvas/Hare.ora'))).toEqual(['Hare']);
+    expect(labels(followed(tab('sheets', { workbook: 'Costs', sheet: 'Rent' }, 'Costs'), 'sheets/Costs', 'sheets/Budget'))).toEqual(['Budget']);
+    // A page has a title of its own, in its words.
+    expect(labels(followed(tab('docs', { path: 'Work/Plan.md', title: 'Plan' }, 'Plan'), 'docs/Work/Plan.md', 'docs/Work/Later.md'))).toEqual(['Plan']);
+  });
+
   it('gives the app showing a tab, and moving about inside it stays in that tab', () => {
     let s = showing(NO_WORK, 'agent', 'Home');
     s = showing(s, 'docs', 'Docs');
@@ -368,6 +401,11 @@ describe('work tabs', () => {
     // changes for it.
     const going = { ...closed(s, s.tabs[1]!.id).state, active: s.tabs[0]!.id };
     expect(showing(going, 'docs', 'Budget', budget, still, { app: 'tasks', ref: '' })).toBe(going);
+    // The same while Budget has a tab, which may be another space's: Plan's stays the one showing.
+    const both = { ...s, active: s.tabs[0]!.id };
+    expect(showing(both, 'docs', 'Budget', budget, still, { app: 'tasks', ref: '' })).toBe(both);
+    // Chosen in Docs itself, Budget's tab does come to the front.
+    expect(showing(both, 'docs', 'Budget', budget, still, from(plan)).active).toBe(s.tabs[1]!.id);
     // A document renamed or moved is not there any more: its tab follows it.
     here.delete('Work/Budget.md');
     const moved = showing(s, 'docs', 'Budget', JSON.stringify({ app: 'docs', path: 'Old/Budget.md', title: 'Budget' }), still, from(budget));

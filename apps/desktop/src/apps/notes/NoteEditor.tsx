@@ -1,22 +1,28 @@
-import { CarryOn } from '../../common/pages/CarryOn';
-import { EmptyState } from '../../common/basics/EmptyState';
+import { withSteps } from '@mobius/shared';
+import { linesOf, listOf, useIn } from '../../common/between/handing';
+import { useHanded } from '../../common/between/useHanded';
 import { PagePreview } from '../../common/library/StartChoices';
 import { NOTE_STARTS } from '../../common/library/starts';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { openWebLink } from '../../common/between/web-link';
+import type { HubTarget } from '../../common/work/search-hub';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from '../../ui';
+import { ListenButton, PanelTab, PointMenu, type MenuEntry, UndoToast, useInspector, useStepBack } from '../../ui';
 import { NoteMarks, NotesBar } from './NotesBar';
+import { NotesWall, toWall } from './NotesWall';
+import { NotesWithPlaces } from './NotesPlaces';
+import { arrived } from '../../common/library/wall-motion';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import type { CalendarEvent } from '@mobius/shared';
-import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, type Editor } from '@tiptap/react';
 import { FindMarks } from '../../common/pages/doc-find';
 import { onPrintKey } from '../../ui/find-box';
 import { DocFind, findKeyOf } from '../../common/pages/DocFind';
@@ -24,7 +30,8 @@ import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TableKit } from '@tiptap/extension-table';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
+import { PageOrderedList, PageTaskList } from '../../common/pages/list-read';
 import { BulletToTask } from '../../common/pages/task-shortcut';
 import { CheckedLast } from '../../common/work/checked-last';
 import { Placeholder } from '@tiptap/extensions';
@@ -52,7 +59,7 @@ import { useDictation } from '../../composer/useDictation';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from '../../review/ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from '../../editor/change-blocks';
 import { usePublishSuggestions } from '../../common/pages/Comments';
-import { isTemplate, acceptGroup } from '../../common/pages/docs-view';
+import { folderForNew, acceptGroup } from '../../common/pages/docs-view';
 import { showTag, tagRanges, tagsIn } from '../../common/pages/note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from '../docs/Docs';
@@ -63,6 +70,7 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { NoteFold } from './note-fold';
 import { LockDialog, LockedNote } from './NoteLock';
 import { NoteHistory, dayOf } from '../../common/pages/NoteHistory';
+import { onShowVersion } from '../../common/library/words-kept';
 import { ThroughTime } from '../../common/pages/ThroughTime';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from '../../common/pages/NoteComments';
@@ -73,7 +81,7 @@ import { NoteWhen, eventNameIn, saidAt } from './note-when';
 import { TimeGlance, type PickedTime, type TimeSource } from '../mail/MailTimes';
 import { callThem } from '../../common/people/contacts-logic';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
-import { linesToDo } from './note-lines';
+import { linesToDo, giveTable } from '../../common/between/from-page';
 import { linkTo, linkedFrom, pageOfLink, pagesMatching } from '../../common/pages/note-links';
 import { afterPaint, askingMobius } from '../../ui/frame';
 
@@ -228,15 +236,7 @@ const noteMeta = (look: () => NoteMetaLine | null) => Extension.create({
   },
 });
 
-const STYLES = [
-  { id: 'p', label: 'Body' },
-  { id: 'h1', label: 'Title' },
-  { id: 'h2', label: 'Heading' },
-  { id: 'h3', label: 'Subheading' },
-] as const;
 
-/** The styles in the Aa panel, in the order Apple Notes lists them: biggest first. */
-const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0]];
 
 /**
  * The tool row (the panel look, docs/design/reviews/panel-look/notes.md A1): centred in the window's toolbar, the
@@ -245,93 +245,9 @@ const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0]];
  * table, attach. The buttons show as pressed what the cursor is in. Off in Markdown, where the marks are typed.
  */
 const TABLE_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="M3.5 8.5h13M3.5 12h13M8 4.5v11M12 4.5v11" /></svg>;
-const ATTACH_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m15.5 9.5-5.6 5.6a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" /></svg>;
 const MOD = () => (window.mobius.platform === 'darwin' ? 'Cmd' : 'Ctrl');
-/** What the style menu's button says: the style the cursor is in. */
-const STYLE_NAMES: Record<string, string> = { h1: 'Title', h2: 'Heading', h3: 'Subheading', p: 'Body', mono: 'Mono' };
 
-const NOTE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }] as const;
-function NoteTabs() {
-  useToolbarTabs(NOTE_TABS);
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void, disabled = false) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
-function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void }) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'mono' : 'p',
-      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
-      bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
-      undo: e.can().undo(), redo: e.can().redo(),
-    }),
-  });
-  const run = (f: (c: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => { f(editor.chain().focus()).run(); };
-  const setStyle = (id: string) => () => {
-    const chain = editor.chain().focus();
-    if (id === 'p') chain.setParagraph().run();
-    else if (id === 'mono') chain.setCodeBlock().run();
-    else chain.setHeading({ level: Number(id.slice(1)) as 1 | 2 | 3 }).run();
-  };
-  const keep = (e: { preventDefault: () => void }) => e.preventDefault();
-  const mod = MOD();
-  return (
-    <>
-      {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the note's own. */}
-      <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />
-      <Menu label="Text style" entries={[
-        ...STYLES_SHOWN.map((st) => ({ label: STYLE_NAMES[st.id]!, checked: state.style === st.id, run: setStyle(st.id) })),
-        { label: 'Mono', checked: state.style === 'mono', run: setStyle('mono') },
-        { label: 'Strikethrough', checked: state.strike, run: run((c) => c.toggleStrike()), separated: true },
-        { label: 'Code', checked: state.code, run: run((c) => c.toggleCode()) },
-        { label: 'Numbered list', checked: state.ordered, run: run((c) => c.toggleOrderedList()) },
-        { label: 'Quote', checked: state.quote, run: run((c) => c.toggleBlockquote()) },
-      ]} trigger={
-        <button type="button" className="doc-tool text note-style-btn" aria-label={`Text style: ${STYLE_NAMES[state.style]}`} title="Text style">
-          <span>{STYLE_NAMES[state.style]}</span>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6.5 8.5 3.5 3.5 3.5-3.5" /></svg>
-        </button>
-      } />
-      <span className="note-tool-group" role="group" aria-label="Marks">
-        <button type="button" className="doc-tool" aria-label="Bold" aria-pressed={state.bold} title={`Bold (${mod}+B)`} onPointerDown={keep} onClick={run((c) => c.toggleBold())}><b>B</b></button>
-        <button type="button" className="doc-tool" aria-label="Italic" aria-pressed={state.italic} title={`Italic (${mod}+I)`} onPointerDown={keep} onClick={run((c) => c.toggleItalic())}><i>I</i></button>
-        <button type="button" className="doc-tool" aria-label="Underline" aria-pressed={state.underline} title={`Underline (${mod}+U)`} onPointerDown={keep} onClick={run((c) => c.toggleUnderline())}><u>U</u></button>
-        <button type="button" className="doc-tool" aria-label="Highlight" aria-pressed={state.highlight} title={`Highlight (${mod}+Shift+H)`} onPointerDown={keep} onClick={run((c) => c.toggleHighlight())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11.5 4.5 4 4-6.5 6.5H5v-4z" /><path d="M3.5 17.5h13" /></svg>
-        </button>
-      </span>
-      <span className="note-tool-group" role="group" aria-label="Blocks">
-        <button type="button" className="doc-tool" aria-label="Checklist" aria-pressed={state.task} title={`Checklist (${mod}+Shift+9)`} onPointerDown={keep} onClick={run((c) => c.toggleTaskList())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" /><path d="m4.4 6 .8.8 1.4-1.6" /><circle cx="5.5" cy="13.5" r="2.2" /><path d="M10 6h6.5M10 13.5h6.5" /></svg>
-        </button>
-        <button type="button" className="doc-tool" aria-label="Bulleted list" aria-pressed={state.bullet} title={`Bulleted list (${mod}+Shift+8)`} onPointerDown={keep} onClick={run((c) => c.toggleBulletList())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="6" r="1" /><circle cx="5" cy="10" r="1" /><circle cx="5" cy="14" r="1" /><path d="M8.5 6h7M8.5 10h7M8.5 14h7" /></svg>
-        </button>
-        <button type="button" className="doc-tool" aria-label="Link" aria-pressed={state.link} title={state.link ? 'Remove link' : `Link (${mod}+K)`} onPointerDown={keep} onClick={() => (state.link ? editor.chain().focus().unsetLink().run() : onLink())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L4.8 11a3 3 0 0 0 4.2 4.2l.8-.8" /></svg>
-        </button>
-        {/* While the caret is in a table, its rows and columns are under the same button (as in Docs). */}
-        {state.table ? (
-          <Menu label="Table" entries={[
-            { label: 'Add a row above', run: run((c) => c.addRowBefore()) },
-            { label: 'Add a row below', run: run((c) => c.addRowAfter()) },
-            { label: 'Add a column before', run: run((c) => c.addColumnBefore()) },
-            { label: 'Add a column after', run: run((c) => c.addColumnAfter()) },
-            { label: 'Delete the row', run: run((c) => c.deleteRow()), separated: true },
-            { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
-            { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
-          ]} trigger={<button type="button" className="doc-tool" aria-label="Table" aria-pressed title="Table">{TABLE_ICON}</button>} />
-        ) : (
-          <button type="button" className="doc-tool" aria-label="Table" title="Table" onPointerDown={keep} onClick={table}>{TABLE_ICON}</button>
-        )}
-        {onAttach && <button type="button" className="doc-tool" aria-label="Attach" title="Attach a picture or file" onPointerDown={keep} onClick={onAttach}>{ATTACH_ICON}</button>}
-      </span>
-    </>
-  );
-}
 
 /** Where the title of a page that is nothing but "# Untitled" is, to choose it; null for any other page. */
 export function untitledHeading(editor: Editor): { from: number; to: number } | null {
@@ -349,7 +265,7 @@ export function untitledHeading(editor: Editor): { from: number; to: number } | 
  * `autoFocus` is off when the page opens in the pane beside the one you are working in, so typing stays where it was.
  * `review`: the agent's last turn changed this page; the editor offers to show what changed and to put it back.
  */
-export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
+export function NoteEditor({ pinned, ...props }: Parameters<typeof NoteEditorNow>[0] & { /** The pinned notes' paths, for the list at the left. */ pinned?: ReadonlySet<string> }) {
   // The editor is made two frames after the visit's first, once the app and its notebooks are drawn: making it (its
   // extensions, the page read from Markdown) was most of the first frames of a switch to Notes, with ten pages as with
   // two thousand (the speed test's "open a long list"). The pane keeps its place meanwhile, so nothing moves.
@@ -373,10 +289,11 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
       clearTimeout(timer);
     };
   }, []);
-  return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
+  const page = ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
+  return <NotesWithPlaces notes={props.notes} pinned={pinned} onOpen={props.onOpen} onWiki={props.onWiki}>{page}</NotesWithPlaces>;
 }
 
-function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
+function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Opens a deck from the wall of notes. */ onOpen?: ((target: HubTarget) => void) | undefined; /** Opens a page of Knowledge from there. */ onWiki?: ((path: string, title: string) => void) | undefined; /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const markdownCaret = useRef<{ from: number; to: number } | null>(null);
   // In Markdown, a change that came from elsewhere is put in as text: the caret stays in its words.
@@ -398,8 +315,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const focusOnOpen = useRef(autoFocus);
   focusOnOpen.current = autoFocus;
   const [source, setSource] = useState(readSource);
-  // Find (Ctrl+F) and Replace (Ctrl+H) in the page; not in the Markdown source, which is a plain text area.
-  const one = useOneBar();
+  useStepBack('notes', notes.page ? { label: 'Notes', run: () => void toWall(notes, section.current) } : null);
   // Read aloud, from Ctrl+K: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState(false);
   useEffect(() => setReading(false), [path]);
@@ -486,12 +402,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     extensions: [
       presenceMarks,
       // StarterKit's link, written back with angle brackets round an address with a space (note-kept).
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ link: false, orderedList: false }),
       KeptLink.configure({ openOnClick: false, autolink: true }),
       // Front matter, footnotes, HTML and link definitions from other apps, kept as written.
       ...keptMarkdown,
       TableKit,
-      TaskList,
+      PageOrderedList,
+      PageTaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
       CheckedLast,
@@ -593,7 +510,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       if (!box) { setSelection(null); return; }
       const at = e.view.coordsAtPos(from);
       // Above the start of the selection, so the bar never covers what was chosen; kept inside the page.
-      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 340)) });
+      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 650)) });
     },
     onBlur: () => setSelection(null),
     // Clicked into from a text box (Mobius's message box, say), the page has the focus a moment before the browser's
@@ -664,8 +581,9 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!editor || editor.isDestroyed || source) return;
-    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
-    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && pathOfKey(placed.current) === path) placed.current = pageNow;
+    // The same words in the other way of this page, or the page has another name now: nothing to put in, and what is
+    // typed next is that way's, or goes to that name.
+    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && notes.nowAt(pathOfKey(placed.current)) === path) placed.current = pageNow;
     if (notes.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (notes.text !== notes.textNow()) return;
@@ -792,6 +710,8 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     if (how === 'email-docx' && 'saved' in done) { emailFile({ file: done.saved, title: pageTitle() }); return; }
     setShared('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
+  // Opened from its card on the wall, the page grows out of it.
+  useLayoutEffect(() => { if (path) arrived(`notes/${path}`, section.current, true); }, [ path]);
   // A page that opens settles in (see notes.css; off with reduced motion).
   const [entering, setEntering] = useState(false);
   useEffect(() => { if (path) setEntering(true); }, [path]);
@@ -825,18 +745,18 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const recordedFor = useRef(0);
   /** A block of Markdown put in where the cursor is. `forPage`: the page it was started on, when it arrives later
    *  (dictation, a clip); if another page is open by then, it is copied instead of going into the wrong one. */
-  const put = (text: string, forPage?: string | null) => {
+  const put = (text: string, forPage?: string | null, atEnd = false) => {
     if (forPage !== undefined && pathNow.current !== forPage) {
       void navigator.clipboard?.writeText(text).catch(() => undefined);
       setInsertProblem('Another note was open by the time it was ready, so it was copied instead. Paste it where it belongs.');
       return;
     }
     if (!sourceNow.current && editor && !editor.isDestroyed) {
-      editor.chain().focus().insertContent(text, { contentType: 'markdown' }).run();
+      editor.chain().focus(atEnd ? 'end' : undefined).insertContent(text, { contentType: 'markdown' }).run();
       return;
     }
     const field = area.current;
-    const at = field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
+    const at = atEnd ? textNow.current.length : field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
     const done = insertBlock(textNow.current, at, text);
     notes.edit(done.page);
     caret.current = done.cursor;
@@ -845,7 +765,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   // Files added to the page: kept beside it, then put in where the cursor is.
   const picker = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(0);
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (files: File[], atEnd = false) => {
     const page = pathNow.current;
     const attach = window.mobius.notes?.attach;
     if (!page || !attach || !files.length) return;
@@ -864,9 +784,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         setAdding((n) => n - 1);
       }
     }
-    if (added.length && pathNow.current === page) put(added.join('\n\n'));
+    if (added.length && pathNow.current === page) put(added.join('\n\n'), undefined, atEnd);
   };
   filesIn.current = (files) => void addFiles(files);
+  useHanded('notes', path, !!editor, ({ files, lines, words }) => {
+    if (files.length) void addFiles([...files], true);
+    if (lines.length || words) put(words || listOf(lines), undefined, true);
+  });
   // The page dictation started on: its words go there, or are copied if another page is open when they come back.
   const dictatingFor = useRef<string | null>(null);
   const recording = useDictation((words) => put(recordingBlock(words, recordedFor.current), dictatingFor.current), NOTE_RECORDING_SECONDS);
@@ -917,6 +841,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  // One version asked for by the line that says it was kept (words-kept.ts).
+  const [firstAt, setFirstAt] = useState<number | null>(null);
+  useEffect(() => { if (!history) setFirstAt(null); }, [history]);
+  useEffect(() => (path && editor ? onShowVersion(`${notes.kind}/${path}`, (when) => { setFirstAt(when); setHistory('time'); }) : undefined), [path, editor]);
   /** Another whole text for this page, as one step Ctrl+Z takes back. */
   const putWhole = (text: string) => {
     if (editor && !editor.isDestroyed && !sourceNow.current) { replaceAsEdit(editor, notes.text, text); known.current = text; }
@@ -1001,8 +929,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepChanges = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'notes');
     if (id) keepTurn(id, 'notes');
     setDiff(null);
     setChanges(null);
@@ -1097,7 +1024,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
   changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null } : null;
-  // The Notes menu's "Show what the agent changed".
+  // The Notes menu's "Show what Mobius changed".
   const showLatest = useRef(showChanges);
   showLatest.current = showChanges;
   useEffect(() => onCommand('show-changes', () => void showLatest.current()), []);
@@ -1136,7 +1063,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     const at = pointer.current;
     const highest = at ? Math.min(at.y, pressedAt.current ?? at.y) : null;
     const top = highest !== null ? Math.max(8, highest - box.top - 52) : 8;
-    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 340)) : Math.max(8, box.width - 340);
+    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 420)) : Math.max(8, box.width - 420);
     setSelection({ text, top, left });
   };
 
@@ -1184,13 +1111,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
 
   if (!notes.page) {
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
-    const action = { label: 'New note', run: () => newItemIn(notes, null, 'Notes') };
     const starts = NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }));
     return (
-      <section className="note-editor empty" aria-label="Note">
-        {notes.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
-          ? <CarryOn notes={notes} label="No note open" action={action} starts={starts} />
-          : <EmptyState app="notes" label="No note open" title="No notes yet" line="Start a new one." action={action} starts={starts} />}
+      <section className="note-editor" aria-label="All notes">
+        <NotesWall notes={notes} starts={starts} onOpen={onOpen} onWiki={onWiki} />
         <EditorContent editor={editor} hidden />
         {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
       </section>
@@ -1231,20 +1155,8 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     ];
   };
   const insertTable = () => { if (source || !editor) put(TABLE); else editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(); };
-  const attach = window.mobius.notes?.attach && adding === 0 ? () => picker.current?.click() : null;
   // More (+): what else goes into the page. Words said aloud, a meeting, a clipped web page; in Markdown also a table
   // and a file, which the tool row has as buttons.
-  const insertMenu = (
-    <Menu label="Insert" entries={[
-      ...(source ? [
-        { label: 'Table', icon: TABLE_ICON, run: insertTable },
-        ...(window.mobius.notes?.attach ? [{ label: adding > 0 ? 'Adding…' : 'Picture or file…', disabled: adding > 0, run: () => picker.current?.click() }] : []),
-      ] : []),
-      { label: 'Dictate', disabled: recording.state !== 'idle' || meeting.state !== 'idle', run: dictate },
-      { label: 'Record a meeting', disabled: recording.state !== 'idle' || meeting.state !== 'idle', run: startMeeting },
-      { label: 'Clip a web page…', run: () => setClipping(''), separated: true },
-    ]} trigger={<button type="button" className="doc-tool" aria-label="Insert" title="Dictate, record a meeting or clip a page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>} />
-  );
   const listening = recording.state !== 'idle' || meeting.state !== 'idle';
   const shares: MenuEntry[] = [
     { label: 'Copy', run: () => void share('formatted') },
@@ -1267,9 +1179,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     { label: 'Dictate', separated: true, disabled: listening, run: dictate },
     { label: 'Record a meeting', disabled: listening, run: startMeeting },
   ];
+  const tableOut = () => { if (editor && notes.page) giveTable(editor.state, { title: notes.page.title, path: `notes/${notes.page.path}` }); };
   const checklist = () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); };
   const filePicker = window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />;
-  // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
+  // While Mobius listens, the way to stop it stays in sight, on the Desk and Insert alike.
   const stops = (
     <>
       {/* While Mobius listens, the way to stop it stays in sight. */}
@@ -1319,54 +1232,17 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       )}
       {history === 'time' && path && editor && (
         <div className="note-scroll">
-          <ThroughTime key={path} kind="notes" path={path} text={notes.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onNote={setShared}
+          <ThroughTime key={`${path} ${firstAt ?? ''}`} first={firstAt} kind="notes" path={path} text={notes.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onNote={setShared}
             onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} />
         </div>
       )}
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
-      {one && diff === null && !history && <>
+      {diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} foot={{ all: () => void toWall(notes, section.current), make: () => newItemIn(notes, folderForNew(path ?? undefined, notes.notebooks), 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting }} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
-      {!one && diff === null && !history && (
-        // The page's controls sit in the window's toolbar (ui/AppFrame), not in a row of their own above the page.
-        <ToolbarControls label="Notes">
-        <div className="note-format" role="toolbar" aria-label="Format">
-          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} />}
-          {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
-          {insertMenu}
-          {stops}
-          {filePicker}
-          <ListenButton id={`note:${path ?? ''}`} text={() => notes.text} />
-          <Menu label="Share" align="end" entries={shares} trigger={
-            <button type="button" className="doc-tool" aria-label="Share" title="Share">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.5V3.5M6.8 6.5 10 3.3l3.2 3.2M6.5 9H5.5A1.5 1.5 0 0 0 4 10.5v5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 14.5 9h-1" /></svg>
-            </button>
-          } />
-          {source && <button type="button" className="doc-tool text note-source" aria-pressed title="Show formatted" onClick={toggleSource}>Markdown</button>}
-        </div>
-        </ToolbarControls>
-      )}
-      {!one && diff === null && !history && (
-        <>
-        <NoteTabs />
-        <ToolbarControls label="Add" tab="insert">
-          {barText('Table', 'A table', insertTable)}
-          {!source && editor && barText('Link', `Link (${MOD()}+K)`, () => setLinking(''))}
-          {!source && editor && barText('Divider', 'A line across the note', () => editor.chain().focus().setHorizontalRule().run())}
-          {barText('Checklist', 'A checklist', checklist)}
-          {window.mobius.notes?.attach && barText(adding > 0 ? 'Adding…' : 'Picture or file…', 'Attach a picture or file', () => picker.current?.click(), adding > 0)}
-          {barText('Clip a web page…', 'The words of a web page, kept in this note', () => setClipping(''))}
-        </ToolbarControls>
-        <ToolbarControls label="Listen" tab="insert">
-          {barText('Dictate', 'Say it; Mobius writes it down here', dictate, recording.state !== 'idle' || meeting.state !== 'idle')}
-          {barText('Record a meeting', 'Mobius listens and writes up the meeting in this note', startMeeting, recording.state !== 'idle' || meeting.state !== 'idle')}
-          {stops}
-        </ToolbarControls>
-        </>
-      )}
       {diff === null && !history && (clipping !== null || (linking !== null && !linkAt) || meetingDone || (insertProblem ?? recording.problem ?? meeting.problem)) && (
         <div className="note-forms">
           {clipping !== null && (
@@ -1379,7 +1255,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
           {meetingDone && (
             <div className="note-clip note-meeting" role="status">
               <span>The meeting is in this note.</span>
-              {onAsk && <button type="button" className="btn primary" onClick={() => { onAsk(meetingAsk(meetingDone.title, meetingDone.path)); setMeetingDone(null); }}>Fill in my notes</button>}
+              {onAsk && <button type="button" className="btn primary" onClick={() => { onAsk(withSteps('Fill in my notes from the meeting', meetingAsk(meetingDone.title, meetingDone.path))); setMeetingDone(null); }}>Fill in my notes</button>}
               <button type="button" className="btn" onClick={() => setMeetingDone(null)}>Done</button>
             </div>
           )}
@@ -1452,10 +1328,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         {/* Linked from (A5): one quiet line at the end of the page, opened to list the notes that link here. */}
         {backlinks.length > 0 && (
           <section className="note-backlinks" aria-label="Linked from" data-open={linkedOpen || undefined}>
-            <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
+            {backlinks.length <= 4 ? <p className="note-backlinks-names">Linked from {backlinks.map((pg, i) => <span key={pg.path}>{i === 0 ? '' : i === backlinks.length - 1 ? ' and ' : ', '}<button type="button" title={pg.notebook} onClick={() => void notes.open(pg.path, pg.title)}>{pg.title}</button></span>)}</p> : <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
               Linked from {backlinks.length}
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 6.5 3.5 3.5-3.5 3.5" /></svg>
-            </button>
+            </button>}
             {linkedOpen && <ul>
               {backlinks.map((pg) => (
                 <li key={pg.path}>
@@ -1471,7 +1347,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       </div>
       {selection && onSelection && (
         <div className="selection-bar" role="toolbar" aria-label="Selected text" style={{ top: selection.top, left: selection.left }}>
-          {one && editor && !source && <NoteMarks editor={editor} mod={MOD()} onLink={() => setLinking('')} />}
+          {editor && !source && <NoteMarks editor={editor} mod={MOD()} onLink={() => setLinking('')} />}
           {commentState.available && (
             <button type="button" className="selection-btn" data-action="comment" title="Comment on these words"
               onPointerDown={(e) => e.preventDefault()}
@@ -1486,6 +1362,11 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
               {action.label}
             </button>
           ))}
+          <button type="button" className="selection-btn" data-action="use" title="Put these lines in a document, a slide, a note or a whiteboard"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { const lines = linesOf(editor && !source ? linesToDo(editor.state) || selection.text : selection.text); if (lines.length && notes.page) useIn([{ from: { title: pageTitle(), path: `notes/${notes.page.path}` }, lines }]); setSelection(null); }}>
+            Use in…
+          </button>
         </div>
       )}
       {pickedTime && <TimeGlance key={`${pickedTime.source.with.id} ${pickedTime.picked.time.start}`} picked={pickedTime.picked} source={pickedTime.source} onClose={() => setPickedTime(null)} onEvent={onEvent} />}

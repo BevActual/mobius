@@ -14,7 +14,7 @@ for (const scheme of ['light', 'dark'] as const) {
     test.setTimeout(180_000);
     fs.mkdirSync(out, { recursive: true });
     const fixture = await startFixture();
-    const model = await startModel([callsTool('browser-tabs'), says(['You have one tab open, the fixture home page.'])]);
+    const model = await startModel([callsTool('browser-tabs', {}), says(['You have one tab open, the fixture home page.'])]);
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-shots-'));
     const dl = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-shots-dl-'));
     const mobius = await launch(fixture.origin + '/icon', { userData, env: { MOBIUS_DOWNLOADS_DIR: dl, MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'qwen3.5-9b' } });
@@ -42,10 +42,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await shell.getByRole('button', { name: /Show details:/ }).click();
       await shell.waitForTimeout(400);
       await shot('1-browser');
-      await shell.locator('.go-button').click();
+      await shell.keyboard.press('Control+k');
       await shell.waitForTimeout(300);
       await shot('2-launcher');
-      await shell.getByRole('dialog', { name: 'Launcher' }).getByRole('group', { name: 'Places' }).getByRole('option', { name: 'Home', exact: true }).click();
+      await shell.getByRole('dialog', { name: 'Launcher' }).getByRole('group', { name: 'Places' }).getByRole('option', { name: 'Desk', exact: true }).click();
       await shell.waitForTimeout(400);
       await shot('3-assistant');
       // Tasks, with a few tasks in two lists.

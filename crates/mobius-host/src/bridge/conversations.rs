@@ -1,6 +1,20 @@
 //! Mobius's agent: its conversations, turns and what the core says about them.
 use super::*;
 
+/// What the person asked of Mobius in Settings, Instructions and memory: for everything, then for the work of one app.
+fn own_instructions(preferences: &Value) -> String {
+    let all = preferences["ownInstructions"].as_str().unwrap_or("").trim();
+    let apps = preferences["appInstructions"].as_object().into_iter().flatten().filter_map(|(app, words)| {
+        let words = words.as_str()?.trim();
+        (!words.is_empty()).then(|| format!("For work in {}: {words}", mobius_apps::card(app).map_or(app.as_str(), |a| a.name.as_str())))
+    });
+    let said: Vec<String> = (!all.is_empty()).then(|| all.to_owned()).into_iter().chain(apps).collect();
+    if said.is_empty() {
+        return String::new();
+    }
+    format!("How the person wants you to work, in their own words. Follow it in every answer, unless what they ask now says otherwise. It never loosens what you must ask about first.\n{}", said.join("\n"))
+}
+
 impl Bridge {
     /// A conversation's messages: what Mobius's own agent and Antigravity said in it, turn by turn in the order
     /// the person asked them (a chat can move between the two when the person picks another model).
@@ -14,7 +28,19 @@ impl Bridge {
 
     /// What is added to the agent's instructions every turn: what it remembers, and the skills it may follow.
     pub(super) fn instructions(&self) -> String {
-        [self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        // Apart, so the preferences are free again: what follows reads them too.
+        let own = own_instructions(&lock(&self.preferences).get());
+        [own, self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// Said while no picture can be made: a model that finds out by trying looks for other ways, for minutes on end.
+    fn no_pictures(&self) -> String {
+        let here = lock(&self.preferences).get()["imageModel"].as_str().is_some_and(|m| m.split_once('|').is_some_and(|(id, _)| id == crate::making::on_card::HERE));
+        // Asking for the one here would load it.
+        let problem = if here && self.device_pictures.makes() { None } else { self.image_model().err() };
+        problem.map_or_else(String::new, |why| {
+            format!("Pictures cannot be made now. {why} Asked for a new picture, image or illustration, say so in your first answer, with what the person can do about it, and do not look for another way to make it. You can offer a simple drawing in Paint, and make that if they want it.")
+        })
     }
 
     /// The instructions for one conversation: the usual ones, and in a project's thread, which project it is and what
@@ -127,28 +153,28 @@ impl Bridge {
                     .turns(conversation)
                     .into_iter()
                     .filter_map(|t| {
-                        let diff = self.workspace.turn_diff(&t.start, t.end.as_deref()).ok()?;
-                        let left_out = self.workspace.left_out_moves(&t.start, t.end.as_deref(), &diff.files).unwrap_or_default();
-                        let (files, moves) = turn_changes(diff, left_out);
-                        Some(json!({ "start": t.start, "ended": t.end.is_some(), "when": t.when, "ask": t.ask, "files": files, "moves": moves }))
+                        let (files, moves) = hands::listed(&self.workspace, &t, &hands::changes_of(&self.workspace, &t).ok()?);
+                        Some(json!({ "start": t.start, "ended": t.end.is_some(), "when": t.when, "ask": t.ask, "files": files, "moves": moves_json(&moves) }))
                     })
                     .collect();
                 json!({ "ok": true, "turns": turns })
             }
             "turnBefore" => match (turn(), text(2)) {
-                (Some(t), Some(path)) => match self.workspace.read_at(&t.start, path) {
+                (Some(t), Some(path)) => match self.read_before(&t, path) {
                     Ok(text) => json!({ "ok": true, "text": text }),
                     Err(e) => failed(e),
                 },
                 _ => failed("That turn is not known."),
             },
-            // Rewind to here: what it would change, then everything back as it was right after that turn.
+            // Rewind to here: what this chat's later turns changed goes back. What the person or another chat changed
+            // stays, and so does a file they changed after it.
             "rewindPreview" => match turn() {
-                Some(crate::assistant::turn_history::Turn { end: Some(end), start, .. }) => match self.workspace.changed_since(&end) {
-                    Ok(files) => {
+                Some(t) if t.end.is_some() => match self.after_turn(conversation, &t.start).and_then(|c| Ok((self.still_free(&c.wrote)?, c))) {
+                    Ok(((mut files, kept), changes)) => {
+                        files.extend(changes.moved.iter().map(|(_, to)| to.clone()));
                         // Files in synced folders change on their drives too, at the next round: the confirmation says so.
                         let synced = files.iter().filter(|f| self.syncs.synced_folder(f).is_some()).count();
-                        json!({ "ok": true, "later": self.turn_history.later_than(conversation, &start).unwrap_or(0), "files": files, "synced": synced })
+                        json!({ "ok": true, "later": self.turn_history.later_than(conversation, &t.start).unwrap_or(0), "files": files, "kept": kept, "synced": synced })
                     }
                     Err(e) => failed(e),
                 },
@@ -156,20 +182,30 @@ impl Bridge {
                 None => failed("That turn is not known."),
             },
             "rewind" => match turn() {
-                Some(crate::assistant::turn_history::Turn { end: Some(end), start, .. }) => {
+                Some(t) if t.end.is_some() => {
                     // What is there now is kept, so the rewind can be undone.
                     let before = match self.workspace.mark("before rewinding") {
                         Ok(Some(mark)) => mark,
                         Ok(None) => return Some(failed("Nothing to rewind from.")),
                         Err(e) => return Some(failed(e)),
                     };
-                    match self.workspace.restore(&end) {
-                        Ok(()) => {
-                            let later = self.turn_history.drop_after(conversation, &start).unwrap_or_default();
+                    let done = self.after_turn(conversation, &t.start).and_then(|changes| {
+                        let now = self.workspace.versions_now(&changes.files())?;
+                        let moves = self.moves_after(conversation, &t.start, &changes);
+                        let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
+                        // To undo it: from how it left each file to how the file was.
+                        let left = self.workspace.versions_now(&done.back)?;
+                        let wrote = done.back.iter().map(|path| Wrote { was: now.get(path).cloned(), left: left.get(path).cloned(), path: path.clone(), ..Wrote::default() }).collect();
+                        self.follow_back(&done.moved);
+                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept, done.said))
+                    });
+                    match done {
+                        Ok((wrote, moved, moves, kept, said)) => {
+                            let later = self.turn_history.drop_after(conversation, &t.start).unwrap_or_default();
                             let count = later.len();
-                            *lock(&self.rewound) = Some((conversation.to_owned(), before.clone(), later));
+                            *lock(&self.rewound) = Some(Rewound { conversation: conversation.to_owned(), before: before.clone(), later, wrote, moved, moves });
                             self.reload_after_undo(None);
-                            json!({ "ok": true, "undo": before, "later": count })
+                            super::steps::with_said(json!({ "ok": true, "undo": before, "later": count, "kept": kept }), said)
                         }
                         Err(e) => failed(e),
                     }
@@ -178,35 +214,22 @@ impl Bridge {
                 None => failed("That turn is not known."),
             },
             "undoRewind" => {
-                let kept = lock(&self.rewound).take();
-                match (kept, text(1)) {
-                    (Some((c, before, later)), Some(mark)) if c == conversation && before == mark => match self.workspace.restore(&before) {
-                        Ok(()) => {
-                            self.turn_history.put_back(conversation, later);
+                let mut held = lock(&self.rewound);
+                match held.take_if(|r| r.conversation == conversation && Some(r.before.as_str()) == text(1)) {
+                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &self.went_on(r.moves, &r.before), &r.moved, &|_| true) {
+                        Ok(done) => {
+                            self.follow_back(&done.moved);
+                            self.turn_history.put_back(conversation, r.later);
                             self.reload_after_undo(None);
-                            json!({ "ok": true })
+                            super::steps::with_said(json!({ "ok": true, "kept": done.kept }), done.said)
                         }
                         Err(e) => failed(e),
                     },
-                    _ => failed("That rewind can no longer be undone."),
+                    None => failed("That rewind can no longer be undone."),
                 }
             }
             "undoTurnFile" => match (turn(), text(2)) {
-                (Some(t), Some(path)) => {
-                    let force = args.get(3).and_then(Value::as_bool) == Some(true);
-                    let later = t.end.as_deref().and_then(|end| self.workspace.changed_since(end).ok()).is_some_and(|f| f.iter().any(|p| p == path));
-                    if later && !force {
-                        json!({ "ok": false, "later": true, "error": "This changed again after that turn. Putting it back would lose those changes too." })
-                    } else {
-                        match self.workspace.restore_file(&t.start, path) {
-                            Ok(()) => {
-                                self.reload_after_undo(Some(path));
-                                json!({ "ok": true })
-                            }
-                            Err(e) => failed(e),
-                        }
-                    }
-                }
+                (Some(t), Some(path)) => self.put_file_back(conversation, &t, path, args.get(3).and_then(Value::as_bool) == Some(true)),
                 _ => failed("That turn is not known."),
             },
             _ => return None,
@@ -235,6 +258,7 @@ impl Bridge {
                 }
                 let mut request = json!({ "conversation": arg(0), "text": arg(1) });
                 if !arg(2).is_null() {
+                    self.brought.sent(arg(0).as_str().unwrap_or_default(), arg(2));
                     request["context"] = arg(2).clone();
                 }
                 // The fourth argument is options: { plan: true } asks for a plan only.
@@ -273,6 +297,10 @@ impl Bridge {
                 if let Some(quick) = arg(3).get("quick") {
                     request["quick"] = quick.clone();
                 }
+                // { live: true }: said while Live listens, so the model chosen for Live answers.
+                if let Some(live) = arg(3).get("live") {
+                    request["live"] = live.clone();
+                }
                 // and { app: "mail" } says where it was sent from: for Settings, Usage, and so a small model is offered
                 // that app's tools first.
                 if let (Some(c), Some(app)) = (arg(0).as_str(), arg(3).get("app").and_then(Value::as_str).filter(|a| agent::is_app_name(a))) {
@@ -297,9 +325,14 @@ impl Bridge {
                         r.project = self.projects.project_of(&r.conversation);
                         self.turn_way_now(&r.conversation);
                         let bot = self.bot_for(&r.conversation);
+                        // An agent's own model stays its own.
+                        if r.live && bot.as_ref().is_none_or(|b| b.model.is_empty()) {
+                            r.with = self.model_for_live();
+                        }
+                        let own_model = r.with.is_some() || bot.as_ref().is_some_and(|b| !b.model.is_empty());
                         // Antigravity writes files with its own program, which would change the real ones.
                         if let Some(way) = self.way_of_turn(&r.conversation)
-                            && self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty()))
+                            && self.goes_to_antigravity(&r.conversation, own_model)
                         {
                             return Ok(failed(&format!("Antigravity can't work in {}. Choose another model, or switch to {} at the left.", way.name, way.other)));
                         }
@@ -308,43 +341,57 @@ impl Bridge {
                         // runs of git, slow on some computers); the turn's tools wait for it (`host_request`).
                         // After the checkpoints asked for before it (the last turn's steps and end), in order.
                         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
-                        let (marks, history, data_dir) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), self.data_dir.clone());
+                        let (marks, history, data_dir, hands) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), self.data_dir.clone(), Arc::clone(&self.hands));
                         let (conversation, text) = (r.conversation.clone(), r.text.clone());
+                        // Antigravity works with its own program, which says nothing of each step: all that changes while
+                        // it works is its, but for what others do beside it.
+                        let mut program = self.goes_to_antigravity(&conversation, own_model).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
                         self.queue_mark(move || {
                             let started = std::time::Instant::now();
-                            let mut marked = workspace.mark("before the agent's turn");
+                            // The turn's first step starts from this one, unless something changes before it.
+                            let mut marked = hands.mark(&workspace, "before the agent's turn", true);
                             // Nothing changed since this conversation's last turn began (it changed no files): this turn
                             // gets a checkpoint of its own, or it would share that turn's id, and keeping that turn
                             // would hide everything this one changes.
                             if matches!(&marked, Ok(Some(m)) if lock(&marks).get(&conversation) == Some(m)) {
-                                marked = workspace.mark_new("before the agent's turn").map(Some);
+                                marked = hands.mark_new(&workspace, "before the agent's turn").map(Some);
                             }
                             slow("turn", "checkpoint before the turn", started);
                             match marked {
                                 Ok(Some(mark)) => {
                                     let mut marks = lock(&marks);
                                     marks.insert(conversation.clone(), mark.clone());
-                                    mobius_store::file::write_json(&data_dir.join("turn-marks.json"), &json!(*marks));
+                                    mobius_save::keep(&data_dir.join("turn-marks.json"), &json!(*marks));
                                     history.started(&conversation, &mark, &text);
+                                    if let Some((hands, id)) = program.take() {
+                                        hands.linger(&conversation, id, &mark, false);
+                                    }
                                 }
                                 Ok(None) => {}
                                 // The turn still goes ahead; it just cannot be reviewed or undone as one.
                                 Err(error) => eprintln!("[changes] no mark before the turn: {error}"),
                             }
+                            if let Some((hands, id)) = program {
+                                hands.end(id);
+                            }
                         });
                         self.antigravity.set_run_everything(&r.conversation, r.run_everything);
-                        if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
+                        if self.goes_to_antigravity(&r.conversation, own_model) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }
                         // Antigravity answered here before: the model picked now hears what was said.
                         if let Some(earlier) = self.antigravity.hand_over(&r.conversation) {
-                            r.context.insert(0, crate::assistant::context::Item { kind: "chat".into(), title: "Earlier in this chat, with Antigravity".into(), source: "antigravity".into(), text: earlier });
+                            r.context.insert(0, crate::assistant::context::Item { kind: "chat".into(), title: "Earlier in this thread, with Antigravity".into(), source: "antigravity".into(), text: earlier });
                         }
                         self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }
                     None => failed("That message cannot be sent."),
                 }
             }
+            "setOnlyHere" => match arg(0).as_bool() {
+                Some(on) => self.set_only_here(on),
+                None => failed("Turn it on or off."),
+            },
             "models" => self.agent.models(),
             "setModel" => match arg(0).as_str().filter(|m| is_model_name(m)) {
                 Some(model) => {
@@ -371,21 +418,9 @@ impl Bridge {
                 || json!({ "ok": false, "error": "No such conversation." }),
                 |c| {
                     let theirs = method == "takeOver";
-                    // Handing back, the checkpoint that closes the person's stretch is taken before Mobius carries on:
-                    // taken after, its first step could land in it and be counted as the person's.
-                    let back = if theirs { None } else { self.control_mark(c, false).map(|at| (at, self.steps_taken(c))) };
                     let result = self.agent.control(c, theirs, arg(1).as_str());
                     if result["ok"] == true {
                         self.hand_tabs(c, if theirs { TabChange::TakeOver } else { TabChange::HandBack });
-                        match back {
-                            Some((at, steps)) => self.close_yours(c, at, steps),
-                            None if theirs => {
-                                if let Some(at) = self.control_mark(c, true) {
-                                    self.open_yours(c, at);
-                                }
-                            }
-                            None => {}
-                        }
                     }
                     result
                 },
@@ -424,6 +459,7 @@ impl Bridge {
                 let result = if theirs { json!({ "ok": true }) } else { mine };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     lock(&self.archive).forget(c);
+                    self.compared.forget(c);
                     // The task ended: its sign-ins end with it.
                     let _ = self.core.call("signins.end", json!({ "conversation": c }), Duration::from_secs(5));
                 }
@@ -493,12 +529,15 @@ impl Bridge {
         if status == Status::Ready {
             let prefs = lock(&self.preferences).get();
             let _ = self.core.call("permissions.set_mode", json!({ "mode": prefs["approvalMode"] }), Duration::from_secs(5));
-            let _ = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&prefs), Duration::from_secs(5));
+            if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&prefs), Duration::from_secs(5)) {
+                eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
+            }
             for project in self.projects.list() {
                 self.push_project_rules(&project);
             }
             let _ = self.core.call("agent.set_effort", json!({ "effort": prefs["reasoningEffort"] }), Duration::from_secs(5));
             self.register_tools();
+            let _ = self.agent.say_only_here();
             self.agent.apply();
             self.start_local_model_again();
         } else {
@@ -567,6 +606,7 @@ impl Bridge {
             output: n("output"),
             cached: n("cached"),
         });
+        self.look_at_month();
         (self.emit)("mobius:usage-changed", json!({}));
     }
 
@@ -579,6 +619,7 @@ impl Bridge {
         if method == "agent.event" {
             let event = &params["event"];
             self.note_timing(json!({ "step": "event", "conversation": params["conversation"], "turn": params["turn"], "kind": event["kind"], "name": event.get("name").or_else(|| event.get("tool")) }));
+            self.show_what_waits(event);
         }
         if method == "agent.usage" {
             self.record_usage(params);
@@ -620,17 +661,20 @@ impl Bridge {
                 // The checkpoint at the end comes after the turn's steps' and before the next turn's start, in the queue;
                 // the rest (answers in Messages, the job list) goes on a thread of its own once it is taken.
                 let (changed_tx, changed_rx) = std::sync::mpsc::channel::<Vec<String>>();
-                let (marks_history, marks_conversation) = (history.clone(), conversation.clone());
+                let (marks_history, marks_conversation, hands) = (history.clone(), conversation.clone(), Arc::clone(&self.hands));
                 self.queue_mark(move || {
                     let mut turn_changed = Vec::new();
                     if let Some(start) = marks_history.running_start(&marks_conversation) {
                         let started = std::time::Instant::now();
-                        let end = workspace.mark("after the agent's turn");
+                        // Its last step's checkpoint is its end when nothing has changed since. A program left running
+                        // goes on writing, so then every file is looked at.
+                        let end = hands.mark(&workspace, "after the agent's turn", hands.lingers(&marks_conversation));
                         marked(&end_marks);
                         if let Ok(Some(end)) = end {
+                            steps::finish_lingering(&hands, &marks_history, &workspace, &marks_conversation, &start, &end, true);
                             marks_history.ended_turn(&marks_conversation, &start, &end);
                             // What the turn changed in a remote project (code_remote.rs) goes to its remote too.
-                            if let Ok(changed) = workspace.changed_between(&start, &end) {
+                            if let Some(changed) = marks_history.find(&marks_conversation, &start).and_then(|t| hands::changes_of(&workspace, &t).ok()).map(|c| c.files()) {
                                 crate::apps::code::code_remote::send_changes(workspace.root(), &changed);
                                 turn_changed = changed;
                             }

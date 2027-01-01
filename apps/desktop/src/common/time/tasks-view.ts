@@ -276,7 +276,7 @@ function saidTime(text: string): { rest: string; time: string; phrase: string } 
   if (ampm) {
     if (h < 1 || h > 12) return null;
     h = (h % 12) + (ampm.toLowerCase() === 'pm' ? 12 : 0);
-  }
+  } else if (h >= 1 && h <= 6 && !hRaw!.startsWith('0')) h += 12; // "at 3" is the afternoon's, as in Calendar.
   if (h > 23 || min > 59) return null;
   return { rest: text.slice(0, m.index).trim(), time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`, phrase: m[0].trim() };
 }
@@ -286,7 +286,7 @@ function saidTime(text: string): { rest: string; time: string; phrase: string } 
  * "Ring Mum at 6pm"): the words without them, the day, and the time and the repeat when they were said. A time on its own
  * means today. A span of days ("Trip Jan 5 to Jan 9") stays in the words, as a task has one deadline.
  */
-export function parseWhenAndTime(text: string, now: Date): { text: string; due: string; time?: string; repeat?: TaskRepeat; phrase: string } | null {
+export function parseWhenAndTime(text: string, now: Date): { text: string; due: string; time?: string; repeat?: TaskRepeat; phrase: string; odd?: string } | null {
   const last = saidTime(text);
   const day = parseWhen(last?.rest || text, now);
   if (day?.to) return null;
@@ -299,6 +299,7 @@ export function parseWhenAndTime(text: string, now: Date): { text: string; due: 
     due: day.due,
     ...(time ? { time: time.time } : {}),
     ...(day.repeat ? { repeat: day.repeat } : {}),
+    ...(day.odd ? { odd: day.odd } : {}),
     phrase: !time ? day.phrase : time === last ? `${day.phrase} ${time.phrase}` : `${time.phrase} ${day.phrase}`,
   };
 }

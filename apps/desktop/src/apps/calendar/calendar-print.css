@@ -1,9 +1,11 @@
 /* The calendar as printed (CalendarPrint): hidden on screen; on paper, the only thing shown. */
 .calendar-print { display: none; }
 @media print {
-  body:has(.calendar-print) * { visibility: hidden !important; }
+  html:has(> body > .calendar-print), body:has(> .calendar-print) { height: auto !important; overflow: visible !important; background: #fff !important; }
+  /* Docs, Notes and others hide every `body *` when anything prints, so this says it can be seen. */
   .calendar-print, .calendar-print * { visibility: visible !important; }
-  .calendar-print { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; font: 9.5pt/1.35 var(--font, system-ui), sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body:has(> .calendar-print) > *:not(.calendar-print) { display: none !important; }
+  .calendar-print { display: block; position: static; color: #000; font: 9.5pt/1.35 var(--font, system-ui), sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .calendar-print h1 { margin: 0 0 8pt; font-size: 15pt; }
   .calendar-print h2 { margin: 10pt 0 3pt; font-size: 10.5pt; border-bottom: 0.5pt solid #bbb; padding-bottom: 2pt; }
   .calendar-print ul { margin: 0; padding: 0; list-style: none; }

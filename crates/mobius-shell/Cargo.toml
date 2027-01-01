@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The Mobius desktop shell (Tauri)."
+description = "The Mobius desktop shell."
 
 # A library with the whole shell, and the plain program that starts it (src/main.rs). On Windows the library is also
 # built as a DLL, which the installer ships as mobius-shell.dll for CEF's bootstrap program to start with the sandbox.
@@ -15,7 +15,12 @@ description = "The Mobius desktop shell (Tauri)."
 name = "mobius_shell_lib"
 crate-type = ["rlib", "cdylib"]
 
+[[test]]
+name = "framed_page"
+harness = false
+
 [dependencies]
+mobius-save = { path = "../mobius-save" }
 mobius-host = { path = "../mobius-host" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-browser = { path = "../mobius-browser" }
@@ -25,14 +30,31 @@ ureq.workspace = true
 url = "2"
 serde_json.workspace = true
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
-tauri = { version = "2", features = ["unstable", "webview-data-url", "tray-icon", "image-png"] }
-tauri-plugin-notification = "2"
-tauri-plugin-global-shortcut = "2"
+# The event loop and the windows (Apache-2.0), the menu bar and the tray (MIT or Apache-2.0): src/native, src/menu.rs,
+# src/tray.rs. The web view on macOS and Linux is wry's, below.
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+muda = "0.22"
+tray-icon = "0.27"
+png = "0.18"
+serde.workspace = true
+dirs = "7"
+http = "1"
+# The interface's files, which build.rs puts in the program (MIT or BSD-3-Clause; MIT or Apache-2.0).
+brotli-decompressor = "6"
+percent-encoding = "2"
+# Work away from the main thread (MIT), choosing files (MIT), and shortcuts from anywhere (MIT or Apache-2.0).
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+global-hotkey = "0.8"
 arboard = "3"
 zeroize = "1"
-tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-single-instance = "2"
+# Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
+minisign-verify = "0.2"
+semver = "1"
+# Fetching it through the proxy set in the system, trusting the certificates the system trusts
+# (an office's own, too), with the same cryptography. MIT or Apache-2.0; ISC for ring. Already used by the phone's part.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 getrandom = "0.3"
 # When each start is written in the log (src/run_log.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -40,17 +62,31 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 zune-jpeg = "0.4"
 
 [target.'cfg(windows)'.dependencies]
+# The form in which rfd takes the window its boxes are over (src/choose_file.rs). Already in the build.
+raw-window-handle = "0.6"
 # Chromium (CEF), which draws the windows and the Browser's pages. Building it needs CMake and Ninja.
 cef = "156.3"
 # Only so the build script learns where CEF's files are (DEP_CEF_DLL_WRAPPER_CEF_DIR) and copies them beside the shell.
 cef-dll-sys = "156.3"
-# Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
-notify-rust = "4.17"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console", "Win32_System_WinRT", "Win32_System_SystemInformation", "Foundation", "Security_Credentials_UI"] }
+# What Windows Hello answers with (src/away.rs). Already in the build.
+windows-future = "0.2"
+# Notices (src/toast.rs). MIT or Apache-2.0.
+tauri-winrt-notification = "0.7"
 
-# Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
+# The system web view, WKWebView or WebKitGTK (MIT or Apache-2.0): src/native/view.rs.
+[target.'cfg(not(windows))'.dependencies]
+# Notices (src/toast.rs). MIT or Apache-2.0.
+notify-rust = "4.17"
+wry = { version = "0.58", default-features = false, features = ["os-webview", "linux-body", "x11"] }
+
+# A screen without its menu bar and Dock (src/native/window.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSScreen", "objc2-core-foundation"] }
+
+# The room the web views share in a window (src/native/room.rs), and reading pages (src/linux_page.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.19"
+gtk = { version = "0.19", features = ["v3_24"] }
 webkit2gtk = { version = "3", features = ["v2_40"] }
 javascriptcore-rs = "2"
 cairo-rs = { version = "0.22", features = ["png"] }
@@ -59,11 +95,15 @@ libloading = "0.7"
 
 [dev-dependencies]
 tempfile = "3"
+# Signs with a key made for the test, as a release does. MIT.
+minisign = "0.11"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+serde_json.workspace = true
+brotli = "9"
+embed-resource = "3"
 
-# Tauri's generated code uses `unsafe`, so this crate cannot take the workspace's `forbid(unsafe_code)`.
+# Asking the systems themselves takes `unsafe`, so this crate cannot take the workspace's `forbid(unsafe_code)`.
 [lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"

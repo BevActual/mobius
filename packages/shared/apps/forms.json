@@ -1,0 +1,16 @@
+{
+  "id": "forms",
+  "name": "Forms",
+  "group": "Software and data",
+  "modeOf": "database",
+  "also": "Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform",
+  "things": [
+    { "kind": "form", "label": "Form", "one": "form", "many": "forms", "folder": "forms", "ends": [".json", ".csv"], "page": true, "calls": "forms", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "forms/*" }],
+    "change": [{ "can": "files.write", "in": "forms/*" }],
+    "tools": { "own": [], "with": [] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

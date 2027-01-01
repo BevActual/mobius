@@ -1,3 +1,4 @@
+import { withSteps } from '@mobius/shared';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { NotesSidebar, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { Citations, RichText } from '../../../mobius/RichText';
@@ -5,7 +6,9 @@ import { useFileReview } from '../../../review/useFileReview';
 import { DEPTHS, citeOf, claimCounts, followUpPrompt, isWaiting, nextQuestions, researchPrompt, sourcesOf, startingPage, titleFor, type Depth, type ResearchStep } from './research-format';
 import type { NotesState } from '../../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
-import { DotMatrix, PanelLayout, ToolbarControls, type PanelSpec } from '../../../ui';
+import { DotMatrix, PanelLayout, OneBarEnd, OneBarTools, Segmented, type PanelSpec } from '../../../ui';
+import { readSurvey, wordsPrompt } from './survey';
+import { SurveyForm, SurveyPage } from './SurveyPage';
 
 export const RESEARCH_WORDS: SidebarWords = { app: 'Research', group: 'folder', groups: 'Folders', item: 'report', items: 'reports', about: 'Reports are kept as Markdown files in your workspace, with their sources, so Docs and the agent can open them too.', defaultGroup: 'Research' };
 export const RESEARCH_FOLDER = 'Research';
@@ -59,6 +62,7 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   listPanels?: readonly PanelSpec[];
 }) {
   const [question, setQuestion] = useState('');
+  const [kind, setKind] = useState<'report' | 'survey'>('report');
   const [depth, setDepth] = useState<Depth>('quick');
   const [followUp, setFollowUp] = useState('');
   const [editing, setEditing] = useState(false);
@@ -71,29 +75,54 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   const cite = useMemo(() => (source: string) => { const c = citeOf(source, sources); return c ? { n: c.n, title: c.source.title, site: c.source.site, url: c.source.url } : null; }, [sources]);
   useEffect(() => setEditing(false), [page?.path]);
 
+  const studied = useMemo(() => readSurvey(research.text), [research.text]);
+
   const showForm = asking || !page || isBlank(research.text);
+  /** A new report, in the folder that is open; its file. */
+  const create = async (title: string, text: string): Promise<string | null> => {
+    let folder = page?.path.split('/')[0] ?? research.notebooks[0]?.name ?? null;
+    folder ??= await research.createNotebook(RESEARCH_FOLDER);
+    if (!folder) return null;
+    // A blank report from the sidebar is used up by the question rather than left behind empty.
+    if (page && isBlank(research.text)) await research.remove(page.path);
+    const path = await research.createPage(folder, titleFor(title), text);
+    return path ? `research/${path}` : null;
+  };
   const start = async (event: FormEvent) => {
     event.preventDefault();
     const q = question.trim();
     if (!q) return;
-    let folder = page?.path.split('/')[0] ?? research.notebooks[0]?.name ?? null;
-    folder ??= await research.createNotebook(RESEARCH_FOLDER);
-    if (!folder) return;
-    // A blank report from the sidebar is used up by the question rather than left behind empty.
-    if (page && isBlank(research.text)) await research.remove(page.path);
-    const path = await research.createPage(folder, titleFor(q), startingPage(q));
-    if (!path) return;
+    const made = await create(q, startingPage(q));
+    if (!made) return;
     setQuestion('');
     onAskDone();
-    onAsk(researchPrompt(q, depth, `research/${path}`), false);
+    onAsk(withSteps(q, researchPrompt(q, depth, made)), false);
   };
 
   if (showForm) {
+    const kinds = <Segmented label="What to make" value={kind} onChange={setKind} choices={[{ value: 'report', label: 'A report' }, { value: 'survey', label: 'What has been studied' }]} />;
+    if (kind === 'survey') {
+      return (
+        <section className="research-page research-ask" aria-label="Research">
+          <PanelLayout app="research" panels={listPanels}>
+            <div className="research-form research-survey">
+              <h1>What has been studied, and what hasn’t?</h1>
+              {kinds}
+              <p className="research-lede">Papers about a subject, sorted into a grid by their own words. The empty boxes are where to look next.</p>
+              <SurveyForm busy={busy} onCancel={asking && page ? onAskDone : undefined}
+                onDone={async (title, text) => { if (await create(title, text)) onAskDone(); }}
+                onChoose={(about) => void (async () => { const made = await create(`What has been studied: ${about}`, startingPage(about)); if (made) { onAskDone(); onAsk(withSteps(`What has been studied: ${about}`, wordsPrompt(about, made)), false); } })()} />
+            </div>
+          </PanelLayout>
+        </section>
+      );
+    }
     return (
       <section className="research-page research-ask" aria-label="Research">
         <PanelLayout app="research" panels={listPanels}>
         <form className="research-form" onSubmit={(e) => void start(e)}>
           <h1>What should Mobius find out?</h1>
+          {kinds}
           <p className="research-lede">Mobius searches the web from a few angles, reads the best pages, and writes you a report with every source, here in Research.</p>
           {/* The start arrow sits in the box, as in Message Mobius: lit in ink once there is a question. Ctrl+Enter starts. */}
           <div className="research-box">
@@ -135,6 +164,22 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
     );
   }
 
+  if (studied && !editing) {
+    return (
+      <section className="research-page" aria-label="Research">
+        <PanelLayout app="research" panels={listPanels}>
+          {studied.survey ? <SurveyPage key={page.path} survey={studied.survey} busy={busy} onText={research.edit} /> : (
+            <article className="survey" aria-label="Report">
+              <h1>{studied.plan.title}</h1>
+              <p className="survey-from">Not looked up yet. Change any words first.</p>
+              <SurveyForm key={research.text} plan={studied.plan} busy={busy} onDone={(_title, text) => { if (before !== undefined) keep(); research.edit(text); }} />
+            </article>
+          )}
+        </PanelLayout>
+      </section>
+    );
+  }
+
   const waiting = isWaiting(research.text);
   const changed = review && before !== undefined && before !== research.text;
   const siteCount = new Set(sources.map((s) => s.site)).size;
@@ -157,12 +202,11 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
   ) };
   return (
     <section className="research-page" aria-label="Research">
-      {/* The report's controls sit in the window's toolbar, as Notes' and Docs' do. */}
-      <ToolbarControls label="Report">
+      <OneBarTools app="research" />
+      <OneBarEnd>
         {!waiting && <span className="research-meta">{sources.length === 1 ? '1 source' : `${sources.length} sources`}{claims.web ? ` · ${claims.web} ${claims.web === 1 ? 'fact' : 'facts'} marked from the web` : ''}</span>}
-        <span className="spacer" />
         <button type="button" className="btn" aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
-      </ToolbarControls>
+      </OneBarEnd>
       <PanelLayout app="research" panels={[...listPanels, sourcesPanel]}>
         <article className="research-report" aria-label="Report">
           {changed && (
@@ -210,12 +254,12 @@ export function ResearchPage({ research, review, busy, asking, onAsk, onAskDone,
             <section className="research-try research-next" aria-label="Ask next">
               <h2 className="research-try-title">Ask next</h2>
               <ul className="research-examples">
-                {questions.map((q) => <li key={q}><button type="button" className="research-example" disabled={busy} onClick={() => onAsk(followUpPrompt(q, file), true)}><span>{q}</span>{ARROW}</button></li>)}
+                {questions.map((q) => <li key={q}><button type="button" className="research-example" disabled={busy} onClick={() => onAsk(withSteps(q, followUpPrompt(q, file)), true)}><span>{q}</span>{ARROW}</button></li>)}
               </ul>
             </section>
           )}
           {!waiting && (
-            <form className="research-follow" onSubmit={(e) => { e.preventDefault(); if (!followUp.trim() || !file) return; onAsk(followUpPrompt(followUp, file), true); setFollowUp(''); }}>
+            <form className="research-follow" onSubmit={(e) => { e.preventDefault(); if (!followUp.trim() || !file) return; onAsk(withSteps(followUp.trim(), followUpPrompt(followUp, file)), true); setFollowUp(''); }}>
               <input aria-label="Ask a follow-up" placeholder="Ask a follow-up, or ask Mobius to dig into one part" value={followUp} maxLength={1000} onChange={(e) => setFollowUp(e.target.value)} />
               <button type="submit" className="btn" disabled={!followUp.trim() || busy}>Ask</button>
             </form>

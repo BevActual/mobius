@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::apps::files::dropbox::{form, lock, now};
+use crate::sign_in::requests::{form, lock, now};
 use crate::sign_in::loopback::{Callback, challenge, random_text};
 use crate::apps::messages::matrix_crypto::Crypto;
 
@@ -160,6 +160,8 @@ struct Room {
     unread: u64,
     mentions: u64,
     last: u64,
+    /// The newest message's words (`said_of`), when the server sent them readable; kept in memory only.
+    said: Option<Value>,
 }
 
 /// One account's rooms as of its last `/sync`.
@@ -387,7 +389,7 @@ fn msgtype_for(mime: &str) -> &'static str {
 
 impl Synced {
     /// Folds one `/sync` answer in.
-    fn apply(&mut self, answer: &Value) {
+    fn apply(&mut self, answer: &Value, me: &str) {
         if let Some(next) = str_at(answer, "/next_batch") {
             self.next = Some(next.to_owned());
         }
@@ -444,6 +446,13 @@ impl Synced {
             if let Some(last) = timeline.iter().filter_map(|e| e.get("origin_server_ts").and_then(Value::as_u64)).max() {
                 room.last = room.last.max(last);
             }
+            for e in &timeline {
+                // A thread's reply is not the room's newest message; an encrypted, changed or deleted one leaves no words behind.
+                let in_thread = str_at(e, "/content/m.relates_to/rel_type") == Some("m.thread");
+                if !in_thread && matches!(str_at(e, "/type"), Some("m.room.message" | "m.room.encrypted" | "m.room.redaction")) {
+                    room.said = message_of(e, id, me, &room.names, None).map(|m| crate::apps::messages::messages::said_of(&m));
+                }
+            }
             if let Some(n) = r.pointer("/unread_notifications/notification_count").and_then(Value::as_u64) {
                 room.unread = n;
             }
@@ -480,6 +489,9 @@ impl Synced {
                 let mut c = json!({ "id": id, "account": account, "name": room_name(room, me), "kind": kind, "unread": room.unread, "mentions": room.mentions });
                 if room.last > 0 {
                     c["last"] = json!(room.last);
+                }
+                if let Some(said) = &room.said {
+                    c["said"] = said.clone();
                 }
                 if room.encrypted && !readable {
                     c["encrypted"] = json!(true);
@@ -725,7 +737,7 @@ impl Matrix {
             query.push(("since", since));
         }
         let answer = self.call_with(&self.slow, "GET", &self.api(s, &["v3", "sync"], &query)?, Some(&s.access), None, MAX_SYNC)?;
-        lock(&self.synced).entry(account.to_owned()).or_default().apply(&answer);
+        lock(&self.synced).entry(account.to_owned()).or_default().apply(&answer, &s.user);
         // Encryption that fails (a server without key upload, say) never stops the rooms being read.
         let readable = crypto.is_some_and(|c| {
             let _ = c.receive(&answer).and_then(|()| self.send_outgoing(s, c));
@@ -1201,6 +1213,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_rooms_newest_words_are_kept_while_they_can_be_read() {
+        let mut synced = Synced::default();
+        let mut say = |e: Value| {
+            synced.apply(&json!({ "rooms": { "join": { "!ops:x": { "state": { "events": [{ "type": "m.room.member", "state_key": "@sam:x", "content": { "membership": "join", "displayname": "Sam" } }] }, "timeline": { "events": [e] } } } } }), "@ana:x");
+            synced.channels("acc", "@ana:x", true)[0]["said"].clone()
+        };
+        let text = |by: &str, body: &str| json!({ "type": "m.room.message", "event_id": "$1", "sender": by, "origin_server_ts": 1, "content": { "msgtype": "m.text", "body": body } });
+        assert_eq!(say(text("@sam:x", "The build\n is red")), json!({ "text": "The build is red", "by": "Sam" }));
+        assert_eq!(say(text("@ana:x", "On it")), json!({ "text": "On it", "me": true }));
+        // A reaction says nothing new; an encrypted or deleted message leaves no older words standing as the newest.
+        assert_eq!(say(json!({ "type": "m.reaction", "sender": "@sam:x", "content": {} }))["text"], "On it");
+        assert_eq!(say(json!({ "type": "m.room.encrypted", "event_id": "$2", "sender": "@sam:x", "content": {} })), Value::Null);
+        assert_eq!(say(text("@sam:x", "Back"))["text"], "Back");
+        assert_eq!(say(json!({ "type": "m.room.redaction", "sender": "@sam:x", "content": {} })), Value::Null);
+    }
+
+    #[test]
     fn bridged_rooms_say_their_network_and_bridge_bot_rooms_are_hidden() {
         let mut synced = Synced::default();
         let bridge = |protocol: Value, bot: &str| json!({ "type": "m.bridge", "state_key": "x", "content": { "bridgebot": bot, "protocol": protocol } });
@@ -1214,7 +1243,7 @@ pub(crate) mod tests {
             "!sigbot:x": { "summary": { "m.heroes": ["@signalbot:beeper.local"], "m.joined_member_count": 2 } },
             // A person whose name only looks like a bot's stays.
             "!abbot:x": { "summary": { "m.heroes": ["@abbot:x"], "m.joined_member_count": 2 } },
-        } } }));
+        } } }), "@ana:x");
         let rooms = synced.channels("acc", "@me:x", true);
         let by: HashMap<&str, &Value> = rooms.iter().map(|r| (r["id"].as_str().unwrap(), r)).collect();
         assert_eq!(by.len(), 3);

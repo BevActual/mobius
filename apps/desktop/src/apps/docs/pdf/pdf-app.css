@@ -1,23 +1,20 @@
-/* PDF (PdfApp.tsx): the pages on the app's ground, a status line above, the page grid for putting pages in order. */
+/* PDF (PdfApp.tsx): the pages on the app's ground, where you are and how large at their foot, the page grid for putting pages in order. */
 .pdf-app { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .pdf-app[data-dropping] { outline: 2px dashed var(--accent); outline-offset: -6px; }
 .pdf-empty { align-items: center; justify-content: center; gap: var(--sp-3); }
-.pdf-status { display: flex; align-items: center; gap: var(--sp-3); min-height: 28px; padding: 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.pdf-status .spacer { flex: 1; }
 .pdf-hint { color: var(--ink); }
 .pdf-note { color: var(--ink); max-width: 50ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-problem { margin: var(--sp-2) var(--sp-3) 0; color: var(--danger, #b3261e); font-size: var(--fs-sm); }
-.pdf-zoom { min-width: 44px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.pdf-find { position: absolute; top: 36px; right: var(--sp-4); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); }
+.pdf-find { position: absolute; top: var(--sp-3); right: var(--sp-4); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); }
 .pdf-find input { width: 220px; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
 .pdf-found { min-width: 64px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .pdf-stage { position: relative; flex: 1; min-height: 0; background: var(--soft); }
 /* pdf.js needs its scroller placed absolutely. */
 .pdf-scroll { position: absolute; inset: 0; overflow: auto; }
-.pdf-scroll .pdfViewer { padding: var(--sp-4) 0; }
+.pdf-scroll .pdfViewer { padding: var(--sp-4) 0 var(--foot-room); }
 .pdf-scroll .pdfViewer .page { margin: 0 auto var(--sp-4); border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.04); }
 .pdf-scroll[data-tool="sign"] .page { cursor: crosshair; }
-.pdf-grid { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--sp-4); list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-4); align-content: start; background: var(--soft); }
+.pdf-grid { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--sp-4); list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-4); align-content: start; padding-bottom: var(--foot-room); background: var(--soft); }
 .pdf-tile { position: relative; display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius-panel); cursor: default; outline: none; }
 .pdf-tile[aria-selected="true"] { background: var(--sel); box-shadow: inset 0 0 0 2px var(--accent); }
 .pdf-tile:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -80,8 +77,10 @@
 .pdf-contents-page { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pdf-contents-none { margin: 0 var(--sp-2); color: var(--muted); }
 
-/* The new look (new-look.css): where you are, how large, and Read or Pages stand in one row over the pages. */
-.app[data-one] .pdf-status { position: relative; min-height: 48px; padding: 0 var(--sp-4); }
-.app[data-one] .pdf-status > .over-views { position: absolute; inset: 0; margin: auto; width: max-content; overflow: visible; background: none; }
-.app[data-one] .pdf-find { top: 52px; }
+/* Where you are and how large, over the foot of the pages. That all is kept is said to screen readers only; what is not
+   kept yet is shown. */
+.pdf-status.pdf-status { background: color-mix(in srgb, var(--raised) 90%, transparent); gap: var(--sp-2); padding-inline: var(--sp-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-status .pdf-fill { padding: 0 14px; background: var(--ink); color: var(--on-ink); font-weight: var(--fw-medium); }
+.pdf-status .pdf-fill:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.pdf-saved[data-kept] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pdf-zooms { display: inline-flex; align-items: center; }

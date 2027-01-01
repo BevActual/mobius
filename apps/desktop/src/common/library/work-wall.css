@@ -33,3 +33,6 @@ section.empty[data-wall] { display: block; place-items: normal; overflow: auto; 
 .wall-cover[data-kind] > svg { width: 28px; height: 28px; color: var(--muted); opacity: 0.5; }
 .row-cover { display: grid; flex: none; place-items: center; width: 32px; height: 24px; overflow: hidden; border-radius: var(--radius-small); background: var(--soft); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 .row-cover > svg { width: 14px; height: 14px; color: var(--muted); }
+
+/* The page on its way back into its picture or its card (wall-motion.ts). */
+.nwall-sheet { position: fixed; z-index: 3; pointer-events: none; background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); }

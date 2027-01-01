@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,9 +22,18 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
+/** The Browser's list, by its key, with Read later and the feeds in it. It goes when the page is pressed. */
+const openList = async (shell: Page) => {
+  const list = shell.getByRole('dialog', { name: 'Tabs' });
+  if (!(await list.isVisible())) await shell.keyboard.press('Control+Shift+a');
+  await expect(list).toBeVisible();
+};
+/** The list kept at the side, beside the posts. */
+const keepList = async (shell: Page) => { await openList(shell); await shell.getByRole('button', { name: 'Keep it open at the side' }).click(); };
+
 test('a link is kept as just its words, read with Mobius, and archived when done', async () => {
   model = await startModel([says(['Casa Amora: nine rooms in Príncipe Real, breakfast included.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell.keyboard.press('Control+k');
@@ -72,7 +81,7 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await article.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: /Highlight/ }).click();
   await expect(article.locator('mark')).toHaveText('Breakfast included.');
   // Highlights collect in their own panel in the inspector, shown from the article's name.
-  await shell.locator('.one-file').click();
+  await shell.getByRole('group', { name: 'Pages' }).getByRole('button', { name: /^File: / }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Highlights' }).click();
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');
@@ -122,13 +131,14 @@ test('a link is kept as just its words, read with Mobius, and archived when done
 });
 
 test('a site is followed by its feed, and its posts open as articles in the reading list', async () => {
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
 
   // Feeds sit under Read later in the tabs panel; + follows a site, and Reader finds the feed its page names.
+  await keepList(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await page.getByRole('textbox', { name: 'Site or feed to follow' }).fill(`${fixture.origin}/blog`);
@@ -170,11 +180,12 @@ test('a site is followed by its feed, and its posts open as articles in the read
 });
 
 test('feeds come in from another reader\'s OPML file and go out as one', async () => {
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
+  await keepList(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await expect(page.getByRole('textbox', { name: 'Site or feed to follow' })).toBeVisible();
@@ -210,7 +221,7 @@ function savedBefore(list: string, title: string, daysAgo: number): void {
 test('pages saved in an earlier version are found by name before the Browser is opened, whatever list they are in', async () => {
   savedBefore('Reading list', 'Harbour ferries', 3);
   savedBefore('Reading', 'Made-up reading', 5);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   // Started again in Notes, so nothing of the Browser's has been read: its list loads when it is first opened.
   await shell.evaluate(() => localStorage.setItem('mobius.split.panes', JSON.stringify(['notes', null])));
@@ -234,13 +245,14 @@ test('Read later lists every page saved in an earlier version, and leaves out th
   for (let n = 1; n <= 13; n++) savedBefore('Reading list', `Saved page ${n}`, n);
   savedBefore('Reading', 'Made-up reading', 30);
   savedBefore('Archive', 'Finished page', 1);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
   // The newest opens by itself, and the panel lists the rest: twelve at first, then all of them.
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Saved page 1.');
+  await keepList(shell);
   const later = shell.getByRole('list', { name: 'Read later' });
   await expect(later.getByRole('listitem')).toHaveCount(12);
   await shell.getByRole('button', { name: 'Show all 14' }).click();
@@ -253,11 +265,12 @@ test('Read later lists every page saved in an earlier version, and leaves out th
 
 test('with nothing left in the Reading list, a page saved in another list still opens', async () => {
   savedBefore('Reading', 'Made-up reading', 5);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
+  await keepList(shell);
   await expect(shell.getByRole('list', { name: 'Read later' })).toContainText('Made-up reading');
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
 });

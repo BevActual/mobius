@@ -1,0 +1,13 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "group": "Essentials",
+  "things": [],
+  "mobius": {
+    "read": [{ "can": "browser.list" }, { "can": "browser.read" }, { "can": "web.search" }, { "can": "web.read" }],
+    "change": [{ "can": "browser.navigate" }, { "can": "browser.act" }, { "can": "browser.commit" }],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["browser", "web"], "with": [] },
+    "checksNone": "It changes nothing of the person's: it opens pages and presses what is on them"
+  }
+}

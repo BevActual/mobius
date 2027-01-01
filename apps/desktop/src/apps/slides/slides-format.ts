@@ -24,7 +24,8 @@
  * x, y, w and h are percent of the slide's width and height, so a box keeps its place at any size. `kind` is text,
  * rect, ellipse or line (a line runs from its box's top left to bottom right; `flip` runs it bottom left to top right).
  * `text` is a box's words (shapes may hold words too), `size` their size in em of the slide's body text (1 when
- * left out), `fill` a shape's colour (`#rrggbb`), `color` the words' colour.
+ * left out), `font` their font (sans, serif or mono; the deck's when left out), `fill` a shape's colour (`#rrggbb`),
+ * `color` the words' colour.
  *
  * A chart is a box too: `{"kind":"chart",...,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales",
  * "values":[12,18]}]}}`, its type column, line or pie (a pie draws the first series only).
@@ -37,7 +38,8 @@
  *     <!-- theme: {"palette":"ocean","heading":"serif","body":"sans","accent":"#0a84ff"} -->
  *
  * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
- * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
+ * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour. `minutes` (optional) is how long the talk
+ * may take: the presenter's view says whether you are on time.
  */
 import { pictureCrop, type PictureCrop } from '../../common/media/picture-crop';
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
@@ -55,23 +57,37 @@ export const videoLinkOk = (src: unknown): src is string => typeof src === 'stri
 /** A table's cells, row by row (every row as wide as the widest), and whether its first row is a header. */
 export interface TableData { rows: string[][]; header: boolean }
 export const MAX_TABLE_ROWS = 20, MAX_TABLE_COLS = 10;
-/** A table from its JSON, made safe: at most 20 rows of 10 cells, each cell text, rows padded to one width. */
+/** The most a table or chart is given here. A deck written elsewhere can hold more, and keeps it: what is read is what is
+ *  written back, so a limit on reading would lose the rest at the next save. */
+const CELL = 200, NAME = 80;
+/** A table from its JSON, made safe: each cell text, rows padded to one width. */
 export function readTable(raw: unknown): TableData | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const rows = (Array.isArray(r.rows) ? r.rows : []).slice(0, MAX_TABLE_ROWS).map((row) => (Array.isArray(row) ? row : []).slice(0, MAX_TABLE_COLS).map((c) => (c === null || c === undefined ? '' : String(c)).slice(0, 200)));
-  const width = Math.max(0, ...rows.map((row) => row.length));
+  const rows = (Array.isArray(r.rows) ? r.rows : []).map((row) => (Array.isArray(row) ? row : []).map((c) => (c === null || c === undefined ? '' : String(c))));
+  const width = rows.reduce((most, row) => Math.max(most, row.length), 0);
   if (rows.length === 0 || width === 0) return null;
   return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]), header: r.header !== false };
 }
+/** A table under a slide's title, its words as big as it has room for: read across a room when it is small, all of it in view when it is not. */
+export function tableBox(table: TableData): Box {
+  const longest = Math.max(1, ...table.rows.flatMap((r) => r.map((c) => c.length))), cols = Math.max(1, ...table.rows.map((r) => r.length));
+  // At size 1 a row is about 5.3% of the slide's height, and a letter 1.15% of its width.
+  const size = Math.max(0.6, Math.min(1.8, 66 / (5.3 * table.rows.length), (84 / cols - 2) / (1.15 * longest)));
+  return { kind: 'table', x: 8, y: 26, w: 84, h: Math.round(Math.min(68, 5.5 * size * table.rows.length)), size: Math.round(size * 100) / 100, table };
+}
+const longest = (most: number, words: readonly string[] = []): number => words.reduce((n, w) => Math.max(n, w.length), most);
 /** A table as text to edit: a row a line, cells tab-separated. */
 export const tableText = (t: TableData): string => t.rows.map((row) => row.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
-/** Text typed or pasted (from Sheets, Excel, or comma-separated) as a table's cells; null when there are none. */
-export function textTable(text: string, header: boolean): TableData | null {
+/** Text typed or pasted (from Sheets, Excel, or comma-separated) as a table's cells, up to the limits or as much
+ *  as the table it takes the place of (`was`) had; null when there are none. */
+export function textTable(text: string, header: boolean, was?: TableData): TableData | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() !== '');
   if (lines.length === 0) return null;
   const sep = lines.some((l) => l.includes('\t')) ? '\t' : ',';
-  return readTable({ rows: lines.map((l) => l.split(sep).map((c) => c.trim())), header });
+  const [tall, wide] = [Math.max(MAX_TABLE_ROWS, was?.rows.length ?? 0), Math.max(MAX_TABLE_COLS, was?.rows[0]?.length ?? 0)];
+  const long = longest(CELL, was?.rows.flat());
+  return readTable({ rows: lines.slice(0, tall).map((l) => l.split(sep).slice(0, wide).map((c) => c.trim().slice(0, long))), header });
 }
 /** The table with a row (`at`, before that row) or a column added or taken out; never below one row and one column. */
 export function reshapeTable(t: TableData, change: { add: 'row' | 'column'; at: number } | { remove: 'row' | 'column'; at: number }): TableData {
@@ -88,18 +104,18 @@ export const CHART_TYPES: ChartType[] = ['column', 'line', 'pie'];
 /** A chart's numbers: one label per value, and one or more named series. */
 export interface ChartData { type: ChartType; labels: string[]; series: { name: string; values: (number | null)[] }[] }
 const MAX_LABELS = 60, MAX_SERIES = 8;
-/** A chart's numbers from its JSON, made safe: at most 60 labels and 8 series, values numbers or gaps. */
+/** A chart's numbers from its JSON, made safe: values numbers or gaps, one for each label. */
 export function readChart(raw: unknown): ChartData | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const type = (CHART_TYPES as unknown[]).includes(r.type) ? r.type as ChartType : 'column';
-  const labels = Array.isArray(r.labels) ? r.labels.slice(0, MAX_LABELS).map((l) => String(l ?? '').slice(0, 80)) : [];
-  const series = (Array.isArray(r.series) ? r.series : []).slice(0, MAX_SERIES).flatMap((x) => {
+  const labels = Array.isArray(r.labels) ? r.labels.map((l) => String(l ?? '')) : [];
+  const series = (Array.isArray(r.series) ? r.series : []).flatMap((x) => {
     if (!x || typeof x !== 'object') return [];
     const o = x as Record<string, unknown>;
     const values = (Array.isArray(o.values) ? o.values : []).slice(0, labels.length).map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null));
     while (values.length < labels.length) values.push(null);
-    return [{ name: String(o.name ?? '').slice(0, 80), values }];
+    return [{ name: String(o.name ?? ''), values }];
   });
   return labels.length > 0 && series.length > 0 ? { type, labels, series } : null;
 }
@@ -107,21 +123,23 @@ export function readChart(raw: unknown): ChartData | null {
 export function chartTable(chart: ChartData): string {
   return [['', ...chart.series.map((s) => s.name)], ...chart.labels.map((l, i) => [l, ...chart.series.map((s) => (s.values[i] === null || s.values[i] === undefined ? '' : String(s.values[i])))])].map((row) => row.join('\t')).join('\n');
 }
-/** A table typed or pasted (from Sheets, or comma-separated) as a chart's numbers; null when it holds no numbers. */
-export function tableChart(text: string, type: ChartType): ChartData | null {
+/** A table typed or pasted (from Sheets, or comma-separated) as a chart's numbers, up to the limits or as much as
+ *  the chart it takes the place of (`was`) had; null when it holds no numbers. */
+export function tableChart(text: string, type: ChartType, was?: ChartData): ChartData | null {
   const rows = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim() !== '');
   if (rows.length < 2) return null;
   const sep = rows[0]!.includes('\t') ? '\t' : ',';
   const cells = rows.map((l) => l.split(sep).map((c) => c.trim()));
-  const names = cells[0]!.slice(1);
-  const width = Math.max(...cells.map((r) => r.length)) - 1;
+  const long = longest(NAME, [...(was?.labels ?? []), ...(was?.series.map((x) => x.name) ?? [])]);
+  const names = cells[0]!.slice(1).map((n) => n.slice(0, long));
+  const width = Math.min(cells.reduce((most, r) => Math.max(most, r.length), 0) - 1, Math.max(MAX_SERIES, was?.series.length ?? 0));
   if (width < 1) return null;
   const num = (c: string | undefined) => { const n = Number((c ?? '').replace(/[,\s$€£%]/g, '')); return c && c.trim() !== '' && Number.isFinite(n) ? n : null; };
-  const body = cells.slice(1);
-  return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
+  const body = cells.slice(1, 1 + Math.max(MAX_LABELS, was?.labels.length ?? 0));
+  return readChart({ type, labels: body.map((r) => (r[0] ?? '').slice(0, long)), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean; /** What is cut from a picture's left, top, right and bottom, in percent of the whole of it. */ crop?: PictureCrop }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; /** Its words' own font, in place of the deck's. */ font?: SlideFont; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean; /** What is cut from a picture's left, top, right and bottom, in percent of the whole of it. */ crop?: PictureCrop }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean; /** A picture behind the whole slide, over its style's colour: a link into the deck's files. */ background?: string }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -133,7 +151,8 @@ export const PALETTES: Palette[] = ['classic', 'paper', 'ocean', 'forest', 'embe
 export type SlideFont = 'sans' | 'serif' | 'mono';
 export const SLIDE_FONTS: SlideFont[] = ['sans', 'serif', 'mono'];
 /** The deck's look: one palette for its slide styles, a font for headings and one for the rest, and maybe its own accent. */
-export interface DeckTheme { palette: Palette; heading: SlideFont; body: SlideFont; accent?: string }
+export interface DeckTheme { palette: Palette; heading: SlideFont; body: SlideFont; accent?: string; /** How long the talk may take. */ minutes?: number }
+export const MOST_MINUTES = 600;
 export const defaultTheme = (): DeckTheme => ({ palette: 'classic', heading: 'sans', body: 'sans' });
 const THEME_LINE = /^<!--\s*theme:\s*(\{.*\})\s*-->$/;
 /** The deck's theme from its theme line (the first one, anywhere), made safe; the default when there is none. */
@@ -150,6 +169,7 @@ export function parseTheme(markdown: string): DeckTheme {
     if ((SLIDE_FONTS as unknown[]).includes(r.heading)) theme.heading = r.heading as SlideFont;
     if ((SLIDE_FONTS as unknown[]).includes(r.body)) theme.body = r.body as SlideFont;
     if (typeof r.accent === 'string' && COLOUR.test(r.accent)) theme.accent = r.accent.toLowerCase();
+    if (typeof r.minutes === 'number' && r.minutes >= 1) theme.minutes = Math.min(MOST_MINUTES, Math.round(r.minutes));
     return theme;
   }
   return theme;
@@ -157,11 +177,12 @@ export function parseTheme(markdown: string): DeckTheme {
 /** The theme's line, or '' for the default theme (so a plain deck stays plain). */
 export function writeTheme(theme: DeckTheme | undefined): string {
   if (!theme) return '';
-  const out: Record<string, string> = {};
+  const out: Record<string, string | number> = {};
   if (theme.palette !== 'classic') out.palette = theme.palette;
   if (theme.heading !== 'sans') out.heading = theme.heading;
   if (theme.body !== 'sans') out.body = theme.body;
   if (theme.accent && COLOUR.test(theme.accent)) out.accent = theme.accent.toLowerCase();
+  if (theme.minutes) out.minutes = theme.minutes;
   return Object.keys(out).length > 0 ? `<!-- theme: ${JSON.stringify(out)} -->` : '';
 }
 const clampPct = (n: unknown, lo: number, hi: number, at: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100 : at);
@@ -173,8 +194,9 @@ export function readBox(json: string): Box | null {
   const r = raw as Record<string, unknown>;
   if (!(BOX_KINDS as unknown[]).includes(r.kind)) return null;
   const box: Box = { kind: r.kind as BoxKind, x: clampPct(r.x, -50, 150, 10), y: clampPct(r.y, -50, 150, 10), w: clampPct(r.w, 0, 200, 30), h: clampPct(r.h, 0, 200, 15) };
-  if (typeof r.text === 'string' && r.text) box.text = r.text.slice(0, 2000);
+  if (typeof r.text === 'string' && r.text) box.text = r.text;
   if (typeof r.size === 'number' && Number.isFinite(r.size) && r.size !== 1) box.size = clampPct(r.size, 0.3, 12, 1);
+  if ((SLIDE_FONTS as unknown[]).includes(r.font) && ['text', 'rect', 'ellipse', 'table'].includes(box.kind)) box.font = r.font as SlideFont;
   if (typeof r.fill === 'string' && COLOUR.test(r.fill)) box.fill = r.fill.toLowerCase();
   if (typeof r.color === 'string' && COLOUR.test(r.color)) box.color = r.color.toLowerCase();
   if (r.flip === true && box.kind === 'line') box.flip = true;
@@ -308,4 +330,12 @@ export function newOnSlide(before: Slide | null, now: Slide): { kicker: boolean;
 export function titleAtTop(s: Slide): boolean {
   if (!s.title.trim() || s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
   return s.boxes.some((b) => ['chart', 'table', 'picture', 'video'].includes(b.kind) && b.x < 50 && b.y < 58 && b.y + b.h > 42);
+}
+
+/** The biggest a box can be on a 16:9 slide for something this wide for its height, in the middle. */
+export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): Box {
+  const slide = 16 / 9, room = 88;
+  const w = ratio >= slide ? room : (room * ratio) / slide, h = ratio >= slide ? (room * slide) / ratio : room;
+  const tidy = (n: number) => Math.round(n * 10) / 10;
+  return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
 }

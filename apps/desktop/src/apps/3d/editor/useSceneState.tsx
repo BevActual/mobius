@@ -1,6 +1,6 @@
 /** What the editor keeps while a scene is open: what is chosen, the view, the frame, and the tool in hand. */
 import { useState, useSyncExternalStore, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useOneBar, useListAside, useShowPanelTab } from '../../../ui';
+import { useListAside, useShowPanelTab, useInspector } from '../../../ui';
 import type { ScenePart, SceneHand } from '../ThreeDBar';
 import { parseScene, type Vec3, type SceneObject } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';
@@ -25,7 +25,6 @@ export function useSceneState(had: OpenSceneGiven) {
   const {
     listPanels, scene,
   } = had;
-  const one = useOneBar();
   const aside = useListAside(listPanels);
   const [part, setPart] = useState<ScenePart>('build');
   /** What a drag on an object does: choose it, or move, turn or size it. */
@@ -51,11 +50,16 @@ export function useSceneState(had: OpenSceneGiven) {
   /** Models made from pictures. The one being looked at stands in the scene, at `trialAt`, until it is kept. */
   const models = useModels(path), trial = models.trial;
   const [trialAt, setTrialAt] = useState<Vec3 | null>(null);
-  const showTab = useShowPanelTab();
+  const showPanel = useShowPanelTab(), inspector = useInspector();
+  /** Make a model and Finish are beside the settings at the side; over the view each comes when it is asked for, and goes when it is put away. */
+  const [also, setAlso] = useState<'model' | 'finish' | null>(null);
+  const showTab = useCallback((id: 'model' | 'finish' | 'inspector') => { setAlso(id === 'inspector' ? null : id); showPanel(id); }, [showPanel]);
+  const alsoOpen = also !== null && inspector.open && inspector.active === also, wasOpen = useRef(false);
+  useEffect(() => { if (wasOpen.current && !inspector.open) setAlso(null); wasOpen.current = alsoOpen; }, [alsoOpen, inspector.open]);
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
-  const [look, setLook] = useState<Look>('solid');
+  const [look, setLook] = useState<Look>('lit');
   /** Whether the Rendered look has a picture of what is asked for; until then the Lit look stands in for it. */
   const [rendered, setRendered] = useState(false);
   /** A picture in the Rendered look being made (F12): how far it is, and how to stop it. */
@@ -123,7 +127,7 @@ export function useSceneState(had: OpenSceneGiven) {
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
   return {
-    one, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
+    also, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
     setFrameNo, playing, setPlaying, filming, setFilming, toVideo, setToVideo, finish, models, trial, trialAt,
     setTrialAt, showTab, chosen, setChosen, cam, setCam, look, setLook, rendered, setRendered, taking, setTaking,
     through, setThrough, gesture, setGesture, modal, setModal, adding, setAdding, asking, setAsking, note, setNote,

@@ -18,6 +18,8 @@ use crate::sheet_refs::{Shift, renamed};
 use crate::notes::file_name_for;
 use crate::workbook::Workbook;
 
+pub mod what_if;
+
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "sheets";
@@ -487,7 +489,7 @@ impl Sheets {
             .filter(|n| name_ok(n))
             .collect();
         found.sort_by_key(|n| n.to_lowercase());
-        let order: Vec<String> = fs::read_to_string(dir.join(ORDER)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let order: Vec<String> = mobius_save::read_json(&dir.join(ORDER)).unwrap_or_default();
         let mut out: Vec<String> = order.into_iter().filter(|n| found.contains(n)).collect();
         let rest: Vec<String> = found.into_iter().filter(|n| !out.contains(n)).collect();
         out.extend(rest);
@@ -495,7 +497,7 @@ impl Sheets {
     }
 
     fn set_order(&self, workbook: &str, order: &[String]) -> Res<()> {
-        fs::write(self.folder(workbook)?.join(ORDER), json!(order).to_string()).map_err(|e| e.to_string())
+        mobius_save::whole(self.folder(workbook)?.join(ORDER), json!(order).to_string()).map_err(|e| e.to_string())
     }
 
     fn text(&self, workbook: &str, sheet: &str) -> Res<String> {
@@ -541,12 +543,7 @@ impl Sheets {
     fn store(&self, workbook: &str, sheet: &str, rows: &[Vec<String>]) -> Res<String> {
         let file = self.file(workbook, sheet)?;
         let text = write_csv(rows);
-        let temp = file.with_extension("csv.mobius-tmp");
-        fs::write(&temp, &text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, &text).map_err(|e| e.to_string())?;
         Ok(text)
     }
 
@@ -616,7 +613,7 @@ impl Sheets {
 
     /// Every chart in a workbook, each with the sheet it is on.
     pub fn charts(&self, workbook: &str) -> Vec<Value> {
-        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(CHARTS)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+        self.folder(workbook).ok().and_then(|d| mobius_save::read_json::<Vec<Value>>(&d.join(CHARTS))).unwrap_or_default()
     }
 
     fn set_charts(&self, workbook: &str, charts: &[Value]) -> Res<()> {
@@ -624,12 +621,12 @@ impl Sheets {
         if charts.is_empty() {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
-        fs::write(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// Every sheet's view in a workbook: sheet name → { "formats": { "1": "currency" }, "widths": { "0": 180 }, ... }.
     pub fn views(&self, workbook: &str) -> serde_json::Map<String, Value> {
-        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(VIEW)).ok()).and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default()
+        self.folder(workbook).ok().and_then(|d| mobius_save::read_json::<serde_json::Map<String, Value>>(&d.join(VIEW))).unwrap_or_default()
     }
 
     fn set_views(&self, workbook: &str, views: &serde_json::Map<String, Value>) -> Res<()> {
@@ -638,7 +635,7 @@ impl Sheets {
         if kept.is_empty() {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
-        fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// Whether a sheet is protected (its view says `protect`).
@@ -685,7 +682,7 @@ impl Sheets {
 
     /// Every sheet's cell styles in a workbook: sheet name → { "A1": { "b": true, "fill": "yellow", ... } }.
     pub fn styles(&self, workbook: &str) -> serde_json::Map<String, Value> {
-        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(STYLES)).ok()).and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default()
+        self.folder(workbook).ok().and_then(|d| mobius_save::read_json::<serde_json::Map<String, Value>>(&d.join(STYLES))).unwrap_or_default()
     }
 
     fn set_styles(&self, workbook: &str, styles: &serde_json::Map<String, Value>) -> Res<()> {
@@ -694,7 +691,7 @@ impl Sheets {
         if kept.is_empty() {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
-        fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// The person's cell styles for one sheet from the Sheets window, all of them (what is left out is plain), each
@@ -820,7 +817,7 @@ impl Sheets {
 
     /// The workbook's named cells and ranges, as kept: `[{ "name": "Rate", "sheet": "Budget", "range": "B2" }]`.
     pub fn names(&self, workbook: &str) -> Vec<Value> {
-        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(NAMES)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+        self.folder(workbook).ok().and_then(|d| mobius_save::read_json::<Vec<Value>>(&d.join(NAMES))).unwrap_or_default()
     }
 
     fn set_names(&self, workbook: &str, names: &[Value]) -> Res<()> {
@@ -828,7 +825,7 @@ impl Sheets {
         if names.is_empty() {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
-        fs::write(file, serde_json::to_string_pretty(names).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(file, serde_json::to_string_pretty(names).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// Names a cell or range, or changes where a name points (`{ name, sheet, range }`), or takes a name away
@@ -873,7 +870,7 @@ impl Sheets {
 
     /// Every conditional formatting rule in a workbook, each with the sheet it is on, in the order they apply.
     pub fn rules(&self, workbook: &str) -> Vec<Value> {
-        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(RULES)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+        self.folder(workbook).ok().and_then(|d| mobius_save::read_json::<Vec<Value>>(&d.join(RULES))).unwrap_or_default()
     }
 
     fn set_rules(&self, workbook: &str, rules: &[Value]) -> Res<()> {
@@ -881,7 +878,7 @@ impl Sheets {
         if rules.is_empty() {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
-        fs::write(file, serde_json::to_string_pretty(rules).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(file, serde_json::to_string_pretty(rules).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// The person's own conditional formatting change from the Sheets window, then the sheet as it is now.

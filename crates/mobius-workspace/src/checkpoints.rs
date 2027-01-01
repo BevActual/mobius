@@ -14,6 +14,8 @@ pub const DEFAULT_EXCLUDES: &[&str] = &[
     ".created.json",
     // The film Mobius planned for a Video project: shown as a plan, not as a change to the film.
     ".film-plan.json", ".film-plan.json.new",
+    // What a file being saved is called until it has its name.
+    "*.mobius-tmp",
     "*.so", "*.dylib", "*.dll", "*.o", "*.a", "*.jar", "*.class", "*.exe", "*.obj", "*.mp4", "*.mov", "*.mkv", "*.webm", "*.zip", "*.tar", "*.gz", "*.7z", "*.rar",
 ];
 
@@ -50,6 +52,9 @@ impl std::error::Error for Error {}
 
 pub struct Checkpoints {
     store: PathBuf,
+    /// How many times git was started: a test holds what a step of a chat may cost.
+    #[cfg(test)]
+    runs: std::sync::atomic::AtomicUsize,
 }
 
 /// A checkpoint id is the hex of a git commit.
@@ -92,7 +97,11 @@ impl Checkpoints {
     }
 
     pub fn new(store: impl Into<PathBuf>) -> Checkpoints {
-        Checkpoints { store: store.into() }
+        Checkpoints {
+            store: store.into(),
+            #[cfg(test)]
+            runs: Default::default(),
+        }
     }
 
     fn git(&self, folder: &Path, id: &str, args: &[&str]) -> Result<String, Error> {
@@ -152,6 +161,8 @@ impl Checkpoints {
     }
 
     fn git_bytes(&self, folder: &Path, index: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Error> {
+        #[cfg(test)]
+        self.runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let started = std::time::Instant::now();
         let output = quiet(Command::new("git"))
             .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=false", "-c", "core.hooksPath=NUL", "-c", "gc.auto=0"])
@@ -299,6 +310,8 @@ impl Checkpoints {
             self.git(&folder, &id, &["update-ref", &format!("refs/mobius/{id}"), &commit])?;
         }
         memo_put(&TREE_OF, format!("{}|{commit}", self.store.display()), tree);
+        // It is on this folder's branch: asked about next, git need not be (two runs).
+        memo_put(&KNOWN, format!("{}|{id}|{commit}", self.store.display()), commit.clone());
         Ok(Some(Checkpoint { id: commit, when: now(), reason: message }))
     }
 
@@ -340,6 +353,86 @@ impl Checkpoints {
         Ok(id)
     }
 
+    /// An object of the store: its kind and what is in it. Only those git has not packed, which is all of them but
+    /// for what a person's own git run may have packed.
+    fn object(&self, id: &str) -> std::io::Result<(String, Vec<u8>)> {
+        use std::io::Read;
+        let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "not a git object");
+        if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(bad());
+        }
+        let file = std::fs::File::open(self.store.join("objects").join(&id[..2]).join(&id[2..]))?;
+        let mut all = Vec::new();
+        flate2::read::ZlibDecoder::new(std::io::BufReader::new(file)).read_to_end(&mut all)?;
+        let head = all.iter().position(|b| *b == 0).ok_or_else(bad)?;
+        let kind = std::str::from_utf8(&all[..head]).ok().and_then(|h| h.split(' ').next()).ok_or_else(bad)?.to_owned();
+        Ok((kind, all.split_off(head + 1)))
+    }
+
+    /// The tree a commit saved.
+    fn tree_of(&self, commit: &str) -> Option<String> {
+        let memo = format!("{}|{commit}", self.store.display());
+        if let Some(tree) = memo_get(&TREE_OF, &memo) {
+            return Some(tree);
+        }
+        let (kind, body) = self.object(commit).ok()?;
+        let tree = String::from_utf8_lossy(&body).lines().next()?.strip_prefix("tree ")?.to_owned();
+        (kind == "commit").then_some(tree)
+    }
+
+    /// The entries of a tree by name: mode and id. No tree has none.
+    fn entries(&self, tree: Option<&str>) -> std::io::Result<std::collections::BTreeMap<Vec<u8>, (String, String)>> {
+        let mut out = std::collections::BTreeMap::new();
+        let Some(tree) = tree else { return Ok(out) };
+        let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "not a tree");
+        let (kind, body) = self.object(tree)?;
+        if kind != "tree" {
+            return Err(bad());
+        }
+        let mut rest = &body[..];
+        while !rest.is_empty() {
+            let space = rest.iter().position(|b| *b == b' ').ok_or_else(bad)?;
+            let end = rest.iter().position(|b| *b == 0).filter(|end| *end > space).ok_or_else(bad)?;
+            let id = rest.get(end + 1..end + 21).ok_or_else(bad)?;
+            let mode = String::from_utf8_lossy(&rest[..space]).into_owned();
+            out.insert(rest[space + 1..end].to_vec(), (mode, id.iter().map(|b| format!("{b:02x}")).collect()));
+            rest = &rest[end + 21..];
+        }
+        Ok(out)
+    }
+
+    /// The files that differ between two trees, each with its version in the first and in the second, as
+    /// `git diff-tree -r --raw --no-renames` lists them. Folders that are the same in both are not opened.
+    fn trees_differ(&self, a: &str, b: &str) -> std::io::Result<Vec<Versions>> {
+        const FOLDER: &str = "40000";
+        let mut found = Vec::new();
+        let mut stack = vec![(Vec::new(), Some(a.to_owned()), Some(b.to_owned()))];
+        while let Some((at, a, b)) = stack.pop() {
+            if a == b {
+                continue;
+            }
+            let (was, now) = (self.entries(a.as_deref())?, self.entries(b.as_deref())?);
+            let names: std::collections::BTreeSet<&Vec<u8>> = was.keys().chain(now.keys()).collect();
+            for name in names {
+                let (x, y) = (was.get(name), now.get(name));
+                if x == y {
+                    continue;
+                }
+                let path = [&at[..], &name[..]].concat();
+                let folder = |e: Option<&(String, String)>| e.filter(|(mode, _)| mode == FOLDER).map(|(_, id)| id.clone());
+                let file = |e: Option<&(String, String)>| e.filter(|(mode, _)| mode != FOLDER).map(|(mode, id)| format!("{mode} {id}"));
+                if file(x).is_some() || file(y).is_some() {
+                    found.push((String::from_utf8_lossy(&path).into_owned(), file(x), file(y)));
+                }
+                if folder(x).is_some() || folder(y).is_some() {
+                    stack.push(([&path[..], b"/"].concat(), folder(x), folder(y)));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(found)
+    }
+
     /// Points the folder's branch at `commit`, as `git update-ref` does for a loose ref: through a lock file renamed
     /// into place. The store never packs its refs (gc is off) and keeps no reflog for them (it is bare).
     fn write_ref(&self, id: &str, commit: &str) -> std::io::Result<()> {
@@ -350,6 +443,13 @@ impl Checkpoints {
         std::fs::rename(&lock, dir.join(id)).inspect_err(|_| {
             let _ = std::fs::remove_file(&lock);
         })
+    }
+
+    /// The id of the last checkpoint. Read from the branch's own file, without a git run.
+    pub fn last(&self, folder: &Path) -> Result<Option<String>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        Ok(self.tip(&folder, &id))
     }
 
     /// Newest first, at most `limit` (never more than 500).
@@ -532,6 +632,17 @@ impl Checkpoints {
         Ok(out)
     }
 
+    /// The moves noted between two checkpoints (or until now), as the tools made them and in that order.
+    pub fn noted_moves(&self, folder: &Path, checkpoint: &str, until: Option<&str>) -> Result<Vec<(String, String)>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let target = self.known(&folder, &id, checkpoint)?;
+        let until = until.map(|u| self.known(&folder, &id, u)).transpose()?;
+        let noted = self.noted_since(&folder, &id, &target, until.as_deref()).0;
+        let pairs = noted.iter().flat_map(|entry| entry["moves"].as_array().into_iter().flatten());
+        Ok(pairs.filter_map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_str()?.to_owned()))).filter(|(a, b)| is_inner_path(a) && is_inner_path(b)).collect())
+    }
+
     /// Puts files that moves left out of the checkpoints back where they were, each `(old, new)` pair as
     /// `left_out_moves` gives it, unless something is at the old path now. Folders left empty are taken away.
     pub fn move_back(&self, folder: &Path, pairs: &[(String, String)]) -> Result<(), Error> {
@@ -543,7 +654,8 @@ impl Checkpoints {
                 continue;
             }
             let (back, at) = (folder.join(old), folder.join(new));
-            if back.exists() || !at.is_file() {
+            // A folder only when its capitals alone go back: any other is its files'.
+            if !(at.is_file() || crate::files::same_thing(&back, &at)) || !crate::files::has_gone(&back, &at) {
                 continue;
             }
             back.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::rename(&at, &back)).map_err(|e| Error::Git(format!("{new}: {e}")))?;
@@ -754,6 +866,139 @@ impl Checkpoints {
         memo_put(&SINCE, memo, (started, diff.clone()));
         Ok(diff)
     }
+
+    /// Files that differ between two checkpoints, each with its version at the first and at the second.
+    pub fn versions_between(&self, folder: &Path, from: &str, to: &str) -> Result<Vec<Versions>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let a = self.known(&folder, &id, from)?;
+        let b = self.known(&folder, &id, to)?;
+        if a == b {
+            return Ok(Vec::new());
+        }
+        let memo = format!("{}|{a}|{b}", self.store.display());
+        if let Some(found) = memo_get(&VERSIONS_BETWEEN, &memo) {
+            return Ok(found);
+        }
+        // Read from the store here: it is what each step of a chat asks, and a git run is slow to start on Windows.
+        if let Some(found) = self.tree_of(&a).zip(self.tree_of(&b)).and_then(|(a, b)| self.trees_differ(&a, &b).ok()) {
+            memo_put(&VERSIONS_BETWEEN, memo, found.clone());
+            return Ok(found);
+        }
+        let found = self.versions_by_git(&folder, &id, &a, &b)?;
+        memo_put(&VERSIONS_BETWEEN, memo, found.clone());
+        Ok(found)
+    }
+
+    fn versions_by_git(&self, folder: &Path, id: &str, a: &str, b: &str) -> Result<Vec<Versions>, Error> {
+        // Each file: ":<mode before> <mode after> <blob before> <blob after> <status>", then its path.
+        let out = self.git(folder, id, &["diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z", a, b])?;
+        let mut parts = out.split('\0').filter(|p| !p.is_empty());
+        let mut found = Vec::new();
+        while let (Some(change), Some(path)) = (parts.next(), parts.next()) {
+            let mut fields = change.trim_start_matches(':').split(' ');
+            let (Some(mode_was), Some(mode_left), Some(was), Some(left)) = (fields.next(), fields.next(), fields.next(), fields.next()) else { continue };
+            let version = |mode: &str, blob: &str| blob.bytes().any(|b| b != b'0').then(|| format!("{mode} {blob}"));
+            found.push((path.to_owned(), version(mode_was, was), version(mode_left, left)));
+        }
+        Ok(found)
+    }
+
+    /// Every file in the folder with its version, as it is now.
+    pub fn versions_now(&self, folder: &Path) -> Result<std::sync::Arc<std::collections::HashMap<String, String>>, Error> {
+        // Shared by those who asked while it was worked out, as `diff_since` is.
+        let asked = std::time::Instant::now();
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let memo = format!("{}|{id}", self.store.display());
+        if let Some((worked_out, now)) = memo_get(&VERSIONS_NOW, &memo)
+            && worked_out >= asked
+        {
+            return Ok(now);
+        }
+        let started = std::time::Instant::now();
+        self.add_all(&folder, &id)?;
+        let staged = self.git(&folder, &id, &["ls-files", "-s", "-z"])?;
+        // Each file: "<mode> <blob> <stage>", a tab, its path.
+        let now = staged
+            .split('\0')
+            .filter_map(|e| e.split_once('\t'))
+            .filter_map(|(entry, path)| entry.rsplit_once(' ').map(|(version, _)| (path.to_owned(), version.to_owned())))
+            .collect();
+        let now = std::sync::Arc::new(now);
+        memo_put(&VERSIONS_NOW, memo, (started, std::sync::Arc::clone(&now)));
+        Ok(now)
+    }
+
+    /// Puts each file at the version given, or takes it away when none is, all at once and with one checkpoint of what
+    /// is there now first. Folders left empty are taken away.
+    pub fn put_versions(&self, folder: &Path, files: &[(String, Option<String>)]) -> Result<(), Error> {
+        let _one = one_at_a_time();
+        if let Some((bad, _)) = files.iter().find(|(p, v)| !is_inner_path(p) || v.as_deref().is_some_and(|v| !is_version(v))) {
+            return Err(Error::BadInput(format!("{bad} cannot be put back.")));
+        }
+        let (folder, id) = self.prepare(folder)?;
+        self.snapshot_locked(&folder, &id, &format!("before putting back {} files", files.len()))?;
+        let gone: std::collections::HashSet<String> = files.iter().filter(|(_, version)| version.is_none()).map(|(path, _)| path.to_lowercase()).collect();
+        // What goes back is in place before anything is taken away. Only where something stands in its way (a folder of
+        // that name made since, the same name in other capitals) does that have to go first.
+        let in_the_way = |path: &str| gone.contains(&path.to_lowercase()) || folder.join(path).is_dir() || Path::new(path).ancestors().skip(1).any(|a| !a.as_os_str().is_empty() && folder.join(a).is_file());
+        let (late, first): (Vec<_>, Vec<_>) = files.iter().filter_map(|(path, version)| Some((path.as_str(), version.as_deref()?))).partition(|(path, _)| in_the_way(path));
+        self.write_versions(&folder, &id, &first)?;
+        let mut emptied = Vec::new();
+        for (path, _) in files.iter().filter(|(_, version)| version.is_none()) {
+            let file = folder.join(path);
+            if file.is_file() {
+                std::fs::remove_file(&file).map_err(|e| Error::Git(e.to_string()))?;
+                emptied.extend(file.parent().map(Path::to_path_buf));
+            }
+        }
+        // Folders first: a file may go back where a folder of that name was made since.
+        prune_empty(&folder, emptied);
+        self.write_versions(&folder, &id, &late)
+    }
+
+    /// Writes each file as it was in the version given.
+    fn write_versions(&self, folder: &Path, id: &str, back: &[(&str, &str)]) -> Result<(), Error> {
+        if back.is_empty() {
+            return Ok(());
+        }
+        let list: String = back.iter().map(|(path, version)| format!("{version}\t{path}\0")).collect();
+        self.git_at(folder, &self.store.join("indexes").join(id), &["update-index", "--add", "--replace", "-z", "--index-info"], Some(list.as_bytes()))?;
+        self.write_from_index(folder, id, &back.iter().map(|(path, _)| *path).collect::<Vec<_>>())
+    }
+
+    /// The text of one version of a file; `None` when it is not text the store has.
+    pub fn read_version(&self, folder: &Path, version: &str) -> Result<Option<String>, Error> {
+        let _one = one_at_a_time();
+        if !is_version(version) {
+            return Err(Error::BadInput("That is not a version of a file.".into()));
+        }
+        let (folder, id) = self.prepare(folder)?;
+        Ok(self.git(&folder, &id, &["cat-file", "blob", blob_of(version)]).ok())
+    }
+}
+
+/// A file with its version before and after: a version is the file's mode and its blob in the store, `None` where the
+/// file was not there. The same content has the same version, whenever and by whomever it was written.
+pub type Versions = (String, Option<String>, Option<String>);
+
+/// The blob a version names: the part of it that is the file's content.
+pub fn blob_of(version: &str) -> &str {
+    version.split_once(' ').map_or(version, |(_, blob)| blob)
+}
+
+/// The blob these bytes are in the store, without asking git.
+pub fn blob_id(bytes: &[u8]) -> String {
+    use sha1::Digest;
+    let mut hash = sha1::Sha1::new();
+    hash.update(format!("blob {}\0", bytes.len()).as_bytes());
+    hash.update(bytes);
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_version(v: &str) -> bool {
+    v.split_once(' ').is_some_and(|(mode, blob)| mode.len() == 6 && mode.bytes().all(|b| b.is_ascii_digit()) && blob.len() == 40 && blob.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// What differs between two states: every path added, changed or removed, and of those, the files moved (or renamed),
@@ -796,6 +1041,9 @@ type Memo<T> = std::sync::Mutex<Option<std::collections::HashMap<String, T>>>;
 static KNOWN: Memo<String> = std::sync::Mutex::new(None);
 static BETWEEN: Memo<Diff> = std::sync::Mutex::new(None);
 static SINCE: Memo<(std::time::Instant, Diff)> = std::sync::Mutex::new(None);
+static VERSIONS_BETWEEN: Memo<Vec<Versions>> = std::sync::Mutex::new(None);
+type Now = (std::time::Instant, std::sync::Arc<std::collections::HashMap<String, String>>);
+static VERSIONS_NOW: Memo<Now> = std::sync::Mutex::new(None);
 /// The tree of each checkpoint made here, so the next one can tell whether anything changed without asking git.
 static TREE_OF: Memo<String> = std::sync::Mutex::new(None);
 /// The checkpoints from one to another, both included, for matching noted moves.
@@ -839,7 +1087,7 @@ fn quiet(mut command: Command) -> Command {
 struct OneAtATime(Option<std::sync::MutexGuard<'static, ()>>);
 
 /// Every file at `path` (itself, when it is a file), with its path relative to `path`.
-fn files_under(path: &Path) -> Vec<(PathBuf, PathBuf)> {
+pub(crate) fn files_under(path: &Path) -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     if path.is_file() {
         out.push((PathBuf::new(), path.to_path_buf()));
@@ -904,320 +1152,5 @@ fn now() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    struct Setup {
-        _root: tempfile::TempDir,
-        folder: PathBuf,
-        cp: Checkpoints,
-    }
-
-    fn setup() -> Setup {
-        let root = tempfile::tempdir().unwrap();
-        let folder = root.path().join("notes");
-        fs::create_dir_all(&folder).unwrap();
-        let cp = Checkpoints::new(root.path().join("store"));
-        Setup { _root: root, folder, cp }
-    }
-
-    fn write(folder: &Path, name: &str, text: &str) {
-        let path = folder.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-    fn read(folder: &Path, name: &str) -> Option<String> {
-        fs::read_to_string(folder.join(name)).ok()
-    }
-
-    #[test]
-    fn a_checkpoint_written_without_git_is_one_git_reads_as_its_own() {
-        let s = setup();
-        write(&s.folder, "a.md", "one");
-        let first = s.cp.snapshot(&s.folder, "first").unwrap().unwrap();
-        write(&s.folder, "a.md", "two");
-        let second = s.cp.snapshot(&s.folder, "second").unwrap().unwrap();
-        let git = |args: &[&str]| {
-            let out = Command::new("git").args(args).env("GIT_DIR", s.cp.store()).output().unwrap();
-            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        };
-        // The same commit git would make: its id is the hash of what it says, and fsck finds nothing wrong.
-        let shown = git(&["cat-file", "commit", &second.id]);
-        assert!(shown.contains(&format!("parent {}\n", first.id)), "{shown}");
-        assert!(shown.ends_with("\n\nsecond\n"), "{shown}");
-        git(&["fsck", "--strict", "--no-dangling"]);
-        let (_, id) = s.cp.prepare(&s.folder).unwrap();
-        assert_eq!(git(&["rev-parse", &format!("refs/mobius/{id}")]).trim(), second.id);
-        assert_eq!(s.cp.list(&s.folder, 10).unwrap().iter().map(|c| c.reason.as_str()).collect::<Vec<_>>(), ["second", "first"]);
-        s.cp.restore(&s.folder, &first.id).unwrap();
-        assert_eq!(read(&s.folder, "a.md").as_deref(), Some("one"));
-    }
-
-    #[test]
-    fn many_asking_at_once_share_an_answer_but_never_one_from_before_they_asked() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
-        write(&s.folder, "b.md", "b");
-        let answers: Vec<Vec<String>> = std::thread::scope(|scope| {
-            let asks: Vec<_> = (0..6).map(|_| scope.spawn(|| s.cp.changed_since(&s.folder, &start.id).unwrap())).collect();
-            asks.into_iter().map(|a| a.join().unwrap()).collect()
-        });
-        assert!(answers.iter().all(|a| a == &vec!["b.md".to_owned()]), "{answers:?}");
-        // A change after those answers is seen by the next question, not hidden by the kept answer.
-        write(&s.folder, "c.md", "c");
-        let mut next = s.cp.changed_since(&s.folder, &start.id).unwrap();
-        next.sort();
-        assert_eq!(next, ["b.md", "c.md"]);
-        // And what differs between two saved states is the same however often it is asked.
-        let end = s.cp.snapshot(&s.folder, "end").unwrap().unwrap();
-        assert_eq!(s.cp.changed_between(&s.folder, &start.id, &end.id).unwrap().len(), 2);
-        assert_eq!(s.cp.changed_between(&s.folder, &start.id, &end.id).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn a_snapshot_is_listed_newest_first_and_an_unchanged_folder_makes_none() {
-        let s = setup();
-        write(&s.folder, "a.md", "one");
-        let first = s.cp.snapshot(&s.folder, "first").unwrap().unwrap();
-        assert_eq!(s.cp.snapshot(&s.folder, "again").unwrap(), None, "nothing changed");
-        write(&s.folder, "a.md", "two");
-        let second = s.cp.snapshot(&s.folder, "second").unwrap().unwrap();
-        let listed = s.cp.list(&s.folder, 10).unwrap();
-        assert_eq!(listed.iter().map(|c| c.reason.as_str()).collect::<Vec<_>>(), vec!["second", "first"]);
-        assert_eq!((listed[0].id.clone(), listed[1].id.clone()), (second.id, first.id));
-        assert!(listed[0].when > 1_700_000_000);
-    }
-
-    #[test]
-    fn a_folder_with_no_checkpoints_lists_none() {
-        let s = setup();
-        assert_eq!(s.cp.list(&s.folder, 10).unwrap(), vec![]);
-    }
-
-    #[test]
-    fn restore_brings_back_changed_and_deleted_files_and_removes_added_ones() {
-        let s = setup();
-        write(&s.folder, "a.md", "original");
-        write(&s.folder, "sub/b.md", "keep me");
-        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
-        write(&s.folder, "a.md", "the agent rewrote this");
-        fs::remove_file(s.folder.join("sub/b.md")).unwrap();
-        write(&s.folder, "new.md", "added by the agent");
-        s.cp.restore(&s.folder, &start.id).unwrap();
-        assert_eq!(read(&s.folder, "a.md").as_deref(), Some("original"));
-        assert_eq!(read(&s.folder, "sub/b.md").as_deref(), Some("keep me"));
-        assert_eq!(read(&s.folder, "new.md"), None);
-    }
-
-    #[test]
-    fn a_restore_can_itself_be_undone() {
-        let s = setup();
-        write(&s.folder, "a.md", "v1");
-        let v1 = s.cp.snapshot(&s.folder, "v1").unwrap().unwrap();
-        write(&s.folder, "a.md", "v2 not yet saved");
-        s.cp.restore(&s.folder, &v1.id).unwrap();
-        assert_eq!(read(&s.folder, "a.md").as_deref(), Some("v1"));
-        let listed = s.cp.list(&s.folder, 10).unwrap();
-        assert_eq!(listed[0].reason, "before restoring an earlier checkpoint", "the work in progress was saved before it was replaced");
-        s.cp.restore(&s.folder, &listed[0].id).unwrap();
-        assert_eq!(read(&s.folder, "a.md").as_deref(), Some("v2 not yet saved"));
-    }
-
-    #[test]
-    fn one_file_can_be_restored_without_touching_the_others() {
-        let s = setup();
-        write(&s.folder, "a.md", "a1");
-        write(&s.folder, "b.md", "b1");
-        let cp1 = s.cp.snapshot(&s.folder, "one").unwrap().unwrap();
-        write(&s.folder, "a.md", "a2");
-        write(&s.folder, "b.md", "b2");
-        s.cp.restore_file(&s.folder, &cp1.id, "a.md").unwrap();
-        assert_eq!((read(&s.folder, "a.md").as_deref(), read(&s.folder, "b.md").as_deref()), (Some("a1"), Some("b2")));
-        fs::remove_file(s.folder.join("b.md")).unwrap();
-        s.cp.restore_file(&s.folder, &cp1.id, "b.md").unwrap();
-        assert_eq!(read(&s.folder, "b.md").as_deref(), Some("b1"), "a deleted file comes back");
-    }
-
-    #[test]
-    fn a_file_put_back_is_never_seen_empty_or_half_written() {
-        let s = setup();
-        let long = "line of the view\n".repeat(20_000);
-        write(&s.folder, "views/Today.json", &long);
-        write(&s.folder, "b.md", "b1");
-        let before = s.cp.snapshot(&s.folder, "before").unwrap().unwrap();
-        write(&s.folder, "views/Today.json", "the agent's version");
-        write(&s.folder, "b.md", "b2");
-        s.cp.snapshot(&s.folder, "the agent's turn").unwrap();
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let reader = {
-            let (file, stop) = (s.folder.join("views/Today.json"), stop.clone());
-            std::thread::spawn(move || {
-                let mut torn = 0;
-                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    if let Ok(text) = fs::read_to_string(&file) {
-                        torn += usize::from(text != "the agent's version" && text.len() != 340_000);
-                    }
-                }
-                torn
-            })
-        };
-        // The agent's writes are atomic too (as the file tools' are), so only a restore could tear a read.
-        let agent_writes = |text: &str| {
-            write(&s.folder, "views/.Today.tmp", text);
-            fs::rename(s.folder.join("views/.Today.tmp"), s.folder.join("views/Today.json")).unwrap();
-        };
-        for _ in 0..10 {
-            s.cp.restore_files(&s.folder, &before.id, &["views/Today.json".to_owned()], None).unwrap();
-            agent_writes("the agent's version");
-        }
-        s.cp.restore(&s.folder, &before.id).unwrap();
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(reader.join().unwrap(), 0, "every read saw a whole version");
-        assert_eq!((read(&s.folder, "views/Today.json").map(|t| t.len()), read(&s.folder, "b.md").as_deref()), (Some(340_000), Some("b1")));
-        let left: Vec<_> = fs::read_dir(&s.folder).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with(".merge_file")).collect();
-        assert!(left.is_empty(), "no temporary files are left: {left:?}");
-    }
-
-    #[test]
-    fn what_changed_since_a_checkpoint_is_listed() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        write(&s.folder, "b.md", "b");
-        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
-        assert_eq!(s.cp.changed_since(&s.folder, &start.id).unwrap(), Vec::<String>::new());
-        write(&s.folder, "a.md", "changed");
-        write(&s.folder, "c.md", "new");
-        fs::remove_file(s.folder.join("b.md")).unwrap();
-        let mut changed = s.cp.changed_since(&s.folder, &start.id).unwrap();
-        changed.sort();
-        assert_eq!(changed, vec!["a.md", "b.md", "c.md"]);
-    }
-
-    #[test]
-    fn changes_inside_a_git_repository_or_worktree_in_the_folder_are_seen_and_put_back() {
-        let s = setup();
-        let project = s.folder.join("code/app");
-        write(&project, "src/a.js", "one\n");
-        write(&project, ".gitignore", "build/\n");
-        write(&project, "build/out.js", "made\n");
-        let git = |dir: &Path, args: &[&str]| {
-            let out = Command::new("git").args(["-c", "user.email=t@example.com", "-c", "user.name=T"]).args(args).current_dir(dir).output().unwrap();
-            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-        };
-        git(&project, &["init", "-q", "-b", "main"]);
-        git(&project, &["add", "-A"]);
-        git(&project, &["commit", "-q", "-m", "start"]);
-        // A worktree beside it: its .git is a file.
-        git(&project, &["worktree", "add", "-q", "-b", "task", "../app task"]);
-        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
-        write(&project, "src/a.js", "two\n");
-        write(&s.folder.join("code/app task"), "src/a.js", "three\n");
-        write(&project, "build/out.js", "made again\n");
-        let mut changed = s.cp.changed_since(&s.folder, &start.id).unwrap();
-        changed.sort();
-        assert_eq!(changed, vec!["code/app task/src/a.js", "code/app/src/a.js"], "the project's own ignored files stay out");
-        s.cp.restore(&s.folder, &start.id).unwrap();
-        assert_eq!(read(&project, "src/a.js").as_deref(), Some("one\n"));
-        assert_eq!(read(&s.folder.join("code/app task"), "src/a.js").as_deref(), Some("one\n"));
-        assert!(project.join(".git/HEAD").exists(), "the repository itself is left alone");
-    }
-
-    #[test]
-    fn the_folders_own_git_and_build_output_are_never_touched_or_saved() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        write(&s.folder, ".git/config", "secret repo state");
-        write(&s.folder, "node_modules/x/index.js", "junk");
-        write(&s.folder, "tool.exe", "binary");
-        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
-        write(&s.folder, ".git/config", "changed repo state");
-        write(&s.folder, "node_modules/x/index.js", "changed junk");
-        s.cp.restore(&s.folder, &start.id).unwrap();
-        assert_eq!(read(&s.folder, ".git/config").as_deref(), Some("changed repo state"), "the folder's own git is left alone");
-        assert_eq!(read(&s.folder, "node_modules/x/index.js").as_deref(), Some("changed junk"));
-        assert!(!s.folder.join(".git/mobius").exists());
-        assert!(s.cp.changed_since(&s.folder, &start.id).unwrap().is_empty());
-    }
-
-    #[test]
-    fn two_folders_do_not_see_each_others_checkpoints() {
-        let s = setup();
-        let other = s.folder.parent().unwrap().join("docs");
-        fs::create_dir_all(&other).unwrap();
-        write(&s.folder, "a.md", "notes");
-        write(&other, "d.md", "docs");
-        let mine = s.cp.snapshot(&s.folder, "notes").unwrap().unwrap();
-        let theirs = s.cp.snapshot(&other, "docs").unwrap().unwrap();
-        assert_eq!(s.cp.list(&s.folder, 10).unwrap().len(), 1);
-        assert!(matches!(s.cp.restore(&other, &mine.id), Err(Error::BadInput(_))), "a checkpoint of another folder is refused");
-        assert!(matches!(s.cp.restore(&s.folder, &theirs.id), Err(Error::BadInput(_))));
-        assert_eq!(read(&other, "d.md").as_deref(), Some("docs"));
-    }
-
-    #[test]
-    fn checkpoints_of_one_store_from_several_places_at_once_all_succeed() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        let store = s._root.path().join("store");
-        let workers: Vec<_> = (0..8)
-            .map(|n| {
-                let (store, folder) = (store.clone(), s.folder.clone());
-                std::thread::spawn(move || {
-                    // Each its own handle on the same store, as Notes, Tasks and the file tools have.
-                    let cp = Checkpoints::new(store);
-                    for i in 0..5 {
-                        fs::write(folder.join(format!("{n}-{i}.md")), "x").unwrap();
-                        cp.snapshot(&folder, "at once").unwrap();
-                        cp.list(&folder, 1).unwrap();
-                    }
-                })
-            })
-            .collect();
-        for w in workers {
-            w.join().expect("no snapshot failed");
-        }
-    }
-
-    #[test]
-    fn bad_ids_paths_and_folders_are_refused() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        let cp1 = s.cp.snapshot(&s.folder, "one").unwrap().unwrap();
-        for bad in ["", "zzzz", "--all", "HEAD", &"a".repeat(41), "abc"] {
-            assert!(matches!(s.cp.restore(&s.folder, bad), Err(Error::BadInput(_))), "{bad:?}");
-        }
-        for bad in ["", "../x", "/etc/passwd", "C:/x", "a/../../b", "-rf", "a\nb"] {
-            assert!(matches!(s.cp.restore_file(&s.folder, &cp1.id, bad), Err(Error::BadInput(_))), "{bad:?}");
-        }
-        assert!(matches!(s.cp.snapshot(&s.folder.join("missing"), "x"), Err(Error::BadFolder(_))));
-        assert!(matches!(s.cp.snapshot(&s.folder.join("a.md"), "x"), Err(Error::BadFolder(_))));
-    }
-
-    #[test]
-    fn the_store_cannot_live_inside_the_folder_it_protects() {
-        let s = setup();
-        let inside = Checkpoints::new(s.folder.join(".checkpoints"));
-        write(&s.folder, "a.md", "a");
-        assert!(matches!(inside.snapshot(&s.folder, "x"), Err(Error::BadFolder(_))));
-    }
-
-    #[test]
-    fn the_reason_is_kept_short_and_plain_and_listing_is_bounded() {
-        let s = setup();
-        write(&s.folder, "a.md", "a");
-        let c = s.cp.snapshot(&s.folder, &format!("line one\nline two {}", "x".repeat(500))).unwrap().unwrap();
-        assert!(c.reason.chars().count() <= 200 && !c.reason.contains('\n'));
-        assert_eq!(s.cp.list(&s.folder, 0).unwrap().len(), 1, "a limit of 0 still gives the newest");
-    }
-
-    #[test]
-    fn helper_rules() {
-        assert!(is_checkpoint_id("abcdef12") && !is_checkpoint_id("xyz") && !is_checkpoint_id("../.."));
-        assert!(is_inner_path("a/b.md") && is_inner_path("a b.md") && !is_inner_path("a/./../b") && !is_inner_path(""));
-        assert_eq!(folder_id(Path::new("C:/A/b")), folder_id(Path::new("C:\\A\\b")), "slash style does not matter");
-        assert_ne!(folder_id(Path::new("C:/A/b")), folder_id(Path::new("C:/A/c")));
-    }
-}
+#[path = "checkpoints_tests.rs"]
+mod tests;

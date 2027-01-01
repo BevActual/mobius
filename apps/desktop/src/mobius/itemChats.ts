@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { MAIN_BOT_ID, conversationIdFor } from '@mobius/shared';
+import { onMoved, placeAfter } from '../common/library/moved';
+import type { Move } from '../things';
 import type { Here } from './surface';
 
 /**
@@ -33,6 +35,16 @@ function writeItemChats(chats: ItemChats): void {
     window.localStorage.setItem(KEY, text);
   } catch { /* Not remembered. */ }
   window.dispatchEvent(new Event(ITEM_CHATS_EVENT));
+}
+
+/** The same chats once files have moved or have new names: each goes with its thing (`note:docs/Work/Plan.md`). */
+export function chatsAfter(chats: ItemChats, moves: readonly Move[]): ItemChats {
+  const went: ItemChats['items'] = {}, items: ItemChats['items'] = {};
+  for (const [key, chat] of Object.entries(chats.items)) {
+    const at = key.indexOf(':') + 1, now = key.slice(0, at) + placeAfter(key.slice(at), moves);
+    (now === key ? items : went)[now] = chat;
+  }
+  return Object.keys(went).length ? { ...chats, items: { ...items, ...went } } : chats;
 }
 
 /** What a chat is about, for All chats: the item's name, or null for the general chat and older chats. */
@@ -89,9 +101,12 @@ export const SETTLE_MS = 300;
  * look at it), once the person has used the open chat since arriving, and not in the Agent app, where the chat is the
  * page and the person picks it.
  */
-export function useItemChats(here: Here | null, on: boolean, open: { id: string; empty: boolean; count: number; busy: boolean; waiting: boolean; sending: () => boolean }, reading: { current: boolean }, select: (id: string) => void): void {
+export function useItemChats(here: Here | null, on: boolean, open: { id: string; empty: boolean; count: number; busy: boolean; waiting: boolean; sending: () => boolean }, reading: { current: boolean }, select: (id: string) => void, /** The chat in hand comes along to the next thing (the Desk, docs/design/desk.md). */ kept = false): void {
   const now = useRef(open);
   now.current = open;
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
+  useEffect(() => onMoved((moves) => { const was = readItemChats(), after = chatsAfter(was, moves); if (after !== was) writeItemChats(after); }), []);
   const key = on ? (here ? `item:${here.key}` : 'general') : null;
   const label = useRef('');
   label.current = here?.label ?? '';
@@ -102,7 +117,7 @@ export function useItemChats(here: Here | null, on: boolean, open: { id: string;
     let tries = 0;
     const move = () => {
       const o = now.current;
-      if (o.busy || o.sending() || o.waiting || o.id !== arrived.id || o.count !== arrived.count) return;
+      if (keptNow.current || o.busy || o.sending() || o.waiting || o.id !== arrived.id || o.count !== arrived.count) return;
       if (reading.current && ++tries < 20) { timer = window.setTimeout(move, 100); return; }
       const place = key === 'general' ? null : { key: key.slice(5), label: label.current };
       const next = chatForPlace(readItemChats(), place, o, () => conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()));

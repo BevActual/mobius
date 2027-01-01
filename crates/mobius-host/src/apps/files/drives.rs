@@ -106,7 +106,7 @@ pub trait Drive: Send + Sync {
     /// bounded by memory. Returns its version, as `read` does.
     fn read_into(&self, path: &str, to: &Path) -> Res<Option<String>> {
         let file = self.read(path)?;
-        std::fs::write(to, &file.bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(to, &file.bytes).map_err(|e| e.to_string())?;
         Ok(file.version)
     }
     /// `write`, from the local file `from`, a piece at a time where the drive can.
@@ -600,7 +600,7 @@ fn secret_name(id: &str) -> String {
 impl Drives {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> Drives {
         let file = data_dir.join("drives.json");
-        let state = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let state = mobius_save::read_json(&file).unwrap_or_default();
         let http = http_agent();
         let dropbox = Arc::new(crate::apps::files::dropbox::Service::new(crate::apps::files::dropbox::built_in_key(), crate::apps::files::dropbox::Endpoints::default(), http.clone()));
         let onedrive = Arc::new(crate::apps::files::onedrive::Service::new(crate::apps::files::onedrive::built_in_client_id(), crate::apps::files::onedrive::Endpoints::default(), http.clone()));
@@ -612,10 +612,7 @@ impl Drives {
     }
 
     fn save(&self, drives: &[DriveAccount]) {
-        if let Ok(text) = serde_json::to_string_pretty(drives) {
-            let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
-            let _ = std::fs::write(&self.file, text);
-        }
+        mobius_save::keep(&self.file, drives);
     }
 
     pub fn list(&self) -> Value {
@@ -954,7 +951,7 @@ impl Drives {
                 }
             }
         }
-        let _ = std::fs::write(marker, "");
+        let _ = mobius_save::whole(marker, "");
     }
 
     pub fn remove(&self, id: &str) -> Res<Value> {
@@ -1015,7 +1012,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": { "drive": drive, "path": path("The file on the drive.") }, "required": ["drive", "path"] } }),
         json!({ "name": "drives.fetch", "description": "Copy a file from one of the person's drives into the workspace, to read or change it there. It never replaces a workspace file.", "capability": "files.write", "resource_arg": "to",
             "input_schema": { "type": "object", "properties": { "drive": drive, "path": path("The file on the drive."), "to": path("Where in the workspace; the file's name at the workspace's top when left out.") }, "required": ["drive", "path"] } }),
-        json!({ "name": "drives.write", "description": "Write a file on one of the person's drives: the text given, or a workspace file. A file that is there is replaced only at the version given, so a change made on the server meanwhile is never lost. Missing folders are made. The person approves each change.", "capability": "drives.write", "resource_arg": "path",
+        json!({ "name": "drives.write", "names": [["from", ""]], "description": "Write a file on one of the person's drives: the text given, or a workspace file. A file that is there is replaced only at the version given, so a change made on the server meanwhile is never lost. Missing folders are made. The person approves each change.", "capability": "drives.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "drive": drive, "path": path("The file on the drive."), "text": path("What the file holds."), "from": path("A workspace file to send instead of text."), "version": version }, "required": ["drive", "path"] } }),
         json!({ "name": "drives.move", "description": "Move or rename a file or folder on one of the person's drives. It never replaces anything. The person approves each change.", "capability": "drives.write", "resource_arg": "from",
             "input_schema": { "type": "object", "properties": { "drive": drive, "from": path("What to move."), "to": path("Its new path on the same drive.") }, "required": ["drive", "from", "to"] } }),
@@ -1369,7 +1366,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let big: Vec<u8> = (0..230u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
         let from = dir.path().join("big.bin");
-        std::fs::write(&from, &big).unwrap();
+        mobius_save::whole(&from, &big).unwrap();
         let pieces_left = |store: &Store| store.lock().unwrap().keys().any(|k| k.contains("/mobius-"));
 
         let v1 = drive.write_from("big.bin", &from, None).unwrap().unwrap();
@@ -1389,12 +1386,12 @@ pub(crate) mod tests {
         assert_eq!(drive.read_into("gone.bin", &back).unwrap_err(), WebDav::failed(404, None));
 
         // A small file is one request, and a server without chunked uploads gets one request whatever the size.
-        std::fs::write(&from, b"small").unwrap();
+        mobius_save::whole(&from, b"small").unwrap();
         assert!(drive.write_from("small.bin", &from, None).is_ok());
         let (plain, _) = server_with("/dav/", Some(64));
         let mut plain = WebDav::new(url::Url::parse(&format!("{plain}/dav/")).unwrap(), "ana", "app-pass");
         plain.chunk = 50;
-        std::fs::write(&from, &big).unwrap();
+        mobius_save::whole(&from, &big).unwrap();
         assert_eq!(plain.write_from("big.bin", &from, None).unwrap_err(), WebDav::failed(413, None));
     }
 
@@ -1503,7 +1500,7 @@ pub(crate) mod tests {
         assert!(run("drives.fetch", json!({ "drive": "Cloud", "path": "Trips/2026/plan.md" })).unwrap().0.contains("to plan 2.md"), "never over a workspace file");
         run("drives.fetch", json!({ "drive": "Cloud", "path": "Trips/2026/plan.md", "to": "Trips/Lisbon/plan.md" })).unwrap();
         assert_eq!(std::fs::read_to_string(dir.path().join("workspace/Trips/Lisbon/plan.md")).unwrap(), "# Lisbon and Porto");
-        std::fs::write(dir.path().join("workspace/plan.md"), [0u8, 159, 146, 150]).unwrap();
+        mobius_save::whole(dir.path().join("workspace/plan.md"), [0u8, 159, 146, 150]).unwrap();
         run("drives.write", json!({ "drive": "Cloud", "path": "Trips/photo.bin", "from": "plan.md" })).unwrap();
         assert!(run("drives.read", json!({ "drive": "Cloud", "path": "Trips/photo.bin" })).unwrap().0.contains("drives.fetch"), "not text: described");
         assert!(run("drives.write", json!({ "drive": "Cloud", "path": "x", "from": "../../etc/passwd" })).is_err());
@@ -1519,7 +1516,7 @@ pub(crate) mod tests {
     fn a_folder_on_this_computer_is_a_place_the_agent_and_files_open_like_a_drive() {
         let dir = tempfile::tempdir().unwrap();
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("todo.txt"), "milk").unwrap();
+        mobius_save::whole(folder.path().join("todo.txt"), "milk").unwrap();
         let drives = Drives::new(dir.path(), Arc::new(MemorySecrets::new(true)));
         let place = drives.add_place(folder.path()).unwrap();
         assert_eq!(place["kind"], "local");

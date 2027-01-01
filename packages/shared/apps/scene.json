@@ -1,0 +1,17 @@
+{
+  "id": "scene",
+  "name": "3D",
+  "group": "Design and art",
+  "also": "Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D",
+  "things": [
+    { "kind": "scene", "label": "Scene", "one": "scene", "many": "scenes", "folder": "scene", "ends": [".json"], "page": true, "calls": "scene", "tells": "path", "sync": true }
+  ],
+  "gives": ["picture", "film", "shape"],
+  "takes": [{ "form": "shape", "as": "In the scene", "new": "A new scene" }],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "scene/*" }],
+    "change": [{ "can": "files.write", "in": "scene/*" }],
+    "tools": { "own": ["scene"], "with": [] },
+    "checks": [{ "tool": "scene.check", "after": ["files.write", "files.edit"], "in": "scene/", "runs": "asked" }]
+  }
+}

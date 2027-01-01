@@ -4,6 +4,7 @@
  * comes back is worked out from those by FSRS (fsrs.ts). Study shows today's cards, Cards edits them (plain cards,
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NotesSidebar, newItemIn, startPage } from '../../../common/library/NotesSidebar';
 import { CARDS_WORDS } from '../../../common/people/guest-words';
@@ -14,7 +15,8 @@ import { pickFile } from '../../../common/library/note-files';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
+import { useBackToWall } from '../wall-back';
+import { BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import {
   NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, startedDeck, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
@@ -106,7 +108,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const undo = useCallback(() => { lastEdit.current = null; if (view === 'study' && undoRating()) return; history.undo(); }, [view, undoRating, history]);
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
   useUndoKeys('.cards-view', undo, redo);
-  const one = useOneBar();
+  useBackToWall('cards', notes.page?.path);
 
   /** Anki packages brought in: each deck a deck of Cards in the Anki folder, the first one opened. */
   const bringAnki = () => pickFile('.apkg,.colpkg', (file) => {
@@ -159,27 +161,10 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   return (
     <section className="cards-view" aria-label={`Cards: ${title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.canUndo || (view === 'study' && rated.current.length > 0)} canRedo={history.canRedo} />
-      {one && <OneBarTools app="cards" first={{ label: 'Add a card', icon: BAR_ICONS.add, run: addCard }} name={menu.filter((m) => m.label !== 'Add a card')} />}
-      {!one && <>
-      <ToolbarControls label="Add">
-        <button type="button" className="strip-btn bar-tool-btn" title="Add a card to this deck" onClick={addCard}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Card</span>
-        </button>
-      </ToolbarControls>
-      <ToolbarControls label="Deck">
-        <button type="button" className="strip-btn bar-text-btn" aria-label="Deck options" title="New cards a day and desired retention" onClick={() => setOptions(true)}>Options…</button>
-      </ToolbarControls>
-      <ToolbarControls label="Show" place="view">
-        {views}
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Mobius makes cards from your notes, documents or Knowledge pages" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Cards" entries={menu} />
-      </>}
+      <OneBarTools app="cards" first={{ label: 'Add a card', icon: BAR_ICONS.add, run: addCard }} name={menu.filter((m) => m.label !== 'Add a card')} />
 
       <div className="cards-main">
-        {one && <OverViews>{views}</OverViews>}
+        <OverViews>{views}</OverViews>
         {reviews === null ? null
           : view === 'study' ? <Study deck={deck} path={path} reviews={log} now={now} onRate={rateNow} onAdd={addCard} onAsk={onAsk ? () => setAsking(true) : undefined} />
           : view === 'cards' ? <CardList deck={deck} path={path} reviews={log} now={now} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={addCard} onNote={setNote} />
@@ -190,7 +175,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
         setOptions(false);
         change({ ...deck, newPerDay: newPerDay === (deck.newPerDay ?? NEW_PER_DAY) ? deck.newPerDay : newPerDay, retention: retention === RETENTION ? undefined : retention });
       }} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(cardsPrompt(words, path, deck)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, cardsPrompt(words, path, deck))); }} />
     </section>
   );
 }

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
+import { deskFrom, findBy, launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -24,10 +24,9 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.calendar-page');
-/** Calendar's tools in the one-row bar. */
-const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
-/** The tools in the bar, by name, in order. */
-const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
+/** The field at the foot, and what it understood, over it. */
+const footField = () => shell().getByRole('textbox', { name: 'Add an event', exact: true });
+const saidOver = () => shell().locator('.cal-foot-said');
 /** What stands over the calendar: where to go, the view, and quick add when it is open. */
 const tools = (): Locator => shell().getByRole('group', { name: 'Calendar view' });
 const file = (name: string) => path.join(userData, 'workspace', 'calendar', `${name}.ics`);
@@ -177,18 +176,13 @@ test('a task due at a time sits at its hour in Day view, and a task due only on 
   await expect.poll(() => fs.readFileSync(path.join(tasks, 'Work.md'), 'utf8')).not.toContain(`Call the yard (due ${today()} 15:30)`);
 });
 
-test('the quick event is a small pop-up under its button, and Details… carries what was said into the whole form', async () => {
+test('an event is said in the field at the foot, and Details… carries what was said into the whole form', async () => {
   await start();
-  const add = shell().getByRole('button', { name: 'Add an event', exact: true });
-  await add.click();
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
-  await expect(quick).toBeFocused();
-  const [button, box] = [await add.boundingBox(), await shell().locator('.cal-quick-at').boundingBox()];
-  expect(Math.abs(box!.x - button!.x)).toBeLessThan(12);
-  expect(box!.y).toBeGreaterThanOrEqual(button!.y + button!.height);
+  const quick = footField();
+  await quick.click();
   await quick.fill('Site walk tomorrow 10am for 30m');
-  await tools().getByRole('button', { name: 'Details…' }).click();
-  await expect(quick).toHaveCount(0);
+  await saidOver().getByRole('button', { name: 'Details…' }).click();
+  await expect(quick).toHaveValue('');
   const editor = shell().getByRole('dialog', { name: 'New event' });
   await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Site walk tomorrow 10am for 30m');
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
@@ -201,12 +195,12 @@ test('an event typed in words is set to repeat, then dragged an hour later, and 
   await start();
   await tools().getByRole('radio', { name: 'Day' }).click();
   const tomorrow = day(new Date(Date.now() + 86_400_000));
-  // Q opens a field under the toolbar to say the event in words (from the page, not from inside the view switch).
+  // Q goes to the field at the foot, to say the event in words (from the page, not from inside the view switch).
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   await quick.fill('Site walk tomorrow 10am for 30m');
-  await expect(tools().getByRole('status').filter({ hasText: 'Site walk' })).toContainText(new RegExp(span('10:00', '10:30')));
+  await expect(saidOver().getByRole('status').filter({ hasText: 'Site walk' })).toContainText(new RegExp(span('10:00', '10:30')));
   await quick.press('Enter');
   // The day it is on opens.
   const walk = (time: string) => page().getByRole('button', { name: new RegExp(`^Site walk, ${time}`) });
@@ -416,9 +410,8 @@ test('an event opens in a popover beside it, and the event picked out is duplica
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
   const review = (title = 'Budget review') => page().getByRole('button', { name: new RegExp(`^${title}, ${span('11:00', '12:00')}`) });
-  // In a week beside the Mobius panel, an hour-long block still says when it starts; the New event tool is named.
+  // In a week beside the Mobius panel, an hour-long block still says when it starts.
   await expect(review().locator('.cal-event-when')).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Add an event', exact: true })).toHaveAttribute('title', /^Add an event \(Q\)/);
 
   // A popover, not a sheet over a dimmed window; a press elsewhere keeps what was typed.
   await review().click();
@@ -670,23 +663,52 @@ test('an event\'s menu emails its guests and makes a task to prepare, which can 
   await expect(menu.getByRole('menuitem', { name: 'Email all 2 guests' })).toBeVisible();
 });
 
-test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
+test('a task is on the day it is planned for and on its deadline, and one lights the other', async () => {
+  await start();
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  const now = new Date();
+  const on = (d: number) => day(new Date(now.getFullYear(), now.getMonth(), d));
+  await shell().evaluate(async ([plan, due]) => {
+    await window.mobius.tasks!.add('Inbox', 'Hold 8 packs', due!, { when: plan!, time: '15:00' });
+    await window.mobius.tasks!.add('Inbox', 'Call the workshop', null, { when: plan! });
+    await window.mobius.tasks!.add('Inbox', 'Some other time', null, { when: 'someday' });
+  }, [on(10), on(12)] as const);
+  const chips = page().locator('.cal-task');
+  await expect(chips).toHaveText(['Hold 8 packs', 'Call the workshop', 'Due Hold 8 packs']);
+  await chips.first().hover();
+  await expect(chips.nth(2)).toHaveAttribute('data-lit', 'true');
+  await expect(chips.nth(1)).not.toHaveAttribute('data-lit', 'true');
+  // On its deadline it is at its hour; on the planned day it has none.
+  await chips.nth(2).locator('xpath=..').getByRole('button', { name: '12', exact: true }).click();
+  await expect(page().locator('.cal-task[data-timed]')).toHaveText(['Due Hold 8 packs']);
+  // Time set aside on the planned day stands for the task there; its deadline stays.
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await shell().evaluate((d) => window.mobius.calendar!.add('Calendar', { title: 'Hold 8 packs', start: `${d}T09:00`, end: `${d}T10:00` }), on(10));
+  await expect(chips).toHaveText(['Call the workshop', 'Due Hold 8 packs']);
+  // Ticked on one of its days, it is done.
+  await chips.nth(1).getByRole('checkbox').check();
+  await expect.poll(() => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.find((t) => t.text === 'Hold 8 packs')?.done : null; })).toBe(true);
+});
+
+test('a picked event keeps what can be done with it a name away, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  await expect(bar().getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
-  // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
+  const finds = async (does: string): Promise<Locator> => (await findBy(shell(), does)).getByRole('option', { name: new RegExp(`^${does}`) });
+  await expect(await finds('Duplicate')).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  // A click opens the event; once it is closed, the event stays picked and Ctrl+K has what can be done with it.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toHaveCount(0);
-  await expect.poll(inBar).toEqual(['Add an event', 'Edit', 'Duplicate', 'Move to a calendar', 'Record meeting', 'Delete the event']);
+  for (const does of ['Edit', 'Record meeting', 'Delete the event']) { await expect((await finds(does)).first()).toBeVisible(); await shell().keyboard.press('Escape'); }
   await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
   }
-  await bar().getByRole('button', { name: 'Duplicate' }).click();
+  await (await finds('Duplicate')).first().click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
 
@@ -734,9 +756,9 @@ test('a new event is named and timed by its title, repeats when said, and its bo
 
   // Quick add keeps a repeat.
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   await quick.fill('Book club every Tuesday 7pm');
-  await expect(tools().getByText('Every week')).toBeVisible();
+  await expect(saidOver().getByText('Every week')).toBeVisible();
   await quick.press('Enter');
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n[\s\S]*SUMMARY:Book club\r?\n|SUMMARY:Book club\r?\n[\s\S]*RRULE:FREQ=WEEKLY\r?\n/);
 });
@@ -745,7 +767,7 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   await start();
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('q');
-  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  const quick = footField();
   // The rule's days include tomorrow's, so the event (which starts tomorrow) is one of its own times and still shows once
   // saved, whatever day the test runs on. Monday and Wednesday alone left it with no time in the week shown, Wed to Sat.
   const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -1207,15 +1229,33 @@ test('Print lays the month out as a grid of days with their events, and a week a
   // The print dialog is stood in for: what would be on paper is kept when it opens.
   await shell().evaluate(() => { const w = window as unknown as { printed: string[] }; w.printed = []; window.print = () => { const p = document.querySelector('.calendar-print'); w.printed.push(`${p?.getAttribute('data-mode')}|${p?.textContent ?? ''}`); }; });
   const printed = () => shell().evaluate(() => (window as unknown as { printed: string[] }).printed);
-  const print = async () => {
+  const print = async (onPaper = false) => {
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Print');
     // One of the open app's own tools, so it stands under "Tools here" and needs no app beside its name.
-    await shell().getByRole('group', { name: 'Tools here' }).getByRole('option', { name: /^Print/ }).click();
+    const option = shell().getByRole('group', { name: 'Tools here' }).getByRole('option', { name: /^Print/ });
+    if (!onPaper) { await option.click(); return; }
+    // Styled as paper only from here: the launcher itself is not on paper, so it is pressed from the page.
+    const button = (await option.elementHandle())!;
+    await shell().emulateMedia({ media: 'print' });
+    await button.evaluate((el) => (el as HTMLElement).click());
   };
   await tools().getByRole('radio', { name: 'Month' }).click();
-  await print();
+  // As paper has it, in the dark theme too: the words can be seen, on white, and nothing else of Mobius is there.
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shell().evaluate(() => {
+    const w = window as unknown as { paper: unknown }, keep = window.print;
+    window.print = () => {
+      const seen = (el: Element | null) => el !== null && el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().height > 0;
+      w.paper = { words: seen(document.querySelector('.calendar-print-event')), app: seen(document.querySelector('.calendar-page')), page: [document.documentElement, document.body].map((el) => getComputedStyle(el).backgroundColor) };
+      keep();
+    };
+  });
+  await print(true);
   await expect.poll(printed).toHaveLength(1);
+  const white = 'rgb(255, 255, 255)';
+  expect(await shell().evaluate(() => (window as unknown as { paper: unknown }).paper)).toEqual({ words: true, app: false, page: [white, white] });
+  await shell().emulateMedia({ media: null, colorScheme: null });
   const month = (await printed())[0]!;
   expect(month).toMatch(/^month\|/);
   expect(month).toContain(d.toLocaleDateString(undefined, { month: 'long' }));
@@ -1229,4 +1269,100 @@ test('Print lays the month out as a grid of days with their events, and a week a
   expect(week).toMatch(/^list\|/);
   expect(week).toContain('Budget review · Room 4');
   expect(week).toContain('Nothing on');
+});
+
+/** Calendar on the Desk (docs/design/calendar.md, With the Desk on), with one event an hour from midnight today. */
+async function onDesk(): Promise<void> {
+  deskFrom(userData);
+  mobius = await launch(`${fixture.origin}/`, { userData });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('button', { name: 'Back to Desk' }).or(shell().getByRole('region', { name: 'The Desk' })).first()).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Calendar');
+  await shell().getByRole('option', { name: /^Calendar/ }).first().click();
+  await expect(page()).toBeVisible();
+}
+const foot = (): Locator => page().getByRole('textbox', { name: 'Add an event' });
+const columns = () => page().locator('.cal-column').evaluateAll((all) => all.map((c) => ({ today: c.hasAttribute('data-today'), width: c.getBoundingClientRect().width })));
+
+test('with the Desk on, today is the widest day and a sentence at the foot adds an event', async () => {
+  await onDesk();
+  await page().press('w');
+  const all = await columns();
+  const now = all.find((c) => c.today)!;
+  expect(all).toHaveLength(7);
+  expect(all.every((c) => c.today || c.width < now.width * 0.6)).toBe(true);
+  await expect(page().locator('.cal-day-head[data-today]')).toContainText('Nothing planned');
+  await expect(page().locator('.cal-over')).toHaveCount(0);
+
+  // What was understood stands over the field, and on the hours, before anything is added.
+  await shell().keyboard.press('q');
+  await expect(foot()).toBeFocused();
+  await foot().fill('Lunch with Sam');
+  await expect(page().getByRole('status')).toContainText('Add a day or a time');
+  await foot().fill('Lunch with Sam today at 1 at Canteen');
+  const said = page().locator('#cal-foot-hint');
+  await expect(said.locator('b')).toHaveText('Lunch with Sam');
+  await expect(said.locator('[data-kind="when"]')).toContainText('1:00');
+  await expect(said.locator('[data-kind="when"]')).toContainText('PM');
+  await expect(said.locator('[data-kind="place"]')).toHaveText('Canteen');
+  await expect(page().locator('.cal-sweep[data-pending]')).toContainText('Lunch with Sam');
+  expect(fs.existsSync(file('Calendar'))).toBe(false);
+
+  await foot().press('Enter');
+  const block = page().getByRole('button', { name: /^Lunch with Sam, 1:00/ });
+  await expect(block).toBeVisible();
+  await expect(foot()).toHaveValue('');
+  expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain(`DTSTART:${ics(today())}T130000`);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-desk.png') });
+  // The field still has the keyboard: Ctrl+Z there takes the event back.
+  await foot().press('Control+z');
+  await expect(block).toHaveCount(0);
+
+  // The whole form too: Ctrl+N and Enter, then Undo in the bar, also once its line has gone; and Ctrl+Z.
+  const undo = shell().locator('.one-bar').getByRole('button', { name: 'Undo', exact: true });
+  const tea = page().getByRole('button', { name: /^Tea with Ana/ });
+  const viaForm = async () => {
+    await foot().blur();
+    await shell().keyboard.press('n');
+    const title = shell().getByRole('dialog', { name: 'New event' }).getByRole('textbox', { name: 'Title' });
+    await title.fill('Tea with Ana today 3pm');
+    await title.press('Enter');
+    await expect(tea).toBeVisible();
+  };
+  await viaForm();
+  await page().locator('.ui-undo').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page().locator('.ui-undo')).toHaveCount(0);
+  await undo.click();
+  await expect(tea).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await viaForm();
+  await shell().keyboard.press('Control+z');
+  await expect(tea).toHaveCount(0);
+});
+
+test('with the Desk on, an event opens beside itself with everything it can do, and a small window shows the day and the next', async () => {
+  const dir = path.join(userData, 'workspace', 'calendar');
+  fs.mkdirSync(dir, { recursive: true });
+  const next = new Date(); next.setDate(next.getDate() + 1);
+  const event = (id: string, d: string, name: string) => `BEGIN:VEVENT\r\nUID:${id}\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:${ics(d)}T130000\r\nDTEND:${ics(d)}T143000\r\nSUMMARY:${name}\r\nEND:VEVENT\r\n`;
+  fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\n${event('a', today(), 'Design review')}${event('b', day(next), 'Motor call')}END:VCALENDAR\r\n`);
+  await onDesk();
+  await page().press('d');
+  await expect(page().locator('.cal-column')).toHaveCount(1);
+  await page().getByRole('button', { name: /^Design review/ }).click();
+  const card = shell().getByRole('dialog', { name: 'Event', exact: true });
+  await card.getByRole('button', { name: 'More for this event' }).click();
+  await expect(shell().getByRole('menuitem', { name: /Duplicate/ })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: /Use in/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  await resizeWindow(mobius!.app, 760, 760);
+  await expect(page().locator('.cal-column')).toHaveCount(2);
+  await expect(page().locator('.cal-column').nth(0).getByRole('button', { name: /^Design review/ })).toBeVisible();
+  await expect(page().locator('.cal-column').nth(1).getByRole('button', { name: /^Motor call/ })).toBeVisible();
+  // The view is a name in the bar there; a press lists all five.
+  await shell().getByRole('button', { name: 'View: Day' }).click();
+  await shell().getByRole('menu').getByText('Agenda', { exact: true }).click();
+  await expect(page().locator('.cal-agenda')).toBeVisible();
 });

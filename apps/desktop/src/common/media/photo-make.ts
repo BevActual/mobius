@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ImageModelChoice } from '@mobius/shared';
 
-/** The gateway name of what runs on this computer, as the core gives it (crates/mobius-host/src/making/on_card.rs): free, and nothing is sent. */
+/** The gateway name of what runs on this computer, as the core gives it (crates/mobius-center/src/making/on_card.rs): free, and nothing is sent. */
 export const HERE = 'device';
 
 /** The album pictures made here are kept in as soon as they are made. */
@@ -104,7 +104,7 @@ export function usePhotoMake(refresh: () => Promise<unknown>) {
     return window.mobius.providers?.onChanged(() => void loadModels());
   }, [open, loadModels]);
   const model = models?.find((m) => modelKey(m) === chosen) ?? null;
-  /** The same choice as Settings, AI model, Pictures. */
+  /** The same choice as Settings, Models, Pictures. */
   const choose = useCallback(async (m: ImageModelChoice) => {
     const done = await window.mobius.providers?.useImages?.(m.gateway, m.model).catch((e: Error) => ({ ok: false as const, error: e.message }));
     if (done?.ok) { setProblem(''); await loadModels(); } else setProblem(done?.error ?? 'That cannot be set here.');

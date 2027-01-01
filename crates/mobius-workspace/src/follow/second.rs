@@ -337,6 +337,8 @@ pub fn look(all: &Known<'_>, going: &Going<'_>) -> Value {
         out.extend(nothing_attached(all, going));
     }
     out.truncate(MOST);
+    // What can be worked out again needs no other place to say otherwise, and has a room of its own.
+    out.extend(super::worked::chances(going.text));
     json!(out)
 }
 

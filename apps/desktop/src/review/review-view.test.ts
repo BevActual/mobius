@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { appOf, countByApp, dayOf, filterTurns, gatherTurns } from './review-view';
+import { countByApp, dayOf, filterTurns, gatherTurns } from './review-view';
+import { appOf } from '../things';
 
 const turn = (start: string, when: number, files: string[]) => ({ start, ended: true, when, ask: `ask ${start}`, files });
 

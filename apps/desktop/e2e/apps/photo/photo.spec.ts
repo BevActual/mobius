@@ -12,6 +12,9 @@ import { callsTool, says, startModel, type ModelFixture, type ModelReply } from 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEAgMAAADUn3btAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAJUExURX+z5m+PTv///yURNH0AAAABYktHRAJmC3xkAAAAB3RJTUUH6gsICzIQNf0gTgAAABBJREFUCNdjYGBgYAhlCAUAAVwAq6n8OZAAAAAASUVORK5CYII=', 'base64');
 const WARM = { version: 1, adjustments: [{ id: 'a1', name: 'Warm the hills', warmth: 40, area: { kind: 'below', at: 0.5, soft: 0.1 } }] };
 
+// With the Desk on (MOBIUS_DESK=on) Photo has no side bar and its settings stand in a card, tried here with all of them showing.
+const DESK = process.env.MOBIUS_DESK !== 'off';
+
 let fixture: Fixture;
 let model: ModelFixture | undefined;
 let mobius: Launched | undefined;
@@ -21,6 +24,7 @@ test.beforeEach(async () => {
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-photo-'));
   fs.mkdirSync(album(), { recursive: true });
   fs.writeFileSync(path.join(album(), 'coastline.png'), PNG);
+  if (DESK) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -39,7 +43,31 @@ const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
 /** The tools in the bar, by name, in order. */
 const words = () => tools().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
 /** Chooses one of the ways to edit. */
-const edit = (name: string) => tools().getByRole('radio', { name, exact: true }).click();
+const edit = async (name: string) => {
+  if (!DESK || name !== 'Fill') { await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click(); return; }
+  await shell().getByRole('button', { name: /^More(: .*)?$/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: /^Fill/ }).click();
+};
+/** The albums: at the left, or with the Desk on opened from the keys. */
+const albumList = async (): Promise<Locator> => {
+  if (!DESK) return shell().getByRole('region', { name: 'Albums' });
+  const list = shell().locator('.ui-panel[data-panel="list"]');
+  if (!(await list.isVisible())) await shell().keyboard.press('Control+\\');
+  await expect(list).toBeVisible();
+  return list;
+};
+/** The way to edit that is chosen: a radio, or with the Desk on Fill behind More. */
+const nowEditing = (name: string) => (DESK && name === 'Fill' ? expect(shell().getByRole('button', { name: 'More: Fill' })).toBeVisible() : expect(shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true })).toBeChecked());
+/** Another app from Ctrl+K, by its keys. */
+async function openDeck(): Promise<void> {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(DESK ? 'Kickoff' : 'Slides');
+  if (DESK) await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Kickoff/);
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Deck: Kickoff' })).toBeVisible();
+  // From the Desk's field the keys are not in the deck yet.
+  if (DESK) await shell().getByRole('button', { name: 'Slide 1: Kickoff' }).click();
+}
 /** Export opens with the settings as they were; its own Export saves. */
 const exportBox = (): Locator => shell().getByRole('dialog', { name: /^Export (this photo|\d+ photos)$/ });
 async function exportNow(): Promise<void> {
@@ -49,16 +77,17 @@ async function exportNow(): Promise<void> {
 
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: DESK, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
   // Wide enough for the photo, Adjust in the inspector and Mobius side by side (narrower, they take turns over the page).
   await resizeWindow(mobius.app, 1440, 900);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Photo');
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('img', { name: 'The photo with edits' })).toBeVisible();
+  if (DESK) await shell().getByRole('button', { name: 'All settings', exact: true }).click();
 }
 
 test('adjustments are kept beside the photo, which never changes, and Export saves a new picture', async () => {
@@ -117,13 +146,13 @@ test('photos are renamed, moved and deleted with their edits, and come back from
   const porto = path.join(userData, 'workspace', 'photos', 'Porto');
   await expect.poll(() => fs.existsSync(path.join(porto, 'shore.png.edits.json'))).toBe(true);
 
-  await shell().getByRole('region', { name: 'Albums' }).getByRole('button', { name: /Porto/ }).click();
+  await (await albumList()).getByRole('button', { name: /Porto/ }).click();
   const inPorto = shell().getByRole('list', { name: 'Photos in Porto' });
   await inPorto.getByRole('button', { name: 'shore.png' }).focus();
   await shell().keyboard.press('Delete');
   await expect.poll(() => fs.existsSync(path.join(porto, 'shore.png'))).toBe(false);
 
-  await shell().getByRole('button', { name: /Recently Deleted/ }).click();
+  await (await albumList()).getByRole('button', { name: /Recently Deleted/ }).click();
   const bin = shell().getByRole('list', { name: 'Photos in Recently Deleted' });
   await bin.getByRole('button', { name: 'shore.png from Porto' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Recover' }).click();
@@ -360,17 +389,17 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await start();
   type Edits = { adjustments: { name: string; warmth?: number }[]; geometry?: { flip?: boolean }; rating?: number; keywords?: string[] };
   const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as Edits : null; };
-  await expect(tools().getByRole('button', { name: 'Paste edits' })).toBeDisabled();
+  if (!DESK) await expect(tools().getByRole('button', { name: 'Paste edits' })).toBeDisabled();
   // Copy, with the crop too.
   await runTool(shell(), 'Choose which edits to copy…');
   const box = shell().getByRole('dialog', { name: 'Copy edits' });
   await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
   await box.getByRole('checkbox', { name: 'Crop, straighten and lens' }).click();
   await box.getByRole('button', { name: 'Copy', exact: true }).click();
-  await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
+  if (!DESK) await expect(shell().getByRole('button', { name: 'Paste edits' })).toHaveAttribute('title', /^Paste 1 adjustment and the crop/);
   // On the next photo, Paste puts them on; its stars are its own.
   await shell().getByRole('button', { name: 'Next photo' }).click();
-  await shell().getByRole('button', { name: 'Paste edits' }).click();
+  await runTool(shell(), 'Paste edits');
   await expect.poll(() => read('harbour.png')?.adjustments.map((a) => a.warmth)).toEqual([30]);
   expect(read('harbour.png')!.geometry?.flip).toBe(true);
   expect(read('harbour.png')!.rating).toBeUndefined();
@@ -533,7 +562,7 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
     expect(asked[0]).toContain('a small red boat');
     await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images?.[0] : null)).toMatchObject({ name: 'Fill: a small red boat', file: '.layers/coastline fill.png', x: 0.5, y: 0.5, w: 1 });
     // Kept out of the album: it holds the one photo still.
-    await expect(shell().locator('.photo-meta').first()).toHaveText('1 of 1');
+    await expect(DESK ? tools().getByRole('status') : shell().locator('.photo-meta').first()).toHaveText('1 of 1');
     await expect(fill.getByRole('group', { name: 'The fill' })).toContainText('Fill: a small red boat');
     // Try another takes that one away and fills again; Discard leaves the photo as it was.
     await fill.getByRole('button', { name: 'Try another' }).click();
@@ -616,7 +645,7 @@ test('Make pictures: several at once from words, kept in Made by Mobius with the
     // Change a part opens it with Fill.
     await takes.getByRole('listitem').nth(1).hover();
     await takes.getByRole('listitem').nth(1).getByRole('button', { name: 'Change a part' }).click();
-    await expect(tools().getByRole('radio', { name: 'Fill' })).toBeChecked();
+    await nowEditing('Fill');
   } finally {
     images.close();
   }
@@ -868,7 +897,7 @@ test('photo info and dates: Info shows when and how a photo was taken, All Photo
   await shell().keyboard.press('Escape');
   await shell().keyboard.press('Escape');
   // All Photos: every album's photos, newest first, under the month each was taken in.
-  await shell().getByRole('button', { name: /^All Photos/ }).click();
+  await (await albumList()).getByRole('button', { name: /^All Photos/ }).click();
   const grid = shell().getByRole('list', { name: 'Photos in All Photos' });
   await expect(grid.getByRole('heading')).toHaveCount(2);
   await expect(grid.getByRole('heading').last()).toContainText('2025');
@@ -878,7 +907,7 @@ test('photo info and dates: Info shows when and how a photo was taken, All Photo
   await expect(shell().getByRole('button', { name: 'Back to All Photos' })).toBeVisible();
   await shell().keyboard.press('Escape');
   // An album by date taken: the photo from 2025 comes before the one made today.
-  await shell().getByRole('button', { name: /^Lisbon \d/ }).click();
+  await (await albumList()).getByRole('button', { name: /^Lisbon \d/ }).click();
   const lisbon = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(lisbon.getByRole('button').first()).toHaveAccessibleName(/coastline/);
   await shell().getByRole('button', { name: /^Sort by: / }).click();
@@ -1115,7 +1144,7 @@ test('a smart album gathers photos from every album that match its rules, and ke
   fs.writeFileSync(path.join(porto, 'bridge.png.edits.json'), JSON.stringify({ version: 1, adjustments: [], rating: 4 }));
   await start();
   await shell().keyboard.press('Escape');
-  await shell().getByRole('button', { name: 'New smart album' }).click();
+  await (await albumList()).getByRole('button', { name: 'New smart album' }).click();
   const sheet = shell().getByRole('dialog', { name: 'New smart album' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Best');
   // A new smart album starts with Stars at least ★★★★: two photos match.
@@ -1130,10 +1159,10 @@ test('a smart album gathers photos from every album that match its rules, and ke
   const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'photos', '.smart.json'), 'utf8'));
   expect(kept()).toEqual([{ name: 'Best', match: 'all', rules: [{ field: 'rating', value: '5' }] }]);
   // Rating another photo puts it in by itself.
-  await shell().getByRole('button', { name: /^All Photos/ }).click();
+  await (await albumList()).getByRole('button', { name: /^All Photos/ }).click();
   await shell().getByRole('list', { name: 'Photos in All Photos' }).getByRole('button', { name: 'bridge.png' }).focus();
   await shell().keyboard.press('5');
-  const row = shell().getByRole('button', { name: /^Best/ });
+  const row = (await albumList()).getByRole('button', { name: /^Best/ });
   await expect(row).toContainText('2');
   // Its menu deletes it, and only its rules go.
   await row.click({ button: 'right' });
@@ -1394,11 +1423,19 @@ test('the bar follows what is open: five ways to edit a photo with their own too
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `photo-${name}.png`) });
   };
-  await expect(tools().getByRole('radio')).toHaveText(['Adjust', 'Filters', 'Crop', 'Retouch', 'Fill']);
-  expect(await words()).toEqual(['Auto', 'Compare before and after', 'Copy edits', 'Paste edits']);
-  await expect(tools().getByRole('radio', { name: 'Adjust' })).toBeChecked();
-  await edit('Crop');
-  await expect.poll(words).toEqual(['Rotate left', 'Flip', 'Compare before and after', 'Copy edits', 'Paste edits']);
+  await nowEditing('Adjust');
+  if (DESK) {
+    // The ways to edit and their own tools are in the card; the bar has the way back, Compare and Pick.
+    await expect(tools().getByRole('radio')).toHaveCount(0);
+    expect(await words()).toEqual(['Compare before and after', 'Pick']);
+    await edit('Crop');
+    await expect(shell().getByRole('region', { name: 'Crop' }).getByRole('button', { name: 'Rotate left' })).toBeVisible();
+  } else {
+    await expect(tools().getByRole('radio')).toHaveText(['Adjust', 'Filters', 'Crop', 'Retouch', 'Fill']);
+    expect(await words()).toEqual(['Auto', 'Compare before and after', 'Copy edits', 'Paste edits']);
+    await edit('Crop');
+    await expect.poll(words).toEqual(['Rotate left', 'Flip', 'Compare before and after', 'Copy edits', 'Paste edits']);
+  }
   await edit('Adjust');
   await shot('edit');
   await runTool(shell(), 'Take a snapshot');
@@ -1473,6 +1510,7 @@ test('color labels mark photos with keys 6 to 9 and filter the grid; Find duplic
 });
 
 test('one photo open keeps its albums at the left; put away while editing, they stay away there and are back with the album', async () => {
+  test.skip(DESK, 'Photo has no side bar with the Desk on: photo-card.spec.ts');
   await start();
   const albums = shell().locator('section.ui-panel[data-panel="list"]');
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
@@ -1501,7 +1539,6 @@ test('one photo open keeps its albums at the left; put away while editing, they 
 test('Ctrl+F goes to the search box, bringing the albums back when they are put away', async () => {
   await start();
   const search = shell().getByRole('searchbox', { name: 'Search albums' });
-  await shell().keyboard.press('Control+\\');
   await expect(search).toHaveCount(0);
   await shell().keyboard.press('Control+f');
   await expect(search).toBeFocused();
@@ -1571,10 +1608,7 @@ test('a subject copied from a photo is pasted onto a slide, with nothing round i
   await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
   await shell().getByRole('menuitem', { name: 'Copy subject' }).click({ timeout: 60_000 });
   await expect(shell().getByText('Subject copied, ready to paste.')).toBeVisible();
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
-  await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('region', { name: 'Deck: Kickoff' })).toBeVisible();
+  await openDeck();
   await shell().keyboard.press('Control+v');
   await expect(shell().locator('.slides-canvas img.slide-picture')).toBeVisible();
   // It stands whole on the slide, where a photo would fill its place.
@@ -1622,10 +1656,7 @@ test('the photo as edited is copied onto a slide, from the open photo and from i
   await shell().getByRole('menuitem', { name: 'Copy photo' }).click();
   await expect(shell().getByText('Copied, ready to paste.')).toBeVisible();
   expect(await light('clipboard')).toBeLessThan(asItCame - 5);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
-  await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('region', { name: 'Deck: Kickoff' })).toBeVisible();
+  await openDeck();
   await shell().keyboard.press('Control+v');
   await expect(shell().locator('.slides-canvas img.slide-picture')).toBeVisible();
   await expect.poll(() => fs.readFileSync(path.join(decks, 'Kickoff.md'), 'utf8')).toMatch(/!\[\]\(Kickoff%20files\/.+\.png\)/);
@@ -1662,13 +1693,15 @@ test('Export saves in a folder on this computer once one is chosen, and remember
 });
 
 test('a photo is seen on the paper, whichever apps were opened before', async () => {
+  // With the Desk on an app opens on a thing, so there is one of each to open.
+  if (DESK) for (const [at, text] of [['docs/Harbor plan.md', '# Harbor plan\n'], ['sheets/Numbers.csv', 'a,b\n1,2\n']] as const) { const to = path.join(userData, 'workspace', at); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text); }
   await start();
   // Docs and Sheets hide the whole window on paper but for their own page; their styles stay once they were opened.
-  for (const app of ['Docs', 'Sheets', 'Photo']) {
+  for (const [app, find] of DESK ? [['Docs', 'Harbor plan'], ['Sheets', 'Numbers'], ['Photo', 'Photo']] as const : [['Docs', 'Docs'], ['Sheets', 'Sheets'], ['Photo', 'Photo']] as const) {
     await shell().keyboard.press('Control+k');
-    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
-    await shell().keyboard.press('Enter');
-    await expect(shell().getByRole('banner').getByRole('button', { name: new RegExp(`${app}\\. Go to another app`) })).toBeVisible();
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(find);
+    if (DESK) await shell().getByRole('option', { name: new RegExp(`^${find}`) }).first().click(); else await shell().keyboard.press('Enter');
+    await expect(DESK ? shell().locator(`.ui-panels[data-app="${app.toLowerCase()}"]`).first() : shell().getByRole('banner').getByRole('button', { name: new RegExp(`${app}\\. Go to another app`) })).toBeVisible();
   }
   await shell().evaluate((keep) => {
     window.print = () => {

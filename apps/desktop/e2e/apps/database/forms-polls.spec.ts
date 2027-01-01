@@ -43,7 +43,7 @@ const shell = () => mobius!.shell;
 const form = (name: string) => JSON.parse(fs.readFileSync(formFile(name), 'utf8')) as Form;
 const rows = (name: string) => (fs.existsSync(answersFile(name)) ? fs.readFileSync(answersFile(name), 'utf8').trim().split('\n') : []);
 const view = (name: string): Locator => shell().getByRole('region', { name: `Forms: ${name}` });
-const show = (name: string) => shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: new RegExp(`^${name}`) }).click();
+const show = (name: 'Fill in' | 'Answers') => runTool(shell(), name === 'Fill in' ? 'Fill it in yourself' : 'All answers as a table');
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -90,6 +90,7 @@ test('a meeting-times poll is started, answered twice, shows its results, picks 
   expect(rows('Meeting times')[2]).toContain(`Ben,${times[1]}`);
 
   await show('Answers');
+  await view('Meeting times').getByRole('radio', { name: 'Summary' }).click();
   const best = view('Meeting times').getByRole('list', { name: 'Who can make each time' }).getByRole('listitem').nth(1);
   await expect(best).toContainText('Best');
   await expect(best).toContainText('1 yes · 1 if need be');

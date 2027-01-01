@@ -32,7 +32,7 @@ impl Bridge {
             ("sound", "singSetup") => Ok(self.device_sing.setup()),
             ("sound", "singCancel") => Ok(self.device_sing.cancel()),
             ("sound", "singRemove") => Ok(self.device_sing.remove()),
-            // Settings, AI model, Hearing, on this computer (docs/design/audio-understanding.md).
+            // Settings, Models, Hearing, on this computer (docs/design/audio-understanding.md).
             ("sound", "listeningStatus") => Ok(self.device_listener.status()),
             ("sound", "listeningSetup") => Ok(self.device_listener.setup()),
             ("sound", "listeningCancel") => Ok(self.device_listener.cancel()),

@@ -33,7 +33,7 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null; /** What it goes with elsewhere in Mobius: the email it came from, its document, its task. */ with?: CalendarWith[] }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null; /** What it goes with elsewhere in Mobius: the email it came from, its document, its task. */ with?: CalendarWith[]; /** Changed in the way of the space being tried (docs/design/both-ways.md), and nowhere real. */ way?: boolean }
 /** Something an event goes with. */
 export interface CalendarWith { kind: 'mail' | 'task' | 'doc' | 'note' | 'page'; /** An email's id, a document's name or a note's path, a web address; for a task, its list and its words as `list/words`. */ id: string; title: string }
 /** A team conversation an event's call is in: the team's chat account and the room. */
@@ -98,6 +98,8 @@ export interface CalendarBridge {
   tasks?: {
     lists(): Promise<TaskListInfo[] | NotesFailure>;
     read(list: string): Promise<TaskList | NotesFailure>;
+    /** A list as it really is, while another way of the space is shown (docs/design/both-ways.md). */
+    real?(list: string): Promise<TaskList | NotesFailure>;
     createList(name: string): Promise<{ name: string } | NotesFailure>;
     /** `under`: the task it goes under, as a subtask. */
     /** `heading`: the heading whose section it goes at the end of. With headings and neither, it goes above the first. */
@@ -120,6 +122,8 @@ export interface CalendarBridge {
     restoreList?(list: string, text: string): Promise<{ name: string } | NotesFailure>;
     clearDone(list: string): Promise<TaskList | NotesFailure>;
     onChanged(listener: (change: TasksChanged) => void): () => void;
+    /** A list's file was saved, by another program or by Mobius itself: the lists may read differently now. */
+    onDisk?(listener: () => void): () => void;
   };
   /** The address book: the Contacts app, and the person cards in Mail and Calendar. Only the Tauri shell has it. */
   contacts?: {
@@ -159,6 +163,9 @@ export interface CalendarBridge {
     calendars(): Promise<string[] | NotesFailure>;
     /** Between two days, both included. */
     events(from: string, to: string): Promise<CalendarEvent[] | NotesFailure>;
+    /** The same, as Calendar shows them: with another way of a space on screen (docs/design/both-ways.md), its events lie
+     * over the real ones and a change stays in it. Everything outside Calendar is about the real events. */
+    shown?: Pick<NonNullable<CalendarBridge['calendar']>, 'events' | 'add' | 'update' | 'remove'>;
     create(name: string): Promise<{ name: string } | NotesFailure>;
     /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
      * shared folder's id, for serverSync.teamShare / teamShareGroup. */

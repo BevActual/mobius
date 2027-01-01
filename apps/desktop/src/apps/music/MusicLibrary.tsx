@@ -25,6 +25,7 @@ const collectionName = (i: number) => (i === 0 ? 'Favorites' : `${COLLECTION_COL
 const PLACE_MARKS: Record<LibraryCategory, MarkKind> = { all: 'all', sounds: 'sound', drums: 'drums', instruments: 'keys', clips: 'clip', midi: 'midi', effects: 'effect', devices: 'device' };
 const STORE = 'mobius.music.collections';
 const PLACE = 'mobius.music.browser-place';
+const INTO = 'mobius.music.library.into';
 const PREVIEW = 'mobius.music.preview';
 
 function load<T>(key: string, empty: T): T {
@@ -56,7 +57,11 @@ function audition(item: LibraryItem, key: string, db: number) {
 }
 
 /** Where the Browser is: a Library category, a collection (by its key, 1 to 7), or the Songs place. */
-type Place = LibraryCategory | `c${number}` | 'songs' | 'templates' | 'samples' | 'make' | 'plugins';
+type Place = LibraryCategory | `c${number}` | 'templates' | 'samples' | 'make' | 'plugins';
+
+/** In one column, the kinds of effect are one place, and an instrument saved from the Workbench is among the instruments. */
+const slimPlace = (place: Place): Place => (place === 'midi' || place === 'devices' ? 'effects' : place === 'templates' ? 'all' : place);
+const inSlim = (it: LibraryItem, category: string) => category === 'all' || category === (it.category === 'midi' || it.category === 'devices' ? (it.device?.for === 'instrument' ? 'instruments' : 'effects') : it.category);
 
 /** A song template the Templates place lists: Mobius's own or one you saved, by its id there. */
 export interface BrowserTemplate { id: string; name: string; line: string; own: boolean }
@@ -64,11 +69,13 @@ export interface BrowserTemplate { id: string; name: string; line: string; own: 
 /**
  * Music's Browser, after Live 12's (docs/reference/music-parity.md, "The Library panel"; Live 12 manual, Working with
  * the Browser): search on top, then the sidebar (Collections, Library, Places) beside the results (tag filters, then
- * Name and Type), and the preview strip with Similar sounds at the foot. Songs is a Place, holding the songs list.
+ * Name and Type), and the preview strip with Similar sounds at the foot.
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, templates }: {
+export function MusicLibrary({ songKey, songTime, target, onUse, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, onMakeOpened, templates, slim = false }: {
+  /** One column at the left of the song, with the Desk on: the places first, then what is in the one pressed. */
+  slim?: boolean;
   /** Song templates (Live 12's Templates label), Mobius's and yours: choosing one starts a new song from it. */
   templates?: { items: readonly BrowserTemplate[]; onUse: (id: string) => void };
   /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
@@ -77,6 +84,8 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   makeSong?: ReactNode;
   /** Changed to open Make from outside. */
   openMake?: number;
+  /** Told once it has, where this panel comes and goes: the next time it opens as it was left. */
+  onMakeOpened?: (() => void) | undefined;
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
   plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
   /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
@@ -92,11 +101,9 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   /** The chosen track, named for the tooltips; null when the song has none. */
   target: { name: string; drums: boolean } | null;
   onUse: (item: LibraryItem) => void;
-  /** The songs list, shown when the Songs place is chosen. */
-  songs?: ReactNode;
 }) {
-  const [place, setPlace] = useState<Place>(() => load<Place>(PLACE, 'all'));
-  const category: LibraryCategory | `c${number}` = place === 'songs' || place === 'templates' || place === 'samples' || place === 'make' || place === 'plugins' ? 'all' : place;
+  const [place, setPlace] = useState<Place>(() => { const was = load<Place>(PLACE, 'all'); return !slim ? ((was as string) === 'songs' ? 'all' : was) : localStorage.getItem(INTO) === '1' ? slimPlace(was) : 'all'; });
+  const category: LibraryCategory | `c${number}` = place === 'templates' || place === 'samples' || place === 'make' || place === 'plugins' ? 'all' : place;
   // The Plug-ins place: the one chosen, and what happened when one was put on a track.
   const [pluginAt, setPluginAt] = useState<string | null>(null);
   const [pluginNote, setPluginNote] = useState<string | null>(null);
@@ -130,6 +137,18 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
     setPluginNote(`Starting ${p.name}…`);
     void onUsePlugin(p).then((why) => setPluginNote(why ?? (isInstrument(p) ? `${target && !target.drums ? target.name : 'A new track'} plays ${p.name}` : `Added to ${target?.name ?? 'the track'}`)));
   };
+  // In one column a place is gone into and out of again; searching shows what is found wherever it is.
+  const [into, setInto] = useState(() => localStorage.getItem(INTO) === '1');
+  const root = useRef<HTMLDivElement>(null);
+  /** Into a place, or out to all of them; the keyboard follows, as the row it was on is gone. */
+  const go = (to: Place | null) => {
+    const from = place;
+    setInto(to !== null);
+    keep(INTO, to ? 1 : 0);
+    setPlace(to ?? 'all');
+    window.requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(to ? '.studio-browser-back' : `.studio-browser-place[data-place="${from}"]`)?.focus());
+  };
+  const inside = !slim || into || query.trim() !== '';
   const [picks, setPicks] = useState<TagPicks>({});
   const [collections, setCollections] = useState<Collections>(() => load(STORE, {}));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -138,7 +157,7 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   useEffect(() => keep(STORE, collections), [collections]);
   useEffect(() => keep(PREVIEW, preview), [preview]);
   useEffect(() => keep(PLACE, place), [place]);
-  useEffect(() => { if (openMake) setPlace('make'); }, [openMake]);
+  useEffect(() => { if (openMake) { if (slim) go('make'); else setPlace('make'); onMakeOpened?.(); } }, [openMake]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Devices saved from the Workbench, read again when one is saved.
   const [saved, setSaved] = useState<readonly LibraryItem[]>(savedDevices);
@@ -159,9 +178,16 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   };
   const inCollection = category.startsWith('c') ? Number(category.slice(1)) : 0;
   const results = useMemo(() => {
-    const found = search([...LIBRARY, ...saved], inCollection ? 'all' : (category as LibraryCategory), query, picks);
-    return inCollection ? found.filter((it) => collections[it.id]?.includes(inCollection)) : found;
-  }, [category, inCollection, query, picks, collections, saved]);
+    const found = search([...LIBRARY, ...saved], inCollection || slim ? 'all' : (category as LibraryCategory), query, picks);
+    return inCollection ? found.filter((it) => collections[it.id]?.includes(inCollection)) : slim ? found.filter((it) => inSlim(it, category)) : found;
+  }, [category, inCollection, query, picks, collections, saved, slim]);
+  // In one column only the tags something here has are offered: effects have none.
+  const tagGroups = useMemo(() => {
+    const groups = TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags as readonly string[] }));
+    if (!slim) return groups;
+    const here = [...LIBRARY, ...saved].filter((it) => (inCollection ? collections[it.id]?.includes(inCollection) : inSlim(it, category)));
+    return groups.map((g) => ({ ...g, tags: g.tags.filter((t) => here.some((it) => it.tags[g.id]?.includes(t))) })).filter((g) => g.tags.length > 0);
+  }, [slim, saved, inCollection, collections, category]);
   const item = results.find((it) => it.id === chosen) ?? null;
   const shape = useMemo(() => (item ? previewShape(item) : null), [item]);
   const seconds = shape ? Math.max(1, Math.round(shape.seconds)) : 0;
@@ -175,7 +201,7 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   const afterFocus = (id: string) => window.requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus());
   /** Similar sounds, as in Live 12: the same kind with the same tags, the chosen one first. */
   const similar = (it: LibraryItem) => {
-    setPlace(it.category);
+    if (slim) go(slimPlace(it.category)); else setPlace(it.category);
     setQuery('');
     setPicks(Object.fromEntries(Object.entries(it.tags).filter(([, t]) => t.length > 0)));
     afterFocus(it.id);
@@ -195,38 +221,48 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   };
 
   const row = (id: Place, label: ReactNode, name: string, count?: number) => (
-    <li key={id}><button type="button" className="studio-browser-place" aria-current={place === id || undefined} aria-label={name} onClick={() => setPlace(id)}>
-      {label}{count ? <span className="studio-browser-count">{count}</span> : null}
+    <li key={id}><button type="button" className="studio-browser-place" aria-current={(!slim && place === id) || undefined} aria-label={name} data-place={id} onClick={() => { if (!slim) { setPlace(id); return; } setPicks({}); go(id); }}>
+      {label}{count ? <span className="studio-browser-count">{count}</span> : null}{slim && <svg className="studio-browser-go" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>}
     </button></li>
   );
   const useTitle = (it: LibraryItem) => (it.device ? (it.device.for === 'instrument' ? (target ? `Play ${target.name} with it` : 'Add as a new track') : target ? `Add to ${target.name}` : 'Add on a new track') : it.clip ? (target && (it.clip.instrument === 'drums') === target.drums ? `Add to ${target.name}, after its clips` : 'Add on a new track') : it.effect || it.midiEffect ? (target ? `Add to ${target.name}` : 'Add a track first') : target && (it.instrument === 'drums') === target.drums ? `Put on ${target.name}` : 'Add as a new track');
-  return (
-    <div className="studio-library" role="region" aria-label="Library"
-      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); if (place === 'songs') setPlace('all'); e.currentTarget.querySelector<HTMLInputElement>('.studio-library-search input, .studio-library-search')?.focus(); } }}>
-      <div className="studio-library-head">
-        <span className="studio-library-search"><SidebarSearch label="Search the library" value={query} onChange={(q) => { setQuery(q); if (place === 'songs' && q) setPlace('all'); }} /></span>
-        {/* Raw and the preview volume live here, so the preview strip stays one line. */}
-        <Menu label="Browser options" entries={[
-          { label: 'Raw (its own tempo, once)', checked: preview.raw, run: () => setPreview((p) => ({ ...p, raw: !p.raw })) },
-          ...[0, -6, -12, -18].map((db, i) => ({ label: `Preview volume ${db === 0 ? '0' : `−${-db}`} dB`, checked: preview.db === db, separated: i === 0, run: () => setPreview((p) => ({ ...p, db })) })),
-        ]} trigger={<button type="button" className="ui-icon-button studio-browser-more" aria-label="Browser options" title="Browser options: Raw, preview volume"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg></button>} />
-      </div>
-      <div className="studio-browser-cols">
-        <nav className="studio-browser-side" aria-label="Places">
+  const placeName = slim && place === 'effects' ? 'Effects' : place.startsWith('c') && /^c\d$/.test(place) ? collectionName(Number(place.slice(1)) - 1) : CATEGORIES.find((c) => c.id === place)?.name ?? { templates: 'Templates', samples: 'Samples', make: 'Make', plugins: 'Plug-ins' }[place as string] ?? 'All';
+  const kept = <>
           <p className="studio-browser-title">Collections</p>
-          <ul>{COLLECTION_COLORS.map((c, i) => row(`c${i + 1}`, <><Dot color={c} /><span>{collectionName(i)}</span></>, `${collectionName(i)} (collection ${i + 1})`, counts[i]))}</ul>
-          <p className="studio-browser-title">Library</p>
-          <ul>{CATEGORIES.map((c) => row(c.id, <><Mark kind={PLACE_MARKS[c.id]} /><span>{c.name}</span></>, c.name))}</ul>
-          <p className="studio-browser-title">Places</p>
+          <ul>{COLLECTION_COLORS.map((c, i) => (slim && !counts[i] ? null : row(`c${i + 1}`, <><Dot color={c} /><span>{collectionName(i)}</span></>, `${collectionName(i)} (collection ${i + 1})`, counts[i])))}</ul>
+  </>;
+  // Raw and the preview volume live here, so the preview strip stays one line.
+  const options = (
+    <Menu label="Browser options" entries={[
+      { label: 'Raw (its own tempo, once)', checked: preview.raw, run: () => setPreview((p) => ({ ...p, raw: !p.raw })) },
+      ...[0, -6, -12, -18].map((db, i) => ({ label: `Preview volume ${db === 0 ? '0' : `−${-db}`} dB`, checked: preview.db === db, separated: i === 0, run: () => setPreview((p) => ({ ...p, db })) })),
+    ]} trigger={<button type="button" className="ui-icon-button studio-browser-more" aria-label="Browser options" title="Browser options: Raw, preview volume"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg></button>} />
+  );
+  return (
+    <div ref={root} className="studio-library" role="region" aria-label="Library" data-slim={slim || undefined} data-into={(into && !query.trim() && !['all', 'effects'].includes(place)) || undefined}
+      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); e.currentTarget.querySelector<HTMLInputElement>('.studio-library-search input, .studio-library-search')?.focus(); } }}>
+      <div className="studio-library-head">
+        <span className="studio-library-search"><SidebarSearch label="Search the library" value={query} onChange={setQuery} /></span>
+        {!slim && options}
+      </div>
+      {slim && inside && <div className="studio-browser-at"><button type="button" className="studio-browser-back" aria-label={`Back to all places from ${placeName}`} onClick={() => { setQuery(''); setPicks({}); go(null); }}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 4 6 8l4 4" /></svg>{query.trim() && !into ? 'Everything' : placeName}
+      </button>{options}</div>}
+      <div className="studio-browser-cols">
+        {(!slim || !inside) && <nav className="studio-browser-side" aria-label="Places">
+          {!slim && kept}
+          {!slim && <p className="studio-browser-title">Library</p>}
+          <ul>{CATEGORIES.filter((c) => !slim || slimPlace(c.id) === c.id).map((c) => { const name = slim && c.id === 'effects' ? 'Effects' : c.name; return row(c.id, <><Mark kind={PLACE_MARKS[c.id]} /><span>{name}</span></>, name); })}</ul>
+          <p className="studio-browser-title">{slim ? 'Yours' : 'Places'}</p>
           <ul>
-            {songs && row('songs', <><Mark kind="songs" /><span>Songs</span></>, 'Songs')}
-            {templates && row('templates', <><Mark kind="template" /><span>Templates</span></>, 'Song templates', templates.items.length)}
+            {templates && !slim && row('templates', <><Mark kind="template" /><span>Templates</span></>, 'Song templates', templates.items.length)}
             {row('samples', <><Mark kind="audio" /><span>Samples</span></>, 'Samples in this song')}
             {row('make', <><Mark kind="make" /><span>Make</span></>, 'Make a sound from words')}
             {plugins && row('plugins', <><Mark kind="plugin" /><span>Plug-ins</span></>, 'Plug-ins on this computer', plugins.all.length)}
           </ul>
-        </nav>
-        {place === 'plugins' && plugins ? (
+          {slim && counts.some(Boolean) && kept}
+        </nav>}
+        {!inside ? null : place === 'plugins' && plugins ? (
           <div className="studio-browser-main">
             <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
             <ul className="studio-library-results" role="listbox" aria-label="Plug-ins">
@@ -304,9 +340,9 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
         ) : place === 'make' ? (
           <MusicMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
             onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} arrange={arrange} song={makeSong} />
-        ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
+        ) : (
           <div className="studio-browser-main">
-            <FilterBar groups={TAG_GROUPS.map((g) => ({ id: g.id, name: g.name, tags: g.tags }))} value={picks} onChange={setPicks} onClear={() => setQuery('')} />
+            {tagGroups.length > 0 && <FilterBar groups={tagGroups} value={picks} onChange={setPicks} onClear={() => setQuery('')} />}
             <div className="studio-library-cols" aria-hidden="true"><span>Name</span><span>Type</span></div>
             <ul ref={list} className="studio-library-results" role="listbox" aria-label="Results">
               {results.length === 0 && <li className="side-empty" role="presentation">{category === 'devices' && !query && saved.length === 0 ? 'No devices saved yet. Open a device in the Workbench and choose Save to library.' : 'Nothing matches.'}</li>}
@@ -319,7 +355,7 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
                   {(() => { const m = markOfItem(it); return <span className="studio-library-mark" style={{ '--tc': `var(--c-${m.color})` } as CSSProperties}><Mark kind={m.kind} /></span>; })()}
                   <span className="studio-library-name">{it.name}</span>
                   <span className="studio-library-dots">{(collections[it.id] ?? []).slice(0, 3).map((k) => <Dot key={k} color={COLLECTION_COLORS[k - 1]!} />)}</span>
-                  <span className="studio-library-kind">{it.device ? DEVICE_KIND(it.device) : KIND[it.category]}</span>
+                  <span className="studio-library-kind" data-own={(slim && !!it.device) || undefined}>{it.device ? (slim ? 'Yours' : DEVICE_KIND(it.device)) : KIND[it.category]}</span>
                 </li>
               ))}
             </ul>
@@ -329,11 +365,11 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
       {deviceMenu && createPortal(<ContextMenu x={deviceMenu.x} y={deviceMenu.y} label={deviceMenu.it.name} items={[{ action: 'delete', label: 'Remove from Library', danger: true, run: () => setRemoving(deviceMenu.it) }]} onClose={() => setDeviceMenu(null)} />, document.body)}
       <Confirm open={removing !== null} title={`Remove “${removing?.name ?? ''}” from the library?`} description="Its file goes from Devices. Songs that use it keep their own copy." action="Remove"
         onConfirm={() => { const it = removing; setRemoving(null); if (it) void removeDevice(it); }} onCancel={() => setRemoving(null)} />
-      <div className="studio-browser-foot">
+      {(!slim || (inside && item)) && <div className="studio-browser-foot">
         <PreviewStrip compact on={preview.on} onToggle={(on) => setPreview((p) => ({ ...p, on }))} raw={preview.raw} onRaw={(raw) => setPreview((p) => ({ ...p, raw }))}
           name={item?.name} {...(shape ? { peaks: shape.peaks, time: `0:${String(seconds).padStart(2, '0')}` } : {})} volume={preview.db} onVolume={(db) => setPreview((p) => ({ ...p, db }))} />
         <Button disabled={!item || item.category === 'effects' || item.category === 'midi' || item.category === 'devices'} title={item ? `Sounds like ${item.name}: the same kind, with the same tags` : 'Choose a sound first'} onClick={() => { if (item) similar(item); }}>Similar sounds</Button>
-      </div>
+      </div>}
     </div>
   );
 }

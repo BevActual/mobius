@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
+import { KEPT_OPEN } from './kept-open';
 
 /** The Rendered look: a red ball beside a white wall, a glass one, and a soft box over them. */
 type Obj = { id: string; material?: { colour: string; metal: number; rough: number; glass?: number; coat?: number }; light?: { type: string; size?: number }; camera?: { lens: number; fstop?: number; shutter?: number; focus?: number; exposure?: number } };
@@ -24,7 +25,7 @@ test.beforeEach(async () => {
     ],
   }));
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
@@ -38,7 +39,7 @@ const view = (): Locator => shell().getByRole('region', { name: '3D: Still life'
 const stage = (): Locator => view().locator('.scene-stage');
 const inspector = (): Locator => shell().locator('.scene-inspector');
 const part = (name: 'Look' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
-const tool = (name: string) => barTools(shell()).getByRole('button', { name, exact: true });
+const tool = (name: string) => barTools(shell()).or(shell().locator('.scene-tools')).getByRole('button', { name, exact: true }).first();
 /** The rendered picture's color round a place, as parts of its width and height. */
 const colour = (x: number, y: number) => view().locator('.scene-rendered').evaluate((el, [x, y]) => {
   const from = el as HTMLCanvasElement, c = document.createElement('canvas'), g = c.getContext('2d')!;

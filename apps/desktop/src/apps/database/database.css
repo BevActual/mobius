@@ -29,7 +29,6 @@
 @keyframes db-pop { from { opacity: 0; transform: translateY(calc(-1 * var(--sp-1))); } to { opacity: 1; transform: none; } }
 
 /* The toolbar's middle: the Data view's filter and Add row, a hairline, then the view switch. */
-.db-tools-sep { width: var(--hairline-w); height: var(--sp-4); margin: 0 var(--sp-2); background: var(--line); }
 input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--control-h); margin: 0; border-radius: var(--radius-control); }
 .db-side > .side-search { margin: 0 var(--sp-2) var(--sp-2); }
 
@@ -103,7 +102,6 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 /* The selected cell has an ink outline. */
 .db-grid:focus-within td[data-active]:not([data-editing]) { box-shadow: inset 0 0 0 calc(2 * var(--hairline-w)) var(--ink); }
 .db-cell-input { width: 100%; min-width: calc(5 * var(--sp-4)); height: var(--row-list); padding: 0 var(--sp-3); border: 0; outline: calc(2 * var(--hairline-w)) solid var(--ink); outline-offset: calc(-2 * var(--hairline-w)); background: var(--bg); color: var(--ink); font: inherit; }
-.db-add svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
 @media (prefers-reduced-motion: reduce) {
   .db-confirm { animation: none; }
@@ -180,11 +178,6 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-card:hover { box-shadow: var(--shadow-2); }
 .db-card:active { cursor: grabbing; }
 .db-card-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.db-card-field { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.db-card-field > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.db-card-field > span:first-child { flex: none; color: var(--muted); }
-.db-card-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); font-size: var(--fs-sm); }
-.db-card-date { color: var(--muted); }
 .db-lane-add { margin: var(--sp-1) var(--sp-2) var(--sp-2); height: var(--control-h); border-radius: var(--radius-control); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0 var(--sp-2); }
 .db-lane-add:hover { background: var(--raised); color: var(--ink); }
 
@@ -239,7 +232,6 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-gallery-card > :not(.db-gallery-cover) { padding: 0 var(--sp-4); }
 .db-gallery-card > .db-card-title { margin-top: var(--sp-3); }
 /* The states and date keep to the foot, so they line up along a row of cards. */
-.db-gallery-card > .db-card-marks { margin-top: auto; padding-top: var(--sp-2); }
 .db-gallery-cover { display: block; aspect-ratio: 16 / 10; background: var(--field); border-bottom: var(--hairline-w) solid var(--line); }
 .db-gallery-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .db-gallery-add { width: 100%; height: 100%; min-height: 96px; border: var(--hairline-w) dashed var(--line); border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }

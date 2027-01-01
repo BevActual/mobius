@@ -12,6 +12,15 @@ const choose = (space: string, id: string | null) => {
   try { if (id) localStorage.setItem(`${KEY}.${space}`, id); else localStorage.removeItem(`${KEY}.${space}`); } catch { /* kept while Mobius is open */ }
 };
 
+/** The most ways listed to go back to. */
+const MAX_LAST = 3;
+
+/** What the switch at the left says: with three, the short names, which fit. */
+export function wayChoices(open: readonly Pick<Way, 'id' | 'name' | 'other'>[]): { value: string; label: string }[] {
+  const said = (name: string) => { const s = open.length > 1 ? shortWay(name) : name; return s.charAt(0).toUpperCase() + s.slice(1); };
+  return open.length === 0 ? [] : [{ value: '', label: said(open[0]!.other) }, ...open.map((w) => ({ value: w.id, label: said(w.name) }))];
+}
+
 /** A way's name as a button says it: "Keep March" for "In March", "Keep as planned" for "As planned". */
 export function shortWay(name: string): string {
   const bare = name.replace(/^(in|with|on) (?=\S)/i, '');
@@ -22,14 +31,20 @@ export function shortWay(name: string): string {
 export const wayBack = (name: string): string => (/^as\b/i.test(name) ? `“${name}”` : shortWay(name));
 
 export interface WaysHere {
-  /** The one being tried in this space. */
-  open: Way | null;
-  /** The last one kept or left, to go back to. */
-  last: Way | null;
+  /** The ones being tried in this space, up to two, the first one first. */
+  open: Way[];
+  /** The last ones kept or left, to go back to, newest first. */
+  last: Way[];
   /** The id of the way every app shows, or null for the real one. */
   showing: string | null;
   show(id: string | null): Promise<void>;
   refresh(): Promise<void>;
+}
+
+/** The ways, as a choice of which one every app shows; none while none is being tried. */
+export function waysChoice({ open, showing, show }: WaysHere): { choices: { value: string; label: string }[]; value: string; choose: (id: string) => void } | null {
+  if (open.length === 0) return null;
+  return { choices: wayChoices(open), value: open.find((w) => w.id === showing)?.id ?? '', choose: (id) => void show(id || null) };
 }
 
 /**
@@ -76,5 +91,5 @@ export function useWays(space: string): WaysHere {
     if (change.started && !FOLLOWS) void show(change.started); else void refresh();
   }), [api, refresh, show]);
   const list = ways.space === space ? ways.list : [];
-  return { open: list.find((w) => w.state === 'open') ?? null, last: list.find((w) => w.state !== 'open') ?? null, showing: ways.space === space ? ways.showing : null, show, refresh };
+  return { open: list.filter((w) => w.state === 'open').reverse(), last: list.filter((w) => w.state !== 'open').slice(0, MAX_LAST), showing: ways.space === space ? ways.showing : null, show, refresh };
 }

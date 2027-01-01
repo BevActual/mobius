@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { isNotesFailure, type CircuitBoardLook } from '@mobius/shared';
-import { Button, Select, Switch, TextField } from '../../ui';
+import { barHeight, Button, Select, Switch, TextField } from '../../ui';
 import { valueWords, kindOf, type Circuit, type Part, type Vec2 } from './circuit-format';
 import { lightOf } from './CircuitSymbol';
 import { wirePath } from './circuit-picture';
@@ -121,8 +121,8 @@ export function bands(p: Part): string[] {
 
 interface View { x: number; y: number; k: number }
 /** The page with the board on it. */
-export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, root, one, onProblem }: {
-  state: BoardState; circuit: Circuit; chosen: ReadonlySet<string>; onChoose: (ids: ReadonlySet<string>) => void; /** Seen from below. */ back: boolean; /** Without the parts, to see the copper. */ bare: boolean; root: RefObject<HTMLElement | null>; one: boolean; onProblem: string | null;
+export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, root, wide, onProblem }: {
+  state: BoardState; circuit: Circuit; chosen: ReadonlySet<string>; onChoose: (ids: ReadonlySet<string>) => void; /** Seen from below. */ back: boolean; /** Without the parts, to see the copper. */ bare: boolean; root: RefObject<HTMLElement | null>; wide: boolean; onProblem: string | null;
 }) {
   const { look } = state;
   const svg = useRef<SVGSVGElement>(null);
@@ -142,9 +142,9 @@ export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, roo
   const [w, h] = look?.size ?? [40, 30];
   const fit = useCallback(() => {
     if (size[0] < 2) return;
-    const top = one ? 72 : 24, k = Math.max(2, Math.min(30, (size[0] - 80) / w, (size[1] - top - 64) / h));
-    setView({ k, x: size[0] / 2 - (w * k) / 2, y: top + (size[1] - top - 48) / 2 - (h * k) / 2 });
-  }, [size, w, h, one]);
+    const top = barHeight(svg.current) + 16, under = 128, room = wide ? size[0] - 300 : size[0], k = Math.max(2, Math.min(30, (room - 80) / w, (size[1] - top - under) / h));
+    setView({ k, x: room / 2 - (w * k) / 2, y: top + (size[1] - top - under + 16) / 2 - (h * k) / 2 });
+  }, [size, w, h, wide]);
   useEffect(() => { if (following.current) fit(); }, [fit]);
   const v = view ?? { x: 40, y: 80, k: 12 };
   const vNow = useRef(v);
@@ -252,7 +252,7 @@ export function BoardInspector({ state, part, onMake, onCase, onTurn }: { state:
   if (!look) return <div className="circ-inspector" aria-label="This board"><header><strong>Board</strong><span className="muted">{state.problem ? 'Not yet' : 'Laying it out…'}</span></header></div>;
   if (part) return (
     <div className="circ-inspector" aria-label={`${part.id} on the board`}>
-      <header><strong>{part.id}</strong><span className="muted">{part.flat ? 'Lies flat on the board' : 'Its legs go through the board'}</span></header>
+      <header data-own-name=""><strong>{part.id}</strong><span className="muted">{part.flat ? 'Lies flat on the board' : 'Its legs go through the board'}</span></header>
       {part.packages.length > 1 ? <Select label="Made as" value={part.package} choices={part.packages.map((k) => ({ value: k.id, label: k.words }))} onChange={(id) => void state.change((b) => { const p = b.parts.find((x) => x.id === part.id); if (p) p.package = id; })} /> : <div className="circ-group"><h3>Made as</h3><p>{part.words}</p></div>}
       <div className="circ-group"><h3>Where it is</h3><p>{`${part.at[0]} mm across, ${part.at[1]} mm down`}</p></div>
       <div className="circ-buttons"><Button onClick={onTurn}>Turn</Button></div>

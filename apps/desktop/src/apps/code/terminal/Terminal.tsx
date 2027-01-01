@@ -4,7 +4,7 @@ import type { TerminalEntry, TerminalState } from './useTerminal';
 import { ansiCss, ansiRuns, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
 import { FileIcon, placeIcon } from '../../../common/library/file-icons';
-import { BAR_ICONS, OneBarTools, ToolbarControls, ViewSwitch, useOneBar, type BarModes } from '../../../ui';
+import { BAR_ICONS, OneBarTools, type BarModes } from '../../../ui';
 import { ShellPage } from './TerminalShell';
 import './terminal.css';
 
@@ -24,14 +24,11 @@ export function TerminalPage(props: Parameters<typeof CommandsPage>[0]) {
   const [view, setView] = useState<TerminalView>(keptView);
   const shown: TerminalView = real ? view : 'commands';
   const pick = (v: TerminalView) => { setView(v); try { localStorage.setItem(TERMINAL_VIEW_KEY, v); } catch { /* kept for now */ } };
-  // On the one-row bar the two are places to switch between, with the shown one's tools after them.
-  const one = useOneBar();
   const modes: BarModes | undefined = real ? { label: 'Terminal view', now: shown, items: VIEWS.map((v) => ({ id: v.id, label: v.name })), choose: (id) => pick(id as TerminalView) } : undefined;
   return (
     <>
-      {real && !one && <ToolbarControls label="Show" place="view"><ViewSwitch label="Terminal view" views={VIEWS} value={shown} onChange={pick} /></ToolbarControls>}
       {shown === 'shell' ? (
-        <section className="term-page term-page-shell" data-under="dark" aria-label="Terminal"><ShellPage cwd={props.term.cwd} focusToken={props.focusToken} {...(one && modes ? { modes } : {})} /></section>
+        <section className="term-page term-page-shell" data-under="dark" data-to-edge aria-label="Terminal"><ShellPage cwd={props.term.cwd} focusToken={props.focusToken} {...(modes ? { modes } : {})} /></section>
       ) : <CommandsPage {...props} alone {...(modes ? { modes } : {})} />}
     </>
   );
@@ -180,7 +177,7 @@ function CommandsPage({ term, focusToken, onAsk, onFix, linkify, alone = false, 
   const openFind = () => { setFind((f) => f ?? { query: '', at: 0 }); window.requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); }); };
 
   return (
-    <section className="term-page" data-under={alone ? 'dark' : undefined} aria-label="Terminal"
+    <section className="term-page" data-under={alone ? 'dark' : undefined} data-to-edge={alone || undefined} aria-label="Terminal"
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); openFind(); } }}
       onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('term-screen')) input.current?.focus(); }}>
       {alone && <OneBarTools app="terminal" {...(modes ? { modes } : {})} groups={[[

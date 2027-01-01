@@ -56,7 +56,7 @@ function AddComputer({ code, until, onClose }: { code: string; until: number; on
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 15_000); return () => window.clearInterval(t); }, []);
   return (
     <Sheet label="Add a computer" onClose={onClose}>
-      <p className="cal-editor-note">On the other computer, open Settings › Sync and backup, choose <strong>Join with a code…</strong> and type this. Both need to be on the same network.</p>
+      <p className="cal-editor-note">On the other computer, open Settings › Computers and phones, choose <strong>Join with a code…</strong> and type this. Both need to be on the same network.</p>
       <p className="sync-recovery-key" aria-label="Code">{keyGroups(code).map((g, i) => <code key={i}>{g}</code>)}</p>
       <p className="cal-editor-note" role="status">{codeLeft(until, now)}</p>
       <div className="cal-editor-actions">
@@ -130,7 +130,7 @@ const FIRST = 'This computer passes your changes to the others while Mobius is o
 /** Windows asks the moment the switch goes on, in words of its own, so it is said here first. */
 const ASKS = ' Windows may then ask whether Mobius may use your network: allow private networks, so your other computers can reach this one.';
 
-/** Settings › Sync and backup › Your computers: one switch, a code for each other computer, and the list of them (docs/design/one-switch.md). */
+/** Settings › Computers and phones › Your computers: one switch, a code for each other computer, and the list of them (docs/design/one-switch.md). */
 export function YourComputers({ highlight }: { highlight: string | null }) {
   const api = window.mobius.serverSync;
   const [status, setStatus] = useState<ServerSyncStatus | null>(null);

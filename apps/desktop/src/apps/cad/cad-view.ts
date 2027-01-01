@@ -62,7 +62,7 @@ export function framing(min: Vec3, max: Vec3, view: { yaw: number; pitch: number
 }
 
 /** As `framing`, but close round the box as it is seen from there, with room left above and below for what floats over the view. */
-export function snug(min: Vec3, max: Vec3, view: { yaw: number; pitch: number }, aspect = 1.5): Camera {
+export function snug(min: Vec3, max: Vec3, view: { yaw: number; pitch: number }, aspect = 1.5, room = { wide: 0.8, high: 0.76 }): Camera {
   let cam = framing(min, max, view, aspect);
   const { yaw, pitch } = view, t = Math.tan(FOV / 2);
   const side: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0], up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
@@ -76,7 +76,7 @@ export function snug(min: Vec3, max: Vec3, view: { yaw: number; pitch: number },
       l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); a = Math.max(a, y);
     }
     const mx = ((l + r) / 2) * cam.dist * t * aspect, my = ((b + a) / 2) * cam.dist * t;
-    cam = { ...cam, target: cam.target.map((v, i) => v + side[i]! * mx + up[i]! * my) as Vec3, dist: Math.max(6, cam.dist * Math.max((r - l) / 2 / 0.8, (a - b) / 2 / 0.76)) };
+    cam = { ...cam, target: cam.target.map((v, i) => v + side[i]! * mx + up[i]! * my) as Vec3, dist: Math.max(6, cam.dist * Math.max((r - l) / 2 / room.wide, (a - b) / 2 / room.high)) };
   }
   return cam;
 }

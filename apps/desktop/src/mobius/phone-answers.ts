@@ -6,20 +6,19 @@
  * the permissions the person chose for all chats, and none that belong to one chat on the computer.
  */
 import { MAIN_BOT_ID, conversationIdFor, isNotesFailure, splitContext, splitReads, splitSteps, withSteps, type AgentWaiting, type MobiusBridge, type PhoneAnswered, type PhoneChat, type PhoneItem, type PhoneReady } from '@mobius/shared';
-import { describeAction, finalNote, plainUse, previewArguments } from '../common/work/actions';
+import { describeAction, finalNote, plainUse, previewArguments, siteAsk } from '../common/work/actions';
 import { KIND_APP, changeForesight, discard, foresightState, kept, type Ready } from '../apps/home/foresight';
+import { fileMarkdown } from '../common/library/note-files';
 import { keepWork } from '../apps/home/foresight-keep';
+import { aboutOf, doInApp, look, refuse, Refused, textOf, type AppsApi, type Moved } from './phone-apps';
 
-type Api = Partial<Pick<MobiusBridge, 'mail' | 'docs' | 'notes' | 'calendar' | 'files' | 'agent'>>;
+type Api = AppsApi & Partial<Pick<MobiusBridge, 'docs' | 'files'>>;
 /** Where a phone's photos are kept, in Files; and its voice notes, in Notes. */
 export const PHOTOS = 'Phone photos', NOTES = 'Phone';
 const MOST_TEXT = 20_000, MOST_CHATS = 20, MOST_MESSAGES = 40, REMEMBERED = 60;
 const ABOUT_PHOTO = withSteps('A photo from my phone', 'I took this photo with my phone. In one or two short sentences, say what it shows and the one most useful thing you could do with it in my apps, as a question. Do nothing yet.');
 
-class Refused extends Error {}
-const refuse = (words: string): never => { throw new Refused(words); };
 const GONE = 'That isn’t waiting any more.';
-const textOf = (v: unknown, most = MOST_TEXT): string => (typeof v === 'string' && v.trim() && v.length <= most ? v : refuse('Mobius didn’t understand that.'));
 
 const readyApp = (r: Ready) => (r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind]);
 const readyOf = (key: unknown): Ready => foresightState().ready.find((r) => `ready:${r.id}` === key && r.until > Date.now()) ?? refuse(GONE);
@@ -39,12 +38,21 @@ function plainly(args: unknown): string {
   return lines.length > 4000 ? `${lines.slice(0, 4000)}\n… and more, on your computer` : lines;
 }
 
+/** What a yes about a website covers, said as its card on the computer does. */
+function siteNotes(w: AgentWaiting): string[] {
+  const ask = siteAsk(w.tool, w.arguments, w.forJob === true);
+  if (!ask) return [];
+  if (ask.final) return [`${ask.title}${ask.to ? ` It goes to ${ask.to}.` : ''}`];
+  return [...(w.forJob ? [`A yes lets Mobius fill in and click on ${ask.site} until this job is done. It asks again before it sends, pays, books or deletes.`] : []), ...(ask.files.length ? [`It may hand this site ${ask.files.map((f) => f.name).join(', ')}.`] : [])];
+}
+
 function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
   const shown = previewArguments(w.tool, w.arguments);
   const notes = [
     // As the card on the computer says it: the person may not have asked for this themselves.
-    w.origin ? (w.earlier ? `Mobius read ${w.origin} in this conversation.` : `Asked by text in ${w.origin}, not by you.`) : null,
+    w.origin ? (w.earlier ? `Mobius read ${w.origin} in this thread.` : `Asked by text in ${w.origin}, not by you.`) : null,
     finalNote(w.tool),
+    ...siteNotes(w),
   ].filter((n): n is string => n !== null);
   return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? plainly(w.arguments), notes };
 }
@@ -54,17 +62,17 @@ async function waiting(api: Api, foresight: boolean): Promise<{ items: PhoneItem
   const ready = foresight ? foresightState().ready.filter((r) => r.until > Date.now()) : [];
   const asking = await Promise.all(chats.filter((c) => c.waiting > 0).map(async (c): Promise<PhoneItem> => {
     const w = (await api.agent!.waiting(c.id).catch(() => []))[0];
-    return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New chat', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
+    return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
   }));
   return {
     items: [...ready.map((r) => ({ key: `ready:${r.id}`, app: readyApp(r), title: r.title, text: r.why })), ...asking],
-    chats: [...chats].sort((a, b) => b.updated_ms - a.updated_ms).slice(0, MOST_CHATS).map((c) => ({ conversation: c.id, title: c.title.trim() || 'New chat', at: c.updated_ms })),
+    chats: [...chats].sort((a, b) => b.updated_ms - a.updated_ms).slice(0, MOST_CHATS).map((c) => ({ conversation: c.id, title: c.title.trim() || 'New thread', at: c.updated_ms })),
   };
 }
 
 async function chat(api: Api, id: string): Promise<PhoneChat> {
   const agent = api.agent ?? refuse('Mobius is not available.');
-  const info = (await agent.conversations()).find((c) => c.id === id) ?? refuse('That chat isn’t there any more.');
+  const info = (await agent.conversations()).find((c) => c.id === id) ?? refuse('That thread isn’t there any more.');
   const [history, asks, question] = await Promise.all([agent.history(id), agent.waiting(id), agent.question(id)]);
   const messages: PhoneChat['messages'] = [];
   for (const m of history) {
@@ -74,7 +82,7 @@ async function chat(api: Api, id: string): Promise<PhoneChat> {
   }
   const state = asks[0] || question ? 'needs_you' : info.activity === 'working' ? 'working' : info.activity === 'failed' ? 'failed' : 'done';
   return {
-    conversation: id, title: info.title.trim() || 'New chat', state, messages: messages.slice(-MOST_MESSAGES),
+    conversation: id, title: info.title.trim() || 'New thread', state, messages: messages.slice(-MOST_MESSAGES),
     ...(asks[0] ? { approval: approvalOf(asks[0]) } : {}),
     ...(question ? { question: { callId: question.callId, text: question.question, choices: question.choices } } : {}),
   };
@@ -82,7 +90,7 @@ async function chat(api: Api, id: string): Promise<PhoneChat> {
 
 async function ask(api: Api, text: string, conversation: string | undefined, options: { images?: string[]; ask?: boolean } = {}): Promise<{ conversation: string }> {
   const agent = api.agent ?? refuse('Mobius is not available.');
-  if (conversation && !(await agent.conversations()).some((c) => c.id === conversation)) refuse('That chat isn’t there any more.');
+  if (conversation && !(await agent.conversations()).some((c) => c.id === conversation)) refuse('That thread isn’t there any more.');
   const id = conversation ?? conversationIdFor(MAIN_BOT_ID, crypto.randomUUID());
   const sent = await agent.send(id, text, undefined, { app: 'phone', ...options });
   if (!sent.ok) refuse(sent.error);
@@ -95,7 +103,20 @@ export function photoName(at: number, mime: string): string {
   return `Photo ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.${mime === 'image/png' ? 'png' : 'jpg'}`;
 }
 
-async function capture(api: Api, a: Record<string, unknown>, body: () => Promise<string | null>): Promise<unknown> {
+/** A new page in the notebook a phone's notes go in. */
+async function newNote(api: Api, title: string): Promise<{ path: string; modified: number }> {
+  const notes = api.notes ?? refuse('Notes is not available.');
+  const books = await notes.list();
+  if (isNotesFailure(books)) return refuse(books.message);
+  if (!books.some((b) => b.name === NOTES)) {
+    const made = await notes.createNotebook(NOTES);
+    if (isNotesFailure(made)) return refuse(made.message);
+  }
+  const page = await notes.createPage(NOTES, title);
+  return isNotesFailure(page) ? refuse(page.message) : page;
+}
+
+async function capture(api: Api, a: Record<string, unknown>, body: () => Promise<string | null>, moved: (to: Moved) => void): Promise<unknown> {
   const mime = textOf(a.mime, 60).split(';')[0]!;
   const data = (await body()) || refuse('Nothing came with that.');
   if (a.what === 'voice') {
@@ -105,6 +126,15 @@ async function capture(api: Api, a: Record<string, unknown>, body: () => Promise
   }
   if (a.what !== 'photo' || !['image/jpeg', 'image/png'].includes(mime)) return refuse('Mobius can’t open that picture.');
   const files = api.files, at = typeof a.at === 'number' && Number.isFinite(a.at) && a.at > 0 && a.at < Date.now() + 86_400_000 ? a.at : Date.now();
+  if (a.into === 'notes') {
+    const page = await newNote(api, photoName(at, mime).replace(/\.\w+$/, '')), put = await api.notes?.attach?.(page.path, photoName(at, mime), data);
+    if (!put) return refuse('Notes is not available.');
+    if (isNotesFailure(put)) return refuse(put.message);
+    const saved = await api.notes!.save(page.path, `${fileMarkdown(put.ref, put.name, true)}\n`, page.modified);
+    if (isNotesFailure(saved)) return refuse(saved.message);
+    moved('notes');
+    return { said: `Kept in Notes, in ${NOTES}`, path: page.path };
+  }
   if (!files?.addFile || !files.newFolder) return refuse('Files is not available.');
   const there = await files.list(PHOTOS);
   if ('error' in there) await files.newFolder('', PHOTOS);
@@ -115,7 +145,7 @@ async function capture(api: Api, a: Record<string, unknown>, body: () => Promise
   return { path: put.path, ...asked };
 }
 
-async function act(api: Api, a: Record<string, unknown>, moved: (to: Ready['work']['type']) => void): Promise<unknown> {
+async function act(api: Api, a: Record<string, unknown>, moved: (to: Moved) => void): Promise<unknown> {
   const { agent, mail, notes } = api;
   switch (a.act) {
     case 'discard': {
@@ -137,7 +167,7 @@ async function act(api: Api, a: Record<string, unknown>, moved: (to: Ready['work
       if (work.type !== 'mail' || !sends(r) || !mail) return refuse('That can’t be sent from here.');
       const draft = await mail.saveDraft({ to: work.to, cc: work.cc, body: work.body, replyTo: work.replyTo, ...(work.subject ? { subject: work.subject } : {}) });
       if (isNotesFailure(draft)) return refuse(draft.message);
-      // In Drafts now, whatever becomes of the sending: it is there once, and not on Home as well.
+      // In Drafts now, whatever becomes of the sending: it is there once, and not on the Desk as well.
       changeForesight((s) => kept(s, r, Date.now()));
       const sent = await mail.send(draft.id);
       moved('mail');
@@ -157,25 +187,19 @@ async function act(api: Api, a: Record<string, unknown>, moved: (to: Ready['work
     }
     case 'note': {
       const text = textOf(a.text);
-      if (!notes) return refuse('Notes is not available.');
-      const books = await notes.list();
-      if (isNotesFailure(books)) return refuse(books.message);
-      if (!books.some((b) => b.name === NOTES)) {
-        const made = await notes.createNotebook(NOTES);
-        if (isNotesFailure(made)) return refuse(made.message);
-      }
       const title = text.trim().split('\n')[0]!.replace(/[^\p{L}\p{N} ,.'’-]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 7).join(' ').slice(0, 60).replace(/[ .,]+$/, '') || 'Voice note';
-      const page = await notes.createPage(NOTES, title);
-      if (isNotesFailure(page)) return refuse(page.message);
-      const saved = await notes.save(page.path, `# ${title}\n\n${text.trim()}\n`, page.modified);
-      return isNotesFailure(saved) ? refuse(saved.message) : { said: `Kept in Notes, in ${NOTES}` };
+      const page = await newNote(api, title);
+      const saved = await notes!.save(page.path, text.trim() === title ? `# ${title}\n` : `# ${title}\n\n${text.trim()}\n`, page.modified);
+      if (isNotesFailure(saved)) return refuse(saved.message);
+      moved('notes');
+      return { said: `Kept in Notes, in ${NOTES}` };
     }
-    default: return refuse('Mobius didn’t understand that.');
+    default: return (await doInApp(api, a, moved)) ?? refuse('Mobius didn’t understand that.');
   }
 }
 
 /** Answers one question from a phone. */
-export async function answerPhone(value: unknown, body: () => Promise<string | null>, api: Api, { moved = () => undefined, foresight = true }: { moved?: (to: Ready['work']['type']) => void; /** Whether Foresight is on: turned off, Home doesn't show what it has either. */ foresight?: boolean } = {}): Promise<PhoneAnswered> {
+export async function answerPhone(value: unknown, body: () => Promise<string | null>, api: Api, { moved = () => undefined, foresight = true }: { moved?: (to: Moved) => void; /** Whether Foresight is on: turned off, Home doesn't show what it has either. */ foresight?: boolean } = {}): Promise<PhoneAnswered> {
   const a = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
   try {
     switch (a.kind) {
@@ -185,8 +209,9 @@ export async function answerPhone(value: unknown, body: () => Promise<string | n
         return { ok: { key: `ready:${r.id}`, app: readyApp(r), title: r.title, why: r.why, to: work.type === 'mail' ? work.to : work.type === 'message' ? work.name : '', subject: work.type === 'mail' ? work.subject : work.type === 'doc' ? work.title : '', body: work.body, from: r.from, says: saysOf(r), sends: sends(r) } satisfies PhoneReady };
       }
       case 'chat': return { ok: await chat(api, textOf(a.conversation, 200)) };
-      case 'ask': return { ok: await ask(api, textOf(a.text), a.conversation === undefined ? undefined : textOf(a.conversation, 200)) };
-      case 'capture': return { ok: await capture(api, a, body) };
+      case 'look': return { ok: await look(api, a, () => waiting(api, foresight), new Set(foresight ? foresightState().ready.flatMap((r) => (r.ref.mail ? [r.ref.mail] : [])) : [])) };
+      case 'ask': return { ok: await ask(api, aboutOf(a.about) === null ? textOf(a.text) : withSteps(textOf(a.text), aboutOf(a.about)!), a.conversation === undefined ? undefined : textOf(a.conversation, 200)) };
+      case 'capture': return { ok: await capture(api, a, body, moved) };
       case 'do': return { ok: await act(api, a, moved) };
       default: return refuse('Mobius didn’t understand that.');
     }

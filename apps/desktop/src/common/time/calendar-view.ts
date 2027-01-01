@@ -210,7 +210,7 @@ export const hourLabel = (h: number) => (twelveHour() ? formatWith(new Date(2000
 export function allDayOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
   const start = day.getTime();
   const end = addDays(day, 1).getTime();
-  return events.filter((e) => {
+  return onDay(events, day).filter((e) => {
     const s = localDate(e.start).getTime();
     const f = localDate(e.end).getTime();
     if (e.allDay) return s < end && f > start;
@@ -229,7 +229,7 @@ export function placeDay(events: readonly CalendarEvent[], day: Date, minimum = 
   const dayStart = day.getTime();
   const dayEnd = addDays(day, 1).getTime();
   const minutes = (t: number) => (t - dayStart) / 60000;
-  const timed = events
+  const timed = onDay(events, day)
     .filter((e) => !e.allDay)
     .map((event) => ({ event, s: localDate(event.start).getTime(), f: localDate(event.end).getTime() }))
     .filter(({ s, f }) => (s < dayEnd && f > dayStart) || (s === f && s >= dayStart && s < dayEnd))
@@ -258,18 +258,46 @@ export function placeDay(events: readonly CalendarEvent[], day: Date, minimum = 
   return placed;
 }
 
-/** Events that start on or cover a day, all-day ones first: what a month cell lists. */
-export function eventsOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
-  // The whole day, from midnight, whatever time `day` carries: "today" asked at 7 pm still has its morning.
-  const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const start = midnight.getTime();
-  const end = addDays(midnight, 1).getTime();
-  const on = events.filter((e) => {
-    const s = localDate(e.start).getTime();
+const byDays = new WeakMap<readonly CalendarEvent[], { days: Map<string, number[]>; long: number[] }>();
+/** Longer than this, an event is looked at for every day instead of being written down under each of its days. */
+const LONG_DAYS = 400;
+/**
+ * Which events are on which day, worked out once for a list: Year asks for every day of it, and looking through all the
+ * events each time held the window for seconds.
+ */
+function daysOfEvents(events: readonly CalendarEvent[]): { days: Map<string, number[]>; long: number[] } {
+  const had = byDays.get(events);
+  if (had) return had;
+  const days = new Map<string, number[]>();
+  const long: number[] = [];
+  events.forEach((e, at) => {
+    const from = localDate(e.start);
     const f = localDate(e.end).getTime();
-    return (s < end && f > start) || (s === f && s >= start && s < end);
+    if (f - from.getTime() > LONG_DAYS * 86_400_000) { long.push(at); return; }
+    const first = addDays(from, 0);
+    for (let d = first; d.getTime() < f || (d === first && from.getTime() === f); d = addDays(d, 1)) {
+      const key = isoDay(d);
+      const on = days.get(key);
+      if (on) on.push(at); else days.set(key, [at]);
+    }
   });
-  return on.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+  const made = { days, long };
+  byDays.set(events, made);
+  return made;
+}
+
+/** Events that start on or cover a day, in the order they are in. */
+function onDay(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
+  const { days, long } = daysOfEvents(events);
+  const start = addDays(day, 0).getTime();
+  const end = addDays(day, 1).getTime();
+  const all = long.filter((at) => localDate(events[at]!.start).getTime() < end && localDate(events[at]!.end).getTime() > start);
+  return [...(days.get(isoDay(day)) ?? []), ...all].sort((a, b) => a - b).map((at) => events[at]!);
+}
+
+/** Events that start on or cover a day, all-day ones first: what a month cell lists. The whole day, whatever time `day` carries: "today" asked at 7 pm still has its morning. */
+export function eventsOn(events: readonly CalendarEvent[], day: Date): CalendarEvent[] {
+  return onDay(events, day).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
 }
 
 /** When the working day ends, for the Glance's free time. */
@@ -406,9 +434,9 @@ const DAYS_LONG = /\s+for\s+(\d{1,2}|two|three|four|five|six|seven)\s+(days|week
 const SMALL: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 
 /** Reads a day said at the end of some words (parseWhen in when-said.ts). */
-export type DaySaid = (text: string, now: Date) => Pick<WhenSaid, 'text' | 'due' | 'to' | 'repeat'> | null;
+export type DaySaid = (text: string, now: Date) => Pick<WhenSaid, 'text' | 'due' | 'to' | 'repeat' | 'gone' | 'odd'> | null;
 /** An event said in words. An all-day event's `end` is its last day; `repeat` is as the editor and the host name it. */
-export interface EventSaid { title: string; start: string; end: string; allDay: boolean; repeat?: string }
+export interface EventSaid { title: string; start: string; end: string; allDay: boolean; repeat?: string; /** As in WhenSaid. */ gone?: true; odd?: string }
 
 /** A task's way of repeating as an event's: "mon, wed" is `FREQ=WEEKLY;BYDAY=MO,WE`. The event's own day says a weekly one's. */
 export function eventRepeat(said: string): string {
@@ -499,16 +527,16 @@ export function parseEventWords(text: string, now: Date, parseDay: DaySaid, on?:
   if (!rest || parseDay(`x ${rest}`, now)?.text === 'x') return null;
   const said = day as ReturnType<DaySaid>;
   if (start === null && said === null) return null;
-  const repeat = said?.repeat ? { repeat: eventRepeat(said.repeat) } : {};
+  const more = { ...(said?.repeat ? { repeat: eventRepeat(said.repeat) } : {}), ...(said?.gone ? { gone: said.gone } : {}), ...(said?.odd ? { odd: said.odd } : {}) };
   const lastOf = (from: string) => said?.to ?? (days > 1 ? isoDay(addDays(localDate(from), days - 1)) : from);
-  if (start === null) return { title: rest, start: said!.due, end: lastOf(said!.due), allDay: true, ...repeat };
+  if (start === null) return { title: rest, start: said!.due, end: lastOf(said!.due), allDay: true, ...more };
   const passed = start < now.getHours() * 60 + now.getMinutes();
   let date = said?.due ?? on ?? isoDay(passed ? addDays(now, 1) : now);
   // A repeat whose time today has passed starts the next time it comes.
   if (said?.repeat && passed && date === isoDay(now)) date = parseDay(beforeDay, addDays(now, 1))?.due ?? date;
   const base = localDate(date);
   const finish = end !== null && end > start ? end : start + (length ?? calendarPrefs().length);
-  return { title: rest, start: atMinutes(base, start), end: atMinutes(localDate(lastOf(date)), finish), allDay: false, ...repeat };
+  return { title: rest, start: atMinutes(base, start), end: atMinutes(localDate(lastOf(date)), finish), allDay: false, ...more };
 }
 
 /** An event as the editor sends it back: an all-day event's end is its last day, not the day after. */
@@ -724,3 +752,12 @@ export function guestsOf(event: Pick<CalendarEvent, 'attendees' | 'organizer'>, 
 
 /** What the task to get ready for an event is called. */
 export const prepareWords = (title: string): string => `Prepare for ${title.replace(/\s+/g, ' ').trim() || 'the event'}`;
+
+/** Where an event ends once its start time is moved to `minutes`: as long after it as before, over midnight too. */
+export function endAfterStart(start: { day: string; minutes: number }, end: { day: string; minutes: number }, minutes: number): { day: string; minutes: number } {
+  const days = Math.round((localDate(end.day).getTime() - localDate(start.day).getTime()) / 86_400_000);
+  const length = days * 1440 + end.minutes - start.minutes;
+  if (length <= 0) return end;
+  const at = minutes + length;
+  return { day: isoDay(addDays(localDate(start.day), Math.floor(at / 1440))), minutes: at % 1440 };
+}

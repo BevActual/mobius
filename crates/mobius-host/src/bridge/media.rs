@@ -121,8 +121,7 @@ impl Bridge {
     fn film_sound(&self, project: &str, ask: &Value) -> Result<Value, String> {
         let folder = self.video.project(project)?;
         let ask = crate::apps::music::sound_make::Ask::of(ask)?;
-        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
-        let url = crate::sound::sound_local::address(&self.device_sound, &preference)?;
+        let url = self.sound_at()?;
         let done = crate::apps::music::sound_make::make(&url, &folder, &ask);
         self.device_sound.touch();
         let file = done["files"][0].as_str().ok_or_else(|| done["message"].as_str().unwrap_or("The sound could not be made.").to_owned())?;
@@ -415,7 +414,7 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             // Generative fill: the picture as shown, the part to change, and what goes there, sent to the image model
-            // chosen in Settings, AI model, Pictures. Photo keeps the answer as a picture placed over the photo.
+            // chosen in Settings, Models, Pictures. Photo keeps the answer as a picture placed over the photo.
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()
@@ -470,7 +469,7 @@ impl Bridge {
             "chooseExportFolder" => {
                 let named = std::env::var_os("MOBIUS_TEST_PHOTO_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
                 match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
-                    Some(folder) => std::fs::write(self.photo_folder_file(), json!({ "folder": folder }).to_string()).map_err(|e| e.to_string()).map(|()| json!({ "folder": folder })),
+                    Some(folder) => mobius_save::whole(self.photo_folder_file(), json!({ "folder": folder }).to_string()).map_err(|e| e.to_string()).map(|()| json!({ "folder": folder })),
                     None => Ok(json!({ "folder": null })),
                 }
             }

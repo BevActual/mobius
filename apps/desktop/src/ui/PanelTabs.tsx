@@ -1,3 +1,4 @@
+import { SayWhat } from './BesideCard';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
@@ -11,7 +12,7 @@ import { afterPaint } from './frame';
  * ever a tab beside it. With more than one panel the inspector shows them as tabs among themselves, and it opens again
  * on the one used last in that app.
  */
-interface Tab { id: string; name: string; shown: boolean }
+interface Tab { id: string; name: string; shown: boolean; /** What is chosen in the work, for a panel that stands beside it: its name, null while nothing is. */ beside?: string | null; title?: string }
 interface TabsApi {
   tabs: Tab[];
   add: (tab: Tab) => void;
@@ -24,6 +25,10 @@ interface TabsApi {
   /** The panel in front, for this set of panels. */
   active: string | null;
   choose: (id: string) => void;
+  /** The panels stand over the work beside what is chosen, instead of in a column (`beside` on `PanelTab`). */
+  floats: boolean;
+  /** Keep them in their column at the side, or let them go back to standing beside what is chosen. */
+  keep: (kept: boolean) => void;
   /** Bring a panel forward, opening the inspector; 'mobius' opens the Mobius panel instead. */
   show: (id: string) => void;
   /** Which of the two was brought forward last, for a window too narrow to show both (under 1280px, styles.css). */
@@ -37,6 +42,7 @@ const PanelTabsContext = createContext<TabsApi | null>(null);
 const STARTS_SHOWN = new Set(['format', 'adjust', 'shot', 'inspector']);
 
 const OPEN_KEY = 'mobius.inspector.';
+const KEPT_KEY = 'mobius.inspector.kept.';
 const LAST_KEY = 'mobius.panelTab.';
 const WIDTH_KEY = 'mobius.inspector.width';
 const read = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
@@ -55,8 +61,16 @@ export function frontTab(tabs: readonly { id: string }[], kept: string | null): 
   return kept && tabs.some((t) => t.id === kept) ? kept : tabs[0]!.id;
 }
 
+/**
+ * Whether a panel that stands beside what is chosen shows now: kept at the side always, else while it was asked for, or
+ * something is chosen that it was not put away for.
+ */
+export const besideShows = (kept: boolean, asked: boolean, chosen: string | null, away: string | null): boolean => kept || asked || (chosen !== null && chosen !== away);
+
 /** Held by the frame: the panels the open app has asked for, where each is drawn, and whether the inspector is open. */
-export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
+export function PanelTabsProvider({ children, app = '', open: openMobius, mobiusAsked }: {
+  /** The app they are of: two apps may name a panel the same and keep it differently. */
+  app?: string;
   children: ReactNode;
   /** Opens the Mobius panel (for `useShowPanelTab('mobius')`). */
   open?: () => void;
@@ -66,13 +80,24 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
 }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [hosts, setHosts] = useState<Record<string, HTMLElement | null>>({});
-  const add = useCallback((tab: Tab) => setTabs((all) => (all.some((t) => t.id === tab.id && t.name === tab.name && t.shown === tab.shown) ? all : [...all.filter((t) => t.id !== tab.id), tab])), []);
+  const add = useCallback((tab: Tab) => setTabs((all) => (all.some((t) => t.id === tab.id && t.name === tab.name && t.shown === tab.shown && t.beside === tab.beside && t.title === tab.title) ? all : all.some((t) => t.id === tab.id) ? all.map((t) => (t.id === tab.id ? tab : t)) : [...all, tab])), []);
   const remove = useCallback((id: string) => setTabs((all) => all.filter((t) => t.id !== id)), []);
   const setHost = useCallback((id: string, el: HTMLElement | null) => setHosts((all) => (all[id] === el ? all : { ...all, [id]: el })), []);
   const key = tabs.map((t) => t.id).join('+');
   const [openNow, setOpenNow] = useState<Record<string, boolean>>({});
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const open = key !== '' && (openNow[key] ?? inspectorStartsOpen(tabs, read(OPEN_KEY + key)));
+  // Panels that stand beside what is chosen: in no column unless they were kept there.
+  const standing = tabs.some((t) => t.beside !== undefined);
+  const chosenNow = tabs.find((t) => typeof t.beside === 'string')?.beside ?? null;
+  const [keptNow, setKeptNow] = useState<Record<string, boolean>>({});
+  const keptAs = `${app}.${key}`;
+  const kept = standing && (keptNow[keptAs] ?? read(KEPT_KEY + keptAs) === '1');
+  const [askedFor, setAsked] = useState<string | null>(null);
+  const [away, setAway] = useState<string | null>(null);
+  // Put away for one thing, it comes again with the next, and with the same one chosen anew.
+  useEffect(() => { setAway(null); }, [chosenNow]);
+  const keepBeside = useCallback((on: boolean) => { setKeptNow((all) => ({ ...all, [keptAs]: on })); write(KEPT_KEY + keptAs, on ? '1' : '0'); setAsked(on ? null : key); setAway(null); }, [key, keptAs]);
+  const open = key !== '' && (standing ? besideShows(kept, askedFor === key, chosenNow, away) : openNow[key] ?? inspectorStartsOpen(tabs, read(OPEN_KEY + key)));
   // In a narrow window the inspector and Mobius take turns: the one brought forward last is shown.
   const [front, setFront] = useState<'inspector' | 'mobius'>('mobius');
   const asked = useRef(mobiusAsked);
@@ -83,10 +108,12 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
   }, [mobiusAsked]);
   const setOpen = useCallback((next: boolean) => {
     if (key === '') return;
+    // Asked for with something chosen, it goes when nothing is any more.
+    if (standing) { setAsked(next && chosenNow === null ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
     setOpenNow((all) => ({ ...all, [key]: next }));
     setFront(next ? 'inspector' : 'mobius');
     write(OPEN_KEY + key, next ? 'open' : 'closed');
-  }, [key]);
+  }, [key, keptAs, standing, chosenNow, kept]);
   const active = frontTab(tabs, chosen[key] ?? read(LAST_KEY + key));
   const choose = useCallback((id: string) => { setChosen((all) => ({ ...all, [key]: id })); write(LAST_KEY + key, id); }, [key]);
   // A panel asked for before it has registered (an app can ask in the same render) is brought forward when it comes.
@@ -96,12 +123,14 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
     setWanted(id);
   }, [openMobius]);
   useEffect(() => {
-    if (!wanted || !tabs.some((t) => t.id === wanted)) return;
-    choose(wanted);
-    setOpen(true);
-    setWanted(null);
-  }, [wanted, tabs, choose, setOpen]);
-  const api = useMemo(() => ({ tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front }), [tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front]);
+    if (!wanted || !tabs.some((t) => t.id === wanted)) return undefined;
+    const bring = () => { choose(wanted); setOpen(true); setWanted(null); };
+    if (!standing) { bring(); return undefined; }
+    // What is chosen may change with the same press (Design's Colors clears it): that lands first.
+    const soon = window.setTimeout(bring);
+    return () => window.clearTimeout(soon);
+  }, [wanted, tabs, choose, setOpen, standing]);
+  const api = useMemo(() => ({ tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, floats: standing && !kept, keep: keepBeside }), [tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, standing, kept, keepBeside]);
   return <PanelTabsContext.Provider value={api}>{children}</PanelTabsContext.Provider>;
 }
 
@@ -109,19 +138,33 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
  * One of the open app's panels, in the inspector. Rendered anywhere in the app; it shows only while the app is on
  * screen and the inspector is open, and goes when the app goes. `shown` says whether it starts shown (the defaults in
  * panel-layouts.md are used when it is left out).
+ *
+ * `beside` is for the settings of what is chosen (a shape, a shot, a piece of furniture):
+ * give the chosen thing's name, or null while nothing is chosen. The panel then stands over the work at its right, comes
+ * with the choice and goes with it, and the person can keep it in its column at the side.
  */
-export function PanelTab({ id, name, shown, children }: { id: string; name: string; shown?: boolean; children: ReactNode }) {
+export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, children }: {
+  id: string; name: string; shown?: boolean; beside?: string | null;
+  /** What a card that comes only when asked for is headed with: what is chosen. */
+  title?: string | undefined;
+  /** Asks Mobius to change what is chosen: given while something is, the card ends with the field to say what. */
+  onSay?: ((words: string) => void) | undefined;
+  /** What stands in that field while it is empty, where it is not a change that is asked for. */
+  sayHint?: string;
+  children: ReactNode;
+}) {
   const api = useContext(PanelTabsContext);
   const add = api?.add;
   const remove = api?.remove;
   const starts = shown ?? STARTS_SHOWN.has(id);
   useEffect(() => {
     if (!add || !remove) return undefined;
-    add({ id, name, shown: starts });
-    return () => remove(id);
-  }, [add, remove, id, name, starts]);
+    add({ id, name, shown: starts, ...(beside === undefined ? {} : { beside }), ...(title && beside !== undefined ? { title } : {}) });
+    return undefined;
+  }, [add, remove, id, name, starts, beside, title]);
+  useEffect(() => (remove ? () => remove(id) : undefined), [remove, id]);
   const host = api?.hosts[id];
-  return host ? createPortal(children, host) : null;
+  return host ? createPortal(<>{children}{beside !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
 }
 
 /**
@@ -142,37 +185,10 @@ export function useInspector(): { panels: { id: string; name: string }[]; open: 
 /** The width under which the inspector and Mobius take turns in one column (styles.css). */
 export const SHARED_COLUMN_QUERY = '(max-width: 1439px)';
 
-function useSharedColumn(): boolean {
-  const has = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
-  const [narrow, setNarrow] = useState(() => has && window.matchMedia(SHARED_COLUMN_QUERY).matches);
-  useEffect(() => {
-    if (!has) return undefined;
-    const list = window.matchMedia(SHARED_COLUMN_QUERY);
-    const on = () => setNarrow(list.matches);
-    on();
-    list.addEventListener('change', on);
-    return () => list.removeEventListener('change', on);
-  }, [has]);
-  return narrow;
-}
 
 /** Whether Mobius is stepped aside: the window has room for one of the two and the open inspector is in front. */
 export const mobiusSteppedAside = (narrow: boolean, inspectorOpen: boolean, front: 'inspector' | 'mobius'): boolean =>
   narrow && inspectorOpen && front === 'inspector';
-
-/**
- * For the toolbar's Mobius button: whether Mobius is stepped aside for the inspector, and a way to bring it forward.
- * Pressed always means Mobius is in front, so while it is stepped aside the button shows not pressed and a press
- * brings it forward rather than closing it.
- */
-export function useMobiusStepAside(): { aside: boolean; bringForward: () => void } {
-  const api = useContext(PanelTabsContext);
-  const narrow = useSharedColumn();
-  const aside = !!api && api.tabs.length > 0 && mobiusSteppedAside(narrow, api.open, api.front);
-  const show = api?.show;
-  const bringForward = useCallback(() => show?.('mobius'), [show]);
-  return { aside, bringForward };
-}
 
 const inspectorWidth = (): number => {
   const n = Number(read(WIDTH_KEY));
@@ -191,14 +207,15 @@ export function InspectorDock() {
   const [drag, setDrag] = useState<number | null>(null);
   const tabs = api?.tabs ?? [];
   if (!api) return null;
-  const { active, choose, open, setOpen, front } = api;
+  const { active, choose, open, setOpen, front, floats, keep } = api;
+  const standing = floats || tabs.some((t) => t.beside !== undefined), inFront = tabs.find((t) => t.id === active), chosen = inFront?.beside ?? inFront?.title;
   const shown = drag ?? width;
   // Kept (hidden) while the app has no panels: dropping it and drawing it again on every visit to such an app left the
   // old one held in the full app (about 31 nodes a visit in the speed test's DOM node growth).
   return (
-    <aside className="dock inspector" aria-label="Inspector" hidden={!open || tabs.length === 0} data-front={front === 'inspector' || undefined} style={{ width: shown }}>
+    <aside className="dock inspector" aria-label="Inspector" hidden={!open || tabs.length === 0} data-front={(!floats && front === 'inspector') || undefined} data-beside={floats || undefined} style={{ width: floats ? undefined : shown }}>
       <div className="panel-tabs-head">
-        {tabs.length <= 1 ? <h2 className="inspector-title">{tabs[0]?.name ?? ''}</h2> : (
+        {tabs.length <= 1 ? <h2 className="inspector-title">{(floats && chosen) || (tabs[0]?.name ?? '')}</h2> : (
           <div className="panel-tabs" role="tablist" aria-label="Panel"
             onKeyDown={(e) => {
               if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -216,12 +233,15 @@ export function InspectorDock() {
             ))}
           </div>
         )}
+        {standing && <button type="button" className="head-icon" aria-label="Keep open at the side" aria-pressed={!floats} title={floats ? 'Keep open at the side' : 'Only beside what is chosen'} onClick={() => keep(floats)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="2" /><path d="M12 4.500v11" /></svg>
+        </button>}
         <button type="button" className="head-icon" aria-label="Hide the inspector" title="Hide the inspector" onClick={() => setOpen(false)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
         </button>
       </div>
       {tabs.map((t) => <TabHost key={t.id} id={t.id} name={t.name} shown={active === t.id} single={tabs.length === 1} />)}
-      <Resizer side="inspector" width={shown} label="Resize the inspector" onDrag={setDrag} onCommit={(next) => { setWidth(next); write(WIDTH_KEY, String(next)); }} />
+      {!floats && <Resizer side="inspector" width={shown} label="Resize the inspector" onDrag={setDrag} onCommit={(next) => { setWidth(next); write(WIDTH_KEY, String(next)); }} />}
     </aside>
   );
 }

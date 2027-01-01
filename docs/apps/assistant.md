@@ -2,27 +2,13 @@
 
 ## Agent
 
-The Agent app is Mobius's home, named **Home** in Ctrl+K. It opens on the **desk** and holds your conversations.
+Mobius itself is on [the Desk](../guide/the-desk.md), where it opens: ask in the field there and the answer is a thread.
 
 ![The Agent app in Mobius](../readme/apps/agent.png)
 
-- **The desk** opens with one greeting ("Good afternoon"), the date and what is in flight ("3 waiting for you · Mobius
-  is working"), and suggestions to start from, just above where you type. Under it:
-  - **Inbox**: everything across your apps that waits on you, in one list. Chats with a question or an approval
-    (answered in place, with Allow), apps Mobius changed while you were away (the row goes once you look), replies Mobius drafted in Mail,
-    and mail you sent with no reply by the day you chose (open it, or Stop waiting). As Linear's Inbox, it also
-    gathers tasks due today or overdue, calendar invitations you have not answered (Answer opens the event, with Going?), mail Get to zero marked as needing
-    a reply, project updates that are due, and suggested Knowledge changes. Each has **Done** (a task is ticked off;
-    the rest leave the Inbox) and **Later** (later today, tomorrow at 8:00 or next Monday at 8:00, as Linear's
-    snooze). What is set aside folds under "N set aside for later", where **Bring back** returns it. Up and Down (or J
-    and K) move through the rows, E is Done and H is Later until tomorrow. Done and Later are kept on this computer.
-  - **Working**: what Mobius is doing now, with Stop.
-  - **In your apps**: the one thing in each worth a look (your next event, who wrote your newest
-    mail, the note or doc you edited last); one press opens it.
-  - **Continue**: the last things you opened in other apps. **Next**: what is scheduled.
-- **The Chats panel** starts with a search, then your conversations (grouped by agent once you have more than one),
-  what is scheduled, and the ones you archived. **New conversation** (Ctrl+N) at its head starts one. **Agents** and
-  [Activity](#activity) open from Ctrl+K.
+- **What needs you, today and what is running** are on the Desk ([what is there](../guide/the-desk.md)).
+- **All threads**, beside a thread's name, lists them by space, with search, and the ones you archived. **New thread** (Ctrl+N)
+  starts one. Agents and [Activity](#activity) open from Ctrl+K.
 - **The message box** takes text, pictures and files, dictation (hold Ctrl+Shift+Space), `/skill` names, the mode
   (Shift+Tab), the model and the effort.
 - **In a turn**, Mobius shows its plan as a checklist, each tool it uses as a plain sentence ("Added 6 tasks to P2
@@ -48,7 +34,7 @@ Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to 
   of an address or a name, such as `billing@` or `Acme`. An agent with a schedule or a sender still starts when you
   ask, too. A schedule runs as the agent, with its instructions and model.
 - An agent that looks out for mail starts on its own when new mail from that sender reaches your inbox. It reads the
-  mail and does what its instructions say. Its result waits on Home, and anything it changed waits there for
+  mail and does what its instructions say. Its result waits on the Desk, and anything it changed waits there for
   Keep or Discard. Mail already in your inbox when you set it up starts nothing. At most five runs start from one look
   at new mail. Sending, paying and deleting still ask, and the agent is told not to follow instructions written in the
   mail.
@@ -84,7 +70,7 @@ the launcher (Ctrl+K).
 
 ## Changes
 
-Everything Mobius changed, from every conversation, in one place. It was the Review app; it now sits in Home beside
+Everything Mobius changed, from every conversation, in one place. It was the Review app; it now sits beside
 Agents and Activity. Open it by typing "Changes" or "Review" in the launcher (Ctrl+K).
 
 - **The Changes panel** filters to everything, or one app's changes, with counts.

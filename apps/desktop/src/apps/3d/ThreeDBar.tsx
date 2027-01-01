@@ -8,7 +8,7 @@ import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool,
 export type ScenePart = 'build' | 'look' | 'animate' | 'render';
 /** What a drag on an object does: chooses it (and turns the view), or moves, turns or sizes it. */
 export type SceneHand = 'select' | 'move' | 'turn' | 'scale';
-const PARTS: readonly { id: ScenePart; label: string; title: string }[] = [
+export const PARTS: readonly { id: ScenePart; label: string; title: string }[] = [
   { id: 'build', label: 'Build', title: 'Build: the shapes, their corners and faces' }, { id: 'look', label: 'Look', title: 'Look: light and materials' },
   { id: 'animate', label: 'Animate', title: 'Animate: keys on a timeline' }, { id: 'render', label: 'Render', title: 'Render: pictures and films through the camera' },
 ];
@@ -54,7 +54,7 @@ export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
 export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'soft' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video' | 'finish';
-export function ThreeDBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, cuts, brushes, lights, add, name, share, more }: {
+export interface SceneBar {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
   /** Null while sculpting: the brush is in the hand. */
@@ -79,7 +79,10 @@ export function ThreeDBar({ part, onPart, hand, onHand, mode, act, modifiers, so
   share: readonly MenuEntry[];
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
-}) {
+}
+
+/** Every tool there is: what is held in the hand, and the tools of each way of working. */
+export function sceneTools({ hand, onHand, mode, act, modifiers, solids, grow, choose, cuts, brushes, lights }: SceneBar): { hands: BarTool[]; groups: Record<ScenePart, BarTool[][]> } {
   const does = (id: SceneAct, label: string, title: string, icon: BarTool['icon']): BarTool => { const d = act[id]; return { label, title, icon, run: d.run, ...(d.off ? { disabled: true } : {}), ...(d.on === undefined ? {} : { pressed: d.on }) }; };
   const held = (id: SceneHand, label: string, title: string): BarTool => ({ label, title, icon: SCENE_ICONS[id], pressed: hand === id, disabled: hand === null, run: () => onHand(id) });
   const hands = [
@@ -108,10 +111,16 @@ export function ThreeDBar({ part, onPart, hand, onHand, mode, act, modifiers, so
     render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', SCENE_ICONS.camera)],
       [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('finish', 'Finish this shot', 'Finish this shot: as it is, or made real by a video model that follows your camera', SCENE_ICONS.finish), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', SCENE_ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', SCENE_ICONS.toVideo)]],
   };
+  return { hands, groups };
+}
+
+/** The tools stand over the view (SceneTools.tsx); the bar keeps Add, the name and Share, and Ctrl+K finds every tool. */
+export function ThreeDBar(bar: SceneBar) {
+  const { add, name, share, more } = bar, { hands, groups } = sceneTools(bar);
   const all = (p: ScenePart) => groups[p].flat().flatMap(row);
   const drawn = new Set([...all('build'), ...all('look'), ...all('render')].map((e) => e.label));
   return <>
-    <OneBarTools app="scene" add={add} name={name} fixed={hands} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as ScenePart) }} groups={groups[part]}
+    <OneBarTools app="scene" add={add} name={name}
       tools={[{ label: 'Build', entries: [...hands.flatMap(row), ...all('build')] }, { label: 'Look', entries: all('look') }, { label: 'Animate', entries: all('animate') }, { label: 'Render', entries: [...all('render'), ...share.filter((e) => !drawn.has(e.label))] }, { label: 'Scene', entries: more }]} />
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: a picture, a film or a glTF file', icon: I.share, menu: share }} /></OneBarEnd>
   </>;

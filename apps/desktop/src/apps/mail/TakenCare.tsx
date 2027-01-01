@@ -127,7 +127,7 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
     setProblem(null);
     const got = await window.mobius.changes.undo(job).catch(() => ({ ok: false as const, error: 'That could not be put back.' }));
     setUndoing(false);
-    if (got.ok) setJob(item, null); else setProblem(got.error);
+    if (!got.ok) setProblem(got.error); else if (got.said) setProblem(got.said); else setJob(item, null);
   };
   const said = working ? progressText(progress ?? { ...STARTING, label: 'Working on it' }) : failed ? 'This did not finish.' : made.length === 0 ? 'Nothing to add from this email.' : 'Done from this email. Nothing was sent.';
   return (
@@ -142,7 +142,7 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
       <div className="taken-care-foot">
         {working && <MobiusMark size={14} turning />}
         {problem ? <span role="alert">{problem}</span> : <span role="status">{said}</span>}
-        {(working || failed || made.length === 0) && <Button onClick={() => onOpen({ app: 'agent', conversation: job })}>Open chat</Button>}
+        {(working || failed || made.length === 0) && <Button onClick={() => onOpen({ app: 'agent', conversation: job })}>Open the thread</Button>}
         {!working && made.length > 0 && <Button disabled={undoing} onClick={() => void undo()}>{made.length > 1 ? 'Undo all' : 'Undo'}</Button>}
         {!working && failed && <Button onClick={() => assignToMobius(takeCareAssignment(content))}>Try again</Button>}
       </div>

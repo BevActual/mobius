@@ -1,5 +1,6 @@
-# Runs the release's "Build the programs" stage (scripts/package.mjs --stage build) on the same Windows runner as a
-# release, without signing or publishing, when the packaging changes: no other check runs package.mjs, and a release
+# Builds the programs and the installer as a release does (scripts/package.mjs), on the same Windows runner, without
+# publishing, when the packaging changes. It signs with a certificate made for the run, so that every signing step is
+# tried, then installs and uninstalls what it made: no other check runs package.mjs, and a release
 # that fails there costs about an hour. The v0.1.32 run failed so (newer Cargo left no shell DLL in deps/).
 name: Package check
 
@@ -8,10 +9,15 @@ on:
   pull_request:
     paths:
       - scripts/package.mjs
+      - scripts/installer.mjs
+      - scripts/sign-windows.ps1
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
       - crates/mobius-shell/Cargo.toml
-      - crates/mobius-shell/tauri*.json
+      - scripts/pack.mjs
+      - crates/mobius-shell/product.json
+      - crates/mobius-sign/**
+      - crates/mobius-shell/windows/installer/**
 
 permissions:
   contents: read
@@ -19,16 +25,22 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Two hours were not enough without the crates' cache and CAD's kernel (31 December 2026).
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+      # First, as it takes a minute and the programs an hour and more.
+      - name: The installer's script works
+        run: node scripts/installer.mjs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # A fault in the packing itself must not cost the next run the whole build again.
+          cache-on-failure: true
           # The app, and the plug-in host, which is its own workspace (crates/mobius-plugins).
           workspaces: |
             . -> target
@@ -60,7 +72,8 @@ jobs:
         shell: pwsh
         run: |
           "OCCT_CACHE=$(Join-Path $env:RUNNER_TEMP 'occt')" >> $env:GITHUB_ENV
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: occt
         with:
           path: ${{ runner.temp }}\occt\install-*
           key: occt-windows-7.8.1-${{ hashFiles('scripts/build-occt.ps1') }}
@@ -68,6 +81,12 @@ jobs:
       - name: CAD's kernel
         shell: pwsh
         run: ./scripts/build-occt.ps1
+      - uses: actions/cache/save@v4
+        if: steps.occt.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}\occt\install-*
+          key: occt-windows-7.8.1-${{ hashFiles('scripts/build-occt.ps1') }}
+
       # Play's engine as a page (crates/mobius-play/web), staged in target\play-bundle and installed as a play folder
       # (scripts/package.mjs). Made again only when the engine changes.
       - name: Where Play's engine is kept
@@ -80,7 +99,7 @@ jobs:
         if: steps.play.outputs.cache-hit != 'true'
         run: node crates/mobius-play/web/make.mjs target/play-bundle --install
 
-      # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-plugins), so they are signed before the installer packs them.
+      # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-lab, mobius-plugins), so they are signed before the installer packs them.
       # No updater key here, so package.mjs makes no updater files from the unsigned build.
       # The services' app ids (docs/reference/drive-sign-in.md). Empty until set: the build then says that service isn't set up.
       - name: Build the programs
@@ -93,3 +112,41 @@ jobs:
         run: |
           foreach ($f in 'target\release\mobius-shell.dll', 'target\release\mobius-shell.exe') { if (-not (Test-Path $f)) { throw "Not made: $f" } }
           rustc --version
+
+      # A certificate only this runner has and trusts, in place of Azure's (scripts/sign-windows.ps1, MOBIUS_SIGN_TRIAL).
+      - name: A certificate for this run
+        shell: pwsh
+        run: |
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Mobius package check' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          $file = Join-Path $env:RUNNER_TEMP 'check.cer'
+          Export-Certificate -Cert $c -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          "MOBIUS_SIGN_TRIAL=$($c.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Build the installer
+        env:
+          MOBIUS_SIGN_WINDOWS: '1'
+        run: npm run package -- --version 0.1.99 --stage bundle
+      - name: Everything it installs is signed, and it installs and uninstalls
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'target\release\bundle\nsis\Mobius_0.1.99_x64-setup.exe').Path
+          $out = Join-Path $env:RUNNER_TEMP 'inside'
+          7z x $setup "-o$out" -y | Out-Null
+          foreach ($f in @(Get-Item $setup) + @(Get-ChildItem $out -Recurse -Include *.exe, *.dll)) {
+            $status = (Get-AuthenticodeSignature $f.FullName).Status
+            if ($status -ne 'Valid') { throw "$($f.Name): $status" }
+          }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mobius'
+          $links = "$([Environment]::GetFolderPath('Desktop'))\Mobius.lnk", "$([Environment]::GetFolderPath('Programs'))\Mobius.lnk"
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer exited with $($p.ExitCode)" }
+          $entry = Get-ItemProperty $key
+          if ($entry.DisplayVersion -ne '0.1.99') { throw "The uninstall entry says $($entry.DisplayVersion)" }
+          $dir = $entry.InstallLocation.Trim('"')
+          foreach ($f in @("$dir\mobius-shell.exe", "$dir\mobius-cored.exe", "$dir\libcef.dll", "$dir\locales\en-US.pak") + $links) { if (-not (Test-Path $f)) { throw "Not installed: $f" } }
+          $p = Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          # The uninstaller goes on from a copy of itself, so what it leaves is watched.
+          for ($i = 0; $i -lt 120 -and ((Test-Path $key) -or (Test-Path $dir)); $i++) { Start-Sleep -Milliseconds 500 }
+          foreach ($f in @($key, $dir) + $links) { if (Test-Path $f) { throw "Left behind: $f" } }
+          Write-Host 'Signed, installed and uninstalled'

@@ -2,7 +2,8 @@
 
 A circuit is `circuits/<folder>/<name>.json`: its parts, and the wires between their pins. Places are in squares of the
 grid, x to the right and y **down**. Write the whole file back with `files.write`; keep the `id` of everything you leave
-alone. Then use `circuit.check`, put right what it finds, and `circuit.run` to see that it does what was asked.
+alone. The answer says what your change left wrong: put that right, then use `circuit.run` to see that it does what was
+asked. `circuit.check` says all there is about a circuit, whoever drew it.
 
 ```json
 {
@@ -37,7 +38,7 @@ alone. Then use `circuit.check`, put right what it finds, and `circuit.run` to s
 
 | kind | pins (at turn 0) | settings |
 |---|---|---|
-| `supply` | `+` (0,-3) `-` (0,3) | `value` volts |
+| `supply` | `+` (0,-3) `-` (0,3) | `value` volts; `holds` amp hours, only for a battery whose size is known (0.5 is 500 mAh) |
 | `signal` | `+` (0,-3) `-` (0,3) | `value` height, `hz`, `shape` sine, square, triangle, `offset` |
 | `ground`, `label` | `1` (0,0) | label: `net` |
 | `resistor` | `1` (-2,0) `2` (2,0) | `value`, `watts` it can take (0.25) |

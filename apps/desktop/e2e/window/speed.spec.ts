@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { corePid, launch, removeTestData, resizeWindow, type Launched } from '../harness';
+import { startModel } from '../model-fixture';
 
 // Speed budgets: how long Mobius takes to start, to switch apps and to open a long list, and how much memory it holds
 // after a long stretch of use. Every pull request measures them here, on the CI machine's debug build; each figure is
@@ -21,7 +22,7 @@ const budgets = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../sp
 type Name = string;
 
 /** Keeps one figure with the test and checks it against its budget. A budget of 0 is measured only. */
-function measured(name: Name, value: number, unit: 'ms' | 'MB' | 'nodes'): void {
+function measured(name: Name, value: number, unit: 'ms' | 'MB' | 'kB' | 'nodes'): void {
   const budget = budgets[name] ?? 0;
   const rounded = Math.round(value * 10) / 10;
   test.info().annotations.push({ type: 'speed', description: JSON.stringify({ name, value: rounded, unit, budget }) });
@@ -29,13 +30,13 @@ function measured(name: Name, value: number, unit: 'ms' | 'MB' | 'nodes'): void 
   if (budget > 0) expect.soft(rounded, `${name} is over its budget`).toBeLessThanOrEqual(budget);
 }
 
-/** The apps a switch goes between, each with the panel that shows it has drawn. */
+/** The apps a switch goes between, each with the list, or the page, that shows it has drawn. */
 const APPS: Array<[string, string]> = [
   ['Notes', 'Notebooks'],
   ['Tasks', 'Lists'],
   ['Calendar', 'Calendars'],
   ['Mail', 'Mailboxes'],
-  ['Docs', 'Documents'],
+  ['Docs', 'Document text'],
   ['Files', 'Places'],
 ];
 
@@ -61,9 +62,9 @@ async function switchTo(shell: Page, name: string, panel: string): Promise<numbe
       new Promise<number>((resolve, reject) => {
         const w = window as unknown as { speedPressed: number };
         const shown = () => {
-          const side = document.querySelector<HTMLElement>(`aside[aria-label="${panel}"]`);
-          const go = document.querySelector('.go-button')?.getAttribute('aria-label') ?? '';
-          return w.speedPressed >= 0 && !!side?.checkVisibility() && go.startsWith(`${name}.`);
+          const side = document.querySelector<HTMLElement>(`:is(aside, [role="textbox"])[aria-label="${panel}"]`);
+          const app = document.querySelector<HTMLElement>('.app')?.dataset.app;
+          return w.speedPressed >= 0 && !!side?.checkVisibility() && app === name.toLowerCase();
         };
         const given = performance.now();
         const look = () => {
@@ -172,11 +173,11 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
-/** Starts Mobius and gives how long until it can be used: the window drawn with its Go button, shortcuts ready. */
-async function start(): Promise<number> {
+/** Starts Mobius and gives how long until it can be used: the window drawn shortcuts ready. */
+async function start(env: Record<string, string> = {}): Promise<number> {
   const began = Date.now();
-  mobius = await launch('about:blank', { userData, lists: 'shown' });
-  await expect(mobius.shell.locator('.go-button')).toBeVisible({ timeout: 60_000 });
+  mobius = await launch('about:blank', { userData, env });
+  await expect(mobius.shell.locator('.one-bar, .dk').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   await mobius.shell.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
   const took = Date.now() - began;
   // A laptop-sized window, wide enough that Mail and Calendar show their panels (they hide them below 1200 px).
@@ -192,6 +193,9 @@ test('start, switching apps, a long list and memory after long use stay within t
     const n = String(i).padStart(4, '0');
     fs.writeFileSync(path.join(big, `Page ${n}.md`), `# Page ${n}\n\nA note kept on day ${i}, with a #tag and a [link](https://example.com/${i}).\n`);
   }
+  // Docs opens on a document.
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Plan.md'), '# Plan\n\nThree days.\n');
 
   // Start. The first start on a new folder makes the web view's profile; the second is the start a person has every day.
   measured('first start', await start(), 'ms');
@@ -219,6 +223,9 @@ test('start, switching apps, a long list and memory after long use stay within t
   const before = await pageMemory(shell);
   const pid = await corePid(mobius!.app);
   const coreBefore = pid ? processMB(pid) : 0;
+  // The program that holds the engine of every app.
+  const main = mobius!.pid;
+  const mainBefore = main ? processMB(main) : 0;
 
   // Long use, compressed: twenty rounds through six apps (120 switches), then memory again. What grows here and is
   // never given back is what an hour of use would pile up.
@@ -246,6 +253,11 @@ test('start, switching apps, a long list and memory after long use stay within t
     measured('core memory after long use', core, 'MB');
     measured('core memory growth over long use', core - coreBefore, 'MB');
   }
+  if (main) {
+    const now = processMB(main);
+    measured('main program memory after long use', now, 'MB');
+    measured('main program memory growth over long use', now - mainBefore, 'MB');
+  }
 
   // The slowest app to switch to (its median over the 20 rounds) has a budget of its own, so one app getting slower
   // is caught even while the others keep the overall median down. CI's machines differ about twofold from run to run,
@@ -255,4 +267,64 @@ test('start, switching apps, a long list and memory after long use stay within t
   const slowest = Math.max(...APPS.map((_, i) => median(again.filter((_v, j) => j % APPS.length === i))));
   console.log(`[speed] switch to the slowest app, as measured: ${Math.round(slowest)} ms (start ${Math.round(started)} ms)`);
   measured('switch to the slowest app', slowest * Math.min(1, START_ON_A_FAST_MACHINE / started), 'ms');
+});
+
+/** Types a sentence a key at a time and gives how long each took, in the page's own clock: from the key to the frame that shows it. */
+async function typing(shell: Page): Promise<number[]> {
+  await shell.evaluate(() => {
+    const w = window as unknown as { speedKeys: number[] };
+    w.speedKeys = [];
+    // After the frame's own work: the message is handled once the frame is drawn.
+    const drawn = (then: () => void) => requestAnimationFrame(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = then; port2.postMessage(null); });
+    window.addEventListener('keydown', (event) => drawn(() => w.speedKeys.push(performance.now() - event.timeStamp)), { capture: true });
+  });
+  const words = 'The ferry leaves at nine and we all meet on the quay before that. ';
+  for (const key of words) {
+    await shell.keyboard.press(key === ' ' ? 'Space' : key);
+    // Faster than most people type, so a key that takes long is still there when the next one comes.
+    await shell.waitForTimeout(60);
+  }
+  await expect.poll(() => shell.evaluate(() => (window as unknown as { speedKeys: number[] }).speedKeys.length)).toBe(words.length);
+  return shell.evaluate(() => (window as unknown as { speedKeys: number[] }).speedKeys);
+}
+
+for (const [where, open] of [
+  ['a long document', async (shell: Page) => {
+    await switchTo(shell, 'Docs', 'Documents');
+    await shell.getByRole('complementary', { name: 'Documents' }).getByText('Long report', { exact: true }).first().click();
+    const text = shell.locator('.doc-editor').getByRole('textbox', { name: 'Document text' });
+    await text.getByText('Paragraph 3 of', { exact: false }).first().click();
+    await shell.keyboard.press('End');
+  }],
+  ['a message to Mobius', async (shell: Page) => {
+    await shell.getByRole('textbox', { name: 'Message Mobius' }).click();
+  }],
+] as const) {
+  test(`typing in ${where} stays within its budget`, async () => {
+    const docs = path.join(userData, 'workspace', 'docs', 'Documents');
+    fs.mkdirSync(docs, { recursive: true });
+    fs.writeFileSync(path.join(docs, 'Long report.md'), `# Long report\n\n${Array.from({ length: 1000 }, (_, i) => `Paragraph ${i + 1} of the report, with a **bold** word and enough beside it to fill a line or two of the page as people write them.`).join('\n\n')}\n`);
+    // The box for a message takes no words until there is a model to answer.
+    const model = await startModel([]);
+    const started = await start({ MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' });
+    const shell = mobius!.shell;
+    await open(shell);
+    // What opening set going is over before the first key.
+    await shell.waitForTimeout(1500);
+    const keys = await typing(shell);
+    console.log(`[speed] typing in ${where}, as measured: ${Math.round(median(keys))} ms, slowest tenth ${Math.round(p90(keys))} ms (start ${Math.round(started)} ms)`);
+    measured(`typing in ${where}`, median(keys) * Math.min(1, START_ON_A_FAST_MACHINE / started), 'ms');
+    measured(`typing in ${where}, slowest tenth`, p90(keys) * Math.min(1, START_ON_A_FAST_MACHINE / started), 'ms');
+    await model.close();
+  });
+}
+
+test('the script read at every start stays within its budget', { tag: '@shell', annotation: { type: 'needs the shell', description: 'the interface as the shell carries it (dist/tauri)' } }, () => {
+  const dist = path.resolve(import.meta.dirname, '../../dist/tauri');
+  const page = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  // What the page names, and what those name in turn: the rest is read when it is first needed (lazy-apps.tsx).
+  const files = new Set([...page.matchAll(/(?:src|href)="\/?(?:\.\/)?(assets\/[^"]+\.js)"/g)].map((m) => m[1]!));
+  for (const file of files) for (const [, next] of fs.readFileSync(path.join(dist, file), 'utf8').matchAll(/(?:^|;|})\s*import(?:[^'"();]*?from)?\s*["']\.\/([^"']+\.js)["']/g)) files.add(`assets/${next}`);
+  expect(files.size).toBeGreaterThan(0);
+  measured('script read at start', [...files].reduce((sum, f) => sum + fs.statSync(path.join(dist, f)).size, 0) / 1000, 'kB');
 });

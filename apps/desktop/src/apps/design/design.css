@@ -6,17 +6,9 @@
 .stage .design-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--paper, var(--bg)); font-size: var(--fs-md); }
 .design-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
 .design-page > .ui-panels { flex: 1; min-height: 0; height: auto; }
-
-/* Toolbar: bare icons in groups split by a hairline, as in Mail. The zoom level is a readout. */
-.design-tool { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
-.design-tool:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
-.design-tool svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The active tool is ink, inverted (rules.md, Controls). */
-.design-tool[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.design-tool:disabled { opacity: 0.35; }
 .design-zoom { min-width: calc(var(--control-h) * 1.75); height: var(--control-h); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; font: var(--fs-sm) var(--font-mono); color: var(--body, var(--ink)); font-variant-numeric: tabular-nums; }
 .design-zoom:hover { background: var(--soft); color: var(--ink); }
-.design-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 
 /* The content: the layer list, then the canvas. */
 /* The layer list is 0.8 of a sidebar: at 1440 with the Inspector and Mobius open, the canvas needs the room more. */
@@ -24,7 +16,7 @@
 .design-layers { padding: var(--sp-2); --design-mark: calc(var(--sp-4) + var(--sp-1) / 2); }
 .design-layers ul { list-style: none; margin: 0; padding: 0; }
 .design-layers ul ul { padding-left: var(--sp-3); }
-.design-page .design-panel-title { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
+:is(.design-page, .design-inspector) .design-panel-title { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
 .design-layer { width: 100%; height: var(--row-side); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; font: inherit; font-size: var(--fs-md); text-align: left; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .design-layer[data-frame] { font-weight: var(--fw-semibold); }
 .design-layer:hover { background: var(--soft); }
@@ -62,7 +54,7 @@
 
 /* The inspector (a right-dock panel): sections under hairlines; values are tabular figures. */
 .design-inspector { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); overflow-x: hidden; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-.design-page .design-inspector .design-panel-title { padding: 0; font-size: var(--fs-md); color: var(--ink); }
+.design-inspector .design-panel-title.design-panel-title { padding: 0; font-size: var(--fs-md); color: var(--ink); }
 .design-section { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line-soft, var(--line)); }
 .design-inspector > .design-section:first-child { padding-top: 0; border-top: 0; }
 .design-section-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h); }
@@ -128,9 +120,9 @@
 .design-mode-remove:hover { color: inherit; background: var(--hover); }
 .design-mode-remove svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Add style: the one-line add row, as in Knowledge and Tasks, its plus where the swatches sit. */
-.design-page .design-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+:is(.design-page, .design-inspector) .design-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 /* Red only for something wrong (a contrast below AA, a failed export, a missing component). */
-.design-page .design-hint[data-bad] { color: var(--danger); }
+:is(.design-page, .design-inspector) .design-hint[data-bad] { color: var(--danger); }
 .design-align { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--radius-panel); background: var(--field); }
 .design-arrange { grid-template-columns: repeat(4, 1fr); }
 .design-align button { height: var(--control-h); display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); }
@@ -206,6 +198,8 @@
 .design-view .design-comment[data-mobius] .design-comment-pin { background: var(--paper, var(--bg)); color: var(--ink); outline: var(--hairline-w) dashed var(--mobius); }
 .design-view .design-comment[data-done] .design-comment-pin { background: var(--soft); color: var(--muted); }
 .design-comment-card { position: absolute; left: calc(var(--control-h) + var(--sp-2)); bottom: 0; width: calc(var(--sp-6) * 10); display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: var(--shadow-2), 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); }
+.design-comment-card[data-left] { left: auto; right: var(--sp-2); }
+.design-comment-card[data-low] { bottom: auto; top: calc(-1 * var(--control-h)); }
 .design-comment-card textarea { padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; resize: vertical; }
 .design-comment-by { color: var(--muted); font-size: var(--fs-xs); }
 .design-comment-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
@@ -248,6 +242,23 @@
 .design-site-alts img { flex: none; width: var(--sp-8); height: var(--sp-8); object-fit: cover; border-radius: var(--radius-small); }
 .design-site-alts input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .design-site-out { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); }
+
+/* The few settings that matter first, in the card beside what is chosen while the Desk is on (ChosenCard.tsx): each a
+   name at the left and its value at the right, a slider's track under them. */
+.design-quick { display: flex; flex-direction: column; gap: var(--card-gap); }
+.design-quick-row, .design-quick-color { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--sp-6); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; }
+.design-quick-row > span:first-child { flex: none; }
+.design-quick-value { margin-left: auto; color: var(--muted); }
+.design-quick select { min-width: 0; height: var(--control-h); padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; appearance: none; text-overflow: ellipsis; cursor: default; }
+.design-quick-row select { flex: 1; text-align: right; text-align-last: right; }
+.design-quick select:hover, .design-quick-row:hover > .design-quick-value { color: var(--ink); }
+.design-quick select option { background: var(--raised); color: var(--ink); }
+.design-quick-color select { flex: 1; color: var(--ink); }
+.design-quick-color > span { flex: none; color: var(--muted); }
+.design-quick-color input { flex: none; width: var(--sp-6); height: var(--sp-6); padding: 0; border: 0; border-radius: var(--radius-control); background: none; overflow: hidden; box-shadow: 0 0 0 var(--hairline-w) var(--line); appearance: none; }
+.design-quick-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.design-quick-color input::-webkit-color-swatch { border: 0; }
+.design-quick-color input[data-none] { opacity: 0.25; }
 
 /* Canvas: the person's design, its handles and guides. Its sizes follow the zoom, so they are its own. Selection is
    an ink line with a paper edge each side, so it reads on light and dark frames in every theme. */
@@ -416,8 +427,12 @@
 /* The new look (new-look.css): the canvas starts under the bar, and the zoom stands at its corner. */
 .app[data-one] .design-page { background: none; }
 .design-body { position: relative; }
-.design-zoom-over { position: absolute; z-index: 4; right: var(--sp-4); bottom: var(--sp-4); display: flex; align-items: center; padding: 3px; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 4px 14px rgb(0 0 0 / 0.08); }
-.design-zoom-over .design-tool { width: 30px; height: 30px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+/* The Desk is on: a calm ground without dots, words over the canvas stand above the tools at its foot, and Try it. */
+.app[data-one] .design-page :is(.ui-panels-content:has(.design-body[data-foot]), .design-body[data-foot] > .design-view) { --page: color-mix(in srgb, var(--ink) 4%, var(--bg)); background: var(--page); }
+.design-page .design-body[data-foot] :is(.design-review, .design-tool-hint) { bottom: calc(var(--foot-room) - 14px); }
+.app[data-one] .design-body[data-foot] > .design-site { background: none; }
+@media (min-width: 1000px) { .app[data-one]:has(.dock.inspector[data-beside]:not([hidden])) .design-body[data-foot] > .design-site { margin-right: calc(var(--beside-w) + var(--sp-3)); } }
+.dock.inspector[data-beside] .design-field:has([aria-label="Background blur"]) { grid-column: 1 / -1; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.design-layer, .design-layer-row)[aria-current] { background: var(--pick); color: var(--tint-ink); }
 .app[data-one] .ui-dock[data-dock="left"] .design-layer-row[aria-current] .design-layer { background: none; }
 .app[data-one] .design-history { top: var(--bar-h); }

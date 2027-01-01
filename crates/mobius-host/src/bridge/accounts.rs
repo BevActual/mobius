@@ -2,11 +2,11 @@
 use super::*;
 
 impl Bridge {
-    /// Sign in once per task: after Mobius opened, clicked or typed in a page, whether the page now asks for a password on
+    /// Sign in once per task: after Mobius opened or used a page, whether the page now asks for a password on
     /// a site this conversation has no sign-in for. If so the window is told, so it can ask the person (Sign in / Not
     /// now), and the site is returned.
     pub(super) fn sign_in_needed(&self, browser: &mobius_browser::tabs::Browser, tool: &str, conversation: &str) -> Option<String> {
-        if conversation.is_empty() || !matches!(tool, "browser.open" | "browser.click" | "browser.type") {
+        if conversation.is_empty() || !(tool == "browser.open" || mobius_browser::tools::ACTING.contains(&tool)) {
             return None;
         }
         let tab = browser.active_id()?;
@@ -116,6 +116,10 @@ impl Bridge {
     pub(super) fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
         // The model picked now decides, so picking another model moves an Antigravity chat off Antigravity (its
         // quota or failures no longer stop the chat). Only a turn Antigravity is still working on stays with it.
+        // Google's program asks Google. With Only this computer on, a model here answers in its place, or nobody does.
+        if self.only_here.is_on() {
+            return false;
+        }
         self.antigravity.working(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::model::providers::ANTIGRAVITY_ADDRESS))
     }
 
@@ -278,6 +282,9 @@ impl Bridge {
                 if model.len() > 100 || !model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':' | '/')) {
                     return failed("That is not a ChatGPT model.");
                 }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
+                }
                 let result = self.agent.use_endpoint(sub.address, model, None);
                 (self.emit)("mobius:providers-changed", Value::Null);
                 (self.emit)("mobius:agent-settings", self.agent.settings());
@@ -316,12 +323,15 @@ impl Bridge {
                 if self.antigravity.program().is_none() {
                     return failed(mobius_claude::antigravity::INSTALL_HINT);
                 }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
+                }
                 let result = self.agent.use_endpoint(sub.address, mobius_claude::antigravity::MODELS[0].0, None);
                 (self.emit)("mobius:providers-changed", Value::Null);
                 (self.emit)("mobius:agent-settings", self.agent.settings());
                 result
             }
-            "useFallback" | "useQuick" => failed("Antigravity works as its own agent, so it cannot stand in for another model."),
+            "useFallback" | "useQuick" | "useLive" => failed("Antigravity works as its own agent, so it cannot stand in for another model."),
             _ => failed("unknown"),
         }
     }
@@ -363,6 +373,9 @@ impl Bridge {
                 }
                 if self.copilot.token().is_none() {
                     return failed(mobius_claude::copilot::SIGN_IN_HINT);
+                }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
                 }
                 let result = self.agent.use_endpoint(sub.address, model, None);
                 (self.emit)("mobius:providers-changed", Value::Null);

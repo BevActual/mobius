@@ -464,8 +464,9 @@ impl Bridge {
                         (status.pointer("/runtime/state").and_then(Value::as_str) == Some("ready")).then(|| status.pointer("/runtime/baseUrl").and_then(Value::as_str).map(str::to_owned)).flatten()
                     });
                     Ok(match base {
+                        Some(url) if self.only_here.may_ask(&url, "that model").is_err() => json!({ "ok": false, "reason": "no-model", "message": mobius_agent::only_here::refusal("a model at another address") }),
                         Some(url) => crate::apps::code::code_suggest::suggest(&url, f, before, after),
-                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, AI model." }),
+                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, Models." }),
                     })
                 }
                 _ => Err(need()),

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { FilesState } from './Files';
+import { filesTitle, tagsUsed, type FilesState } from './Files';
+import { placeIcon } from '../../common/library/file-icons';
+import { isPlace } from './Drives';
 import { SORT_ENDS, SORTS } from '../../common/library/files-view';
 import { GoToFolderDialog } from './FilesGoTo';
-import { BAR_ICONS as I, Menu, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, Dot, Menu, OneBarEnd, OneBarTools, OneTool, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Files' tools in the one-row bar (docs/design/guide.md, The top bar): Add, and what can be done with what is chosen.
@@ -28,8 +30,27 @@ const PICKS: readonly [RegExp, string, ReactNode][] = [
   [/^Rename/, 'Rename', I.rename], [/^Copy( \d+ Items)?$/, 'Copy', I.copy], [/^Cut/, 'Cut', I.cut], [/^Duplicate$/, 'Duplicate', I.duplicate], [/^Move .*to Trash$|^Move to Trash$/, 'Trash', I.trash],
 ];
 
+/** Where to go, under the name with the Desk on: all files, Mobius's, the Trash, the drives, and the tags in use. */
+function placesOf(files: FilesState): MenuEntry[] {
+  const { place, setPlace, drives } = files, tags = tagsUsed(files);
+  return [
+    { label: files.top, icon: placeIcon('workspace'), checked: place.kind === 'folder' && place.path === '', run: () => setPlace({ kind: 'folder', path: '' }) },
+    ...(files.can.recent ? [{ label: 'Recents', icon: placeIcon('recent'), checked: place.kind === 'recent', run: () => setPlace({ kind: 'recent' }) }] : []),
+    { label: 'Made by Mobius', icon: placeIcon('made'), checked: place.kind === 'made', ...(files.made.files.length ? { keys: String(files.made.files.length) } : {}), run: () => setPlace({ kind: 'made' }) },
+    ...(files.can.trash ? [{ label: 'Trash', icon: placeIcon('trash'), checked: place.kind === 'trash', run: () => setPlace({ kind: 'trash' }) }] : []),
+    ...(drives.available ? [
+      ...[...drives.accounts].sort((a, b) => Number(isPlace(b)) - Number(isPlace(a))).map((a, i) => ({ label: a.name, icon: isPlace(a) ? I.folder : placeIcon('drive'), separated: i === 0, checked: place.kind === 'drive' && place.drive === a.id, run: () => setPlace({ kind: 'drive', drive: a.id, path: '' }) })),
+      ...(drives.canAddPlace ? [{ label: 'Add a folder…', icon: I.newFolder, separated: drives.accounts.length === 0, run: () => void drives.addPlace() }] : []),
+      { label: 'Add a drive…', icon: placeIcon('drive'), separated: drives.accounts.length === 0 && !drives.canAddPlace, run: () => setPlace({ kind: 'add-drive' }) },
+    ] : []),
+    ...tags.map((t, i) => ({ label: t.name, icon: <Dot color={t.tone} />, keys: String(t.count), separated: i === 0, checked: place.kind === 'tag' && place.colour === t.id, run: () => setPlace({ kind: 'tag', colour: t.id }) })),
+  ];
+}
+
 export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chosen, trail, own = [] }: FilesBarParts & { files: FilesState; shownAs: (path: string) => string }) {
   const [goTo, setGoTo] = useState(false);
+  const shown = useOneBarShell().app === 'files';
+  const top = files.place.kind === 'folder' && files.place.path === '';
   // Ctrl+Shift+G, as Finder's Go to Folder.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && !e.defaultPrevented) { e.preventDefault(); setGoTo(true); } };
@@ -51,27 +72,32 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
     return e ? [{ label, name: e.label.toLowerCase().includes(label.toLowerCase()) ? e.label : label, title: e.keys ? `${e.label} (${e.keys})` : e.label, icon, run: e.run, ...(e.disabled ? { disabled: true } : {}) }] : [];
   }) : [];
   const goEntry: MenuEntry = { label: 'Go to folder…', icon: I.goTo, keys: 'Ctrl+Shift+G', run: () => setGoTo(true) };
+  // Files takes back what was done here, step by step; there is no way to do it again, so there is no Redo.
+  const undo: BarTool = { label: 'Undo', title: 'Undo (Ctrl+Z)', disabled: !files.undoable, run: files.undoLast, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" /></svg> };
+  const columns = looks.find(([id]) => id === 'columns');
+  const name: MenuEntry[] = [...placesOf(files), { ...goEntry, separated: true }, ...(look && columns ? [{ label: 'As columns', checked: look.now === 'columns', icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={columns[2]} /></svg>, run: () => look.set('columns') }] : [])];
   const tools: ToolList[] = [
     ...(chosen ? [{ label: chosen.count > 1 ? `${chosen.count} chosen` : 'Chosen', entries: chosen.entries.map(({ separated: _line, ...e }) => e) }] : []),
     { label: 'Folder', entries: [
       { label: 'Back', keys: 'Alt+Left', disabled: !files.canBack, run: files.back }, { label: 'Forward', keys: 'Alt+Right', disabled: !files.canForward, run: files.forward },
       ...own.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}) }))] },
     ...(sorts ? [{ label: 'Sort by', entries: [...sortRows, ...turn.map(({ separated: _line, ...e }) => e)] }] : []),
-    ...(look ? [{ label: 'Look', entries: looks.map(([id, label, d]) => ({ label: `As ${id === 'grid' ? 'a grid' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
+    ...(look ? [{ label: 'Look', entries: looks.map(([id,, d]) => ({ label: `As ${id === 'grid' ? 'pictures' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
   ];
   return <>
     {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={shownAs} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
-    <OneBarTools app="files" add={add} tools={tools} name={[goEntry]} groups={chosen && picks.length ? [picks] : [own]} {...(chosen && chosen.count > 1 ? { note: `${chosen.count} chosen` } : {})} />
+    <OneBarTools app="files" add={add} fixed={[undo]} tools={tools} name={name} groups={chosen && picks.length ? [picks] : [own]} {...(chosen && chosen.count > 1 ? { note: `${chosen.count} chosen` } : {})} />
+    {look && shown && <OneBarEnd><span role="group" aria-label="Look" className="files-looks">{([['grid', 'Pictures'], ['list', 'List']] as const).map(([id, label]) => (
+      <OneTool key={id} tool={{ label, title: id === 'grid' ? 'As pictures' : 'As a list', pressed: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={LOOKS.find(([l]) => l === id)![2]} /></svg>, run: () => look.set(id) }} />))}</span></OneBarEnd>}
     <div className="files-over">
-      <span className="files-steps" role="group" aria-label="Back and forward">
+      {!top && <span className="files-steps" role="group" aria-label="Back and forward">
         <button type="button" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
         <button type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
-      </span>
-      {trail}
-      {sorts && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
-      {look && <span className="seg files-view" role="radiogroup" aria-label="View">
-        {looks.map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={look.now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => look.set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
       </span>}
+      {/* With the Desk on the name is in the corner's menu, so the page says itself which place it is; a folder's path does. */}
+      {!trail && <h2 className="files-place">{filesTitle(files)}</h2>}
+      {trail}
+      {sorts && !top && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
     </div>
   </>;
 }

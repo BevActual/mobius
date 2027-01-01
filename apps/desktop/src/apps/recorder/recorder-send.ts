@@ -1,19 +1,11 @@
 /** A recording's way into other apps: a page, a deck or an email made with the film or picture already in it. */
 import { isNotesFailure, type MailDraft } from '@mobius/shared';
 import { fileMarkdown } from '../../common/library/note-files';
-import { blankSlide, writeDeck, type Box } from '../slides/slides-format';
+import { blankSlide, boxFor, writeDeck } from '../slides/slides-format';
 
 /** `ratio` is how wide it is for its height. */
 export interface SentFile { name: string; data: string; picture: boolean; ratio: number }
 export type Sent = { path: string; title: string } | { problem: string };
-
-/** The biggest a box can be on a 16:9 slide for something this wide for its height, in the middle. */
-export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): Box {
-  const slide = 16 / 9, room = 88;
-  const w = ratio >= slide ? room : (room * ratio) / slide, h = ratio >= slide ? (room * slide) / ratio : room;
-  const tidy = (n: number) => Math.round(n * 10) / 10;
-  return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
-}
 
 const APPS = { notes: 'Notes', docs: 'Docs', slides: 'Slides' } as const;
 /** A new page in `folder` (made when there is none) of Notes, Docs or Slides, with the file in it. */

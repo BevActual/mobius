@@ -7,7 +7,7 @@ const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
 
 /** A kind's own colour, to know it by in a list: that of its largest part. */
-function colourOf(g: Game, kind: string): string | null {
+export function colourOf(g: Game, kind: string): string | null {
   const parts = (g.kinds.get(kind)?.look?.objects ?? []) as { material?: { colour?: string }; scale?: V3 }[];
   const size = (o: (typeof parts)[number]) => (o.scale ?? [1, 1, 1]).reduce((a, b) => a * Math.max(b, 0.01), 1);
   return [...parts].sort((a, b) => size(b) - size(a)).find((o) => o.material?.colour)?.material?.colour ?? null;
@@ -47,7 +47,7 @@ export function GamePanel({ game: g, onChange }: { game: Game; onChange: (change
   const f = g.file, light = lightOf(f.sky);
   return (
     <div className="play-inspector" aria-label="This game">
-      <header><strong>{nameOf(g, f.play)}</strong><span className="muted">Who you play</span></header>
+      <h3 className="play-who">{nameOf(g, f.play)}<span className="muted">Who you play</span></h3>
       <Amount label="Speed" value={f.moves?.speed ?? 4.2} min={1} max={12} step={0.1} format={(v) => `${rounded(v, 10)} m/s`} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, speed: rounded(v, 10) }; })} />
       <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} />
       <Amount label="Camera" value={f.camera?.back ?? 7.5} min={2} max={25} step={0.5} format={(v) => `${rounded(v)} m back`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />
@@ -79,7 +79,7 @@ export function ThingPanel({ game: g, thing: t, onSet, onMore, onDelete, onGo }:
   return (
     <div className="play-inspector" aria-label={`This ${nameOf(g, t.kind).toLowerCase()}`}>
       <header className="play-of">
-        <strong>{nameOf(g, t.kind)}</strong>
+        <strong data-own-name>{nameOf(g, t.kind)}</strong>
         {all.length > 1 && <span className="play-which"><IconButton label="The one before" icon={STEP.back} onClick={() => go(-1)} /><span className="muted">{`${i + 1} of ${all.length}`}</span><IconButton label="The next one" icon={STEP.on} onClick={() => go(1)} /></span>}
       </header>
       <Amount label="Size" value={t.size ?? 1} min={0.2} max={5} step={0.05} scale="log" format={(v) => `${Math.round(v * 100)}%`} onSet={(v) => onSet({ size: rounded(v) === 1 ? undefined : rounded(v) } as Partial<Thing>)} />
@@ -95,8 +95,7 @@ export function ThingPanel({ game: g, thing: t, onSet, onMore, onDelete, onGo }:
 }
 
 /** What happens when, as sentences: all of it, or what has to do with the kind chosen. */
-export function RulesPanel({ game: g, kind, onRules, onAsk, onAll }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAsk: ((words: string) => void) | undefined; onAll: () => void }) {
-  const [words, setWords] = useState('');
+export function RulesPanel({ game: g, kind, onRules, onAll }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAll: () => void }) {
   const shown = g.rules.map((rule, i) => ({ rule, i })).filter(({ rule }) => !kind || ruleIsAbout(rule, kind));
   const edit = (i: number, change: (r: Rule) => void) => { const next = structuredClone(g.rules) as Rule[]; change(next[i]!); onRules(next); };
   const n = kind ? howMany(g, kind) : 0;
@@ -122,12 +121,9 @@ export function RulesPanel({ game: g, kind, onRules, onAsk, onAll }: { game: Gam
     ...(kind || g.rules.some((r) => 'falls_below' in r.when) ? [] : [{ falls_below: -10 }]),
   ].filter((w) => !g.rules.some((r) => JSON.stringify(r.when) === JSON.stringify(w)));
   const begin = (when: When) => () => onRules([...g.rules, { when, do: 'falls_below' in when ? ['go_back'] : 'touches' in when ? [g.kinds.get(when.touches.what)?.look?.light ? { light: 'it' } : { vanish: 'it' }] : ['win'] }]);
-  const send = () => { if (words.trim() && onAsk) { onAsk(words); setWords(''); } };
   return (
     <div className="play-inspector" aria-label="What it does">
-      {kind
-        ? <header className="play-of"><span><strong>{n > 1 ? several(nameOf(g, kind)) : nameOf(g, kind)}</strong>{n > 1 && <span className="muted">{`All ${n} do the same`}</span>}</span><Button kind="quiet" onClick={onAll}>All rules</Button></header>
-        : <header><strong>What it does</strong></header>}
+      {kind && <header className="play-of"><span className="muted">{n > 1 ? `All ${n} do the same` : 'Its rules'}</span><Button kind="quiet" onClick={onAll}>All rules</Button></header>}
       {shown.length === 0 && <p className="muted">{kind ? 'Nothing happens with it yet.' : 'Nothing happens in this game yet.'}</p>}
       {shown.map(({ rule, i }) => (
         <section key={i} className="play-rule" aria-label={whenWords(g, rule.when)}>
@@ -141,7 +137,6 @@ export function RulesPanel({ game: g, kind, onRules, onAsk, onAll }: { game: Gam
         </section>
       ))}
       {whens.length > 0 && <div><Menu label="A new rule" entries={whens.map((w) => ({ label: whenWords(g, w), run: begin(w) }))} trigger={<Button>New rule</Button>} /></div>}
-      {onAsk && <textarea className="play-words" rows={2} aria-label="Or say what should happen" placeholder="Or say what should happen" value={words} maxLength={1000} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />}
     </div>
   );
 }
@@ -150,26 +145,4 @@ function Says({ words, onWords }: { words: string; onWords: (words: string) => v
   useEffect(() => setText(words), [words]);
   const done = () => { const now = text.trim(); if (now && now !== words) onWords(now); else setText(words); };
   return <TextField label="Says" value={text} maxLength={120} onChange={setText} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />;
-}
-
-/** The game as a page of its own, and whether it can be won. */
-export function SharePanel({ onSave, onTry, winnable }: { onSave: () => Promise<string>; onTry: () => Promise<string>; /** Some rule says that it is won. */ winnable: boolean }) {
-  const [saved, setSaved] = useState<string | null>(null);
-  const [tried, setTried] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'try' | null>(null);
-  const run = (what: 'save' | 'try', job: () => Promise<string>, said: (words: string) => void) => { setBusy(what); void job().then(said, () => said('That did not work. Try once more.')).finally(() => setBusy(null)); };
-  return (
-    <div className="play-inspector" aria-label="Share this game">
-      <header><strong>Share this game</strong><span className="muted">One file that plays in a web browser</span></header>
-      <div className="play-buttons"><Button kind="primary" disabled={busy !== null} onClick={() => run('save', onSave, setSaved)}>{busy === 'save' ? 'Saving…' : 'Save the page'}</Button></div>
-      {saved && <p role="status">{saved}</p>}
-      {winnable && <div className="play-group">
-        <h3>Can it be won?</h3>
-        <p className="muted">Mobius plays it through by itself, with the keys you have.</p>
-        <div className="play-buttons"><Button disabled={busy !== null} onClick={() => run('try', onTry, setTried)}>{busy === 'try' ? 'Playing it…' : 'Play it through'}</Button></div>
-        {tried && <p role="status">{tried}</p>}
-      </div>}
-      <p className="muted">It plays in the newest Chrome or Edge, on a computer with a graphics card made in the last few years.</p>
-    </div>
-  );
 }

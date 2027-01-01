@@ -64,6 +64,8 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
           <button type="button" className="link-btn tasks-goal-add" aria-expanded={adding} onClick={() => setAdding((on) => !on)}>Add milestone</button>
         </span>
       </div>
+      {/* The words above say the same, so the bar is only for the eye. */}
+      {total > 0 && <span className="tasks-goal-bar" aria-hidden="true"><i style={{ width: `${(done / total) * 100}%` }} /></span>}
       {details && (
         <div className="tasks-goal-more">
           <div className="tasks-goal-line">

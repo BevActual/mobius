@@ -1,4 +1,5 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
+import { MoneySide } from '../apps/money/MoneySide';
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, homeApp } from '../apps';
@@ -15,7 +16,7 @@ import { MailSidebar, MailThreadPiece } from '../apps/mail/Mail';
 import { MessagesSidebar } from '../apps/messages/Messages';
 import { SlidesSidebar } from '../apps/slides/Slides';
 import { CodeSidebar } from '../apps/code/Code';
-import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, PlaySidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, PlaySidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, HealthSidebar, LabSidebar, MapsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../apps/database/views/Views';
 import { ResearchSidebar } from '../apps/docs/research/Research';
 import { feeds as readerFeeds, FeedsSection } from '../apps/browser/reader/ReaderFeeds';
@@ -40,12 +41,12 @@ import type { Later } from './later';
 export function useSidePanels(w: WithShortcuts, later: Later) {
   const {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
-    setNotice, workBeside, newLook, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
+    setNotice, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
-    listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
+    listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
     formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, games, media, recorder, pw, faces,
-    contacts, books, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
+    contacts, books, health, lab, maps, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
     createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
@@ -55,7 +56,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name === ARCHIVE })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
-    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => later.current.togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside && !newLook} one={newLook} />;
+    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => later.current.togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} />;
     const list = (() => {
       switch (id) {
         case 'agent':
@@ -149,11 +150,20 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <PasswordsSidebar pw={pw} />;
         case 'contacts':
           return <ContactsSidebar c={contacts} />;
+        case 'lab':
+          return <LabSidebar lab={lab} pin={null} starts={later.current.startsFor('lab')} onStart={later.current.startWithMobius} />;
+        case 'maps':
+          return <MapsSidebar maps={maps} pin={null} starts={later.current.startsFor('maps')} onStart={later.current.startWithMobius} />;
+        case 'health':
+          return <HealthSidebar health={health} pin={null} starts={later.current.startsFor('health')} onStart={later.current.startWithMobius} />;
         case 'money':
-          return <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
+          {
+            const shelf = <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
+            return books.page ? <MoneySide>{books.notebooks.reduce((n, nb) => n + nb.pages.length, 0) > 1 && shelf}</MoneySide> : shelf;
+          }
         case 'code':
         case 'notebook':
-          return <CodeSidebar code={code} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
+          return <CodeSidebar code={code} space={spaceInfo ? { name: spaceInfo.name, projects: (spaceInfo.items ?? []).filter((i) => i.app === 'code').map((i) => { try { return String((JSON.parse(i.ref) as { project?: unknown }).project ?? ''); } catch { return ''; } }) } : undefined} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
           return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
         case 'design':
@@ -242,7 +252,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const notesOnScreen = app === 'notes' || (split && panes.includes('notes'));
   const docsOnScreen = app === 'docs' || (split && panes.includes('docs'));
   // How wide the page is beside the Mobius dock decides where a piece Mobius brings goes (pieces.ts, PIECE_ROOM).
-  const piecesAsCards = !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
+  // On the Desk a thread is a page of its own, with no panels beside it (docs/design/desk.md).
+  const piecesAsCards = (app === 'agent' && !split) || !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
   const shownPieces = useMemo(() => {
     const same = new Set<string>();
     if (mailOnScreen && mail.open) same.add(piecePanelId({ kind: 'mail.thread', item: mail.open.id }));

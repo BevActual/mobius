@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { barShare, barTools, runTool, goToPlace, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from '../../harness';
+import { DESK, deskOn, goPlace, onApp, openRest, pressReply, searchField, sideList } from './mail-place';
 import { startMailServers, startSieveServer, type MailFixture } from '../../mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
@@ -21,6 +22,7 @@ test.beforeEach(async () => {
   held = [{ uid: 7, flags: '', raw: RUI }, { uid: 8, flags: '\\Seen', raw: TAP }];
   servers = await startMailServers('app-pass', held);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-mail-'));
+  deskOn(userData);
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -36,14 +38,7 @@ const shell = () => mobius!.shell;
 /** The message's id, as the app wrote it in its request to the model. */
 const ID = '{{request:with id ([0-9a-f]{8}/inbox/[0-9]+)}}';
 const page = (): Locator => shell().locator('.mail-page');
-/** Mobius's sorting of the Inbox, as labels in the sidebar. */
-/** The labels, folded at the left until they are opened. */
-const labels = (): Locator => shell().getByRole('region', { name: 'Labels' });
-const label = async (name: RegExp) => {
-  const row = labels().getByRole('button', { name });
-  if (!(await row.isVisible())) await labels().getByRole('button', { name: 'Labels', exact: true }).click();
-  await row.click();
-};
+const label = (name: RegExp) => goPlace(shell(), name);
 
 const openApp = async (name: string): Promise<void> => {
   await shell().keyboard.press('Control+k');
@@ -79,7 +74,7 @@ test('an account signs in with an app password, mail is sorted here, and only th
   // The inbox opens on Important; Other holds the rest, and the labels show how Mobius sorted it.
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(list.getByRole('option').first()).toContainText('Terrace + lunch for the 13th');
-  await page().getByRole('tab', { name: /^Other/ }).click();
+  await openRest(page(), 'Transactions');
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(list.getByRole('option').first()).toContainText('Your booking LX7Q2M');
   await label(/^Primary/);
@@ -107,7 +102,7 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await label(/^Primary/);
   await list.getByRole('option').first().click();
   await expect(page().getByRole('article')).toContainText('hold the terrace for eight');
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const compose = page().getByRole('form', { name: 'Reply' });
   await expect(compose.getByRole('combobox', { name: 'To' })).toHaveValue('rui@example.com');
   await expect(compose.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Terrace + lunch for the 13th');
@@ -121,10 +116,11 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(compose).toHaveCount(0);
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  await expect(shell().locator('.ui-undo')).toContainText('Sent “Re: Terrace + lunch for the 13th”');
   expect(servers.sent[0]).toContain('In-Reply-To: <t1@example.com>');
   expect(servers.sent[0]).toContain('Hi Rui, please hold it. We are 8.');
   // The mail server keeps nothing it only passes on: Mobius puts the copy in Sent, and the draft is gone.
-  await shell().getByRole('region', { name: 'Folders' }).getByRole('button', { name: /^Sent/ }).click();
+  await goPlace(shell(), /^Sent/);
   await expect(list.getByRole('option')).toHaveCount(1, { timeout: 15_000 });
   await expect(list.getByRole('option').first()).toContainText('Re: Terrace + lunch for the 13th');
 });
@@ -142,12 +138,96 @@ test('new mail shows the moment the server has it, with nothing pressed', async 
   await expect(list).toContainText('She is fast too', { timeout: 5_000 });
 });
 
+test('what is typed in a message is kept while it is written: the program ending at once loses none of it', async () => {
+  await start();
+  await barTools(shell()).getByRole('button', { name: 'New message' }).click();
+  const fresh = page().getByRole('form', { name: 'New message' });
+  await fresh.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await fresh.getByRole('textbox', { name: 'Subject' }).fill('The terrace');
+  const text = fresh.getByRole('textbox', { name: 'Message', exact: true });
+  await text.click();
+  const kept = () => shell().evaluate(async () => (await window.mobius.mail!.drafts() as { id: string; to: string; subject: string; body: string }[]));
+  // Typed on without a pause: it is saved on the way, not only at the end.
+  let during = '';
+  for (let i = 0; i < 40; i++) {
+    await shell().keyboard.type('word ', { delay: 30 });
+    if (i === 30) during = (await kept())[0]?.body ?? '';
+  }
+  expect(during).toContain('word word');
+  await shell().keyboard.type('and the last one.');
+  await expect.poll(async () => (await kept())[0]?.body, { timeout: 3000 }).toContain('and the last one.');
+  await expect(text).toBeFocused();
+  // The caret stayed at the end.
+  await shell().keyboard.type(' Truly.');
+  await expect(text).toHaveText(/and the last one\. Truly\.$/);
+  await shell().waitForTimeout(1200);
+  const [draft, ...others] = await kept();
+  expect(others).toEqual([]);
+  await mobius!.endNow();
+  await mobius!.close({ keepUserData: true });
+
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect.poll(kept, { timeout: 15_000 }).toHaveLength(1);
+  const [again] = await kept();
+  expect(again).toMatchObject({ id: draft!.id, to: 'lee@example.com', subject: 'The terrace' });
+  expect(again!.body).toMatch(/and the last one\. Truly\.$/);
+  expect(servers.sent).toHaveLength(0);
+});
+
+test('a message going to another app, thrown away or sent just after typing leaves one draft, none, and none', async () => {
+  await start();
+  const kept = () => shell().evaluate(async () => (await window.mobius.mail!.drafts() as { body: string }[]).map((d) => d.body));
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const text = reply.getByRole('textbox', { name: 'Message', exact: true });
+  const begin = async (words: string) => {
+    await pressReply(shell());
+    await expect(text).toBeFocused();
+    await shell().keyboard.type(words);
+  };
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  // To another app within the moment, and back: it goes on, in the same draft.
+  await begin('Eight of us');
+  await openApp('Tasks');
+  await expect(page()).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  await openApp('Mail');
+  await expect(text).toContainText('Eight of us');
+  await text.click();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type('Hi Rui. ');
+  await expect.poll(async () => (await kept()).map((b) => b.startsWith('Hi Rui. Eight of us')), { timeout: 5000 }).toEqual([true]);
+
+  // Thrown away with words not saved yet.
+  await shell().keyboard.type('No. ');
+  await reply.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(reply).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+
+  // Thrown away while its first save is under way.
+  await begin('Wrong');
+  await barTools(shell()).getByRole('button', { name: /^(Discard|Delete draft)$/ }).click();
+  await expect(reply).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+
+  // Sent with the last words just typed.
+  await begin('See you then.');
+  await shell().keyboard.press('Control+Enter');
+  await expect(reply).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  expect(servers.sent[0]).toContain('See you then.');
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+});
+
 test('a reply sent with a quick press leaves no second copy among the drafts', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   await label(/^Primary/);
   await list.getByRole('option').first().click();
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const compose = page().getByRole('form', { name: 'Reply' });
   await compose.getByRole('textbox', { name: 'Message' }).fill('Yes, eight.');
   const at = await compose.getByRole('button', { name: 'Send', exact: true }).boundingBox();
@@ -160,12 +240,86 @@ test('a reply sent with a quick press leaves no second copy among the drafts', a
   expect(drafts).toEqual([]);
 });
 
+test('Reply goes on with the reply already begun, its quoted text folded; another is written only when asked for', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option').first().click();
+  await expect(page().locator('.mail-reader')).toBeFocused();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  const drafts = () => shell().evaluate(async () => ((await window.mobius.mail!.drafts()) as { body: string; cc: string }[]).map((d) => d.body.split('\n')[0]));
+  await shell().keyboard.press('r');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('Yes, please hold it.');
+  // Closed, and Reply at once: the last words may still be on their way.
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Yes, please hold it.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // Under the email it shows what was written, and the quoted message once it is asked for.
+  const kept = page().getByRole('region', { name: 'Your draft reply' });
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Yes, please hold it.');
+  await expect(kept).not.toContainText('> Hi!');
+  await kept.getByRole('button', { name: 'Quoted message' }).click();
+  await expect(kept).toContainText('> Hi!');
+  // Opened again from the list, it is the same.
+  await list.getByRole('option').first().click();
+  if (DESK) await shell().keyboard.press('r');
+  else await pressReply(shell());
+  await expect(body).toHaveText('Yes, please hold it.');
+  await expect.poll(drafts).toEqual(['Yes, please hold it.']);
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // A second one, asked for.
+  await runTool(shell(), 'Write another reply');
+  await expect(body).toHaveText('');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('And a cake.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(kept).toHaveCount(2);
+  await expect.poll(async () => (await drafts()).sort()).toEqual(['And a cake.', 'Yes, please hold it.']);
+});
+
+test('Reply and Reply all are two answers: each goes on with its own, and Reply never goes to everyone', async () => {
+  held.push({ uid: 9, flags: '', raw: 'From: Mei Lin <mei@example.com>\r\nTo: Ana <ana@example.com>, Bo <bo@example.com>\r\nCc: Cy <cy@example.com>\r\nSubject: Which day\r\nMessage-ID: <mei@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\n\r\nThursday or Friday?\r\n' });
+  await start();
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Which day/ }).click();
+  await expect(page().getByRole('article', { name: 'Which day' })).toBeVisible();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  const cc = () => compose.getByRole('combobox', { name: 'Cc' }).inputValue();
+  const close = () => compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await shell().keyboard.press('r');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('Friday, just you and me.');
+  await close();
+  // To everyone it is another message, begun empty.
+  await shell().keyboard.press('Shift+R');
+  await expect(body).toBeFocused();
+  await expect(body).toHaveText('');
+  expect(await cc()).toBe('bo@example.com, cy@example.com');
+  await shell().keyboard.type('Friday, all of us.');
+  await close();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Friday, just you and me.');
+  expect(await cc()).toBe('');
+  // Someone put on it by hand stays.
+  await compose.getByRole('combobox', { name: 'Cc' }).fill('bo@example.com');
+  await close();
+  await shell().keyboard.press('Shift+R');
+  await expect(body).toHaveText('Friday, all of us.');
+  await close();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Friday, just you and me.');
+  expect(await cc()).toBe('bo@example.com');
+});
+
 test('one more quick press where Send was does not take the message back', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   await label(/^Primary/);
   await list.getByRole('option').first().click();
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const compose = page().getByRole('form', { name: 'Reply' });
   await compose.getByRole('textbox', { name: 'Message' }).fill('Yes, eight.');
   const undo = shell().locator('.ui-undo').getByRole('button', { name: 'Undo' });
@@ -219,16 +373,17 @@ test('Mobius drafts a reply without sending it; the person opens it as a draft a
   await list.getByRole('option').first().click();
   await page().getByRole('button', { name: 'Draft with Mobius' }).click();
   const log = shell().getByRole('log', { name: 'Conversation' });
-  await log.getByRole('group', { name: 'Approval needed: mail.read' }).getByRole('button', { name: 'Allow once' }).click();
+  // On the Desk Mobius shows what it did first, and reading the mail it was asked about needs no question.
+  if (!DESK) await log.getByRole('group', { name: 'Approval needed: mail.read' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log.locator('.msg.assistant')).toHaveText('I drafted a reply for you to check.');
   await expect(log.getByRole('group', { name: 'Approval needed: mail.draft' })).toHaveCount(0);
   const suggested = page().getByLabel('Suggested reply');
   await expect(suggested).toContainText('two vegetarians');
-  await expect(suggested).toContainText('Mobius drafted this');
-  await expect(suggested.getByText('Mobius drafted this')).toHaveAttribute('title', /Mobius never sends; you press Send/);
+  await expect(suggested).toContainText(DESK ? 'Written by Mobius' : 'Mobius drafted this');
+  await expect(suggested.getByText(DESK ? 'Written by Mobius' : 'Mobius drafted this')).toHaveAttribute('title', /Mobius never sends; you press Send/);
   expect(servers.sent.length).toBe(0);
   // Edit and send opens it as your draft.
-  await suggested.getByRole('button', { name: 'Edit and send' }).click();
+  await suggested.getByRole('button', { name: DESK ? 'Change' : 'Edit and send' }).click();
   await page().getByRole('form', { name: 'Reply' }).getByRole('button', { name: 'Close' }).click();
   // Kept, it waits under the message it answers, ready to send from there.
   await list.getByRole('option').first().click();
@@ -244,7 +399,6 @@ test('the message toolbar: Reply all quotes the message, Flag files it under Fla
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   const tools = barTools(shell());
-  const boxes = shell().getByRole('region', { name: 'Folders' });
   await list.getByRole('option').first().click();
   // The account's signature (Settings › Mail) goes under where you write, above the quoted message.
   await shell().evaluate(async () => {
@@ -277,21 +431,21 @@ test('the message toolbar: Reply all quotes the message, Flag files it under Fla
   await runTool(shell(), 'Flag');
   await expect(list.getByRole('option').first().getByRole('img', { name: 'Flagged' })).toBeVisible();
   await expect.poll(() => servers.commands).toContain('UID STORE 7 +FLAGS.SILENT (\\Flagged)');
-  await boxes.getByRole('button', { name: 'Flagged' }).click();
+  await goPlace(shell(), 'Flagged');
   await expect(list.getByRole('option')).toHaveCount(1);
   // The less used actions are under the email’s own ⋯.
   await list.getByRole('option').first().click();
   await runTool(shell(), 'Mark as unread');
   // Mark as unread closes the message, so a failure below is about what the list shows, not which row ran.
-  await expect(tools.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: 'Reply', exact: true }).or(page().locator('.mail-reader'))).toHaveCount(0);
   await expect(list.locator('.mail-row[data-unread]')).toHaveCount(1);
 
   await label(/^Primary/);
   await list.getByRole('option').first().click();
-  await tools.getByRole('button', { name: 'Done' }).click();
+  await shell().getByTitle('Done (E)').first().click();
   await expect(list.getByRole('option')).toHaveCount(0);
   // With nothing after it to open, the reading pane closes.
-  await expect(tools.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: 'Reply', exact: true }).or(page().locator('.mail-reader'))).toHaveCount(0);
   // The shared Undo toast takes it back.
   await page().getByRole('status').filter({ hasText: 'Done: “Terrace + lunch for the 13th”' }).getByRole('button', { name: 'Undo' }).click();
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -302,9 +456,9 @@ test('the message toolbar: Reply all quotes the message, Flag files it under Fla
   await shell().keyboard.press('z');
   await expect(list.getByRole('option')).toHaveCount(1);
   await list.getByRole('option').first().click();
-  await tools.getByRole('button', { name: 'Done' }).click();
+  await shell().getByTitle('Done (E)').first().click();
   await expect(list.getByRole('option')).toHaveCount(0);
-  await boxes.getByRole('button', { name: 'Done' }).click();
+  await goPlace(shell(), 'Done');
   await expect(list.getByRole('option')).toHaveCount(1);
   await list.getByRole('option').first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Inbox' }).click();
@@ -469,9 +623,11 @@ test('an agent that looks out for mail from someone starts on its own when it co
   await shell().evaluate(() => window.mobius.mail!.sync(null));
   await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBe(6);
   await shell().evaluate(() => window.mobius.mail!.sync(null));
-  await goToPlace(shell(), 'Home');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
-  await expect(inbox.getByRole('button', { name: /^Open Invoice 42/ })).toBeVisible({ timeout: 15_000 });
+  if (DESK) await shell().getByRole('button', { name: /^Back to Desk/ }).click();
+  else await goToPlace(shell(), 'Desk');
+  if (DESK) await shell().getByRole('button', { name: /^Show .* more in Needs you/ }).click();
+  const inbox = DESK ? shell().getByRole('region', { name: 'Needs you' }) : shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
+  await expect(inbox.getByRole('button', { name: DESK ? /^Invoice 42:/ : /^Open Invoice 42/ })).toBeVisible({ timeout: 15_000 });
   expect(model!.requests.length).toBe(6);
 });
 
@@ -520,7 +676,7 @@ test('Ctrl+K › Show here brings a conversation beside the open app without lea
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await onApp(shell(), 'Notes');
   await shell().keyboard.press('Control+k');
   const field = shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
   await field.fill('terrace');
@@ -534,7 +690,7 @@ test('Ctrl+K › Show here brings a conversation beside the open app without lea
   await launcher.getByRole('option', { name: /^Show here/ }).click();
   const piece = shell().getByRole('region', { name: 'Terrace + lunch for the 13th, from Mail' });
   await expect(piece).toContainText('hold the terrace for eight');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await onApp(shell(), 'Notes');
 });
 
 test('the bar follows the message: what is open, what is ticked, and the message being written', async () => {
@@ -542,13 +698,13 @@ test('the bar follows the message: what is open, what is ticked, and the message
   const tools = barTools(shell());
   const named = (names: string[]) => expect.poll(() => tools.getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')))).toEqual(names);
   // Nothing open: only write. Checking for mail is under the place's name.
-  await named(['Write a new message']);
+  await named(DESK ? ['Write a new message', 'Search mail'] : ['Write a new message']);
   await shell().getByRole('button', { name: /^File: / }).click();
   await expect(shell().getByRole('menuitem', { name: 'Check for mail' })).toBeVisible();
   await shell().keyboard.press('Escape');
   const list = page().getByRole('listbox', { name: 'Messages' });
   await list.getByRole('option').first().click();
-  await named(['Write a new message', 'Reply', 'Done', 'Later', 'Delete']);
+  await named(DESK ? ['Write a new message', 'Search mail'] : ['Write a new message', 'Reply', 'Done', 'Later', 'Delete']);
   // The email's own ⋯ says where it is, and puts it somewhere else.
   await runTool(shell(), 'Move to Updates');
   await page().getByRole('button', { name: 'More for this email' }).click();
@@ -588,7 +744,7 @@ test('rules: one made from a message runs on the inbox now, and another files ne
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-rules.png') }); }
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page().getByRole('button', { name: 'More for this email' }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: 'Flag' })).toBeChecked();
+  await expect(shell().getByRole('menuitem', { name: 'Unflag' })).toBeVisible();
   await shell().keyboard.press('Escape');
   held.push({ uid: 9, flags: '', raw: 'From: Design Weekly <hello@design.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Issue 212\r\nList-Unsubscribe: <mailto:u@design.example>\r\nDate: Mon, 09 Nov 2026 07:00:00 +0000\r\n\r\nThis week: glass.\r\n' });
   await runTool(shell(), 'Check for mail');
@@ -642,26 +798,26 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await start();
   const shots = process.env.MOBIUS_SCREENS;
   const list = page().getByRole('listbox', { name: 'Messages' });
-  const boxes = shell().getByRole('region', { name: 'Folders' });
   // Search takes operators: from: narrows to one sender; plain words say what else it takes.
-  const search = shell().getByLabel('Search mail');
+  const search = await searchField(shell());
   await search.fill('terrace');
   await expect(shell().locator('.mail-search-hint')).toContainText('has:attachment');
   await search.fill('from:rui');
   await expect(list.getByRole('option')).toHaveCount(1);
   await expect(list.getByRole('option').first()).toContainText('Terrace');
   await search.fill('');
+  if (DESK) await shell().keyboard.press('Escape');
 
   // Delete (#) puts it in Trash, out of the inbox; Move to Inbox brings it back.
   await list.getByRole('option', { name: /Terrace/ }).click();
   await shell().keyboard.press('Delete');
   await expect(list.getByRole('option', { name: /Terrace/ })).toHaveCount(0);
-  await boxes.getByRole('button', { name: /^Trash/ }).click();
+  await goPlace(shell(), /^Trash/);
   await list.getByRole('option', { name: /Terrace/ }).click();
-  await barTools(shell()).getByRole('button', { name: 'Move to Inbox' }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Move to Inbox' }).click();
   await expect(list.getByRole('option', { name: /Terrace/ })).toHaveCount(0);
-  await boxes.getByRole('button', { name: /^Inbox/ }).click();
-  await page().getByRole('tab', { name: /^Other/ }).click();
+  await goPlace(shell(), /^Inbox/);
+  await openRest(page(), 'Updates');
 
   // Unsubscribe from a list: asked first, then a message to them is ready to send.
   await list.getByRole('option', { name: /Issue 212/ }).click();
@@ -683,10 +839,11 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="menu.txt"');
 
   // Choosing many: Ctrl+click two conversations, then one action on both.
-  await boxes.getByRole('button', { name: /^Inbox/ }).click();
-  await page().getByRole('tab', { name: /^Other/ }).click();
+  await goPlace(shell(), /^Inbox/);
+  if (DESK) { await (await searchField(shell())).fill('before:2026-11-09'); await page().locator('.mail-reading-pane').click(); }
+  else await openRest(page(), 'Transactions');
   const rows = list.getByRole('option');
-  // Other holds the newsletter and the booking.
+  // Other holds the newsletter and the booking; the search finds two.
   await expect(rows).toHaveCount(2);
   await rows.nth(0).click({ modifiers: ['Control'] });
   await rows.nth(1).click({ modifiers: ['Control'] });
@@ -695,6 +852,11 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await shell().getByTitle('Done with all of them (E)').click();
   await expect(shell().locator('.one-note')).toHaveCount(0);
   await expect(rows).toHaveCount(0);
+  // The bar leads from the search back to the inbox.
+  if (DESK) {
+    await shell().getByRole('button', { name: /^Back to Inbox/ }).click();
+    await expect(shell().getByRole('button', { name: /^Back to Desk/ })).toBeVisible();
+  }
 });
 
 test('Enter in To, Cc or Subject sends nothing, in a new message, a reply or a file to share; Ctrl+Enter sends', async () => {
@@ -722,7 +884,7 @@ test('Enter in To, Cc or Subject sends nothing, in a new message, a reply or a f
   await fresh.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Terrace/ }).click();
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const reply = page().getByRole('form', { name: 'Reply' });
   await enterIn(reply);
   // Longer than Undo waits before a message goes.
@@ -754,10 +916,10 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   await expect(list.getByRole('option')).toHaveCount(1);
   await shell().keyboard.press('g');
   await shell().keyboard.press('i');
-  await expect(page().getByRole('tab', { name: /^Important/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(DESK ? page().getByRole('navigation', { name: 'The rest' }) : page().getByRole('tab', { name: /^Important/, selected: true })).toBeVisible();
   // / searches; C writes a new message.
   await shell().keyboard.press('/');
-  await expect(shell().getByLabel('Search mail')).toBeFocused();
+  await expect(shell().getByRole('searchbox', { name: 'Search mail' })).toBeFocused();
   await shell().keyboard.press('Escape');
   await shell().locator('main.stage').focus();
   await shell().keyboard.press('c');
@@ -777,7 +939,7 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="plan.pdf"');
 
   // Pictures from the web wait; Always from the sender shows them now and next time, still without the pixel.
-  await page().getByRole('tab', { name: /^Other/ }).click();
+  await openRest(page(), 'Updates');
   await list.getByRole('option', { name: /New in this week/ }).click();
   const reader = page().getByRole('article', { name: 'New in this week' });
   const note = reader.getByRole('note');
@@ -790,8 +952,11 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   await expect(note).toHaveText(/Pictures always show from news@shop\.example\./);
   await expect(reader.frameLocator('iframe').locator('img')).toHaveCount(1);
   await expect(reader.frameLocator('iframe').locator('img')).toHaveAttribute('alt', 'A coat');
+  const other = async (label: 'Transactions' | 'Updates') => { if (DESK) { await shell().getByRole('button', { name: /^Back to Inbox/ }).click(); await openRest(page(), label); } };
+  await other('Transactions');
   await list.getByRole('option', { name: /Your booking/ }).click();
   await expect(page().getByRole('article', { name: 'Your booking LX7Q2M' }).getByRole('note')).toContainText('Pictures are hidden');
+  await other('Updates');
   await list.getByRole('option', { name: /New in this week/ }).click();
   await expect(page().getByRole('article', { name: 'New in this week' })).toBeVisible();
   const again = page().getByRole('article', { name: 'New in this week' }).getByRole('note');
@@ -847,6 +1012,7 @@ test('formatting: the message box shows bold, a link and a list as they go out, 
 });
 
 test('own split tabs: a search gets a tab of its own, out of Other, and goes when removed', async () => {
+  test.skip(DESK, 'a row of The rest there: mail-desk.spec.ts');
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   const tabs = page().getByRole('tablist', { name: 'Inbox' });
@@ -907,7 +1073,7 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   await list.getByRole('option', { name: /Terrace/ }).click();
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const compose = page().getByRole('form', { name: 'Reply' });
   const body = compose.getByRole('textbox', { name: 'Message' });
   await expect(body).toBeFocused();
@@ -943,7 +1109,7 @@ test('Email from Whiteboard puts the board on a new message as a picture, and se
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
   await shell().keyboard.press('Enter');
   // An empty board has no picture to send, and its menu says so.
-  await shell().getByRole('button', { name: 'Blank', exact: true }).click();
+  await shell().getByRole('button', { name: DESK ? /^Blank/ : 'Blank', exact: true }).click();
   await expect(shell().getByText('Double-click anywhere to add a sticky note.')).toBeVisible();
   await barShare(shell()).click();
   const email = shell().getByRole('menuitem', { name: /^Email as picture/ });
@@ -952,7 +1118,7 @@ test('Email from Whiteboard puts the board on a new message as a picture, and se
   await expect(shell().getByRole('menuitem', { name: 'PNG picture' })).toHaveAttribute('aria-disabled', 'true');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-empty-export.png') }); }
   await shell().keyboard.press('Escape');
-  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await (DESK ? await sideList(shell(), 'Boards', 'All boards') : shell()).getByRole('button', { name: 'Ideas', exact: !DESK }).first().click();
   await expect(shell().getByLabel('Sticky: Walkable')).toBeVisible();
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Email as picture' }).click();
@@ -1000,7 +1166,7 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
   const left = () => (fs.existsSync(path.join(workspace, 'Exports')) ? fs.readdirSync(path.join(workspace, 'Exports')).filter((f) => !f.startsWith('.')) : []);
 
   await go('Docs');
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Autumn plan', exact: true }).first().click();
+  await (await sideList(shell(), 'Documents', 'All documents')).getByRole('button', { name: 'Autumn plan', exact: true }).first().click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('We go on the 13th.');
   await barShare(shell()).click();
   if (shots) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(shots, 'docs-share-email.png') }); }
@@ -1016,7 +1182,7 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
   await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="Autumn plan.docx"');
 
   await go('Sheets');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await (DESK ? shell().getByRole('dialog', { name: 'Sheets' }) : shell().getByRole('navigation', { name: 'Workbooks' })).getByRole('button', { name: /^(Budget, |Budget|Offsite budget)/ }).first().click();
   await expect(shell().getByRole('grid')).toBeVisible();
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Email as Excel' }).click();
@@ -1031,6 +1197,7 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
 
   await go('Slides');
   // The only deck opens by itself.
+  if (DESK) await shell().getByRole('dialog', { name: 'Slides' }).getByRole('button', { name: /^Kickoff/ }).first().click();
   await expect(shell().locator('.slides-page')).toContainText('Kickoff');
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Email as PowerPoint' }).click();
@@ -1042,7 +1209,7 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
 
   // The same from Files, without opening it first.
   await go('Files');
-  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await (await sideList(shell(), 'Places')).getByRole('button', { name: 'Recents' }).click();
   await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Email…' }).click();
   await expect(attached).toContainText('Autumn plan.docx');
@@ -1082,7 +1249,7 @@ test('something made in Mobius goes on a message from its Attach button, or copi
   await expect(attached).toHaveCount(0);
   // Copied in Files, it is pasted in the message as the file.
   await openApp('Files');
-  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  await (await sideList(shell(), 'Places')).getByRole('button', { name: 'Recents' }).click();
   await shell().getByRole('grid', { name: 'Recents' }).getByRole('row', { name: 'Autumn plan' }).click();
   await shell().keyboard.press('Control+c');
   await openApp('Mail');

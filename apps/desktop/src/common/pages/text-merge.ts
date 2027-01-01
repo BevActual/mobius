@@ -85,6 +85,30 @@ export function mergeText(base: string, ours: string, theirs: string): string | 
   return out + base.slice(at);
 }
 
+/** A deck both changed, whole slides at a time, for when word by word there is no telling (two slides beside each other
+ *  taken out, one here and one there). Null where both changed the same slide, or it is no text in slides. */
+export function mergeSlides(base: string, ours: string, theirs: string): string | null {
+  const [b, o, t] = [base, ours, theirs].map((text) => text.trimEnd().split(/\n---\n/).map((s) => s.replace(/^\n+|\n+$/g, '')));
+  if (b!.length < 2 || o!.join('\n\n---\n\n') !== ours.trimEnd()) return null;
+  const [mine, other] = [listHunks(b!, o!), listHunks(b!, t!)];
+  const out: string[] = [];
+  let at = 0;
+  let last: (Hunk & { from: string[]; words: string[] }) | null = null;
+  for (const h of [...mine.map((m) => ({ ...m, from: o! })), ...other.map((m) => ({ ...m, from: t! }))].sort((x, y) => x.aFrom - y.aFrom || x.aTo - y.aTo)) {
+    const words = h.from.slice(h.bFrom, h.bTo);
+    // Both did the very same.
+    if (last && h.from !== last.from && h.aFrom === last.aFrom && h.aTo === last.aTo && words.join('\n') === last.words.join('\n')) continue;
+    // Both took slides out, one more than the other: they are all out.
+    if (last && !words.length && !last.words.length && h.aFrom < at) { at = Math.max(at, h.aTo); continue; }
+    if (h.aFrom < at) return null;
+    last = { ...h, words };
+    out.push(...b!.slice(at, h.aFrom), ...words);
+    at = h.aTo;
+  }
+  out.push(...b!.slice(at));
+  return out.length ? out.join('\n\n---\n\n') + ours.slice(ours.trimEnd().length) : null;
+}
+
 const CLASH = Symbol('clash');
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const sameValue = (a: unknown, b: unknown): boolean => {
@@ -159,16 +183,38 @@ function parsed(text: string): unknown {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
+/** Whether every setting kept in a comment (a slide's box: `<!-- box: {…} -->`) still reads, with nothing in it twice:
+ *  put together word by word, two texts given to one empty box would both be there, and only the last be read. */
+function settingsHold(text: string): boolean {
+  const names = (json: string) => json.match(/"(?:[^"\\]|\\.)*"(?=\s*:)/g)?.length ?? 0;
+  return [...text.matchAll(/^<!--\s*[\w-]+:\s*(\{.*\})\s*-->$/gm)].every(([, json]) => { const v = parsed(json!); return v !== undefined && names(json!) === names(JSON.stringify(v)); });
+}
+
 /** A file both changed: `ours` with what changed from `base` to `theirs` made too. A JSON file is merged by its
  *  values, any other as text. Null when the person has to choose. */
 export function mergeFile(base: string, ours: string, theirs: string): string | null {
   if (ours === theirs || base === theirs) return ours;
   if (base === ours) return theirs;
-  if (!/^\s*[[{]/.test(ours)) return mergeText(base, ours, theirs);
+  if (!/^\s*[[{]/.test(ours)) {
+    const both = mergeText(base, ours, theirs);
+    return both !== null && (settingsHold(both) || !settingsHold(ours) || !settingsHold(theirs)) ? both : mergeSlides(base, ours, theirs);
+  }
   const [b, o, t] = [base, ours, theirs].map(parsed);
   // Not JSON after all (a page that starts with a link): it is text.
   if (o === undefined) return mergeText(base, ours, theirs);
   if (b === undefined || t === undefined) return null;
   const v = mergeValue(b, o, t);
   return v === CLASH ? null : JSON.stringify(v, null, ours.trim().includes('\n') ? 2 : undefined) + (ours.endsWith('\n') ? '\n' : '');
+}
+
+/** Whether all that `ours` did to `base` is in `theirs` too: it was made from ours, with nothing of it taken out. */
+export function holdsAll(base: string, ours: string, theirs: string): boolean {
+  if (mergeFile(base, ours, theirs) === theirs) return true;
+  if (/^\s*[[{]/.test(ours) && parsed(ours) !== undefined) return false;
+  const since = wordHunks(ours, theirs);
+  return wordHunks(base, ours).every((o) => since.every((h) => (o.bFrom === o.bTo
+    // Taken out by us: nothing is put back in its place.
+    ? h.aTo < o.bFrom || h.aFrom > o.bFrom
+    // Written by us: something may be added in it or beside it, none of it is gone.
+    : h.aFrom === h.aTo || h.aTo <= o.bFrom || h.aFrom >= o.bTo)));
 }

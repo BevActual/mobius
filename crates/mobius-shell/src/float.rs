@@ -14,7 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager, Window};
+use crate::native::{App, Window};
 
 use crate::front;
 use crate::live_float::{Screen, top_of, work_monitor};
@@ -79,20 +79,20 @@ fn invalid(message: &str) -> Value {
 }
 
 /// Whether it is on the screen: while it is, it stands in for Mobius Live's bar.
-pub fn showing(app: &AppHandle) -> bool {
-    app.get_window(LABEL).is_some_and(|w| w.is_visible().unwrap_or(false))
+pub fn showing(app: &App) -> bool {
+    app.window(LABEL).is_some_and(|w| w.is_visible())
 }
 
 /// The main window hears whether the conversation is open here.
-fn tell(app: &AppHandle) {
+fn tell(app: &App) {
     let _ = app.emit("mobius:float-open", showing(app) && shows() == Shows::Chat);
 }
 
 /// Puts it away. If it has the keyboard, the program it was opened over gets it again; when another window is in front
 /// already (a click there), that one stays.
-pub fn put_away(app: &AppHandle) {
-    if let Some(window) = app.get_window(LABEL) {
-        let leaving: Vec<Window> = [LABEL, crate::live_float::LABEL].iter().filter_map(|label| app.get_window(label)).collect();
+pub fn put_away(app: &App) {
+    if let Some(window) = app.window(LABEL) {
+        let leaving: Vec<Window> = [LABEL, crate::live_float::LABEL].iter().filter_map(|label| app.window(label)).collect();
         front::back_from(&leaving);
         hide(&window);
     }
@@ -101,15 +101,15 @@ pub fn put_away(app: &AppHandle) {
 /// Hides the window, and lets it go if it is not opened again for a while.
 fn hide(window: &Window) {
     // Hiding is heard as going behind another window, which comes here again: once is enough.
-    if !window.is_visible().unwrap_or(true) {
+    if !window.is_visible() {
         return;
     }
-    // Both ways: shown beside the person's program it is shown by Windows alone, and Tauri, which believes it is hidden
-    // still, would do nothing. Tauri has to know too, or showing it again later would do nothing.
+    // Both ways: shown beside the person's program it is shown by Windows alone, and the window, which believes it is
+    // hidden still, would do nothing. It has to know too, or showing it again later would do nothing.
     let _ = window.hide();
     front::hide(window);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
-    let app = window.app_handle().clone();
+    let app = window.app().clone();
     tell(&app);
     crate::live_float::look_now(&app);
     std::thread::spawn(move || {
@@ -121,17 +121,17 @@ fn hide(window: &Window) {
 }
 
 /// Lets go of the hidden window and its page; opening it makes it anew.
-pub fn unload(app: &AppHandle) {
-    if let Some(window) = app.get_window(LABEL).filter(|w| !w.is_visible().unwrap_or(true)) {
+pub fn unload(app: &App) {
+    if let Some(window) = app.window(LABEL).filter(|w| !w.is_visible()) {
         let _ = window.destroy();
     }
 }
 
 /// Its key: the field over the program in front, or put away when it is already open with the keyboard in it. A
 /// conversation left open beside the program comes forward instead.
-pub fn toggle(app: &AppHandle) {
-    match app.get_window(LABEL) {
-        Some(window) if window.is_visible().unwrap_or(false) => {
+pub fn toggle(app: &App) {
+    match app.window(LABEL) {
+        Some(window) if window.is_visible() => {
             if front::is(&window) {
                 put_away(app);
             } else {
@@ -146,7 +146,7 @@ pub fn toggle(app: &AppHandle) {
 
 /// Opens it. With `keys` it comes to the front with the keyboard in it; without, it opens beside the program the person
 /// is in, which keeps the keyboard until they click here (from Mobius Live's bar).
-pub fn open(app: &AppHandle, what: Shows, keys: bool) -> Result<Value, Value> {
+pub fn open(app: &App, what: Shows, keys: bool) -> Result<Value, Value> {
     TURN.fetch_add(1, Ordering::SeqCst);
     // Closing it goes back to the program the person was in last.
     front::follow(app);
@@ -154,10 +154,10 @@ pub fn open(app: &AppHandle, what: Shows, keys: bool) -> Result<Value, Value> {
     // What the person had selected and whether they were typing, before the field takes the keyboard. Only with their
     // own "Let Mobius use this computer", as pointing.
     if keys {
-        crate::float_here::note(app.state::<crate::Shell>().bridge.preference("computerUse") == Value::Bool(true));
+        crate::float_here::note(app.kept::<crate::Shell>().is_some_and(|shell| shell.bridge.preference("computerUse") == Value::Bool(true)));
     }
-    let known = app.get_window(LABEL);
-    let already = known.as_ref().is_some_and(|w| w.is_visible().unwrap_or(false));
+    let known = app.window(LABEL);
+    let already = known.as_ref().is_some_and(|w| w.is_visible());
     if !already {
         MOVED.store(false, Ordering::SeqCst);
         // The field is always as tall when it opens; a conversation says how tall it is once it is drawn.
@@ -191,12 +191,12 @@ pub fn open(app: &AppHandle, what: Shows, keys: bool) -> Result<Value, Value> {
 
 /// Brings it to the front with the keyboard in its page. Asked for by a key pressed in another program: Windows lets the
 /// program the person just used bring a window forward only the supported ways.
-fn forward(app: &AppHandle, window: &Window) {
+fn forward(app: &App, window: &Window) {
     #[cfg(windows)]
-    if let Ok(handle) = window.hwnd() {
-        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
+    if let Some(handle) = window.hwnd() {
+        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle as _));
     }
-    let _ = window.set_focus();
+    let _ = window.focus();
     if let Some(page) = crate::surface::Surface::of(app, LABEL) {
         page.focus();
     }
@@ -204,7 +204,7 @@ fn forward(app: &AppHandle, window: &Window) {
 
 /// Shows it without making it the one in front.
 fn show_quietly(window: &Window) {
-    // On Windows, Tauri brings a window that is shown forward again with every change to how it may be used.
+    // On Windows, tao brings a window that is shown forward again with every change to how it may be used.
     #[cfg(windows)]
     front::show_behind(window);
     #[cfg(not(windows))]
@@ -215,8 +215,8 @@ fn show_quietly(window: &Window) {
     }
 }
 
-fn build(app: &AppHandle, keys: bool) -> tauri::Result<Window> {
-    let window = crate::surface::interface_window!(app, LABEL, String::new(), |window| window
+fn build(app: &App, keys: bool) -> crate::native::Result<Window> {
+    let window = crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius")
         .inner_size(WIDTH, FIELD)
         .resizable(false)
@@ -234,9 +234,9 @@ fn build(app: &AppHandle, keys: bool) -> tauri::Result<Window> {
     });
     // Closed another way (Alt+F4): put away, and kept for next time.
     let handle = app.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
+    window.on_event(move |event| {
+        if let crate::native::WindowEvent::CloseRequested(request) = event {
+            request.refuse();
             put_away(&handle);
         }
     });
@@ -252,15 +252,15 @@ fn frame(screen: Screen, (width, height): (f64, f64)) -> ((u32, u32), (i32, i32)
 
 /// Puts it at the top of the screen the person is working on, sized as its page drew it. Moved by the person, it keeps
 /// its place and only grows or shrinks.
-fn place(app: &AppHandle, window: &Window) {
-    let monitor = if MOVED.load(Ordering::SeqCst) || window.is_visible().unwrap_or(false) { window.current_monitor().ok().flatten() } else { None };
+fn place(app: &App, window: &Window) {
+    let monitor = if MOVED.load(Ordering::SeqCst) || window.is_visible() { window.screen() } else { None };
     let Some(screen) = monitor.or_else(|| work_monitor(app)).map(|m| Screen::of(&m)) else { return };
     let fit = *FIT.lock().unwrap_or_else(PoisonError::into_inner);
     let ((width, height), (x, y)) = frame(screen, fit);
     if !MOVED.load(Ordering::SeqCst) {
-        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        let _ = window.set_position(crate::native::PhysicalPosition::new(x, y));
     }
-    let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    let _ = window.set_size(crate::native::PhysicalSize::new(width, height));
     #[cfg(windows)]
     {
         let half = i32::try_from(width.min(height) / 2).unwrap_or(0);
@@ -281,16 +281,14 @@ fn stays_behind(chosen: &Value) -> bool {
     chosen.get("kind").and_then(Value::as_str) == Some("live")
 }
 
-fn main_forward(app: &AppHandle) {
-    if let Some(main) = app.get_window("main") {
-        let _ = main.unminimize();
-        let _ = main.show();
-        let _ = main.set_focus();
+fn main_forward(app: &App) {
+    if let Some(main) = app.window("main") {
+        main.bring_forward();
     }
 }
 
 /// Its calls, from its own window and from the main one.
-pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
+pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
     match method {
         // The main window: the conversation, over other programs.
         "open" => open(app, Shows::Chat, true),
@@ -311,7 +309,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             let Some(fit) = fit_of(args) else { return Err(invalid("Not a size.")) };
             let before = std::mem::replace(&mut *FIT.lock().unwrap_or_else(PoisonError::into_inner), fit);
             if before != fit
-                && let Some(window) = app.get_window(LABEL)
+                && let Some(window) = app.window(LABEL)
             {
                 place(app, &window);
             }
@@ -333,7 +331,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             Ok(Value::Null)
         }
         "setOnTop" => {
-            if let Some(window) = app.get_window(LABEL) {
+            if let Some(window) = app.window(LABEL) {
                 let _ = window.set_always_on_top(args.first().and_then(Value::as_bool).unwrap_or(true));
             }
             Ok(Value::Null)
@@ -352,7 +350,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             if stays_behind(&chosen) {
                 put_away(app);
             } else {
-                if let Some(window) = app.get_window(LABEL) {
+                if let Some(window) = app.window(LABEL) {
                     hide(&window);
                 }
                 main_forward(app);

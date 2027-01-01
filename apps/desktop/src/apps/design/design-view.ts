@@ -122,6 +122,18 @@ export function zoomOnto(box: Box, w: number, h: number, margin = 40, most = 2):
   return { zoom, pan: { x: Math.round((w - box.w * zoom) / 2 - box.x * zoom), y: Math.round((h - box.h * zoom) / 2 - box.y * zoom) } };
 }
 
+/** What stands over the canvas while the Desk is on: the tools at its foot, and the card beside what is chosen. */
+const FOOT = 76, CARD = 292;
+/**
+ * `zoomOnto` with the tools at the foot kept clear, and the card's place at the right too where the window has room for
+ * both. A box small enough to miss the card in the middle stays in the middle.
+ */
+export function zoomClear(box: Box, w: number, h: number, most = 2): { zoom: number; pan: { x: number; y: number } } {
+  const all = zoomOnto(box, w, h - FOOT, 40, most);
+  const right = all.pan.x + (box.x + box.w) * all.zoom;
+  return w < 900 || right <= w - CARD ? all : zoomOnto(box, w - CARD + 40, h - FOOT, 40, most);
+}
+
 /**
  * A resize of a layer that may be turned: the pointer's move is taken along the layer's own sides, and the box is
  * placed so the side or corner opposite the handle stays where it is on the canvas.

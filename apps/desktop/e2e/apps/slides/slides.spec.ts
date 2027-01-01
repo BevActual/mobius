@@ -28,12 +28,19 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.slides-page');
 const nav = (): Locator => page().getByRole('navigation', { name: 'Slides' });
-/** A tool in the bar itself. */
-const tool = (name: string | RegExp): Locator => barTools(shell()).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
+/** Its slides, without New slide at the end of them. */
+const slides = (): Locator => nav().getByRole('button', { name: /^Slide \d/ });
+/** A tool in the bar, or beside what is picked on the slide. */
+const beside = (): Locator => shell().getByRole('toolbar', { name: /^Chosen box/ });
+const tool = (name: string | RegExp): Locator => barTools(shell()).or(beside()).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
+/** What is done to a picked box, behind the three dots beside it. */
+const more = async (row: string | RegExp) => { await tool('More').click(); await shell().getByRole('menuitem', { name: row }).click(); };
 const pressPlay = (): Locator => shell().locator('.one-bar').getByRole('button', { name: 'Play', exact: true });
-// The Format inspector is a tab in the right panel, before Mobius.
 const format = (): Locator => shell().getByRole('complementary', { name: 'Format' });
 function file() { return path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md'); }
+
+/** Format, from the deck's own menu. */
+const openFormat = async () => { await runTool(shell(), 'Format'); await expect(format()).toBeVisible(); };
 
 async function start(replies: ModelReply[] = [], list = true, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
@@ -42,35 +49,23 @@ async function start(replies: ModelReply[] = [], list = true, env: Record<string
   // The CI window is small and Mobius is pinned beside in tests: give the slide, its notes and the inspector room.
   await resizeWindow(mobius.app, 1440, 900);
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(list ? 'Offsite kickoff' : 'Slides');
+  if (list) await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Offsite kickoff/);
   await shell().keyboard.press('Enter');
   if (!list) return;
-  // A deck is open already, so the left panel has its slides: All decks is one step back.
-  await shell().getByRole('button', { name: 'All decks', exact: true }).click();
-  await shell().getByRole('complementary', { name: 'Decks' }).getByRole('button', { name: 'Offsite kickoff', exact: true }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
 }
 
-test('a deck open has its slides at the left, with every deck one step back; picking a deck comes forward to its slides', async () => {
+test('a deck open has its slides at the foot, and every deck by its first slide where Slides opens', async () => {
   await start([], false);
-  const slidesPanel = shell().getByRole('region', { name: 'Slides', exact: true });
-  const decks = shell().getByRole('complementary', { name: 'Decks' });
-  await expect(slidesPanel.getByRole('navigation', { name: 'Slides' }).getByRole('button')).toHaveCount(2);
-  await expect(decks).toHaveCount(0);
-  await slidesPanel.getByRole('button', { name: 'All decks' }).click();
-  await expect(decks.getByRole('button', { name: 'Offsite kickoff', exact: true })).toBeVisible();
+  const wall = shell().getByRole('dialog', { name: 'Slides', exact: true }).getByRole('group', { name: 'Carry on' });
+  await expect(wall).toContainText('Lisbon, together');
   await expect(nav()).toHaveCount(0);
-  // The page shows the decks too, each by its first slide; picking one there comes forward to it as well.
-  const wall = page().getByRole('group', { name: 'Your decks' });
-  await expect(wall.locator('.slide-face')).toContainText('Lisbon, together');
-  await wall.getByRole('button', { name: /Offsite kickoff/ }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
-  await slidesPanel.getByRole('button', { name: 'All decks' }).click();
-  await shell().getByRole('button', { name: 'Slides of this deck' }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
-  await slidesPanel.getByRole('button', { name: 'All decks' }).click();
-  await decks.getByRole('button', { name: 'Offsite kickoff', exact: true }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await wall.getByRole('button', { name: /^Offsite kickoff/ }).click();
+  await expect(slides()).toHaveCount(2);
+  // The deck's own menu goes back to every deck.
+  await runTool(shell(), /^All decks/);
+  await expect(shell().getByRole('button', { name: /^Offsite kickoff/ }).last()).toBeVisible();
 });
 
 test('Ctrl+K on words inside a deck opens it at the slide that has them', async () => {
@@ -89,8 +84,9 @@ test('a deck is a Markdown file of slides, edited on the slide and played full s
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('## Plan 2027 together\n- Three days, eight people');
   await page().getByRole('textbox', { name: 'Presenter notes' }).fill('Keep it short.');
   await runTool(shell(), 'New slide');
-  await expect(nav().getByRole('button')).toHaveCount(3);
+  await expect(slides()).toHaveCount(3);
   await page().getByRole('textbox', { name: 'Title' }).fill('Questions?');
+  await openFormat();
   await format().getByRole('radiogroup', { name: 'Slide style' }).getByRole('radio', { name: 'Accent' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('---\n\n<!-- style: accent -->\n## Questions?');
   expect(fs.readFileSync(file(), 'utf8')).toContain('Notes:\nKeep it short.');
@@ -125,11 +121,11 @@ test('slides are picked, moved and duplicated from the navigator by key, and Und
   await expect(nav().getByRole('button', { name: /^Slide 1: Plan next year/ })).toHaveAttribute('aria-current', 'true');
   // Ctrl+D duplicates it after itself.
   await shell().keyboard.press('Control+d');
-  await expect(nav().getByRole('button')).toHaveCount(3);
+  await expect(slides()).toHaveCount(3);
   await expect.poll(() => fs.readFileSync(file(), 'utf8').split('## Plan next year').length - 1).toBe(2);
   // Undo takes the duplicate back, then the move.
   await shell().keyboard.press('Control+z');
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toBe(DECK);
   // Undo puts the pick back on the slide first picked (slide 2); a new slide from a layout comes in after it.
@@ -139,7 +135,7 @@ test('slides are picked, moved and duplicated from the navigator by key, and Und
   // Delete is one click because Undo brings the slide back.
   await nav().getByRole('button', { name: /^Slide 3: / }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Delete slide' }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
   await shell().keyboard.press('Control+z');
   await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
 });
@@ -160,10 +156,12 @@ test('a new deck says where words go, takes its name from its first slide, and a
   await page().getByRole('textbox', { name: 'Bullets, one a line' }).fill('Up 12%');
   await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('## Q4 results\n- Up 12%\n');
   await expect(shell().getByRole('button', { name: /^Q4 results/ }).first()).toBeVisible();
-  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Section', exact: true }).click();
+  await openFormat();
+  await format().getByRole('button', { name: 'Section', exact: true }).click();
   await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('<!-- style: dark -->\n## Q4 results\n- Up 12%\n');
-  await shell().getByRole('button', { name: 'All decks' }).click();
-  await expect(shell().getByRole('button', { name: /^Q4 results.*Edited/ })).toBeVisible();
+  // Back on the Desk, Slides has the deck under its new name.
+  await shell().keyboard.press('Alt+Home');
+  await expect(shell().getByRole('region', { name: 'The Desk' }).getByRole('button', { name: /Q4 results/ }).first()).toBeVisible();
 });
 
 test('slides Mobius adds are marked in the navigator until kept', async () => {
@@ -171,14 +169,12 @@ test('slides Mobius adds are marked in the navigator until kept', async () => {
     callsTool('files-edit', { path: 'slides/Presentations/Offsite kickoff.md', old: '- No laptops on day two\n', new: '- No laptops on day two\n\n---\n\n### Agenda\n## Three days\n- 12: arrive\n- 13: plan on the terrace\n- 14: wrap up\n' }),
     says(['I added an agenda slide.']),
   ]);
-  // Slides' Format is in the inspector; Mobius stays in its own panel beside it.
-  await expect(shell().getByRole('complementary', { name: 'Inspector' })).toContainText('Format');
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Add an agenda slide');
   await composer.press('Enter');
   await shell().getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('I added an agenda slide.');
-  await expect(nav().getByRole('button')).toHaveCount(3);
+  await expect(slides()).toHaveCount(3);
   await expect(nav().getByRole('button', { name: 'Slide 3: Three days (proposed by Mobius)' })).toBeVisible();
   await expect(nav().locator('[data-proposed]')).toHaveCount(1);
   await page().getByRole('status').getByRole('button', { name: 'Keep' }).click();
@@ -230,7 +226,7 @@ test('Discard takes out only the slides Mobius added, and what was typed since s
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
   await expect(nav().locator('[data-proposed]'), 'an edited slide is not counted as Mobius\'s').toHaveCount(1);
   await page().getByRole('status').getByRole('button', { name: 'Discard' }).click();
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
   await expect(nav().getByRole('button', { name: /^Slide 2: Plan two years/ })).toBeVisible();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('### Agenda');
   expect(fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
@@ -250,9 +246,10 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- box: {"kind":"picture","x":30,"y":25,"w":40,"h":50,"src":"Offsite%20kickoff%20files/logo.png"} -->');
   expect(fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
   await expect(page().locator('.slides-canvas .slide-box[data-kind="picture"] img.slide-box-picture')).toBeVisible();
-  await expect(tool('Arrange')).toBeVisible();
+  await expect(beside()).toBeVisible();
   // Slide 1 is skipped and moves on with Push.
   await nav().getByRole('button', { name: /^Slide 1: Lisbon/ }).click();
+  await openFormat();
   await format().getByRole('switch', { name: 'Skip this slide' }).check();
   await format().getByRole('combobox', { name: 'Transition' }).selectOption('push');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/^<!-- style: warm -->\n<!-- skip -->\n<!-- transition: push -->\n### Offsite 2027/);
@@ -264,14 +261,13 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await shell().keyboard.press('Escape');
 });
 
-test('the top bar: a slide of each layout in Add, the Format panel, and style, transition and Play from the start by name', async () => {
+test('the top bar: a slide of each layout in Add, Format from the deck’s menu, and style, transition and Play from the start by name', async () => {
   await start();
-  for (const name of ['Add', 'Format', 'Text', 'Shape', 'Picture']) await expect(tool(name)).toBeVisible();
-  await expect(tool('Format')).toHaveAttribute('aria-pressed', 'true');
-  await tool('Format').click();
+  await expect(tool('Add')).toBeVisible();
   await expect(format()).toHaveCount(0);
-  await tool('Format').click();
-  await expect(format()).toBeVisible();
+  await openFormat();
+  await runTool(shell(), 'Format');
+  await expect(format()).toHaveCount(0);
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   await runTool(shell(), 'Dark style');
   await runTool(shell(), 'Push transition');
@@ -313,8 +309,7 @@ test('a text box and a shape are put on a slide, typed in, moved, colored and ke
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-boxes.png') });
   }
   // Send backward puts it behind the text box; the navigator's picture of the slide shows both.
-  await tool('Arrange').click();
-  await shell().getByRole('menuitem', { name: 'Send backward' }).click();
+  await more('Send backward');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect"[^\n]*\n<!-- box: \{"kind":"text"/);
   await expect(nav().locator('.slides-thumb[aria-current="true"] .slide-box')).toHaveCount(2);
   // Delete takes the picked box away; Undo puts it back.
@@ -350,13 +345,14 @@ test('a chart is put on a slide, its numbers typed as a table, and shown as a pi
 
 test('a deck’s theme sets every slide’s colors and fonts, and a plain deck stays plain', async () => {
   await start();
+  await openFormat();
   await format().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Deck' }).click();
   await format().getByRole('radiogroup', { name: 'Palette' }).getByRole('radio', { name: 'Ocean' }).click();
   await format().getByRole('combobox', { name: 'Heading font' }).selectOption('serif');
   await format().getByRole('radiogroup', { name: 'Accent color' }).getByRole('radio', { name: 'Orange' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8').split('\n')[0]).toBe('<!-- theme: {"palette":"ocean","heading":"serif","accent":"#f76b15"} -->');
   // The slides are still the same two, and the canvas draws the theme: Ocean's warm style, a serif title.
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
   const face = page().locator('.slides-canvas .slide-face');
   await expect.poll(() => face.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rgb(127, 209, 199)');
   await expect.poll(() => face.locator('.slide-title').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Georgia');
@@ -405,13 +401,14 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   // The chart came back as a chart, in its place.
   expect(md).toContain('"chart":{"labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12.0,18.0]}],"type":"column"}');
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();
-  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(slides()).toHaveCount(2);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
 });
 
 test('bullets one at a time: Play brings each bullet in before the next slide, and back takes it away; L is a laser pointer', async () => {
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await openFormat();
   await format().getByRole('switch', { name: 'Bullets one at a time' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('---\n\n<!-- build -->\n### Why');
   await pressPlay().click();
@@ -481,7 +478,7 @@ test('a box being moved snaps to the slide’s middle and shows the line it meet
 test('Shift+click picks several boxes: Align lines them up, Distribute spaces them, and a drag moves them together', async () => {
   fs.writeFileSync(file(), DECK + '<!-- box: {"kind":"rect","x":10,"y":20,"w":10,"h":10,"text":"One"} -->\n<!-- box: {"kind":"rect","x":30,"y":50,"w":10,"h":10,"text":"Two"} -->\n<!-- box: {"kind":"rect","x":80,"y":35,"w":10,"h":20,"text":"Three"} -->\n');
   await start();
-  await nav().getByRole('button').nth(1).click();
+  await slides().nth(1).click();
   const canvas = page().locator('.slides-canvas');
   const box = (name: string) => canvas.getByRole('button', { name: `Rectangle: ${name}`, exact: true });
   const boxesIn = () => [...fs.readFileSync(file(), 'utf8').matchAll(/<!-- box: (\{.*\}) -->/g)].map((m) => JSON.parse(m[1]!) as { x: number; y: number; text: string });
@@ -491,12 +488,10 @@ test('Shift+click picks several boxes: Align lines them up, Distribute spaces th
   for (const n of ['One', 'Two', 'Three']) await expect(box(n)).toHaveAttribute('aria-pressed', 'true');
 
   // Align › Align top: all three on the highest top.
-  await tool('Arrange').click();
-  await shell().getByRole('menu', { name: 'Arrange' }).getByRole('menuitem', { name: 'Align top' }).click();
+  await more('Align top');
   await expect.poll(() => boxesIn().map((b) => b.y)).toEqual([20, 20, 20]);
   // Distribute across: the middle one moves so the gaps match (10..90, 30 of boxes: gaps of 25).
-  await tool('Arrange').click();
-  await shell().getByRole('menu', { name: 'Arrange' }).getByRole('menuitem', { name: /^Distribute across/ }).click();
+  await more(/^Distribute across/);
   await expect.poll(() => boxesIn().map((b) => b.x)).toEqual([10, 45, 80]);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-align.png') }); }
 
@@ -520,8 +515,7 @@ test('Shift+click picks several boxes: Align lines them up, Distribute spaces th
   await expect(box('Two')).toHaveAttribute('aria-pressed', 'false');
   await expect(box('One')).toHaveAttribute('aria-pressed', 'true');
   // One box alone lines up on the slide.
-  await tool('Arrange').click();
-  await shell().getByRole('menu', { name: 'Arrange' }).getByRole('menuitem', { name: 'Align center' }).click();
+  await more('Align center');
   await expect.poll(() => boxesIn()[0]!.x).toBe(45);
 });
 
@@ -800,12 +794,47 @@ test('Ctrl+F finds words across the deck, notes too, and replaces them in one st
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Three days, eight people');
 });
 
-test('Ctrl+N makes a new deck with the deck list put away', async () => {
-  await start([], false);
-  await expect(page()).toBeVisible();
-  await expect(shell().getByRole('complementary', { name: 'Decks' })).toHaveCount(0);
+test('Undo takes back a whole run of typing in a title, by the bar or the keys, and Redo waits until something is undone', async () => {
+  await start();
+  const title = page().getByRole('textbox', { name: 'Title', exact: true });
+  const notes = page().getByRole('textbox', { name: 'Presenter notes' });
+  const undo = shell().getByRole('button', { name: 'Undo', exact: true });
+  const redo = shell().getByRole('button', { name: 'Redo', exact: true });
+  await title.click();
+  await title.press('Home');
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  await title.pressSequentially('Zq S1 ', { delay: 250 });
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeDisabled();
+  await undo.click();
+  await expect(title).toHaveValue('Lisbon, together');
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await expect(redo).toBeDisabled();
+  // The keys do the same from inside the field, and the caret stays where the words changed.
+  await title.press('Control+z');
+  await expect(title).toHaveValue('Lisbon, together');
+  await title.press('Control+Shift+z');
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await title.pressSequentially('in ');
+  await expect(title).toHaveValue('Zq S1 in Lisbon, together');
+  // The notes are the deck's words too, and a step on another slide shows that slide.
+  await slides().nth(1).click();
+  await notes.click();
+  await notes.pressSequentially('Slowly.');
+  await notes.press('Control+z');
+  await expect(notes).toHaveValue('');
+  await notes.press('Control+z');
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('# Zq S1 Lisbon, together');
+});
+
+test('Ctrl+N makes a new deck', async () => {
+  await start();
   await shell().keyboard.press('Control+n');
-  await expect(nav().getByRole('button')).toHaveCount(1);
+  await expect(slides()).toHaveCount(1);
   expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md'))).toHaveLength(2);
 });
 
@@ -817,7 +846,7 @@ test('a part saved in CAD goes on a slide from Mobius, a second one replaces it,
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   const picker = shell().getByRole('dialog', { name: 'From Mobius' });
-  const from = async (entry: string) => { await expect(shell().locator('.ui-menu:visible')).toHaveCount(0); await tool('Picture').click(); await shell().getByRole('menuitem', { name: entry }).click(); };
+  const from = async (entry: string) => { await expect(shell().locator('.ui-menu:visible')).toHaveCount(0); await tool('Add').click(); await shell().getByRole('menuitem', { name: entry }).click(); };
   await from('Picture from Mobius…');
   await expect(picker.getByRole('option')).toHaveCount(2);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-from-mobius-picker.png') }); }
@@ -828,7 +857,7 @@ test('a part saved in CAD goes on a slide from Mobius, a second one replaces it,
   await picker.getByRole('option', { name: /^Bracket(?! back)/ }).dblclick();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/!\[\]\(Offsite%20kickoff%20files\/Bracket\.png\)/);
   await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
-  if (process.env.MOBIUS_SCREENS) { await tool('Picture').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-from-mobius.png') }); await shell().keyboard.press('Escape'); }
+  if (process.env.MOBIUS_SCREENS) { await tool('Add').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-from-mobius.png') }); await shell().keyboard.press('Escape'); }
   // The slide has its picture now: the same place offers another in its stead.
   await from('Replace picture from Mobius…');
   await picker.getByRole('searchbox').fill('back');

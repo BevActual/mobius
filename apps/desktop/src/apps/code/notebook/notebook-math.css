@@ -1,0 +1,14 @@
+/* Equations in a notebook's text, and the steps between them checked (NotebookText.tsx, math-steps.ts). */
+.nb-eq math { font-size: 1.1em; color: inherit; }
+.nb-eq-block { margin: var(--sp-3) 0; text-align: center; overflow-x: auto; }
+.nb-steps { list-style: none; margin: var(--sp-3) 0; padding: 0; border-bottom: var(--hairline-w) solid var(--hairline); }
+.nb-steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sp-3); margin: 0; padding: var(--sp-3) 0; border-top: var(--hairline-w) solid var(--hairline); }
+.nb-steps .nb-eq { justify-self: start; max-width: 100%; overflow-x: auto; }
+.nb-steps .nb-eq math { width: auto; }
+.nb-step-mark { display: grid; place-items: center; font-weight: var(--fw-semibold); }
+.nb-step-mark svg { width: 16px; height: 16px; fill: none; stroke: var(--success); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nb-steps [data-state='wrong'] > .nb-step-mark { color: var(--danger); }
+.nb-step-says { color: var(--muted); font-size: var(--fs-sm); }
+.nb-steps [data-state='after'] > .nb-eq { opacity: 0.55; }
+.nb-step-why { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-sheet); background: var(--sel); }
+.nb-step-why p { flex: 1 0 100%; margin: 0; }

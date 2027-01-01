@@ -12,7 +12,7 @@ use crate::provider::{ChatRequest, Completion, Provider, ProviderError};
 pub fn should_fall_back(error: &ProviderError) -> bool {
     match error {
         ProviderError::Http { status, .. } => *status == 408 || *status == 429 || (500..=599).contains(status),
-        ProviderError::Network(_) | ProviderError::Protocol(_) => true,
+        ProviderError::Network(_) | ProviderError::NotThere { .. } | ProviderError::OnlyHere { .. } | ProviderError::MonthUsed { .. } | ProviderError::Protocol(_) => true,
         ProviderError::Cancelled => false,
     }
 }
@@ -22,7 +22,9 @@ fn summary(error: &ProviderError) -> String {
     match error {
         ProviderError::Http { status: 429, .. } => "the first model said it was too busy (HTTP 429)".to_owned(),
         ProviderError::Http { status, .. } => format!("the first model failed (HTTP {status})"),
-        ProviderError::Network(_) => "the first model could not be reached".to_owned(),
+        ProviderError::Network(_) | ProviderError::NotThere { .. } => "the first model could not be reached".to_owned(),
+        ProviderError::OnlyHere { .. } => "only models on this computer may answer".to_owned(),
+        ProviderError::MonthUsed { .. } => "this month's spending limit is reached".to_owned(),
         ProviderError::Protocol(_) => "the first model sent something unreadable".to_owned(),
         ProviderError::Cancelled => "the request was stopped".to_owned(),
     }
@@ -55,6 +57,12 @@ impl FallbackProvider {
     /// which is asked not to reason: a small one can think for minutes about a short question.
     pub fn quick(quick: Arc<dyn Provider>, chat: Arc<dyn Provider>, chat_model: impl Into<String>, here: bool) -> Self {
         FallbackProvider { quick: true, first_answers_at_once: here, ..Self::new(quick, chat, chat_model, Box::new(|_, _| {})) }
+    }
+
+    /// A model chosen for this kind of turn (Live's), with the chat model behind it. A request it refuses, as too large or
+    /// for its pictures, is the chat model's to answer, and the person is told.
+    pub fn chosen(first: Arc<dyn Provider>, chat: Arc<dyn Provider>, chat_model: impl Into<String>, here: bool, on_switch: Box<dyn Fn(&str, &str) + Send + Sync>) -> Self {
+        FallbackProvider { quick: true, first_answers_at_once: here, ..Self::new(first, chat, chat_model, on_switch) }
     }
 }
 

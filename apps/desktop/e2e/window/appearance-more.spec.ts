@@ -24,7 +24,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[]): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -66,7 +66,7 @@ test('the conversation font and text direction change how messages are drawn', a
   await expect.poll(() => styleOfMessage('font-family')).toMatch(/mono|Consolas/i);
   await page().locator('.settings-group[aria-label="Typography"]').getByRole('radio', { name: 'System' }).check();
   await expect.poll(() => styleOfMessage('font-family')).not.toMatch(/mono|Georgia/i);
-  await page().locator('.settings-group[aria-label="Conversation"]').scrollIntoViewIfNeeded();
+  await page().locator('.settings-group[aria-label="Thread"]').scrollIntoViewIfNeeded();
   await findSetting(shell(), 'Text direction');
   await page().getByRole('radio', { name: 'Right to left' }).check();
   await expect.poll(() => styleOfMessage('direction')).toBe('rtl');
@@ -85,12 +85,12 @@ test('compact density packs the tab list tighter', { tag: '@shell', annotation: 
 });
 
 test('hiding finished tool steps keeps the ones that still need you', async () => {
-  await start([callsTool('browser-tabs'), says(['One tab.']), callsTool('browser-tabs'), says(['Still one.'])]);
+  await start([callsTool('browser-tabs', {}), says(['One tab.']), callsTool('browser-tabs', {}), says(['Still one.'])]);
   await say('tabs?');
   await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('One tab.');
   await expect(shell().locator('.tool')).toBeVisible();
-  await openPage('Appearance', 'Conversation');
+  await openPage('Appearance', 'Thread');
   await page().getByRole('radio', { name: 'Hide finished' }).check();
   await closeSettings();
   await expect(shell().locator('.tool')).toBeHidden();
@@ -99,7 +99,7 @@ test('hiding finished tool steps keeps the ones that still need you', async () =
   await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Still one.');
   await expect(shell().locator('.tool:visible')).toHaveCount(0);
-  await openPage('Appearance', 'Conversation');
+  await openPage('Appearance', 'Thread');
   await page().getByRole('radio', { name: 'Show all' }).check();
   await closeSettings();
   await expect(shell().locator('.tool:visible')).toHaveCount(2);
@@ -108,6 +108,7 @@ test('hiding finished tool steps keeps the ones that still need you', async () =
 test('the tab list, once hidden, stays hidden after a restart, and Ctrl+\\ brings it back', async () => {
   await start([]);
   const tabList = () => shell().getByRole('complementary', { name: 'Tabs' });
+  // Kept at the side, as these tests start.
   await expect(tabList()).toBeVisible();
   await shell().getByRole('button', { name: 'Hide Tabs' }).click();
   await expect(tabList()).toHaveCount(0);
@@ -129,7 +130,7 @@ test('turning off "reopen the last conversation" starts blank next time', async 
   await start([]);
   await expect(log().locator('.msg.assistant')).toHaveText('An earlier answer.');
   await openPage('General');
-  await page().getByRole('switch', { name: 'Reopen the last conversation' }).uncheck();
+  await page().getByRole('switch', { name: 'Reopen the last thread' }).uncheck();
   await closeSettings();
   await mobius!.close({ keepUserData: true });
   await model!.close();

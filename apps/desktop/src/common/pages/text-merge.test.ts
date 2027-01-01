@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeFile, mergeText } from './text-merge';
+import { mergeFile, mergeText, holdsAll } from './text-merge';
 
 describe('mergeText', () => {
   const base = '# Plan\n\nShip on Monday.\n\nCall the printer.\n';
@@ -57,7 +57,51 @@ describe('mergeFile', () => {
     expect(mergeFile(board([s1]), board([{ ...s1, text: 'Book a hall' }]), board([{ ...s1, text: 'Book no hall' }]))).toBeNull();
     expect(mergeFile(board([], { tags: ['a'] }), board([], { tags: ['a', 'b'] }), board([], { tags: ['a', 'c'] }))).toBeNull();
   });
+  it('puts a deck together slide by slide where its words cannot tell', () => {
+    const deck = (...names: string[]) => `${names.map((n) => `## ${n}`).join('\n\n---\n\n')}\n`;
+    const all = deck('one', 'two', 'three', 'four');
+    expect(mergeFile(all, deck('one', 'two', 'three'), deck('one', 'two', 'four'))).toBe(deck('one', 'two'));
+    expect(mergeFile(all, deck('one', 'two', 'four'), deck('one', 'two', 'three'))).toBe(deck('one', 'two'));
+    expect(mergeFile(all, deck('one', 'four'), deck('one', 'two', 'four', 'five'))).toBe(deck('one', 'four', 'five'));
+    expect(mergeFile(all, deck('one', 'two', 'three'), deck('one', 'two', 'three'))).toBe(deck('one', 'two', 'three'));
+    // One slide reworded here and there: only the person can say.
+    expect(mergeFile(all, deck('one', 'mine', 'three', 'four'), deck('one', 'theirs', 'three', 'four'))).toBeNull();
+    // Taken out there, reworded here.
+    expect(mergeFile(all, deck('one', 'two', 'mine', 'four'), deck('one', 'two', 'four'))).toBeNull();
+  });
   it('treats a page that only looks like JSON as text', () => {
     expect(mergeFile('[Plan](a)\n\nx\n', '[Plan](a) mine\n\nx\n', '[Plan](a)\n\nx y\n')).toBe('[Plan](a) mine\n\nx y\n');
+  });
+});
+
+describe('holdsAll', () => {
+  it('tells a text made from ours from one made before it', () => {
+    const base = '# Plan\n\nFirst line.\n\nLast line.\n';
+    // All written anew here, and added to there.
+    expect(holdsAll(base, 'Mine.\n', 'Mine.\n\nAnd theirs.\n')).toBe(true);
+    expect(holdsAll(base, 'Mine.\n', '# Plan\n\nFirst line, by them.\n\nLast line.\n')).toBe(false);
+    expect(holdsAll(base, 'Mine.\n', base)).toBe(false);
+    // A line of ours in the middle.
+    const ours = '# Plan\n\nFirst line.\n\nMine here.\n\nLast line.\n';
+    expect(holdsAll(base, ours, ours.replace('Last line', 'The end'))).toBe(true);
+    expect(holdsAll(base, ours, base.replace('Last line', 'The end'))).toBe(false);
+    expect(holdsAll(base, ours, ours.replace('Mine here', 'Mine'))).toBe(false);
+    // Taken out here, and back again there.
+    expect(holdsAll(base, '# Plan\n\nLast line.\n', base)).toBe(false);
+    expect(holdsAll(base, '# Plan\n\nLast line.\n', '# The plan\n\nLast line.\n')).toBe(true);
+  });
+});
+
+describe('a slide\'s box both changed', () => {
+  const box = (words: string, more = '') => `## One\n\n<!-- box: {"kind":"text","x":10${words && `,"text":"${words}"`}} -->${more}\n`;
+  it('keeps the words of both', () => {
+    expect(mergeFile(box('Three days'), box('Three days, mine'), box('Theirs. Three days'))).toBe(box('Theirs. Three days, mine'));
+  });
+  it('is asked about when both gave an empty box its words, as only one of the two would be read', () => {
+    expect(mergeFile(box(''), box('mine'), box('theirs'))).toBe(null);
+  });
+  it('is not asked about for a comment that could not be read before either', () => {
+    const odd = '<!-- box: {no} -->\n\n';
+    expect(mergeFile(odd + 'one two', odd + 'one two mine', odd + 'theirs one two')).toBe(odd + 'theirs one two mine');
   });
 });

@@ -6,27 +6,12 @@
 import { InputRule, Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
+import { BLOCK_MATH, INLINE_MATH, mathMarkup } from '../../common/pages/math';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     docMath: { insertMath: (display?: boolean) => ReturnType };
   }
-}
-
-/** `$x^2$` in a line: no space just inside either `$`, and no digit straight after the closing one ("$5 and $6" is money). */
-export const INLINE_MATH = /^\$(?!\$)(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/;
-/** `$$ … $$` on lines of its own. */
-export const BLOCK_MATH = /^\$\$[ \t]*\n?([\s\S]+?)\n?[ \t]*\$\$[ \t]*(?:\n|$)/;
-
-type Temml = typeof import('temml');
-let temml: Promise<Temml> | null = null;
-/** Temml is read the first time an equation is shown, so documents without one never load it. */
-const loadTemml = (): Promise<Temml> => (temml ??= import('temml').then((m) => ((m as unknown as { default?: Temml }).default ?? m)));
-
-/** The equation as MathML (with a line saying what is wrong where the LaTeX cannot be read). */
-export async function mathMarkup(tex: string, display: boolean): Promise<string> {
-  const t = await loadTemml();
-  return t.renderToString(tex, { displayMode: display, throwOnError: false, annotate: true });
 }
 
 /** Draws the equation, and on a click (while the page can be changed) gives a box to change its LaTeX in. */

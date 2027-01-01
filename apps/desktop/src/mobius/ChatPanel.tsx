@@ -1,18 +1,18 @@
-import { ITEM_CHATS_EVENT, itemOfChat, readItemChats } from './itemChats';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ConversationMenu, type ThreadsLook } from './ConversationMenu';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { pageIn } from '../common/basics/motion';
 import { TRY_ANOTHER_ASK } from '../review/ReviewBar';
-import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from '../common/work/actions';
+import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, siteAsk, toolTarget } from '../common/work/actions';
 import type { HubTarget } from '../common/work/search-hub';
 import { APPS } from '../apps';
 import { stepTag } from './step-access';
 import { usePreferences } from '../common/basics/usePreferences';
 import { ClaimChecks, RichText } from './RichText';
+import { answerTitle, goesInto, useIn } from '../common/between/handing';
 import { unsureClaims, withoutMarks, withoutToolTags } from '../common/pages/markdown';
 import { ReviewStrip, TurnHistory } from '../review/ReviewStrip';
 import { splitContext, splitSteps, type AgentConfigureRequest, type AgentResult, type AgentSettings, type ContextItem, type ConversationInfo, type AnswerFor, type EffortChoice, FOR_THIS_QUESTION, type TodoItem } from '@mobius/shared';
-import { useOneBar } from '../ui';
 import { Composer, type SendOptions } from '../composer/Composer';
 import { MailSources } from '../apps/mail/MailPlan';
 import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
@@ -21,12 +21,15 @@ import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
 import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
-import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
-import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
-import { relativeTime } from '../common/time/relative-time';
+import { clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
+import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
+import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
+import { MadeAnswer } from '../common/made/MadeParts';
+import { ComparedAnswer } from '../common/made/MadeCompared';
+import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
+import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
 import { useShownOnce } from './shown-once';
@@ -37,11 +40,14 @@ import { useListeningSlow } from '../common/basics/hearing-here';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from '../settings/ProviderKeys';
 import { SignInForTask } from './SignIn';
+import { SiteCard } from './SiteCard';
 import { FilmPlanCard } from '../apps/video/FilmPlan';
 import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
-/** Why a step's Undo puts nothing back: what it changed was changed again since. The host says the same when pressed. */
+/** Why a step's Undo puts nothing back: what it changed was changed again since. Pressed even so, the host says why. */
 const LATER = 'That changed again after this step. Putting it back would lose those changes too.';
+/** The model could not hold the question (mobius-agent's TOO_LONG): the setting it names is one press away. */
+const tooLong = (text: string) => text.includes('larger Context size');
 
 const STATUS_TEXT: Record<ToolStatus, string> = {
   running: 'Running…',
@@ -345,7 +351,6 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
   const detailsButton = useRef<HTMLButtonElement>(null);
   const undoStep = async () => {
     if (!step) return;
-    if (step.later) { setUndoProblem(LATER); return; }
     setUndoing(true);
     const problem = await undo(step);
     setUndoProblem(problem);
@@ -358,6 +363,7 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
     }
   };
   const shownArgs = describeArguments(item.args);
+  const site = siteAsk(item.name, item.args, item.forJob === true);
   // What a screen reader says for the step: the words shown, never the tool's own name.
   const spoken = (item.status === 'done' ? pastAction(item.name, item.args) : null) ?? plainAction(item.name, item.args);
   const respond = async (approve: boolean, duration: AnswerFor) => {
@@ -412,7 +418,10 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
         <Countdown until={item.countdownUntil} what={plainUse(item.name, item.args)} sending={sending} onStop={() => void respond(false, 'once')} onGo={() => void respond(true, 'once')} />
       )}
       {problem && item.countdownUntil !== undefined && <p className="field-error" role="alert">{problem}</p>}
-      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && (
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && site && (
+        <SiteCard ask={site} tool={item.name} forJob={item.forJob === true} args={shownArgs} first={previewArguments(item.name, item.args)?.text ?? ''} sending={sending} problem={problem} onAnswer={(yes) => void respond(yes, 'once')} />
+      )}
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && !site && (
         <div className="approval" role="group" aria-label={`Approval needed: ${item.name}`} data-final={finalNote(item.name) ? 'true' : undefined}>
           <p className="approval-head">Needs you</p>
           {item.origin && (item.earlier
@@ -438,14 +447,14 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             );
           })()}
           {finalNote(item.name) && <p className="approval-final">{finalNote(item.name)}</p>}
-          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Clicking, typing or signing in on a site still asks.</p>}
+          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Filling in or signing in on a site still asks.</p>}
           {/* Quiet choices on the left, the one that goes ahead in ink on the right (Instrument, the Asking state). */}
           <div className="approval-actions">
             <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(false, 'once')}>Decline</button>
             {item.onceOnly || finalVerb(item.name) ? null : <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'always')}>Always allow</button>}
             {/* Reading the web: one yes covers the rest of this question, so Research asks once, not at every search. */}
             {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'turn')}
-              title="Mobius may search and read web pages without asking until it has answered this message. Clicking, typing or signing in on a site still asks.">Allow for this question</button>}
+              title="Mobius may search and read web pages without asking until it has answered this message. Filling in or signing in on a site still asks.">Allow for this question</button>}
             {/* Named by what it does when that can't be undone ("Send"); its full name still says it allows it once. */}
             <button type="button" className="btn primary approval-go" disabled={sending} onClick={() => void respond(true, 'once')}>{finalVerb(item.name) ? <><span className="sr-only">Allow once: </span>{finalVerb(item.name)}</> : 'Allow once'}</button>
           </div>
@@ -473,8 +482,6 @@ export interface ChatPanelProps {
   onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
-  /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
-  take?: { label: string; n: number } | null;
   /** Opens what a finished tool made or changed (a task list, a note, a sheet). */
   onOpenItem?: (target: HubTarget) => void;
   state: ConversationState;
@@ -508,7 +515,7 @@ export interface ChatPanelProps {
   activeConversation: string;
   onNewConversation: () => void;
   onSelectConversation: (id: string) => void;
-  onOpenSettings: (section?: 'safety') => void;
+  onOpenSettings: (section?: 'safety' | 'context-size') => void;
   /** Abilities, from the plus menu. */
   onOpenAbilities?: (() => void) | undefined;
   /** `full` is the Agent app: no conversation menu (the list is beside it) and a wide reading column. */
@@ -520,16 +527,14 @@ export interface ChatPanelProps {
   pin?: ReactNode;
   /** In the floating Mobius, over a program with a box to type in: puts the last answer there. Resolves with a reason when it could not. */
   onInsert?: (answer: string) => Promise<string | null>;
+  /** What is open beside the thread, by its path in the workspace: an answer can go straight into it. Null when nothing is; left out where answers can't be handed on. */
+  beside?: { path: string; label: string } | null;
   /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
   mark?: ReactNode;
-  /** Home: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
-  home?: (starters: ReactNode) => ReactNode;
   /** The open app's own card above the conversation (Get to zero in Mail). */
   appCard?: ReactNode;
   /** Open one email in Mail, from the rows under an answer about the mail. */
   onOpenMail?: (id: string) => void;
-  /** The app the panel sits beside, for the line under its title ("In Notes"). */
-  place?: string;
   /** Put the panel away. */
   onHide?: () => void;
   /** The floating Mobius: the chat in a small window of its own. */
@@ -538,12 +543,13 @@ export interface ChatPanelProps {
   onOpenVoice?: (at?: 'listening') => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
+  /** The Desk is on: the title lists the threads by space, and the panel is a thread that opens as a page. */
+  threads?: ThreadsLook | undefined;
+  onExpand?: (() => void) | undefined;
   /** The space this chat will join at its first message (Home in a space): the Permission control shows its rules. */
   spaceRules?: { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> } | null;
   /** Before the title: the app switcher, when the panel takes the sidebar. */
   lead?: ReactNode;
-  /** In the sidebar: "In Notes" opens the app switcher. */
-  onPlace?: () => void;
   /** More for the All chats menu (Float Mobius). */
   menuItems?: Array<{ label: string; onSelect: () => void }>;
   /** Under the head: the page's controls, when the panel takes the sidebar. */
@@ -557,133 +563,6 @@ export interface ChatPanelProps {
   onRetry: () => Promise<string | null>;
   /** Take back the last exchange and hand back the message so it can be changed. */
   onEdit: () => Promise<{ text: string } | { error: string }>;
-}
-
-/** The title of the conversation, which opens the list of the others. */
-/** The chat list's groups: what waits for you first, then by day (Today, Yesterday, Earlier), newest first. */
-export function chatGroups(list: readonly ConversationInfo[], now: number, query = ''): { label: string; chats: ConversationInfo[] }[] {
-  const q = query.trim().toLowerCase();
-  const shown = list.filter((c) => !q || c.title.toLowerCase().includes(q)).slice().sort((a, b) => b.updated_ms - a.updated_ms);
-  const day = new Date(now); day.setHours(0, 0, 0, 0);
-  const today = day.getTime();
-  const yesterday = today - 86_400_000;
-  const waits = (c: ConversationInfo) => c.activity === 'needs_you' || c.waiting > 0;
-  const groups = [
-    { label: 'Waiting for you', chats: shown.filter(waits) },
-    { label: 'Today', chats: shown.filter((c) => !waits(c) && c.updated_ms >= today) },
-    { label: 'Yesterday', chats: shown.filter((c) => !waits(c) && c.updated_ms < today && c.updated_ms >= yesterday) },
-    { label: 'Earlier', chats: shown.filter((c) => !waits(c) && c.updated_ms < yesterday) },
-  ];
-  return groups.filter((g) => g.chats.length > 0);
-}
-
-/**
- * The chat switcher: the panel's title is the open chat's name, and it opens every chat, with a search, New chat first,
- * then what waits for you and the rest by day. The one way to go back to a chat in the panel.
- */
-function ConversationMenu({ conversations, active, onSelect, onNew, extra = [], asTitle = false, newKeys }: { conversations: ConversationInfo[]; active: string; onSelect: (id: string) => void; onNew: () => void; /** The panel's title is the button: the open chat's name with a chevron. */ asTitle?: boolean; extra?: Array<{ label: string; onSelect: () => void }>; /** New chat's keys, as written for this computer. */ newKeys?: string }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  useEffect(() => { if (!open) setQuery(''); }, [open]);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const again = () => redraw((n) => n + 1);
-    window.addEventListener(ITEM_CHATS_EVENT, again);
-    return () => window.removeEventListener(ITEM_CHATS_EVENT, again);
-  }, []);
-  const chats = readItemChats();
-  // A chat on an item is named by it until it has words of its own.
-  const title = conversations.find((c) => c.id === active)?.title || itemOfChat(chats, active) || 'New chat';
-  // The list opens under its button, moved left as far as it takes to stay inside the window (the panel is on the right).
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    if (!open || !menu.current || !trigger.current) { setShift(0); return; }
-    // Where the list starts with no shift: the left edge of what it is placed in.
-    const start = menu.current.offsetParent?.getBoundingClientRect().left ?? trigger.current.getBoundingClientRect().left;
-    setShift(Math.max(8 - start, Math.min(0, window.innerWidth - 8 - menu.current.offsetWidth - start)));
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    (menu.current?.querySelector<HTMLElement>('.convo-search') ?? menu.current?.querySelector<HTMLElement>('[role="menuitem"]'))?.focus();
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    const onPointer = (event: MouseEvent) => {
-      if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('mousedown', onPointer);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('mousedown', onPointer);
-    };
-  }, [open]);
-
-  const choose = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    if (event.key === 'Enter' && document.activeElement?.classList.contains('convo-search')) {
-      // Enter in the search opens the first chat it found.
-      event.preventDefault();
-      items.find((el) => el.dataset.chat)?.click();
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1 + (at < 0 ? 1 : 0))) % items.length]?.focus();
-  };
-  const groups = chatGroups(conversations, Date.now(), query);
-
-  return (
-    <div className="convo">
-      <button ref={trigger} type="button" className={asTitle ? 'chat-title chat-title-btn chat-switch' : 'head-icon'} aria-label={asTitle ? `${title}: all chats` : 'All chats'} aria-haspopup="menu" aria-expanded={open} title={asTitle ? `${title}: all chats` : 'History'} onClick={() => setOpen((value) => !value)}>
-        {asTitle
-          ? <><span className="chat-switch-name">{title}</span><svg className="chat-switch-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" /></svg></>
-          : <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.8" /></svg>}
-      </button>
-      {open && (
-        <div ref={menu} className="convo-menu" role="menu" aria-label="Conversations" onKeyDown={move} style={shift ? { left: shift } : undefined}>
-          {conversations.length > 6 && (
-            <input className="convo-search" type="search" placeholder="Search chats" aria-label="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />
-          )}
-          <button type="button" role="menuitem" className="convo-item convo-new" onClick={() => choose(onNew)}>
-            <span className="convo-item-title">New chat</span>
-            {newKeys && <span className="convo-item-time">{newKeys}</span>}
-          </button>
-          {conversations.length === 0 && <p className="convo-empty">Nothing saved yet</p>}
-          {query && groups.length === 0 && <p className="convo-empty">No chat matches</p>}
-          {groups.map((group) => (
-            <div key={group.label} role="group" aria-label={group.label}>
-              <p className="convo-group" aria-hidden="true">{group.label}</p>
-              {group.chats.map((conversation) => {
-                const waits = conversation.activity === 'needs_you' || conversation.waiting > 0;
-                return (
-                  <button key={conversation.id} type="button" role="menuitem" className="convo-item" data-chat={conversation.id} aria-current={conversation.id === active ? 'true' : undefined} onClick={() => choose(() => onSelect(conversation.id))}>
-                    <span className="convo-item-title">{conversation.title}</span>
-                    {itemOfChat(chats, conversation.id) && <span className="convo-item-about">{itemOfChat(chats, conversation.id)}</span>}
-                    <span className="convo-item-time" data-waits={waits || undefined}>{waits ? (conversation.waiting > 1 ? `${conversation.waiting} questions` : 'Needs you') : relativeTime(conversation.updated_ms, Date.now())}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-          {extra.length > 0 && <div className="convo-sep" role="separator" />}
-          {extra.map((item) => <button key={item.label} type="button" role="menuitem" className="convo-item" onClick={() => choose(item.onSelect)}>{item.label}</button>)}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /** Whether Alt is held now: the ideas' number keys show only then. */
@@ -703,7 +582,7 @@ function useAltHeld(): boolean {
 function Shell({ variant, empty, children }: { variant: 'panel' | 'full'; empty: boolean; children: React.ReactNode }) {
   const alt = useAltHeld();
   return variant === 'full' ? (
-    <section className="chat full" role="region" aria-label="Agent conversation" data-empty={empty || undefined}>{children}</section>
+    <section className="chat full" role="region" aria-label="Agent thread" data-empty={empty || undefined}>{children}</section>
   ) : (
     <aside className="chat" aria-label="Agent" data-empty={empty || undefined} data-alt={alt || undefined}>{children}</aside>
   );
@@ -740,6 +619,13 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
 let taken = 0;
 
 /** Puts an answer where the person was typing. It never sends it, and says so. */
+/** An answer put into the document open beside it, or into one the person picks. */
+function UseAnswer({ text, gated, thread, beside }: { text: string; gated: boolean; thread: string; beside: { path: string; label: string } | null }) {
+  if (gated) return null;
+  const words = withoutMarks(text), parcels = [{ from: { title: answerTitle(words, thread) }, words }], into = beside && goesInto(parcels, beside.path) ? beside : null;
+  return <button type="button" className="msg-action msg-use" title={into ? `Goes in at the end of ${into.label}` : 'Put this answer in a document or a note'} onClick={() => useIn(parcels, into ? { into: into.path } : {})}>{into ? <>Add to <span>{into.label}</span></> : 'Use in…'}</button>;
+}
+
 function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -751,18 +637,21 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, onHide, onPopOut, lead, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
-  const [context, setContext] = useState<ContextItem[]>([]);
-  const [draft, setDraft] = useState('');
+  const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
+  const shownThread = useRef({ id: state.conversation, begun: true });
+  useLayoutEffect(() => {
+    const was = shownThread.current;
+    if (was.id !== state.conversation && !was.begun) bringAlong(was.id, state.conversation);
+    shownThread.current = { id: state.conversation, begun: state.items.length > 0 || conversations.some((c) => c.id === state.conversation) };
+  }, [state.conversation, state.items.length, conversations]);
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const preferences = usePreferences();
-  const one = useOneBar();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
-  const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
   // Stop goes away with the work it stopped: the keyboard goes to the message box, not to nothing.
   const stopHere = useCallback(() => {
     const from = document.activeElement;
@@ -778,19 +667,16 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     };
     window.setTimeout(settle, 0);
   }, [onStop]);
-  const queueSaw = useRef<TurnSeen>(state);
+  const queueAt = useRef<string | null>(null);
   const sendQueued = useRef<(item: Queued) => void>(() => undefined);
   sendQueued.current = (item) => onSend(item.text, item.context, item.options);
   useEffect(() => {
-    const before = ranSince(queueSaw.current, state);
-    queueSaw.current = state;
-    const step = afterTurn(queue, before, state.busy, state.ended);
-    if (step.queue !== queue) setQueue(step.queue);
-    if (step.send) sendQueued.current(step.send);
+    const arriving = queueAt.current !== state.conversation;
+    queueAt.current = state.conversation;
+    const next = nextToSend(state.conversation, state, ranSince(lookedAt(state.conversation, state), state), arriving);
+    if (next) sendQueued.current(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.busy, state.ended, state.over]);
-  // A queue belongs to its conversation: another one starts without it.
-  useEffect(() => { setQueue((q) => clearQueue(q)); }, [state.conversation]);
+  }, [state.conversation, state.busy, state.ended, state.over]);
   const sendNextQueued = () => {
     const step = resumeQueue(queue, state.busy);
     setQueue(step.queue);
@@ -893,13 +779,20 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     const problem = await onRetry();
     if (problem) setActionProblem(problem);
   };
+  /** Words put in the box for the person to finish: an app's steps with them stay behind, and go along when they are sent. */
+  const [stepsFor, setStepsFor] = useState<{ box: string; steps: string } | null>(null);
+  const putWords = (text: string) => {
+    const { shown, steps } = splitSteps(text);
+    setDraft(shown);
+    setStepsFor(steps ? { box: shown, steps } : null);
+  };
   const edit = async () => {
     setActionProblem(null);
     const back = await onEdit();
     if ('error' in back) setActionProblem(back.error);
     else {
       const parts = splitContext(back.text);
-      setDraft(parts.text);
+      putWords(parts.text);
       setContext(parts.items);
       queueMicrotask(() => field.current?.focus());
     }
@@ -910,9 +803,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const configured = settings?.configured ?? false;
   // No model yet, or the saved one could not be set up: the model choice, never "Connecting…" that does not end.
   const needsSetup = settings !== null && !configured && (!settings.baseUrl || settings.setupFailed === true);
-  // Home keeps its day and its apps with no model: they work without one, and its Get started card offers the choice.
-  const homeWithout = needsSetup && variant === 'full' && !!home && state.items.length === 0;
-  const showSettings = settings !== null && needsSetup && !homeWithout;
+  const showSettings = settings !== null && needsSetup;
   const canType = configured && coreReady;
   // A time above the first message, and above any sent more than fifteen minutes after the one before.
   const stamps = new Set<string>();
@@ -933,16 +824,17 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const here = hereOf(surface);
   // The Asking state: a question waits, so what you type in the message box answers it.
   const openQuestion = state.items.find((item): item is Extract<Item, { kind: 'question' }> => item.kind === 'question' && item.status === 'open');
+  const [signInAsked, setSignInAsked] = useState(false);
   // The resting panel's Actions list: an app's own actions go in first (Mail's Get to zero), then the ideas.
   const [appSlot, setAppSlot] = useState<HTMLDivElement | null>(null);
-  const resting = state.items.length === 0 && configured && !home && variant === 'panel';
+  const resting = state.items.length === 0 && configured && variant === 'panel';
   // The Glance and Result slots: Glance at the top of the resting panel and after a result; Result under the last
   // reply once the turn is done. One host element each, placed where the panel is now (null when there is no place).
   const [glanceSlot, setGlanceSlot] = useState<HTMLDivElement | null>(null);
   const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
   // A turn that finished on its changes (Plan my day) has its calls after its reply: it is done too, so Mail's Triage
   // still follows it.
-  const done = variant === 'panel' && !home && settled && endedWithReply(state.items);
+  const done = variant === 'panel' && settled && endedWithReply(state.items);
   // Once a turn is done the app's own actions follow its reply too, so another app's work waiting for Keep never hides
   // them (Plan my day, then Mail's Triage).
   const actionsHere = resting || done ? appSlot : null;
@@ -1002,11 +894,11 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    // Once each: a panel made again later (back on the Desk) is not handed what the last one already took.
     if (!incoming || incoming.token === taken) return;
     taken = incoming.token;
     const { item, text } = incoming;
-    if (text !== undefined) setDraft(text);
+    if (text !== undefined) putWords(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
     queueMicrotask(() => field.current?.focus());
   }, [incoming]);
@@ -1023,17 +915,17 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   return (
     <TurnStepsContext.Provider value={turnSteps}>
     <Shell variant={variant} empty={state.items.length === 0}>
-      <div className="chat-head" data-lead={lead || onPlace ? true : undefined}>
+      <div className="chat-head" data-lead={lead || variant === 'panel' ? true : undefined}>
         {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
-            <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New chat'}</span>
+            <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New thread'}</span>
             <span className="chat-sub">Mobius</span>
           </span>
         ) : variant === 'panel' && (!needsSetup || menuItems.length > 0) ? (
           // The title is the chat switcher: the open chat's name, and every chat under it.
           <span className="chat-titles">
-            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} extra={menuItems} />
+            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} look={threads} extra={threads && onPopOut ? [...menuItems, { label: 'Pop out', onSelect: onPopOut }] : menuItems} />
           </span>
         ) : (
           <span className="chat-titles">
@@ -1042,18 +934,23 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         )}
         <div className="chat-head-actions">
           {/* New chat and Pop out; the title lists every chat, and the Mobius button shows and hides the panel. */}
-          {variant === 'panel' && !needsSetup && !mark && (
-            <button type="button" className="head-icon" aria-label="New chat" title="New chat" onClick={onNewConversation}>
+          {variant === 'panel' && !needsSetup && !mark && !threads && (
+            <button type="button" className="head-icon" aria-label="New thread" title="New thread" onClick={onNewConversation}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
             </button>
           )}
-          {variant === 'panel' && onPopOut && !lead && (
+          {variant === 'panel' && threads && onExpand && state.items.length > 0 && (
+            <button type="button" className="head-icon" aria-label="Open as a page" title="Open as a page" onClick={onExpand}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500h3.500V8M15.500 4.500l-4.500 4.500M8 15.500H4.500V12M4.500 15.500 9 11" /></svg>
+            </button>
+          )}
+          {variant === 'panel' && onPopOut && !lead && !threads && (
             <button type="button" className="head-icon" aria-label="Pop out" title="Pop out Mobius into its own window" onClick={onPopOut}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4.5h4.5V9M15.5 4.5 9.5 10.5M8 5.5H5.5v9h9V12" /></svg>
             </button>
           )}
           {pin}
-          {variant === 'panel' && onHide && lead && (
+          {variant === 'panel' && onHide && (lead || threads) && (
             <button type="button" className="head-icon" aria-label="Hide" title="Hide Mobius" onClick={onHide}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
             </button>
@@ -1090,8 +987,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             }}
           >
             {state.items.length === 0 && (
-              (configured || homeWithout) && home ? (
-                <div className="empty" data-desk>{home(null)}</div>
+              configured && variant === 'full' ? (
+                <div className="empty" data-desk />
               ) : configured && variant === 'panel' ? (
                 // Beside an app, never empty: what waits for you, ideas for what is open, then earlier chats.
                 <RestingPanel conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onOpenItem={onOpenItem}
@@ -1133,20 +1030,23 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                   <ClaimChecks.Provider value={{ checked: checkedClaims[item.id] ?? new Set(), check: (key) => setCheckedClaims((cur) => ({ ...cur, [item.id]: new Set([...(cur[item.id] ?? []), key]) })) }}>
                     <div className="msg assistant" data-streaming={item.streaming}><RichText text={withoutToolTags(item.text)} /></div>
                   </ClaimChecks.Provider>
+                  {!item.streaming && madeIn(state.items, index).map((card, i) => <MadeAnswer key={i} card={card} onSay={(words) => onSend(words, [])} />)}
+                  {!(state.busy && index > lastUser) && state.conversation && comparedIn(state.items, index).map((call, i) => <ComparedAnswer key={i} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
                   {!item.streaming && item.text !== '' && (
-                    <div className="msg-actions assistant">
+                    <div className="msg-actions assistant" data-last={(settled && index === lastAssistant) || undefined}>
                       {(() => {
                         const left = unsureClaims(item.text).filter((k) => !(checkedClaims[item.id]?.has(k) ?? false)).length;
                         return left > 0
                           ? <span className="msg-gate" title="Click each one marked Not sure to see why, and say when you have checked it">{left === 1 ? 'Check 1 unsure fact before copying' : `Check ${left} unsure facts before copying`}</span>
                           : <button type="button" className="msg-action" aria-label="Copy reply" onClick={() => void copy(item.id, withoutMarks(item.text))}>{copied === item.id ? 'Copied' : 'Copy'}</button>;
                       })()}
+                      {beside !== undefined && <UseAnswer text={item.text} gated={unsureClaims(item.text).some((k) => !(checkedClaims[item.id]?.has(k) ?? false))} thread={conversations.find((c) => c.id === activeConversation)?.title ?? ''} beside={beside} />}
                       <button type="button" className="msg-action" aria-busy={(speech.state === 'loading' && speech.id === item.id) || undefined} onClick={() => (isSpeaking(speech, item.id) ? stopSpeaking() : void speak(item.id, withoutMarks(item.text)))}>
                         {speech.state === 'loading' && speech.id === item.id ? 'Getting the voice…' : isSpeaking(speech, item.id) ? 'Stop reading' : 'Read aloud'}
                       </button>
-                      {settled && index === lastAssistant && <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>}
+                      {settled && index === lastAssistant && index > lastUser && state.items.at(-1)?.kind !== 'error' && <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>}
                       {/* Honesty: the model that answered, in small grey text (a switch to the second model says so above). */}
                       {(() => { const asked = state.items.slice(0, index).findLast((i) => i.kind === 'user'); return asked?.kind === 'user' && asked.model ? <span className="msg-model" title="The model this was sent to">{asked.model}</span> : null; })()}
                     </div>
@@ -1168,28 +1068,37 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ) : item.kind === 'plan' ? (
                 <PlanCard key={item.id} item={item} busy={state.busy} proposal={index === proposalAt} onStart={(text) => onSend(text, [])} onDrive={onDrive} onStop={stopHere} />
-              ) : item.kind === 'question' ? (
+              ) : item.kind === 'question' && item.status === 'open' && asksToSignIn(item) && signInAsked ? null : item.kind === 'question' ? (
                 <QuestionCard key={item.id} item={item} onReply={onReply} />
               ) : item.kind === 'notice' ? (
-                <div key={item.id} className="msg-notice" role="status">{item.text}</div>
+                <Fragment key={item.id}>
+                  <div className="msg-notice" role="status">{item.text}</div>
+                  {settled && item.text === STOPPED_NOTE && index === state.items.length - 1 && lastUser > lastAssistant && (
+                    <div className="msg-actions assistant" data-last>
+                      <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
+                    </div>
+                  )}
+                </Fragment>
               ) : item.kind === 'error' ? (
                 <Fragment key={item.id}>
                   <div className="msg error" role="alert" data-failed={item.failed || undefined}><svg className="msg-error-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.3v.2" /></svg><span>{item.text}</span></div>
                   {settled && index === state.items.length - 1 && lastUser >= 0 && (
-                    <div className="msg-actions assistant">
+                    <div className="msg-actions assistant" data-last>
                       <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
+                      {tooLong(item.text) && <button type="button" className="msg-action" onClick={() => onOpenSettings('context-size')}>Context size</button>}
                     </div>
                   )}
                 </Fragment>
               ) : runs.has(index) ? (
                 <ToolGroup key={item.id} items={state.items.slice(index, index + runs.get(index)!) as Extract<Item, { kind: 'tool' }>[]} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
-              ) : inRun.has(index) ? null : (
+              ) : inRun.has(index) || shownCard(item) ? null : (
                 <Fragment key={item.id}>
                   <ToolRow item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
                   {films.has(index) && <FilmPlanCard project={films.get(index)!} onOpenItem={onOpenItem} />}
                 </Fragment>
               ),
             )}
+            {state.busy && state.conversation && comparedNow(state.items).map((call, i) => <ComparedAnswer key={`now-${i}`} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
             {state.items.length > 0 && <ReviewStrip conversation={state.conversation} busy={state.busy} onOpenItem={onOpenItem} onShown={onReviewShown} since={(() => { const last = state.items.findLast((item) => item.kind === 'user'); return last?.kind === 'user' ? last.at : undefined; })()} />}
             {actionProblem && <div className="msg error" role="alert">{actionProblem}</div>}
             {/* Paused (you have control): the control bar below says so, nothing here claims Mobius is working. */}
@@ -1197,7 +1106,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               <WorkingIndicator state={state} onStop={stopHere} />
             )}
           </div>
-          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])} />
+          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])}
+            working={state.busy && !openQuestion} onAsked={setSignInAsked} waiting={openQuestion && asksToSignIn(openQuestion) ? { question: openQuestion.question, onReply: (text) => void onReply(openQuestion.callId, text) } : null} />
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}
@@ -1218,7 +1128,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!home && configured && state.items.length === 0} atRest={resting} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={variant === 'full' && configured && state.items.length === 0} atRest={resting} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}
@@ -1228,11 +1138,10 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               onSendNext={sendNextQueued}
             />
           )}
-          {/* On Home the quick starts sit just above the message box, where the hand already is. */}
-          {state.items.length === 0 && configured && home && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
-          {!homeWithout && <Composer
+          {/* In a new thread on the Desk the quick starts sit just above the message box, where the hand already is. */}
+          {state.items.length === 0 && configured && variant === 'full' && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
+          <Composer
             dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
-            tidy={one || variant === 'panel'}
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}
@@ -1247,10 +1156,13 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             startersIn={state.items.length === 0 ? starterSlot : null}
             startersAs={resting ? 'rows' : 'chips'}
             started={state.items.length > 0 && !(done && reviewed)}
+            stepsFor={stepsFor}
             draft={draft}
             onDraft={setDraft}
             context={context}
             onContext={setContext}
+            pictures={pictures}
+            onPictures={setPictures}
             canType={canType}
             busy={state.busy}
             configured={configured}
@@ -1273,12 +1185,11 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onOpenAbilities={onOpenAbilities}
             fieldRef={field}
             surface={surface}
-            take={take}
             here={hereShown}
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}
             onAnswer={openQuestion ? (text) => { void onReply(openQuestion.callId, text).then((p) => { if (!p) setDraft(''); }); } : undefined}
-          />}
+          />
         </>
       )}
     </Shell>

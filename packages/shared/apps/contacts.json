@@ -1,0 +1,16 @@
+{
+  "id": "contacts",
+  "name": "Contacts",
+  "group": "Communication",
+  "also": "People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex",
+  "things": [
+    { "kind": "contact", "label": "Contact", "one": "contact", "many": "contacts", "folder": "contacts", "ends": [".vcf"], "page": false, "calls": "contacts", "tells": "book", "tellsOf": "folder", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "contacts/*" }, { "can": "contacts.read" }],
+    "change": [{ "can": "files.write", "in": "contacts/*" }, { "can": "contacts.write" }],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["contacts"], "with": ["mail", "messages"] },
+    "checksNone": "The contact tools take only what fits a card"
+  }
+}

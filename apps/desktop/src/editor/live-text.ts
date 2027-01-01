@@ -1,6 +1,6 @@
 import type { LiveApi, LiveSteps } from './live-document';
-import { ALIVE_MS } from './live-document';
-import { lineHunks } from '../common/pages/text-merge';
+import { ALIVE_MS, heldHere } from './live-document';
+import { lineHunks, mergeFile } from '../common/pages/text-merge';
 
 /**
  * The live copy of an open file that is not a ProseMirror document (docs/design/live-documents.md): a deck, a board, a
@@ -174,6 +174,7 @@ export class LiveText {
   constructor(private readonly api: LiveApi, readonly path: string, private readonly app: LiveTextApp, private readonly onOwner: (owner: boolean) => void = () => {}) {}
 
   async start(): Promise<void> {
+    const asOpened = this.app.text();
     this.off.push(this.api.onSteps((s) => { if (s.path === this.path) void this.received(s); }));
     this.off.push(this.api.onOwner((o) => { if (o.path === this.path) this.setOwner(o.owner === this.client); }));
     const joined = await this.api.join(this.path);
@@ -188,13 +189,13 @@ export class LiveText {
       const seeded = await this.api.seed(this.path, joined.client, 0, mine);
       if (this.stopped) return;
       if (seeded.ok) this.begin(0, mine);
-      else this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0);
+      else this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0, { from: asOpened, to: this.app.text() });
     } else {
-      this.adopt(joined.base, joined.steps, joined.version);
+      this.adopt(joined.base, joined.steps, joined.version, { from: asOpened, to: mine });
     }
     // Typed while joining: it goes on top of the copy now shown.
-    const now = this.app.text();
-    if (now !== mine) this.changed(now);
+    if (joined.base === null && this.confirmed === mine) this.changed(this.app.text());
+    heldHere(this.api, this.path, joined.client);
   }
 
   stop(): void {
@@ -223,13 +224,20 @@ export class LiveText {
     this.started = true;
   }
 
-  /** Starts from the host's copy: its base and the steps since. */
-  private adopt(base: unknown, steps: unknown[], version: number): void {
+  /** Starts from the host's copy: its base and the steps since. What was changed here before the copy came (`typed`)
+   *  goes on top of it, and to the other windows. */
+  private adopt(base: unknown, steps: unknown[], version: number, typed?: { from: string; to: string }): void {
     let text = typeof base === 'string' ? base : '';
     for (const s of steps) { const step = asStep(s); if (step) text = applyText(text, step); }
     this.begin(version + steps.length, text);
     const before = this.app.text();
-    if (before !== text) { cameFromElsewhere(before, text); this.app.show(text); }
+    let next = text;
+    if (typed && typed.from !== typed.to && text !== typed.from) {
+      next = mergeFile(typed.from, typed.to, text) ?? applyText(text, stepPast(textStep(typed.from, typed.to)!, textStep(typed.from, text)!));
+      if (this.app.accept && !this.app.accept(next)) next = text;
+    } else if (typed && text === typed.from) next = typed.to;
+    if (before !== next) { cameFromElsewhere(before, next); this.app.show(next); }
+    if (next !== text) this.changed(next);
   }
 
   private setOwner(owner: boolean): void {

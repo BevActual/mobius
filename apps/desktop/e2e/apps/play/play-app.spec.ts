@@ -2,7 +2,7 @@ import { expect, test, type FrameLocator, type Locator } from '@playwright/test'
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LOCAL, barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
+import { LOCAL, barShare, barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 /**
@@ -29,6 +29,7 @@ addEventListener('message', (e) => {
 });
 document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2', at: [1.23456, 2, 0.5] } });
 document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
+addEventListener('pointerdown', () => tell({ pressed: true }), true);
 addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape') tell({ key: { key: 'Escape', code: 'Escape', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
 tell({ here: true });`;
 
@@ -60,6 +61,8 @@ const read = (name: string) => JSON.parse(fs.readFileSync(path.join(folder(), na
 const thing = (id: string): Thing | undefined => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).find((t) => t.id === id);
 const inspector = (): Locator => shell().locator('.play-inspector');
 const list = (): Locator => shell().locator('.play-list');
+/** What is in the game, which opens over it. */
+const openList = async () => { await shell().getByRole('button', { name: 'File: Lantern Island' }).click(); await shell().getByRole('menuitem', { name: /^In this game/ }).click(); };
 const game = (): FrameLocator => shell().frameLocator('.play-frame');
 const asked = (): Locator => game().locator('li');
 const mode = (name: string) => barTools(shell()).getByRole('radio', { name });
@@ -110,11 +113,17 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await shell().keyboard.press('Escape');
   await expect(mode('Build')).toBeChecked();
   await expect(asked().last()).toHaveText('{"do":"build","on":true}');
-  await expect(list().getByRole('region', { name: 'To find' })).toContainText('Lanterns8');
-  await expect(inspector()).toContainText('Who you play');
+  await expect(inspector()).toBeHidden();
   await shot('play-02-build.png');
+  await openList();
+  await expect(list().getByRole('region', { name: 'To find' })).toContainText('Lanterns8');
+  await list().getByRole('button', { name: 'Explorer' }).click();
+  await expect(inspector()).toContainText('Who you play');
+  await shot('play-02b-how.png');
 
-  // Pressed in the game, and moved in it: only the file of its square changes.
+  // The list goes as the game is pressed, which then says what was pressed. Moved in it, only the file of its square changes.
+  await game().locator('body').click({ position: { x: 420, y: 300 } });
+  await expect(list()).toHaveCount(0);
   await game().getByRole('button', { name: 'Pick' }).click();
   await expect(inspector()).toContainText('1 of 8');
   await game().getByRole('button', { name: 'Move' }).click();
@@ -133,13 +142,19 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await expect.poll(() => thing('lantern-9')).toBeUndefined();
 
   // Every change is a step back, the first one too.
-  await list().getByRole('button', { name: 'Explorer' }).click();
-  await expect(inspector()).toContainText('Who you play');
+  await expect(inspector()).toBeHidden();
   for (let i = 0; i < 4; i++) await shell().keyboard.press('Control+z');
   await expect.poll(() => thing('lantern-2')?.size).toBeUndefined();
   await expect.poll(() => thing('lantern-2')?.at).not.toEqual([1.235, 2, 0.5]);
 
+  // What the game has is at the foot, to add more of.
+  await shell().getByRole('toolbar', { name: 'Add to the game' }).getByRole('button', { name: 'Add: Lantern', exact: true }).click();
+  await expect.poll(() => thing('lantern-9')?.kind).toBe('lantern');
+  await shell().keyboard.press('Control+z');
+
   // How it is played and lit is in the game's own file.
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
   await inspector().getByRole('radio', { name: 'Night' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
   await expect(asked().last()).toHaveText('{"do":"change"} game.json');
@@ -160,16 +175,20 @@ test('what happens when is read and changed as sentences, and a page to share is
   await lit.getByRole('button', { name: 'Take away “Chime plays”' }).click();
   await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).not.toContainEqual({ play: 'chime' });
   // Those of one kind of thing.
+  await openList();
   await list().getByRole('button', { name: /^Lighthouse/ }).first().click();
   await mode('Rules').click();
   await expect(inspector().getByRole('region')).toHaveCount(1);
 
-  await mode('Share').click();
-  await inspector().getByRole('button', { name: 'Save the page' }).click();
-  await expect(inspector()).toContainText('Saved as Lantern Island.html');
+  const said = shell().locator('.play-word');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save as a web page' }).click();
+  await expect(said).toContainText('Saved as Lantern Island.html');
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Lantern Island.html'), 'utf8')).toContain('models/explorer.glb');
-  await inspector().getByRole('button', { name: 'Play it through' }).click();
-  await expect(inspector()).toContainText(/Yes\. Mobius won it in \d+ (seconds|minutes)/, { timeout: 60_000 });
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: /^Can it be won/ }).click();
+  await expect(said).toContainText(/Yes\. Mobius won it in \d+ (seconds|minutes)/, { timeout: 60_000 });
+  await shot('play-05-share.png');
   await shot('play-05-share.png');
 });
 
@@ -177,8 +196,10 @@ test('Mobius changes the game while it plays, and what is different is kept or p
   const higher = fs.readFileSync(path.resolve(import.meta.dirname, '../../../../../crates/mobius-play/world/games/lantern-island/game.json'), 'utf8').replace(/"jump": [\d.]+/, '"jump": 1.8');
   await island([callsTool('files-write', { path: 'play/Games/Lantern Island.json', content: higher }), says(['Jumps go higher now.'])]);
 
-  await mode('Rules').click();
-  await inspector().getByRole('textbox', { name: 'Or say what should happen' }).fill('Make the jump higher');
+  // Said over the game, which goes on.
+  await barTools(shell()).getByRole('button', { name: 'Change it' }).click();
+  await shot('play-06-say.png');
+  await shell().getByRole('textbox', { name: 'What should be different?' }).fill('Make the jump higher');
   await shell().keyboard.press('Enter');
   await shell().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   const said = shell().locator('.play-kept');

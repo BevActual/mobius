@@ -5,30 +5,37 @@
  */
 import { APP_SETTING_EVENT } from '../../settings/app-settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { exampleStart } from '../../common/library/examples';
 import { SvgPreview } from '../../common/library/StartChoices';
 import { HOME_STARTS } from './home-starts';
+import { useTurn } from '../../common/basics/motion';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, ValueRow, type MenuEntry } from '../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarUndoFrom, useShowPanelTab, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, ROOF, ROOF_COLOURS, STAIR, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Roof, type RoofKind, type Stair, type StairShape, type Vec2, type Wall } from './rooms-format';
 import {
-  FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
+  FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, sizeWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
 } from './rooms-plan';
 import { EPS, frameOf, inside, nearOnSegment, roomsOf, type Room } from './rooms-walls';
 import { toScene, wallsInTheWay } from './rooms-scene';
 import { besideWalls, layStairs, levelAbove, onStairs, stairMarks, stairsOn } from './rooms-stairs';
 import { eavesOn } from './rooms-roofs';
-import { openingsWorkbook } from './rooms-lists';
+import { openingsWorkbook, shoppingWorkbook } from './rooms-lists';
+import { footprint, measureAt, saidAcross, softPath } from './rooms-space';
+import { PieceCard } from './PieceCard';
+import { Num } from './RoomsFields';
+import { WalkAround } from './WalkAround';
+import { useCovered } from './useCovered';
 import type { SheetStart } from '../../common/library/starts';
 import { FOV, VIEWS, framing, type Camera } from '../cad/cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from '../3d/scene-view';
 import { geometryOf, writeScene, type SceneDoc, type Vec3 } from '../3d/scene-format';
-import { toGlb } from '../3d/scene-gltf';
+import { homeGlb, homePicture, homeShape, surfaceBytes } from './rooms-give';
+import { useInEntry } from '../../common/between/handing';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
 import { SceneRendered } from '../3d/SceneRendered';
 import { warmTracer } from '../3d/scene-trace-gl';
@@ -49,7 +56,7 @@ export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={rooms} words={ROOMS_WORDS} {...rest} />;
 }
 
-type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture';
+type Tool = 'select' | 'wall' | 'door' | 'window' | 'stairs' | 'furniture' | 'measure';
 const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactNode }[] = [
   { id: 'select', label: 'Select', key: 'V', title: 'Choose and move walls, doors, windows, stairs and room names (V)', icon: <path d="M5 3l10 6-4.5 1.2L13 16l-2 1-2.4-5.7L5 14z" /> },
   { id: 'wall', label: 'Wall', key: 'W', title: 'Draw walls: click each corner, Esc or double-click to stop (W)', icon: <><path d="M3 15V5h14" /><path d="M3 15h4M3 11h4M3 7h4M7 5v4M11 5v4M15 5v4" opacity="0.5" /></> },
@@ -57,12 +64,22 @@ const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactN
   { id: 'window', label: 'Window', key: 'N', title: 'Put a window in a wall: click the wall (N)', icon: <><rect x="3" y="8" width="14" height="4" /><path d="M3 10h14" /></> },
   { id: 'stairs', label: 'Stairs', key: 'S', title: 'Put stairs to the level above: click where they go (S)', icon: <path d="M3 16h3.500v-3H10v-3h3.500V7H17V4" /> },
 ];
-const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
-function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
-const SOFA = <path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.500M16 15v1.500" />;
 const RENDERED = <><circle cx="10" cy="10" r="6.500" /><path d="M6.200 8.200a4.500 4.500 0 0 1 3-2.400" /><path d="M4.500 13.500c3.500 1.800 8.500 1 11-3" /></>;
 const INSIDE = <><path d="M3 16V6l7-3 7 3v10" opacity="0.5" /><path d="M3 16h14M3 12.500h14M8 16v-3.500" /></>;
 const LEVELS = <path d="m10 3.500 7 3.500-7 3.500L3 7zM3 10.500l7 3.500 7-3.500M3 13.500l7 3.500 7-3.500" />;
+/** The furniture most homes are filled with, at the foot of the plan; Find has all of it. */
+const AT_HAND: readonly (readonly [FurnitureKind, string])[] = [['sofa', 'Sofa'], ['double-bed', 'Bed'], ['table', 'Table'], ['chair', 'Chair'], ['shelves', 'Shelf'], ['floor-lamp', 'Lamp'], ['plant', 'Plant']];
+/** A piece as the plan draws it, small enough for a tool. */
+function PieceIcon({ kind }: { kind: FurnitureKind }) {
+  const { w, d, h } = FURNITURE[kind], k = 15 / Math.max(w, d, 0.6);
+  return <svg viewBox="0 0 20 20" aria-hidden="true">{planParts({ id: '', level: '', kind, at: [0, 0], w: Math.max(w, 0.3) * k, d: Math.max(d, 0.3) * k, h, turn: 0 }).map((p, i) => <path key={i} d={`M${p.outline.map(([x, y]) => `${(10 + x).toFixed(1)} ${(10 - y).toFixed(1)}`).join('L')}Z`} />)}</svg>;
+}
+/** Pieces whose cushions are of the piece's own cloth. */
+const CUSHIONED: ReadonlySet<FurnitureKind> = new Set<FurnitureKind>(['sofa', 'armchair']);
+const RULER = <><rect x="1.500" y="6.500" width="17" height="7" rx="1.200" transform="rotate(-45 10 10)" /><path d="m6.600 9.500 1.500 1.500M9 7.100l2.100 2.100M11.400 4.700l1.500 1.500" /></>;
+/** The column at the right the chosen piece's settings and the small picture stand in, and the smallest stage that has room for the picture. */
+const ASIDE = 296, AROUND_FROM = [900, 620] as const;
+const FIND = <><circle cx="9" cy="9" r="5" /><path d="m12.800 12.800 3.700 3.700" /></>;
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
 
 /** The plan on screen: `k` pixels a metre, the page's origin at (x, y) pixels. */
@@ -107,12 +124,13 @@ function dropTiny(home: Home) {
 }
 
 /** What Mobius is asked when the person says what to draw or change. */
-export function roomsPrompt(words: string, home: Home, level: Level | undefined): string {
+export function roomsPrompt(words: string, home: Home, level: Level | undefined, chosen: string | null = null): string {
   const rooms = home.levels.flatMap((l) => roomsOf(home, l.id).map((r) => `${r.label?.name ?? 'an unnamed room'} (${l.name}, ${areaWords(r.area)})`));
   return [
     `Change this home: "${words.trim()}".`,
     `It has ${summaryOf(home)}${rooms.length ? `: ${rooms.join(', ')}` : ''}.`,
     level ? `The level shown is ${level.name} (id ${level.id}).` : '',
+    chosen ? `Chosen: ${chosen}.` : '',
     'Read skills.read app:rooms for the file format, then change the walls, openings, room names, stairs and roof in the file. Meters, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
   ].filter(Boolean).join(' ');
 }
@@ -127,7 +145,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => (notes.page ? parseHome(notes.text) : null), [notes.page, notes.text]);
   const home = parsed && 'home' in parsed ? parsed.home : null;
-  const one = useOneBar();
+  const showPanel = useShowPanelTab();
   const [levelId, setLevelId] = useState<string | null>(null);
   const level = home?.levels.find((l) => l.id === levelId) ?? home?.levels[0];
   const [tool, setTool] = useState<Tool>('select');
@@ -135,7 +153,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const [placing, setPlacing] = useState<FurnitureKind>('sofa');
   /** How the Stairs tool turns them. */
   const [stairTurn, setStairTurn] = useState(0);
-  const [show, setShow] = useState<'plan' | '3d'>('plan');
+  const [show, setShow] = useState<'plan' | '3d'>('plan'), stage = useRef<HTMLDivElement>(null);
+  useTurn(stage, show);
   const [chosen, setChosen] = useState<Chosen>(null);
   const [view, setView] = useState<PlanView | null>(null);
   const [size, setSize] = useState<[number, number]>([800, 600]);
@@ -143,6 +162,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   /** The corner the wall being drawn starts from, and where this run of walls began (clicking it again closes the run). */
   const [chain, setChain] = useState<{ from: Vec2; first: Vec2 } | null>(null);
   const [typed, setTyped] = useState('');
+  /** What the Measure tool has between its two ends; `done` once the second is set. */
+  const [measured, setMeasured] = useState<{ a: Vec2; b: Vec2; done: boolean } | null>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [draft, setDraft] = useState<Home | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -161,7 +182,9 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   }, []);
   const svg = useRef<SVGSVGElement>(null);
   const root = useRef<HTMLElement>(null);
-  useEffect(() => { setChosen(null); setChain(null); setTyped(''); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
+  const covered = useCovered(root, true, path);
+  useEffect(() => { setChosen(null); setChain(null); setTyped(''); setMeasured(null); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
+  useEffect(() => { if (tool !== 'measure') setMeasured(null); }, [tool]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo('rooms', path, notes.text, notes.edit);
@@ -206,16 +229,20 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     setSize([el.clientWidth || 800, el.clientHeight || 600]);
     return () => watch.disconnect();
   }, [path, show]);
+  /** The small picture of the home in 3D has a place beside the plan: with the Desk on, where the plan leaves room for it. */
+  const around = size[0] >= AROUND_FROM[0] && size[1] >= AROUND_FROM[1] && !!home?.walls.length;
   const fit = useCallback(() => {
     if (!home) return;
     const { min, max } = boundsOf(home, lv);
-    const k = Math.max(8, Math.min(400, Math.min(size[0] / (max[0] - min[0]), size[1] / (max[1] - min[1])) * 0.9));
-    setView({ k, x: size[0] / 2 - ((min[0] + max[0]) / 2) * k, y: size[1] / 2 + ((min[1] + max[1]) / 2) * k });
-  }, [home, lv, size]);
+    // Above the tools at the foot.
+    const tall = size[1] - 72, wide = size[0] - (around ? ASIDE : 0);
+    const k = Math.max(8, Math.min(400, Math.min(wide / (max[0] - min[0]), tall / (max[1] - min[1])) * 0.98));
+    setView({ k, x: wide / 2 - ((min[0] + max[0]) / 2) * k, y: tall / 2 + ((min[1] + max[1]) / 2) * k });
+  }, [home, lv, size, around]);
   /** Until the person moves or zooms the plan, it keeps the whole home in sight as the panel changes size. */
   const following = useRef(true);
   useEffect(() => { following.current = true; }, [path, lv]);
-  useEffect(() => { if ((!view || following.current) && home && size[0] > 1) fit(); }, [size, lv, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((!view || following.current) && home && size[0] > 1) fit(); }, [size, lv, path, around]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!view && home && size[0] > 1) fit(); }, [view, home, size, fit]);
   const v = view ?? { x: size[0] / 2, y: size[1] / 2, k: 50 };
   const toPlan = (clientX: number, clientY: number): Vec2 => {
@@ -319,6 +346,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const chosenPiece = chosen?.kind === 'piece' ? shown?.furniture.find((f) => f.id === chosen.id) ?? null : null;
 
   const chosenStairs = chosen?.kind === 'stairs' ? shown?.stairs.find((s) => s.id === chosen.id) ?? null : null;
+  const chosenIs = chosenPiece ? `the ${FURNITURE[chosenPiece.kind].name.toLowerCase()} (furniture id ${chosenPiece.id})` : chosenWall ? `the wall with id ${chosenWall.id}` : chosenOpening ? `the ${chosenOpening.kind} with id ${chosenOpening.id}`
+    : chosenStairs ? `the stairs with id ${chosenStairs.id}` : chosenRoom ? chosenRoom.label?.name ?? 'the unnamed room' : null;
 
   /** The wall being drawn ends at `p`: it is added, and the next one starts there (unless the run closed). */
   const placeWall = (p: Vec2) => {
@@ -341,6 +370,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
       return;
     }
     if (e.button !== 0) return;
+    if (tool === 'measure') {
+      if (measured && !measured.done) { setMeasured({ ...measured, b: measureAt(shown, lv, p, 10 / v.k, measured.a, e.altKey).at, done: true }); return; }
+      const a = measureAt(shown, lv, p, 10 / v.k, null, e.altKey).at;
+      setMeasured({ a, b: a, done: false });
+      return;
+    }
     if (tool === 'wall') {
       const s = snap(p, chain?.from ?? null, e.altKey);
       if (!chain) { setChain({ from: s.p, first: s.p }); return; }
@@ -400,7 +435,11 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     if (!home || !level) return;
     const p = toPlan(e.clientX, e.clientY);
     if (!gesture) {
-      if (tool === 'wall') setHover(snap(p, chain?.from ?? null, e.altKey));
+      if (tool === 'measure') {
+        const m = measureAt(shown ?? home, lv, p, 10 / v.k, measured && !measured.done ? measured.a : null, e.altKey);
+        setHover({ p: m.at, snapped: m.on === 'corner' ? 'corner' : m.on === 'side' ? 'wall' : 'free' });
+        if (measured && !measured.done) setMeasured({ ...measured, b: m.at });
+      } else if (tool === 'wall') setHover(snap(p, chain?.from ?? null, e.altKey));
       else if (tool === 'door' || tool === 'window') setHover({ p, snapped: 'free' });
       else if (tool === 'furniture' || tool === 'stairs') setHover({ p, snapped: e.altKey ? 'free' : 'grid' });
       else if (hover) setHover(null);
@@ -457,6 +496,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     setGesture(g);
   };
   const release = () => {
+    // Dragged from one end to the other, a measure is done when let go; clicked, it waits for the second click.
+    if (tool === 'measure' && measured && !measured.done && Math.hypot(measured.b[0] - measured.a[0], measured.b[1] - measured.a[1]) * v.k > 8) setMeasured({ ...measured, done: true });
     const g = gesture;
     setGesture(null);
     if (g && g.kind !== 'pan' && g.moved && draft) {
@@ -567,7 +608,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   };
   const saveGltf = () => {
     if (!sceneDoc) return;
-    void keep(`${title}.glb`, base64(toGlb(sceneDoc, geometry, title, (ref) => { const got = surfaceBytes(ref); return got && { mime: 'image/png', bytes: got }; })), ', for Blender, SketchUp and other 3D apps');
+    void keep(`${title}.glb`, base64(homeGlb(sceneDoc, title)), ', for Blender, SketchUp and other 3D apps');
   };
   const openInScene = async () => {
     const api = window.mobius.scene;
@@ -616,7 +657,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         } else setChain(null);
         return;
       }
-      if (e.key === 'Escape') { e.preventDefault(); if (chain) { setChain(null); setTyped(''); } else if (tool !== 'select') setTool('select'); else setChosen(null); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (chain) { setChain(null); setTyped(''); } else if (measured) setMeasured(null); else if (tool !== 'select') setTool('select'); else setChosen(null); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { if (chosen) { e.preventDefault(); remove(); } return; }
       if (k === 'r' && chosenPiece) { e.preventDefault(); editPiece(chosenPiece.id, (f) => { f.turn = turned(f.turn, e.shiftKey ? -15 : 90); }); return; }
       if (k === 'r' && (chosenStairs || (tool === 'stairs' && show === 'plan'))) {
@@ -624,6 +665,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         if (tool === 'stairs') setStairTurn((t) => turned(t, 90)); else if (chosenStairs) editStairs(chosenStairs.id, (s) => { s.turn = turned(s.turn, e.shiftKey ? -15 : 90); });
         return;
       }
+      if (k === 'm' && show === 'plan') { e.preventDefault(); setTool('measure'); setMeasured(null); setChain(null); setTyped(''); return; }
       if (k === 'u' && show === 'plan') { e.preventDefault(); setTool('furniture'); setChain(null); setTyped(''); return; }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t && show === 'plan') { e.preventDefault(); setTool(t.id); setChain(null); setTyped(''); setHover(null); return; }
@@ -643,20 +685,29 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   }
   if (!home || !shown || !level) return <section className="rooms-view" aria-label="Rooms"><p className="rooms-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This home could not be read.'}</p></section>;
 
+  const levels = [...home.levels].sort((a, b) => a.z - b.z);
+  const levelRows: MenuEntry[] = [...levels.map((l) => ({ label: l.name, checked: l.id === level.id, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }];
+  const shopping = () => onSheet?.(shoppingWorkbook(title, home));
+  const atHome = () => { setChosen(null); showPanel('inspector'); };
   const doorsList = () => onSheet?.(openingsWorkbook(title, home));
   const saves: MenuEntry[] = [
+    useInEntry(() => (sceneDoc && path ? { from: { title, path: `rooms/${path}` }, picture: () => homePicture(sceneDoc, title, look3d.hour), shape: () => homeShape(sceneDoc, title) } : null), { detail: 'A picture on a page, or the home in a 3D scene' }),
     { label: 'Save the plan (SVG)', run: savePlan },
     { label: 'Save a picture', run: savePicture },
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
     { label: 'Open in 3D', disabled: !window.mobius.scene, run: () => void openInScene() },
     ...(onSheet ? [{ label: 'Doors and windows in Sheets', disabled: !home.openings.length, run: doorsList }] : []),
+    ...(onSheet ? [{ label: 'Shopping list in Sheets', disabled: !home.furniture.length, run: shopping }] : []),
   ];
   const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
-    ...saves,
-    { label: 'Add a level', run: addLevel, separated: true },
-    { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
+    ...levelRows,
+    { label: home.roof ? 'Change the roof' : 'Add a roof', disabled: !home.walls.length, run: () => { if (!home.roof) change((h) => { h.roof = { ...ROOF }; }); atHome(); } },
+    { label: 'Rooms and sizes', run: atHome, separated: true },
+    ...saves.filter((e) => / in Sheets$/.test(e.label)),
+    { label: 'Save the plan to print (1:50)', run: savePlan },
+    { label: 'Fit the plan', run: () => { following.current = true; fit(); }, separated: true },
     { label: units === 'metric' ? 'Show feet and inches' : 'Show meters', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
+    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
   ];
   const ghost = (() => {
@@ -668,67 +719,46 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
     return null;
   })();
   const ink = 'var(--rooms-wall)';
-  const levels = [...home.levels].sort((a, b) => a.z - b.z);
-  const pickTool = (id: Tool) => { setTool(id); setChain(null); setTyped(''); setHover(null); };
-  const chooseShow = (s: 'plan' | '3d') => { setShow(s); setChain(null); setHover(null); };
+  // The plan has the keys from here on, wherever the tool was picked: Esc puts it down.
+  const pickTool = (id: Tool) => { root.current?.focus({ preventScroll: true }); setTool(id); setMeasured(null); setChain(null); setTyped(''); setHover(null); };
+  const chooseShow = (s: 'plan' | '3d') => { setShow(s); setMeasured(null); setChain(null); setHover(null); };
   const furniture: MenuEntry[] = FURNITURE_GROUPS.flatMap((g, gi) => FURNITURE_KINDS.filter((kd) => FURNITURE[kd].group === g).map((kd, i) => ({ label: FURNITURE[kd].name, detail: i === 0 ? g : undefined, separated: i === 0 && gi > 0, run: () => { setPlacing(kd); pickTool('furniture'); } })));
   /** Which level the plan is of, or in 3D, the highest one seen inside. */
   const levelTool = () => ({ label: 'Level', name: `Level: ${level.name}`, title: show === 'plan' ? `The level on the plan: ${level.name}` : `The highest level seen: ${level.name}`, icon: <Icon>{LEVELS}</Icon>, menu: levelRows });
-  const levelRows: MenuEntry[] = [...levels.map((l) => ({ label: l.name, checked: l.id === level.id, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }];
+  const drawTools: BarTool[] = TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) }));
+  const measureTool: BarTool = { label: 'Measure', title: 'Measure from one place on the plan to another (M)', icon: <Icon>{RULER}</Icon>, pressed: tool === 'measure', run: () => pickTool(tool === 'measure' ? 'select' : 'measure') };
+  // As many pieces at the foot as fit, each with its name; Find has them all.
+  const room = Math.max(0, Math.min(AT_HAND.length, Math.floor((size[0] - 48) / 56) - TOOLS.length - 1));
+  const footTools: BarTool[] = [
+    ...drawTools,
+    ...AT_HAND.slice(0, room).map(([kind, label]): BarTool => ({ label, title: `${FURNITURE[kind].name}: click where it goes`, icon: <PieceIcon kind={kind} />, pressed: tool === 'furniture' && placing === kind, run: () => { setPlacing(kind); pickTool('furniture'); } })),
+    { label: 'Find', name: 'Furniture', title: 'All furniture (U)', icon: <Icon>{FIND}</Icon>, pressed: tool === 'furniture' && !AT_HAND.slice(0, room).some(([k]) => k === placing), menu: furniture },
+  ];
+  /** Every tool by name for Ctrl+K, wherever it stands. */
+  const asRow = (t: BarTool): MenuEntry => ({ label: t.label, icon: t.icon, run: t.run ?? (() => undefined) });
+  const found: ToolList[] | undefined = show === 'plan' ? [{ label: 'Draw', entries: [...drawTools, measureTool].map(asRow) }, { label: 'Furniture', entries: furniture.map(({ label, run }) => ({ label, run })) }] : undefined;
+  const long = sizeWords;
   return (
     <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one && <>
-        <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
-          groups={show === 'plan' ? [
-            [
-              ...TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) })),
-              { label: 'Furniture', title: 'Put furniture in a room: choose a piece, then click where it goes (U)', icon: <Icon>{SOFA}</Icon>, pressed: tool === 'furniture', menu: furniture },
-            ],
-            [levelTool()],
-          ] : [[
+      <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
+          {...(found ? { tools: found } : {})}
+          groups={show === 'plan' ? (levels.length > 1 ? [[levelTool()]] : []) : [[
             { label: 'Rendered', title: 'Rendered: light followed ray by ray, with soft shadows and reflections', icon: <Icon>{RENDERED}</Icon>, pressed: look3d.rendered, run: () => setLook3d({ rendered: !look3d.rendered }) },
             { label: 'See inside', title: 'See inside: walls in the way are cut down', icon: <Icon>{INSIDE}</Icon>, pressed: look3d.inside, run: () => setLook3d({ inside: !look3d.inside }) },
           ], ...(look3d.inside && levels.length > 1 ? [[levelTool()]] : [])]} />
+        {show === 'plan' && <OneBarEnd><OneTool align="end" tool={measureTool} /></OneBarEnd>}
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
-      </>}
-      {!one && <>
-      <RoomsTabs />
-      <ToolbarControls label="Draw">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => pickTool(t.id)}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
-        ))}
-        <Menu label="Furniture" entries={furniture}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Put furniture in a room: choose a piece, then click where it goes (U)" aria-pressed={tool === 'furniture'} disabled={show !== 'plan'}><Icon>{SOFA}</Icon><span>Furniture</span></button>} />
-      </ToolbarControls>
-      <ToolbarControls label="Show">
-        <Segmented label="Show" value={show} onChange={chooseShow} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
-      </ToolbarControls>
-      <ToolbarControls label="Level">
-        <Menu label="Level" entries={levelRows}
-          trigger={<button type="button" className="strip-btn bar-text-btn" title="The level shown on the plan">{level.name} ▾</button>} />
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Say what to draw or change; Mobius changes the home" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <ToolbarControls label="Save" tab="make">
-        <button type="button" className="strip-btn bar-text-btn" title="The plan at 1:50, with rooms, areas and wall lengths" onClick={savePlan}>Plan (SVG)</button>
-        <button type="button" className="strip-btn bar-text-btn" title="A picture of the home in 3D" onClick={savePicture}>Picture</button>
-        <button type="button" className="strip-btn bar-text-btn" title="The home in 3D as a glTF file, for Blender, SketchUp and others" onClick={saveGltf}>glTF</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Make a 3D scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in 3D</button>
-      </ToolbarControls>
-      <AppMenu label="Rooms" entries={menu} />
-      </>}
-      <div className="rooms-body">
+      <div ref={stage} className="rooms-body" style={covered ? { paddingRight: covered } : undefined}>
         {show === 'plan' ? (
-          <div className="rooms-stage" data-tool={tool} data-gesture={gesture?.moved ? gesture.kind : undefined}>
+          <div className="rooms-stage" data-tool={tool} data-desk data-gesture={gesture?.moved ? gesture.kind : undefined}>
             <svg ref={svg} className="rooms-plan" role="application" aria-label="Plan" data-view={`${r3(v.x)} ${r3(v.y)} ${r3(v.k)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { if (!gesture) setHover(null); }} onContextMenu={(e) => e.preventDefault()}>
               <defs>
                 <pattern id="rooms-grid" width={v.k} height={v.k} patternUnits="userSpaceOnUse" x={v.x} y={v.y}>
                   <path d={`M${v.k} 0H0V${v.k}`} className="rooms-grid-line" />
                 </pattern>
               </defs>
-              {v.k >= 12 && <rect width="100%" height="100%" fill="url(#rooms-grid)" />}
+              {v.k >= 12 && (tool !== 'select' || gesture) && <rect width="100%" height="100%" fill="url(#rooms-grid)" />}
               <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
                 {below?.map((w) => <path key={`below-${w.id}`} d={pathOf(wallOutline(shown, w))} className="rooms-below" />)}
                 {roomList.map((r, i) => (
@@ -758,7 +788,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
                 {piecesHere.map((f) => (
                   <g key={f.id} className="rooms-piece" data-kind={f.kind} data-chosen={chosenPiece?.id === f.id || undefined}>
                     <title>{FURNITURE[f.kind].name}</title>
-                    {planParts(f).map((part, i) => <path key={i} d={pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
+                    {chosenPiece?.id === f.id && <path d={softPath(footprint({ ...f, w: f.w + 0.16, d: f.d + 0.16 }), 0.1)} className="rooms-ring" vectorEffect="non-scaling-stroke" />}
+                    {planParts(f).map((part, i) => <path key={i} d={part.outline.length === 4 ? softPath(part.outline, 0.05) : pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : part.tone === 'soft' && CUSHIONED.has(f.kind) ? `color-mix(in srgb, ${toneColour(f)} 72%, #fff)` : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
                   </g>
                 ))}
                 {eaves.map((e, i) => <path key={`eaves-${i}`} d={pathOf(e)} className="rooms-eaves" vectorEffect="non-scaling-stroke" />)}
@@ -769,9 +800,9 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
               </g>
               {v.k >= 25 && wallsHere.map((w) => {
                 const m = lengthMark(w, roomList);
-                if (m.inner && chosenWall?.id !== w.id) return null;
+                if ((m.inner || saidAcross(w, wallsHere)) && chosenWall?.id !== w.id) return null;
                 const [x, y] = toScreen(m.at);
-                return <text key={`len-${w.id}`} x={x} y={y} className="rooms-length" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${m.deg} ${x} ${y})`}>{lengthWords(wallLength(w))}</text>;
+                return <text key={`len-${w.id}`} x={x} y={y} className="rooms-length" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${m.deg} ${x} ${y})`}>{long(wallLength(w))}</text>;
               })}
               {roomList.map((r, i) => {
                 const [x, y] = toScreen(r.at);
@@ -784,14 +815,25 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
               })}
               {chosenWall && (['a', 'b'] as const).map((end) => { const [x, y] = toScreen(chosenWall[end]); return <circle key={end} cx={x} cy={y} r={5} className="rooms-handle" />; })}
               {tool === 'wall' && hover && !gesture && (() => { const [x, y] = toScreen(hover.p); return <circle cx={x} cy={y} r={hover.snapped === 'corner' ? 6 : 4} className="rooms-snap" data-snapped={hover.snapped} />; })()}
+              {tool === 'measure' && hover && !measured?.done && (() => { const [x, y] = toScreen(hover.p); return <circle cx={x} cy={y} r={hover.snapped === 'corner' ? 6 : 4} className="rooms-snap" data-snapped={hover.snapped} />; })()}
+              {measured && (() => {
+                const [x0, y0] = toScreen(measured.a), [x1, y1] = toScreen(measured.b), px = Math.hypot(x1 - x0, y1 - y0);
+                if (px < 2) return <circle cx={x0} cy={y0} r={4} className="rooms-snap" />;
+                const nx = (-(y1 - y0) / px) * 6, ny = ((x1 - x0) / px) * 6;
+                return <g className="rooms-measure"><path d={`M${x0} ${y0}L${x1} ${y1}M${x0 - nx} ${y0 - ny}L${x0 + nx} ${y0 + ny}M${x1 - nx} ${y1 - ny}L${x1 + nx} ${y1 + ny}`} />
+                  <text x={(x0 + x1) / 2} y={(y0 + y1) / 2 - 10} textAnchor="middle" className="rooms-typed" role="status">{sizeWords(Math.hypot(measured.b[0] - measured.a[0], measured.b[1] - measured.a[1]))}</text></g>;
+              })()}
               {ghost?.kind === 'wall' && (() => {
                 const len = Math.hypot(ghost.b[0] - ghost.a[0], ghost.b[1] - ghost.a[1]);
                 const [x, y] = toScreen([(ghost.a[0] + ghost.b[0]) / 2, (ghost.a[1] + ghost.b[1]) / 2]);
-                return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}` : lengthWords(len)}</text>;
+                return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}` : long(len)}</text>;
               })()}
             </svg>
+            <FootTools label="Draw and furnish" words tools={footTools} />
+            {around && <WalkAround home={home} busy={!!draft || !!gesture} geometry={geometry} onOpen={() => chooseShow('3d')} />}
             <div className="rooms-status" aria-live="polite">
               {home.levels.length > 1 && <span>{level.name}</span>}
+              {tool === 'measure' && !measured && <span className="rooms-tip" role="status">Click where to measure from, then where to (Alt: just where you click)</span>}
               {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
               {tool === 'stairs' && <span className="rooms-tip" role="status">Click where the stairs go; R turns them (Alt: just where you click)</span>}
@@ -803,8 +845,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         )}
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name="Inspector" shown>
-        {chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
+      <PanelTab id="inspector" name="Rooms and sizes" shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null} onSay={onAsk && chosenIs ? (words) => onAsk(withSteps(words, roomsPrompt(words, home, level, chosenIs))) : undefined}>
+        {chosenPiece ? <PieceCard key={chosenPiece.id} f={chosenPiece} home={shown} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
           : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn, live) => editOpening(chosenOpening.id, fn, live)} onDelete={remove} />
           : chosenStairs ? <StairsInspector s={chosenStairs} home={shown} onEdit={(fn, live) => editStairs(chosenStairs.id, fn, live)} onAddLevel={addLevel} onDelete={remove} />
@@ -814,7 +856,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
               onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); h.stairs = h.stairs.filter((s) => s.level !== level.id); }); setLevelId(null); } : undefined}
               />}
       </PanelTab>
-      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(withSteps(words, roomsPrompt(words, home, level))); }} />}
     </section>
   );
 }
@@ -833,12 +875,6 @@ function readLook3D(): Look3D {
 interface Seen { doc: SceneDoc; cam: Camera; rendered: boolean }
 /** An evening is seen with wider eyes, in stops. */
 const exposureAt = (hour: number) => Math.round((0.25 + 0.9 * daylight(hour).lamps) * 100) / 100;
-/** A surface's picture as a PNG file. */
-function surfaceBytes(ref: string): Uint8Array | null {
-  const url = surfacePicture(ref)?.toDataURL('image/png');
-  return url ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : null;
-}
-
 /** An hour that glides to where it is set, so the sun moves across the home and doesn't jump a quarter of an hour. */
 function useGliding(to: number): number {
   const [now, setNow] = useState(to), at = useRef(to);
@@ -961,21 +997,11 @@ function Rooms3D({ home, upTo, doc: plain, geometry, look, onLook, seen, paused,
   );
 }
 
-/** A size: feet when Rooms is set to feet and inches; the file keeps metres. */
-function Num({ label, value, onChange, step = 0.05, min = 0, max = 100, unit = 'm' }: { label: string; value: number; onChange: (v: number, live?: boolean) => void; step?: number; min?: number; max?: number; unit?: string }) {
-  const feet = unit === 'm' && roomsUnits() === 'imperial';
-  const k = feet ? 1 / FOOT : 1;
-  return (
-    <ValueRow label={label} value={feet ? Math.round(value * k * 100) / 100 : r3(value)} unit={feet ? 'ft' : unit} step={feet ? 0.1 : step} min={r3(min * k)} max={r3(max * k)}
-      onChange={(n, live) => onChange(Math.min(max, Math.max(min, n / k)), live)} />
-  );
-}
-
 function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; level: Level; onEdit: (fn: (w: Wall, h: Home) => void, live?: boolean) => void; onThickness: (t: number) => void; onDelete: () => void }) {
   const len = wallLength(w);
   return (
     <div className="rooms-inspector" aria-label="This wall">
-      <strong>Wall</strong>
+      <strong data-own-name>Wall</strong>
       <Num label="Length" value={len} min={0.05} max={200} onChange={(v, live) => onEdit((x) => { const f = frameOf(x); x.b = [r3(x.a[0] + f.d[0] * v), r3(x.a[1] + f.d[1] * v)]; }, live)} />
       <Num label="Thickness" value={w.thickness} step={0.01} min={0.02} max={2} onChange={(v, live) => { onThickness(v); onEdit((x) => { x.thickness = v; }, live); }} />
       <Num label="Height" value={w.height ?? level.height} min={0.1} max={50} onChange={(v, live) => onEdit((x) => { if (Math.abs(v - level.height) < 1e-6) delete x.height; else x.height = v; }, live)} />
@@ -984,36 +1010,13 @@ function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; l
   );
 }
 
-const PIECE_COLOURS = ['#a0784f', '#6f4e37', '#d8cfc2', '#f2f2f2', '#7d8794', '#3f4a5a', '#8c5a4a', '#5b6b4f'];
-function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void, live?: boolean) => void; onDelete: () => void }) {
-  const t = FURNITURE[f.kind];
-  const colour = toneColour(f);
-  return (
-    <div className="rooms-inspector" aria-label={`This ${t.name.toLowerCase()}`}>
-      <strong>{t.name}</strong>
-      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.w = v; }, live)} />
-      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.d = v; }, live)} />
-      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v, live) => onEdit((x) => { x.h = v; }, live)} />
-      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v, live) => onEdit((x) => { x.turn = turned(v, 0); }, live)} />
-      <div className="rooms-row"><Button title="Turn a quarter (R)" onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button></div>
-      <div className="rooms-group" role="group" aria-label="Color">
-        <span className="muted">Color</span>
-        <div className="rooms-swatches">
-          {PIECE_COLOURS.map((c) => <button key={c} type="button" className="rooms-swatch" style={{ background: c }} aria-label={c} aria-pressed={colour === c} onClick={() => onEdit((x) => { x.colour = c; })} />)}
-          <input type="color" aria-label="Furniture color" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
-        </div>
-      </div>
-      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and color</Button><Button danger onClick={onDelete}>Delete</Button></div>
-    </div>
-  );
-}
 
 function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void, live?: boolean) => void; onDelete: () => void }) {
   const len = wall ? wallLength(wall) : 10;
   const turn = () => onEdit((x) => { const next = (((x.swing ?? 0) + 1) % 4) as 0 | 1 | 2 | 3; if (next) x.swing = next; else delete x.swing; });
   return (
     <div className="rooms-inspector" aria-label={o.kind === 'door' ? 'This door' : 'This window'}>
-      <strong>{o.kind === 'door' ? 'Door' : 'Window'}</strong>
+      <strong data-own-name>{o.kind === 'door' ? 'Door' : 'Window'}</strong>
       <Num label="Width" value={o.width} min={0.1} max={len} onChange={(v, live) => onEdit((x) => { x.width = v; }, live)} />
       <Num label="Height" value={o.height} min={0.1} max={10} onChange={(v, live) => onEdit((x) => { x.height = v; }, live)} />
       {o.kind === 'window' && <Num label="Sill" value={o.sill} min={0} max={10} onChange={(v, live) => onEdit((x) => { x.sill = v; }, live)} />}
@@ -1031,7 +1034,7 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
   const perimeter = room.floor.reduce((s, p, i) => { const q = room.floor[(i + 1) % room.floor.length]!; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
   return (
     <div className="rooms-inspector" aria-label="This room">
-      <strong>Room</strong>
+      <strong data-own-name>Room</strong>
       <TextRow label="Name" value={name} placeholder="Kitchen" maxLength={80} onChange={setName}
         onBlur={() => { if (name.trim() && name.trim() !== room.label?.name) onEdit((l) => { l.name = name.trim(); }); }}
         onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onEdit((l) => { l.name = name.trim(); }); }} />
@@ -1079,7 +1082,7 @@ function StairsInspector({ s, home, onEdit, onAddLevel, onDelete }: { s: Stair; 
   const { above, height } = levelAbove(home, s.level), lies = layStairs(s, height);
   return (
     <div className="rooms-inspector" aria-label="These stairs">
-      <strong>Stairs</strong>
+      <strong data-own-name>Stairs</strong>
       <Segmented label="Shape" value={s.shape} choices={SHAPES} onChange={(shape) => onEdit((x) => { x.shape = shape; if (shape === 'straight') delete x.mirror; })} />
       <Num label="Width" value={s.width} min={0.4} max={5} onChange={(v, live) => onEdit((x) => { x.width = v; }, live)} />
       <Num label="Step depth" value={s.step} step={0.01} min={0.1} max={1} onChange={(v, live) => onEdit((x) => { x.step = v; }, live)} />

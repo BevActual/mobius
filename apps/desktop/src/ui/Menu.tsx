@@ -1,5 +1,5 @@
 import { Menu as Base } from '@base-ui/react/menu';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { growFrom, morphOut } from '../common/basics/motion';
 import { KeyCaps } from './Tooltip';
 
@@ -20,6 +20,8 @@ export interface MenuEntry {
   disabled?: boolean;
   /** A line before this row. */
   separated?: boolean;
+  /** Small gray words over this row, on what it and the ones after it are ("Also open"). */
+  heading?: string;
   /** A row that is on or off (a panel shown or hidden): a tick when on. */
   checked?: boolean;
   /** A grey line under the label on what it does ("Add effect" › "Echo: repeats that fade"); makes the row two lines. */
@@ -66,6 +68,9 @@ function fadeCopy(node: HTMLElement | null) {
   void morphOut(copy, 'left').then(() => copy.remove());
 }
 
+/** Whether a menu other than `own` is open by now: it has the focus, and would close if that went elsewhere. */
+const anotherOpen = (own: HTMLElement | null) => [...document.querySelectorAll('.ui-menu[data-open]')].some((el) => el !== own && !el.hasAttribute('inert'));
+
 /**
  * Open state for a menu. Escape or a click elsewhere waits for the closing morph before the menu really goes; choosing
  * a row closes it at once (a copy fades in its place), then `onClosed` is called and the row runs.
@@ -78,7 +83,7 @@ function useMorphingOpen(initial: boolean, onClosed?: (elsewhere: boolean) => vo
   // it goes back to what had it before the menu opened, unless the person went on elsewhere while it was closing.
   const chose = useRef(false);
   const elsewhere = useRef(false);
-  const finalFocus = useCallback(() => !chose.current && !elsewhere.current, []);
+  const finalFocus = useCallback(() => !chose.current && !elsewhere.current && !anotherOpen(popup.current), []);
   const close = useCallback((after?: () => void) => {
     if (after) {
       if (chose.current) return;
@@ -119,7 +124,7 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
   const gutter = entries.some((e) => e.icon || e.checked !== undefined);
   // A detail describes the row; the row's name stays its label ("Delay"), for screen readers and for tests.
   const base = useId();
-  return entries.map((entry, i) => entry.checked !== undefined ? (
+  const row = (entry: MenuEntry, i: number) => entry.checked !== undefined ? (
     <Base.CheckboxItem
       key={`${entry.label}-${i}`}
       className="ui-menu-item"
@@ -161,7 +166,8 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
       ) : <span className="ui-menu-label">{entry.label}</span>}
       {entry.keys && <KeyCaps className="ui-menu-keys" keys={entry.keys} />}
     </Base.Item>
-  ));
+  );
+  return entries.map((entry, i) => entry.heading ? <Fragment key={`${entry.label}-${i}`}><div className="ui-menu-heading" role="presentation" data-separated={i > 0 || undefined}>{entry.heading}</div>{row({ ...entry, separated: false }, i)}</Fragment> : row(entry, i));
 }
 
 /**
@@ -186,12 +192,28 @@ export function PointMenu({ x, y, label, entries, onClose }: { x: number; y: num
 }
 
 /**
+ * Opens the menu of a button that is being pressed while another menu closes. The press may reach the button by itself or
+ * not, as the closing menu still covers the window or no longer does, so it is opened only if it is not yet, and the end
+ * of the same press doesn't shut it again.
+ */
+function openInstead(button: HTMLElement) {
+  if (button.getAttribute('aria-expanded') === 'true') return;
+  button.click();
+  const end = (e: MouseEvent) => { off(); if (button.contains(e.target as Node)) { e.stopPropagation(); e.preventDefault(); } };
+  const off = () => { document.removeEventListener('click', end, true); document.removeEventListener('pointerdown', off, true); };
+  document.addEventListener('click', end, true);
+  document.addEventListener('pointerdown', off, true);
+}
+
+/**
  * A menu that opens from a button. `trigger` is the button (its own label, icon and class); the menu is named `label`
  * for screen readers and placed below it, or wherever there is room.
  */
-export function Menu({ label, entries, trigger, side = 'bottom', align = 'start' }: {
+export function Menu({ label, entries, head, trigger, side = 'bottom', align = 'start' }: {
   label: string;
   entries: readonly MenuEntry[];
+  /** What the menu is about, over its rows: a name and a gray line under it. */
+  head?: { name: ReactNode; about?: ReactNode };
   trigger: ReactElement;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
@@ -208,22 +230,19 @@ export function Menu({ label, entries, trigger, side = 'bottom', align = 'start'
       const next = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest<HTMLElement>('button[aria-haspopup="menu"]')).find((el) => el !== null);
       if (!next || next === button.current || next.closest('[role="menu"]')) return;
       close();
-      window.setTimeout(() => next.click(), 0);
+      window.setTimeout(() => openInstead(next), 0);
     };
     document.addEventListener('pointerdown', pressed, true);
     return () => document.removeEventListener('pointerdown', pressed, true);
   }, [open, close, popup]);
-  // A tool folded into the toolbar's ⋯ menu is not drawn, so its own menu opens under the ⋯ it was chosen from.
-  const anchor = () => {
-    const el = button.current;
-    return el && el.getClientRects().length === 0 ? el.closest('.ui-toolbar-slot')?.querySelector('[data-place="menu"] button') ?? el : el;
-  };
+  const anchor = () => button.current;
   return (
     <Base.Root open={open} onOpenChange={(next) => { if (next) show(); else close(); }}>
       <Base.Trigger ref={button} render={trigger} />
       <Base.Portal>
         <Base.Positioner className="ui-menu-positioner" anchor={anchor} side={side} align={align} sideOffset={4} collisionPadding={8}>
           <Base.Popup ref={popupRef} finalFocus={finalFocus} className="ui-menu glass" aria-label={label}>
+            {head && <div className="ui-menu-head" role="presentation"><b>{head.name}</b>{head.about && <span>{head.about}</span>}</div>}
             <Rows entries={entries} pick={(run) => close(run)} />
           </Base.Popup>
         </Base.Positioner>

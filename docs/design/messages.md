@@ -25,6 +25,34 @@ Three rules from the plan shape everything here:
 The tool row holds, centred: the conversation's name with its member count, then Search in this chat (Ctrl F), Call (one to
 one only, while teams wait on Andrew), and Details. Icons have tooltips that name the key.
 
+## With the Desk on
+
+Drawing: `design/looks/123-app-redesigns/messages.png` in the shared folder. With the Desk off, the rest of this page holds as it is.
+What is different (`MessagesList.tsx`, `MessageFoot.tsx`, `MessageOffers.tsx`; styles under `[data-desk]` in `messages.css`):
+
+- **One list, no rail and no sections.** Everyone is in it, pinned conversations first, then the latest first. A row has
+  the face (or a # tile), the name, when it last spoke, and under them its newest words ("Priya: …", "You: …"). Unread is
+  a bold name and a dot in the app's colour; the count is in the row's description. A signed-out account says so in a line above the list, and
+  a team's **+** stands beside Search.
+- **The newest words** come with the list from Teams, Telegram and Matrix rooms that are not encrypted (`ChatChannel.said`,
+  asked for with no extra call), and from any conversation read here. They are kept in memory only. Where they are not known the row
+  shows the account and its service. Slack gives neither the words nor the time with its list: one with something unread
+  counts as now, and the times of those read here are kept on this computer (`mobius.messages.times`, no words).
+- **Under the name**: Everyone, Unread, Rooms, People, each account, the Mobius space and Add an account, then Pin, Mute
+  and Mark as read. When not everyone shows, a line above the list says what does, with Show everyone.
+- **What people say** is plain words beside their face; yours is a bubble in a light tint of the app's colour, the words in ink. Reactions and replies are
+  soft pills on one line.
+- **The box floats at the foot** as glass, and the messages end above whatever stands there (`--messages-foot`), so the
+  newest is never behind it.
+- **Under a message that asks for something** (`messages-do.ts`) stand one or two things to do: **Send <file>…** when every
+  word of a recent file's name is in the ask, files can be sent there, and after a question; **See if you're free** for
+  a time; **Task for Thursday** for a deadline, called Remind me only when it has a time, as only then does Tasks remind. They show on the
+  last two fresh messages to the person (alone with someone, or naming them) that they have not answered since. All
+  is read on this computer: no model is asked.
+- **Left out of the drawing**: "While you were away" (Mobius has no summary of a chat unless the person asks, and that
+  answer is in Mobius's panel; the New line still marks where they were), how many people are in a room and "Read by
+  Mobius" (neither is known), and video beside Call.
+
 ## Conversations panel
 
 - **The rail.** A 44 px strip down the panel's left edge, inside the panel and with no line beside it: **All**, then

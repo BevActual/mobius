@@ -20,6 +20,8 @@ fn main() {
         eprintln!("Could not make {}", base_dir.display());
         std::process::exit(2);
     }
+    let version = std::env::var("MOBIUS_TEST_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_owned());
+    let updated = mobius_host::start::look_after_update(&base_dir, &version);
     let core_bin = std::env::var_os("MOBIUS_CORE_BIN").map_or_else(
         || {
             let name = if cfg!(windows) { "mobius-cored.exe" } else { "mobius-cored" };
@@ -53,13 +55,22 @@ fn main() {
     let secrets = Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(base_dir.join("test-secrets.json")));
     let bridge = Arc::new(Bridge::new(core.clone(), base_dir.clone(), hub.emit(), secrets));
     let _ = slot.set(bridge.clone());
+    if updated {
+        bridge.after_update(&version);
+    }
     bridge.share_self();
     // As the shell does: the tests' own folder, never the computer's.
     if let Some(dir) = std::env::var_os("MOBIUS_DOWNLOADS_DIR").filter(|_| test_mode) {
         bridge.set_downloads_dir(PathBuf::from(dir));
     }
+    if let Ok(at) = std::env::var("MOBIUS_TEST_PAGES") {
+        mobius_host::dev_pages::attach(&bridge, at, hub.emit());
+    }
+    bridge.watch_tasks();
     bridge.start_models();
     bridge.start_schedules();
+    bridge.start_backups();
+    bridge.start_lock();
     bridge.on_core_status(core.status());
     if test_mode {
         mobius_host::start::ready_for_tests(&bridge, &core);

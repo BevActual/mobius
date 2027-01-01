@@ -1,0 +1,16 @@
+{
+  "id": "recorder",
+  "name": "Recorder",
+  "group": "Film and music",
+  "also": "Record Screen recording Screen recorder Screenshot Screenshots Capture Snip Webcam Camera Voice memo Voice recorder Dictaphone Markup Annotate Loom Shottr Screen Studio CleanShot OBS Snipping Tool ShareX",
+  "things": [
+    { "kind": "recording", "label": "Recording", "one": "recording", "many": "recordings", "folder": "recordings", "isFolder": true, "ends": [], "page": false, "calls": "recordings", "tells": "name", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "recordings/*" }],
+    "change": [{ "can": "files.write", "in": "recordings/*" }],
+    "guideNone": "The workspace guide says what is written beside a recording; only the person records",
+    "tools": { "own": [], "with": [] },
+    "checksNone": "Only the person records"
+  }
+}

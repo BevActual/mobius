@@ -1,0 +1,90 @@
+/*
+ * Forms with the Desk on (docs/design/apps-and-the-desk.md): the form as people see it, and each question's answers
+ * beside it. The page is marked `data-desk`; without it nothing here applies.
+ */
+.forms-view[data-desk] { background: var(--frame); container-type: inline-size; }
+.app[data-one] .ui-panels-content:has(.forms-view[data-desk]) { --page: var(--frame); }
+.forms-view[data-desk] > .forms-note { bottom: var(--foot-room); }
+.forms-sheet { --ask: 520px; --back: 340px; box-sizing: border-box; min-height: 100%; max-width: calc(var(--ask) + var(--sp-6) * 2 + var(--back) + var(--sp-6) * 2); margin: 0 auto; padding: var(--sp-6) var(--sp-6) var(--foot-room); }
+.forms-pair { display: grid; grid-template-columns: minmax(0, var(--ask)) minmax(0, var(--back)); column-gap: calc(2 * var(--sp-6)); align-items: center; }
+.forms-pair:has(> [data-chosen]) { align-items: start; }
+.forms-pair:has(> [data-chosen]) > .forms-back { padding-top: var(--sp-6); }
+.forms-top { align-items: end; margin-bottom: var(--sp-6); }
+.forms-sheet .forms-head { margin: 0; }
+.forms-sheet .forms-title { font-size: var(--fs-display); line-height: var(--lh-tight); }
+.forms-sheet .forms-about { padding-block: 0; font-size: var(--fs-lg); }
+.forms-count { display: flex; flex-direction: column; font-size: var(--fs-md); line-height: var(--lh-tight); color: var(--muted); }
+.forms-count strong { color: var(--ink); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.forms-to-answers { display: none; }
+
+.forms-asks { display: flex; flex-direction: column; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.forms-ask { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); cursor: default; outline: 0; transition: box-shadow var(--dur-fast) var(--ease); }
+.forms-ask:hover { box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.forms-ask:is([data-chosen], :focus-visible) { box-shadow: 0 0 0 2px var(--ink); }
+.forms-ask[data-section]:not([data-chosen]) { padding-block: var(--sp-3); background: none; }
+.forms-ask[data-section]:not([data-chosen], :hover, :focus-visible) { box-shadow: none; }
+.forms-ask-title, .forms-ask .forms-q-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.forms-ask .forms-ask-title + .forms-help { margin-top: calc(-1 * var(--sp-2)); }
+/* Opened, its words stand where they stood. */
+.forms-ask .forms-q-title { margin-left: calc(-1 * var(--sp-2) - var(--hairline-w)); background: none; }
+.forms-ask .forms-q-title:hover:not(:focus) { background: var(--field); }
+.forms-ask .forms-q-help { margin-left: calc(-1 * var(--sp-2)); }
+.forms-ask .forms-choices { gap: var(--sp-1); }
+.forms-ask .forms-choice-edit input { height: 30px; margin-left: calc(-1 * var(--sp-1) - var(--hairline-w)); font-size: var(--fs-lg); }
+.forms-ask .forms-mark { width: 18px; height: 18px; box-sizing: border-box; border-width: var(--hairline-w); }
+
+/* The question as it is asked. */
+.forms-ask-field .forms-options { gap: var(--sp-3); }
+.forms-ask-field .forms-option { gap: var(--sp-3); padding: 0; font-size: var(--fs-lg); }
+.forms-ask-field .forms-option input { appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; border: var(--hairline-w) solid var(--muted); border-radius: 50%; }
+.forms-ask-field .forms-option input[type="checkbox"] { border-radius: var(--radius-control); }
+.forms-ask-field .forms-scale { flex-wrap: nowrap; }
+.forms-ask-field .forms-scale-step { flex: 1; min-width: 0; height: 40px; place-items: center; border-radius: 11px; background: var(--field); font-size: var(--fs-lg); font-weight: var(--fw-medium); }
+.forms-ask-field .forms-scale-step input { display: none; }
+.forms-ask-field .forms-scale-end { flex: 0 1 auto; }
+.forms-ask-field :is(.forms-input, .forms-file) { box-sizing: border-box; height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: 11px; background: var(--field); color: var(--muted); }
+.forms-ask-field textarea.forms-input { height: 60px; padding-block: var(--sp-3); resize: none; }
+.forms-ask-field .forms-file input { display: none; }
+.forms-ask-field .forms-rank li { border: 0; border-radius: 11px; background: var(--field); }
+.forms-ask-field .forms-rank .forms-x { display: none; }
+
+/* What came back. */
+.forms-back { min-width: 0; font-size: var(--fs-lg); }
+.forms-back-bars { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.forms-back-bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.forms-back-bars span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forms-back-bars span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.forms-back-bars i { height: 10px; }
+.forms-back-bars b { display: block; height: 100%; border-radius: 0 var(--radius-small) var(--radius-small) 0; background: var(--one-tint, var(--accent)); transition: width var(--dur-med) var(--ease); }
+.forms-back-mean { display: flex; align-items: center; gap: var(--sp-3); margin: 0; color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-tight); }
+.forms-back-mean strong { color: var(--ink); font-size: 36px; font-weight: var(--fw-semibold); letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.forms-back-words { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.forms-back-words li { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.forms-back-few { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.forms-back-few:first-child { margin: 0; }
+.forms-sum-up { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--row-list); margin: var(--sp-1) 0 0 calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: default; }
+.forms-sum-up:hover { background: var(--field); color: var(--ink); }
+.forms-add-word { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-2); font-weight: var(--fw-medium); }
+
+/* All the answers, and filling it in. */
+.forms-view[data-desk] .forms-answers { max-width: 1040px; }
+.forms-view[data-desk] .forms-answers-head { justify-content: flex-start; flex-wrap: wrap; }
+.forms-view[data-desk] .forms-answers-head h2 { flex: 1; white-space: nowrap; }
+.forms-view[data-desk] .forms-where-pick { max-width: 200px; }
+.forms-view[data-desk] :is(.forms-table-wrap, .forms-table th, .forms-sum) { background: var(--raised); }
+.forms-view[data-desk] .forms-table-wrap { border: 0; border-radius: 18px; }
+.forms-view[data-desk] .forms-sum { border: 0; border-radius: 18px; }
+.forms-view[data-desk] .forms-table :is(th, td) { height: 44px; padding: 0 var(--sp-4); border-color: color-mix(in srgb, var(--line) 45%, transparent); }
+.forms-view[data-desk] .forms-table tr:last-child td { border-bottom: 0; }
+.forms-view[data-desk] .forms-where-pick { height: var(--sp-8); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--soft); }
+.forms-view[data-desk] .forms-fill-q { padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); }
+
+/* A small window has the form; its answers are a press away. */
+@container (max-width: 819px) {
+  .forms-pair { grid-template-columns: minmax(0, 1fr); }
+  .forms-sheet { max-width: calc(var(--ask) + 2 * var(--sp-6)); }
+  .forms-count, .forms-back { display: none; }
+  .forms-to-answers { display: block; align-self: flex-start; margin-left: calc(-1 * var(--sp-2)); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-semibold); cursor: default; }
+  .forms-to-answers:hover { background: var(--field); }
+}
+@media print { .forms-view[data-desk] .forms-back, .forms-count { display: none; } }

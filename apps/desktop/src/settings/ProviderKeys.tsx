@@ -8,8 +8,8 @@ import { LocalQuickSetup } from './LocalModels';
 import { chatModels } from './first-run';
 
 /**
- * Settings > AI model > AI services: the services Mobius is connected to, each with its key (kept in the system's secret store, never
- * shown again, only ever sent to its own service), and Add an AI service… for the others. Which model does what is in AI model.
+ * Settings > Models > AI services: the services Mobius is connected to, each with its key (kept in the system's secret store, never
+ * shown again, only ever sent to its own service), and Add an AI service… for the others. Which model does what is in Models.
  */
 export function ProvidersSection({ highlight, settings, onSaveSettings }: SectionProps) {
   const [custom, setCustom] = useState(highlight !== null && ['provider', 'endpoint', 'model-name', 'api-key', 'fallback', 'instructions'].includes(highlight));

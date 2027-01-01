@@ -1,4 +1,4 @@
-import { appOf } from '../../review/review-view';
+import { appOf } from '../../things';
 import { deckTitle } from '../library/notes-state';
 import type { FoundEntry } from '@mobius/shared';
 
@@ -20,6 +20,9 @@ export const typeOfFile = (name: string): string => TYPES[/\.([a-z0-9]+)$/i.exec
 export type Accept = 'any' | 'picture';
 /** The most a file may weigh unless the one asking takes less: what Files itself takes. */
 export const MOST_BYTES = 200 * 1024 * 1024;
+
+/** The most a picture or file put on a page may weigh: what Docs, Notes and Slides keep beside one. */
+export const MOST_ATTACHED_TO_PAGE = 20 * 1024 * 1024;
 
 /** Whether other people and programs can open it: never an app's own data (a part, a board, a cut), which only Mobius reads. */
 export function goesOut(path: string, accept: Accept = 'any'): boolean {
@@ -72,7 +75,7 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
   // A photo's edits are kept beside it: it goes looking as it does in Photo.
   if (appOf(path) === 'photo') {
     const beside = await api.list(path.slice(0, path.lastIndexOf('/'))).catch(() => null);
-    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === `${named}.edits.json`)) {
+    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === named && e.edited)) {
       const { editedPhoto } = await import('../../apps/photo/photo-file');
       const photo = await editedPhoto(path.slice(path.indexOf('/') + 1)).catch((why: unknown) => { throw failed(why instanceof Error ? why.message : 'it could not be drawn'); });
       if (photo.size > most) throw failed(`it is bigger than ${Math.floor(most / (1024 * 1024))} MB`);

@@ -13,7 +13,7 @@ used, and nothing is sent.
 
 ## Make one
 
-1. Go to a space's Home and press **⋯**, then **The making of…**.
+1. Go to the space on the Desk and press **⋯**, then **The making of…**.
 2. Choose how long it is, its shape, and what's in it. The small film shows what you'll get.
 3. Press **Make the film**. It plays at once.
 4. Press **Edit in Video**, **Discard** or **Keep**. Nothing is saved before you choose.
@@ -33,7 +33,7 @@ computers, and you can stop it.
 ## What's in it
 
 Pages from Notes, Docs, Research and Reader, sheets, slides, designs, whiteboards, CAD and 3D models, and photos that the
-space holds or that Mobius made in its chats. A film takes the first 40.
+space holds or that Mobius made in its threads. A film takes the first 40.
 
 Mail and Messages are never in it. Nor are locked notes, including what they said before you locked them.
 

@@ -23,12 +23,13 @@ type Res<T> = Result<T, String>;
 
 /// Where this computer's own key for phones is kept.
 const SECRET: &str = "phone:key";
-/// The free relay iroh's makers run, for development and hobby use; `MOBIUS_PHONE_RELAY` names another.
+/// The free relay iroh's makers run, for development and hobby use; `MOBIUS_PHONE_RELAY` names another. Before this changes,
+/// the new one goes in `OURS` in apps/phone/src/link.ts and the page is published, so connected phones follow.
 const RELAY: &str = "https://usw1-1.relay.n0.iroh.link";
 /// How long the window has to answer.
 const ANSWER_WAIT: Duration = Duration::from_secs(60);
 /// What a phone may ask. Anything else is refused here, before the window hears of it.
-const KINDS: [&str; 6] = ["waiting", "open", "do", "ask", "chat", "capture"];
+const KINDS: [&str; 7] = ["waiting", "open", "do", "ask", "chat", "capture", "look"];
 /// The largest photo or recording taken, in bytes: the window's own limit for a recording.
 const MOST_BODY: usize = 12 * 1024 * 1024;
 

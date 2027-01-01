@@ -63,7 +63,7 @@ pub fn drive_id(account: &str, book: usize) -> String {
 impl ContactAccounts {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> ContactAccounts {
         let file = data_dir.join("contact-accounts.json");
-        let state = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Vec<Account>>(&t).ok()).unwrap_or_default();
+        let state = mobius_save::read_json::<Vec<Account>>(&file).unwrap_or_default();
         ContactAccounts { file, secrets, state: Mutex::new(state), http: dav_agent() }
     }
 
@@ -72,13 +72,7 @@ impl ContactAccounts {
     }
 
     fn save(&self, accounts: &[Account]) {
-        if let Ok(text) = serde_json::to_string_pretty(accounts) {
-            let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
-            let temp = self.file.with_extension("json.tmp");
-            if std::fs::write(&temp, text).is_ok() {
-                let _ = std::fs::rename(&temp, &self.file);
-            }
-        }
+        mobius_save::keep(&self.file, accounts);
     }
 
     pub fn list(&self) -> Value {

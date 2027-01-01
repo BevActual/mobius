@@ -15,7 +15,7 @@ export function rowsIn(box: Box, rows: readonly { path: string; rect: Box }[]): 
 export const boxOf = (a: { x: number; y: number }, b: { x: number; y: number }): Box => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
 
 /** What a press is on: things with an action of their own, and an item's picture and name, which drag the item. */
-const NOT_EMPTY = 'button, input, a, select, textarea, [role="dialog"], [role="menu"], .files-head, .files-crumbs, .files-column, .files-icon, .files-tile, .files-label, .files-tags, .files-rename';
+const NOT_EMPTY = 'button, input, a, select, textarea, [role="dialog"], [role="menu"], .files-head, .files-crumbs, .files-column, .files-icon, .files-tile, .files-pic, .files-label, .files-tags, .files-rename';
 
 /**
  * Drag a box over items to pick them, as in Explorer and Finder: from empty space, or from the empty part of a row that
@@ -43,7 +43,7 @@ export function useBoxSelect({ list, picked, onPick, onClear, onDone, off }: {
     // Menus and panels are drawn elsewhere on the window though React has them inside this page.
     if (now.current.off || e.button !== 0 || e.pointerType === 'touch' || !page.contains(target) || target.closest(NOT_EMPTY)) return;
     const row = target.closest<HTMLElement>('[data-path]');
-    if (row && (row.closest('[data-view="grid"]') || now.current.picked.has(row.dataset.path!))) return;
+    if (row && (row.matches('.files-thing, .files-folder') || now.current.picked.has(row.dataset.path!))) return;
     let scroller: HTMLElement | null = page;
     while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     const scrolled = () => scroller?.scrollTop ?? 0;

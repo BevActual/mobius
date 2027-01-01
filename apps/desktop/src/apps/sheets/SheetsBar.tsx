@@ -9,7 +9,7 @@ import '../../common/pages/docs-one.css';
  * and numbers, functions stand beside the formula, and what is done to the whole sheet is under its name.
  * Sheets.tsx gives each tool what it does.
  */
-const ICONS = {
+export const SHEET_ICONS = {
   number: barIcon('M14.5 5.500l-9 9M6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'),
   sum: barIcon('M14.5 4.500h-9l5 5.5-5 5.500h9'),
   filter: barIcon('M3.5 5h13l-5 6v4.500l-3-1.500v-3z'),
@@ -20,23 +20,27 @@ const ICONS = {
   center: barIcon('M4 5h12M6 8.500h8M4 12h12M6 15.500h8'),
   right: barIcon('M4 5h12M8 8.500h8M4 12h12M8 15.500h8'),
 };
+const ICONS = SHEET_ICONS;
+export const STYLE_ICONS = I;
 const EDGES: Record<string, string> = { 'Bottom border': 'M3.5 16.500h13', 'Top border': 'M3.5 3.500h13', 'Outside borders': 'M3.5 3.500h13v13h-13z', 'All borders': 'M3.5 3.500h13v13h-13zM10 3.500v13M3.5 10h13', 'No border': '' };
-const edgeIcon = (label: string) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.500h13v13h-13zM10 3.500v13M3.5 10h13" strokeDasharray=".1 2.5" opacity=".6" />{EDGES[label] && <path d={EDGES[label]} />}</svg>;
+export const edgeIcon = (label: string) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3.500h13v13h-13zM10 3.500v13M3.5 10h13" strokeDasharray=".1 2.5" opacity=".6" />{EDGES[label] && <path d={EDGES[label]} />}</svg>;
 
+/** A choice that is a color, and the color. */
+export type ToneEntry = MenuEntry & { tone?: string };
 /** What Style offers for the chosen cells. */
 export interface CellStyles {
   bold: boolean; italic: boolean; underline: boolean;
   mark: (which: 'b' | 'i' | 'u') => void;
   align: readonly MenuEntry[];
-  fill: readonly MenuEntry[];
-  ink: readonly MenuEntry[];
+  fill: readonly ToneEntry[];
+  ink: readonly ToneEntry[];
   borders: readonly MenuEntry[];
   /** The looks for a whole table: a colored header row and banded rows. */
-  tables: readonly MenuEntry[];
+  tables: readonly ToneEntry[];
   rows: readonly MenuEntry[];
 }
 
-function StylePanel({ s, close }: { s: CellStyles; close: () => void }) {
+export function StylePanel({ s, close }: { s: CellStyles; close: () => void }) {
   const pick = (run: () => void) => () => { close(); run(); };
   const icon = (label: string, title: string, shape: ReactNode, on: boolean | undefined, run: () => void) => (
     <button key={label} type="button" aria-label={label} title={title} {...(on === undefined ? {} : { 'aria-pressed': on })} onClick={pick(run)}>{shape}</button>
@@ -80,7 +84,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
 }) {
   const filtering = arrange.some((e) => e.label === 'Filter' && e.checked);
   const cells: BarTool[] = [
-    ...(style ? [{ label: 'Style', title: 'Style: marks, colors, borders and tables', icon: I.style, panel: (close: () => void) => <StylePanel s={style} close={close} /> }] : []),
+    ...(style ? [{ label: 'Style', title: 'Style: marks, colors, borders and tables', icon: I.style, side: 'format', card: true, panel: (close: () => void) => <StylePanel s={style} close={close} /> }] : []),
     { label: 'Number format', title: 'How numbers look', icon: ICONS.number, menu: number },
   ];
   const work: BarTool[] = [
@@ -98,6 +102,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
       { label: 'Bold', checked: style.bold, keys: 'Ctrl+B', run: () => style.mark('b') }, { label: 'Italic', checked: style.italic, keys: 'Ctrl+I', run: () => style.mark('i') }, { label: 'Underline', checked: style.underline, keys: 'Ctrl+U', run: () => style.mark('u') },
       ...style.align.map((e) => ({ ...e, label: `Align ${e.label.toLowerCase()}` })), ...style.borders, ...style.rows,
     ].map(({ icon: _i, ...e }) => e) }] : []),
+    { label: 'Number format', entries: number.map(({ icon: _i, ...e }) => e) },
     { label: 'Sum', entries: sums },
     { label: 'Sort and filter', entries: arrange },
     ...tools,

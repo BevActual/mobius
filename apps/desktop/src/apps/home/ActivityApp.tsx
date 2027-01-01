@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { ActivityEntry, ConversationInfo } from '@mobius/shared';
 import { appName, type AppId } from '../../apps';
 import { APP_ICONS, OWN_ICONS } from '../../common/basics/Rail';
-import { appOf } from '../../review/review-view';
+import { appOf } from '../../things';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { activityBoard } from './activity-board';
 import { appsIn, byDay, byWho, feedOf, inPlace, type ActivityPlace, type ActivityWho, type FeedItem } from './activity-feed';
@@ -11,7 +11,7 @@ import { Turns, turnOfLine } from '../../review/Rewind';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { relativeTime } from '../../common/time/relative-time';
 import { dateTimeLabel, longDateLabel, timeLabel } from '../../common/time/dates';
-import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from '../../ui';
+import { AppSidebar, SidebarRow, SidebarSection, type ViewChoice } from '../../ui';
 import './activity.css';
 
 /** How many log entries the page reads: about a week of ordinary use. */
@@ -152,14 +152,14 @@ function ConversationLine({ c, picked, onPick, onOpen }: { c: ConversationInfo; 
         <span className="act-mark" data-state={waiting ? 'needs' : c.activity} aria-hidden="true" />
         <Glyph app="agent" />
         <span className="act-text">
-          <span className="act-what">{c.title || 'A conversation'}</span>
+          <span className="act-what">{c.title || 'A thread'}</span>
           <span className="act-sub" data-needs={waiting || undefined} data-failed={failed || undefined}>{state}</span>
         </span>
       </button>
       {/* A failed run waits for you: send what it asked once more, right here. */}
       {failed && c.retry
         ? <button type="button" className="act-act" data-always title="Send what it asked once more" disabled={retrying} onClick={() => { setRetrying(true); void window.mobius.agent.send(c.id, c.retry!).catch(() => null).finally(() => setRetrying(false)); }}>Try again</button>
-        : <button type="button" className="act-act" title="Open the conversation" onClick={onOpen}>Open</button>}
+        : <button type="button" className="act-act" title="Open the thread" onClick={onOpen}>Open</button>}
     </li>
   );
 }
@@ -178,9 +178,9 @@ function Detail({ feed, picked: p, conversations, onOpenConversation, onOpenApp 
     if (c) {
       return (
         <section className="act-detail" aria-label={c.title || 'Conversation'}>
-          <h2 className="act-detail-title">{c.title || 'A conversation'}</h2>
+          <h2 className="act-detail-title">{c.title || 'A thread'}</h2>
           <p className="act-detail-sub">Last active {relativeTime(c.updated_ms, Date.now()).toLowerCase()}</p>
-          <div className="act-detail-actions"><button type="button" className="btn" onClick={() => onOpenConversation(c.id)}>Open conversation</button></div>
+          <div className="act-detail-actions"><button type="button" className="btn" onClick={() => onOpenConversation(c.id)}>Open the thread</button></div>
           <Turns conversation={c.id} busy={c.activity === 'working'} version={c.updated_ms} {...(p.rewindTo ? { rewindTo: p.rewindTo } : {})} />
         </section>
       );
@@ -228,7 +228,6 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const { place, who } = feed;
   const picked: Picked = feed.picked ?? (active && conversations.some((c) => c.id === active) ? { kind: 'conversation', id: active } : null);
   const needs = place === 'needs';
-  const one = useOneBar();
   const lead = place === 'today' || needs;
   const shown = needs ? [] : feed.items.filter((i) => inPlace(i, place, now) && byWho(i, who));
   const days = byDay(shown, now);
@@ -247,7 +246,6 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const [title, line] = PLACE_EMPTY[place] ?? [`Nothing in ${appName(place.slice(4) as AppId)}`, 'Nothing has happened here yet.'];
   return (
     <section className="act-page" aria-label="Activity">
-      {!needs && !one && <ToolbarControls label="Who"><ViewSwitch label="Who did it" views={WHO_VIEWS} value={who} onChange={feed.setWho} /></ToolbarControls>}
       <div className="act-scroll">
         {lead && convo('Needs you', board.needsYou)}
         {lead && convo('Running', board.running)}

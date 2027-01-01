@@ -9,7 +9,7 @@ use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
 
-use crate::apps::files::dropbox::read_body;
+use crate::sign_in::requests::read_body;
 use crate::apps::files::onedrive::Account;
 
 type Res<T> = Result<T, String>;
@@ -181,6 +181,9 @@ fn channel_of(chat: &Value, account: &str, me: &Me) -> Option<Value> {
     if let Some(l) = last {
         c["last"] = json!(l);
     }
+    if let Some(m) = preview.filter(|p| p.get("isDeleted").and_then(Value::as_bool) != Some(true)).and_then(|p| message_of(p, id, me)) {
+        c["said"] = crate::apps::messages::messages::said_of(&m);
+    }
     Some(c)
 }
 
@@ -250,6 +253,13 @@ mod tests {
         assert_eq!(c["kind"], "direct");
         assert_eq!(c["unread"], 1);
         assert_eq!(c["last"], 1_795_082_400_000u64);
+        assert_eq!(c.get("said"), None);
+        // Its newest words, when Teams sends them with the list; a deleted message leaves none.
+        let mut said = one.clone();
+        said["lastMessagePreview"] = json!({ "id": "1", "messageType": "message", "createdDateTime": "2026-11-19T10:00:00Z", "from": { "user": { "id": "u-lee", "displayName": "Lee Park" } }, "body": { "contentType": "html", "content": "<p>Ready <b>now</b>?</p>" } });
+        assert_eq!(channel_of(&said, "acc", &me()).unwrap()["said"], json!({ "text": "Ready now?", "by": "Lee Park" }));
+        said["lastMessagePreview"]["isDeleted"] = json!(true);
+        assert_eq!(channel_of(&said, "acc", &me()).unwrap().get("said"), None);
         // Read since, or written by the person: not unread.
         let mut read = one.clone();
         read["viewpoint"]["lastMessageReadDateTime"] = json!("2026-11-19T10:00:01Z");

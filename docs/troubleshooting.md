@@ -14,9 +14,9 @@ have installed it. Choose **More info**, check that the publisher is Andrew Bevi
 
 **Mobius doesn't answer, or says it can't reach the model.**
 
-1. Open **Settings › AI model › AI services** and check the service you use is signed in or has a key.
-2. For a model on this computer, check **Settings › AI model › Models on this computer › Running now**.
-3. Choose a model under **If it is unavailable** in **Settings › AI model**, so Mobius has somewhere to turn when the first is busy or
+1. Open **Settings › Models › AI services** and check the service you use is signed in or has a key.
+2. For a model on this computer, check **Settings › Models › Models on this computer › Running now**.
+3. Choose a model under **If it is unavailable** in **Settings › Models**, so Mobius has somewhere to turn when the first is busy or
    down.
 
 **A local model is slow or won't start.** Choose a smaller model, or lower **Context size**: both need to fit in your
@@ -32,7 +32,7 @@ program. Install it, sign in, then choose **Check again**. See
 permission in the message box. See [Working with Mobius](guide/working-with-mobius.md).
 
 **I don't want a change Mobius made.** Choose **Discard** in the app, or **Rewind to here** in the Activity
-app to go back further. [Changes](apps/assistant.md#changes), in Home, lists everything Mobius changed.
+app to go back further. [Changes](apps/assistant.md#changes) lists everything Mobius changed.
 
 **A request failed.** It is marked **Failed** in red. In [Activity](apps/assistant.md#activity), under what needs
 you, **Try again** sends the same request once more.

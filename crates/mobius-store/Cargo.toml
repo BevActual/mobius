@@ -8,6 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
+mobius-apps = { path = "../mobius-apps" }
 getrandom = "0.3"
 serde.workspace = true
 serde_json.workspace = true

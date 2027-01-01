@@ -1,6 +1,6 @@
 # Review
 
-The Review app is now **Changes**, in Home beside Agents and Activity: see [Changes](assistant.md#changes).
+The Review app is now **Changes**, beside Agents and Activity: see [Changes](assistant.md#changes).
 
 ## Dashboards
 
@@ -18,7 +18,7 @@ Live tiles from your other apps, in Database (it was called Views). Find it with
   Worked-out columns can be picked like any other. **Edit**, beside it, shows a remove button
   on every tile and lets you drag tiles into a new order;
   **Alt+←/→** moves the focused tile. Removing a tile can be undone.
-- **Pin to Home**, in the bar, shows its tiles at the top of Home.
+- **Show on the Desk**, in the bar, has its tiles on the Desk in place of your widgets. Press it again and they are back.
 - **Keys on a tile:** Enter opens its app, Delete removes it, and Shift+F10 opens its menu.
 - **A new dashboard** starts with the usual tiles. Dashboards are kept in folders in Database's Dashboards list, like notes.
 

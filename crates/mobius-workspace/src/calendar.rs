@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use crate::checkpoints::Checkpoints;
 use crate::notes::file_name_for;
 
+#[path = "calendar_over.rs"]
+pub mod over;
+
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "calendar";
@@ -1083,6 +1086,8 @@ pub struct Calendar {
     workspace: PathBuf,
     mirrors: RwLock<Vec<Mirror>>,
     remote: RwLock<Option<Arc<dyn Remote>>>,
+    /// A way being tried, whose events are laid over the real ones (calendar_over.rs).
+    over: Option<over::Over>,
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -1101,7 +1106,7 @@ fn tool_list() -> Vec<Value> {
         json!({ "name": "calendar.list", "capability": "calendar.read",
             "description": "Read the person's events in the Calendar app between two days (both included), from every calendar. Leave the days out for the next seven days. To find one event whose day you don't know (\"my dentist appointment\"), give find instead of days.",
             "input_schema": { "type": "object", "properties": { "from": { "type": "string", "description": "First day, YYYY-MM-DD." }, "to": { "type": "string", "description": "Last day, YYYY-MM-DD." }, "find": { "type": "string", "description": "Words of the event's title, such as dentist. With no days given, looks through the last 30 days and the next year." } } } }),
-        json!({ "name": "calendar.add", "capability": "calendar.write", "resource_arg": "calendar",
+        json!({ "name": "calendar.add", "capability": "calendar.write", "resource_arg": "calendar", "names": [],
             "description": "Add an event to one of the person's calendars in the Calendar app. It does not invite anyone. The answer's `clashes` are the events already at that time, so there is no need to look first: when the person asked for the event, add it, then tell them of any clash.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar: Calendar, unless the person names another (calendar.list shows each event's)." },
@@ -1126,7 +1131,7 @@ fn tool_list() -> Vec<Value> {
                 "to": { "type": "string", "description": "Last day, YYYY-MM-DD. Defaults to seven days on." },
                 "dayStart": { "type": "string", "description": "When the working day starts, HH:MM. Defaults to 09:00." },
                 "dayEnd": { "type": "string", "description": "When it ends, HH:MM. Defaults to 17:30." } } } }),
-        json!({ "name": "calendar.update", "capability": "calendar.write", "resource_arg": "calendar",
+        json!({ "name": "calendar.update", "capability": "calendar.write", "resource_arg": "calendar", "names": [],
             "description": "Change an event in the Calendar app, found by the id calendar.list gave: its title, times, place, notes or how it repeats. Give only what changes: with a new start and no end it lasts as long as it did, so there is nothing to ask. For a repeating event, a new start moves the whole series to start there.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },
@@ -1266,7 +1271,7 @@ fn moments_in(e: &Event, property: &str) -> Vec<NaiveDateTime> {
 impl Calendar {
     pub fn new(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Calendar {
         let workspace = workspace.into();
-        Calendar { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, mirrors: RwLock::new(Vec::new()), remote: RwLock::new(None) }
+        Calendar { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, mirrors: RwLock::new(Vec::new()), remote: RwLock::new(None), over: None }
     }
 
     /// The calendars kept elsewhere, as the accounts have them now.
@@ -1294,6 +1299,9 @@ impl Calendar {
         let Some(mirror) = self.mirror(calendar) else { return Ok(()) };
         if !mirror.writable {
             return Err(format!("{calendar} is a subscribed calendar: it can be read but not changed"));
+        }
+        if self.over.is_some() {
+            return Ok(());
         }
         let remote = self.remote.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone().ok_or("that calendar's account is not connected")?;
         match (put, delete) {
@@ -1333,24 +1341,32 @@ impl Calendar {
     }
 
     fn load(&self, calendar: &str) -> Res<(Vec<Event>, Vec<String>)> {
+        let (events, other) = self.load_real(calendar)?;
+        Ok(match &self.over {
+            Some(over) => (self.laid_over(over, calendar, events), other),
+            None => (events, other),
+        })
+    }
+
+    fn load_real(&self, calendar: &str) -> Res<(Vec<Event>, Vec<String>)> {
         let file = self.file(calendar)?;
         match fs::read_to_string(&file) {
             Ok(text) if text.len() <= MAX_FILE => Ok(parse(&text)),
             Ok(_) => Err("that calendar is too big".into()),
-            Err(_) => Ok((Vec::new(), Vec::new())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), Vec::new())),
+            // Not taken for an empty calendar, which the next event would be written over.
+            Err(e) => Err(format!("that calendar can't be read: {e}")),
         }
     }
 
     fn store(&self, calendar: &str, events: &[Event], other: &[String]) -> Res<()> {
+        if let Some(over) = &self.over {
+            return self.store_over(over, calendar, events);
+        }
         let file = self.file(calendar)?;
         fs::create_dir_all(file.parent().unwrap_or(&self.root)).map_err(|e| e.to_string())?;
         let text = write(calendar, events, other);
-        let temp = file.with_extension("ics.mobius-tmp");
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })
+        mobius_save::whole(&file, text).map_err(|e| e.to_string())
     }
 
     /// Every calendar by name: the person's own (Calendar is always there), then the ones kept elsewhere.
@@ -1405,7 +1421,7 @@ impl Calendar {
         if room {
             other.push(format!("{ROOM}:TRUE"));
         }
-        fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "folder": format!("calendar/{name}") }))
     }
 
@@ -1460,7 +1476,7 @@ impl Calendar {
         let (events, mut other) = self.load(from)?;
         other.retain(|l| !l.to_ascii_uppercase().starts_with("X-WR-CALNAME"));
         // The new name inside the file first, then the file renamed, so a change of case alone renames it too.
-        fs::write(&file, write(&to, &events, &other)).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, write(&to, &events, &other)).map_err(|e| e.to_string())?;
         fs::rename(&file, self.root.join(format!("{to}.ics"))).map_err(|e| e.to_string())?;
         Ok(json!({ "name": to, "was": from }))
     }
@@ -1522,6 +1538,7 @@ impl Calendar {
                 expand(&calendar, &events, (start, end), read_only, &mut found);
             }
         }
+        self.mark_over(&mut found);
         found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1["title"].as_str().cmp(&b.1["title"].as_str())));
         Ok(Value::Array(found.into_iter().map(|(_, v)| v).collect()))
     }
@@ -2030,12 +2047,12 @@ impl Calendar {
     }
 
     fn read_suggestions(&self) -> Vec<Value> {
-        fs::read_to_string(self.suggestions_file()).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+        mobius_save::read_json::<Vec<Value>>(&self.suggestions_file()).unwrap_or_default()
     }
 
     fn write_suggestions(&self, list: &[Value]) -> Res<()> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
-        fs::write(self.suggestions_file(), Value::Array(list.to_vec()).to_string()).map_err(|e| e.to_string())
+        mobius_save::whole(self.suggestions_file(), Value::Array(list.to_vec()).to_string()).map_err(|e| e.to_string())
     }
 
     /// What the agent suggested and the person has not answered yet, soonest first.
@@ -2098,7 +2115,9 @@ impl Calendar {
     }
 
     fn checkpoint(&self, why: &str) {
-        let _ = self.checkpoints.snapshot(&self.workspace, why);
+        if self.over.is_none() {
+            let _ = self.checkpoints.snapshot(&self.workspace, why);
+        }
     }
 }
 

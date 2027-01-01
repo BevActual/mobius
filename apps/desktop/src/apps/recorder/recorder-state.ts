@@ -119,6 +119,8 @@ export function useRecorder(active: boolean) {
   const [place, setPlaceRaw] = useState<RecorderPlace>('all');
   const [query, setQuery] = useState('');
   const [openName, setOpenName] = useState<string | null>(null);
+  /** With the Desk on: the whole library is shown, in place of the page to record from. */
+  const [browsing, setBrowsing] = useState(false);
   const [message, setMessage] = useState('');
   const [choosing, setChoosing] = useState<'record' | 'screenshot' | null>(null);
   const [choice, setChoiceRaw] = useState<RecorderChoice>(() => { try { return readChoice(localStorage.getItem(CHOICE)); } catch { return FIRST; } });
@@ -160,7 +162,7 @@ export function useRecorder(active: boolean) {
   }, [active, api, refresh]);
 
   const open = useMemo(() => all.find((r) => r.name === openName) ?? null, [all, openName]);
-  const setPlace = useCallback((p: RecorderPlace) => { setPlaceRaw(p); setOpenName(null); }, []);
+  const setPlace = useCallback((p: RecorderPlace) => { setPlaceRaw(p); setOpenName(null); setBrowsing(true); }, []);
 
   const changeAbout = useCallback(async (name: string, change: { [K in keyof RecordingAbout]?: RecordingAbout[K] | null }) => {
     setAll((was) => was.map((r) => (r.name === name ? { ...r, about: Object.fromEntries(Object.entries({ ...r.about, ...change }).filter(([, v]) => v !== null)) as RecordingAbout } : r)));
@@ -219,9 +221,11 @@ export function useRecorder(active: boolean) {
     setCountdown(0);
   }, []);
 
+  const asked = useRef<{ source?: RecordingSource | undefined; part?: Part | undefined }>({});
   const record = useCallback(async (source?: RecordingSource, part?: Part) => {
     if (busy.current || running.current) return;
     busy.current = true;
+    asked.current = { source, part };
     setChoosing(null);
     setFresh(null);
     setMessage('');
@@ -269,6 +273,13 @@ export function useRecorder(active: boolean) {
     await trash(now.name);
     setState('idle');
   }, [screen, trash]);
+  /** The one being made goes to the Trash, and the same is recorded from the beginning. */
+  const again = useCallback(async () => {
+    if (!running.current) return;
+    const { source, part } = asked.current;
+    await discard();
+    await record(source, part);
+  }, [discard, record]);
   const acts = useRef({ pause, resume, discard, stop });
   acts.current = { pause, resume, discard, stop };
   useEffect(() => screen?.onAct((action) => { if (action !== 'open') void acts.current[action](); }), [screen]);
@@ -442,7 +453,7 @@ export function useRecorder(active: boolean) {
       if (rec.kind === 'voice' && cut.shots.length === 1) return { film: await (await fetch(await trackSource(rec.name, 'Voice.webm'))).blob(), ext: 'webm' };
       const far = (done: number) => setExporting({ name: rec.name, done });
       const { film, ext } = rec.kind === 'voice' ? { film: await cutVoice(await trackSource(rec.name, 'Voice.webm'), cut.shots, far, mine.signal), ext: 'webm' }
-        : await recordFilm(here ? playedHere : recorderSupports, (f) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal)).then((r) => ({ film: r.film, ext: r.format.ext }));
+        : await recordFilm(here ? playedHere : recorderSupports, (f, again) => renderCut(cut, (clip) => trackSource(rec.name, clip), f, far, mine.signal, undefined, undefined, again)).then((r) => ({ film: r.film, ext: r.format.ext }));
       const whole = ext === 'webm' ? await api?.wholeFilm(await toBase64(film)).catch(() => null) : null;
       made.current = { key, ext, film: whole && !isNotesFailure(whole) ? new Blob([fromBase64(whole.film)], { type: film.type }) : film };
       return made.current;
@@ -474,8 +485,8 @@ export function useRecorder(active: boolean) {
   }, [api, refresh]);
 
   return {
-    available: api !== undefined, ready, all, place, setPlace, query, setQuery, open, openRecording: setOpenName, message, setMessage, refresh,
-    choosing, setChoosing, choice, setChoice, state, countdown, elapsed, running, record, pause, resume, stop, discard, snap, fresh, choosePart, takeLong, longNow, pin, keepCanvas,
+    available: api !== undefined, ready, all, place, setPlace, query, setQuery, browsing, setBrowsing, open, openRecording: setOpenName, message, setMessage, refresh,
+    choosing, setChoosing, choice, setChoice, state, countdown, elapsed, running, record, pause, resume, stop, discard, again, snap, fresh, choosePart, takeLong, longNow, pin, keepCanvas,
     changeAbout, setFilm, writeWords, listening, stopListening: () => listener.current?.abort(), exporting, stopExporting: () => exporter.current?.abort(), makeFilm, exportFilm, rename, trash,
     toVideo: useCallback(async (name: string) => {
       const done = await api?.toVideo(name);

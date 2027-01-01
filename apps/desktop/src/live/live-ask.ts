@@ -1,5 +1,5 @@
 import type { AnswerFor, LiveAsk } from '@mobius/shared';
-import { finalNote, finalVerb, plainUse, previewArguments } from '../common/work/actions';
+import { finalNote, finalVerb, plainUse, previewArguments, siteAsk } from '../common/work/actions';
 import type { Item } from '../mobius/conversation';
 import type { LiveAskHandle } from './LiveBar';
 
@@ -13,14 +13,15 @@ export function askOf(items: readonly Item[], onAnswer: (requestId: number, appr
     const id = waiting.requestId;
     const verb = finalVerb(waiting.name);
     const agentStep = /\s/.test(waiting.name.trim());
+    const site = siteAsk(waiting.name, waiting.args, waiting.forJob === true);
     const preview = previewArguments(waiting.name, waiting.args);
-    const origin = waiting.origin ? (waiting.earlier ? `Mobius read ${waiting.origin} in this conversation.` : `Asked by text in ${waiting.origin}, not by you.`) : null;
+    const origin = waiting.origin ? (waiting.earlier ? `Mobius read ${waiting.origin} in this thread.` : `Asked by text in ${waiting.origin}, not by you.`) : null;
     const view: LiveAsk = {
       id,
       kind: 'approval',
-      text: agentStep ? `Let Antigravity take this step: ${waiting.name.trim()}?` : question(plainUse(waiting.name, waiting.args)),
-      go: verb ?? 'Allow once',
-      refuse: verb ? `Don’t ${verb.toLowerCase()}` : 'Don’t allow',
+      text: agentStep ? `Let Antigravity take this step: ${waiting.name.trim()}?` : site?.title ?? question(plainUse(waiting.name, waiting.args)),
+      go: site?.go ?? verb ?? 'Allow once',
+      refuse: site?.refuse ?? (verb ? `Don’t ${verb.toLowerCase()}` : 'Don’t allow'),
       canAlways: !waiting.onceOnly && !verb,
       note: origin ?? finalNote(waiting.name),
       preview: preview ? preview.text.replace(/\s+/g, ' ').trim().slice(0, 240) || null : null,

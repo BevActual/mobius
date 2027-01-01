@@ -27,11 +27,13 @@ pub struct Call {
 
 #[wasm_bindgen]
 impl PhoneEnd {
-    pub async fn open(key: Vec<u8>, computer: String, relay: String) -> Result<PhoneEnd, JsError> {
+    /// `relays` are all the places the computer may be waiting: it is called through each, and the first way that works is used.
+    pub async fn open(key: Vec<u8>, computer: String, relays: Vec<String>) -> Result<PhoneEnd, JsError> {
         let key: [u8; 32] = key.try_into().map_err(|_| failed("the key is not 32 bytes"))?;
-        let relay: RelayUrl = relay.parse().map_err(failed)?;
-        let endpoint = Endpoint::builder(presets::Minimal).secret_key(SecretKey::from_bytes(&key)).relay_mode(RelayMode::custom([relay.clone()])).bind().await.map_err(failed)?;
-        Ok(PhoneEnd { endpoint, computer: EndpointAddr::new(computer.parse().map_err(failed)?).with_relay_url(relay) })
+        let relays = relays.iter().map(|r| r.parse().map_err(failed)).collect::<Result<Vec<RelayUrl>, _>>()?;
+        let endpoint = Endpoint::builder(presets::Minimal).secret_key(SecretKey::from_bytes(&key)).relay_mode(RelayMode::custom(relays.clone())).bind().await.map_err(failed)?;
+        let computer = relays.into_iter().fold(EndpointAddr::new(computer.parse().map_err(failed)?), EndpointAddr::with_relay_url);
+        Ok(PhoneEnd { endpoint, computer })
     }
 
     /// Calls the computer. Only the one whose public key was in the code can answer.

@@ -6,7 +6,6 @@ import { type SettingByMobius, conversationIdFor, MAIN_BOT_ID, botOfConversation
 import type { AppId } from '../apps';
 import { hereOf, DEBUG_TEST, sheetItem, noteContext, suggestionsFor } from '../mobius/surface';
 import { saveTyped } from '../common/basics/saveBeforeQuit';
-import { usePinnedView } from '../apps/database/views/Views';
 import type { TileTarget } from '../apps/database/views/views-data';
 import type { TerminalEntry } from '../apps/code/terminal/useTerminal';
 import { terminalFixPrompt } from '../apps/code/code-mobius';
@@ -35,7 +34,7 @@ export function useAsking(w: WithSidePanels) {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inPlay, inNotebook,
-    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
+    inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, docs, openTarget, databases,
     terminal,
   } = w;
@@ -53,7 +52,7 @@ export function useAsking(w: WithSidePanels) {
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
-  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
+  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select, chatOpen && conversation.state.items.length > 0);
   // A chat begun from Home with nothing open beside it is about no item, though it may have been made for the last one:
   // it was empty here, and its first message has just gone. One begun in a page and only looked at from Home keeps it.
   const said = conversation.state;
@@ -144,7 +143,7 @@ export function useAsking(w: WithSidePanels) {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, key);
-      if (!a.quiet) setToast(`Assigned to ${who}. It will be on Home when done.`);
+      if (!a.quiet) setToast(`Assigned to ${who}. It will be on the Desk when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any
@@ -159,12 +158,12 @@ export function useAsking(w: WithSidePanels) {
     handoffs.start(result.id, BRIEF_TITLE, 'brief');
     return true;
   });
-  // Foresight: a few things found and got ready before the person asks, shown on Home (docs/design/foresight.md).
+  // Foresight: a few things found and got ready before the person asks, shown on the Desk (docs/design/foresight.md).
   useForesight(preferences.value, preferences.loaded && !WORK_WINDOW);
   // A phone the person connected asks what waits, or to do one of these things (docs/design/phone.md).
   usePhone(!WORK_WINDOW && preferences.loaded, {
     conversations: conversation.list, foresight: preferences.value.foresight === 'on',
-    onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } },
+    onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } else if (to === 'calendar') void calendar.refresh(); else if (to === 'tasks') void tasks.refresh(); else if (to === 'notes') void notes.refresh(); },
   });
   useEffect(() => {
     const onAssign = (event: Event) => { const a = (event as CustomEvent<Assignment>).detail; if (a && typeof a.ask === 'string' && a.ask.trim()) assignNow.current(a); };
@@ -218,9 +217,10 @@ export function useAsking(w: WithSidePanels) {
       return;
     }
     // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
+    // A field whose words are in that history says so (data-own-undo), as a slide's do.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inPlay || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inPlay || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -250,7 +250,10 @@ export function useAsking(w: WithSidePanels) {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'usage' | 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'local' | 'context-size') => {
+    if (section === 'context-size') return openSettingHit({ section: 'local', subpage: 'local', row: 'context-size', label: 'Context size', description: '', where: 'Models › Models on this computer' });
+    setSettingHit(null); setSettingsSection(section); setSettingsOpen(true);
+  };
   // What Mobius remembers about the person: the facts to keep, change or forget.
   const openRemembered = () => openSettingHit({ section: 'memory', subpage: 'memory', row: 'remembered', label: 'What Mobius remembers', description: '', where: 'What Mobius remembers' });
   // Where who listens is chosen: a page of its own under Voice.
@@ -268,10 +271,10 @@ export function useAsking(w: WithSidePanels) {
     return () => window.removeEventListener(OPEN_SPEAKING_SETTINGS, open);
   }, [setSettingsOpen]);
   // Views (Database's dashboards): what their tiles read, and where a tile leads. Home shows the pinned one.
-  const homeView = usePinnedView();
   const viewApps = { tasks: tasks.all, events: calendar.events, calendars: calendar.calendars, mail: { messages: mail.messages, unread: mail.counts.all, accounts: mail.accounts.length }, notes: notes.notebooks, conversations: conversation.list };
   const openViewTarget = (t: TileTarget) => {
     if (t.kind === 'app') openApp(t.app);
+    else if (t.kind === 'thing') openTarget(t.target);
     else if (t.kind === 'note') openTarget({ app: 'notes', path: t.path, title: t.title });
     else if (t.kind === 'conversation') openTarget({ app: 'agent', conversation: t.id });
     else if (t.kind === 'table') { openApp('database'); void databases.choose(t.database, t.table); }
@@ -292,7 +295,7 @@ export function useAsking(w: WithSidePanels) {
     settingsChanged, setSettingsChanged, askHere, setAskHere, askHereNow, closeAskHere, savingAbility, handBack,
     incoming, setIncoming, startWithMobius, debugTest, askAboutDesign, triageMail, startsFor, pagePinned, togglePin,
     openFavourite, currentFavourite, edit, setup, setSetup, finishSetup, openLearn, closeLearn, settingHit,
-    setSettingHit, openSettingHit, openSettingsAt, openRemembered, openListening, homeView, viewApps, openViewTarget,
+    setSettingHit, openSettingHit, openSettingsAt, openRemembered, openListening, viewApps, openViewTarget,
     fixTerminal, askAboutTerminal,
   };
 }

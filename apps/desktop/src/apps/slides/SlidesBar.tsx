@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
-import type { BoxKind } from './slides-format';
+import { BAR_ICONS as I, barIcon, OneBarAct, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { SLIDE_FONTS, type BoxKind, type SlideFont } from './slides-format';
+import { FONT_NAMES } from './slides-theme';
 
 /**
  * Slides' tools in the one-row bar (docs/design/guide.md, The top bar): Add with a slide of each layout and everything
  * that goes on one, text, shapes and a picture one press away, Format's panel, and Play and Share at the end. A picked
- * box brings its own tools in their place. A slide is copied, moved, skipped and deleted from its picture in the list.
+ * box brings its own tools in their place, or with no side bar has them beside it (SlidesBeside.tsx), and the bar keeps
+ * only Add and Play: Format is under the deck's name. A slide is copied, moved, skipped and deleted from its picture in the list.
  * Slides.tsx gives each tool what it does.
  */
 const ICONS = {
@@ -28,6 +30,16 @@ const Swatch = ({ value }: { value: string | undefined }) => <span className="sl
 /** What the picked box offers. */
 export interface BoxTools {
   kind: BoxKind;
+  /** How many boxes are picked. */
+  count: number;
+  /** Its words' font, their size in points and whether they are bold: in the capsule beside it (SlidesBeside.tsx). */
+  font: { value: SlideFont; pick: (font: SlideFont) => void } | null;
+  points: { value: number; pick: (points: number) => void } | null;
+  bold: { on: boolean; toggle: () => void } | null;
+  /** Its words as "Use in…" takes them, when it has any and nothing of its own offers that. */
+  out: MenuEntry | null;
+  /** Asks Mobius about its words. */
+  ask: (() => void) | null;
   colors: { label: string; value: string | undefined; choices: readonly { name: string; value: string }[]; pick: (value: string | undefined) => void } | null;
   /** Table: rows, columns and cells. Chart: its kinds and its numbers. Video: how it plays. Picture: cropping it. */
   own: readonly MenuEntry[];
@@ -42,7 +54,7 @@ const OWN: Partial<Record<BoxKind, { label: string; title: string; icon: BarTool
   line: { label: 'Direction', title: 'Which way the line runs', icon: I.replace },
 };
 
-function boxTools(b: BoxTools): BarTool[][] {
+export function boxTools(b: BoxTools): BarTool[][] {
   const own = OWN[b.kind];
   const color = b.colors;
   return [
@@ -81,20 +93,24 @@ export function SlidesBar({ layouts, boxes, picture, video, background, format, 
   tools: readonly ToolList[];
 }) {
   const plain = ({ kind: _kind, ...e }: MenuEntry & { kind: BoxKind }): MenuEntry => e;
-  const of = (...kinds: BoxKind[]) => boxes.filter((b) => kinds.includes(b.kind));
-  const text = of('text')[0];
-  const shapes = of('rect', 'ellipse', 'line').map(plain);
   const add: MenuEntry[] = [...layouts, ...boxes.map((b, i) => ({ ...plain(b), separated: i === 0 })), ...picture, ...(video ? [video] : []), ...background];
-  const place: BarTool[] = [
-    ...(text ? [{ label: 'Text', title: 'Put a text box on this slide', icon: ICONS.text, run: text.run }] : []),
-    { label: 'Shape', title: 'Put a shape on this slide', icon: ICONS.shape, menu: shapes },
-    ...(picture.length ? [{ label: 'Picture', title: "This slide's picture", icon: I.picture, menu: picture }] : []),
-  ];
-  const own: ToolList[] = box ? [{ label: 'Box', entries: [...box.own, ...box.arrange] }] : [];
+  const own: ToolList[] = !box ? [] : [{ label: 'Box', entries: besideRows(box) }];
   return <>
-    <OneBarEnd><OneTool tool={{ label: 'Play', title: 'Play (Ctrl+Enter)', icon: ICONS.play, run: onPlay }} /></OneBarEnd>
+    <OneBarAct label="Play" title="Play (Ctrl+Enter)" icon={ICONS.play} run={onPlay} />
     {share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export or print', icon: I.share, menu: share }} /></OneBarEnd>}
-    <OneBarTools app="slides" add={add} fixed={[{ label: 'Format', title: 'Format: the slide\u2019s style and layout, and the deck\u2019s theme', icon: ICONS.format, pressed: format.open, run: format.toggle }]}
-      groups={box ? boxTools(box) : [place]} name={name} tools={[...own, ...tools]} />
+    <OneBarTools app="slides" add={add} fixed={[]}
+      groups={[]} name={[{ label: 'Format', checked: format.open, run: format.toggle }, ...name]} tools={[...own, ...tools]} />
   </>;
+}
+
+/** Every tool of the capsule beside the picked box by name, for Ctrl+K. */
+function besideRows(b: BoxTools): MenuEntry[] {
+  const { colors, words, bold, font } = b;
+  return [
+    ...(font ? SLIDE_FONTS.map((f) => ({ label: `${FONT_NAMES[f]} font`, checked: font.value === f, run: () => font.pick(f) })) : []),
+    ...(words ? [{ label: 'Smaller words', disabled: !words.smaller, run: () => words.smaller?.() }, { label: 'Bigger words', disabled: !words.bigger, run: () => words.bigger?.() }] : []),
+    ...(bold ? [{ label: 'Bold words', checked: bold.on, run: bold.toggle }] : []),
+    ...(colors ? [...colors.choices.map((c) => ({ label: `${colors.label}: ${c.name}`, checked: colors.value === c.value, run: () => colors.pick(c.value) })), { label: `${colors.label}: Automatic`, checked: colors.value === undefined, run: () => colors.pick(undefined) }] : []),
+    ...b.own, ...(words?.edit ? [{ label: 'Edit words', run: words.edit }] : []), ...(b.out ? [b.out] : []), ...b.arrange, { label: 'Delete box', run: b.remove },
+  ];
 }

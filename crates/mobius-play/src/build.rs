@@ -8,7 +8,7 @@ use crate::gl;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use play_world::{Place, Playing, Size, Thing, Vector, Was};
+use play_world::{Place, Player, Playing, Size, Thing, Vector, Was};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -60,10 +60,29 @@ pub fn choose(world: &mut World, id: Option<&str>, see: bool) {
         let middle = (d.low + d.high) * 0.5;
         (p.at + p.turn * Vector::new(f64::from(middle.x), f64::from(middle.y), f64::from(middle.z)) * size, f64::from((d.high - d.low).length()) * size)
     }));
+    let to = sight.filter(|_| see).map(|(middle, wide)| { let far = (wide * 2.6).clamp(6.0, 400.0); (middle, far, clear_way(world, id, middle, far)) });
     let mut b = world.resource_mut::<Building>();
     b.chosen = id.map(Into::into);
-    if see && let Some((middle, wide)) = sight { b.about = middle; b.far = (wide * 2.6).clamp(6.0, 400.0) }
+    if let Some((middle, far, way)) = to { (b.about, b.far, b.way) = (middle, far, way) }
 }
+
+/// The way to look at a place from so far off with nothing before it: the nearest to how the camera looks now.
+fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f64 {
+    let (way, down) = { let b = world.resource::<Building>(); (b.way, b.down) };
+    let player = world.query_filtered::<&Place, With<Player>>().iter(world).next().map(|p| p.at);
+    let mut state = bevy::ecs::system::SystemState::<(Things, Res<Kinds>)>::new(world);
+    let Ok((things, kinds)) = state.get(world) else { return way };
+    let own = things.iter().find(|(_, t, ..)| id == Some(&*t.id)).map(|(e, ..)| e);
+    [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8].into_iter().map(|by| way + by).find(|way| {
+        let look = looks(*way, down);
+        let from = middle - look * far;
+        // Who is played is no thing of the game's squares, and stands about so high and wide.
+        let stands = player.is_some_and(|at| [0.4, 1.2].iter().any(|up| { let to = at + Vector::new(0.0, 0.0, *up) - from; let along = to.dot(look); along < far && (to - look * along).length() < 0.9 }));
+        !stands && nearest(&things, &kinds, from, look, own).is_none_or(|(_, at, _)| at > far)
+    }).unwrap_or(way)
+}
+/// Which way the camera looks, turned so and so far down.
+fn looks(way: f64, down: f64) -> Vector { Vector::new(way.cos() * down.cos(), way.sin() * down.cos(), -down.sin()) }
 
 /// The pointer's line into the game, z up: where from, and which way.
 fn line(window: &Window, camera: (&Camera, &GlobalTransform), origin: Origin) -> Option<(Vector, Vector)> {
@@ -177,7 +196,7 @@ fn look_round(mut b: ResMut<Building>, time: Res<Time>, mouse: Res<ButtonInput<M
 
 fn stand_at(b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transform, With<Camera3d>>) {
     let Ok(mut camera) = camera.single_mut() else { return };
-    let look = Vector::new(b.way.cos() * b.down.cos(), b.way.sin() * b.down.cos(), -b.down.sin());
+    let look = looks(b.way, b.down);
     let from = b.about - look * b.far - origin.0;
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));
     *camera = Transform::from_translation(small(from)).looking_to(small(look), Vec3::Y);

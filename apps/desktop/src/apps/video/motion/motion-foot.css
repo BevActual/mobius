@@ -1,0 +1,55 @@
+/* Motion without a side bar (docs/design/apps-and-the-desk.md): the same places as Video. The stage large, the chosen
+   move's card beside it, play and the tools over a timeline that stands on the page itself. */
+.mo-view[data-foot] { --mo-names: 200px; container: mo-view / inline-size; grid-template-rows: minmax(0, 1fr) 50px auto; background: none; }
+.mo-view[data-foot] > .mo-stage-wrap { padding: var(--sp-2) var(--sp-5) var(--sp-3); overflow: clip; overflow-clip-margin: 40px; transition: padding-right var(--dur-med) var(--ease); }
+.mo-view[data-foot] .mo-stage { border-radius: var(--radius-panel); box-shadow: var(--shadow-2), 0 18px 48px -24px color-mix(in srgb, #000 45%, transparent); }
+.mo-foot { position: relative; z-index: 2; grid-row: 2; display: flex; align-items: center; justify-content: center; margin: 0 var(--sp-5); }
+.mo-foot .mo-transport.mo-transport { gap: var(--sp-1); height: 50px; margin: 0; padding: 0 var(--sp-5) 0 5px; border-radius: 25px; color: var(--ink); transition: translate var(--dur-med) var(--ease); }
+.mo-foot :is(.mo-play, .mo-start) { width: 40px; height: 40px; }
+.mo-foot .mo-clock { min-width: 92px; font-size: var(--fs-lg); }
+.mo-foot .ui-foot-tools.ui-foot-tools { left: auto; right: 0; bottom: 0; translate: none; height: 50px; border-radius: 25px; gap: var(--sp-1); }
+.mo-foot .ui-foot-tools button { min-width: 42px; height: 42px; border-radius: 21px; }
+/* The stage steps aside for the card, and goes back; in a narrow window the card stands over it. */
+@container mo-view (min-width: 900px) {
+  .mo-view[data-beside] > .mo-stage-wrap { padding-right: calc(var(--beside-w) + var(--sp-5)); }
+  .mo-view[data-beside] .mo-transport { translate: calc(var(--beside-w) / -2) 0; }
+}
+@container mo-view (max-width: 820px) { .mo-foot { justify-content: flex-start; } .mo-view[data-foot] .mo-timeline { --mo-names: 116px; } }
+
+.mo-view[data-foot] .mo-timeline { grid-row: 3; min-height: 160px; margin-left: calc(var(--sp-5) - var(--sp-4)); padding: var(--sp-1) 0 0 var(--sp-4); border: 0; font-size: var(--fs-md); }
+.mo-view[data-foot] .mo-tl-head { height: 28px; }
+.mo-view[data-foot] .mo-tick { font-size: var(--fs-sm); white-space: nowrap; transform: translateY(-50%); }
+.mo-view[data-foot] .mo-tick:last-child:not(:first-child) { transform: translate(-100%, -50%); }
+.mo-view[data-foot] .mo-tick[data-half] { display: none; }
+.mo-view[data-foot] .mo-tl-rows { padding-top: 3px; }
+.mo-view[data-foot] .mo-tl-row:not(.mo-tl-lane) { height: 34px; }
+.mo-view[data-foot] .mo-tl-row:not(.mo-tl-lane) .mo-tl-track { border-radius: 9px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.mo-hue { --hue: #d1405a; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--hue); }
+.mo-hue[data-hue="0"] { --hue: #e39a1e; } .mo-hue[data-hue="1"] { --hue: #3b7be0; } .mo-hue[data-hue="2"] { --hue: #19a7b8; } .mo-hue[data-hue="3"] { --hue: #7a5cf0; } .mo-hue[data-hue="4"] { --hue: #3a9d5c; }
+.mo-view[data-foot] .mo-layer-name { font-weight: 400; }
+.mo-view[data-foot] .mo-layer-name[aria-pressed="true"] { font-weight: var(--fw-semibold); }
+/* When the layer shows is the track's darker stretch; its moves are the color on it. */
+.mo-view[data-foot] :is(.mo-bar, .mo-tl-layer[data-selected] .mo-bar) { border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: none; }
+.mo-move-bar { position: absolute; z-index: 2; inset-block: 0; display: flex; align-items: center; min-width: 8px; padding: 0 var(--sp-3); overflow: hidden; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--hue) 34%, var(--page)); color: var(--ink); font: inherit; font-weight: var(--fw-medium); text-align: left; white-space: nowrap; cursor: grab; touch-action: none; }
+.mo-move-bar > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.mo-move-bar:hover { background: color-mix(in srgb, var(--hue) 42%, var(--page)); }
+.mo-move-bar:active { cursor: grabbing; }
+.mo-move-bar[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.mo-move-bar:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 3px; }
+.mo-move-end { position: absolute; inset-block: 0; right: 0; width: 10px; cursor: ew-resize; }
+.mo-view[data-foot] .mo-playhead { top: 24px; pointer-events: none; }
+.mo-view[data-foot] .mo-playhead span { top: -6px; min-width: 0; width: 14px; height: 14px; padding: 0; border-radius: 50%; font-size: 0; }
+
+/* The card. */
+.app[data-one]:has(.mo-view[data-foot]) .dock.inspector[data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - 290px); }
+@media (max-height: 640px) { .app[data-one]:has(.mo-view[data-foot]) .dock.inspector[data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - var(--sp-6)); } }
+.mo-panel[data-card] .mo-panel-head { min-height: 28px; }
+.mo-panel .mo-curve { display: block; width: 100%; height: 114px; border-radius: 12px; background: var(--field); }
+.mo-curve path { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.mo-curve circle { fill: var(--raised); stroke: var(--ink); stroke-width: 2.5; }
+@media (prefers-reduced-motion: reduce) { .mo-view[data-foot] :is(.mo-stage-wrap, .mo-transport) { transition: none; } }
+.dock.inspector[data-beside] .mo-panel { gap: var(--card-gap); padding: 2px var(--sp-4) var(--sp-4); }
+.dock.inspector[data-beside] .mo-moves { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dock.inspector[data-beside] .mo-move { font-size: var(--fs-sm); }
+.dock.inspector[data-beside] .mo-move-pic { height: 46px; border-radius: 9px; background: var(--soft); }
+.dock.inspector[data-beside] .mo-move[aria-pressed="true"] .mo-move-pic { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--ink); color: var(--ink); }

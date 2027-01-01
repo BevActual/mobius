@@ -39,7 +39,7 @@ test.beforeEach(async () => {
     drafts: [{ id: 'draft1', account: '0a1b2c3d', to: 'priya@northway.example', cc: '', subject: 'Re: P2 build dates', body: 'Hi Priya,\n\nThe build week is confirmed, and we\u2019ll have ten packs on site by Monday. I can walk you through the plan on Friday at 10:00. The brief is attached.\n\nAna', replyTo: '0a1b2c3d/inbox/1', by: 'you', why: '', updatedMs: ago(0) }],
   }));
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
 });
 test.afterEach(async () => {

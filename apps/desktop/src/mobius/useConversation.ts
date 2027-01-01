@@ -4,7 +4,8 @@ import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type C
 import { preferencesSettled } from '../common/basics/usePreferences';
 import { saysThis } from '../live/live-pointing';
 import { liveNow, withLiveReads } from '../live/live-state';
-import { findToolArguments, findToolResult, initialConversation, reduce, type ConversationState } from './conversation';
+import { forgetBox } from './message-box';
+import { findToolArguments, findToolResult, initialConversation, listOrder, reduce, unansweredIn, type ConversationState } from './conversation';
 
 /**
  * A turn's steps, with the time since it was sent, on the console as `[mobius] turn …`: the e2e runs print these, so a
@@ -39,7 +40,7 @@ export interface Conversation {
   edit(): Promise<{ text: string } | { error: string }>;
   /** What a tool call returned, read from the saved conversation. */
   toolDetails(callId: string): Promise<{ result: ReturnType<typeof findToolResult>; arguments: unknown }>;
-  /** A new, empty conversation, for the bot you are talking to or the one named. */
+  /** A new, empty conversation, with Mobius or the agent named. */
   newConversation(bot?: string): void;
   /** Switch to a new, empty conversation even before the open one has loaded. For start-up. */
   startFresh(bot?: string): void;
@@ -86,15 +87,21 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   const heard = useRef(new Set<string>());
   /** The chat whose running turn this window sent, until it ends. */
   const ownTurn = useRef<string | null>(null);
-  const refresh = useCallback(async () => {
-    setList(await window.mobius.agent.conversations());
+  const lists = useRef(listOrder());
+  const readList = useCallback(async () => {
+    const asked = lists.current.ask();
+    const all = await window.mobius.agent.conversations();
+    if (lists.current.mayShow(asked)) setList(all);
+    return all;
   }, []);
+  const refresh = useCallback(async () => { await readList(); }, [readList]);
 
   useEffect(
     () =>
       window.mobius.agent.onNotification((notification) => {
         if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
+        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled'].includes(notification.params.event.kind)) lists.current.ended();
         if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
         // once it ends: Running jobs and All chats show it while it runs.
@@ -109,7 +116,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
         // So was a turn sent from elsewhere into the open chat (the Ask card asks in the item's chat): its question too.
         if (ended && notification.params.conversation === active.current && (!stateNow.current.items.some((item) => item.kind === 'user') || ownTurn.current !== active.current)) {
           const id = active.current;
-          void window.mobius.agent.history(id).then((messages) => { if (active.current === id) dispatch({ type: 'loaded', messages, conversation: id }); });
+          void Promise.all([window.mobius.agent.history(id), window.mobius.agent.conversations()]).then(([messages, all]) => { if (active.current === id) dispatch({ type: 'loaded', messages, conversation: id, ...unansweredIn(all, id) }); });
         }
         if (ended && notification.params.conversation === ownTurn.current) ownTurn.current = null;
       }),
@@ -123,11 +130,11 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, id);
     let live = true;
-    void Promise.all([window.mobius.agent.history(id), window.mobius.agent.waiting(id), window.mobius.agent.question(id), window.mobius.agent.control?.(id).catch(() => null) ?? Promise.resolve(null), refresh()]).then(([messages, requests, question, control]) => {
+    void Promise.all([window.mobius.agent.history(id), window.mobius.agent.waiting(id), window.mobius.agent.question(id), window.mobius.agent.control?.(id).catch(() => null) ?? Promise.resolve(null), readList()]).then(([messages, requests, question, control, all]) => {
       if (!live) return;
       // On a busy computer this can come back after a whole turn has been sent and answered here; it is then older than
       // what is shown, and the reducer leaves it (it once took the reply and the review strip away).
-      dispatch({ type: 'loaded', messages, onOpen: true, conversation: id });
+      dispatch({ type: 'loaded', messages, onOpen: true, conversation: id, ...unansweredIn(all, id) });
       dispatch({ type: 'pending', requests });
       dispatch({ type: 'question-open', question });
       if (control?.theirs && typeof control.step === 'number') dispatch({ type: 'control', control: { step: control.step, ...(typeof control.of === 'number' ? { of: control.of } : {}) } });
@@ -135,13 +142,13 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     return () => {
       live = false;
     };
-  }, [id, refresh]);
+  }, [id, readList]);
 
   // A chat opened while its turn runs elsewhere (handed off, scheduled, left running) shows it running, with Stop and
   // the pill, even before it says anything.
   useEffect(() => {
     const open = list.find((c) => c.id === id);
-    if (open) dispatch({ type: 'running', conversation: id, working: open.activity === 'working' });
+    if (open && lists.current.holds()) dispatch({ type: 'running', conversation: id, working: open.activity === 'working' });
   }, [list, id]);
 
   // A restarting core has lost the turn that was running.
@@ -161,8 +168,9 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       const id = active.current;
       sending.current = id;
       ownTurn.current = id;
-      const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off', saysThis(text));
-      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
+      const inLive = liveNow().status !== 'off';
+      const reads = withLiveReads(options.reads ?? [], inLive, saysThis(text));
+      const extra = { ...(inLive ? { live: true } : {}), ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);
@@ -280,14 +288,14 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   const isSending = useCallback(() => sending.current !== null && sending.current === active.current, []);
 
   const newConversation = useCallback((forBot?: string) => {
-    const target = typeof forBot === 'string' ? forBot : botRef.current;
+    const target = typeof forBot === 'string' ? forBot : MAIN_BOT_ID;
     // An empty conversation of the same bot is already a fresh start.
     if (state.items.length === 0 && !state.busy && target === botRef.current) return;
     open(newId(target));
   }, [state.items.length, state.busy, open]);
 
   const startFresh = useCallback((forBot?: string) => {
-    open(newId(forBot ?? botRef.current));
+    open(newId(forBot ?? MAIN_BOT_ID));
   }, [open]);
 
   const assign = useCallback(async (text: string, context: ContextItem[], app: string, { bot, ...options }: { ask?: boolean; tools?: readonly string[]; bot?: string } = {}): Promise<{ id: string } | { error: string }> => {
@@ -303,6 +311,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     async (target: string) => {
       const result = await window.mobius.agent.deleteConversation(target);
       if (!result.ok) return result.error;
+      forgetBox(target);
       const rest = (await window.mobius.agent.conversations()).filter((c) => c.id !== target);
       setList(rest);
       if (target === active.current) {

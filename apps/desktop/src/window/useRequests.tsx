@@ -1,6 +1,6 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
 import { useMemo, useState, useRef, useEffect } from 'react';
-import { conversationIdFor, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
+import { conversationIdFor, isNotesFailure, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
 import { meetingNote, MEETINGS_NOTEBOOK } from '../apps/notes/note-insert';
 import { appName } from '../apps';
 import { hereOf, withSelection, suggestionsFor, isStarter, noteContext } from '../mobius/surface';
@@ -8,8 +8,9 @@ import { useFreshCallback } from '../common/basics/useFreshCallback';
 import type { WritingTool } from '../apps/docs/Docs';
 import type { SlidesTool } from '../apps/slides/Slides';
 import { hiddenCalendars as calendarHidden } from '../common/time/calendar-view';
-import { NEW_LOOK_APPS } from '../new-look';
 import type { AskOffer } from '../mobius/AskBox';
+import { eventTarget } from '../common/work/projects-view';
+import type { HubTarget } from '../common/work/search-hub';
 import { calendarDay, meetingStarting, meetingKey, OFFER_SHOWN_MS } from '../common/time/meeting-start';
 import { alertDue, alertSaid } from '../apps/calendar/calendar-alerts';
 import { BIRTHDAYS, birthdayEvents, birthdayAlert } from '../apps/calendar/birthday-events';
@@ -23,14 +24,14 @@ import { makeTasks, offerUndo } from '../common/time/make-tasks';
 import { clipToNotes } from '../apps/browser/reader/clip';
 import { tasksSaid } from '../common/time/said-tasks';
 import { useNoteTicks } from './useNoteTicks';
-import { WORK_WINDOW, ALONE } from './parts';
+import { WORK_WINDOW } from './parts';
 
 import type { WithMenus } from './useMenus';
 
 export function useRequests(w: WithMenus) {
   const {
     notes, appearance, setSelectionMenu, setNotice, tasks, settings, coreStatus, conversation, shows, setChatOpen,
-    setIncoming, projects, openApp, newLook, settingsOpen, app, split, other, surface, docs, slides, startWithMobius, wiki,
+    setIncoming, projects, openApp, app, surface, docs, slides, startWithMobius, wiki,
     research, setToast,
   } = w;
   /** On-canvas actions for the web: what to do with the text selected on the page. */
@@ -72,10 +73,8 @@ export function useRequests(w: WithMenus) {
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
   /** A new thread kept in a space, and open. */
   const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
-  // Settings has it from every app: opening it must not change the window's frame.
-  const onOneBar = (newLook || !!ALONE) && (settingsOpen || NEW_LOOK_APPS.has(app)) && !split && other === null;
   // The open app's own tools, by name (the one-row bar shows only a few of them).
-  const findTool = useFreshCallback((query: string) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [onOneBar, app]);
+  const findTool = useFreshCallback((query: string) => (query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [app]);
   /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */
   const askFromBox = (question: string, words: string | null) => {
     const here = hereOf(surface);
@@ -109,11 +108,11 @@ export function useRequests(w: WithMenus) {
     }[tool];
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     // On the one-row bar the steps show in the Ask box and the change in the page: the panel opens only when it has to.
-    if (!shows('agent') && (!onOneBar || !ready)) setChatOpen(true);
+    if (!shows('agent') && !ready) setChatOpen(true);
     if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
     // In the Ask box the short name of what was asked is its title; the steps go with it.
     const label = { proofread: 'Check the spelling', friendlier: 'Make it friendlier', shorter: 'Make it shorter', summarise: 'Sum it up', comment: 'Answer a comment' }[tool];
-    void conversation.send(onOneBar ? withSteps(label, prompt) : prompt, [item]);
+    void conversation.send(withSteps(label, prompt), [item]);
   };
   /** Slides' Ask Mobius menu: a request about the deck; the slides it changes come back dashed to keep or discard. */
   const onSlidesTool = (tool: SlidesTool, slide: number) => {
@@ -201,7 +200,7 @@ export function useRequests(w: WithMenus) {
         const said = alertSaid(due, now);
         setAlerting({ event: due, said });
         // In the background, the system says it too (the pill is for when the window is in front).
-        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar').catch(() => undefined);
+        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar', 'calendar', eventTarget(due)).catch(() => undefined);
       }
     };
     void look();
@@ -218,20 +217,31 @@ export function useRequests(w: WithMenus) {
   const reminded = useRef(new Set<string>());
   const allTasks = useRef(tasks.all);
   allTasks.current = tasks.all;
+  // A way of the space being tried has days of its own (docs/design/both-ways.md): it is the real ones that remind.
+  const wayShown = useRef(false);
+  useEffect(() => window.mobius.ways?.onChanged((change) => { wayShown.current = change.showing !== null; }), []);
   // Looked at every 30 seconds, and again whenever the tasks change (one set for now reminds at once).
   useEffect(() => {
     if (WORK_WINDOW) return undefined;
-    const look = () => {
-      const due = reminderDue(allTasks.current, new Date(), reminded.current);
+    let gone = false;
+    const real = async () => {
+      const read = window.mobius.tasks?.real;
+      const lists = await Promise.all(Object.keys(allTasks.current).map(async (list) => [list, await read?.(list).catch(() => null)] as const));
+      return Object.fromEntries(lists.flatMap(([list, got]) => (got && !isNotesFailure(got) ? [[list, got.tasks] as const] : [])));
+    };
+    const look = async () => {
+      const lists = wayShown.current ? await real() : allTasks.current;
+      if (gone) return;
+      const due = reminderDue(lists, new Date(), reminded.current);
       if (!due) return;
       reminded.current.add(due.key);
       setReminding(due);
       const said = reminderSaid(due);
-      void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
+      void window.mobius.notices?.remind(said.title, said.body, 'tasks', { app: 'tasks', list: due.list, task: due.task.text } satisfies HubTarget).catch(() => undefined);
     };
-    look();
-    const timer = window.setInterval(look, 30_000);
-    return () => window.clearInterval(timer);
+    void look();
+    const timer = window.setInterval(() => void look(), 30_000);
+    return () => { gone = true; window.clearInterval(timer); };
   }, [tasks.all]);
   useEffect(() => {
     if (!reminding) return;
@@ -266,7 +276,7 @@ export function useRequests(w: WithMenus) {
     void conversation.send(prompt, [item]);
   };
   return {
-    clipPages, clipTarget, clipToPage, webSelection, threadIn, onOneBar, findTool, askFromBox, askOffers,
+    clipPages, clipTarget, clipToPage, webSelection, threadIn, findTool, askFromBox, askOffers,
     onWritingTool, onSlidesTool, onDraftReply, askWiki, onResearch, meetingToken, recordMeeting, starting, setStarting,
     alerting, setAlerting, reminding, setReminding, onNoteSelection,
   };

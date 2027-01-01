@@ -20,10 +20,20 @@ you want to build or change Mobius, go to **Developers**.
 
 | Page | What it covers |
 | --- | --- |
+| [The Desk](guide/the-desk.md) | Where Mobius opens: what needs you, your day, what is open, and your spaces |
 | [Working with Mobius](guide/working-with-mobius.md) | Mode and permission, app modes, the Mobius panel; Keep, Discard and Try another; Rewind; what always asks |
 | [Change it once](guide/change-it-once.md) | Changing a date, a price or a name everywhere it is, from the one place you changed it |
+| [Check your math and your code](guide/notebook-checks.md) | Steps of math checked, fitted lines, many cases at once and known answers, in a notebook |
+| [What has been studied](guide/what-is-covered.md) | Papers sorted into a grid by their own words, and the boxes nobody has filled |
+| [What stands out in a table](guide/what-stands-out.md) | Pairs of columns that go together, checked in rows kept back, and a plan for testing one |
+| [Numbers that keep up](guide/numbers-that-keep-up.md) | Numbers and figures in a document that follow the sheet or notebook they came from |
+| [Units in a sheet](guide/units.md) | A column's unit, what formulas come to, and what can't be added |
+| [Citations that show the passage](guide/citations-that-show-the-passage.md) | Where a paper's own PDF comes closest to the sentence you cite it for |
+| [A folder others can repeat](guide/a-folder-others-can-repeat.md) | A paper with its data, notebooks and references in one folder, run from the start first |
+| [From your street to the stars](guide/maps.md) | Finding places, when to leave on foot, a sheet on the map, the planets and the sky |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |
 | [The making of](guide/the-making-of.md) | A short film of a space's work growing from nothing to finished |
+| [Mobius on any website](guide/websites.md) | Filling in, choosing and attaching on a site for you, and what it always asks first |
 | [Try it both ways](guide/try-it-both-ways.md) | Trying a space's work another way beside the real one, and keeping one |
 | [The launcher](guide/launcher.md) | Finding, opening, doing and asking anything with Ctrl+K |
 | [Store](guide/abilities.md) | Adding and removing apps, skills and connectors (MCP) |
@@ -40,7 +50,7 @@ you want to build or change Mobius, go to **Developers**.
 [All apps](apps/README.md), grouped by what they are for:
 
 - [Assistant](apps/assistant.md): Home (your conversations, Agents, Activity and Changes), Store
-- [Browse and find](apps/browse-and-find.md): Browser (with Reader), Mail, Contacts, Messages, Research, Files, Media, Passwords
+- [Browse and find](apps/browse-and-find.md): Browser (with Reader), Mail, Contacts, Messages, Research, Files, Maps, Media, Passwords
 - [Write and plan](apps/write-and-plan.md): Notes, Docs, Tasks, Calendar, Sheets, Database, Knowledge, and more, with spaces (once Projects)
 - [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code (with Terminal), Paint, Whiteboard, CAD, 3D and more
 - [Review](apps/review.md): Dashboards and comments on anything; Changes is in [Home](apps/assistant.md#changes)
@@ -55,6 +65,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Adding an app](developers/adding-an-app.md) | Every place a new app touches, from its icon to its README picture |
 | [Testing and CI](developers/testing.md) | Unit tests, end-to-end tests and the GitHub workflows |
 | [Accessibility](developers/accessibility.md) | Keyboard, names and contrast, and the axe check every pull request runs |
+| [Saving](developers/saving.md) | The one way files are written, the copy made before a new version, and tests with older data |
 | [Speed](developers/speed.md) | The speed budgets every pull request is measured against: start, switching apps, long lists, memory |
 | [Shared controls](developers/shared-controls.md) | The component library every app uses, from `src/ui`, one page per group with pictures |
 | [Running a Mobius server](developers/mobius-server.md) | The server for sync, teams, chat and jobs: installing, inviting and backing up |

@@ -2,14 +2,16 @@
 
 The Go button and Ctrl+K open the launcher. It is how you get anywhere in Mobius now that the rail is gone (panel-layouts.md), so it has to be fast, find everything, and never come up empty. This page covers what it should do, what it does today, and the order to build the rest in.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## Its four jobs
 
 | Job | What you do | What it shows |
 |---|---|---|
-| **Go** | Open an app, a place, or something you had open | Pinned apps, Recent, and the places at the foot (Home, Activity, Abilities, Settings) |
+| **Go** | Open an app, a place, or something you had open | Pinned apps, Recent, and the places at the foot (Desk, Activity, Store, Settings) |
 | **Find** | Type part of a name or some words | Items from every app: notes, mail, tasks, files, events, songs, chats, tabs |
 | **Do** | Type what you want done | Commands: the open app's, every app's "New …", and settings you can flip |
-| **Ask** | Type a question | Ask Mobius is always the first row, so a search with no match becomes a question |
+| **Ask** | Type a question | Ask Mobius is always the first row, so a search with no match becomes a question. Only a command or a thing of yours whose whole name is typed stands before it, as Enter opens that; a name that reads as a question is asked |
 
 ## Mobius's Raycast
 
@@ -136,7 +138,7 @@ Later, if it earns its place: a preview of the selected item to the right of the
 The screens are in `/mnt/project-files/design/mockups/launcher/` (Andrew, 19 November 2026: "go harder with competing with Raycast"). Built so far:
 
 - **Centred** in the window, from Go and Ctrl+K alike.
-- **By its key it is the field alone** (Andrew chose it, 24 December 2026), with All apps, Home and Activity as round buttons beside it. The down arrow brings the day, what waits and the pinned apps; Go opens with them. Nothing is chosen while nothing shows, so Enter waits. Over other programs (Ctrl+Space) it is the same field inside the [floating Mobius](floating-mobius.md).
+- **By its key it is the field alone** (Andrew chose it, 24 December 2026), with All apps, Desk and Activity as round buttons beside it. The down arrow brings the day, what waits and the pinned apps; Go opens with them. Nothing is chosen while nothing shows, so Enter waits. Over other programs (Ctrl+Space) it is the same field inside the [floating Mobius](floating-mobius.md).
 - **A preview beside the list.** A found item can carry `preview` (`title`, `meta`, `body`, `rows`), shown to the right of the list for the chosen row; hidden below 900 px. Mail and Calendar results have one.
 - **Commands that read the rest of the line.** A found item can carry `fields` (`label`, `value`): what it read, shown as named parts under the field so a wrong reading shows before Enter, and it comes before anything else found. "task call Maya tomorrow 3pm" and "event lunch with Sam fri 1pm" work this way.
 

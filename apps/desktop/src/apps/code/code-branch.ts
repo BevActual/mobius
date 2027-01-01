@@ -19,6 +19,9 @@ export function startBranch(text: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(START_BRANCH_EVENT));
 }
 
+/** Whether a task's name waits, for Code to show Changes. */
+export const branchWaits = (): boolean => pending !== null;
+
 /** The name waiting for Code, taken once. */
 export function takeBranchName(): string | null {
   const name = pending;

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, runTool, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -102,20 +102,14 @@ test('How I work is what Mobius remembers: what it learned is dashed until Keep,
 
 test('what Mobius learned waits in the Inbox as one row; Look opens How I work, and once kept the row is gone', async () => {
   await start();
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
-  await shell().keyboard.press('Enter');
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
-  const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
-  const row = desk.getByRole('group', { name: 'Needs you' }).getByRole('button', { name: 'Mobius learned 1 thing about you: “Answers mail in the morning” · Keep it or say Not true' });
+  await toDesk(shell());
+  const row = shell().getByRole('region', { name: 'Needs you' }).getByRole('button', { name: 'Mobius learned 1 thing about you: “Answers mail in the morning” · Keep it or say Not true' });
   await expect(row).toBeVisible();
   await row.click();
   const page = shell().getByRole('region', { name: 'What Mobius remembers' }).last();
   await page.getByRole('listitem', { name: 'Answers mail in the morning, Mobius learned this' }).getByRole('button', { name: 'Keep' }).click();
   await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('· kept -->');
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   await expect(row).toHaveCount(0);
 });
 
@@ -283,7 +277,8 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   await trash.getByRole('button', { name: /Old plan/ }).click();
   await shell().getByRole('menuitem', { name: 'Put back' }).click();
   await expect.poll(() => fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(true);
-  // The Trash's own row goes once the list is read again.
+  // The Trash's own row goes once the list is read again: until then it is the only one of that name.
+  await expect(trash).toHaveCount(0);
   await expect(side.getByRole('button', { name: /^Old plan$/ })).toHaveCount(1);
   await side.getByRole('button', { name: /^Old plan$/ }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();

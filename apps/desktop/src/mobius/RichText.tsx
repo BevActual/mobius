@@ -1,4 +1,4 @@
-import { Fragment, createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { claimKey, parseMarkdown, plainText, type Block, type Inline } from '../common/pages/markdown';
 import { parseReplyChart } from './reply-chart';
 import { Chart } from '../ui/Chart';
@@ -32,6 +32,10 @@ export const Citations = createContext<((source: string) => { n: number; title: 
  * knows the notes; without it a source is only shown.
  */
 export const ClaimSources = createContext<((source: string, words: string) => { label: string; open: () => void } | null) | null>(null);
+
+/** Draws what words stand for, where something else than words belongs there: a notebook's equations. */
+export const WordsAs = createContext<((text: string) => ReactNode) | null>(null);
+function Words({ text }: { text: string }) { return useContext(WordsAs)?.(text) ?? text; }
 
 function Cite({ n, title, site, url }: { n: number; title: string; site: string; url: string }) {
   return (
@@ -77,7 +81,7 @@ function inline(nodes: Inline[], key = ''): ReactNode[] {
   return nodes.map((node, i) => {
     const k = `${key}${i}`;
     switch (node.kind) {
-      case 'text': return <Fragment key={k}>{node.text}</Fragment>;
+      case 'text': return <Words key={k} text={node.text} />;
       case 'code': return <code key={k}>{node.text}</code>;
       case 'strong': return <strong key={k}>{inline(node.children, `${k}.`)}</strong>;
       case 'em': return <em key={k}>{inline(node.children, `${k}.`)}</em>;

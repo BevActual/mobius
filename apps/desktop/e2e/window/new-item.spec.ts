@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
+import { expectOnApp, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
 import { startMailServers, type MailFixture } from '../mail-fixture';
 
 // Ctrl+N makes something new in whichever app is open, with the cursor where you type next. It stopped working in every
@@ -30,10 +30,13 @@ async function open(shell: Page, name: string): Promise<void> {
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
   await shell.keyboard.press('Enter');
-  await expect(shell.locator('.go-button')).toHaveAccessibleName(new RegExp(`^${name}\\.`));
+  await expectOnApp(shell, name);
 }
 
 test('Ctrl+N starts something new in each default app, ready to type in', async () => {
+  // Docs with nothing in it opens as its page on the Desk; with a document, it opens on that.
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Documents'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Documents', 'Brief.md'), '# Brief\n\nOne line.\n');
   mobius = await launch(fixture.origin + '/', { userData });
   const shell = mobius.shell;
   // Wide enough for Mail's and Calendar's panels, which start hidden in a narrow window.
@@ -49,8 +52,7 @@ test('Ctrl+N starts something new in each default app, ready to type in', async 
 
   await open(shell, 'Tasks');
   await shell.keyboard.press('Control+n');
-  await expect(shell.getByRole('textbox', { name: 'List name' })).toBeFocused();
-  await shell.keyboard.press('Escape');
+  await expect(shell.getByRole('textbox', { name: 'New task' })).toBeFocused();
 
   await open(shell, 'Calendar');
   await shell.keyboard.press('Control+n');

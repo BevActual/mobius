@@ -97,7 +97,7 @@ test('the second model is a pop-up of what the AI services offer, with its addre
   await openai().getByRole('textbox', { name: 'OpenAI API key' }).fill(KEY);
   await openai().getByRole('button', { name: 'Save key' }).click();
   await expect(openai()).toContainText('Key saved');
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   const second = page().getByRole('combobox', { name: 'Second model' });
   await expect(second).toHaveText('None');
   await second.click();

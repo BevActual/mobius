@@ -8,9 +8,10 @@ another. On a 12 GB card, the 9B model (6.8 GB) and the Studio voice (5.3 GB) al
 
 | Part | Where |
 | --- | --- |
-| The manager: who is loaded, who rests, who comes back | `crates/mobius-host/src/model/model_memory.rs` |
+| The manager: who is loaded, who rests, who comes back | `crates/mobius-center/src/model/model_memory.rs` |
 | The local AI model: rests, and loads when it is asked something | `crates/mobius-cored/src/local_server.rs` |
-| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-host/src/sound/sound_local.rs` |
+| Songs, sounds, voices, listening, pictures, shots | `crates/mobius-center/src/sound/sound_local.rs` |
+| Lab's Test, and the model chosen for sorting mail | `crates/mobius-host/src/apps/lab/{test,job}.rs` |
 | The sums: does it fit as usual, has another program come | `crates/mobius-runtime/src/room.rs` |
 
 The everyday voices run on the processor and aren't managed here.
@@ -50,6 +51,7 @@ The everyday voices run on the processor and aren't managed here.
 | Asked for | Used instead |
 | --- | --- |
 | Quick model | The chat model |
+| Live's own model, where one is chosen | The chat model. One model runs here at a time, so a different one than the chat or quick jobs already uses here can't be chosen |
 | Studio voice | The next voice in Settings; loaded anyway when there is none |
 | Change Voice, Sing, listening | The processor |
 | Songs and sounds | Nothing: they load with what there is, as before |

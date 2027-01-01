@@ -24,7 +24,7 @@ pub fn is_skill_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "skills.list", "capability": "skills.read", "description": "List the skills the person keeps: procedures to follow for tasks that come back, each with a name and when to use it.", "input_schema": { "type": "object", "properties": {} } }),
-        json!({ "name": "skills.read", "capability": "skills.read", "resource_arg": "name", "description": "Read one skill: its description and its steps. Follow the steps when the task matches. To improve a skill, change skills/<name>/SKILL.md with files.edit; the person keeps or discards the change.", "input_schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }),
+        json!({ "name": "skills.read", "names": [], "capability": "skills.read", "resource_arg": "name", "description": "Read one skill: its description and its steps. Follow the steps when the task matches. To improve a skill, change skills/<name>/SKILL.md with files.edit; the person keeps or discards the change.", "input_schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }),
     ]
 }
 
@@ -150,10 +150,10 @@ impl Skills {
         if base.is_some_and(|b| b != modified_ms(&file)) {
             return Err("changed elsewhere".into());
         }
-        let was = fs::read_to_string(&file).unwrap_or_default();
+        let was = mobius_save::read_text(&file).unwrap_or_default();
         if was != text {
             self.keep_version(&dir, &was)?;
-            fs::write(&file, text).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, text).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "name": name, "modified": modified_ms(&file) }))
     }
@@ -162,7 +162,7 @@ impl Skills {
         let versions = dir.join("versions");
         fs::create_dir_all(&versions).map_err(|e| e.to_string())?;
         let next = self.versions(dir).last().map_or(1, |(n, _)| n + 1);
-        fs::write(versions.join(format!("v{next}.md")), text).map_err(|e| e.to_string())?;
+        mobius_save::whole(versions.join(format!("v{next}.md")), text).map_err(|e| e.to_string())?;
         // The oldest go once there are many.
         let all = self.versions(dir);
         for (_, p) in all.iter().take(all.len().saturating_sub(MAX_VERSIONS)) {
@@ -183,7 +183,7 @@ impl Skills {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let description = description.trim().replace('\n', " ");
         let text = format!("---\nname: {name}\ndescription: {}\n---\n\n1. \n", if description.is_empty() { "When to use this skill, in one sentence." } else { &description });
-        fs::write(dir.join(FILE), &text).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(FILE), &text).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "text": text, "modified": modified_ms(&dir.join(FILE)) }))
     }
 
@@ -212,7 +212,7 @@ impl Skills {
         let text = format!("---\n{}{}", front.join("\n"), &rest[end..]);
         let dir = self.dir(&name)?;
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        fs::write(dir.join(FILE), &text).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(FILE), &text).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "text": text, "modified": modified_ms(&dir.join(FILE)) }))
     }
 

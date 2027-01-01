@@ -15,7 +15,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::compaction::Compaction;
-use crate::conversations::{ConversationStore, MemoryStore, valid_conversation_id};
+use crate::conversations::{ConversationStore, MemoryStore, Unanswered, valid_conversation_id};
 use crate::engine::{Engine, EngineConfig, Step, Turn, TurnSetup};
 use crate::message::Message;
 use crate::provider::{ChatRequest, Completion, ProviderError};
@@ -33,6 +33,12 @@ pub const MAX_MAX_STEPS: u32 = 1000;
 /// The transcript limit. The model sees a shortened view once a conversation outgrows its window, so this only
 /// bounds what is kept on disk and shown.
 pub const MAX_HISTORY_MESSAGES: usize = 4000;
+
+/// Why a question has no answer when Mobius ended while it worked on it, as the person is told at the next start.
+/// It never goes on by itself: what it had already done, a mail sent for example, would be done twice.
+pub const CLOSED: &str = "Mobius was closed before this was finished. Some of the work may already be done, so look before you try again.";
+/// Added when the question came with pictures, which are not kept with it.
+pub const CLOSED_PICTURES: &str = " The pictures you attached were not kept: attach them again.";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HostError {
@@ -77,6 +83,10 @@ pub struct Waiting {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub earlier: bool,
+    /// One yes lets Mobius use this site until the task ends, not for this one step alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub for_job: bool,
 }
 
 /// A question the model put to the person, still open.
@@ -103,6 +113,8 @@ pub enum Out {
 
 struct Active {
     conversation: String,
+    /// What the person asked, with what they added while it worked, as it is saved until the turn ends.
+    question: Unanswered,
     turn: Turn,
     cancel: Arc<AtomicBool>,
     /// The person took over: the next step waits here until they hand back.
@@ -127,8 +139,8 @@ pub struct Host {
     context_window: Option<usize>,
     compactions: HashMap<String, Compaction>,
     /// Conversations whose last turn failed, with what that turn asked. Cleared by the next turn, a rewind or a
-    /// delete. Held in memory: after a restart the run reads as it was before it failed.
-    failed: HashMap<String, Failure>,
+    /// delete, and saved, so the question is still there after a restart.
+    failed: HashMap<String, Unanswered>,
 }
 
 /// What the list shows of a conversation that is only in storage.
@@ -142,13 +154,6 @@ impl Older {
     fn of(messages: &[Message]) -> Self {
         Older { title: title_of(messages), messages: messages.len() }
     }
-}
-
-/// A turn that failed: its title (what was asked, first line) and the whole message, to send again.
-#[derive(Debug, Clone)]
-struct Failure {
-    title: String,
-    asked: String,
 }
 
 /// What the window needs to list a conversation.
@@ -169,6 +174,10 @@ pub struct ConversationInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub retry: Option<String>,
+    /// When the last turn failed: why, as the person was told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
 }
 
 /// What a conversation is doing right now.
@@ -190,11 +199,15 @@ fn title_of(messages: &[Message]) -> String {
         Message::User { text, .. } => text.trim().lines().next().map(str::trim).filter(|line| !line.is_empty()),
         _ => None,
     });
-    match first {
-        None => "New conversation".to_owned(),
-        Some(line) if line.chars().count() <= MAX_TITLE_CHARS => line.to_owned(),
-        Some(line) => format!("{}\u{2026}", line.chars().take(MAX_TITLE_CHARS).collect::<String>()),
+    first.map_or_else(|| "New conversation".to_owned(), short)
+}
+
+/// A first line as a title, cut when long.
+fn short(line: &str) -> String {
+    if line.chars().count() <= MAX_TITLE_CHARS {
+        return line.to_owned();
     }
+    format!("{}\u{2026}", line.chars().take(MAX_TITLE_CHARS).collect::<String>())
 }
 
 fn system_millis() -> u64 {
@@ -233,7 +246,24 @@ impl Host {
         if let Err(error) = read {
             eprintln!("mobius-agent: cannot load saved conversations: {error}");
         }
-        Host { principal, engine: None, histories, older, unsaved: HashSet::new(), updated, active: HashMap::new(), next_turn: 1, store, clock, effort: None, context_window: None, compactions, failed: HashMap::new() }
+        // An earlier Mobius may have carried on a conversation since, without forgetting its question: that one is over.
+        let mut failed = HashMap::new();
+        match store.unanswered() {
+            Ok(questions) => {
+                for (id, question) in questions {
+                    if updated.get(&id).is_some_and(|at| *at > question.at_ms) {
+                        continue;
+                    }
+                    updated.insert(id.clone(), question.at_ms);
+                    if !older.contains_key(&id) {
+                        histories.entry(id.clone()).or_default();
+                    }
+                    failed.insert(id, question);
+                }
+            }
+            Err(error) => eprintln!("mobius-agent: cannot load the questions without an answer: {error}"),
+        }
+        Host { principal, engine: None, histories, older, unsaved: HashSet::new(), updated, active: HashMap::new(), next_turn: 1, store, clock, effort: None, context_window: None, compactions, failed }
     }
 
     pub fn configure(&mut self, model: &str, system: &str) {
@@ -306,11 +336,15 @@ impl Host {
         }
         let turn_id = self.next_turn;
         self.next_turn += 1;
-        self.failed.remove(conversation);
         let compaction = self.compactions.get(conversation).cloned();
+        // Saved before anything is done for it, so it is still there if Mobius is closed or ends while it works.
+        let why = if setup.images.is_empty() { CLOSED.to_owned() } else { format!("{CLOSED}{CLOSED_PICTURES}") };
         let (turn, step) = engine.start_from(core, history, compaction, text, turn_id, setup);
+        self.failed.remove(conversation);
+        let question = Unanswered { asked: text.to_owned(), why, at_ms: (self.clock)() };
+        self.save_question(conversation, Some(&question));
         let mut outs = Vec::new();
-        self.settle(Active { conversation: conversation.to_owned(), turn, cancel: Arc::new(AtomicBool::new(false)), theirs: false, held: None }, step, &mut outs);
+        self.settle(Active { conversation: conversation.to_owned(), question, turn, cancel: Arc::new(AtomicBool::new(false)), theirs: false, held: None }, step, &mut outs);
         Ok((turn_id, outs))
     }
 
@@ -415,10 +449,9 @@ impl Host {
 
     /// Something the person should know about a turn that is running, for example that a second model took over.
     pub fn notice(&mut self, turn_id: u64, kind: &str, model: &str, why: &str) -> Vec<Out> {
-        match self.active.get(&turn_id) {
-            Some(active) => vec![notification("agent.notice", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "kind": kind, "model": model, "why": why }))],
-            None => Vec::new(),
-        }
+        let Some(active) = self.active.get_mut(&turn_id) else { return Vec::new() };
+        active.turn.note_stood_in(model, why);
+        vec![notification("agent.notice", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "kind": kind, "model": model, "why": why }))]
     }
 
     pub fn model_result(&mut self, core: &mut Core, turn_id: u64, result: Result<Completion, ProviderError>) -> Vec<Out> {
@@ -536,7 +569,14 @@ impl Host {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
         let engine = self.engine.as_ref().ok_or(HostError::NotWaiting)?;
         let active = self.active.values_mut().find(|a| a.conversation == conversation).ok_or(HostError::NotWaiting)?;
-        if engine.steer(&mut active.turn, text, at) { Ok(()) } else { Err(HostError::NotWaiting) }
+        if !engine.steer(&mut active.turn, text, at) {
+            return Err(HostError::NotWaiting);
+        }
+        active.question.asked.push_str("\n\n");
+        active.question.asked.push_str(text.trim());
+        let question = active.question.clone();
+        self.save_question(conversation, Some(&question));
+        Ok(())
     }
 
     /// Whether the person has control of this conversation's task, and where Mobius stopped.
@@ -572,14 +612,28 @@ impl Host {
                 // An older one is listed from what is known of it, without reading it again.
                 let Older { title, messages } = self.older.get(id).cloned().unwrap_or_else(|| Older::of(self.held(id)));
                 let title = match self.failed.get(id) {
-                    Some(failure) if messages == 0 => failure.title.clone(),
+                    Some(q) if messages == 0 => q.asked.trim().lines().next().map_or(title, |line| short(line.trim())),
                     _ => title,
                 };
-                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|f| f.asked.clone()) }
+                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|q| q.asked.clone()), why: self.failed.get(id).map(|q| q.why.clone()) }
             })
             .collect();
         list.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
         list
+    }
+
+    /// The question that got no answer is dealt with: sent again, taken back or replaced by another.
+    fn answered(&mut self, conversation: &str) -> Option<Unanswered> {
+        let question = self.failed.remove(conversation)?;
+        self.save_question(conversation, None);
+        Some(question)
+    }
+
+    /// Saves the question a conversation has no answer to, or forgets it.
+    fn save_question(&mut self, conversation: &str, question: Option<&Unanswered>) {
+        if let Err(error) = self.store.save_unanswered(conversation, question) {
+            eprintln!("mobius-agent: cannot save a question without an answer: {error}");
+        }
     }
 
     /// Take back the last exchange: the last message from the person and everything after it. Returns that message,
@@ -590,6 +644,14 @@ impl Host {
         }
         if self.is_busy(conversation) {
             return Err(HostError::Busy);
+        }
+        // A question whose turn failed is not part of the history: it alone is taken back, and what was said before stays.
+        if let Some(question) = self.answered(conversation) {
+            if self.histories.get(conversation).is_some_and(Vec::is_empty) {
+                self.histories.remove(conversation);
+                self.updated.remove(conversation);
+            }
+            return Ok(question.asked);
         }
         self.hold(conversation)?;
         let history = self.histories.get_mut(conversation).ok_or(HostError::NothingToRewind)?;
@@ -623,7 +685,6 @@ impl Host {
                 }
             }
         }
-        self.failed.remove(conversation);
         Ok(text)
     }
 
@@ -683,7 +744,7 @@ impl Host {
                     return None;
                 }
                 let (request_id, call) = (a.turn.parked_request()?, a.turn.parked_call()?);
-                Some(Waiting { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only: a.turn.parked_once_only(), origin: a.turn.parked_origin().map(str::to_owned), earlier: a.turn.parked_earlier() })
+                Some(Waiting { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only: a.turn.parked_once_only(), origin: a.turn.parked_origin().map(str::to_owned), earlier: a.turn.parked_earlier(), for_job: a.turn.parked_for_job() })
             })
             .collect()
     }
@@ -737,11 +798,12 @@ impl Host {
             }
             Step::Failed { .. } if active.turn.kept() => self.keep(active),
             Step::Done => self.keep(active),
-            Step::Failed { .. } => {
+            Step::Failed { message } => {
                 // What it was asked stays visible as the run's title, so a failed first run is not "New conversation".
-                let asked = active.turn.messages().iter().rev().find_map(|m| match m { Message::User { text, .. } => Some(text.clone()), _ => None }).unwrap_or_default();
-                self.failed.insert(active.conversation.clone(), Failure { title: title_of(active.turn.messages()), asked });
-                self.updated.insert(active.conversation.clone(), (self.clock)());
+                let question = Unanswered { asked: active.question.asked, why: message, at_ms: (self.clock)() };
+                self.save_question(&active.conversation, Some(&question));
+                self.updated.insert(active.conversation.clone(), question.at_ms);
+                self.failed.insert(active.conversation.clone(), question);
                 self.histories.entry(active.conversation).or_default();
             }
         }
@@ -755,7 +817,9 @@ impl Host {
         match self.store.save(&active.conversation, &messages, now) {
             Ok(()) => {
                 self.unsaved.remove(&active.conversation);
+                self.save_question(&active.conversation, None);
             }
+            // The question stays saved: it is all there would be of this turn after a restart.
             Err(error) => {
                 eprintln!("mobius-agent: cannot save the conversation: {error}");
                 self.unsaved.insert(active.conversation.clone());

@@ -4,7 +4,7 @@ import { appName } from '../apps';
 
 /**
  * Jobs that keep running when the laptop is shut (docs/design/mobius-job-runner.md): sent from the composer's plus
- * menu to the person's runner, listed in Agents, and back in Home's Inbox with Keep and Discard once they are done or
+ * menu to the person's runner, listed in Agents, and back on the Desk's Inbox with Keep and Discard once they are done or
  * need the person. What a job changed arrives by sync, like any other computer's changes.
  */
 
@@ -27,7 +27,7 @@ export function useJobsAvailable(): boolean {
 export function RunOnServerItem({ disabled, onRun }: { disabled: boolean; onRun: () => void }) {
   if (!useJobsAvailable()) return null;
   return (
-    <button type="button" role="menuitem" className="popmenu-item popmenu-separated" disabled={disabled} title="Your server does it, even with this computer shut; it shows on Home to keep or discard" onClick={onRun}>
+    <button type="button" role="menuitem" className="popmenu-item popmenu-separated" disabled={disabled} title="Your server does it, even with this computer shut; it shows on the Desk to keep or discard" onClick={onRun}>
       <span>Run on my server</span>
     </button>
   );
@@ -104,7 +104,7 @@ export const jobStateWord = (s: AgentJob['state']): string => STATE_WORDS[s] ?? 
 export function jobLine(j: AgentJob): string {
   const first = (j.result ?? '').split('\n').map((l) => l.trim()).find(Boolean);
   const files = j.changed?.length ?? 0;
-  const from = j.from === 'chat' ? 'Sent from chat' : j.from ? `Sent from ${j.from}` : 'Sent';
+  const from = j.from === 'chat' ? 'Sent from a thread' : j.from ? `Sent from ${j.from}` : 'Sent';
   const did = j.state === 'done' || j.state === 'kept'
     ? first ?? (files > 0 ? `Changed ${files} file${files === 1 ? '' : 's'}` : 'Done')
     : j.state === 'needs-you' ? first ?? 'Stopped to ask you something'

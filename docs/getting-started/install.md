@@ -36,6 +36,7 @@ Everything stays on your computer, in the Mobius data folder:
 | Settings, approvals, conversations | `%APPDATA%\app.mobius.shell\` |
 | Your notes, documents, tasks and other files | `workspace\` inside that folder |
 | Checkpoints used to undo Mobius's changes | `checkpoints\` inside that folder |
+| Copies made before each new version, the last three | `backups\` inside that folder |
 | API keys | Windows Credential Manager, never in a file |
 
 **Settings › About › Data folder** shows the exact path on your computer.

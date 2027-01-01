@@ -369,7 +369,7 @@ fn three_devices_editing_at_random_end_with_the_same_files() {
     }
     let files = |d: &Dev| {
         let mut out = BTreeMap::new();
-        for f in FOLDERS {
+        for f in FOLDERS.iter() {
             for e in walkdir(&d.ws.path().join(f)) {
                 let rel = e.strip_prefix(d.ws.path()).unwrap().to_string_lossy().replace('\\', "/");
                 out.insert(rel, fs::read_to_string(&e).unwrap());

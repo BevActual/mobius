@@ -92,7 +92,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   useEffect(() => { const on = () => here.current(); window.addEventListener(ASK_HERE, on); return () => window.removeEventListener(ASK_HERE, on); }, []);
   const start = (run: () => void) => { dictation.clearProblem(); setAskedIn(chat); setQuestion(''); going.current = true; run(); };
   const send = (e: FormEvent) => { e.preventDefault(); const q = question.trim(); if (q && !busy && ready) start(() => onAsk(q, words)); };
-  const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : paused ? 'Paused' : busy ? 'Working' : 'Ask';
+  const label = panelOpen && !busy ? 'Close' : needsYou ? activity?.word ?? 'Needs you' : paused ? 'Paused' : busy ? activity?.word ?? 'Working' : 'Ask';
   const doing = paused ? `Paused${paused.step > 0 ? ` at step ${paused.of ? `${Math.min(paused.step, paused.of)} of ${paused.of}` : paused.step}` : ''}` : activity?.label ?? 'Working';
   const button = (
     <button type="button" className="one-tool one-ask" data-mobius-face data-working={busy || undefined} data-needs-you={needsYou || undefined} aria-pressed={panelOpen || undefined}
@@ -139,7 +139,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
           <div ref={foot} className="ask-box-foot">
             {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
               : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
-              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open in chat' : 'Keep talking'}</button></>}
+              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open the thread' : 'Keep talking'}</button></>}
           </div>
         </div>
       ) : without ? (

@@ -30,6 +30,22 @@ something, an amplifier. It is not for chips, radio or mains wiring.
   turn takes about a second, and the graph says so. The person can choose another speed.
 - What each part has to take is watched: a light without a resistor, a resistor past its watts, a supply shorted.
 
+## With the Desk on
+
+The same page, laid out as every app is there ([apps-and-the-desk.md](apps-and-the-desk.md)); with the Desk off nothing here changes.
+
+- **Parts are at the foot** with their names under them: the six used most, Chip, and **Find**, which searches every part by its name or
+  what it is for, and has the wire. Values stand over names on the page ("47 kΩ", then R1).
+- **Run, then Stop, is the bar's one filled button.** Drawing, Board and Shopping list are under the circuit's name, and the
+  arrow at the top left goes from the board to the drawing. Taking a part while it runs stops it.
+- **The card beside it** (`CircuitCard.tsx`, `circuit-says.ts`) says what the circuit does in a sentence, shows the voltage at the
+  light or where a wire was pressed, and has the values that matter: what is turned by hand, then the resistor and
+  capacitor on the wire that charges and empties, then what is in line with the light. A chosen part has the card to itself.
+- **The sentence is read off the run, never guessed.** "It blinks twice a second" needs two whole turns; until then it says
+  "It changes". Something slow is looked back at for 25 seconds.
+- **How long a battery lasts** is said only when the supply says what it holds (`holds`), from the current that really runs.
+- With less than 860 px for the page the card waits, and its sentence stands over the parts and opens it.
+
 ## Board
 
 - **It is there when it is opened:** every part at its real size, placed so that the wires are short, with the copper

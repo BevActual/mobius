@@ -3,6 +3,7 @@ import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbLinkBac
 import type { DatabaseStart } from '../../common/library/starts';
 import { ownColumns } from './db-works';
 import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, pageQuery, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse, type Source } from './db-view';
+import { nameAfter, onMoved } from '../../common/library/moved';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -133,11 +134,21 @@ export function useDatabases(active = true) {
     if (next === 'data' || next === 'board' || next === 'calendar') void look();
   }, [look]);
 
+  /** No database open, also when this is before the first look, which then opens none by itself. */
+  const startClear = useRef(false);
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    live.current = { ...live.current, open: null, table: null };
+    shown.current = null;
+    setOpen(null); setTable(null); setResult(null); setRows(null); setSql(''); setMessage('');
+    return false;
+  }, []);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((got) => {
-      if (live.current.open) return;
+      if (live.current.open || startClear.current) return;
       const last = remembered();
       const found = got.find((d) => d.name === last) ?? got[0];
       if (found) void choose(found.name);
@@ -153,6 +164,20 @@ export function useDatabases(active = true) {
       });
     });
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Renamed or moved by Mobius, in Files or in another window: the open one follows, on the table and view it shows.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('databases/'))) return;
+    const after = (name: string) => [nameAfter('databases', name, moves, '.sqlite'), nameAfter('databases', name, moves, '.list.json')].find((n) => n && n !== name) ?? name;
+    const last = remembered();
+    if (last && after(last) !== last) keep(after(last));
+    const was = live.current.open, now = was && after(was);
+    if (!was || !now || now === was) { if (active) void refresh(); return; }
+    live.current = { ...live.current, open: now };
+    setOpen(now);
+    setUndo((u) => (u && u.db === was ? { ...u, db: now } : u));
+    void refresh().then((known) => look(now, undefined, undefined, known));
+  }), [active, refresh, look]);
 
   const create = useCallback(async (typed: string, list = false) => {
     const name = databasePlaceFor(typed);
@@ -494,8 +519,8 @@ export function useDatabases(active = true) {
     if (live.current.open === undo.db && live.current.table === undo.table) await look(undo.db, undo.table, undefined, known);
   }, [api, undo, change, refresh, look]);
 
-  /** Every row of a table as CSV, read a thousand at a time (the most one query gives). */
-  const tableCsv = useCallback(async (name: string, t: string): Promise<string | null> => {
+  /** Every row of a table, or its first `most`, read a thousand at a time (the most one query gives). */
+  const tableRows = useCallback(async (name: string, t: string, most = 1_000_000): Promise<{ columns: string[]; rows: DbCell[][] } | null> => {
     if (!api) return null;
     let columns: string[] = [];
     const all: DbCell[][] = [];
@@ -504,10 +529,14 @@ export function useDatabases(active = true) {
       if (!got.ok) { setMessage(got.message); return null; }
       columns = got.columns;
       all.push(...got.rows);
-      if (got.rows.length < 1000 || offset >= 1_000_000) break;
+      if (got.rows.length < 1000 || offset >= most) break;
     }
-    return toCsv(columns, all);
+    return { columns, rows: all };
   }, [api]);
+  const tableCsv = useCallback(async (name: string, t: string): Promise<string | null> => {
+    const all = await tableRows(name, t);
+    return all && toCsv(all.columns, all.rows);
+  }, [tableRows]);
 
   /** Every row of a table to Exports, as CSV or Excel; the line says where it went. */
   const exportTable = useCallback(async (name: string, t: string, format: 'csv' | 'xlsx') => {
@@ -551,7 +580,7 @@ export function useDatabases(active = true) {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.linkNames), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
-    run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
+    run, choose, clear, create, setKind, rename, remove, renameTable, dropTable, tableCsv, tableRows, startDatabase, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;

@@ -18,6 +18,15 @@ export function noteView<T>(key: string, view: T): void {
 }
 export function viewOf<T>(key: string): T | null { return (places.get(key) as T | undefined) ?? null; }
 
+const KEPT = 'mobius.places';
+const kept = (): Array<[string, unknown]> => { try { const all = JSON.parse(window.localStorage.getItem(KEPT) ?? '[]') as unknown; return Array.isArray(all) ? all.filter((e): e is [string, unknown] => Array.isArray(e) && typeof e[0] === 'string') : []; } catch { return []; } };
+/** `noteView`, kept over a restart too (per device). For a small view, such as the slide a deck was left on. */
+export function keepView<T>(key: string, view: T): void {
+  noteView(key, view);
+  try { window.localStorage.setItem(KEPT, JSON.stringify([...kept().filter(([k]) => k !== key), [key, view]].slice(-MAX_PLACES))); } catch { /* Kept while Mobius is open. */ }
+}
+export function keptView<T>(key: string): T | null { return viewOf<T>(key) ?? (kept().find(([k]) => k === key)?.[1] as T | undefined) ?? null; }
+
 /** The place kept, fitted to a document `size` long now (it may have been changed since). */
 export function placeOf(key: string, size: number): DocPlace | null {
   const p = viewOf<DocPlace>(key);

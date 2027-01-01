@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { KIND_NAMES, type SceneDoc, type SceneObject } from './scene-format';
 import { GROWN, type Grown } from './scene-places';
-import { SidebarSearch } from '../../ui';
+import { Menu, SidebarSearch, type MenuEntry } from '../../ui';
 
 /** What is in the scene, at the left: its objects, lights and cameras by name, with a search once it is there. */
 const PLACES: readonly { title: string; has: (o: SceneObject) => boolean }[] = [
@@ -18,9 +18,9 @@ function withHeads(rows: readonly SceneObject[]): (string | SceneObject)[] {
   return out;
 }
 
-export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGroup, onFrame, onHide }: {
+export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGroup, onFrame, onHide, add }: {
   doc: SceneDoc; chosen: readonly string[]; active: string | null; search: boolean; icon: (o: SceneObject) => ReactNode;
-  onChoose: (id: string, more: boolean) => void; /** Everything in a group. */ onGroup: (name: string, more: boolean) => void; onFrame: (id: string) => void; onHide: (id: string) => void;
+  onChoose: (id: string, more: boolean) => void; /** Everything in a group. */ onGroup: (name: string, more: boolean) => void; onFrame: (id: string) => void; onHide: (id: string) => void; /** What can be added, from the end of the list. */ add?: readonly MenuEntry[];
 }) {
   const [query, setQuery] = useState('');
   /** Groups put away: their things are not listed. */
@@ -62,6 +62,7 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
         );
       })}
       {!found.length && <p className="scene-empty muted">{asked ? 'Nothing here has that name.' : 'Nothing here yet. Add a shape, a light and a camera (Shift+A).'}</p>}
+      {add && <Menu label="Add something" entries={add} trigger={<button type="button" className="scene-row-name scene-add"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.500v11M4.500 10h11" /></svg><span>Add something</span></button>} />}
     </nav>
   );
 }

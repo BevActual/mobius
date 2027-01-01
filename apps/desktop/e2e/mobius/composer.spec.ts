@@ -27,7 +27,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[] = [], options: ModelOptions = {}, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 const shell = () => mobius!.shell;
@@ -307,17 +307,17 @@ test('permission and mode are changed from the message box, and the permission m
 });
 
 test('Run everything is turned on for one chat: its steps run without asking, and the pill says so', async () => {
-  await start([callsTool('clock-now'), says(['It is noon.'])]);
+  await start([callsTool('clock-now', {}), says(['It is noon.'])]);
   const permission = shell().getByRole('button', { name: /^Permission/ });
   await permission.click();
-  await menu('Permission').getByRole('menuitem', { name: 'Run everything in this chat…' }).click();
+  await menu('Permission').getByRole('menuitem', { name: 'Run everything in this thread…' }).click();
   await expect(permission).toContainText('Run everything');
   await say('what time is it?');
   await expect(log().locator('.msg.assistant').last()).toHaveText('It is noon.');
   await expect(shell().getByRole('button', { name: /^Allow/ })).toHaveCount(0);
   expect(JSON.stringify(model!.requests.at(-1))).toContain('clock');
   await permission.click();
-  await menu('Permission').getByRole('menuitem', { name: 'Stop running everything in this chat' }).click();
+  await menu('Permission').getByRole('menuitem', { name: 'Stop running everything in this thread' }).click();
   await expect(permission).toContainText('Ask me first');
 });
 
@@ -333,13 +333,21 @@ test('in Ask mode the model is offered only what reads', async () => {
 });
 
 test('effort Off tells a model on this computer not to think', async () => {
-  await start([says(['quick'])]);
+  await start([says(['deep']), says(['quick'])]);
+  // Low, Medium and High have it think first; without a choice it answers straight away, as with Off.
+  await openComposerMenu(shell(), 'Model');
+  await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
+  await menu('Model').getByRole('group', { name: 'Thinking' }).getByRole('menuitemradio', { name: /^High/ }).click();
+  await say('think hard');
+  await expect(log().locator('.msg.assistant')).toHaveText('deep');
+  expect(model!.requests.at(-1)).toMatchObject({ reasoning_effort: 'high' });
+  expect(model!.requests.at(-1)).not.toHaveProperty('chat_template_kwargs');
   await openComposerMenu(shell(), 'Model');
   await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
   await menu('Model').getByRole('group', { name: 'Thinking' }).getByRole('menuitemradio', { name: /^Off/ }).click();
   await expect(shell().getByRole('button', { name: 'Model' })).toHaveAttribute('title', /Off effort/);
   await say('fast please');
-  await expect(log().locator('.msg.assistant')).toHaveText('quick');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('quick');
   expect(model!.requests.at(-1)).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
   expect(model!.requests.at(-1)).not.toHaveProperty('reasoning_effort');
 });

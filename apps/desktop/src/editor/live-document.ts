@@ -1,3 +1,4 @@
+import { withArrived } from './editor-load';
 import { collab, getVersion, receiveTransaction, sendableSteps } from 'prosemirror-collab';
 import { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorState, Plugin, PluginKey, Transaction } from '@tiptap/pm/state';
@@ -25,6 +26,9 @@ export interface LiveApi {
   push(path: string, client: string, version: number, steps: unknown[]): Promise<{ ok: boolean; version?: number }>;
   since(path: string, version: number): Promise<LiveSince>;
   compact(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean }>;
+  /** What the file held when the owner last read or wrote it: what the copy is a change of. */
+  file(path: string): Promise<{ text: string | null }>;
+  fileIs(path: string, text: string): Promise<unknown>;
   leave(path: string, client: string): Promise<unknown>;
   alive(clients: string[]): Promise<unknown>;
   onSteps(listener: (s: LiveSteps) => void): () => void;
@@ -43,6 +47,22 @@ export interface LiveEditor {
 export const ALIVE_MS = 5_000;
 /** Confirmed steps after which the owner gives the host its document, so a window opening it later starts there. */
 const COMPACT_EVERY = 200;
+
+const HELD = 'mobius.live-held';
+const heldNow = (): Record<string, string> => { try { return JSON.parse(window.sessionStorage.getItem(HELD) ?? '{}') as Record<string, string>; } catch { return {}; } };
+let heldBefore: Record<string, string> | null = null;
+/** This window has `path` as `client`. Loaded again, a page cannot say goodbye: the client it had here before would hold
+ *  the document until it is found silent. It is let go now that this one has the copy, with what was not saved in it. */
+export function heldHere(api: LiveApi, path: string, client: string): void {
+  try {
+    // Only after a reload: a window opened from this one starts with a copy of the list, and those are still in use.
+    heldBefore ??= (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload' ? heldNow() : {};
+    const was = heldBefore[path];
+    delete heldBefore[path];
+    window.sessionStorage.setItem(HELD, JSON.stringify({ ...heldNow(), [path]: client }));
+    if (was && was !== client) void api.leave(path, was).catch(() => {});
+  } catch { /* Not kept: the old client is dropped once it has been silent. */ }
+}
 
 const open = new Set<LiveDocument>();
 let beat: ReturnType<typeof setInterval> | null = null;
@@ -67,6 +87,7 @@ export class LiveDocument {
 
   /** Joins the document: the editor already shows the file; it then shows the live copy, if another window has it. */
   async start(): Promise<void> {
+    const asOpened = this.editor.state().doc;
     this.off.push(this.api.onSteps((s) => { if (s.path === this.path) void this.received(s); }));
     this.off.push(this.api.onOwner((o) => { if (o.path === this.path) this.setOwner(o.owner === this.client); }));
     const joined = await this.api.join(this.path);
@@ -75,15 +96,23 @@ export class LiveDocument {
     open.add(this);
     heartbeat(this.api);
     let version = joined.version;
+    /** What was typed before the copy came: put on top of it below. */
+    let typed: PMNode | null = null;
     if (joined.base === null) {
       const seeded = await this.api.seed(this.path, joined.client, 0, this.editor.state().doc.toJSON());
       if (seeded.ok) version = 0;
-      else version = this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0);
+      else {
+        typed = this.editor.state().doc;
+        version = this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0);
+      }
     } else {
+      typed = this.editor.state().doc;
       version = this.adopt(joined.base, joined.steps, joined.version);
     }
     this.install(version);
     this.setOwner(joined.owner);
+    if (typed && !typed.eq(asOpened)) this.editor.dispatch(withArrived(this.editor.state(), asOpened, typed).setMeta('mobius-load', false));
+    heldHere(this.api, this.path, joined.client);
   }
 
   /** Leaves the document (the tab or window closed): the owner passes on, or the copy goes with the last window. */

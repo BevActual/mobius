@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched } from '../harness';
+import { goToPlace, launch, startFixture, type Fixture, type Launched } from '../harness';
 import { says, startModel, type ModelFixture } from '../model-fixture';
 
 
@@ -10,7 +10,7 @@ test.beforeEach(async () => {
   fixture = await startFixture();
   model = await startModel([says(['First answer.']), says(['Second answer.'])]);
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await openAgent();
+  await goToPlace(shell(), 'Desk');
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -20,45 +20,43 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
-const openAgent = async () => {
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
-  await shell().keyboard.press('Enter');
-  await expect(list()).toBeVisible();
-};
-const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
-const list = (): Locator => shell().getByRole('complementary', { name: 'Chats' });
-const row = (title: string): Locator => list().locator('.clist-item', { hasText: title });
+const inHand = (): Locator => shell().getByRole('region', { name: 'Your answer' });
+/** Asked on the Desk, and opened as a page. */
 const say = async (text: string) => {
-  await expect(shell().getByRole('button', { name: 'Stop' })).toHaveCount(0);
-  await composer().fill(text);
-  await composer().press('Enter');
+  await shell().getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(text);
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toContainText('answer');
+  await inHand().getByRole('button', { name: 'Open as a page' }).click();
+};
+const more = async (item: string) => {
+  await shell().getByRole('button', { name: 'More for this thread' }).click();
+  await shell().getByRole('menuitem', { name: item }).click();
+};
+/** The Archived group in the list of every thread. */
+const archived = async (): Promise<Locator> => {
+  if (!(await shell().getByRole('menu', { name: 'Threads' }).isVisible())) await shell().getByRole('button', { name: /: all threads$/ }).click();
+  await expect(shell().getByRole('menu', { name: 'Threads' })).toBeVisible();
+  return shell().getByRole('menu', { name: 'Threads' }).getByRole('group', { name: 'Archived' });
 };
 
-test('a conversation can be put away, found under Archived, and brought back', async () => {
+test('a thread can be put away, found under Archived, and brought back', async () => {
   await say('Plan the harbour walk');
-  await expect(list().getByText('Plan the harbour walk')).toBeVisible();
-  await row('Plan the harbour walk').hover();
-  await row('Plan the harbour walk').getByRole('button', { name: 'Archive Plan the harbour walk' }).click();
-  await expect(list().getByRole('list', { name: 'Archived sessions' })).toHaveCount(0);
-  await expect(list().getByRole('button', { name: /^Archived/ })).toBeVisible();
-  await list().getByRole('button', { name: /^Archived/ }).click();
-  await expect(list().getByRole('list', { name: 'Archived sessions' }).getByText('Plan the harbour walk')).toBeVisible();
-  await row('Plan the harbour walk').hover();
-  await row('Plan the harbour walk').getByRole('button', { name: 'Unarchive Plan the harbour walk' }).click();
-  await expect(list().getByRole('button', { name: /^Archived/ })).toHaveCount(0);
-  await row('Plan the harbour walk').hover();
-  await expect(row('Plan the harbour walk').getByRole('button', { name: 'Archive Plan the harbour walk' })).toBeVisible();
+  await expect(await archived()).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await more('Archive');
+  await (await archived()).getByRole('menuitem', { name: /Plan the harbour walk/ }).click();
+  await more('Bring back');
+  await expect(await archived()).toHaveCount(0);
+  await expect(shell().getByRole('menu', { name: 'Threads' })).toContainText('Plan the harbour walk');
 });
 
 test('what was put away is still put away after a restart', async () => {
   await say('Order new nets');
-  await row('Order new nets').hover();
-  await row('Order new nets').getByRole('button', { name: 'Archive Order new nets' }).click();
-  await expect(list().getByRole('button', { name: /^Archived/ })).toBeVisible();
+  await more('Archive');
+  await expect(await archived()).toContainText('Order new nets');
   const userData = mobius!.userData;
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await openAgent();
-  await expect(list().getByRole('button', { name: /^Archived/ })).toBeVisible();
+  await goToPlace(shell(), 'Desk');
+  await expect(await archived()).toContainText('Order new nets');
 });

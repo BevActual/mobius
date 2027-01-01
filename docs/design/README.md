@@ -35,15 +35,17 @@ request, or move it to the archive with a line saying what replaced it.
 | Page | What it is | State |
 | --- | --- | --- |
 | [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
-| [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [What is open](work-tabs.md) | One list of what is open, across every app, and windows of their own | In |
 | [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
-| [Home](home.md) | One Inbox for what needs you | In |
+| [The Desk](desk.md) | One place to start from, in place of Home, the list of open work and the launcher's window | In |
+| [An app, with the Desk on](apps-and-the-desk.md) | How apps open, what they bring to the Desk, and their tools | Docs, Sheets and Slides first |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
-| [Foresight](foresight.md) | Things ready before you ask, on Home | In |
+| [Foresight](foresight.md) | Things ready before you ask, on the Desk | In |
 | [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
 | [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
 | [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |
+| [Made for you](made-for-you.md) | Small cards Mobius makes of the person's own things, on the Desk and in answers | Partly |
 | [Pieces](pieces.md) | Parts of an app shown beside other work | Partly |
 
 ## Mobius, the agent
@@ -85,6 +87,7 @@ request, or move it to the archive with a line saying what replaced it.
 | --- | --- | --- |
 | [Docs](docs.md), [Notes](notes.md), [Tasks](tasks.md), [Calendar](calendar.md), [Mail](mail.md), [Files](files.md) | The look of each app's November round | In |
 | [Browser](browser.md) | History in the tabs panel | In |
+| [Websites](websites.md) | How Mobius uses any website: what it asks once, and what it asks every time | In; tried on made-up sites |
 | [Main browser](main-browser.md) | What it takes to replace Chrome | Partly |
 | [Sheets and Excel](sheets-excel.md), [Slides and PowerPoint](slides-powerpoint.md) | What survives the trip in and out, item by item | Partly |
 | [Lists](lists.md) | A database a team changes at once | In |
@@ -94,8 +97,9 @@ request, or move it to the archive with a line saying what replaced it.
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing, Try it, the board, a case for it in CAD, and KiCad files |
+| [Lab](lab.md) | Looking inside a small model, then testing and teaching one | Partly: Look; Test and Teach are next |
 | [Play](play.md) | The game engine, the app over it, and the first game | Partly: making, changing and sharing small games |
-| [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
+| [New apps](new-apps.md) | Rooms, Notebook, Finance, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |
 
@@ -120,7 +124,9 @@ request, or move it to the archive with a line saying what replaced it.
 | [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
 | [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
 | [App cards](app-cards.md) | Each app says once what it is, and the rest of Mobius reads it | Plan |
-| [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Plan |
+| [Maps](maps.md) | One app from the street to the stars, and where its streets come from | Built; ways by car, bike and bus are not |
+| [Handing work over](handing-over.md) | One menu, "Use in…", for every two apps that fit | Partly built: pictures, lines, formatted words |
+| [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Built |
 
 ## Adding a page
 

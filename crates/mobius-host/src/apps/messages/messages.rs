@@ -101,6 +101,18 @@ fn matrix_link(room: &str, event: &str) -> String {
     format!("https://matrix.to/#/{}/{}", part(room), part(event))
 }
 
+/// The newest message in a conversation's row (`ChatChannel.said`): who wrote it and its first words, on one line.
+pub fn said_of(message: &Value) -> Value {
+    let words = message["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut said = json!({ "text": words.chars().take(140).collect::<String>() });
+    if message["author"]["me"] == true {
+        said["me"] = json!(true);
+    } else if let Some(by) = message["author"]["name"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
+        said["by"] = json!(by);
+    }
+    said
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -108,7 +120,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Accounts {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> Accounts {
         let file = data_dir.join("messages-accounts.json");
-        let state = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Vec<Account>>(&t).ok()).unwrap_or_default();
+        let state = mobius_save::read_json::<Vec<Account>>(&file).unwrap_or_default();
         let slack = Arc::new(Slack::new(crate::apps::messages::slack::built_in_client_id(), Endpoints::default()));
         let microsoft = Arc::new(crate::apps::files::onedrive::Service::new(crate::apps::files::onedrive::built_in_client_id(), crate::apps::files::onedrive::Endpoints::default(), crate::apps::calendar::graph_calendar::agent()).with_scopes(teams::SCOPES));
         Accounts { file, secrets, state: Mutex::new(state), slack: Mutex::new(slack), matrix: Arc::new(Matrix::new()), crypto: Mutex::default(), people: Mutex::default(), microsoft: Mutex::new(microsoft), telegram: std::sync::OnceLock::new() }
@@ -135,7 +147,7 @@ impl Accounts {
     fn save(&self, accounts: &[Account]) {
         if let Ok(text) = serde_json::to_string_pretty(accounts) {
             let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
-            let _ = std::fs::write(&self.file, text);
+            let _ = mobius_save::whole(&self.file, text);
         }
     }
 
@@ -890,12 +902,12 @@ impl Accounts {
 
     /// The agents that are members of the local space.
     pub fn space_members(&self) -> Vec<Member> {
-        std::fs::read_to_string(self.members_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.members_file()).unwrap_or_default()
     }
 
     fn save_members(&self, members: &[Member]) {
         if let Ok(text) = serde_json::to_string_pretty(members) {
-            let _ = std::fs::write(self.members_file(), text);
+            let _ = mobius_save::whole(self.members_file(), text);
         }
     }
 

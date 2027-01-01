@@ -1,6 +1,6 @@
 import { DEFAULT_KEYBINDINGS } from './keys';
 import { describe, expect, it } from 'vitest';
-import { CONTEXT_SIZES, DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, parseContextSize, parsePreferencesPatch, parseActivityLimit, parseAppearance, parseAppearancePatch, parseConfigureRequest, parseGrantId } from './ipc';
+import { CONTEXT_SIZES, DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, parseContextSize, parsePreferencesPatch, websiteOf, parseActivityLimit, parseAppearance, parseAppearancePatch, parseConfigureRequest, parseGrantId } from './ipc';
 
 describe('appearance changes', () => {
   it('accepts any of the three settings alone or together, and drops anything else', () => {
@@ -72,6 +72,9 @@ describe('context sizes for local models', () => {
     expect(parsePreferencesPatch({ localContext: 8192 })).toEqual({ localContext: 8192 });
     expect(parsePreferencesPatch({ localRest: 0 })).toEqual({ localRest: 0 });
     expect(parsePreferencesPatch({ localRest: 7 })).toBeNull();
+    const own = { ownInstructions: 'Write short.\nNo jargon.', appInstructions: { mail: 'Sign off with my first name.' } };
+    expect(parsePreferencesPatch(own)).toEqual(own);
+    for (const bad of [{ ownInstructions: 'x'.repeat(2001) }, { ownInstructions: 'a\u0000' }, { appInstructions: { 'No App': 'x' } }, { appInstructions: { mail: 3 } }]) expect(parsePreferencesPatch(bad)).toBeNull();
     for (const bad of [{ localContext: 5000 }, { localContext: '8192' }, { localContext: 0 }]) expect(parsePreferencesPatch(bad), JSON.stringify(bad)).toBeNull();
   });
 });
@@ -86,7 +89,8 @@ describe('where the sidebars sit', () => {
     // The old navigation choice (sidebar or rail) is gone: the rail is always there. A saved one is ignored.
     expect(parseAppearance({ ...DEFAULT_APPEARANCE, navigation: 'rail' })).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearancePatch({ sidebarApps: ['notes', 'agent'] })).toEqual({ sidebarApps: ['notes', 'agent'] });
-    for (const bad of [[], ['agent', 'agent'], ['code'], 'agent']) expect(parseAppearancePatch({ sidebarApps: bad }), String(bad)).toBeNull();
+    expect(parseAppearancePatch({ sidebarApps: ['circuits', 'notes'] })).toEqual({ sidebarApps: ['circuits', 'notes'] });
+    for (const bad of [[], ['agent', 'agent'], ['Not an app'], [1], 'agent']) expect(parseAppearancePatch({ sidebarApps: bad }), String(bad)).toBeNull();
     const plan = { kind: 'note', id: 'Work/Plan.md', title: 'Plan' };
     expect(parseAppearancePatch({ favourites: [plan] })).toEqual({ favourites: [plan] });
     const site = { kind: 'page', id: 'https://example.com/a', title: 'A site' };
@@ -139,9 +143,9 @@ describe('approval mode', () => {
 
 describe('preferences changes', () => {
   it('start with alerts on, sounds on and nothing kept awake', () => {
-    expect(DEFAULT_PREFERENCES).toEqual({ notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: 'en', localContext: 16384, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: 'whisper-1', listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', play: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow' }, quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] });
-    for (const good of [{ foresight: 'on' }, { foresight: '' }, { foresightMost: 1 }, { foresightStop: 20 }, { foresightModel: 'anthropic|claude-haiku-5-5' }, { foresightWriter: '' }]) expect(parsePreferencesPatch(good)).toEqual(good);
-    for (const bad of [{ foresight: true }, { foresightMost: 4 }, { foresightMost: 0 }, { foresightStop: 0 }, { foresightStop: 2.5 }, { foresightModel: 'no gateway' }, { foresightLooks: { mail: true } }]) expect(parsePreferencesPatch(bad)).toBeNull();
+    expect(DEFAULT_PREFERENCES).toEqual({ notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: 'en', localContext: 16384, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: 'whisper-1', listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', lockAfter: 0, loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', play: 'follow', notebook: 'follow', money: 'follow', health: 'follow', lab: 'follow', maps: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' }, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] });
+    for (const good of [{ foresight: 'on' }, { foresight: '' }, { foresightMost: 1 }, { foresightStop: 20 }, { monthLimit: 0 }, { appNotices: { mail: 'off', calendar: 'silent' } }, { messagesNoticesFrom: 'direct' }, { monthLimit: 20 }, { monthTellAt: 50 }, { foresightModel: 'anthropic|claude-haiku-5-5' }, { foresightWriter: '' }]) expect(parsePreferencesPatch(good)).toEqual(good);
+    for (const bad of [{ foresight: true }, { foresightMost: 4 }, { foresightMost: 0 }, { foresightStop: 0 }, { monthLimit: -1 }, { appNotices: { mail: 'loud' } }, { appNotices: { paint: 'off' } }, { appNotices: [] }, { mailNoticesFrom: 'nobody' }, { monthLimit: 2.5 }, { monthTellAt: 100 }, { foresightStop: 2.5 }, { foresightModel: 'no gateway' }, { foresightLooks: { mail: true } }]) expect(parsePreferencesPatch(bad)).toBeNull();
     expect(parsePreferencesPatch({ liveStartWord: true })).toEqual({ liveStartWord: true });
     expect(parsePreferencesPatch({ liveStartWord: 'yes' })).toBeNull();
     for (const v of ['auto', 'monday', 'sunday', 'saturday']) expect(parsePreferencesPatch({ weekStart: v })).toEqual({ weekStart: v });
@@ -152,6 +156,8 @@ describe('preferences changes', () => {
     for (const bad of ['EN', 'klingon', '', 1]) expect(parsePreferencesPatch({ language: bad })).toBeNull();
     expect(parsePreferencesPatch({ minimizeToTray: true })).toEqual({ minimizeToTray: true });
     expect(parsePreferencesPatch({ minimizeToTray: 'yes' })).toBeNull();
+    expect(parsePreferencesPatch({ mailModel: 'local|C:\\m\\a.gguf' })).toEqual({ mailModel: 'local|C:\\m\\a.gguf' });
+    expect(parsePreferencesPatch({ mailModel: 'openai|gpt-mini' })).toBeNull();
     expect(parsePreferencesPatch({ quickModel: 'openai|gpt-mini' })).toEqual({ quickModel: 'openai|gpt-mini' });
     expect(parsePreferencesPatch({ imageModel: 'openai|gpt-image-1' })).toEqual({ imageModel: 'openai|gpt-image-1' });
     expect(parsePreferencesPatch({ installedApps: ['notes', 'photo'] })).toEqual({ installedApps: ['notes', 'photo'] });
@@ -159,6 +165,14 @@ describe('preferences changes', () => {
     expect(parsePreferencesPatch({ installedApps: ['Bad App'] })).toBeNull();
     for (const bad of ['openai', '|m', 'openai|', 'a b|m', 5]) expect(parsePreferencesPatch({ quickModel: bad })).toBeNull();
   });
+  it("keeps a website's own rule by its bare host, once", () => {
+    for (const good of [[], [{ site: 'mybank.example', rule: 'look' }, { site: '10.0.0.5', rule: 'ask' }]]) expect(parsePreferencesPatch({ websiteRules: good })).toEqual({ websiteRules: good });
+    for (const bad of ['x', [{ site: 'https://a.example', rule: 'look' }], [{ site: 'A.example', rule: 'look' }], [{ site: 'a..b', rule: 'look' }], [{ site: 'a.example', rule: 'job' }], [{ site: 'a.example', rule: 'ask' }, { site: 'a.example', rule: 'look' }]]) expect(parsePreferencesPatch({ websiteRules: bad })).toBeNull();
+    expect(parsePreferencesPatch({ websiteUse: 'ask' })).toEqual({ websiteUse: 'ask' });
+    for (const [typed, site] of [['https://www.MyBank.example/login?x=1', 'mybank.example'], [' claims.example ', 'claims.example'], ['localhost:3000', 'localhost'], ['bücher.example', 'xn--bcher-kva.example'], ['www.com', 'www.com']] as const) expect(websiteOf(typed)).toBe(site);
+    for (const no of ['', 'ftp://a.example', 'two words', '[::1]']) expect(websiteOf(no)).toBeNull();
+  });
+
   it('follow the mode in every app until the person chooses otherwise, and accept only the apps it knows at the three levels (Calendar may be missing from older settings)', () => {
     expect(parsePreferencesPatch({ appAccess: { browser: 'always', notes: 'follow', tasks: 'off' } })).toEqual({ appAccess: { browser: 'always', notes: 'follow', tasks: 'off' } });
     expect(parsePreferencesPatch({ appAccess: { browser: 'always', notes: 'follow', tasks: 'off', calendar: 'always' } })).toEqual({ appAccess: { browser: 'always', notes: 'follow', tasks: 'off', calendar: 'always' } });

@@ -39,7 +39,16 @@ they open in Jupyter and VS Code too. The person runs the cells; you write them.
   `%%sql sheet:<workbook>` reads a Sheets workbook instead: each sheet the query names is a table called as the sheet,
   its first filled row the column names, its worked-out values typed (numbers, text, blank = NULL); a quoted range
   such as `"Spending!A1:D40"` is a table of that range alone. Nothing is written back.
+- **Math**: write equations in Markdown cells as `$x^2$` in a line and `$$ … $$` on lines of their own. Equations one right
+  after the other are a derivation: Mobius checks each against the ones above it and shows the first that doesn't follow.
+  Write every step, and put a fact that isn't a step under words of its own, not in the row.
+- **Known answers**: before a simulation or a long calculation is relied on, try it where the answer is known. A cell whose
+  value is a list of dicts with the keys `case`, `should be`, `got` and (optional) `within`, a share such as 0.01 for 1%,
+  shows each case as right or not. Never write `got` in by hand: it is what the code gives.
 - **Charts**: a table cell's `metadata.mobius.chart` = `{"kind": "column"|"line"|"area", "x": <column along the
   bottom>, "y": [<number columns>]}` draws its table as a chart.
+  Measurements: `{"kind": "points", "x": <numbers>, "y": [<numbers>], "err": <column of error bars>, "fit":
+  "line"|"zero"|"power"|"exp"}` draws points with a fitted line and says its values with their standard errors.
+  Many cases: `{"kind": "map", "x": <column>, "y": [<column>], "of": <value column>}` colors a value for every pair.
 - One step per cell, with a Markdown cell before it saying what it does and why. Explain results in Markdown after
   the person has run the cells, not before.

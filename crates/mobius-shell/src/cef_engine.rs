@@ -466,7 +466,7 @@ mod chromium {
         }
     }
 
-    // A right-click in a page opens Mobius's own menu (mobius_host::apps::browser::page_menus), with the items Chromium chose for what
+    // A right-click in a page opens Mobius's own menu (mobius_browser::page_menus), with the items Chromium chose for what
     // was clicked (Back, Copy link, Save image as…, spelling suggestions…). The pick runs as Chromium's own would.
     wrap_context_menu_handler! {
         struct TabMenu {
@@ -490,16 +490,16 @@ mod chromium {
                     if kind == MenuItemType::SUBMENU || model.is_visible_at(at) == 0 {
                         continue;
                     }
-                    let label = mobius_host::apps::browser::page_menus::plain_label(&CefString::from(&model.label_at(at)).to_string());
-                    items.push(mobius_host::apps::browser::page_menus::Item { command: model.command_id_at(at), label, enabled: model.is_enabled_at(at) != 0, checked: model.is_checked_at(at) != 0, separated: line });
+                    let label = mobius_browser::page_menus::plain_label(&CefString::from(&model.label_at(at)).to_string());
+                    items.push(mobius_browser::page_menus::Item { command: model.command_id_at(at), label, enabled: model.is_enabled_at(at) != 0, checked: model.is_checked_at(at) != 0, separated: line });
                     line = false;
                 }
-                let items = mobius_host::apps::browser::page_menus::tidy(items);
+                let items = mobius_browser::page_menus::tidy(items);
                 if items.is_empty() {
                     callback.cancel();
                     return 1;
                 }
-                let menu = mobius_host::apps::browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), items };
+                let menu = mobius_browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), items };
                 bridge.page_menu(menu, Box::new(move |command| {
                     post_to_ui(move || match command {
                         Some(command) => callback.cont(command, EventFlags::default()),
@@ -511,7 +511,7 @@ mod chromium {
         }
     }
 
-    // A page's alert, confirm, prompt and "Leave this page?" are asked on the Browser's strip (mobius_host::apps::browser::page_asks),
+    // A page's alert, confirm, prompt and "Leave this page?" are asked on the Browser's strip (mobius_browser::page_asks),
     // not in Chromium's own grey box over the page. The page waits for the answer as it would for that box.
     wrap_jsdialog_handler! {
         struct TabDialogs {
@@ -522,16 +522,16 @@ mod chromium {
             fn on_jsdialog(&self, _browser: Option<&mut cef::Browser>, origin_url: Option<&CefString>, dialog_type: JsdialogType, message_text: Option<&CefString>, default_prompt_text: Option<&CefString>, callback: Option<&mut JsdialogCallback>, _suppress_message: Option<&mut i32>) -> i32 {
                 let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
                 let kind = if dialog_type == JsdialogType::CONFIRM {
-                    mobius_host::apps::browser::page_asks::Kind::Confirm
+                    mobius_browser::page_asks::Kind::Confirm
                 } else if dialog_type == JsdialogType::PROMPT {
-                    mobius_host::apps::browser::page_asks::Kind::Prompt
+                    mobius_browser::page_asks::Kind::Prompt
                 } else {
-                    mobius_host::apps::browser::page_asks::Kind::Alert
+                    mobius_browser::page_asks::Kind::Alert
                 };
                 let url = origin_url.map(CefString::to_string).unwrap_or_default();
                 let message = message_text.map(CefString::to_string).unwrap_or_default();
                 let default = default_prompt_text.map(CefString::to_string).unwrap_or_default();
-                let request = mobius_host::apps::browser::page_asks::Request { url: &url, kind, site: None, message: &message, default: &default };
+                let request = mobius_browser::page_asks::Request { url: &url, kind, site: None, message: &message, default: &default };
                 // Posted, never run in place: the answer can come while the bridge holds its lock.
                 bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
                     post_to_ui(move || callback.cont(i32::from(reply.ok), Some(&CefString::from(reply.text.as_str()))));
@@ -542,7 +542,7 @@ mod chromium {
                 let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
                 let url = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                 let message = message_text.map(CefString::to_string).unwrap_or_default();
-                let request = mobius_host::apps::browser::page_asks::Request { url: &url, kind: mobius_host::apps::browser::page_asks::Kind::Leave { reload: is_reload != 0 }, site: None, message: &message, default: "" };
+                let request = mobius_browser::page_asks::Request { url: &url, kind: mobius_browser::page_asks::Kind::Leave { reload: is_reload != 0 }, site: None, message: &message, default: "" };
                 bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
                     post_to_ui(move || callback.cont(i32::from(reply.ok), None));
                 }));
@@ -686,8 +686,8 @@ mod chromium {
     }
 
     /// What a request is for, as the lists of what to block name it.
-    fn kind_of(resource: ResourceType, navigation: bool) -> mobius_host::apps::browser::ad_block::Kind {
-        use mobius_host::apps::browser::ad_block::Kind;
+    fn kind_of(resource: ResourceType, navigation: bool) -> mobius_browser::ad_block::Kind {
+        use mobius_browser::ad_block::Kind;
         use sys::cef_resource_type_t as Type;
         match *resource.as_ref() {
             Type::RT_SUB_FRAME | Type::RT_NAVIGATION_PRELOAD_SUB_FRAME => Kind::Frame,
@@ -746,7 +746,7 @@ mod chromium {
             }
 
             // Asked on the IO thread before each request the tab makes. Only a request that is to be blocked gets a
-            // handler, which cancels it; every other one goes on as if this were not here (mobius_host::apps::browser::ad_block).
+            // handler, which cancels it; every other one goes on as if this were not here (mobius_browser::ad_block).
             fn resource_request_handler(&self, browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, is_navigation: i32, _is_download: i32, request_initiator: Option<&CefString>, _disable_default_handling: Option<&mut i32>) -> Option<ResourceRequestHandler> {
                 let bridge = self.shared.links.bridge().filter(|b| b.blocks_ads())?;
                 let request = request?;
@@ -754,7 +754,7 @@ mod chromium {
                 let url = CefString::from(&request.url()).to_string();
                 let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                 let asked_by = request_initiator.map(CefString::to_string).unwrap_or_default();
-                bridge.blocks_request(&self.tab, mobius_host::apps::browser::ad_block::page_of(&page, &asked_by), &url, kind).then(|| Blocked::new())
+                bridge.blocks_request(&self.tab, mobius_browser::ad_block::page_of(&page, &asked_by), &url, kind).then(|| Blocked::new())
             }
 
             // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.
@@ -765,7 +765,7 @@ mod chromium {
                 let url = origin_url.map(CefString::to_string).filter(|u| !u.is_empty()).unwrap_or(page);
                 let realm = realm.map(CefString::to_string).unwrap_or_default();
                 let proxy = (is_proxy != 0).then(|| format!("{}:{port}", host.map(CefString::to_string).unwrap_or_default()));
-                let request = mobius_host::apps::browser::page_asks::Request { url: &url, kind: mobius_host::apps::browser::page_asks::Kind::SignIn { proxy: is_proxy != 0 }, site: proxy.as_deref(), message: &realm, default: "" };
+                let request = mobius_browser::page_asks::Request { url: &url, kind: mobius_browser::page_asks::Kind::SignIn { proxy: is_proxy != 0 }, site: proxy.as_deref(), message: &realm, default: "" };
                 bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
                     post_to_ui(move || {
                         if reply.ok {
@@ -1855,14 +1855,13 @@ impl CefEngine {
     }
 
     /// Draws the interface in `window`, starting Chromium if it is not running. On the application's main thread.
-    pub fn draw(&self, window: &tauri::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
-        use tauri::Manager as _;
+    pub fn draw(&self, window: &crate::native::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
         let start = lock(&self.shared.start).take();
         if let Some(start) = start {
             start();
         }
-        let Ok(handle) = window.hwnd() else { return false };
-        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app_handle(), handle.0 as isize, label, script, dark)
+        let Some(handle) = window.hwnd() else { return false };
+        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app(), handle, label, script, dark)
     }
     pub fn draws(&self, label: &str) -> bool {
         interface::drawn(&self.shared, label)

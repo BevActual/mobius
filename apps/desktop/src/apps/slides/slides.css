@@ -17,11 +17,6 @@
 .ui-toolbar-group[aria-label="Slides"] .strip-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
 .ui-toolbar-group[aria-label="Slides"] .strip-btn:disabled { opacity: 0.35; }
 .ui-toolbar-group[aria-label="Slides"] .strip-btn svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.ui-toolbar-group[aria-label="Slides"] .slides-more { min-width: var(--sp-4); padding: 0 2px; margin-left: -2px; }
-.ui-toolbar-group[aria-label="Slides"] .slides-more svg { width: var(--sp-3); height: var(--sp-3); }
-.slides-play-btn { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: var(--sp-2); padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
-.slides-play-btn svg { width: var(--sp-3); height: var(--sp-3); fill: currentColor; stroke: none; }
-.slides-play-btn:hover { filter: brightness(1.06); }
 
 /* A plain text button inside the page (the OK on a problem line). */
 .slides-page .slides-tool { height: var(--control-h); display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); }
@@ -67,6 +62,8 @@
 .slides-page .slide-face :is(input, textarea)::placeholder { color: currentColor; opacity: 0.35; }
 /* Empty fields keep their place but show their hint only under the pointer or while typing, so the slide reads as it plays. */
 .slides-page .slides-canvas:not(:hover):not(:focus-within) .slide-face :is(input, textarea):placeholder-shown::placeholder { opacity: 0; }
+/* Where a table, chart or picture has their place, the hints would be read through it. */
+.slides-page .slides-canvas .slide-face[data-top] :is(.slide-bullets-edit, .slide-text-edit):placeholder-shown:not(:focus)::placeholder { opacity: 0; }
 /* A slide with nothing on it yet says where its title and bullets go. */
 .slides-page .slides-canvas[data-bare]:not(:hover):not(:focus-within) .slide-face :is(.slide-title, .slide-bullets-edit):placeholder-shown::placeholder { opacity: 0.35; }
 .slides-page .slide-face textarea.slide-title { field-sizing: content; min-height: 1.1em; }
@@ -151,13 +148,9 @@
 .slide-presenter-now { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); min-width: 0; }
 .slide-presenter-side { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; min-height: 0; }
 .slide-presenter-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: rgba(255, 255, 255, 0.6); }
-.slide-presenter-clock { align-self: flex-end; font-family: var(--font-mono); font-size: var(--fs-display); font-variant-numeric: tabular-nums; color: #fff; }
 .slide-presenter-next .slide-face { font-size: min(0.55vw, 1vh); border-radius: var(--radius-control); opacity: 0.9; }
 .slide-presenter-end { margin: 0; padding: var(--sp-4); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.6); font-size: var(--fs-md); }
 .slide-presenter-notes { flex: 1; min-height: 0; overflow-y: auto; margin: 0; font-size: var(--fs-2xl); line-height: 1.5; white-space: pre-wrap; color: #fff; }
-.slide-presenter-go { display: flex; gap: var(--sp-2); }
-.slide-presenter-go button { flex: 1; height: var(--control-h-lg); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.12); color: #fff; font-size: var(--fs-md); }
-.slide-presenter-go button:disabled { opacity: 0.35; }
 
 /* Play's transitions. Dissolve fades the slide in; Push slides the old one out as the new one comes in beside it;
    Move in brings the new one over the old. Going back runs them the other way. None cuts. */
@@ -181,9 +174,6 @@
   .slide-play-progress span { transition: none; }
 }
 
-/* Play tab: how long the deck runs, beside its buttons. */
-.slides-play-facts { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
-
 /* Free boxes: text boxes and shapes over the layout, placed in percent of the slide (slides-format.ts). */
 .slide-face { position: relative; }
 .slide-face .slide-boxes { position: absolute; inset: 0; pointer-events: none; }
@@ -205,10 +195,6 @@
 .slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
 .slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }
 .slides-canvas textarea.slide-box-text { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: text; }
-/* (Named apart from the Format panel's Style swatches, which these rules would squash into circles.) */
-.strip-btn.slides-colour, .strip-btn.slides-colour:hover, .strip-btn.slides-colour[aria-pressed="true"] { background: var(--swatch); }
-.slides-colour { width: calc(var(--control-h) - 8px); height: calc(var(--control-h) - 8px); border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
-.slides-colour[aria-pressed="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
 /* A chart box: drawn in the slide's own units, its words the slide's colour. */
 .slide-face .slide-box[data-kind="chart"] { padding: 0; }
 .slide-face .slide-box[data-kind="table"] { padding: 0; align-items: flex-start; }
@@ -287,12 +273,6 @@
 }
 
 /* The new look (new-look.css): the slides are the left panel, on its color, and the bar shows a box's color. */
-.slides-side { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.slides-side > :last-child { flex: 1; min-height: 0; }
-.slides-side-turn { flex: none; display: flex; align-items: center; gap: 6px; height: var(--row-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
-.slides-side-turn:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.slides-side-turn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; transform: rotate(90deg); }
-.app[data-one] .slides-page .slides-side .slides-nav { flex: 1; border: 0; background: none; padding: var(--sp-2) var(--sp-2) var(--sp-6) 0; }
 .app[data-one] .slides-page .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 3px var(--one-tint); }
 .app[data-one] .slides-page .slides-thumb[data-proposed] .slide-face { outline: 0; box-shadow: -4px 0 0 #7480ff; }
 .slides-bar-swatch { display: block; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
@@ -312,3 +292,76 @@
 .app[data-one] .slides-page .slides-canvas .slide-face { border-radius: var(--radius-control); }
 
 .wall-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }
+
+/* No side bar (docs/design/desk.md): the slides are a strip at the foot, under what to say. */
+.slides-page .slides-work[data-strip] .slides-main { background: none; }
+.slides-page .slides-work[data-strip] .slides-stage { overflow: visible; padding: var(--sp-4) var(--sp-8) var(--sp-3); }
+.slides-page .slides-work[data-strip] .slides-canvas { width: min(100cqw, calc(100cqh * 16 / 9), 1400px); }
+.slides-page .slides-work[data-strip] .slides-canvas .slide-face { font-size: min(1.5cqw, 2.67cqh, 21px); }
+.slides-page .slides-work[data-strip] .slides-notes { flex: none; box-sizing: border-box; align-self: center; width: min(100% - 2 * var(--sp-3), var(--slide-w, 860px) + 20px); height: auto; min-height: 32px; max-height: 32px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--body); font-size: var(--fs-md); line-height: 20px; text-align: left; field-sizing: content; resize: none; overflow: hidden; }
+.slides-page .slides-work[data-strip] .slides-notes:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.slides-page .slides-work[data-strip] .slides-notes:focus { max-height: 132px; background: var(--bg); box-shadow: 0 0 0 2px var(--ink); outline: none; overflow: auto; }
+.app[data-one] .slides-page .slides-nav[data-strip] { flex: none; flex-direction: row; align-items: center; justify-content: safe center; gap: 10px; padding: 8px var(--sp-4) 14px; border: 0; background: none; overflow: auto hidden; scrollbar-width: thin; }
+.slides-page .slides-nav[data-strip] .slides-thumb { flex: none; width: 118px; padding: 0; border-radius: 6px; }
+.slides-page .slides-nav[data-strip] .slides-num { display: none; }
+.slides-page .slides-nav[data-strip] .slides-thumb .slide-face { font-size: calc(100cqw * 0.015); border-radius: 6px; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-skipped] .slide-face { aspect-ratio: 16 / 9; height: auto; padding: 0 24px 0 8px; opacity: 0.6; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop]::after { top: 0; bottom: 0; left: auto; right: auto; width: 3px; height: auto; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop="before"]::after { left: -7px; }
+.slides-page .slides-nav[data-strip] .slides-thumb[data-drop="after"]::after { right: -7px; }
+.slides-page .slides-strip-add { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 4px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); cursor: default; }
+.slides-page .slides-strip-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.slides-page .slides-strip-add:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.slides-page .slides-strip-add svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.slides-page .slides-say { display: none; align-self: center; box-sizing: border-box; width: min(100% - 2 * var(--sp-3), var(--slide-w, 860px) + 20px); padding: 0 10px; color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+@container (max-width: 760px) { .slides-page .slides-say { display: block; } }
+
+/* The picked box's tools, beside it (SlidesBeside.tsx). Out of the way while the box is moved. */
+.slides-page .slides-canvas .slides-beside { position: absolute; z-index: 4; display: flex; align-items: center; gap: 1px; padding: 1px 3px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; /* solid: a slide is any color, in the light and the dark look alike */ color: var(--ink); font-size: var(--fs-md); white-space: nowrap; cursor: default; }
+.slides-page .slides-canvas:has(.slide-box[data-moving]) .slides-beside { visibility: hidden; }
+.slides-beside button:not(.one-tool) { min-width: 34px; height: 34px; padding: 0 9px; border: 0; border-radius: 17px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; cursor: default; }
+.slides-beside button:not(.one-tool):is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.slides-beside button.slides-beside-bold { font-weight: 700; }
+.slides-beside button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.slides-beside button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.slides-beside > .one-tool[aria-label="More"] svg { stroke-width: 2.4; }
+.slides-page .slides-work[data-strip] .slide-box[data-picked][data-picked] { box-shadow: 0 0 0 1.5px var(--slides-pick); }
+.slides-page .slides-work[data-strip] .slide-box[data-picked][data-picked]:focus-visible { box-shadow: 0 0 0 1.5px var(--slides-pick), 0 0 0 4px color-mix(in srgb, var(--slides-pick) 25%, transparent); }
+.slides-page .slides-work[data-strip] { --slides-pick: #3b7ff0; /* as Whiteboard's */ }
+.slides-page .slides-work[data-strip] .slide-box-handle { box-shadow: 0 0 0 1.5px var(--slides-pick); }
+/* Where the slide's own words would go is not said through the box in hand. */
+.slides-page .slides-work[data-strip] .slides-canvas:has(.slide-box[data-picked]) .slide-face :is(input, textarea):placeholder-shown:not(:focus)::placeholder { opacity: 0; }
+.app[data-one] .slides-page .slides-nav[data-strip] .slides-thumb[aria-current="true"] .slide-face { box-shadow: 0 0 0 2px var(--page, var(--bg)), 0 0 0 4px var(--ink); }
+.slides-beside .slides-bar-swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent); }
+.slides-beside-count { padding: 0 10px; color: var(--muted); }
+
+/* Presenting with no side bar: the time over the slide, whether it is on time under it, and the slides at the foot. */
+.slide-presenter[data-strip] { grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-5) var(--sp-8); padding: var(--sp-4) var(--sp-8) var(--sp-6); }
+.slide-play:has(> .slide-presenter[data-strip]) { background: #161616; }
+.slide-presenter[data-strip] ~ .slide-play-progress { display: none; }
+.slide-presenter-top { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: rgba(255, 255, 255, 0.6); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.slide-presenter-top > span { display: flex; align-items: center; gap: 6px; white-space: pre; }
+.slide-presenter-top > :last-child { justify-content: flex-end; }
+.slide-presenter-top b { color: #fff; font-size: var(--fs-2xl); font-weight: var(--fw-semibold); }
+.slide-presenter-top button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 32px; height: 32px; padding: 0 7px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; cursor: default; }
+.slide-presenter-top > :first-child button { padding: 0 14px 0 9px; }
+.slide-presenter-top button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.slide-presenter-top button:disabled { opacity: 0.35; }
+.slide-presenter-top svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.slide-presenter[data-strip] .slide-presenter-now { justify-content: flex-start; gap: var(--sp-3); container-type: size; }
+.slide-presenter[data-strip] .slide-play-stage { width: min(100cqw, (100cqh - 48px) * 16 / 9); }
+.slide-presenter[data-strip] .slide-presenter-now .slide-face { font-size: min(1.5cqw, (100cqh - 48px) * 0.0267); }
+.slide-presenter-time { width: min(100cqw, (100cqh - 48px) * 16 / 9); height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.slide-presenter-time span { display: block; height: 100%; border-radius: 2px; background: #fff; }
+.slide-presenter-pace { margin: 0; color: rgba(255, 255, 255, 0.7); font-size: var(--fs-md); }
+.slide-presenter[data-strip] .slide-presenter-side { gap: var(--sp-3); }
+.slide-presenter[data-strip] .slide-presenter-next { container-type: inline-size; }
+.slide-presenter[data-strip] .slide-presenter-next .slide-face { font-size: 1.5cqw; }
+.slide-presenter-strip { grid-column: 1 / -1; display: flex; justify-content: safe center; gap: 10px; padding: 5px; overflow: auto hidden; scrollbar-width: none; }
+.slide-presenter-strip button { flex: none; width: 118px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; text-align: left; container-type: inline-size; cursor: default; }
+.slide-presenter-strip .slide-face { font-size: 1.5cqw; border-radius: 6px; }
+.slide-presenter-strip button[aria-current] .slide-face { box-shadow: 0 0 0 2px #161616, 0 0 0 4px #fff; }
+.slide-presenter-strip button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.slides-format .slides-minutes { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.slides-format .slides-minutes input { box-sizing: border-box; width: 76px; height: var(--control-h); padding: 0 8px; border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; text-align: right; }
+.slide-presenter[data-strip] .slide-presenter-notes { margin-top: var(--sp-3); }

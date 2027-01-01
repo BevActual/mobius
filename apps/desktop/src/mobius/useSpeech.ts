@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SPEECH_IDLE, speechNext, speechParts, spokenText, type Speech, type SpeechEvent } from './speech';
+import { playAloud } from '../common/media/sound-devices';
 
 /** A blob: address for a `data:` sound (other addresses are kept as they are). */
 export function soundUrl(audio: string): string {
@@ -79,7 +80,7 @@ export function useSpeech(of: 'page' | 'chat' = 'chat') {
         player.onended = () => resolve(true);
         player.onpause = () => resolve(true);
         player.onerror = () => resolve(false);
-        player.play().catch(() => resolve(false));
+        playAloud(player).catch(() => resolve(false));
       });
       if (url.startsWith('blob:')) URL.revokeObjectURL(url);
       if (run.current !== mine) return;
@@ -135,7 +136,7 @@ export function useSpeech(of: 'page' | 'chat' = 'chat') {
           player.onended = () => resolve(true);
           player.onpause = () => resolve(true);
           player.onerror = () => resolve(false);
-          player.play().catch(() => resolve(false));
+          playAloud(player).catch(() => resolve(false));
         });
         if (url.startsWith('blob:')) URL.revokeObjectURL(url);
         if (run.current !== mine) return;

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { coreCall, coreHistory, crashCore, goButton, launch, startFixture, type Fixture, type Launched, showMobius } from '../harness';
+import { coreCall, coreHistory, crashCore, goTo, goToPlace, launch, startFixture, type Fixture, type Launched, showMobius } from '../harness';
 import { callsTool, dataOf, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
@@ -28,7 +28,7 @@ test.afterEach(async ({}, testInfo) => {
 /** Start the app with a pretend model already set up, so the conversation can be used straight away. */
 async function start(replies: ModelReply[], env: Record<string, string> = {}, userData?: string): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -85,7 +85,7 @@ test('with "Words in the address bar" set to ask Mobius, a question goes to the 
 });
 
 test('a tool call stops for approval, shows what will run, and carries on when allowed once', async () => {
-  await start([callsTool('clock-now'), says(['It is noon.']), callsTool('clock-now'), says(['Still noon.'])]);
+  await start([callsTool('clock-now', {}), says(['It is noon.']), callsTool('clock-now', {}), says(['Still noon.'])]);
   await say('what time is it');
   const card = mobius!.shell.getByRole('group', { name: 'Approval needed: clock.now' });
   await expect(card).toBeVisible();
@@ -106,7 +106,7 @@ test('a tool call stops for approval, shows what will run, and carries on when a
 });
 
 test('"Always allow" is remembered, so the next use does not ask', async () => {
-  await start([callsTool('clock-now'), says(['First.']), callsTool('clock-now'), says(['Second.'])]);
+  await start([callsTool('clock-now', {}), says(['First.']), callsTool('clock-now', {}), says(['Second.'])]);
   await say('time');
   await mobius!.shell.getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Always allow' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('First.');
@@ -121,7 +121,7 @@ test('"Always allow" is remembered, so the next use does not ask', async () => {
 });
 
 test('declining tells the model, and the tool never runs', async () => {
-  await start([callsTool('clock-now'), says(['Understood.'])]);
+  await start([callsTool('clock-now', {}), says(['Understood.'])]);
   await say('time');
   await mobius!.shell.getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Decline' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('Understood.');
@@ -152,7 +152,7 @@ test('a model error is shown in the conversation and does not wedge it', async (
 });
 
 test('reloading the window brings the conversation back, including a question still waiting', async () => {
-  await start([callsTool('clock-now'), says(['Done.'])]);
+  await start([callsTool('clock-now', {}), says(['Done.'])]);
   await say('time please');
   const card = mobius!.shell.getByRole('group', { name: /Approval needed/ });
   await expect(card).toBeVisible();
@@ -169,7 +169,7 @@ test('reloading the window brings the conversation back, including a question st
 });
 
 test('a new person is set up in six screens, and setup does not come back once finished', async () => {
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', newPerson: true });
+  mobius = await launch(fixture.origin + '/', { newPerson: true });
   const { shell } = mobius;
   const setup = shell.getByRole('dialog');
   const next = setup.getByRole('button', { name: 'Continue' });
@@ -204,48 +204,43 @@ test('a new person is set up in six screens, and setup does not come back once f
   await setup.getByRole('button', { name: 'Not now' }).click();
   await next.click();
   await setup.getByRole('button', { name: 'Start using Mobius' }).click();
-  await expect(setup).toHaveCount(0);
-  // Home is where a new person starts.
-  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
+  await expect(shell.getByRole('button', { name: 'Start using Mobius' })).toHaveCount(0);
+  // The Desk is where a new person starts.
+  await expect(shell.getByRole('region', { name: 'The Desk' })).toBeVisible();
   await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
 
-  // With no AI chosen, Home offers one beside the apps, and leads back to setup.
-  await showMobius(shell);
-  await shell.getByRole('button', { name: 'Set up Mobius' }).click();
+  // With no AI chosen, the Desk offers one, and leads back to setup.
+  const choose = shell.getByRole('region', { name: 'The Desk' }).getByRole('button', { name: /Choose an AI for Mobius/ }).last();
+  await choose.click();
   await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible();
   await setup.getByRole('button', { name: 'Close setup' }).click();
-  // Home keeps the apps in view and opens the choice in place.
-  await shell.getByRole('group', { name: 'Choose an AI' }).getByRole('button', { name: 'Choose an AI' }).click();
-  await expect(shell.getByRole('group', { name: 'Choose a model' })).toBeVisible();
+  await expect(choose).toBeVisible();
 
   const userData = mobius.userData;
   await mobius.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
-  await expect(mobius.shell.getByRole('group', { name: 'Choose an AI' })).toBeVisible({ timeout: 15_000 });
+  mobius = await launch(fixture.origin + '/', { userData });
+  await goToPlace(mobius.shell, 'Desk');
+  await expect(mobius.shell.getByRole('region', { name: 'The Desk' })).toContainText('Choose an AI for Mobius');
   await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
-test('Set up later leaves only Home open, and the launcher draws the row Enter opens first', async () => {
+test('Set up later leaves the Desk with nothing open, and the launcher draws the row Enter opens first', async () => {
   mobius = await launch('about:blank', { newPerson: true });
   const { shell } = mobius;
   await shell.getByRole('button', { name: 'Set up later' }).click({ timeout: 15_000 });
-  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
-  const work = shell.getByRole('complementary', { name: 'Open work' });
-  await expect(work.getByRole('tab')).toHaveCount(1);
-  await expect(work.getByRole('tab', { name: 'Home' })).toBeVisible();
+  const desk = shell.getByRole('region', { name: 'The Desk' });
+  await expect(desk).toBeVisible();
+  await expect(desk.getByRole('radio', { name: 'Open' })).toHaveCount(0);
 
-  // With no AI chosen there is no Ask row, and settings match the word too.
+  // An app's own name opens it, though asking is offered too and settings match the word.
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('notes');
-  const first = shell.getByRole('listbox', { name: 'Results' }).getByRole('option').first();
-  await expect(first).toHaveAttribute('data-kind', 'app');
-  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await expect(shell.getByRole('listbox', { name: 'Results' }).getByRole('option', { selected: true })).toHaveAttribute('data-kind', 'app');
 
   // Opened, the Browser's empty page is work like any other.
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('browser');
   await shell.keyboard.press('Enter');
-  await expect(work.getByRole('tab')).toHaveCount(2);
-  await expect(work.getByRole('tab', { name: 'Browser' })).toBeVisible();
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'browser');
 });
 
 test('a saved model that cannot be set up offers the model choice, not a Connecting that never ends', async () => {
@@ -253,36 +248,34 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
   // model cannot be set up, and the person chooses again.
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   fs.writeFileSync(path.join(userData, 'agent-settings.json'), JSON.stringify({ baseUrl: 'ftp://models.example/v1', model: 'gone', system: '', maxSteps: 25, keyStored: false }));
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
+  mobius = await launch(fixture.origin + '/', { userData });
   await expect(mobius.shell.getByRole('group', { name: 'Choose a model' })).toBeVisible({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('heading', { name: 'Connecting…' })).toHaveCount(0);
   expect((await mobius.shell.evaluate(() => window.mobius.agent.getSettings())).setupFailed).toBe(true);
 });
 
-test('with no AI, Home shows your apps and offers the choice in place, and the Ask box says the app works without one', async () => {
+test('with no AI, the Desk offers the choice and every app, and the Ask box says the app works without one', async () => {
   model = await startModel([says(['Configured.'])]);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   fs.mkdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Launch day.md'), '# Launch day\n\nBring the banner.\n');
   mobius = await launch(fixture.origin + '/', { openMobius: false, userData });
   const { shell } = mobius;
-  await goButton(shell).click();
+  await shell.keyboard.press('Control+k');
   const launcher = shell.getByRole('dialog', { name: 'Launcher' });
   const find = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
-  // A setting called exactly what was typed comes before an app that only has the word among its others (Money).
+  // A setting called exactly what was typed comes before an app that only has the word among its others (Finance).
   await find.fill('accounts');
   await expect(launcher.getByRole('option').first()).toContainText('Settings');
   // A note's whole name comes before the settings that only share a word with it.
   await find.fill('Launch day');
   await expect(launcher.getByRole('option', { selected: true })).toContainText('Launch day');
   await expect(launcher.getByRole('option', { selected: true })).toContainText('Note');
-  await find.fill('Home');
-  await shell.keyboard.press('Enter');
-  const apps = shell.getByRole('group', { name: 'Open an app' });
-  await expect(apps.getByRole('button', { name: 'All apps' })).toBeVisible({ timeout: 15_000 });
-  // No field that would take no typing, and nothing hides the apps.
+  await shell.keyboard.press('Escape');
+  await goToPlace(shell, 'Desk');
+  await expect(shell.getByRole('region', { name: 'The Desk' })).toContainText('Choose an AI for Mobius');
   await expect(composer()).toHaveCount(0);
-  await apps.getByRole('button', { name: 'Notes', exact: true }).click();
+  await goTo(shell, 'Notes');
   await shell.getByRole('button', { name: 'Ask Mobius', exact: true }).click();
   const box = shell.getByRole('dialog', { name: 'Ask Mobius' });
   await expect(box).toContainText('Notes works without an AI');
@@ -297,7 +290,7 @@ test('with no AI, Home shows your apps and offers the choice in place, and the A
 
 test('settings: the model can be set up from the panel, survives a restart, and the key stays out of sight', async () => {
   model = await startModel([says(['Configured.']), says(['Still configured.'])]);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
   await mobius.shell.getByRole('group', { name: 'Choose a model' }).getByRole('button', { name: 'Custom server…' }).click({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toBeVisible();
   await expect(composer()).toHaveCount(0);
@@ -318,7 +311,7 @@ test('settings: the model can be set up from the panel, survives a restart, and 
 
   const userData = mobius.userData;
   await mobius.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
+  mobius = await launch(fixture.origin + '/', { userData });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await say('hello again');
   // The earlier conversation is kept across the restart, so both replies are there.
@@ -327,7 +320,7 @@ test('settings: the model can be set up from the panel, survives a restart, and 
 });
 
 test('settings the core refuses are explained and not saved', async () => {
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
   await mobius.shell.getByRole('group', { name: 'Choose a model' }).getByRole('button', { name: 'Custom server…' }).click({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toBeVisible();
   await mobius.shell.getByLabel('Server address').fill('http://example.com/v1');
@@ -354,7 +347,7 @@ test('if the core restarts, the agent is set up again by itself', async () => {
 test('a web page cannot reach the agent, and the shell cannot call the core directly', async () => {
   await start([says(['x'])]);
   const keys = await mobius!.shell.evaluate(() => Object.keys(window.mobius).sort());
-  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'circuits', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'float', 'follow', 'foresight', 'forms', 'googleDrive', 'history', 'live', 'liveBar', 'mail', 'media', 'meeting', 'memory', 'menu', 'messages', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'papers', 'passwords', 'pdf', 'phone', 'photos', 'pieces', 'platform', 'play', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'recording', 'recordings', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'settingsByMobius', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'ways', 'wiki', 'window', 'windows']);
+  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'backup', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'circuits', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'float', 'follow', 'foresight', 'forms', 'googleDrive', 'health', 'history', 'lab', 'live', 'liveBar', 'lock', 'made', 'mail', 'maps', 'media', 'meeting', 'memory', 'menu', 'messages', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'papers', 'passwords', 'pdf', 'phone', 'photos', 'pieces', 'platform', 'play', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'recording', 'recordings', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'settingsByMobius', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'taken', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'ways', 'wiki', 'window', 'windows']);
   const coreKeys = await mobius!.shell.evaluate(() => Object.keys(window.mobius.core).sort());
   expect(coreKeys).toEqual(['getStatus', 'onStatus']);
   const outcomes = await mobius!.shell.evaluate(async () => ({
@@ -371,7 +364,7 @@ test('a web page cannot reach the agent, and the shell cannot call the core dire
 });
 
 test('while the agent waits for a person, the core still answers other requests', async () => {
-  await start([callsTool('clock-now'), says(['Done.'])]);
+  await start([callsTool('clock-now', {}), says(['Done.'])]);
   await say('time');
   await expect(mobius!.shell.getByRole('group', { name: /Approval needed/ })).toBeVisible();
   const ping = await coreCall<{ protocol: number }>(mobius!.app, 'core.ping');
@@ -448,7 +441,7 @@ test('reading a page returns its text marked as untrusted, and instructions insi
 
 test('the agent can list tabs, and addresses that are not plain web addresses never reach you as a question', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([
-    callsTool('browser-tabs'), says(['One tab.']),
+    callsTool('browser-tabs', {}), says(['One tab.']),
     callsTool('browser-open', { url: 'file:///C:/Windows/win.ini' }), says(['That did not work.']),
   ]);
   await say('what is open');
@@ -463,7 +456,7 @@ test('the agent can list tabs, and addresses that are not plain web addresses ne
 });
 
 test('the core still knows the browser tools after it restarts', async () => {
-  await start([says(['x']), callsTool('browser-tabs'), says(['ok'])]);
+  await start([says(['x']), callsTool('browser-tabs', {}), says(['ok'])]);
   await say('hi');
   await expect(log().locator('.msg.assistant')).toHaveText('x');
   await crashCore(mobius!.app);

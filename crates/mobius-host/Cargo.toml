@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
+mobius-apps = { path = "../mobius-apps" }
+mobius-center = { path = "../mobius-center" }
+mobius-code = { path = "../mobius-code" }
+mobius-database = { path = "../mobius-database" }
+mobius-mail = { path = "../mobius-mail" }
 serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }
@@ -15,8 +21,6 @@ mobius-sync = { path = "../mobius-sync" }
 # The switch that keeps a person's computers in step (docs/design/one-switch.md): the server, and the line to it.
 mobius-server = { path = "../mobius-server" }
 mobius-computers = { path = "../mobius-computers" }
-# What this computer is called. Apache-2.0.
-gethostname = "1"
 mobius-phone = { path = "../mobius-phone" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
@@ -41,17 +45,13 @@ base64 = "0.22"
 # computer.look: a picture of another program's window, sent to the model (MIT/Apache, already in the build).
 png = "0.18"
 percent-encoding = "2"
+# A folder others can repeat is tried in an empty one (apps/docs/repeat.rs).
+tempfile = "3"
 url = "2"
 # Passwords (Apps lead): KeePass .kdbx vaults. MIT; its crypto crates are MIT/Apache.
 keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
 zeroize = "1"
 uuid = "1"
-# Which names belong to one owner (the public suffix list), for the sign-in codes that come by email. MIT or Apache-2.0.
-psl = "2"
-# Ad and tracker blocking (ad_block.rs): Brave's matching engine, MPL-2.0, used as it is.
-adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
-# Code's project search: patterns the person types (already in the build through other crates).
-regex = "1"
 ureq.workspace = true
 rusqlite = { workspace = true, features = ["limits", "hooks"] }
 getrandom = "0.3"
@@ -59,16 +59,11 @@ sha1 = "0.11"
 ruzstd = "0.8"
 sha2 = "0.11"
 ring = "0.17"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 dirs = "6"
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 trash = "5"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-webpki-roots = "1"
-mail-parser = "0.11.9"
-# Mail (marked): a message written with **bold**, links and lists goes out as HTML too.
-pulldown-cmark = { version = "0.13", default-features = false }
-lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls", "ring", "webpki-roots"] }
 sys-locale = "0.3"
 # Matrix end-to-end encryption: the Olm/Megolm state machine on our own client, its store encrypted at rest.
 matrix-sdk-crypto = "0.19.1"
@@ -77,10 +72,7 @@ ruma = { version = "0.17", features = ["client-api-c"] }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread"] }
 grammers-client = { version = "0.12", default-features = false }
 grammers-session = { version = "0.12", default-features = false, features = ["serde"] }
-# Reading extension packages (.vsix) from Open VSX for their snippets (code_extensions.rs); also builds a stand-in
-# sound program release in the local sound tests.
-# Terminal: real terminals (a pty on Unix, ConPTY on Windows) so full-screen programs, prompts and ssh work. MIT.
-portable-pty = "0.9"
+# Anki's decks and a board's maker's files; also builds a stand-in sound program release in the local sound tests.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [features]
@@ -89,7 +81,6 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 dev-bridge = []
 
 [dev-dependencies]
-tempfile = "3"
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]

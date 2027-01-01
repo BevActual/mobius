@@ -88,7 +88,7 @@ export const channels = {
 
 export type CoreStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
-export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
+export type Shortcut = 'launcher' | 'desk' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
 
 export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
 
@@ -285,6 +285,8 @@ export interface AboutInfo {
   arch: string;
   core: { version: string; protocol: number } | null;
   dataFolder: string;
+  /** This start opened what an earlier version kept, and no copy of it could be made first. */
+  uncopied?: boolean;
 }
 
 const MAX_DIMENSION = 20000;
@@ -304,6 +306,8 @@ export interface UpdateInfo {
   status: string;
   current: string;
   version?: string;
+  /** Ready, but the installer did not start when it was tried: why. */
+  problem?: string;
   percent?: number;
   checkedMs?: number;
 }
@@ -561,6 +565,9 @@ export interface ShellBridge {
     push(path: string, client: string, version: number, steps: unknown[]): Promise<{ ok: boolean; version?: number }>;
     since(path: string, version: number): Promise<{ ok: true; version: number; steps: unknown[]; clients: string[]; reset?: boolean; base?: unknown } | { ok: false; error?: string }>;
     compact(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean }>;
+    /** What the file held when the owner last read or wrote it (null when never said), and saying so. */
+    file(path: string): Promise<{ text: string | null }>;
+    fileIs(path: string, text: string): Promise<unknown>;
     leave(path: string, client: string): Promise<unknown>;
     alive(clients: string[]): Promise<unknown>;
     onSteps(listener: (s: { path: string; version: number; steps: unknown[]; clients: string[] }) => void): () => void;

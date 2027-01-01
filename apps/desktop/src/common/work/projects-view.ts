@@ -2,6 +2,7 @@ import type { CalendarEvent, ConversationInfo, ProjectHealth, ProjectInfo, Proje
 import { relativeTime } from '../time/relative-time';
 import { localDate } from '../time/calendar-view';
 import type { HubTarget } from './search-hub';
+import { placeOf } from '../../things';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -112,35 +113,15 @@ export function dayOf(text: string | undefined): Date | null {
 export const milestoneLine = (m: { target?: string; done: boolean }, now: Date) => targetLine(m.target, m.done ? 'completed' : 'started', now);
 
 
-/** What Home shows of the space the window is in: its name, one line on its goal when it has one, and what it holds. */
-export interface SpaceOnHome { id: string; name: string; /** Its Tasks list, where it has one. */ list?: string; line: string; late: boolean; things: { id: string; app: string; ref: string; label: string }[]; threads: { id: string; title: string; line: string }[]; links: { id: string; title: string; url: string; host: string }[] }
-/**
- * A space for Home (docs/design/spaces.md): the things it holds in the order they were added, its threads newest
- * first, and its links. The line says where its goal stands ("In progress · due Jan 12 · late") and is empty for a
- * space with no status and no day: a space need not have a goal.
- */
-export function spaceOnHome(project: ProjectInfo, conversations: readonly ConversationInfo[], now: Date): SpaceOnHome {
-  const due = targetLine(project.target, project.status, now);
-  const line = [project.status ? statusName(project.status) : '', due ? `due ${due.text === 'Today' || due.text === 'Tomorrow' ? due.text.toLowerCase() : due.text}` : '', due?.late ? 'late' : ''].filter(Boolean).join(' · ');
-  const host = (url: string) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
-  return {
-    id: project.id, name: project.name, ...(project.list ? { list: project.list } : {}), line, late: due?.late ?? false,
-    things: (project.items ?? []).map((i) => ({ ...i })),
-    threads: projectThreads(project, conversations).map((t) => ({ id: t.id, title: t.info?.title.trim() || 'New chat', line: threadLine(t.info, now.getTime()) })),
-    links: (project.links ?? []).map((l) => ({ ...l, host: host(l.url) })),
-  };
-}
 
-/** Where a thing kept in a space is in the workspace, from the reference that opens it: null for what is no file there. */
+/** The file a thing kept in a space is drawn from: null for what is no file. Which thing it is, keyOf in things.ts says. */
 export function pathOfRef(ref: string): string | null {
-  try {
-    const r = JSON.parse(ref) as { app?: string; path?: string; workbook?: string; sheet?: string };
-    if (r.app === 'sheets' && r.workbook) return `sheets/${r.workbook}/${r.sheet ?? 'Sheet 1'}.csv`;
-    const folder = r.app ? FOLDERS[r.app] : undefined;
-    return folder && r.path ? `${folder}/${r.path}` : null;
-  } catch { return null; }
+  const place = placeOf(ref);
+  if (place === null) return null;
+  const { app, sheet } = JSON.parse(ref) as { app: string; sheet?: string };
+  // A workbook is drawn from one of its sheets, and a list of tasks not from its file.
+  return app === 'sheets' ? `${place}/${sheet ?? 'Sheet 1'}.csv` : app === 'tasks' ? null : place;
 }
-const FOLDERS: Partial<Record<string, string>> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', research: 'research', reader: 'reading', studio: 'studio', scene: 'scene', cad: 'cad' };
 
 /**
  * Whether a calendar is a space's: they have the same name, or one name begins with the other ("Kestrel P2" and
@@ -151,6 +132,11 @@ export function calendarOf(calendar: string, space: string): boolean {
   return a.length > 0 && a.every((word, i) => word === b[i]) && (a.length === b.length || a.length > 1);
 }
 
+/** Told when an event is made from words in a message or a note: the space on screen holds it. */
+export const EVENT_MADE = 'mobius:event-made';
+export const EVENT_GONE = 'mobius:event-gone';
+export const eventTarget = (e: Pick<CalendarEvent, 'id' | 'start'>) => ({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }) as const;
+
 /** Something ahead in a space: an event, a task's day, a milestone's, or the day the whole of it is due. */
 export interface ComingUp { key: string; app: 'calendar' | 'tasks'; name: string; text: string; at: Date; /** Its hour counts, not its day alone. */ timed: boolean; target: HubTarget }
 
@@ -159,10 +145,11 @@ export function comingUp(project: ProjectInfo, tasks: readonly TaskItem[], event
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const out: ComingUp[] = [];
   const seen = new Set<string>();
+  const kept = new Set((project.items ?? []).filter((i) => i.app === 'calendar').map((i) => { try { return (JSON.parse(i.ref) as { event?: string }).event; } catch { return undefined; } }));
   for (const e of [...events].sort((a, b) => localDate(a.start).getTime() - localDate(b.start).getTime())) {
     const at = localDate(e.start);
     // A repeating event is one thing ahead: its next time.
-    if (!calendarOf(e.calendar, project.name) || seen.has(e.id) || (e.allDay ? at < today : at < now)) continue;
+    if (!(calendarOf(e.calendar, project.name) || kept.has(e.id)) || seen.has(e.id) || (e.allDay ? at < today : at < now)) continue;
     seen.add(e.id);
     out.push({ key: `event:${e.id}`, app: 'calendar', name: e.title || 'Event', text: e.location || 'Calendar', at, timed: !e.allDay, target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } });
   }

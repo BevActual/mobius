@@ -1,0 +1,25 @@
+[package]
+name = "mobius-database"
+description = "Database: the tables, what links them, what is worked out, and the lists that merge between computers"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mobius-apps = { path = "../mobius-apps" }
+mobius-save = { path = "../mobius-save" }
+mobius-workspace = { path = "../mobius-workspace" }
+serde_json.workspace = true
+base64 = "0.22"
+rusqlite = { workspace = true, features = ["limits", "hooks"] }
+getrandom = "0.3"
+
+[dev-dependencies]
+mobius-sync = { path = "../mobius-sync" }
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { BRUSHES, BRUSH_GROUPS, brushById, brushGroup, dabsAlong, hexOf, hexToRgb, hsvToHex, rgbToHsv, SWATCHES, type BrushMedia, type BrushPreset, type BrushSettings, type Dab } from './paint-doc';
 import { beginMedia, loadBrush, runMedia, stampDabs } from './paint-brush';
 import { Button, Popover, PopoverTitle, Slider, Switch, TextField } from '../../ui';
@@ -57,7 +57,16 @@ const mediaSliders = (medium: BrushMedia['medium']): readonly { key: 'bristles' 
   medium === 'oil' ? [{ key: 'bristles', label: 'Bristles' }, { key: 'mix', label: 'Mixing' }, { key: 'body', label: 'Thickness' }, { key: 'paper', label: 'Canvas' }]
     : medium === 'wash' ? [{ key: 'mix', label: 'Spread' }, { key: 'paper', label: 'Paper' }] : [{ key: 'paper', label: 'Paper' }];
 
-export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: BrushPick; color?: string; onChange: (b: Partial<BrushPick>) => void }) {
+export function BrushPicker({ brush, color = '#1f2430', onChange, trigger, ...place }: {
+  brush: BrushPick;
+  color?: string;
+  onChange: (b: Partial<BrushPick>) => void;
+  /** Its button, given the brush's name, where it isn't the one in the bar. */
+  trigger?: (name: string) => ReactElement;
+  side?: 'right';
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const preset = brushById(brush.preset);
   const media = preset.media ? brush.media ?? preset.media : null;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -65,7 +74,8 @@ export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: Bru
     <Popover
       label="Brush"
       className="paint-brush-pop"
-      trigger={<button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title={`Brush: ${preset.name}`}><StrokePreview settings={brush} color={color} inBar />{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
+      {...place}
+      trigger={trigger ? trigger(preset.name) : <button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title={`Brush: ${preset.name}`}><StrokePreview settings={brush} color={color} inBar />{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
     >
       <div role="radiogroup" aria-label="Brushes">
         {BRUSH_GROUPS.map((group) => (
@@ -107,7 +117,7 @@ export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: Bru
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-export function ColorPicker({ color, recent, onChange }: { color: string; recent: readonly string[]; onChange: (color: string) => void }) {
+export function ColorPicker({ color, recent, onChange, side = 'bottom' }: { color: string; recent: readonly string[]; onChange: (color: string) => void; side?: 'bottom' | 'right' }) {
   const rgb = hexToRgb(color) ?? [0, 0, 0];
   const fromColor = rgbToHsv(rgb[0], rgb[1], rgb[2]);
   // Hue is kept apart from the colour, so dragging to grey or black doesn't lose it.
@@ -162,6 +172,7 @@ export function ColorPicker({ color, recent, onChange }: { color: string; recent
     <Popover
       label="Color picker"
       className="paint-color-pop"
+      side={side}
       trigger={<button type="button" className="paint-color-trigger" aria-label="Color" title="Color" style={{ background: color }} />}
     >
       <div

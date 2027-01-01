@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, runTool, webPage, coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from '../../harness';
+import { barTools, runTool, webPage, coreCall, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 import { startOpenVsx } from '../../fake-openvsx';
 
@@ -57,8 +57,8 @@ const option = async (name: string) => {
   await shell().getByRole('menu', { name: 'Editor options' }).getByRole('menuitemcheckbox', { name }).click();
   await expect(shell().getByRole('menu', { name: 'Editor options' })).toHaveCount(0);
 };
-/** The Tests panel, from the Run tab: it is not on screen until asked for or a run starts. */
-const openTests = async () => { await codeTab('Run'); await expect(tests()).toBeVisible(); await codeTab('Write'); };
+/** The Tests panel, from the foot: it is not on screen until asked for or a run starts. */
+const openTests = async () => { if (!(await tests().isVisible())) await foot().locator('.code-foot-tests').click(); await expect(tests()).toBeVisible(); };
 const addProject = async (name: string) => {
   // With no project open the list offers it; with one, Add in the bar does.
   const row = shell().getByRole('button', { name: 'Add a project' });
@@ -70,24 +70,31 @@ const addProject = async (name: string) => {
     await shell().getByRole('menu', { name: 'Add' }).getByRole('menuitem', { name }).click();
   }
 };
-/** Code's tools in the top bar, and one of its ways of working (Write, Changes, Run). */
+/** Code's tools in the top bar, and the capsule at the foot: Run and its ways, the tests, the changes and the terminal. */
 const bar = () => barTools(shell());
+const foot = () => shell().getByRole('toolbar', { name: 'Run and check' });
+/** One of the other ways to run: the debugger, the page, the console. */
+const way = async (name: string | RegExp) => {
+  await foot().getByRole('button', { name: 'Ways to run' }).click();
+  await shell().getByRole('menuitem', { name }).or(shell().getByRole('menuitemcheckbox', { name })).first().click();
+};
+/** Under the file's name: Split and Compare, the panels, other projects. */
+const underName = async (name: string | RegExp) => {
+  await shell().getByRole('button', { name: /^File: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name }).or(shell().getByRole('menuitem', { name })).first().click();
+};
 /** Beside another app Code has the tool row and its tabs. */
-const strip = () => shell().locator('.context-strip');
-const stripTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
-const codeTab = (name: 'Write' | 'Changes' | 'Run') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: new RegExp(`^${name}`) }).click();
-/** The Changes list, with the branch, the commit and the push: at the left in Changes. */
-const changesList = async () => { await codeTab('Changes'); return shell().getByRole('region', { name: 'Changes' }); };
+/** The Changes list, with the branch, the commit and the push, from the foot. */
+const changesList = async () => {
+  const button = foot().getByRole('button', { name: /changes?$/ });
+  if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
+  return shell().getByRole('complementary', { name: 'Changes', exact: true });
+};
 /** Another project, from the file's name. */
 const openProject = async (name: string) => { await shell().getByRole('button', { name: /^File: / }).click(); await shell().getByRole('menuitemcheckbox', { name, exact: true }).click(); };
 const newFile = async () => { await bar().getByRole('button', { name: 'Add', exact: true }).click(); await shell().getByRole('menuitem', { name: 'New file…' }).click(); };
-/** A panel, from the way of working it belongs to, or from the file's name. */
-const PANEL_IN: Record<string, 'Changes' | 'Run'> = { Console: 'Run', History: 'Changes', 'Pull requests': 'Changes', 'Local history': 'Changes' };
-const panel = async (name: string) => {
-  if (PANEL_IN[name]) { await codeTab(PANEL_IN[name]); await bar().getByRole('button', { name, exact: true }).click(); await codeTab('Write'); return; }
-  await shell().getByRole('button', { name: /^File: / }).click();
-  await shell().getByRole('menuitemcheckbox', { name, exact: true }).click();
-};
+/** A panel, from the file's name; the console is one of the ways to run. */
+const panel = (name: string) => (name === 'Console' ? way('Console') : underName(new RegExp(`^${name}`)));
 const files = (): Locator => shell().getByRole('tree', { name: 'Files in offsite-planner' });
 const tests = (): Locator => shell().getByRole('region', { name: 'Tests' });
 // Git puts a file back by writing it anew, so for a moment it may not be there: read as null, and polled again.
@@ -220,7 +227,8 @@ console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
   const log = shell().getByRole('log', { name: 'Conversation' });
   await expect(log.locator('.msg.user')).toContainText('The tests of the Code project "offsite-planner" fail. Failing:');
   await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
-  await expect(log.locator('.msg.assistant')).toContainText('shares now add back');
+  // It runs the tests twice first, each a program of its own: over 6 s on a slow Windows machine.
+  await expect(log.locator('.msg.assistant')).toContainText('shares now add back', { timeout: 20_000 });
   await expect(tests().getByRole('status')).toContainText('Passed');
   await expect(tests().getByRole('status')).toContainText('run by Mobius');
 
@@ -579,15 +587,18 @@ test('the editor has many cursors, moves lines, places the cursor with the point
   await shell().getByRole('combobox', { name: 'File to open' }).fill('long.js');
   await shell().keyboard.press('Enter');
   const big = shell().getByRole('textbox', { name: 'Contents of src/long.js' });
-  await expect(big).toHaveValue(`${long}\n`);
+  // The field under it holds the lines round the cursor, not all 20,000: the browser lays out all it holds at each key.
+  await expect(big).toHaveValue(`${long.split('\n').slice(0, 200).join('\n')}\n`);
   expect(await shell().locator('.ed-line').count()).toBeLessThan(200);
   await big.focus();
   await shell().keyboard.press('Control+End');
   const started = Date.now();
   await shell().keyboard.type('done');
-  await expect(big).toHaveValue(`${long}\ndone`);
+  await expect(big).toHaveValue(/(^|\n)done$/);
   expect(Date.now() - started).toBeLessThan(3_000);
   await expect(shell().getByText('Ln 20001, Col 5')).toBeVisible();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(project, 'src', 'long.js'), 'utf8') === `${long}\ndone`).toBe(true);
 });
 
 const servePreview = async (): Promise<string> => {
@@ -663,24 +674,15 @@ test('the preview page opens as a tab in the Browser beside Code, once', { tag: 
 test('the preview shows at a phone\'s width or dark from Screen, and back as it was', { tag: '@shell', annotation: { type: 'needs the shell', description: 'the browser\'s tabs are the shell\'s' } }, async () => {
   fs.writeFileSync(path.join(project, 'index.html'), '<title>Offsite</title>\n<h1>Offsite planner</h1>\n');
   await start();
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Preview' }).click();
+  await way('Show the page beside');
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
-  // Screen: the preview shows at a phone's width, dark, and back to full width with the page's own colours.
-  await stripTab('Run');
-  await strip().getByRole('button', { name: 'Screen' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Phone · 390' }).click();
-  await expect(strip().getByRole('button', { name: 'Phone' })).toBeVisible();
-  await strip().getByRole('button', { name: 'Phone' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Dark' }).click();
-  await expect(strip().getByRole('button', { name: 'Phone · Dark' })).toBeVisible();
+  // Ways to run has the screens: the preview shows at a phone's width, dark, and back to full width with the page's own colours.
+  await way('Phone · 390');
+  await way('Dark');
   const emulation = () => shell().evaluate(async () => (await window.mobius.browser!.getState()).tabs.map((t) => t.emulation ?? null).filter(Boolean));
   await expect.poll(emulation).toEqual([{ width: 390, colorScheme: 'dark' }]);
-  await strip().getByRole('button', { name: 'Phone · Dark' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Full width' }).click();
-  await strip().getByRole('button', { name: 'Dark' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: "The page's own colors" }).click();
-  await expect(strip().getByRole('button', { name: 'Screen' })).toBeVisible();
+  await way('Full width');
+  await way("The page's own colors");
   await expect.poll(emulation).toEqual([]);
 });
 
@@ -1098,11 +1100,8 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   fs.writeFileSync(path.join(project, 'index.html'), '<title>Offsite</title>\n<main>\n  <h1 class="hero">Offsite planner</h1>\n</main>\n<script src="app.js"></script>\n');
   await start();
   const code = shell().getByRole('region', { name: 'Code' });
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Preview' }).click();
+  await way('Show the page beside');
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
-  await stripTab('Run');
-  await expect(strip().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
   const url = await shell().evaluate(async () => { const got = await window.mobius.code!.preview!('offsite-planner'); return 'url' in got ? got.url : ''; });
   // The page, as any browser shows it: its error comes to Code, and Go to it opens the line.
   const page = await webPage(mobius!.app);
@@ -1121,9 +1120,7 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await shell().keyboard.press('Control+s');
   await expect.poll(() => loads).toBeGreaterThan(0);
   // Pick: the person clicks the heading on the page, and Go to code opens it where it is written.
-  await stripTab('Run');
-  await strip().getByRole('button', { name: 'Pick' }).click();
-  await expect(strip().getByRole('button', { name: 'Pick' })).toHaveAttribute('aria-pressed', 'true');
+  await way('Pick something on the page');
   await page.locator('h1').click();
   const picked = code.getByRole('status').filter({ hasText: 'Picked' });
   await expect(picked).toContainText('<h1> “Offsite planner” on index.html');
@@ -1138,8 +1135,7 @@ test('the editor splits: the same file shows in both, another file opens beside 
   const code = shell().getByRole('region', { name: 'Code' });
   const main = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(main).toHaveValue(BUDGET);
-  await codeTab('Write');
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   const side = shell().getByRole('region', { name: 'Second editor: src/budget.js' });
   await expect(side).toBeVisible();
   await expect(main).toHaveCount(2);
@@ -1401,7 +1397,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await expect(history.getByRole('button', { name: /tests\/budget\.test\.js/ })).toBeVisible();
 
   // Switching back to main brings its files back, in the editor too.
-  await codeTab('Changes');
+  await changesList();
   await bar.getByRole('button', { name: /^Branch: split-cents-exactly/ }).click();
   await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'main', exact: true }).click();
   // When the switch does not happen, say what git and Code said, so a failure on another system can be read.
@@ -1531,8 +1527,7 @@ test('a program is debugged: a breakpoint set in the gutter stops it, its variab
   // A click on line 4's number sets a breakpoint there.
   await code.locator('.ed-n[title="Click to stop here when debugging (line 4)"]').click();
   await expect(code.getByLabel('Breakpoint at line 4')).toBeVisible();
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Debug', exact: true }).click();
+  await way('Debug this file');
   const panel = shell().getByRole('region', { name: 'Debug', exact: true });
   await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in main, main.c line 4', { timeout: 30_000 });
   await expect(code.getByLabel('Paused at line 4')).toBeVisible();
@@ -1550,7 +1545,7 @@ test('a program is debugged: a breakpoint set in the gutter stops it, its variab
   await shell().getByRole('toolbar', { name: 'Debugging' }).getByRole('button', { name: 'Continue' }).click();
   await expect(console_.getByLabel('Program output')).toContainText('total 10');
   await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
-  await expect(bar().getByRole('button', { name: 'Debug', exact: true })).toBeVisible();
+  await expect(foot().getByRole('button', { name: 'Run', exact: true })).toBeVisible();
   // The breakpoint stays for the next time, and the panel lists it.
   await expect(panel.getByRole('list', { name: 'Breakpoints' })).toContainText('main.cline 4');
 });
@@ -1566,8 +1561,7 @@ test('a JavaScript program is debugged in Node: it stops in another file\'s brea
   await shell().getByRole('combobox', { name: 'File to open' }).fill('run.js');
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('textbox', { name: 'Contents of scripts/run.js' })).toBeVisible();
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Debug', exact: true }).click();
+  await way('Debug this file');
   const panel = shell().getByRole('region', { name: 'Debug', exact: true });
   await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in splitTotal, budget.js line 4', { timeout: 30_000 });
   // Where it stopped comes into view, in its own file.
@@ -1748,7 +1742,7 @@ test('part of a file is staged and committed, the last commit amended, a branch 
   fs.writeFileSync(path.join(project, 'more.txt'), 'more\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'Add more');
-  await codeTab('Changes');
+  await changesList();
   await bar.getByRole('button', { name: /^Branch: extras/ }).click({ timeout: 10_000 });
   await bar.getByRole('button', { name: 'Rebase extras onto main' }).click({ force: true });
   await bar.getByRole('group', { name: 'Rebase extras onto main?' }).getByRole('button', { name: 'Rebase' }).click();
@@ -2017,7 +2011,7 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
   await shell().keyboard.press('Enter');
   await expect(consoleOut).toContainText('typed-here', { timeout: 15_000 });
   // One that keeps running starts beside, with Stop; Run… in the bar opens the list too.
-  await bar().getByRole('button', { name: 'Run…', exact: true }).click();
+  await way('Run something else…');
   await picker.getByRole('option', { name: /npm run dev/ }).click();
   const running = shell().getByRole('list', { name: 'Running' });
   await expect(running).toContainText('npm run dev');
@@ -2039,7 +2033,7 @@ test('inline blame shows who last changed the cursor\'s line, and a click opens 
   git('commit', '-q', '-m', 'Another file');
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
-  await expect(editor).toContainText('// in cents');
+  await expect(editor).toHaveValue(/\/\/ in cents/);
   await editor.focus();
   await shell().keyboard.press('Control+Home');
   await shell().keyboard.press('ArrowDown');
@@ -2523,34 +2517,6 @@ test('Emmet writes out an abbreviation on Tab in HTML, and pasted lines fit the 
   await expect(editor).toHaveValue(/\n {4}<p>\n {6}Hi\n {4}<\/p>/);
 });
 
-test('the top bar’s ways of working: Write has the files, Run opens the tests and the console, Changes what is different', async () => {
-  await start();
-  await resizeWindow(mobius!.app, 1440, 900);
-  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Write', 'Changes', 'Run']);
-  const shot = async (name: string) => {
-    if (!process.env.MOBIUS_SCREENS) return;
-    await shell().waitForTimeout(400);
-    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `code-${name}.png`) });
-  };
-  await shot('write');
-  // Run brings up the Tests panel, not on screen before, and the Console beside it.
-  await expect(tests()).toHaveCount(0);
-  await codeTab('Run');
-  await expect(tests()).toBeVisible();
-  await bar().getByRole('button', { name: 'Console' }).click();
-  await expect(shell().getByRole('tab', { name: 'Console' })).toHaveAttribute('aria-selected', 'true');
-  await shot('run');
-  await codeTab('Changes');
-  await shot('changes');
-  // Each way of working has its own tools, and its own list at the left.
-  await expect(bar().getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
-  await expect(files()).toHaveCount(0);
-  await expect(shell().getByText('This project isn’t a Git repository')).toBeVisible();
-  await codeTab('Write');
-  await expect(bar().getByRole('button', { name: 'Search', exact: true })).toBeVisible();
-  await expect(files()).toBeVisible();
-});
-
 test('Mobius’s changes: every file a turn changed shows together, one can be put back, and Keep all keeps the rest', async () => {
   await start([
     callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
@@ -2565,9 +2531,10 @@ test('Mobius’s changes: every file a turn changed shows together, one can be p
   await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log.locator('.msg.assistant').last()).toContainText('added extra.js');
 
-  // The open file's change says the turn changed more, and shows them all.
+  // The open file shows its own change, and the bar shows them all.
   const change = shell().getByRole('region', { name: 'Suggested change' });
-  await change.getByRole('button', { name: 'All 2 files' }).click();
+  await expect(change).toBeVisible();
+  await bar().getByRole('button', { name: /^Mobius's changes/ }).click();
   const review = shell().getByRole('region', { name: "Mobius's changes" });
   await expect(review.locator('.code-turn-title')).toContainText('2 files');
   const budgetFile = review.getByRole('region', { name: 'src/budget.js' });
@@ -2604,8 +2571,7 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
     callsTool('files-edit', { path: `code/${worktree}/src/budget.js`, old: OLD_LINE, new: NEW_LINE }),
     says(['Split the cents exactly.']),
   ]);
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Background task…' }).click();
+  await way('Background task…');
   const box = shell().getByRole('textbox', { name: 'New background task' });
   await expect(box).toBeFocused();
   await box.fill('Split the cents exactly');
@@ -2617,7 +2583,7 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'code', worktree, 'src', 'budget.js'))).toBe(true);
   // Changing a file asks, as anywhere: the row says it needs the person, and Chat shows the question.
   await expect(row).toContainText('Needs you');
-  await row.getByRole('button', { name: 'Chat' }).click();
+  await row.getByRole('button', { name: 'Thread' }).click();
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(row).toContainText('1 change on mobius/split-the-cents-exactly, to commit');
@@ -2695,10 +2661,9 @@ test('Clone repository copies a repository from its address into a new project a
 
 test('up to four editors sit side by side: Split adds one, a tab dragged onto an editor opens there, F6 goes round them all', async () => {
   await start();
-  await codeTab('Write');
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   const third = shell().getByRole('region', { name: 'Third editor: src/budget.js' });
   await expect(third).toBeVisible();
   // Ctrl+P in the third editor opens a file there.
@@ -2708,12 +2673,15 @@ test('up to four editors sit side by side: Split adds one, a tab dragged onto an
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' })).toBeVisible();
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' })).toBeVisible();
   // A new editor takes the keyboard once its file is read.
   await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' }).locator('.ed-input')).toBeFocused();
   // Four is the most.
-  await expect(bar().getByRole('button', { name: 'Split' })).toBeDisabled();
+  await shell().getByRole('button', { name: /^File: / }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Close file' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Split the editor' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-four-editors.png') });
   // F6 goes round all four.
   const inputs = shell().locator('.code-main .code-pane .ed-input');
@@ -2735,8 +2703,7 @@ test('up to four editors sit side by side: Split adds one, a tab dragged onto an
 
 test('Zen mode shows the open file alone, centered, and Esc leaves it', async () => {
   await start();
-  await codeTab('Write');
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Zen mode');
@@ -2974,8 +2941,7 @@ test('several folders open together: one file list, tabs that keep what is typed
   await expect(usesEditor).toBeVisible();
 
   // A tab of the other folder dropped on a second editor stays there while the first goes on in this one.
-  await codeTab('Write');
-  await bar().getByRole('button', { name: 'Split' }).click();
+  await underName('Split the editor');
   await open.getByRole('tab', { name: /rates\.js/ }).dragTo(shell().getByRole('region', { name: 'Second editor: src/uses.js' }));
   const second = shell().getByRole('region', { name: 'Second editor: src/rates.js' });
   await expect(second.getByRole('textbox', { name: 'Contents of src/rates.js' })).toHaveValue(/rateFor/);

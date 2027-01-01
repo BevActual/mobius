@@ -13,7 +13,7 @@ On Windows only CEF's bootstrap program can start the sandbox. It sets the sandb
 
 ## What it touches
 
-- **The updater.** The updater reads the bundle type that Tauri's bundler writes into the installed program. The bootstrap has no place for it, so `sandboxShell` writes NSIS into the DLL, where the shell's code reads it. The bundler's own attempt on the bootstrap only warns. `latest.json` also has the plain `windows-x86_64` entry the updater falls back to.
+- **The updater.** Nothing of it is in the program's file: it reads `latest.json`, whose `windows-x86_64` entry is the installer (`update_feed.rs`).
 - **Signing.** The bootstrap loads the DLL only when both are signed with the same certificate.
   - The release workflow signs `mobius-shell.dll` with Chromium's DLLs (target/cef-bundle).
   - The bundler signs `mobius-shell.exe`.

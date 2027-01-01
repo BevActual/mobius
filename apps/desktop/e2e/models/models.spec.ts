@@ -156,6 +156,18 @@ test('a downloaded model is run, loaded, used by the agent, and stopped', async 
   await expect(page().getByText('Nothing is running.')).toBeVisible();
 });
 
+test('a model that runs on the processor, though there is a graphics card, says so', async () => {
+  await start({ agent: { FAKE_LLAMA_DEVICES: '' } });
+  await openLocal();
+  await suggest();
+  await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+  await expect(mine().getByRole('listitem')).toContainText('Fits on your GPU', { timeout: 20_000 });
+  await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+  const running = page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  await expect(running).toContainText('It runs on the processor, so answers are slow. The engine is not using your graphics card.', { timeout: 20_000 });
+  await expect(mine().getByRole('listitem')).toContainText('CPU only: slow');
+});
+
 test('switching to a model on this computer mid-chat keeps the conversation going, and Usage shows it as free', async () => {
   // The demo's Settings moment: the same conversation moves from a hosted model to one on this computer.
   model = await startModel([says(['From the first model.'])]);
@@ -275,26 +287,215 @@ test('a model can start again by itself when Mobius opens', async () => {
   }
 });
 
-test('AI model says which model answers, what steps in, and what does quick jobs', async () => {
+test('Models says which model answers, what steps in, and what does quick jobs', async () => {
   await start();
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
-  for (const title of ['Model Mobius uses', 'If it is unavailable', 'For quick jobs', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await goToSection(shell(), 'Models');
+  for (const title of ['Talk and work', 'Quick jobs', 'If it is unavailable', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
+});
+
+test('Live can have a model of its own, and Foresight’s stands beside it', async () => {
+  model = await startModel([says(['From the chat.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-live-'));
+  const snapshot = path.join(userData, 'models', 'models--acme--Little-9B-GGUF', 'snapshots', 'a1');
+  fs.mkdirSync(snapshot, { recursive: true });
+  fs.writeFileSync(path.join(snapshot, 'Little-9B-Q4_K_M.gguf'), patterned(500_000));
+  try {
+    await start({ userData, agent: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await openSettings(shell());
+    await goToSection(shell(), 'Models');
+    const live = page().locator('[data-setting="model.jobs.live-model"]');
+    await live.scrollIntoViewIfNeeded();
+    await expect(live.getByRole('combobox', { name: 'Model for Live' })).toContainText('Same as chat');
+    await live.getByRole('combobox').click();
+    await shell().getByRole('option', { name: /Little-9B/ }).click();
+    await expect.poll(() => shell().evaluate(async () => (await window.mobius.preferences.get()).liveModel)).toMatch(/^local\|/);
+    await expect.poll(() => shell().evaluate(async () => (await window.mobius.models.status()).runtime?.state), { timeout: 20_000 }).toBe('ready');
+    if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'live-model.png') });
+    // What is said to Live goes to it, and what is typed stays the chat's.
+    const send = (text: string, options?: { live: boolean }) => shell().evaluate(([text, options]) => window.mobius.agent.send('live-try', text, undefined, options), [text, options] as const);
+    expect(await send('said to Live', { live: true })).toMatchObject({ ok: true });
+    await expect.poll(() => shell().evaluate(async () => JSON.stringify(await window.mobius.agent.history('live-try'))), { timeout: 15_000 }).toMatch(/assistant/);
+    expect(model.requests).toHaveLength(0);
+    expect(await send('typed')).toMatchObject({ ok: true });
+    await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBe(1);
+    const foresight = page().locator('[data-setting="model.jobs.foresight-uses"]');
+    await expect(foresight).toContainText('Off.');
+    await foresight.getByRole('button', { name: 'Open Foresight’s settings' }).click();
+    await expect(page().getByRole('switch', { name: 'Get things ready' })).toBeVisible();
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
+});
+
+test('with Only this computer on, an online model is asked nothing until it is turned off', async () => {
+  // An Ollama cloud model: its server is on this computer and passes what it is asked on, so it counts as online.
+  model = await startModel([says(['From far away.'])]);
+  await start({ agent: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'big:cloud' } });
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(composer).toBeEnabled({ timeout: 15_000 });
+  const turn = async (on: boolean) => {
+    await openSettings(shell());
+    await goToSection(shell(), 'Models');
+    const only = page().getByRole('switch', { name: 'Only this computer' });
+    await expect(only).toBeChecked({ checked: !on });
+    await only.click();
+    await expect(only).toBeChecked({ checked: on });
+    await expect(page().getByText('big:cloud is online, so it isn’t asked.')).toHaveCount(on ? 1 : 0);
+    await closeSettings();
+  };
+  await turn(true);
+  await composer.fill('is anyone there');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log).toContainText('Only this computer is on, so big:cloud was not asked and nothing was sent.', { timeout: 15_000 });
+  expect(model.requests).toHaveLength(0);
+  await turn(false);
+  await composer.fill('and now');
+  await composer.press('Enter');
+  await expect(log).toContainText('From far away.', { timeout: 15_000 });
+});
+
+test('an online main model stays chosen when a model here is run in its place, and when that one starts with Mobius', async () => {
+  model = await startModel([says(['From far away.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-main-stays-'));
+  const main = () => shell().evaluate(() => window.mobius.agent.getSettings().then((s) => s.model));
+  const running = () => page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  try {
+    await start({ userData });
+    expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big:cloud' }), model.url)).toEqual({ ok: true });
+    expect(await shell().evaluate(() => window.mobius.agent.setOnlyHere!(true))).toEqual({ ok: true });
+    await openLocal();
+    await suggest();
+    await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+    await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+    await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+    await expect(running()).toContainText('Ready', { timeout: 20_000 });
+    await page().getByRole('switch', { name: 'Start it when Mobius opens' }).click();
+    await closeSettings();
+    const composer = () => shell().getByRole('textbox', { name: 'Message Mobius' });
+    await composer().fill('is anyone there');
+    await composer().press('Enter');
+    const log = () => shell().getByRole('log', { name: 'Conversation' });
+    await expect(log().locator('.msg.assistant')).toHaveText('hello', { timeout: 15_000 });
+    await expect(log()).toContainText('only models on this computer may answer');
+    expect(await main()).toBe('big:cloud');
+    expect(model.requests).toHaveLength(0);
+
+    // With the rule off again it is asked, also after a start that runs the one here by itself.
+    expect(await shell().evaluate(() => window.mobius.agent.setOnlyHere!(false))).toEqual({ ok: true });
+    await mobius!.close({ keepUserData: true });
+    await hub!.close();
+    await start({ userData });
+    await openLocal();
+    await expect(running()).toContainText('Ready', { timeout: 30_000 });
+    await closeSettings();
+    expect(await main()).toBe('big:cloud');
+    // The chat still says who answered then.
+    await expect(log()).toContainText('only models on this computer may answer');
+    await composer().fill('and now');
+    await composer().press('Enter');
+    await expect(log()).toContainText('From far away.', { timeout: 15_000 });
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
+});
+
+test('running a model here keeps your own server and its key, and one press brings it back', async () => {
+  model = await startModel([says(['From far away.'])]);
+  await start();
+  expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big', apiKey: 'sk-mine' }), model.url)).toEqual({ ok: true });
+  await openLocal();
+  await suggest();
+  await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+  await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+  await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+  const running = page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  await expect(running).toContainText('The agent is using this model.', { timeout: 20_000 });
+  await expect(running).toContainText('It took over from big, which is kept under Saved servers.');
+  await running.getByRole('button', { name: 'Use big again' }).click();
+  await expect(running).not.toContainText('The agent is using this model.');
+  await expect(running.getByRole('button', { name: 'Use big again' })).toHaveCount(0);
+  const now = await shell().evaluate(() => window.mobius.agent.getSettings());
+  expect([now.model, now.hasKey]).toEqual(['big', true]);
+  await closeSettings();
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('hello');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('From far away.', { timeout: 15_000 });
+});
+
+test('after a start without it, a main model from this computer says how to go on: start it, or the server before it', async () => {
+  model = await startModel([says(['From far away.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-main-stopped-'));
+  const note = () => page().getByRole('note', { name: 'Your main model' });
+  const running = () => page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  const again = async () => {
+    await mobius!.close({ keepUserData: true });
+    await hub!.close();
+    await start({ userData });
+    await openLocal();
+    await expect(note()).toContainText('Tiny-1B-Q8_0 is your main model and isn’t running, so Mobius can’t answer.');
+    await expect(note()).toContainText('It took over from big, which is kept under Saved servers.');
+  };
+  try {
+    await start({ userData });
+    expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big', apiKey: 'sk-mine' }), model.url)).toEqual({ ok: true });
+    await openLocal();
+    await suggest();
+    await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+    await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+    await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+    await expect(running()).toContainText('The agent is using this model.', { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+
+    await again();
+    await note().getByRole('button', { name: 'Start it' }).click();
+    await expect(running()).toContainText('The agent is using this model.', { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+    await expect(running().getByRole('button', { name: 'Use big again' })).toBeVisible();
+
+    await again();
+    await note().getByRole('button', { name: 'Use big again' }).click();
+    await expect(note()).toHaveCount(0);
+    const now = await shell().evaluate(() => window.mobius.agent.getSettings());
+    expect([now.model, now.baseUrl]).toEqual(['big', model.url]);
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
 });
 
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
+});
+
+test('while no picture can be made, the model is told so before it tries', async () => {
+  model = await startModel([says(['I can\'t make pictures yet.'])]);
+  await start();
+  expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big' }), model.url)).toEqual({ ok: true });
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('make me a picture of a harbor');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('make pictures yet.', { timeout: 15_000 });
+  const sent = JSON.stringify(model.requests[0]);
+  expect(sent).toContain('Pictures cannot be made now. No image model is chosen. The person can choose one in Settings, Models, Pictures.');
+  expect(sent).toContain('"images-generate"');
 });
 
 test('Hearing can use the model on this computer', async () => {
   // Only offered where its program is published, so a stand-in is set up in its place.
   await start({ agent: { MOBIUS_LISTEN_PROGRAM: process.execPath, MOBIUS_LISTEN_MODEL: 'listen.mjs' } });
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   const hearing = page().getByRole('combobox', { name: 'Hearing model' });
   await expect(hearing).toHaveText('None');
   await expect(page().getByTestId('hearing-device')).toHaveCount(0);
@@ -320,7 +521,7 @@ test('Hearing can use a server of your own, and tries it with a few beeps', asyn
   try {
     await start();
     await openSettings(shell());
-    await goToSection(shell(), 'AI model');
+    await goToSection(shell(), 'Models');
     const hearing = page().getByRole('combobox', { name: 'Hearing model' });
     await hearing.click();
     await shell().getByRole('option', { name: 'Another model…' }).click();

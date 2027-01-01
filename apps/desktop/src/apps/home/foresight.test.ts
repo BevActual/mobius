@@ -6,7 +6,7 @@ const thing = (id: string, over: Partial<Ready> = {}): Ready => ({ id, key: id, 
 const holding = (...ready: Ready[]): ForesightState => ({ ...EMPTY, ready });
 
 describe('what Foresight holds', () => {
-  it('shows no more than the day’s number, counting what is still on Home', () => {
+  it('shows no more than the day’s number, counting what is still on the Desk', () => {
     expect(room(EMPTY, 3, NOW)).toBe(3);
     expect(room({ ...EMPTY, made: { day: '2026-12-23', count: 2 } }, 3, NOW)).toBe(1);
     expect(room({ ...EMPTY, made: { day: '2026-12-22', count: 3 } }, 3, NOW)).toBe(3);
@@ -49,7 +49,7 @@ describe('what Foresight holds', () => {
   it('takes away what else is ready of a kind it is told to leave out, and Undo brings all of it back', () => {
     const s = holding(thing('a'), thing('b', { kind: 'twice' }), thing('c', { kind: 'brief' }));
     const after = discard(s, 'a', 1).state, anything = reasons(thing('a'), 2)[1]!;
-    expect(anything.label).toBe('Anything from Money');
+    expect(anything.label).toBe('Anything from Finance');
     const less = leave(after, anything);
     expect(less.ready.map((r) => r.id)).toEqual(['c']);
     const back = putBack(less, s.ready[0]!, 0, anything, [s.ready[1]!]);

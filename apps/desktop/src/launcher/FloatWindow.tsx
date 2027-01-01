@@ -18,12 +18,12 @@ import { useBots } from '../apps/home/useBots';
 import { STORAGE_KEY, useConversation } from '../mobius/useConversation';
 import { useCoreStatus } from '../common/basics/useCoreStatus';
 import { usePreferences } from '../common/basics/usePreferences';
+import { windowName } from '../bridge/transport';
 import './float.css';
 
 /** True in the floating Mobius's window. The shell gives it the label `float`; `?view=float` shows it in a plain browser. */
 export function isFloatWindow(): boolean {
-  const meta = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata;
-  if (meta?.currentWindow?.label === 'float') return true;
+  if (windowName() === 'float') return true;
   try { return new URLSearchParams(window.location.search).get('view') === 'float'; } catch { return false; }
 }
 
@@ -139,7 +139,7 @@ function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) 
         onActivateTab={(id) => run({ kind: 'tab', id })}
         onOpenApp={(app: AppId) => run({ kind: 'app', app })}
         pinned={appearance.value.sidebarApps}
-        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
+        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         onOpenRecent={(item) => run({ kind: 'recent', app: item.app, ref: item.ref, label: item.label })}
         places={{ home: place('home'), activity: place('activity'), abilities: place('abilities'), settings: place('settings') }}
         onOpenMobius={() => run({ kind: 'mobius' })}

@@ -1,9 +1,7 @@
-import { useOneBar } from '../ui';
 import { Reorder } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { describeCombo, type Favourite } from '@mobius/shared';
+import { type Favourite } from '@mobius/shared';
 import { APP_ICONS } from '../common/basics/Rail';
-import { newKeys } from '../common/library/SideNew';
 import { afterPaint } from '../ui/frame';
 
 interface Props {
@@ -28,8 +26,7 @@ interface Props {
  * Zone 2 of the frame (docs/design/panel-layouts.md): the app sidebar's head, the same in every app. The app's name,
  * then New, then what the person pinned, then the app's own places.
  */
-export function SidebarHead({ title, create, favourites = [], onOpenFavourite, onUnpin, onReorderFavourites, currentFavourite, children }: Props) {
-  const one = useOneBar();
+export function SidebarHead({ title, favourites = [], onOpenFavourite, onUnpin, onReorderFavourites, currentFavourite, children }: Props) {
   // Pinned items being dragged: shown in their new order, saved when the drag ends.
   const [pinDrag, setPinDrag] = useState<Favourite[] | null>(null);
   const pinDragged = useRef(false);
@@ -44,13 +41,6 @@ export function SidebarHead({ title, create, favourites = [], onOpenFavourite, o
         </div>
       )}
       {/* The one-row bar has New first. */}
-      {create && !one && (
-        <button type="button" className="app-side-new" title={create.keys ? `${create.label} (${describeCombo(create.keys, window.mobius?.platform ?? '')})` : create.label} onClick={create.run}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
-          <span>{create.label}</span>
-          <kbd className="side-keys" aria-hidden="true">{create.keys ? describeCombo(create.keys, window.mobius?.platform ?? '') : newKeys()}</kbd>
-        </button>
-      )}
       {favourites.length > 0 && (
         <section className="rail-pinned" aria-label="Pinned">
           <h2 className="rail-pinned-title">Pinned</h2>

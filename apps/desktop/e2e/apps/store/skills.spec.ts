@@ -135,6 +135,18 @@ test('a skill someone shared shows what it is for and what it can touch before i
   expect(fs.readFileSync(file('compare-stays'), 'utf8')).toContain('name: compare-stays\ndescription: When choosing where to stay');
 });
 
+test('something new for an app still in the Store opens its page there, and makes nothing', async () => {
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'docs'] }));
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('New workbook');
+  await shell().getByRole('option', { name: /^New workbook/ }).first().click();
+  await expect(shell().getByRole('article', { name: 'Sheets' })).toBeVisible();
+  expect(await shell().evaluate(() => window.mobius.sheets!.list())).toEqual([]);
+});
+
 test('a field of work in Store shows its apps and adds the missing ones together', async () => {
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'mail', 'docs', 'browser', 'sheets', 'board'] }));
   model = await startModel([]);

@@ -165,10 +165,6 @@
 .code-page .code-line[data-kind="del"] .code-sign { color: var(--danger); }
 .code-page .code-line[data-kind="del"] .code-text { opacity: 0.7; }
 .code-page .code-line s { text-decoration-color: color-mix(in srgb, var(--danger) 60%, transparent); }
-.code-page .code-diff-actions { display: flex; gap: var(--sp-2); padding: 2px 0 var(--sp-2) 64px; font-family: var(--font); }
-.code-page .code-diff-actions:empty { display: none; }
-.code-page .code-diff-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) var(--sp-3) 0 64px; padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); width: fit-content; border-radius: var(--radius-panel); background: var(--raised); font: var(--fs-sm)/var(--lh-tight) var(--font); box-shadow: var(--shadow-2); }
-.code-page .code-diff-bar > span { margin-right: var(--sp-2); }
 
 /* Nothing open yet: the project, recent files and what to do next, left-aligned at reading width. */
 .code-page .code-none { flex: 1; min-height: 0; overflow-y: auto; display: flex; padding: var(--sp-8) var(--sp-6); }
@@ -183,7 +179,7 @@
 .code-page .code-none-face { display: block; height: 100%; padding: 6cqw; box-sizing: border-box; overflow: hidden; color: var(--ink); font: 4.4cqw/1.5 var(--font-mono); text-align: left; white-space: pre; }
 
 /* Quick open (Ctrl+P): a field and a list, raised over the editor. */
-.code-page .code-quick-wrap { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 72px; }
+.code-page .code-quick-wrap { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: calc(var(--bar-h, 56px) + var(--sp-4)); }
 .code-page .code-quick { width: min(560px, calc(100% - var(--sp-8))); max-height: 60%; display: flex; flex-direction: column; border-radius: var(--radius-sheet); overflow: hidden; box-shadow: var(--shadow-3); }
 .code-page .code-quick input { height: var(--control-h-lg); padding: 0 var(--sp-4); border: 0; border-bottom: var(--hairline-w) solid var(--line); outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-lg); }
 .code-page .code-quick ul { list-style: none; margin: 0; padding: var(--sp-1); overflow-y: auto; }
@@ -699,7 +695,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-lh-pick:hover { text-decoration: underline; text-underline-offset: 3px; }
 .code-lh-diff { margin: var(--sp-2) 0 0; max-height: 240px; overflow: auto; font-family: var(--font-mono); font-size: var(--fs-xs); background: var(--code-bg); border-radius: var(--radius-control); }
 
-
 /* Keyboard shortcuts: each editor command and its keys, changed by pressing new ones. */
 .code-keys { display: flex; flex-direction: column; min-height: 0; padding: var(--sp-2) 0; }
 .code-keys .side-search { margin: 0 var(--sp-2) var(--sp-2); }
@@ -754,7 +749,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-pr-diff .code-line[data-kind="del"], .code-lh-diff .code-line[data-kind="del"] { background: var(--danger-wash, color-mix(in srgb, var(--danger, #c33) 12%, transparent)); }
 .code-pr-diff .code-line[data-kind="del"] .code-sign, .code-lh-diff .code-line[data-kind="del"] .code-sign { color: var(--danger, #c33); }
 .code-pr-bar a.btn { text-decoration: none; color: inherit; }
-.code-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 /* SQL cells and tables (the Notebook app; Code shows a pandas table the same way). */
 .nb-kind { margin-top: 2px; padding: 0 4px; border-radius: var(--radius-small); font: var(--fw-semibold) 9px/14px var(--font-mono); letter-spacing: 0.04em; color: var(--muted); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .nb-table-out { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
@@ -906,3 +900,26 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-row-hint { flex: none; padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .app[data-one] .stage .code-page { padding-top: var(--bar-h); }
 .app[data-one] .code-side :is(.code-file[aria-current="page"], .code-git-changes .code-git-change[aria-current]) { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+
+/* With the Desk on (docs/design/apps-and-the-desk.md): one capsule at the foot, over the code, and Mobius's changes
+   answered under their own lines. */
+.code-page[data-foot] { --foot-room: 96px; }
+.code-foot.ui-foot-tools { bottom: calc(var(--info-h) + var(--sp-2)); gap: var(--sp-1); }
+.code-foot.ui-foot-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-medium); white-space: nowrap; }
+.code-foot.ui-foot-tools .code-foot-run { display: inline-flex; border-radius: 18px; background: var(--ink); }
+.code-foot.ui-foot-tools .code-foot-run button { color: var(--paper); }
+.code-foot.ui-foot-tools .code-foot-run button:first-child { padding-right: var(--sp-2); }
+.code-foot.ui-foot-tools .code-foot-run button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--paper) 18%, transparent); }
+.code-foot.ui-foot-tools .code-foot-run button:focus-visible { outline-color: var(--paper); outline-offset: -3px; }
+.code-foot.ui-foot-tools .code-foot-run .code-foot-ways { min-width: 28px; padding: 0 6px 0 2px; }
+.code-foot-tests[data-state="failed"] svg { color: var(--danger); }
+.code-foot-tests[data-state="passed"] svg { color: var(--success); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] { color: var(--muted); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] svg { color: inherit; }
+.code-foot.ui-foot-tools .code-foot-terminal:not([aria-pressed="true"]) { color: var(--muted); }
+.code-page[data-foot] .code-status { border-top: 0; }
+.code-page[data-foot] :is(.code-lines, .code-turn, .code-compare, .code-conflicts, .code-none) { padding-bottom: var(--foot-room); }
+.code-page[data-foot] .code-compare-head { align-items: center; }
+.code-page[data-foot] .code-compare-head .btn { position: absolute; right: var(--sp-2); }
+.code-diff[data-placed] .change-float { position: sticky; left: 0; z-index: 1; margin: var(--sp-2) 0 var(--sp-3); font-family: var(--font); white-space: normal; }
+.code-diff[data-placed] .code-line[data-kind] { box-shadow: none; }

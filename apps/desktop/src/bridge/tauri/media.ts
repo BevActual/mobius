@@ -59,7 +59,7 @@ export function mediaCalls(): MediaBridge {
       exportPsd: (name, data) => call('paint', 'exportPsd', [name, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
       exportImage: (name, ext, data) => call('paint', 'exportImage', [name, ext, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
       saveBack: (source, previous, data) => call('paint', 'saveBack', [source, previous, data], () => ({ ok: false as const, message: 'Paint is not available.' })),
-      onChanged: (listener) => on<{ name: string; token?: string | null; by: 'assistant' }>('mobius:paint-changed', listener),
+      onChanged: (listener) => on<{ name: string | null; token?: string | null; by: string }>('mobius:paint-changed', listener),
     },
     photos: {
       albums: () => call('photos', 'albums', [], () => []),

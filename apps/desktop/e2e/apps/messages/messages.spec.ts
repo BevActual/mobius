@@ -69,7 +69,7 @@ test('channels by account, a channel read and its thread, Send only from the per
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  await expect(side.getByRole('region', { name: 'Northway · Slack' })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^general/ })).toHaveAttribute('title', /Northway · Slack/);
   await side.getByRole('button', { name: /^general/ }).click();
   const log = shell().getByRole('log', { name: '#general', exact: true });
   await expect(log).toContainText('Priya Nair');
@@ -249,7 +249,7 @@ test('a Matrix room this device cannot read yet shows one line instead of its me
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  await expect(side.getByRole('region', { name: '@ana:example.org · Matrix' })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^Lee Park/ })).toHaveAttribute('title', /@ana:example\.org · Matrix/);
   await side.getByRole('button', { name: /^Lee Park/ }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Encrypted: verify this device in Settings > Messages to read' })).toHaveCount(1);
   await expect(shell().getByRole('textbox', { name: 'Message Lee Park' })).toHaveCount(0);
@@ -376,7 +376,7 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   await expect(side.getByRole('button', { name: /^random/ })).not.toContainText('3');
   await shell().getByRole('button', { name: /^File: / }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pin to the top' }).click();
-  await expect(side.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: /^general/ })).toBeVisible();
+  await expect(side.getByRole('button', { name: /^general/ })).toHaveAttribute('title', /Pinned/);
   if (shots) await shell().screenshot({ path: path.join(shots, 'messages-pinned.png') });
 
   // Earlier messages come in above when the log is scrolled to its top. (Not by clicking Show earlier messages: the
@@ -516,10 +516,10 @@ test('a team’s chat shows as the team, people by name, and its + makes a chann
   });
   await openMessages();
   const side = shell().getByRole('complementary', { name: 'Conversations' });
-  const team = side.getByRole('region', { name: 'Northway · Team' });
-  await expect(team).toBeVisible();
-  await expect(side.getByRole('region', { name: 'Friends · Slack' })).toBeVisible();
-  await expect(side.getByRole('region', { name: 'Friends · Slack' }).getByRole('button', { name: 'Add to Friends' })).toHaveCount(0);
+  // One list for every account; only a team's own chat has a +.
+  const team = side;
+  await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toHaveAttribute('title', /Northway · Team/);
+  await expect(side.getByRole('button', { name: 'Add to Friends' })).toHaveCount(0);
   // A direct conversation shows the other person's name in the team, not their chat id.
   await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toBeVisible();
   await expect(team).not.toContainText('@pb:team.example');
@@ -664,8 +664,16 @@ test('right-click on a message: make a task of it, save its words to Notes and s
   const said = shell().getByRole('log', { name: '#ops' }).getByText('Can you send me the plate drawing');
   await said.click({ button: 'right' });
   const menu = shell().getByRole('menu', { name: 'Message' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Make a task', 'Save to Notes', 'Forward…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Make a task', 'Save to Notes', 'Use in…', 'Forward…']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-menu.png') }); }
+
+  // Its words anywhere they fit: here, a new note named after who said them.
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use “Can you send me the plate drawing/ }).getByRole('button', { name: 'A new note' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Note text' }).locator('li')).toHaveText(['Can you send me the plate drawing for the cafe by Tuesday?']);
+  await openMessages();
+  await side.getByRole('button', { name: /^ops/ }).click();
+  await said.click({ button: 'right' });
 
   // Forward: its words wait in the other conversation's box. Nothing is sent until Send.
   await menu.getByRole('menuitem', { name: 'Forward…' }).click();
@@ -688,7 +696,8 @@ test('right-click on a message: make a task of it, save its words to Notes and s
   await expect(saved).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-to-notes.png') }); }
   await saved.getByRole('button', { name: 'Open' }).click();
-  await expect(shell().getByText('Mia Hart in #ops')).toBeVisible();
+  // On the page itself: the new note made above has the same name in the list.
+  await expect(shell().getByText('— Mia Hart in #ops, ')).toBeVisible();
 
   // Make a task: its deadline is the Tuesday after the message, and Undo takes it out.
   const inbox = () => { try { return fs.readFileSync(path.join(userData, 'workspace', 'tasks', 'Inbox.md'), 'utf8'); } catch { return ''; } };

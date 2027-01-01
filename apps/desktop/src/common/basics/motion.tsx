@@ -1,5 +1,5 @@
 import { MotionConfig, MotionGlobalConfig } from 'motion/react';
-import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 /** One feel for the whole interface: quick, a little springy, never bouncy. */
 export const spring = { type: 'spring', stiffness: 520, damping: 42, mass: 0.8 } as const;
@@ -127,6 +127,20 @@ export function pageIn(node: HTMLElement | null): Animation | null {
   node.getAnimations().forEach((a) => a.cancel());
   if (reduced()) return node.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 100, easing: 'linear' });
   return node.animate([{ opacity: 0.5, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: PAGE_MS, easing: EASE });
+}
+
+/**
+ * Turns the page in `node` when `shown` becomes another (a folder, one of an app's views). Nothing plays as it first
+ * shows, nor while it is null (still being read).
+ */
+export function useTurn(node: RefObject<HTMLElement | null>, shown: string | null): void {
+  const last = useRef(shown);
+  useLayoutEffect(() => {
+    if (shown === null || shown === last.current) return;
+    const first = last.current === null;
+    last.current = shown;
+    if (!first) pageIn(node.current);
+  }, [node, shown]);
 }
 
 /**

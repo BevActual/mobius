@@ -64,7 +64,7 @@ export function useTurnSteps(conversation: string, busy: boolean, items: readonl
     await load();
     // What the turn left to review is read again everywhere: the step put back leaves the turn's summary and its app's bar.
     window.dispatchEvent(new CustomEvent(KEPT_EVENT));
-    return null;
+    return result.said ?? null;
   }, [conversation, load]);
   const steps = useMemo(() => matchSteps(items, listed), [items, listed]);
   return useMemo(() => ({ steps, undo }), [steps, undo]);

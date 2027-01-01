@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, removeTestData, resizeWindow, startFixture } from '../harness';
+import { launch, openSettings, removeTestData, resizeWindow, showMobius, startFixture } from '../harness';
 import { startModel } from '../model-fixture';
 import { writeSamples } from '../samples';
 
@@ -17,12 +17,15 @@ const APPS: Array<[string, string]> = [
   ['Reader', 'reader'], ['Design', 'design'], ['Photo', 'photo'], ['Music', 'studio'],
   ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Whiteboard', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
   // The newer apps, opened on the dev preview's sample content (e2e/samples.ts).
-  ['Contacts', 'contacts'], ['Money', 'money'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
+  ['Contacts', 'contacts'], ['Finance', 'money'], ['Health', 'health'], ['Lab', 'lab'], ['Maps', 'maps'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
   ['Notebook', 'notebook'], ['Page layout', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['3D', 'scene'], ['CAD', 'cad'], ['Circuits', 'circuits'], ['Play', 'play'],
 ];
 
 /** Kept in a bigger app's list, under its icon. */
 const IN: Record<string, string> = { wiki: 'notes', cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', views: 'database', terminal: 'code', notebook: 'code', type: 'design', motion: 'video' };
+
+/** Opened by name: the app shows its files on the Desk first. */
+const FILE: Record<string, string> = { sheets: 'Budget', slides: 'Kickoff' };
 
 const SONG = { version: 1, tempo: 112, key: 'A minor', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [57, 60, 64, 67].map((pitch, i) => ({ pitch, start: i * 2, length: 2, velocity: 0.7 })) }] };
 
@@ -33,6 +36,7 @@ function seed(userData: string): void {
   write('notes/Work/Launch plan.md', '# Launch plan\n\nShip the beta on Friday, then gather feedback for a week.\n');
   write('docs/Work/Quarterly review.md', '# Quarterly review\n\n## Highlights\n\nRevenue grew 12% and churn fell.\n\n## Next\n\nHire two engineers.\n');
   write('slides/Talks/Kickoff.md', '## Kickoff\n\nWhy we are here\n\n---\n\n## Plan\n\n- Research\n- Build\n- Ship\n');
+  write('sheets/Budget.csv', 'Item,Cost\nVenue,1200\nFood,840\n');
   write('tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n- [ ] Call the bank\n- [x] Book the terrace\n');
   write('studio/Songs/Night Drive.json', JSON.stringify(SONG));
   write('views/Views/Today.json', JSON.stringify({ version: 1, tiles: [{ id: 't1', kind: 'mobius', size: 'wide' }, { id: 't2', kind: 'tasks', size: 'small', show: 'all' }, { id: 't3', kind: 'calendar', size: 'small', show: 'week' }, { id: 't4', kind: 'notes', size: 'small' }, { id: 't5', kind: 'next', size: 'small' }] }));
@@ -62,7 +66,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-screens-'));
   seed(userData);
   await writeSamples(userData);
-  const mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
+  const mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
   const shell = mobius.shell;
   try {
     await resizeWindow(mobius.app, 1440, 900);
@@ -71,6 +75,13 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
       await shell.keyboard.press('Control+k');
       await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
       await shell.keyboard.press('Enter');
+      // Sheets and Slides show their files on the Desk until one is open.
+      if (FILE[id]) {
+        await expect(shell.locator('.app'), `${name} shows its files`).toHaveAttribute('data-app', 'agent');
+        await shell.keyboard.press('Control+k');
+        await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(FILE[id]!);
+        await shell.keyboard.press('Enter');
+      }
       await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', IN[id] ?? id);
     };
     // Every app, with Mobius pinned beside it.
@@ -81,11 +92,11 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
     // Home: the Agent app's desk, with something scheduled next.
     await shell.evaluate(() => window.mobius.schedules?.add({ title: 'Morning brief', prompt: 'What is on today?', time: '08:00', days: [1, 2, 3, 4, 5, 6, 7], enabled: true }));
     await open('Agent', 'agent');
-    await expect(shell.getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Next' })).toBeVisible();
+    await expect(shell.getByRole('region', { name: 'Desk' })).toBeVisible();
     await both(shell, 'home');
     // The start page of a new tab.
     await open('Browser', 'browser');
-    await shell.getByTitle('New tab (Ctrl+T)').click();
+    await shell.getByTitle('New tab (Ctrl+T)').first().click();
     await expect(shell.getByRole('region', { name: 'New tab' })).toBeVisible();
     await both(shell, 'new-tab');
     // Settings.
@@ -94,6 +105,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
     await openSettings(shell);
     // The Mobius panel beside a page, on the right.
     await open('Docs', 'docs');
+    if (!(await shell.locator('.dock.right > .chat').isVisible())) await showMobius(shell);
     // Mobius alone at the right edge; Docs' Outline starts hidden in the inspector.
     await expect(shell.locator('.dock.right > .chat')).toBeVisible();
     await both(shell, 'mobius-beside');

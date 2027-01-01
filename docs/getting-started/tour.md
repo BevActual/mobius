@@ -8,26 +8,23 @@ list, its page, Mobius) has its own place. How the look is built is in the
 
 One row runs along the top of the window. Hover a button for its name and its keys.
 
-- **The app's icon**, at the left, opens the [launcher](#finding-things): go to another app, or find a page or command.
-  Ctrl+K does the same. A dot on it means something waits for you in some app.
+- **The space's name**, at the left, goes back to [the Desk](../guide/the-desk.md). Its arrow lists what is open. A dot on
+  it means something waits for you.
 - **The name of what is open** is beside it, with a line under it about whether it is saved. Press the name for what you
   can do with the whole thing: version history, duplicate, open it in its own window, show or hide the app's panels.
 - **The tools** come next, as icons: Undo and Redo, **Add** (or the one thing the app makes), then the app's own.
 - **At the right** are **Comments**, **Ask Mobius** and **Share**, in the apps that have them.
 
-What you don't see in the bar is in the name's menu or in Ctrl+K, which finds every command by name. Where an app still
-has two rows, its tools are on tabs such as **Home**, **Insert** and **View**.
+What you don't see in the bar is in the name's menu or in Ctrl+K, which finds every command by name.
 
 ## Open work
 
-Each thing you open (a document, a chat, a web page) is a tab, in every app, listed down the left. Click one to go back
-to it, and **New tab** to start at Home.
+Each thing you open (a document, a thread, a web page) stays open until you close it. They are cards on the Desk, under
+**Open**, and a list under the arrow at the top left.
 
-- The button beside the name of what is open shows and hides this list.
 - **Ctrl+Tab** goes to the next tab, **Ctrl+Shift+Tab** to the one before, and **Ctrl+Shift+T** opens the last one you
   closed.
-- The name at the head of the list is the [space](../apps/write-and-plan.md#spaces-was-projects) you are in.
-  **Everything** shows all your open work.
+- Work can be kept in [spaces](../apps/write-and-plan.md#spaces-was-projects), each with a Desk of its own.
 - A dot marks a tab with changes from Mobius waiting for you.
 
 ## Panels
@@ -66,15 +63,12 @@ When nothing is running, the panel shows what is waiting for you and a few numbe
 - The message box says what Mobius would ask about where you are ("Ask about this note"), and what is open goes
   with your message.
 
-## The desk
+## The Desk
 
-**Home** opens on the **desk**. It greets you with the date, then shows what waits for you (questions and approvals you
-can answer in place), your day, what Mobius is doing, and the one thing in each app worth a look, such as the newest
-email or the page you edited last. All of this works before you choose an AI: until you do, Home also has your apps, to
-open one, and **Choose an AI**.
+Mobius opens to [the Desk](../guide/the-desk.md): what waits for you (questions and approvals you can answer in place),
+your day, what Mobius is doing, the widgets you kept, and what you used last. All of this works before you choose an AI.
 
-Its **Chats** panel lists your conversations, with a search at
-the top. **Agents** and **Activity** (what Mobius did, a day at a time, and what needs you) open from Ctrl+K.
+**Agents** and **Activity** (what Mobius did, a day at a time, and what needs you) open from Ctrl+K.
 
 ## Finding things
 

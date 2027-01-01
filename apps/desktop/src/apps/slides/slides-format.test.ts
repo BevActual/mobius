@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -116,6 +116,19 @@ describe('deck theme', () => {
     expect(slides.map((s) => s.title)).toEqual(['One', 'Two']);
     expect(slides[0]!.text).toBe('');
   });
+  it('keeps the time set for the talk, within reason', () => {
+    const deck = writeDeck([{ ...blankSlide(), title: 'One' }], { ...defaultTheme(), minutes: 10 });
+    expect(deck.split('\n')[0]).toBe('<!-- theme: {"minutes":10} -->');
+    expect(parseTheme(deck).minutes).toBe(10);
+    expect(parseTheme('<!-- theme: {"minutes":0} -->').minutes).toBeUndefined();
+    expect(parseTheme('<!-- theme: {"minutes":99999} -->').minutes).toBe(600);
+  });
+  it('keeps the font of a box, where it has words', () => {
+    const box = (json: string) => parseDeck(`# A\n\n<!-- box: ${json} -->\n`)[0]!.boxes[0]!;
+    expect(box('{"kind":"text","text":"Hi","font":"serif"}').font).toBe('serif');
+    expect(box('{"kind":"text","text":"Hi","font":"Comic"}').font).toBeUndefined();
+    expect(box('{"kind":"line","font":"serif"}').font).toBeUndefined();
+  });
   it('drops what it does not know and keeps the rest', () => {
     expect(parseTheme('<!-- theme: {"palette":"neon","heading":"mono","accent":"red"} -->\n# A')).toEqual({ palette: 'classic', heading: 'mono', body: 'sans' });
     expect(parseTheme('<!-- theme: {nope} -->')).toEqual(defaultTheme());
@@ -176,14 +189,22 @@ describe('pictures in boxes', () => {
 });
 
 describe('tables', () => {
+  it('from another app are as big as the slide has room for', () => {
+    const of = (rows: number, cols: number) => tableBox({ header: true, rows: Array.from({ length: rows }, () => Array<string>(cols).fill('1,200')) });
+    expect([of(3, 2).size, of(12, 3).size, of(20, 10).size]).toEqual([1.8, 1.04, 0.62]);
+    for (const b of [of(3, 2), of(20, 10)]) expect(b.y + b.h).toBeLessThanOrEqual(94);
+  });
   it('reads a table box safely and writes it back', async () => {
-    const { readBox, writeBox, readTable } = await import('./slides-format');
+    const { readBox, writeBox, textTable, tableText } = await import('./slides-format');
     const box = readBox('{"kind":"table","x":10,"y":20,"w":60,"h":40,"text":"x","table":{"rows":[["Day","Where"],["Mon"]]}}');
     expect(box).toEqual({ kind: 'table', x: 10, y: 20, w: 60, h: 40, table: { header: true, rows: [['Day', 'Where'], ['Mon', '']] } });
     expect(readBox(writeBox(box!).slice('<!-- box: '.length, -' -->'.length))).toEqual(box);
     expect(readBox('{"kind":"table","x":1,"y":1,"w":1,"h":1,"table":{"rows":[]}}')).toBeNull();
-    const big = readTable({ rows: Array.from({ length: 30 }, () => Array.from({ length: 14 }, () => 'a')), header: false })!;
-    expect([big.rows.length, big.rows[0]!.length, big.header]).toEqual([20, 10, false]);
+    // Pasted, a table stops at 20 rows of 10; one already longer than that keeps its size.
+    const big = { rows: Array.from({ length: 30 }, () => Array.from({ length: 14 }, () => 'a')), header: false };
+    const pasted = textTable(tableText(big), false)!;
+    expect([pasted.rows.length, pasted.rows[0]!.length, pasted.header]).toEqual([20, 10, false]);
+    expect(textTable(tableText(big), false, big)).toEqual(big);
   });
   it('pastes cells and adds or takes out rows and columns', async () => {
     const { textTable, tableText, reshapeTable } = await import('./slides-format');
@@ -214,4 +235,19 @@ describe('slideBefore', () => {
     expect([0, 1, 2].map((i) => slideBefore(was, now, i)?.title ?? null)).toEqual([null, 'One', 'Two']);
     expect(slideBefore(was, parseDeck('## One\n\n---\n\n## Three\n'), 1)?.title).toBe('Two');
   });
+});
+
+it('a deck with more in it than Slides lets a person type is written back whole', () => {
+  const long = 'word '.repeat(600).trim();
+  const boxes = [
+    { kind: 'text', x: 10, y: 10, w: 50, h: 20, text: long },
+    { kind: 'table', x: 10, y: 40, w: 50, h: 20, table: { rows: Array.from({ length: 30 }, () => Array.from({ length: 14 }, () => long)), header: true } },
+    { kind: 'chart', x: 10, y: 60, w: 50, h: 20, chart: { type: 'line', labels: Array.from({ length: 90 }, () => long), series: Array.from({ length: 12 }, () => ({ name: long, values: Array.from({ length: 90 }, (_, n) => n) })) } },
+  ];
+  const text = `## One\n\n${boxes.map((b) => `<!-- box: ${JSON.stringify(b)} -->`).join('\n')}\n`;
+  const [slide] = parseDeck(text);
+  expect(slide!.boxes).toEqual(boxes);
+  expect(parseDeck(writeDeck([{ ...slide!, title: 'Two' }]))[0]!.boxes).toEqual(boxes);
+  const chart = slide!.boxes[2]!.chart!;
+  expect(tableChart(chartTable(chart), 'line', chart)).toEqual(chart);
 });

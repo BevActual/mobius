@@ -1,4 +1,5 @@
 /** The canvas's menu, and the styles it puts on what is chosen. */
+import { useIn } from '../../../common/between/handing';
 import { moveToPage, componentOf, setType, typeOf } from '../design-format';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { findNode } from './parts';
@@ -7,7 +8,7 @@ import type { WithExportsAndComponents } from './exportsAndComponents';
 export function canvasMenus(w: WithExportsAndComponents) {
   const {
     copied, pasteNodes, rulers, setRulers, showGrids, setShowGrids, selected, reactFile, fit, setFindOpen, shownFrames,
-    exportAs, pages, page, zoomToSelection, one, setRenaming, picked, exportPng, copySvg, asReact, onOpenInCode, doc,
+    exportAs, pages, page, zoomToSelection, one, setRenaming, picked, frameParcel, exportPng, copySvg, asReact, onOpenInCode, doc,
     insertCopy, setFrame, toggleLayout, change, duplicate, remove, copyPicked, at, copyLook, look, pasteLookPicked,
     selectMatching, pickedGroup, ungroupPicked, groupPicked, maskPicked, arrange, goToComponent, createComponent,
     detachCopy, onAskMobius, rebuildPicture, toggle,
@@ -22,7 +23,8 @@ export function canvasMenus(w: WithExportsAndComponents) {
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
-      const exportOne: ContextMenuItem = { label: 'Export as PNG', separated: true, disabled: !one, run: () => { if (one) void exportPng(one, 'png'); } };
+      const useOne: ContextMenuItem = { label: 'Use in…', separated: true, disabled: !one, run: () => { const p = one && frameParcel(one); if (p) useIn([p]); } };
+      const exportOne: ContextMenuItem = { label: 'Export as PNG', disabled: !one, run: () => { if (one) void exportPng(one, 'png'); } };
       const exportMore: ContextMenuItem[] = [
         { label: 'Export as JPG', disabled: !one, run: () => { if (one) void exportPng(one, 'jpeg'); } },
         { label: 'Export as WebP', disabled: !one, run: () => { if (one) void exportPng(one, 'webp'); } },
@@ -38,7 +40,7 @@ export function canvasMenus(w: WithExportsAndComponents) {
         : { label: 'Make into component', separated: true, disabled: !frame, run: () => { if (frame) setFrame((f) => { f.component = true; }); } };
       const layout: ContextMenuItem = { label: frame?.layout ? 'Remove auto layout' : 'Add auto layout', keys: 'Shift+A', disabled: !frame, run: toggleLayout };
       const toPages: ContextMenuItem[] = pages.filter((p) => p.id !== page).map((p, i) => ({ label: `Move to ${p.name}`, separated: i === 0, run: () => change((d) => { for (const id of selected) moveToPage(d, id, p.id); }) }));
-      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, exportOne, ...exportMore, zoomIn, ...toPages, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
+      return [paste, { action: 'duplicate', keys: 'Ctrl+D', run: duplicate }, rename, asComponent, layout, useOne, exportOne, ...exportMore, zoomIn, ...toPages, { action: 'delete', label: selected.length > 1 ? 'Delete frames' : 'Delete frame', keys: 'Delete', danger: true, separated: true, run: remove }];
     }
     const allHidden = picked.every((a) => a.node.hidden), allLocked = picked.every((a) => a.node.locked);
     return [

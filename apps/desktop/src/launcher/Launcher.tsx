@@ -29,7 +29,7 @@ export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: str
 }
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
-import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from '../ui';
+import { DotCharacter, type CharacterState } from '../ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
@@ -57,7 +57,7 @@ const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${it
 
 export interface LauncherItem {
   id: string;
-  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
+  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'space' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -97,7 +97,7 @@ export type LauncherWidgetRow = LauncherWidget & { run: () => void };
 export interface LauncherTaskRow { id: string; label: string; detail: string; state: 'working' | 'needs-you' | 'done' | 'failed'; run: () => void }
 /** An agent at work, drawn as its dot character. */
 export interface LauncherAgentRow { id: string; name: string; state: CharacterState; detail?: string; run: () => void }
-const PLACE_NAMES: Record<Place, string> = { home: 'Home', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
+const PLACE_NAMES: Record<Place, string> = { home: 'Desk', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
 const HOME_ICON = <><path d="M3.5 9 10 3.5 16.5 9" /><path d="M5 7.8V16h10V7.8" /></>;
 const PLACE_ICONS: Record<Place, ReactNode> = { home: HOME_ICON, activity: OWN_ICONS.activity, changes: OWN_ICONS.changes, abilities: OWN_ICONS.extensions, settings: OWN_ICONS.settings };
 
@@ -110,6 +110,8 @@ interface Props {
   onOpenApp: (id: AppId) => void;
   /** Hand what was typed to Mobius as a question. */
   onAsk?: (text: string) => void;
+  /** Words that could not be asked yet: they stand in the field again until they are changed, asked or put away with Esc. */
+  unasked?: { current: string };
   /** Ask Mobius with nothing typed: open the Mobius panel. */
   onOpenMobius?: () => void;
   /** Everything the menus can do now, to find by name. */
@@ -129,7 +131,7 @@ interface Props {
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
   /** The open app's own tools that fit what was typed (window/useMenus.tsx, from the one-row bar): known at once, unlike `find`. */
   tools?: (query: string) => readonly FoundItem[];
-  /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
+  /** The Desk, Activity, Store and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
   /** Opens Settings at a setting found by name, as Raycast's settings search does. */
   onOpenSetting?: (hit: SearchHit) => void;
@@ -141,6 +143,10 @@ interface Props {
   onAskAbout?: (item: { app?: AppId; label: string; detail?: string }) => void;
   /** Changes when the launcher's key is pressed again while it is open: it switches to All apps and back. */
   again?: number;
+  /** The field of the Desk (docs/design/desk.md): all apps are shown beside it, so this list has no view of them. Shut, it lists nothing and hears your own keys, as the window's launcher does. */
+  onAllApps?: () => void;
+  /** Changes when All apps is asked for: it opens on its apps. */
+  showApps?: number;
   /** For the reference sheet: start in All apps. */
   startIn?: LauncherView;
   /** Opened already narrowed to one app (Ctrl+O in Notes); `n` changes with each such opening. */
@@ -157,8 +163,10 @@ interface Props {
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
   /** In the floating Mobius over other programs (FloatWindow.tsx): Mobius's mark leads the field, and these end it. */
   floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
-  /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
+  /** Opens as the field alone, with All apps, the Desk and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
+  /** Enter asks, unless what is typed is the name of something (the Desk's field, where asking is the first thing it is for). */
+  asksFirst?: boolean;
   /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
   widgets?: readonly LauncherWidgetRow[];
   /** Start a task with what is typed: it runs in the background (Ctrl+Enter, or the Start a task fallback). */
@@ -181,18 +189,40 @@ interface Props {
 
 /** The start (Ask, Pinned, Recent, places), or every app as a grid. */
 export type LauncherView = 'start' | 'apps';
+/** How long Enter waits for what is typed to be looked up. */
+const ENTER_WAIT_MS = 400;
 /** All apps is a grid this many tiles across. */
 export const GRID_COLS = 7;
 
 const SECTION: Record<LauncherItem['kind'], string> = {
-  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
+  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', space: 'Spaces', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
-/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others. */
-export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null): LauncherItem['kind'][] {
+/** Whether a command is named in full, or begun in words that can only be its name ("Try the D"). */
+const isNamed = (item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, q: string): boolean => {
+  const label = item.label.toLowerCase();
+  return item.kind === 'command' && item.id.startsWith('cmd-') && (label === q || (q.includes(' ') && q.length >= 6 && label.startsWith(q)));
+};
+/** One's own thing whose whole name is typed: shown before Ask, as Enter opens it. A name that reads as a question is asked again. */
+const isThing = (item: Pick<LauncherItem, 'kind' | 'label'>, q: string): boolean => ['item', 'recent', 'tab'].includes(item.kind) && q.length > 1 && item.label.trim().toLowerCase() === q && !isQuestion(q);
+/** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
+export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label' | 'app'>, typed: string): boolean {
+  if (['answer', 'clip', 'alias', 'about'].includes(item.kind) || /^(ql-|make-kept)/.test(item.id)) return true;
+  const label = item.label.trim().toLowerCase(), q = typed.trim().toLowerCase();
+  // A thread is named by what was asked in it: the same words again ask again, and the arrows open the earlier one.
+  if (item.app === 'agent' && ['item', 'recent'].includes(item.kind) && (label === q || label.replace(/(…|\.{3})$/, '').trim() === q)) return false;
+  if (label === q || isNamed(item, q)) return true;
+  const own = ['app', 'item', 'recent', 'tab'].includes(item.kind) || (item.kind === 'place' && item.id.startsWith('place-')) || item.id.startsWith('cmd-space-');
+  if (!own || q.length < 2 || isQuestion(typed)) return false;
+  // Or words of the title, wherever they stand: "second cafe" is the quote called that.
+  const words = label.split(/[^\p{L}\p{N}]+/u);
+  return label.startsWith(q) || (item.kind !== 'app' && item.kind !== 'place' && q.length > 3 && q.split(/\s+/).every((word) => words.includes(word)));
+}
+/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others; a command or a thing named in full (`ahead`) comes before Ask itself. */
+export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null, ahead = false): LauncherItem['kind'][] {
   const all = (Object.keys(SECTION) as LauncherItem['kind'][]).filter((kind) => kinds.includes(kind));
   if (!first || first === 'ask') return all;
   const rest = all.filter((kind) => kind !== first);
-  rest.splice(rest.indexOf('ask') + 1, 0, first);
+  rest.splice(ahead ? 0 : rest.indexOf('ask') + 1, 0, first);
   return rest;
 }
 /** The kinds laid out in a row (left and right move along them). */
@@ -307,7 +337,7 @@ export function fallbackRows(list: LauncherItem[], typed: string, fallbacks: Fal
 }
 
 /** "Mail" or "Mail, 3 waiting". */
-const withWaiting = (name: string, waiting = 0) => (waiting > 0 ? `${name}, ${waiting} waiting` : name);
+export const withWaiting = (name: string, waiting = 0) => (waiting > 0 ? `${name}, ${waiting} waiting` : name);
 
 const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: LauncherItem['kind'] }) => (
   <span className="launcher-icon" data-kind={kind} aria-hidden="true">
@@ -327,8 +357,8 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden="true"><rect x="4" y="4" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="4" width="4.5" height="4.5" rx="1" /><rect x="4" y="11.5" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="11.5" width="4.5" height="4.5" rx="1" /></svg>;
 
 export function Launcher({
-  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, floating, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, unasked, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, showApps, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -336,7 +366,7 @@ export function Launcher({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(answered?.question ?? '');
+  const [query, setQuery] = useState(answered?.question ?? unasked?.current ?? '');
   // The answer to a question asked here, while the words asked are still what is typed.
   const [inlineAnswer, setInlineAnswer] = useState<{ question: string; answer: InlineAnswer } | null>(answered ?? null);
   const stopListening = useRef<(() => void) | null>(null);
@@ -412,9 +442,15 @@ export function Launcher({
     againWas.current = again;
     if (open) switchView(view === 'apps' ? 'start' : 'apps');
   }, [again, open, view, switchView]);
+  const appsWas = useRef(showApps);
+  useEffect(() => {
+    if (!open || appsWas.current === showApps) return;
+    appsWas.current = showApps;
+    switchView('apps');
+  }, [showApps, open, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
-  const alone = fieldAlone && (!inline || !!floating) && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
+  const alone = fieldAlone && (!inline || !!floating) && !grown && (!query || (inline && !open)) && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
   const [status, setStatus] = useState('');
   // While a pinned app is dragged the order lives here; it is saved once, when it is let go.
   const [dragOrder, setDragOrder] = useState<AppId[] | null>(null);
@@ -465,7 +501,7 @@ export function Launcher({
   useEffect(() => {
     if (open) return;
     stopFinding();
-    setQuery('');
+    setQuery(unasked?.current ?? '');
     setChosenId(null);
     setScope(null);
     setActionsFor(null);
@@ -565,7 +601,7 @@ export function Launcher({
       ...(onAskAbout ? [act('ask', 'Ask Mobius about this', () => onAskAbout({ app: item.app, label: item.label, detail: item.detail }), 'Alt+↵')] : []),
       ...(item.app && onPinned && (item.kind === 'pinned' || item.kind === 'app' || item.kind === 'grid')
         ? [act('pin', pinned ? 'Unpin' : 'Pin', () => pinRef.current(item.app!, !pinned))] : []),
-      ...(item.app && !scope ? [act('scope', `Search in ${appName(item.app)}`, () => narrowRef.current(item.app!), 'Tab')] : []),
+      ...(item.app && item.app !== 'agent' && !scope ? [act('scope', `Search in ${appName(item.app)}`, () => narrowRef.current(item.app!), 'Tab')] : []),
       ...shortcutActs(item),
       act('copy', 'Copy name', () => { void navigator.clipboard?.writeText(item.label).catch(() => undefined); }),
     ];
@@ -670,7 +706,7 @@ export function Launcher({
         ...pins.map<LauncherItem>((id, i) => ({
           id: `pin-${id}`, kind: 'pinned', app: id, label: appName(id), waiting: waiting[id] ?? 0, detail: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => onOpenApp(id),
         })),
-        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => { switchView('apps'); input.current?.focus(); } },
+        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: onAllApps ?? (() => { switchView('apps'); input.current?.focus(); }) },
         ...lastOpen.map<LauncherItem>((r) => ({
           id: `recent-${r.app}-${r.ref}`, kind: 'recent', app: r.app, label: r.label, detail: `${appName(r.app)} · ${relativeTime(r.at, now ?? Date.now())}`,
           disabled: !onOpenRecent, run: () => onOpenRecent?.(r),
@@ -701,11 +737,12 @@ export function Launcher({
     // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
     // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
     // that is no app) is not taken for Docs' Typeface. One called exactly what was typed ("accounts") comes before an
-    // app that only has the word among its others (Money).
+    // app that only has the word among its others (Finance).
     const settingRows = onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).sort((a, b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q)).slice(0, 4).map<LauncherItem>((hit) => ({
       id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
     })) : [];
     const exactly = (row: LauncherItem) => row.label.toLowerCase() === q;
+    const inName = (row: LauncherItem) => q.split(/\s+/).every((word) => row.label.toLowerCase().includes(word));
     // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
     // of opening it again.
     const foundRows = findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow);
@@ -759,7 +796,7 @@ export function Launcher({
       })),
       // As in Spotlight and Raycast: names that start with what was typed come before names that only contain it.
       // Settings and Store are places, not apps: their own group, above Apps.
-      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
+      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : p === 'home' ? 'Desk Home' : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
         id: `place-${p}`, kind: 'place', place: p, label: PLACE_NAMES[p], run: () => places[p]!(),
       })),
       ...appRows.filter((a) => named(a.label)),
@@ -774,15 +811,20 @@ export function Launcher({
       // A command whose name starts with what was typed comes before settings, pages and items that only mention it, so
       // "set up" and Enter opens setup, not a setting about it, and typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
-      ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
-      ...settingRows.filter((r) => !exactly(r)),
+      ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: command.id.startsWith('space-') ? 'space' : 'command', label: command.label, detail: command.detail, run: command.run })),
+      ...settingRows.filter((r) => !exactly(r) && inName(r)),
+      // The person's own "Site visit" comes before a setting that only has those words among its others.
+      ...(q.includes(' ') ? foundRows.filter((r) => !exactly(r) && inName(r)) : []),
+      ...settingRows.filter((r) => !exactly(r) && !inName(r)),
       // The computer's own apps, then its commands: below Mobius's apps, so "notes" still opens Notes.
       ...(system ? [
         ...findSystemApps(system.apps, typed).filter((a) => !APPS.some((m) => m.name.toLowerCase() === a.name.toLowerCase())).map<LauncherItem>((a) => ({ id: `sys-app-${a.id}`, kind: 'system', label: a.name, detail: 'App', run: () => system.open(a.id) })),
         ...findSystemCommands(system.commands, typed).map<LauncherItem>((c) => ({ id: `sys-cmd-${c.id}`, kind: 'system', label: c.name, detail: 'Command', run: () => system.run(c.id) })),
       ] : []),
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
-      ...foundRows.filter((r) => !exactly(r)),
+      // What is named with the words comes before what only mentions them inside.
+      ...(q.includes(' ') ? [] : foundRows.filter((r) => !exactly(r) && inName(r))),
+      ...foundRows.filter((r) => !exactly(r) && !inName(r)),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',
@@ -791,7 +833,7 @@ export function Launcher({
         run: () => onActivateTab(tab.id),
       })),
       ...(commands.length > 0
-        ? commands.filter((command) => !hereNames.has(plain(command.label)) && has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
+        ? commands.filter((command) => !hereNames.has(plain(command.label)) && has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: command.id.startsWith('space-') ? 'space' : 'command', label: command.label, detail: command.detail, run: command.run }))
         : [{ id: 'new-tab', label: 'New tab', detail: 'Ctrl+T' }]
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),
@@ -810,17 +852,22 @@ export function Launcher({
     // An alias typed alone: what it stands for comes first after Ask, and Enter opens it.
     const hit = !actionsFor && !naming && !scope && view === 'start' ? aliasHit(shortcuts, text) : null;
     const row = hit ? resolveShortcut(hit) : null;
-    if (!row) return list;
+    if (!row) {
+      // A command or a thing named so stands before Ask, so it is seen to be what Enter does. An app or place of that
+      // name is what Enter opens, as before.
+      const q = text.trim().toLowerCase(), named = list.find((item) => isNamed(item, q) || (!item.disabled && item.kind !== 'ask' && item.label.trim().toLowerCase() === q));
+      return named && (isNamed(named, q) || (!scope && view === 'start' && isThing(named, q) && !(asksFirst && named.app === 'agent'))) && list[0]?.id === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
+    }
     const rest = list.filter((item) => { const t = targetOf(item.id); return !t || t.type !== hit!.target.type || t.ref !== hit!.target.ref; });
     const at = rest.findIndex((item) => item.kind !== 'ask');
     return at < 0 ? [...rest, row] : [...rest.slice(0, at), row, ...rest.slice(at)];
   }, [listFor, withFallbacks, choices, actionsFor, naming, scope, view, shortcuts, resolveShortcut]);
   // Shut, it lists nothing: worked out on every draw of the window (an app switch among them), the whole search came
   // to more than the app being opened. It is worked out again as it opens.
-  const items = useMemo(() => (open || inline ? listRanked(query) : NOTHING), [open, inline, listRanked, query]);
+  const items = useMemo(() => (open || (inline && !onAllApps) ? listRanked(query) : NOTHING), [open, inline, onAllApps, listRanked, query]);
   // Keys of your own work anywhere in this window while the launcher is shut.
   useEffect(() => {
-    if (open || inline || !shortcuts.some((s) => s.key)) return;
+    if (open || (inline && !onAllApps) || !shortcuts.some((s) => s.key)) return;
     const on = (e: globalThis.KeyboardEvent) => {
       const hit = keyHit(shortcuts, comboOf(e));
       const row = hit ? resolveShortcut(hit) : null;
@@ -831,7 +878,7 @@ export function Launcher({
     };
     window.addEventListener('keydown', on, true);
     return () => window.removeEventListener('keydown', on, true);
-  }, [open, inline, shortcuts, resolveShortcut]);
+  }, [open, inline, onAllApps, shortcuts, resolveShortcut]);
   // Read after the list is made, which is when a source that answers later is asked.
   const finding = !!find && !!query.trim() && pending.current?.text === query.trim() && later?.text !== query.trim();
 
@@ -839,13 +886,25 @@ export function Launcher({
   // pressing Enter opens Notes, and with nothing typed Enter opens the first pinned app. With nothing found, Enter
   // asks. Worked out as the list is drawn, so a quick Enter right after typing gets the same row.
   // A question is asked, not looked up: Enter answers it, even when something matched its words.
-  const asksHere = Boolean(askInline) && isQuestion(query) && !scope && !actionsFor && view === 'start';
-  const found = asksHere ? 0 : items.findIndex((item) => item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
+  const asksHere = Boolean(askInline ?? onAsk) && isQuestion(query) && !scope && !actionsFor && view === 'start';
+  const strict = asksFirst && !!query.trim() && !scope && !actionsFor && view === 'start';
+  const found = asksHere ? 0 : items.findIndex((item) => (!strict || isMeant(item, query)) && item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
   const selected = picked >= 0 ? picked : Math.max(0, found > 0 ? found : 0);
   const current = items[selected];
+  // Enter pressed before the words were looked up everywhere: it waits a moment for them, so a thing of that name opens
+  // however fast it was typed. Other words, a closed launcher or a slow source end the wait.
+  const [entered, setEntered] = useState<string | null>(null);
+  const activateRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (entered === null) return;
+    if (!open || entered !== query || !finding) { setEntered(null); if (open && entered === query) activateRef.current(); return; }
+    const late = setTimeout(() => { setEntered(null); activateRef.current(); }, ENTER_WAIT_MS);
+    return () => clearTimeout(late);
+  }, [entered, open, query, finding]);
   const setSelected = (index: number) => setChosenId(items[index]?.id ?? null);
 
+  activateRef.current = () => activate(items[selected]);
   const activate = (item: LauncherItem | undefined) => {
     if (!item || item.disabled || dragged.current) return;
     // All apps is a view of the launcher, not somewhere to go: it stays open.
@@ -896,7 +955,7 @@ export function Launcher({
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && k.toLowerCase() === 'k') {
       event.preventDefault();
       event.stopPropagation();
-      switchView(view === 'apps' ? 'start' : 'apps');
+      if (onAllApps) event.currentTarget.select(); else switchView(view === 'apps' ? 'start' : 'apps');
       return;
     }
     // Giving a row an alias or a key: Escape goes back to its actions. A key is taken as it is pressed.
@@ -981,14 +1040,15 @@ export function Launcher({
       // What is in the field now, even if the list has not been drawn for it yet: a quick Enter right after
       // typing opens what was typed, never what was first in the list before.
       const typed = event.currentTarget.value;
-      if (typed === query) activate(items[selected]);
+      if (typed.trim() && onAsk && !asksHere && !aboutNow && !scope && !actionsFor && !naming && view === 'start' && (typed === query ? finding && picked < 0 && current?.id === 'ask' : Boolean(find) && !isQuestion(typed))) setEntered(typed);
+      else if (typed === query) activate(items[selected]);
       else { const list = listRanked(typed); const first = list.findIndex((item) => item.kind !== 'ask' && !item.disabled); activate(list[first > 0 ? first : 0]); }
       return;
-    } else if (k === 'Escape') { event.preventDefault(); onClose(); }
+    } else if (k === 'Escape') { event.preventDefault(); if (unasked) unasked.current = ''; onClose(); }
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null);
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null, found === 0 && items[1]?.kind === 'ask');
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());
@@ -1002,7 +1062,7 @@ export function Launcher({
       'aria-label': item.detail && (!across || item.widget) ? `${name}, ${item.detail}` : name,
       className: across ? 'launcher-tile' : 'launcher-option',
       'data-kind': item.kind,
-      title: item.id === 'all-apps' ? 'Every app (Ctrl+K again)'
+      title: item.id === 'all-apps' ? (onAllApps ? 'Every app' : 'Every app (Ctrl+K again)')
         : item.kind === 'pinned' ? `${item.label}${item.detail ? ` (${item.detail})` : ''}${onPinned ? '. Drag to reorder, right-click to unpin' : ''}`
           : item.kind === 'grid' && item.app ? `${item.label}${item.detail ? ` (${item.detail})` : ''}${onPinned ? (pins.includes(item.app) ? '. Right-click to unpin' : '. Right-click to pin') : ''}` : undefined,
       onPointerMove: () => setChosenId(item.id),
@@ -1039,7 +1099,7 @@ export function Launcher({
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setChosenId(null); }}
+          onChange={(event) => { if (unasked) unasked.current = ''; setQuery(event.target.value); setChosenId(null); }}
           onKeyDown={keys}
         />
         {finding && <span className="launcher-finding" aria-hidden="true" />}
@@ -1186,7 +1246,7 @@ export function Launcher({
         <div className="launcher-foot" aria-hidden="true">
           <span><kbd>↵</kbd> {current.id === 'ask-continue' ? 'Continue' : current.kind === 'ask' || current.kind === 'about' || current.id === 'ask' ? 'Ask' : current.id === 'fallback-task' ? 'Start' : current.kind === 'fallback' ? 'Search' : current.id === 'about-save' || current.id === 'make-kept' ? 'Save' : current.id.startsWith('snip-') ? 'Copy' : current.id.startsWith('start-') ? 'Start' : current.kind === 'answer' ? 'Copy' : current.kind === 'command' ? 'Run' : current.fields?.length ? 'Add' : 'Open'}</span>
           {!actionsFor && current.kind !== 'ask' && current.kind !== 'fallback' && (current.kind !== 'about' || current.id.startsWith('about-mine-')) && current.kind !== 'answer' && current.id !== 'all-apps' && <span><kbd>⇧</kbd><kbd>↵</kbd> Actions</span>}
-          {!actionsFor && !scope && current.app && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
+          {!actionsFor && !scope && current.app && current.app !== 'agent' && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
           {onStartTask && !actionsFor && !naming && !aboutNow && view === 'start' && query.trim() !== '' && current.id !== 'fallback-task' && <span><kbd>Ctrl</kbd><kbd>↵</kbd> {taskWhere ? 'Start a code task' : 'Start a task'}</span>}
         </div>
       )}
@@ -1206,49 +1266,6 @@ export function Launcher({
       </dialog>
     </>
   );
-}
-
-/**
- * The Go button, leading the top bar: the open app's icon, its name in the tooltip and to assistive tech (Andrew, 21
- * November 2026: icon only, so the bar keeps its room for tools). It opens the launcher, and carries one dot while
- * anything waits in any app (the launcher shows which). It replaces the app rail.
- */
-export function GoButton({ app, name, waiting = 0, keys, onOpen, open, menu }: {
-  app: AppId | Place;
-  /** The name shown; by default the app's. */
-  name?: string;
-  /** How many things wait across every app. */
-  waiting?: number;
-  /** The launcher's keys, as this computer writes them, for the tooltip. */
-  keys?: string;
-  onOpen: () => void;
-  /** The launcher is open. */
-  open?: boolean;
-  /** What is for all of Mobius (Settings, Store, the window), on the right button. */
-  menu?: readonly MenuEntry[];
-}) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const place = (Object.keys(PLACE_NAMES) as string[]).includes(app) ? (app as Place) : undefined;
-  const label = name ?? (place ? PLACE_NAMES[place] : appName(app));
-  return (<>
-    <button
-      type="button"
-      className="go-button"
-      aria-haspopup="dialog"
-      aria-expanded={open ?? undefined}
-      aria-label={`${label}. Go to another app${waiting > 0 ? `. ${waiting} waiting` : ''}`}
-      title={keys ? `${label}: go to another app (${keys})` : `${label}: go to another app`}
-      onClick={onOpen}
-      {...(menu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); } } : {})}
-    >
-      <span className="launcher-icon" data-kind={place ? 'place' : 'app'} aria-hidden="true">
-        {place ? <svg viewBox="0 0 20 20" data-place={place}>{PLACE_ICONS[place]}</svg> : <svg viewBox="0 0 20 20" data-app={app}>{APP_ICONS[app]}</svg>}
-      </span>
-      {waiting > 0 && <span className="launcher-dot" aria-hidden="true" />}
-      <svg className="go-button-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 8.5 10 12l3.5-3.5" /></svg>
-    </button>
-    {menu && at && <PointMenu x={at.x} y={at.y} label="Mobius" entries={menu} onClose={() => setAt(null)} />}
-  </>);
 }
 
 /** After an app opens: unless the app already took the keyboard itself, the work area takes it. True when it moved. */

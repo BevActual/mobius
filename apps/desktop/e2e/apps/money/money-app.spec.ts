@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
+import { deskFrom, launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Book = { currency: string; accounts: { id: string; name: string }[]; categories: { id: string; budget?: number }[]; rules: { match: string; category: string; learned?: boolean }[]; goals?: { name: string; target: number; account?: string }[] };
@@ -75,22 +75,39 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const book = () => JSON.parse(fs.readFileSync(bookFile(), 'utf8')) as Book;
 const rows = (y: string) => (fs.existsSync(year(y)) ? fs.readFileSync(year(y), 'utf8').trim().split('\n').slice(1) : []);
-const view = (): Locator => shell().getByRole('region', { name: 'Money: Household' });
+const view = (): Locator => shell().getByRole('region', { name: 'Finance: Household' });
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
+/** Opens the book, from the Desk or, with `oldHome`, as Mobius is without it: with a side bar, and every view in one row. */
+let oldHome = false;
+async function start(old = !!process.env.MOBIUS_OLD_HOME): Promise<void> {
+  oldHome = old;
+  if (!old) deskFrom(userData);
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
+  if (!old) {
+    await shell().keyboard.press('Alt+Home');
+    const desk = shell().getByRole('region', { name: 'The Desk' });
+    await desk.getByRole('button', { name: 'All apps' }).click({ timeout: 15_000 });
+    await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Finance', exact: true }).click();
+    await expect(view()).toBeVisible();
+    return;
+  }
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Money');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Finance');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Household', exact: true }).click();
   await expect(view()).toBeVisible();
+}
+/** Goes to one of Finance's views: Goals and Reports are in the bar, the others under the book's name. */
+async function show(name: 'Transactions' | 'Budget' | 'Goals' | 'Subscriptions' | 'Reports'): Promise<void> {
+  if (oldHome || name === 'Goals' || name === 'Reports') await shell().getByRole('radio', { name, exact: true }).click();
+  else await runTool(shell(), name === 'Transactions' ? 'All transactions' : name);
 }
 /** Brings in one of the test's files from the bar's Add (the file picker claimed, never shown). */
 async function bringIn(name: string): Promise<Locator> {
@@ -126,6 +143,7 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   expect(rows('2026').find((r) => r.includes('UBER'))).toContain(',transport,');
 
   // April shows; filing the corner shop learns a rule and files its other months too.
+  await show('Transactions');
   await expect(view().getByRole('heading', { name: 'April 2026' })).toBeVisible();
   const table = view().getByRole('table', { name: 'Transactions' });
   await expect(table).toContainText('TESCO STORES');
@@ -143,7 +161,7 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   await expect.poll(() => book().rules.length).toBe(1);
 
   // Budget: what was spent against each budget; a budget typed in is kept in the book in cents.
-  await shell().getByRole('radio', { name: 'Budget', exact: true }).click();
+  await show('Budget');
   const groceries = view().getByLabel('Budget for Groceries');
   await groceries.fill('300');
   await groceries.press('Enter');
@@ -155,14 +173,14 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   await shot('03-budget.png');
 
   // Subscriptions: Netflix every month, and it went up.
-  await shell().getByRole('radio', { name: 'Subscriptions', exact: true }).click();
+  await show('Subscriptions');
   const subs = view().getByRole('list', { name: 'Repeating charges' });
   await expect(subs).toContainText('NETFLIX.COM');
   await expect(subs).toContainText('Monthly');
   await expect(subs).toContainText('Went up');
   await shot('04-subscriptions.png');
 
-  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  await show('Reports');
   await expect(view().getByRole('heading', { name: 'Where it went' })).toBeVisible();
   await expect(view().getByRole('img', { name: /Money in and spent by month/ }).or(view().locator('svg').first())).toBeVisible();
   await shot('05-reports.png');
@@ -179,7 +197,8 @@ test('an OFX statement comes in to a new account once, and again adds nothing', 
   await dialog.getByLabel("New account's name").fill('Savings 7766');
   await dialog.getByRole('button', { name: 'Bring in 2' }).click();
   await expect.poll(() => book().accounts.map((a) => a.name)).toEqual(['Everyday account', 'Savings 7766']);
-  await expect(view().getByRole('complementary', { name: 'Accounts' })).toContainText('$501.25');
+  await show('Transactions');
+  await expect(shell().getByRole('complementary', { name: 'Accounts' })).toContainText('$501.25');
 
   // The same file again: its bank ids are already there, and it goes to the account whose name ends with its number.
   dialog = await bringIn('savings.ofx');
@@ -212,6 +231,7 @@ test('a payment splits across categories, keeps a receipt, and a goal fills from
   });
   fs.writeFileSync(path.join(files, 'receipt.png'), Buffer.from(png, 'base64'));
 
+  await show('Transactions');
   const table = view().getByRole('table', { name: 'Transactions' });
   await table.getByRole('button', { name: 'COSTCO WHOLESALE', exact: true }).click();
   const dialog = shell().getByRole('dialog', { name: /COSTCO WHOLESALE/ });
@@ -243,13 +263,13 @@ test('a payment splits across categories, keeps a receipt, and a goal fills from
   await shot('07-split-row.png');
 
   // The budget counts each part under its own category.
-  await shell().getByRole('radio', { name: 'Budget', exact: true }).click();
+  await show('Budget');
   await view().getByLabel('Budget for Eating out').fill('100');
   await view().getByLabel('Budget for Eating out').press('Enter');
   await expect(view().getByRole('meter', { name: 'Eating out spent of budget' })).toHaveAttribute('aria-valuenow', '3000');
 
   // Goals: one tied to the savings account fills from its balance.
-  await shell().getByRole('radio', { name: 'Goals', exact: true }).click();
+  await show('Goals');
   await view().getByRole('button', { name: 'New goal' }).click();
   const goal = shell().getByRole('dialog', { name: 'New goal' });
   await goal.getByLabel('Name').fill('Holiday');
@@ -281,7 +301,7 @@ test('a year’s report by category, what counts for taxes saved as CSV, and cha
   ].join('\n') + '\n');
   fs.writeFileSync(year('2025'), 'id,date,account,payee,amount,category,memo,ref,splits,receipt\nt0,2025-12-20,a1,CORNER SHOP,-10.00,groceries,,,,\n');
   await start();
-  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  await show('Reports');
 
   // Worth a look: the gym twice in two days and a shop bill far over its usual.
   const odd = view().getByRole('region', { name: 'Worth a look' });
@@ -334,7 +354,7 @@ test('budgets carry what is left into the next month, and repeating charges comi
     't4,2026-04-20,a1,CORNER SHOP,-30.00,groceries,,,,',
   ].join('\n') + '\n');
   await start();
-  await shell().getByRole('radio', { name: 'Budget', exact: true }).click();
+  await show('Budget');
   await expect(view().getByRole('heading', { name: 'April 2026' })).toBeVisible();
   const groceries = view().locator('.money-budget-row').filter({ hasText: 'Groceries' });
   await expect(groceries.locator('.money-budget-left')).toHaveText('$70.00 left');
@@ -348,7 +368,7 @@ test('budgets carry what is left into the next month, and repeating charges comi
   await expect(groceries.locator('.money-budget-left')).toHaveText('$40.00 left$60.00 carried in');
 
   // Coming up: the next StreamCo charge after the newest transaction, and what the account holds after it.
-  await shell().getByRole('radio', { name: 'Subscriptions', exact: true }).click();
+  await show('Subscriptions');
   const soon = view().getByRole('table', { name: 'Charges and pay coming up' });
   await expect(soon.getByRole('row')).toHaveCount(1);
   await expect(soon.getByRole('row').first()).toHaveText(/May 3.*STREAMCO.*−\$15\.00.*\$101\.78/);
@@ -362,7 +382,7 @@ test('budgets carry what is left into the next month, and repeating charges comi
   await shot('22-look-ahead-year.png');
 
   // Reports: what the accounts held at the end of each month.
-  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  await show('Reports');
   const have = view().getByRole('region', { name: 'Net worth' });
   // The month looked at is still March, so the months end there.
   await expect(have).toContainText('$195, $230 less than at the end of January 2026');
@@ -376,7 +396,7 @@ test('net worth counts a house and what is owed on it, over every year, and one 
   fs.writeFileSync(year('2025'), [head, 't1,2025-10-01,a1,ACME PAYROLL,3000.00,salary,,,,', 't2,2025-11-03,a1,HARBOUR HOMES,-1000.00,rent,,,,'].join('\n') + '\n');
   fs.writeFileSync(year('2026'), [head, 't3,2026-01-02,a1,ACME PAYROLL,3000.00,salary,,,,', 't4,2026-02-03,a1,HARBOUR HOMES,-1000.00,rent,,,,'].join('\n') + '\n');
   await start();
-  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  await show('Reports');
   const worth = view().getByRole('region', { name: 'Net worth' });
   await expect(worth).toContainText('$4,500, $1,000 more than at the end of October 2025.');
 
@@ -419,7 +439,7 @@ test('net worth counts a house and what is owed on it, over every year, and one 
   await expect(view().getByRole('table', { name: 'Money in and spent by year' })).toContainText('2025');
   await expect(worth).toContainText('$104,500, $199,000 less than at the end of October 2025');
   await shot('26-net-worth-all-years.png');
-  await view().getByRole('button', { name: /^Everyday account/ }).click();
+  await shell().getByRole('button', { name: /^Everyday account/ }).click();
   await expect(view().getByRole('region', { name: 'What you have' })).toContainText('In this account, at the end of each month: $4,500');
   await expect(worth).toHaveCount(0);
 });
@@ -461,10 +481,11 @@ test('a receipt finds its payment, is kept and filed with it, and Undo puts it b
     't3,2026-05-02,a1,ACME PAYROLL,3000.00,salary,,,,',
   ].join('\n') + '\n');
   await start();
+  await show('Transactions');
   const table = view().getByRole('table', { name: 'Transactions' });
   await expect(table.getByRole('button', { name: 'ACME PAYROLL', exact: true })).toBeVisible();
   const card = () => view().getByRole('group', { name: 'Receipt' });
-  // Let go on Money, as from a folder or an email.
+  // Let go on Finance, as from a folder or an email.
   const drop = (name: string, lines: readonly string[]) => shell().evaluate(({ data, file }) => {
     const at = document.querySelector('.money-view')!;
     const moved = new DataTransfer();

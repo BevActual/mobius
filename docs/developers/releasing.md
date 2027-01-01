@@ -10,9 +10,12 @@ npm run package                       # the installer for this computer, at the 
 npm run package -- --version 0.2.0    # the same, as that version
 ```
 
-This builds the interface, the core and the shell, then runs Tauri's bundler. On Windows the result is
+This builds the interface, the core and the shell, then the installer: on Windows with Mobius's own script
+(`crates/mobius-shell/windows/installer/mobius.nsi`, run by `scripts/installer.mjs`, which writes the list of files and
+downloads NSIS at a fixed version, checked by its hash), on macOS an app in a disk image and on Linux a `.deb` and a `.tar.gz`
+(`scripts/pack.mjs`). On Windows the result is
 `Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 190 MB (most of it Chromium), with the core (`mobius-cored.exe`) and
-`mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. Release-only settings are in `crates/mobius-shell/tauri.release.conf.json`.
+`mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. The product's name, its identifier, what runs beside the shell and the licences are in `crates/mobius-shell/product.json`.
 
 Mobius's window and the Browser's tabs run on Chromium (CEF), about 330 MB installed: `scripts/package.mjs` stages CEF's
 files in `target/cef-bundle`, the release workflow signs the DLLs among them that are not already signed, and the installer
@@ -20,16 +23,27 @@ puts them beside the shell. The installer does not install WebView2, and
 leaves the one on the computer alone. The build needs CMake and Ninja
 (the workflows take them from Visual Studio) and downloads CEF once per version into `CEF_PATH` (cached).
 
+**Package check** (`package-check.yml`) does all of this on GitHub's Windows when the packaging changes: it builds the
+installer, signs it with a certificate made for that run, installs it and uninstalls it.
+
+To try an installer before there is a release, run **Release** by hand (**Actions › Release › Run workflow**) with a
+version: the installer is that run's build file for five days. It carries neither the publisher's signature nor the
+updater's, so no Mobius takes it as an update, and nothing goes to a release. **Install and update** takes the number of such a run in
+place of a tag.
+
+On Linux the script can be tried with `apt install nsis`: `makeInstaller` in `scripts/installer.mjs` then uses that one.
+
 ## Choosing the commit to release
 
 Finished work keeps merging while a release is checked:
 
-1. The candidate is one commit on `main`, named by its full hash. **Checks** and **Windows end-to-end** must pass on that
-   commit. **macOS build** runs only when something macOS compiles changed, so its newest run up to that commit must have
+1. The candidate is one commit on `main`, named by its full hash. **Checks** must pass on that commit, and **Windows
+   end-to-end** with every test: its check **every app test**. That runs each night on `main`; for another commit, run it
+   by hand (**Actions › Windows end-to-end › Run workflow**, with no test files named). A pull request from a branch named `join/v…` runs
+   them all too, and counts for its merge when nothing else went in before it. The Release workflow refuses a tag without it. **macOS build** runs only when something macOS compiles changed, so its newest run up to that commit must have
    passed.
-2. Hold merges only until the candidate's Windows run has begun its jobs, not just been created. `main` runs one Windows
-   run at a time: one that has begun always finishes, but one waiting behind an older run is replaced by the next
-   merge's. After that, merge as usual: the tag goes on the candidate, not on the newest commit.
+2. Hold merges only until the candidate's Windows run has been created: it tests the commit it was started on. After
+   that, merge as usual: the tag goes on the candidate, not on the newest commit.
 3. If the candidate needs a fix, merge the fix to `main` first. Then make `release/v0.2.0` from the candidate and
    cherry-pick only that fix onto it. The same three workflows run on a `release/` branch, and its new commit is the
    candidate. A new push there cancels the run in progress, so put every needed fix in one push. Once the tag is pushed the branch has no more use.
@@ -57,7 +71,7 @@ The workflow needs the repository variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIG
 
 ## The updater
 
-Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.json` from this repository.
+The shell's own updater (`crates/mobius-shell/src/update_feed.rs`, `updater.rs`) reads `releases/latest/download/latest.json` from this repository.
 
 - The shell checks 20 seconds after start and then every four hours. When an update is ready, the toolbar shows
   **Update available · Restart to install**.
@@ -69,10 +83,12 @@ Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.jso
 
 ### Updater signatures
 
-Every update is signed with a key whose public half is in `crates/mobius-shell/tauri.conf.json`
-(`plugins.updater.pubkey`). The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
+Every update is signed with a key whose public half is `KEY` in `crates/mobius-shell/src/update_feed.rs`. The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty if the key has none). The updater signature is made **after** Authenticode
 signing, because signing changes the file.
 
-Locally, set the same two variables before `npm run package` to also build the updater files. Without them the
+`crates/mobius-sign` signs, for the very version, and refuses a key that is not the one every Mobius checks with. It reads
+the key from `MOBIUS_UPDATE_KEY` and `MOBIUS_UPDATE_KEY_PASSWORD` alone, never from its arguments.
+
+Locally, set those two before `npm run package` to also sign for the updater. Without them the
 installer is still built.

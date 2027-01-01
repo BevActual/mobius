@@ -26,7 +26,7 @@ test.afterEach(async () => {
 
 test('Take over pauses Mobius at the next safe point; Hand back makes it read again and go on', async () => {
   model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['Carried on.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -58,7 +58,7 @@ test('Take over pauses Mobius at the next safe point; Hand back makes it read ag
 
 test('Stop on the control bar ends the task', async () => {
   model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['never'])]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -78,7 +78,7 @@ test('a tab Mobius drives says so, becomes Yours on Take over, and is Mobius’s
     callsTool('files-read', { path: 'notes/Work/Plan.md' }),
     says(['Done with the page.']),
   ]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -112,7 +112,7 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
     // Handed back, it reads what is there again and writes the next note after all.
     callsTool('files-write', { path: 'notes/Work/Step3.md', content: '# Step3\n' }), says(['Carried on.']),
   ]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
@@ -171,7 +171,7 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
   await expect(text).toContainText('Booked the venue myself');
   expect(await shell.evaluate(() => document.activeElement?.closest('.ask-box, .one-ask') != null)).toBe(true);
   if (!(await box.isVisible())) await ask.click();
-  await box.getByRole('button', { name: /^(Keep talking|Open in chat|Open the side panel)$/ }).click();
+  await box.getByRole('button', { name: /^(Keep talking|Open the thread|Open the side panel)$/ }).click();
   await expect(log.locator('.msg.assistant')).toContainText('Carried on.');
   const system = (model.requests[2]!.messages as Array<{ role: string; content: string }>)[0]!.content;
   expect(system).toContain('The person took over for a while');
@@ -185,7 +185,7 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
 
 test('in the panel beside the work, nothing in the message box overlaps while Mobius works', async () => {
   model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['Read it.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -205,31 +205,37 @@ test('in the panel beside the work, nothing in the message box overlaps while Mo
   expect(clashes).toEqual([]);
 });
 
-test('a chat begun from Home is not listed as about the note that was open before; one begun in the note is', async () => {
+test('a thread begun on the Desk is not listed as about the note that was open before; one begun in the note is', async () => {
   model = await startModel([says(['A quiet day.']), says(['Looks fine.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
-  const about = () => shell.evaluate(() => Object.values((JSON.parse(localStorage.getItem('mobius.item-chats') ?? '{}') as { items?: Record<string, { label: string }> }).items ?? {}).map((c) => c.label));
+  // Tasks' list Today has a thread of its own too, on the way past it.
+  const about = () => shell.evaluate(() => Object.values((JSON.parse(localStorage.getItem('mobius.item-chats') ?? '{}') as { items?: Record<string, { label: string }> }).items ?? {}).map((c) => c.label).filter((l) => l !== 'Today'));
   const openPlan = async () => {
     await goTo(shell, 'Notes');
     await shell.getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Plan', exact: true }).click();
     await expect.poll(about).toEqual(['Plan']);
   };
   await openPlan();
-  await goToPlace(shell, 'Home');
-  await composer.fill('How is my day?');
-  await composer.press('Enter');
+  await goToPlace(shell, 'Desk');
+  await shell.getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How is my day?');
+  await shell.keyboard.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('A quiet day.');
   await expect.poll(about).toEqual([]);
 
+  // With the thread put away, the note has its own.
+  await goTo(shell, 'Notes');
+  if (await composer.isVisible()) await shell.keyboard.press('Control+Shift+M');
+  await expect(composer).toBeHidden();
+  await goTo(shell, 'Tasks');
   await openPlan();
-  if (!(await composer.isVisible())) await shell.keyboard.press('Control+Shift+M');
+  await shell.keyboard.press('Control+Shift+M');
   await composer.fill('Is this right?');
   await composer.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('Looks fine.');
-  await goToPlace(shell, 'Home');
+  await goToPlace(shell, 'Desk');
   await shell.waitForTimeout(500);
   expect(await about()).toEqual(['Plan']);
 });

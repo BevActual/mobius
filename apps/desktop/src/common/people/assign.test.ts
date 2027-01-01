@@ -25,7 +25,7 @@ describe('Assign to Mobius', () => {
     const a = taskAssignment('Home', { text: 'Fix  the tap', notes: 'Kitchen, drips at night', due: '2026-12-01' });
     expect(a.app).toBe('tasks');
     expect(a.title).toBe('Fix the tap');
-    // The first line names the chat it runs in (Also running, All chats).
+    // The first line names the chat it runs in (Also running, All threads).
     expect(a.ask.split('\n')[0]).toBe('Fix the tap');
     expect(a.ask).toContain('my Tasks list "Home": "Fix the tap".');
     expect(a.ask).toContain('Its notes say: "Kitchen, drips at night".');

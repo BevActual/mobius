@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barShare, barTools, runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barShare, barTools, runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, deskFrom } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -30,17 +30,20 @@ const BRIEF = '# Offsite brief\n\n## Why we are going\n\nWe have been talking fo
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
   await shell().keyboard.press('Enter');
+  // With no document yet, Docs shows what can be started.
+  const starts = shell().getByRole('dialog', { name: 'Docs', exact: true });
+  await expect(editor().or(starts).first()).toBeVisible();
+  if (await starts.isVisible()) await starts.getByRole('button', { name: 'New document', exact: true }).click();
   await expect(editor()).toBeVisible();
 }
 
 test('a new document is written on the page with formatting and kept as Markdown, with its outline beside it', async () => {
   await start();
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
   await expect(page()).toBeVisible();
   await expect.poll(() => fs.existsSync(file('Documents/Untitled.md'))).toBe(true);
   await page().click();
@@ -690,61 +693,6 @@ test('asked to, Mobius shows a document beside the work, and it stays as the per
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
 });
 
-test('with the new look off, the top bar’s tabs: View swaps the tools, a table brings the Table tab, and leaving the table goes back', async () => {
-  await start();
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
-  await expect(page()).toBeVisible();
-  await runTool(shell(), 'New look');
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  const format = shell().getByRole('toolbar', { name: 'Format' });
-  // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
-  await expect(tabs.getByRole('tab').locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'Layout', 'Review', 'View']);
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // View: the panels, Zoom and Window; Docs' own tools step aside but stay where they were.
-  await tabs.getByRole('tab', { name: 'View', exact: true }).click();
-  await expect(format).toBeHidden();
-  await expect(shell().getByRole('group', { name: 'Zoom' })).toBeVisible();
-  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' })).toBeVisible();
-  // Alt and the tab's letter choose it; the tab is remembered when Docs is opened again.
-  await shell().keyboard.press('Alt+h');
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // A table: the Table tab comes after a divider and is chosen, with its rows and columns as buttons.
-  await page().click();
-  await expect(page()).toBeFocused();
-  // The editor puts its selection back a moment after it takes the keyboard: the title was still chosen in it.
-  await shell().waitForTimeout(100);
-  await shell().keyboard.press('Control+End');
-  await shell().keyboard.type('Before the table');
-  await expect(page()).toContainText('Before the table');
-  await format.getByRole('button', { name: 'Table' }).click();
-  await expect(page().locator('table')).toHaveCount(1);
-  const table = tabs.getByRole('tab', { name: 'Table' });
-  await expect(table).toHaveAttribute('aria-selected', 'true');
-  await expect(table).toHaveAttribute('data-contextual', 'true');
-  await shell().getByRole('toolbar', { name: 'Table' }).getByRole('button', { name: 'Row below' }).click();
-  await expect(page().locator('table tr')).toHaveCount(4);
-  // Out of the table, the Table tab goes and Home is back.
-  await page().getByText('Before the table').click();
-  await expect(table).toHaveCount(0);
-  await expect(tabs.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
-  await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
-  // Insert and Layout have their own tools.
-  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
-  await expect(shell().getByRole('group', { name: 'Blocks' }).getByRole('button', { name: 'Divider' })).toBeVisible();
-  await tabs.getByRole('tab', { name: 'Layout', exact: true }).click();
-  await expect(shell().getByRole('group', { name: 'Page' }).getByRole('button', { name: 'Page setup…' })).toBeVisible();
-  if (process.env.MOBIUS_SCREENS) {
-    for (const t of ['Home', 'Insert', 'Layout', 'Review']) {
-      await tabs.getByRole('tab', { name: t, exact: true }).click();
-      await shell().waitForTimeout(400);
-      await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `docs-${t.toLowerCase()}.png`) });
-    }
-  }
-});
-
 test('a document goes out as a Word file, and a Word file opens as a new document with its words and lists', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
@@ -828,7 +776,7 @@ for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as 
     fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
     fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
     model = await startModel([]);
-    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
@@ -860,7 +808,7 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
     fs.writeFileSync(path.join(userData, 'workspace', p), text);
   }
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // A Mobius server, stood in for: docs/Work is shared by this person already.
   await shell().evaluate(() => {
@@ -1348,4 +1296,77 @@ test('closing the tab of a document that still asks which text to keep keeps wha
   // The list tells the two apart.
   await expect.poll(() => shell().evaluate(async () => { const list = await window.mobius.docs!.list(); return Array.isArray(list) ? list.flatMap((nb) => nb.pages.map((p) => p.title)).sort() : []; })).toEqual(['Offsite mine brief! (your version)', 'Retreat']);
   expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Retreat\n\nFrom another program.\n');
+});
+
+test('with the Desk on, a change of Mobius’s keeps its place in the page, a comment leaves the page in the middle, and the headings start with the title', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  deskFrom(userData);
+  model = await startModel([callsTool('files-edit', { path: 'docs/Work/Offsite brief.md', old: 'We have been talking for quite a while now about getting the whole team out of the office together for a few days.', new: 'We need a few days away, together, to plan next year.' }), says(['Made it shorter.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite brief');
+  await shell().getByRole('option', { name: /^Offsite brief/ }).first().click();
+  await expect(page()).toContainText('We have been talking');
+  // The title is the first of the short lines, and the one in view.
+  const lines = shell().getByRole('navigation', { name: 'On this page' });
+  await expect(lines.getByRole('button')).toHaveText(['Offsite brief', 'Why we are going', 'Agenda']);
+  await expect(lines.getByRole('button').first()).toHaveAttribute('aria-current', 'location');
+
+  // What Mobius changes is marked where it is: its words stay in line with the page's, and the answers start there too.
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('make it shorter');
+  await shell().keyboard.press('Enter');
+  const added = page().locator('.doc-change-new');
+  await expect(added).toContainText('We need a few days away', { timeout: 15_000 });
+  const answers = page().locator('.doc-change').getByRole('group');
+  await expect(answers.getByRole('button', { name: 'Keep this change' })).toBeVisible({ timeout: 15_000 });
+  const wordsAt = (sel: string) => page().locator(sel).first().evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round([...r.getClientRects()].filter((b) => b.width > 0 && b.height > 0).reduce((x, b) => Math.min(x, b.left), 1e6)); });
+  const line = await wordsAt('h2');
+  expect(Math.abs((await wordsAt('.doc-change-new')) - line)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await wordsAt('.doc-change-old p')) - line)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await answers.boundingBox())!.x - line)).toBeLessThanOrEqual(2);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-desk-change.png') });
+  await answers.getByRole('button', { name: 'Keep this change' }).click();
+  await expect(page().locator('.doc-change')).toHaveCount(0);
+
+  // A comment stands beside the page, which stays where it was.
+  await shell().getByRole('complementary', { name: 'Agent' }).getByRole('button', { name: 'Hide', exact: true }).click();
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect.poll(() => shell().evaluate(() => window.innerWidth)).toBeGreaterThan(1400);
+  const text = page().getByText('Arrive on the 12th');
+  // The page has taken the middle of the whole window.
+  await expect.poll(async () => { const b = (await page().boundingBox())!; return Math.abs(b.x + b.width / 2 - 720); }).toBeLessThan(20);
+  const before = (await text.boundingBox())!.x;
+  await text.dblclick({ position: { x: 5, y: 8 } });
+  await shell().getByRole('toolbar', { name: 'Chosen words' }).getByRole('button', { name: 'Comment' }).click();
+  const box = shell().getByRole('dialog', { name: 'New comment' });
+  await box.getByRole('textbox', { name: 'Comment' }).fill('Say it shorter?');
+  await box.getByRole('button', { name: 'Add' }).click();
+  const card = shell().getByRole('article', { name: /^Comment on/ });
+  await expect(card).toBeVisible();
+  expect(Math.abs((await text.boundingBox())!.x - before)).toBeLessThan(2);
+  expect((await card.boundingBox())!.x).toBeGreaterThan(before + 200);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-desk-comment.png') });
+});
+
+test('with many spaces the document’s menu has one row to move it, and typing a name finds the space', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  for (const name of ['Alder', 'Birch', 'Cedar', 'Elm', 'Fir', 'Hazel', 'Larch', 'Maple', 'Oak', 'Willow']) { fs.mkdirSync(file(name)); fs.writeFileSync(file(`${name}/About ${name}.md`), `# About ${name}\n`); }
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite brief');
+  await shell().getByRole('option', { name: /^Offsite brief/ }).first().click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().getByRole('button', { name: 'File: Offsite brief' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Move to / })).toHaveText(['Move to Trash']);
+  await shell().getByRole('menuitem', { name: 'Move to…' }).click();
+  const spaces = shell().getByRole('menu', { name: 'Move to', exact: true });
+  await expect(spaces.getByRole('menuitem', { name: 'Alder' })).toBeVisible();
+  await shell().keyboard.type('wil');
+  await expect(spaces.getByRole('menuitem', { name: 'Willow' })).toBeFocused();
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.existsSync(file('Willow/Offsite brief.md'))).toBe(true);
 });

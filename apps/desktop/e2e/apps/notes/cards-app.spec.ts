@@ -163,7 +163,7 @@ test('a card is written with a blank and a picture, and Home says what waits', a
   await expect(view().getByRole('group', { name: 'To study now' })).toContainText('4 new');
 
   // Home: In your apps names the deck and how many wait.
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await expect(shell().getByText('4 cards to study')).toBeVisible();
   await shot('05-home.png');
 });

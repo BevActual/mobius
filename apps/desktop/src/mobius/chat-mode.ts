@@ -7,7 +7,7 @@ import type { ApprovalModeChoice } from '@mobius/shared';
  * with Go ahead as Show me first whose turns are kept at once.
  */
 export type SharedMode = 'agent' | 'ask' | 'plan' | 'research';
-/** An app's own mode: a preset whose instructions the host holds (crates/mobius-host/src/assistant/agent.rs, APP_MODES). */
+/** An app's own mode: a preset whose instructions the host holds (crates/mobius-center/src/assistant/agent.rs, APP_MODES). */
 export type AppModeId = 'triage' | 'review' | 'analyse' | 'debug';
 export type ChatMode = SharedMode | AppModeId;
 
@@ -193,7 +193,7 @@ export function spacePermission(space: SpaceRules | null | undefined, app: strin
   return {
     name: level ? `${here.name} · from ${space.name}` : `${here.name} · ${space.name} rules`,
     short: here.short,
-    title: `This chat will be in ${space.name}, and its rules hold: ${set.map(([id, l]) => `${nameOf(id)} ${LEVEL_PERMISSION[l].name}`).join(', ')}. Everything else: ${usual.name}.${auto ? ' Where a rule is Auto, Mobius acts without asking.' : ''}`,
+    title: `This thread will be in ${space.name}, and its rules hold: ${set.map(([id, l]) => `${nameOf(id)} ${LEVEL_PERMISSION[l].name}`).join(', ')}. Everything else: ${usual.name}.${auto ? ' Where a rule is Auto, Mobius acts without asking.' : ''}`,
     auto,
   };
 }

@@ -1,0 +1,17 @@
+{
+  "id": "reader",
+  "name": "Reader",
+  "group": "Essentials",
+  "modeOf": "browser",
+  "also": "Read later Reading list Articles",
+  "things": [
+    { "kind": "article", "label": "Article", "one": "article", "many": "articles", "folder": "reading", "ends": [".md"], "page": true, "calls": "reading", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "reading/*" }],
+    "change": [{ "can": "files.write", "in": "reading/*" }],
+    "guideNone": "An article is plain Markdown, which the file tools say enough about",
+    "tools": { "own": [], "with": [] },
+    "checksNone": "The dates and sums in every page Mobius writes are checked, whichever app it is in"
+  }
+}

@@ -1,1 +1,3 @@
 scripts/cef-patches/*.patch -text
+# Kept byte for byte as a released version wrote them.
+crates/mobius-host/tests/fixtures/older/** -text

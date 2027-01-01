@@ -1,5 +1,6 @@
 import { DocStylePanel } from './DocStylePanel';
-import { BAR_ICONS as I, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import type { ReactNode } from 'react';
+import { BAR_ICONS as I, OneBarTools, PanelTab, useInspector, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Docs' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style and Review, and nothing that comes and
@@ -17,7 +18,9 @@ export interface DocsBarDoes {
   style: (id: string) => void; align: (id: string | null) => void; look: (change: { color?: string | undefined; font?: string | undefined; size?: number | undefined }) => void;
 }
 
-export function DocsBar({ state, does, insert, file, review, share, viewing, mod, aligns, app = 'docs', extra = [] }: {
+export function DocsBar({ state, does, insert, file, review, share, viewing, mod, aligns, page, app = 'docs', extra = [] }: {
+  /** What is set for the whole page, at the foot of Style when it is kept open at the side. */
+  page?: ReactNode;
   /** The app this bar is in: Knowledge's pages use it too, with tools of their own beside Style. */
   app?: string;
   extra?: readonly BarTool[];
@@ -34,8 +37,8 @@ export function DocsBar({ state, does, insert, file, review, share, viewing, mod
   mod: string;
   aligns: readonly { id: string; label: string; icon: string }[];
 }) {
-  const s = state;
-  const styleTool: BarTool = { label: 'Style', title: 'Style: headings, fonts and lists', icon: I.style, panel: (close) => <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={close} /> };
+  const s = state, side = useInspector();
+  const styleTool: BarTool = { label: 'Style', title: 'Style: headings, fonts and lists', icon: I.style, side: 'style', panel: (close) => <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={close} /> };
   const reviewTool: BarTool = { label: 'Review', name: s.suggestions > 0 ? `Review, ${s.suggestions} suggested` : 'Review', title: 'Review: suggestions, comments and find', icon: I.review, menu: review, ...(s.suggestions > 0 ? { count: s.suggestions } : {}) };
   const row = (label: string, checked: boolean, run: () => void, keys?: string): MenuEntry => ({ label, checked, run, ...(keys ? { keys } : {}) });
   // Everything Style and the page's own small bars hold, by name for Ctrl+K.
@@ -52,7 +55,10 @@ export function DocsBar({ state, does, insert, file, review, share, viewing, mod
   ];
   const add = viewing ? [] : insert.filter((e) => e.add).map(({ add: _add, ...e }) => e);
   const rest = viewing ? [] : insert.filter((e) => !e.add);
-  return <OneBarTools app={app} add={add} fixed={viewing ? [reviewTool] : [styleTool, reviewTool]} groups={[extra]} name={file} tools={[...words, ...(rest.length ? [{ label: 'Add', entries: rest }] : []), { label: 'Review', entries: review }, { label: 'Share', entries: share }]} />;
+  return (<>
+    {!viewing && <PanelTab id="style" name="Style">{side.open && side.active === 'style' && <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={() => undefined} kept={page ?? null} />}</PanelTab>}
+    <OneBarTools app={app} add={add} fixed={viewing ? [reviewTool] : [styleTool, reviewTool]} groups={[extra]} name={file} tools={[...words, ...(rest.length ? [{ label: 'Add', entries: rest }] : []), { label: 'Review', entries: review }, { label: 'Share', entries: share }]} />
+  </>);
 }
 
 export const DOC_STYLES = [['h1', 'Title', '1'], ['h2', 'Heading', '2'], ['h3', 'Subheading', '3'], ['p', 'Body', '0'], ['code', 'Code block', 'C']] as const;

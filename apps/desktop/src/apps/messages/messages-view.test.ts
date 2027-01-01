@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatAccount, ChatChannel, ChatMessage } from '@mobius/shared';
-import { accountsFor, isSpaceAccount, railEntries, spaceStatusText, spaceSizeText, catchUpAsk, channelGroups, channelLabel, chatItem, firstUnread, lastReplyLabel, mentionParts, myName, runs, toggled, unreadLabel } from './messages-view';
+import { listed, newestFrom, newestOf, accountsFor, isSpaceAccount, railEntries, spaceStatusText, spaceSizeText, catchUpAsk, channelGroups, channelLabel, chatItem, firstUnread, lastReplyLabel, mentionParts, myName, runs, toggled, unreadLabel } from './messages-view';
 
 const work: ChatAccount = { id: 'w', service: 'slack', name: 'Northway', status: 'ready' };
 const home: ChatAccount = { id: 'h', service: 'discord', name: 'Friends', status: 'ready' };
@@ -85,5 +85,28 @@ describe('the rail', () => {
     expect(spaceSizeText({ state: 'starting' })).toBeNull();
     expect(spaceStatusText({ state: 'failed', message: 'x', offline: true })).toMatch(/connection/);
     expect(spaceStatusText({ state: 'running', url: 'http://127.0.0.1:1' })).toBeNull();
+  });
+});
+
+describe('the one list', () => {
+  const chat = (id: string, more: Partial<ChatChannel> = {}): ChatChannel => ({ id, account: 'a', name: id, kind: 'direct', unread: 0, mentions: 0, ...more });
+  const list = [chat('old', { last: 1 }), chat('new', { last: 9 }), chat('room', { kind: 'channel', last: 5 }), chat('quiet'), chat('slack', { unread: 2 })];
+  const ids = (more: Partial<Parameters<typeof listed>[1]> = {}) => listed(list, { shown: 'all', query: '', pinned: [], newest: (c) => newestOf(c, undefined), keep: () => false, ...more }).map((c) => c.id);
+  it('has the latest first, pinned ones over them, and an unread one with no time as now', () => {
+    expect(ids()).toEqual(['slack', 'new', 'room', 'old', 'quiet']);
+    expect(ids({ pinned: ['a/quiet', 'a/old'] }).slice(0, 2)).toEqual(['quiet', 'old']);
+  });
+  it('narrows to unread, rooms or people, and keeps the one being read', () => {
+    expect(ids({ shown: 'unread', keep: (c) => c.id === 'old' })).toEqual(['slack', 'old']);
+    expect(ids({ shown: 'rooms' })).toEqual(['room']);
+    expect(ids({ shown: 'people', query: 'NEW' })).toEqual(['new']);
+  });
+  it('shows words read here only while nothing newer has come', () => {
+    const read = newestFrom([{ id: 'm', channel: 'c', author: { id: 'l', name: 'Lee' }, text: 'On\nit', at: 5 }])!;
+    expect(read).toEqual({ last: 5, said: { by: 'Lee', text: 'On it' } });
+    expect(newestOf(chat('c'), read)).toEqual(read);
+    expect(newestOf(chat('c', { unread: 1 }), read)).toEqual({});
+    expect(newestOf(chat('c', { last: 6, said: { text: 'Newer' } }), read)).toEqual({ last: 6, said: { text: 'Newer' } });
+    expect(newestOf(chat('c', { last: 5, said: { text: 'On it' } }), { last: 5 })).toEqual({ last: 5, said: { text: 'On it' } });
   });
 });

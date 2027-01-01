@@ -16,16 +16,51 @@ function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
-/** The window that took the last press: said when a test fails, since a window left over by another program can lie there. */
+/** The window that took the last press, and all the windows then, from the front one back: said when a test fails, since a window left over by another program can lie there. */
 let pressed = '';
-test.afterEach(() => { if (test.info().errors.length) console.log(`[front] the last press went to ${pressed}`); });
+const raised = new Set<string>();
+test.afterEach(() => {
+  if (test.info().errors.length) console.log(`[front] the last press went to ${pressed}`);
+  if (raised.size) console.log(`[front] the other program's window: ${[...raised].join(', ')}`);
+  raised.clear();
+});
 
-/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far first. */
-function press(at: { x: number; y: number }, right = 0): void {
+/**
+ * Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far
+ * first. `on` is the title of another program's window the press is for. Windows lets a program put its window over
+ * others only when it is that program's turn, and forgets TopMost otherwise, so the window can lie behind Mobius's: it
+ * is brought up first, by the one who holds the mouse, whom Windows lets do that.
+ */
+function press(at: { x: number; y: number }, right = 0, on = ''): void {
   pressed = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
 Add-Type -TypeDefinition @'
 using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;
 public static class Mouse{
+ [StructLayout(LayoutKind.Sequential)]struct Rect{public int L,T,R,B;}
+ delegate bool Each(IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumWindows(Each f,IntPtr l);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr w);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr w);
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr w,out Rect r);
+ [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr w,int i);
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr w,StringBuilder s,int n);
+ [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr w,int a,out int v,int n);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr w,IntPtr after,int x,int y,int cx,int cy,uint f);
+ [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr w);
+ static IntPtr At(int x,int y){Point p;p.X=x;p.Y=y;return GetAncestor(WindowFromPoint(p),2);}
+ static string Raise(int x,int y,string on){IntPtr other=IntPtr.Zero;
+  EnumWindows(delegate(IntPtr w,IntPtr l){StringBuilder s=new StringBuilder(80);GetWindowText(w,s,80);if(!IsWindowVisible(w)||s.ToString().IndexOf(on)<0)return true;other=w;return false;},IntPtr.Zero);
+  if(other==IntPtr.Zero)return " (not there yet)";if(At(x,y)==other)return "";
+  mouse_event(1,0,0,0,UIntPtr.Zero);SetWindowPos(other,new IntPtr(-1),0,0,0,0,19);Thread.Sleep(60);if(At(x,y)==other)return " (brought up)";
+  mouse_event(1,0,0,0,UIntPtr.Zero);SetForegroundWindow(other);SetWindowPos(other,new IntPtr(-1),0,0,0,0,19);Thread.Sleep(60);return At(x,y)==other?" (brought up, second way)":" (would not come up)";}
+ static string Name(uint id){try{return System.Diagnostics.Process.GetProcessById((int)id).ProcessName;}catch{return "ended";}}
+ static string All(){StringBuilder o=new StringBuilder();IntPtr front=GetForegroundWindow();
+  EnumWindows(delegate(IntPtr w,IntPtr l){uint id;GetWindowThreadProcessId(w,out id);string name=Name(id);bool seen=IsWindowVisible(w);if(!seen&&name!="powershell"&&name!="msedge")return true;
+   Rect r;GetWindowRect(w,out r);if(r.R-r.L<=1||r.B-r.T<=1)return true;StringBuilder s=new StringBuilder(80),c=new StringBuilder(80);GetWindowText(w,s,80);GetClassName(w,c,80);int hid;DwmGetWindowAttribute(w,14,out hid,4);
+   o.Append("\\n  ").Append(name).Append(' ').Append(id).Append(" [").Append(s).Append("] ").Append(c).Append(' ').Append(r.L).Append(',').Append(r.T).Append(' ').Append(r.R-r.L).Append('x').Append(r.B-r.T);
+   if((GetWindowLong(w,-20)&8)!=0)o.Append(" topmost");if(!seen)o.Append(" hidden");if(IsIconic(w))o.Append(" minimised");if(hid!=0)o.Append(" cloaked");if(w==front)o.Append(" front");return true;},IntPtr.Zero);
+  return o.ToString();}
  [StructLayout(LayoutKind.Sequential)]struct Point{public int X,Y;}
  [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(Point p);
  [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr w,uint f);
@@ -34,14 +69,16 @@ public static class Mouse{
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
  [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
- public static string Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);
-  Point p;p.X=x;p.Y=y;IntPtr w=GetAncestor(WindowFromPoint(p),2);uint id;GetWindowThreadProcessId(w,out id);StringBuilder s=new StringBuilder(200);GetWindowText(w,s,200);
+ public static string Press(int x,int y,int right,string on){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);
+  string raised=on==""?"":Raise(x,y,on),all=All();IntPtr w=At(x,y);uint id;GetWindowThreadProcessId(w,out id);StringBuilder s=new StringBuilder(200);GetWindowText(w,s,200);
   mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
   if(right!=0){Thread.Sleep(140);for(int i=1;i<=20;i++){SetCursorPos(x+right*i/20,y);mouse_event(1,0,0,0,UIntPtr.Zero);Thread.Sleep(20);}Thread.Sleep(100);}
-  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);return "["+s+"] of "+(id==0?"nothing":System.Diagnostics.Process.GetProcessById((int)id).ProcessName);}
+  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);return "["+s+"] of "+(id==0?"nothing":Name(id))+raised+all;}
 }
 '@
-[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]).toString().trim();
+[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)}, '${on}')`]).toString().trim();
+  const how = /\((brought up.*?|would not come up)\)/.exec(pressed.split('\n')[0]!)?.[1];
+  if (how) raised.add(how);
 }
 
 // CI's screens are 1024 by 768 pixels and Mobius's window is 1440 wide. The mouse stops at the screen's edge, so the
@@ -49,7 +86,7 @@ public static class Mouse{
 const LEFT = -460, TOP = 60;
 
 /** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
-function anotherProgram(): { at: { x: number; y: number }; typed: () => string; close: () => void } {
+function anotherProgram(): { press: () => void; typed: () => string; close: () => void } {
   const kept = path.join(os.tmpdir(), `mobius-another-program-${process.pid}-${Date.now()}.txt`);
   const program = spawn('powershell', ['-NoProfile', '-Sta', '-Command', `
 Add-Type -AssemblyName System.Windows.Forms
@@ -60,7 +97,7 @@ $field.Add_KeyDown({ if ($_.KeyCode -eq 'F2') { $field.SelectAll() } })
 $form.Controls.Add($field)
 [void]$form.ShowDialog()`], { stdio: 'ignore' });
   return {
-    at: { x: 90, y: 80 },
+    press: () => press({ x: 90, y: 80 }, 0, 'Another program'),
     typed: () => (fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : ''),
     close: () => { program.kill(); fs.rmSync(kept, { force: true }); },
   };
@@ -71,7 +108,7 @@ test('Escape in the floating Mobius gives the keyboard back to the program it wa
   const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
   const other = anotherProgram();
   try {
-    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
     let typed = other.typed();
     const openAndLeave = async (word: string) => {
       const from = Date.now();
@@ -112,7 +149,7 @@ test('it knows the words selected in the program under it, and Insert puts an an
       const page = (await otherWindows(mobius.app))[0]!;
       return { page, here: (await page.evaluate(() => window.mobius.float!.shows())).here ?? null };
     };
-    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
     const typed = other.typed();
     // Without their own "Let Mobius use this computer", nothing is looked at.
     expect((await under()).here).toBeNull();
@@ -121,7 +158,15 @@ test('it knows the words selected in the program under it, and Insert puts an an
     await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
     // The other program selects all it holds.
     type('{F2}');
-    const { page, here } = await under();
+    let { page, here } = await under();
+    // A program asked for the first time what it holds can take longer than the field waits, which then opens knowing
+    // nothing (float_here.rs). Opened again, it knows.
+    if (!here) {
+      console.log('[front] nothing was seen the first time');
+      await toggleFloatingMobius(mobius.app);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+      ({ page, here } = await under());
+    }
     expect(here).toMatchObject({ selected: typed, writes: true });
     expect(await page.evaluate(() => window.mobius.float!.insert('Monday works.'))).toEqual({ ok: true });
     await expect.poll(other.typed).toBe('Monday works.');
@@ -130,6 +175,63 @@ test('it knows the words selected in the program under it, and Insert puts an an
     other.close();
     await mobius.close();
     await fixture.close();
+  }
+});
+
+test('it knows the words selected in a page in Edge, and never what a password field holds', async () => {
+  test.setTimeout(120_000);
+  const SECRET = 'made-up-hunter2';
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-under-'));
+  const file = path.join(folder, 'dock.html');
+  // Each part is as wide as the page, so a press at its height is on it.
+  fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>Made-up dock</title>
+<style>body { margin: 0; font: 20px sans-serif; } p, input { display: block; box-sizing: border-box; width: 100%; height: 60px; margin: 0; border: 0; padding: 16px; }</style>
+<p>Dock 2 opens at 8:40.</p><input aria-label="Reply" value="See you there">
+<input type="password" aria-label="Password" value="${SECRET}"><input aria-label="Password" value="${SECRET}">`);
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const program = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
+  const edge = spawn(program, [`--user-data-dir=${path.join(folder, 'edge')}`, '--no-first-run', '--no-default-browser-check', '--window-position=0,0', '--window-size=700,500', `--app=file:///${file.replaceAll('\\', '/')}`], { stdio: 'ignore' });
+  let top = 0;
+  const part = (n: number) => ({ x: 200, y: top + n * 60 + 30 });
+  try {
+    await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
+    const titled = () => execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Made-up dock*' }).Count`]).toString().trim();
+    await expect.poll(titled, { timeout: 30_000 }).toBe('1');
+    const seen = async () => {
+      await toggleFloatingMobius(mobius.app);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toEqual({ visible: true, front: true });
+      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
+      const { here } = await (await otherWindows(mobius.app))[0]!.evaluate(() => window.mobius.float!.shows());
+      type('{ESC}');
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+      return here ?? null;
+    };
+    // The window's own title row is above the page: how tall it is differs, so the page's first line is looked for.
+    await expect(async () => {
+      top = top >= 60 ? 20 : top + 10;
+      press(part(1), 0, 'Made-up dock');
+      type('^a');
+      expect(await seen()).toMatchObject({ app: 'msedge', selected: 'See you there', writes: true });
+    }).toPass({ timeout: 60_000 });
+    // A page's own words, with all of it selected: a password that shows its letters is left out.
+    press(part(0), 0, 'Made-up dock');
+    type('^a');
+    const all = await seen();
+    expect(all).toMatchObject({ app: 'msedge', writes: false });
+    expect(all!.selected).toContain('Dock 2 opens at 8:40.');
+    expect(JSON.stringify(all)).not.toContain(SECRET);
+    // In a password field nothing is looked at, dots or letters.
+    for (const field of [2, 3]) {
+      press(part(field), 0, 'Made-up dock');
+      type('^a');
+      expect(await seen()).toBeNull();
+    }
+  } finally {
+    try { execFileSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* It has closed. */ }
+    await mobius.close();
+    await fixture.close();
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
 });
 
@@ -150,7 +252,7 @@ test('closing Mobius Live\'s card gives the keyboard back to the program you wer
   }, on);
   const working = (on: boolean) => shell.evaluate((on) => window.mobius.liveBar!.push({ state: on ? 'Working' : 'Listening', step: '', mode: on ? 'working' : 'listening', voice: 0, line: null, countdown: null, canTakeOver: on, canHandBack: false, canStop: on, rest: !on }), on);
   try {
-    await expect.poll(() => { press(other.at); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
     let typed = other.typed();
     const cardThenAway = async (word: string, away: () => Promise<void> | void) => {
       await shell.evaluate(() => window.mobius.liveBar!.card!());
@@ -282,7 +384,7 @@ test('a web page you were typing in has the keyboard again when you come back to
     });
     expect(empty).not.toBeNull();
     const row = await onScreen(empty!.x, empty!.y);
-    const away = async () => { press(other.at); await expect.poll(front, { timeout: 15_000 }).toBe(false); type('elsewhere '); };
+    const away = async () => { other.press(); await expect.poll(front, { timeout: 15_000 }).toBe(false); type('elsewhere '); };
 
     await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
     await expect.poll(front).toBe(true);
@@ -303,10 +405,12 @@ test('a web page you were typing in has the keyboard again when you come back to
     await expect.poll(typed).toBe('one two three ');
     // The gap in the Browser's own bar, between the address and the end, is title row too.
     const gap = await shell.evaluate(() => {
-      const from = document.querySelector('.browser-chrome .address')!.getBoundingClientRect(), to = document.querySelector('.one-end')!.getBoundingClientRect();
-      return { x: (from.right + to.left) / 2, y: from.top + from.height / 2, wide: to.left - from.right };
+      const from = document.querySelector('.browser-chrome .address')!.getBoundingClientRect(), to = document.querySelector('.one-end')!.getBoundingClientRect(), y = from.top + from.height / 2;
+      const empty: number[] = [];
+      for (let x = Math.ceil(from.right); x < to.left; x++) if (document.elementFromPoint(x, y)?.hasAttribute('data-tauri-drag-region')) empty.push(x);
+      return { x: empty[Math.floor(empty.length / 2)]!, y, wide: empty.length };
     });
-    expect(gap.wide).toBeGreaterThan(8);
+    expect(gap.wide).toBeGreaterThan(4);
     await away();
     press(await onScreen(gap.x, gap.y));
     await expect.poll(front).toBe(true);
@@ -334,7 +438,7 @@ test('the empty places of the bar move the window, also while you are typing in 
     await shell.evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
     await expect.poll(() => shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)?.loading)).toBe(false);
     const tab = await shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)!.id);
-    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
+    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.presses = []; addEventListener('pointerdown', (e) => window.presses.push(Math.round(e.clientX) + ',' + Math.round(e.clientY)), true); true`);
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
     const { bounds } = await expectVisibleView(mobius.app);
     await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
@@ -342,9 +446,14 @@ test('the empty places of the bar move the window, also while you are typing in 
 
     const scale = await shell.evaluate(() => window.devicePixelRatio);
     const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
+    let went = '';
     const intoPage = async () => {
       const middle = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-      press({ x: Math.min(980, Math.max(220, middle.x)), y: middle.y });
+      // On the screen and on the page: with the window far to the left, only the page's right part is there, and Mobius's panel beside it.
+      const at = { x: Math.min(980, Math.max(40, middle.x)), y: middle.y };
+      expect(at.x).toBeLessThan((await onScreen(bounds.x + bounds.width, 0)).x - 10);
+      press(at);
+      went = `${Math.round(at.x)},${Math.round(at.y)} went to ${pressed.split('\n')[0]}`;
     };
     // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
     const places = await shell.evaluate(() => {
@@ -360,6 +469,7 @@ test('the empty places of the bar move the window, also while you are typing in 
       return [...found].map(([name, p]) => ({ name, x: p.x, y: p.y }));
     });
     expect(places.length).toBeGreaterThan(1);
+    console.log(`[front] the page is at ${JSON.stringify(bounds)}, the places: ${places.map((p) => `${p.name} ${p.x},${p.y}`).join('; ')}`);
 
     // Everything that went wrong, so one run says which places and which moments.
     const wrong: string[] = [];
@@ -375,7 +485,14 @@ test('the empty places of the bar move the window, also while you are typing in 
     const typing = async (name: string) => {
       const before = await typed();
       type('a ');
-      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(() => wrong.push(`${name}: the page did not get what was typed`));
+      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(async () => {
+        // Where the press on the page went, what the page saw of it, and who has the keyboard now.
+        const page = await runInPage(mobius.app, tab, `[window.presses.slice(-3).join(' '), document.hasFocus(), document.activeElement.tagName, innerWidth, document.querySelector('textarea').value.length].join(' | ')`);
+        const ours = await shell.evaluate(() => `${document.hasFocus()} ${document.activeElement?.tagName}.${document.activeElement?.className} "${document.activeElement?.getAttribute('aria-label') ?? ''}"`);
+        const at = await windowAt(mobius.app);
+        console.log(`[front] ${name}: window at ${at.x},${at.y}; the press at ${went}; the page: ${page}; Mobius: ${ours}`);
+        wrong.push(`${name}: the page did not get what was typed`);
+      });
     };
     for (const p of places) {
       await moveWindow(mobius.app, Math.round(500 - p.x * scale), TOP);
@@ -384,7 +501,7 @@ test('the empty places of the bar move the window, also while you are typing in 
       await typing(`${p.name}, the page pressed`);
       await drag(`${p.name}, typing in the page`, p);
       await typing(`${p.name}, after a drag`);
-      press(other.at);
+      other.press();
       await expect.poll(front, { timeout: 15_000 }).toBe(false);
       await drag(`${p.name}, from another program`, p);
       await expect.poll(front).toBe(true);

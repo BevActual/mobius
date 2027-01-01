@@ -1,5 +1,6 @@
 import type { RecordedClick, RecordingAbout, RecordingKind } from '@mobius/shared';
 import { isNotesFailure, type NotesFailure } from '@mobius/shared';
+import { heardFrom } from '../../common/media/sound-devices';
 
 /**
  * Recording, with the window's own recorder: what is chosen is opened, written to disk piece by piece as it comes, and
@@ -224,6 +225,9 @@ export interface RunningRecording {
   readonly time: RecordedTime;
   /** The camera, to show it while it records. */
   readonly camera: MediaStream | null;
+  /** The screen or window as it is recorded, and all the sound: to show them while it records. */
+  readonly picture: MediaStreamTrack | null;
+  readonly heard: MediaStreamTrack | null;
   /** What had to be left out, said once. */
   readonly left: string[];
   pause(): void;
@@ -272,7 +276,7 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
   try {
     // The mic and the camera first: they may ask the person, and the screen's leave lasts only a moment.
     const mic = wish.mic !== null || wish.kind === 'voice'
-      ? await get('microphone', { audio: { ...byId(wish.mic ?? ''), echoCancellation: wish.sound, noiseSuppression: true, autoGainControl: true } }, wish.kind === 'voice') : null;
+      ? await get('microphone', { audio: heardFrom({ ...byId(wish.mic ?? ''), echoCancellation: wish.sound, noiseSuppression: true, autoGainControl: true }) }, wish.kind === 'voice') : null;
     const camera = wish.camera !== null || wish.kind === 'camera'
       ? await get('camera', { video: { ...byId(wish.camera ?? ''), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }, wish.kind === 'camera') : null;
     let screen: MediaStream | null = null;
@@ -302,7 +306,8 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
       } as MediaRecorderOptions), problem));
     };
     const picture = screen?.getVideoTracks()[0];
-    if (picture) record('Screen.webm', [wish.part ? cropped(picture, wish.part) : picture, sound.track], 'screen');
+    const film = picture ? (wish.part ? cropped(picture, wish.part) : picture) : null;
+    if (film) record('Screen.webm', [film, sound.track], 'screen');
     if (camera) record('Camera.webm', [camera.getVideoTracks()[0], wish.kind === 'camera' ? sound.track : null], 'camera');
     if (wish.kind === 'voice') record('Voice.webm', [sound.track], 'voice');
 
@@ -329,7 +334,7 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
       return made.name;
     };
     return {
-      name: made.name, wish, time, camera, left,
+      name: made.name, wish, time, camera, picture: film, heard: sound.track, left,
       pause: () => { if (time.paused) return; time.pause(performance.now()); for (const t of tracks) if (t.recorder.state === 'recording') t.recorder.pause(); },
       resume: () => { if (!time.paused) return; time.resume(performance.now()); for (const t of tracks) if (t.recorder.state === 'paused') t.recorder.resume(); },
       stop: () => (ending ??= stop()),

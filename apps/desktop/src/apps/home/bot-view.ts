@@ -2,7 +2,7 @@ import type { AppAccess, ModelCatalog, ScheduleInfo } from '@mobius/shared';
 
 const APP_NAMES: Record<string, string> = {
   browser: 'Browser', notes: 'Notes', docs: 'Docs', sheets: 'Sheets', slides: 'Slides', tasks: 'Tasks', calendar: 'Calendar', mail: 'Mail',
-  research: 'Research', reader: 'Reader', code: 'Code', database: 'Database', design: 'Design', board: 'Whiteboard', publish: 'Page layout', motion: 'Motion', cad: 'CAD', scene: '3D', rooms: 'Rooms', circuits: 'Circuits', play: 'Play', notebook: 'Notebook', money: 'Money', forms: 'Forms', cards: 'Cards', type: 'Type', pdf: 'PDF', contacts: 'Contacts', media: 'Media', recorder: 'Recorder', passwords: 'Passwords', photo: 'Photo',
+  research: 'Research', reader: 'Reader', code: 'Code', database: 'Database', design: 'Design', board: 'Whiteboard', publish: 'Page layout', motion: 'Motion', cad: 'CAD', scene: '3D', rooms: 'Rooms', circuits: 'Circuits', play: 'Play', notebook: 'Notebook', health: 'Health', lab: 'Lab', maps: 'Maps', money: 'Finance', forms: 'Forms', cards: 'Cards', type: 'Type', pdf: 'PDF', contacts: 'Contacts', media: 'Media', recorder: 'Recorder', passwords: 'Passwords', photo: 'Photo',
   studio: 'Music', video: 'Video', skills: 'Skills',
 };
 
@@ -27,7 +27,7 @@ export function mayTouch(access: AppAccess, permission: string): string {
 export function botFromConversation(title: string, firstAsk: string | null): { name: string; instructions: string; model: string } {
   const name = title.trim().slice(0, 40) || 'New agent';
   const ask = (firstAsk ?? '').trim();
-  return { name, instructions: ask ? `Do this, as in the conversation “${name}”: ${ask}` : '', model: '' };
+  return { name, instructions: ask ? `Do this, as in the thread “${name}”: ${ask}` : '', model: '' };
 }
 
 /** Every model id in the catalog, once each, in the order shown: the Model field's suggestions. */

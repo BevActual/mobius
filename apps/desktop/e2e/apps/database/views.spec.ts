@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barTools, goTo, launch, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Tile = { id: string; kind: string; size: string; show?: string };
@@ -130,27 +130,24 @@ test('Mobius adding tiles shows them dashed, to keep or discard', async () => {
   await expect(tile(/^Calendar/)).toBeHidden();
 });
 
-test('views are listed in Database, and one pinned to Home shows its live tiles there until unpinned', async () => {
+test('views are listed in Database, and one shown on the Desk has its live tiles there, until the widgets are put back', async () => {
   await start();
-  // Views is a page of Database now: its views are listed under the databases, beside them.
+  // Views is a page of Database: its views are listed under the databases, beside them.
   const side = shell().getByRole('complementary', { name: 'Tables' });
   await expect(side.getByRole('list', { name: 'Dashboards' }).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-  await shell().getByRole('button', { name: 'Pin to Home' }).click();
-  await expect(shell().getByRole('button', { name: 'Pinned to Home' })).toHaveAttribute('aria-pressed', 'true');
-
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Home');
-  await shell().keyboard.press('Enter');
-  const pinned = shell().getByRole('group', { name: 'Pinned view: Today' });
-  await expect(pinned.getByRole('listitem', { name: /^Tasks · Anytime: 2 to do$/ })).toBeVisible();
-  await expect(pinned).toContainText('Buy tulip bulbs');
-  // Its title opens the view.
-  await pinned.getByRole('button', { name: 'Today', exact: true }).click();
+  // The Desk has widgets already.
+  await shell().evaluate(() => localStorage.setItem('mobius.home.view', 'Desk/Widgets.json'));
+  const pin = barTools(shell()).getByRole('button', { name: 'Show on the Desk' });
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await toDesk(shell());
+  const widgets = shell().getByRole('region', { name: 'The Desk' });
+  await expect(widgets).toContainText('Buy tulip bulbs');
+  await goTo(shell(), 'Database');
+  await side.getByRole('list', { name: 'Dashboards' }).getByRole('button', { name: 'Today' }).click();
   await expect(tile(/^Tasks · Anytime: 2 to do$/)).toBeVisible();
-
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Home');
-  await shell().keyboard.press('Enter');
-  await shell().getByRole('group', { name: 'Pinned view: Today' }).getByRole('button', { name: 'Unpin from Home' }).click();
-  await expect(shell().getByRole('group', { name: 'Pinned view: Today' })).toHaveCount(0);
+  // Taken off, the widgets that were there are back.
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.home.view'))).toBe('Desk/Widgets.json');
 });

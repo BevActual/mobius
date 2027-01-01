@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailContent, MailMessage } from '@mobius/shared';
-import { forwarded, inBox, quoted, replyAllTo, withSignature } from './useMail';
+import { forwarded, inBox, isToAll, quoted, replyAllTo, withSignature } from './useMail';
 
 const person = (name: string, email: string) => ({ name, email });
 const RUI: MailContent = {
@@ -15,6 +15,15 @@ describe('replies and forwards', () => {
     expect(body.startsWith('\n\nOn ')).toBe(true);
     expect(body).toContain('Rui Almeida <rui@example.com> wrote:\n> Hi!\n>\n> Eight on the 13th?\n>\n> Rui');
     expect(body.endsWith('> Rui')).toBe(true);
+  });
+  it('tells a reply to all from a reply, also in a draft that does not say, and leaves the people added by hand alone', () => {
+    const all = replyAllTo(RUI, ['ana@example.com']);
+    const draft = (more: object) => ({ to: 'Rui <RUI@example.com>', cc: '', ...more });
+    expect(isToAll(draft({}), all, 'rui@example.com')).toBe(false);
+    expect(isToAll(draft({ cc: 'Caro <Caro@example.com>' }), all, 'rui@example.com')).toBe(true);
+    expect(isToAll(draft({ cc: 'lee@example.com' }), all, 'rui@example.com')).toBe(false);
+    expect(isToAll(draft({ cc: 'caro@example.com', replyAll: false }), all, 'rui@example.com')).toBe(false);
+    expect(isToAll(draft({ replyAll: true }), all, 'rui@example.com')).toBe(true);
   });
   it('Reply all writes to the sender, copies everyone else once, and leaves you out', () => {
     expect(replyAllTo(RUI, ['ANA@example.com'])).toEqual({ to: 'rui@example.com', cc: 'bea@example.com, caro@example.com' });

@@ -15,7 +15,7 @@ and Edge's History (Ctrl+H) and Safari's History sidebar are the references; Arc
 - **Acting on a page:** a click goes there in the open tab, as Chrome and Safari do; a middle-click opens a new tab.
   Right-click: Open, Open in new tab, Copy address, Remove from history.
 - **Clear history…** at the foot asks first and says what stays (tabs, bookmarks, Read later).
-- **With history turned off** in Settings › Browser, the panel says so and where to turn it on.
+- **With history turned off** in Settings › Apps › Browser, the panel says so and where to turn it on.
 - **Searching tabs** (Ctrl+Shift+A) also lists up to eight pages visited before under History, after Bookmarks,
   leaving out what is already open or bookmarked, as Arc's and Chrome's search do.
 
@@ -86,15 +86,15 @@ opens a new tab.
 
 A page that asks to use the camera, microphone, screen, location or notifications waits for the person, as in Chrome, so web calls work. The prompt sits in the strip, because the page is drawn above the window: "meet.example.com wants to use your camera and microphone", with three answers.
 
-- **Allow on every visit.** The choice is kept for the site in `site-permissions.json`. Settings › Browser › Sites lists the sites with a kept choice, and Forget makes a site ask again.
+- **Allow on every visit.** The choice is kept for the site in `site-permissions.json`. Settings › Apps › Browser › Sites lists the sites with a kept choice, and Forget makes a site ask again.
 - **Allow this time.** The site may use it while the tab stays on that site. Leaving the site or closing the tab takes it back. Chromium keeps every grant it is given, so the engine sets the grant back to asking.
 - **Don't allow.** Refuses this once.
 
-The host decides (`crates/mobius-host/src/apps/browser/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
+The host decides (`crates/mobius-browser/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
 
 ## Tabs that rest (2026-12-23)
 
-As Chrome's Memory Saver and Edge's sleeping tabs (whose two hours this uses): a page out of sight for two hours is closed and its tab stays, with a gray icon. Shown or read again, the page is loaded at its address and scrolled to where it was. This is on by default; Settings › Browser › Rest idle tabs turns it off.
+As Chrome's Memory Saver and Edge's sleeping tabs (whose two hours this uses): a page out of sight for two hours is closed and its tab stays, with a gray icon. Shown or read again, the page is loaded at its address and scrolled to where it was. This is on by default; Settings › Apps › Browser › Rest idle tabs turns it off.
 
 - **What never rests:** the page in sight, beside it or in a peek; pinned and private tabs; pages loading or making sound; pages Mobius is reading or has worked on; pages typed into; pages allowed the camera, microphone or notifications; pages that ask before they are left; pages served by this computer; every page while a file downloads. A page that does not answer is left alone too.
 - **Back and Forward** lead where they did. Chromium's own history goes with the page, so the tab keeps the addresses (`Trail`), and a step to one of them loads the page anew.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { voiceWav } from './recorded-voice';
+import { heardFrom } from '../common/media/sound-devices';
 
 /** What to read aloud: about ten seconds, with a spread of sounds. */
 export const SCRIPT = 'I had a lovely walk this morning. The river was high, the bridge was closed, and a small brown dog followed me all the way back to the garden gate.';
@@ -24,7 +25,7 @@ export function useRecorder(onSound: (sound: Blob) => void, onProblem: (words: s
     let media: MediaStream;
     try {
       // As the room sounds: cleaning meant for calls would be copied into the voice.
-      media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      media = await navigator.mediaDevices.getUserMedia({ audio: heardFrom({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }) });
     } catch {
       onProblem('Mobius could not use the microphone.');
       return;

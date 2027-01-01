@@ -191,7 +191,7 @@ function spendingNotebook(): string {
   const nb: Notebook = {
     raw: { metadata: { kernelspec: { name: 'python3', display_name: 'Python 3', language: 'python' }, language_info: { name: 'python' } }, nbformat: 4, nbformat_minor: 5 },
     cells: [
-      cell('markdown', '# Spending by month\n\nWhere the household money went this autumn, from the **Home budget** book in Money. Rent stays the same; groceries and eating out move most.'),
+      cell('markdown', '# Spending by month\n\nWhere the household money went this autumn, from the **Home budget** book in Finance. Rent stays the same; groceries and eating out move most.'),
       cell('code', 'import pandas as pd\n\ntx = pd.read_csv("../../money/Household/Home budget files/2026.csv")\nspent = tx[tx.amount < 0]\nprint(f"{len(spent)} payments, {-spent.amount.sum():,.2f} in all")', 1, [{ kind: 'text', text: '68 payments, 7,784.90 in all\n' }]),
       withChart(cell('code', 'by_month = (spent.assign(month=pd.to_datetime(spent.date).dt.strftime("%b"))\n    .groupby("month", sort=False).amount.sum().abs().round(2))\nsummary = pd.DataFrame({"spent": by_month, "rent": 1650.0}).reset_index()\nsummary', 2, [table]), { kind: 'column', x: 'month', y: ['spent', 'rent'] }),
       cell('markdown', '## What stands out\n\n- October was the dearest month: two dinners out and a new pair of shoes.\n- December is only half over.'),

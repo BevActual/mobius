@@ -5,7 +5,7 @@ import { segmentStart, segmentOf } from '../code-wrap';
 import { mapKeyEvent } from '../code-keys';
 import { useLayoutEffect, useState, useRef, useEffect } from 'react';
 import { typePair, IS_MAC, toggleComment, indentLines, newLine, pasteIndented } from '../code-edit';
-import { lineOf, visualCol, replaceSpans, single, selFrom, selTo, lineStarts, lineEnd, type Step, mapPos, type DocState, editEach, insertText, cursor, selectAll, addNextMatch, selectLine, deleteLines, deleteBy, copyLines, moveLines, addCursorV, home, end, moveH } from '../code-doc';
+import { lineOf, visualCol, replaceSpans, single, selFrom, selTo, lineStarts, lineEnd, fieldPart, type Step, mapPos, type DocState, editEach, insertText, cursor, selectAll, addNextMatch, selectLine, deleteLines, deleteBy, copyLines, moveLines, addCursorV, home, end, moveH } from '../code-doc';
 import type { CodeCompletion } from '@mobius/shared';
 import { fitting } from '../code-lsp';
 import { type VimMode, type VimReg, vimKey } from '../code-vim';
@@ -18,10 +18,11 @@ import type { Later } from './later';
 
 export function useTyping(w: WithSuggestions, later: Later) {
   const {
+    footRoom,
     starts, primary, breaks, lines, TAB, hintCells, cw, complete, state, text, nextEdit, focused, inline, ghost,
     caretAt, selfEdit, doc, history, setNextEdit, input, composing, scroller, geo, LINE, hintsRef, folds, openAround,
     goals, code, redraw, setHover, completes, completeAsk, setComplete, completeTimer, smart, sig, setGhost, UNIT,
-    setNote, lsp, keyMap, note, setWrapOn, wrapOn, setFontSize, fontSize, hover, sigAsk, setSig, takeGhost, suggestAsk,
+    setNote, lsp, keyMap, note, setWrapOn, wrapOn, setFontSize, fontSize, hover, sigAsk, sigTimer, setSig, takeGhost, suggestAsk,
     defPeek, setDefPeek, canEdit, debug, peek, setPeek, onFix, fileProblems, setBar, setSymbols, setProjectSymbols,
     foldAt, lang, extras, emmetMode, emmetOn, moveUpDown, pasteFitRef,
   } = w;
@@ -55,13 +56,20 @@ export function useTyping(w: WithSuggestions, later: Later) {
   /** The suggestion, while it still fits where the cursor is and nothing else is offered there. */
   const ghostShown = ghost && focused && ghost.doc === text && ghost.at === caretAt && choices.length === 0 && !inline ? ghost : null;
 
-  // The hidden field holds the whole text with the primary selection, for input methods and screen readers.
+  // The hidden field holds the text with the primary selection, for input methods and screen readers. Of a long file it
+  // holds the lines round the cursor, as VS Code's does: the browser lays out all a field holds again at every key.
+  const held = useRef({ from: 0, to: 0 });
   useLayoutEffect(() => {
     const el = input.current;
     if (!el || composing.current) return;
-    if (el.value !== text) el.value = text;
     const s = primary;
-    if (el.selectionStart !== selFrom(s) || el.selectionEnd !== selTo(s)) el.setSelectionRange(selFrom(s), selTo(s), s.head < s.anchor ? 'backward' : 'forward');
+    const part = fieldPart(text.length, starts, s.head);
+    const words = text.slice(part.from, part.to);
+    held.current = part;
+    if (el.value !== words) el.value = words;
+    const inPart = (at: number) => Math.min(Math.max(at, part.from), part.to) - part.from;
+    const from = inPart(selFrom(s)), to = inPart(selTo(s));
+    if (el.selectionStart !== from || el.selectionEnd !== to) el.setSelectionRange(from, to, s.head < s.anchor ? 'backward' : 'forward');
   });
 
   /** Scrolls so the primary cursor is in view, with a little room around it; `middle` puts its line a third of the way down. */
@@ -74,7 +82,7 @@ export function useTyping(w: WithSuggestions, later: Later) {
     const top = PAD_TOP + (Math.max(0, geo.current.rowOf[line] ?? line) + segmentOf(geo.current.breaks.get(line), s.head - st[line]!)) * LINE;
     if (middle) { if (top < el.scrollTop + LINE || top > el.scrollTop + el.clientHeight - 3 * LINE) el.scrollTop = Math.max(0, top - el.clientHeight / 3); }
     else if (top < el.scrollTop) el.scrollTop = top - PAD_TOP;
-    else if (top + LINE > el.scrollTop + el.clientHeight) el.scrollTop = top + LINE - el.clientHeight + PAD_TOP;
+    else if (top + LINE > el.scrollTop + el.clientHeight - footRoom) el.scrollTop = top + LINE - el.clientHeight + footRoom + PAD_TOP;
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
     if (geo.current.breaks.size > 0) return;
     const x = PAD_LEFT + visualCol(lineText, s.head - st[line]!, TAB, hintsRef.current.get(line)) * cw;
@@ -225,7 +233,7 @@ export function useTyping(w: WithSuggestions, later: Later) {
     // Signature help: Esc puts it away, the arrows step through a call's overloads, and other keys that move the
     // caret ask again. Ctrl+Shift+Space brings it back, as in VS Code.
     if (sig && !complete) {
-      if (key === 'Escape') { handled(); sigAsk.current += 1; setSig(null); return; }
+      if (key === 'Escape') { handled(); window.clearTimeout(sigTimer.current); sigAsk.current += 1; setSig(null); return; }
       if ((key === 'ArrowDown' || key === 'ArrowUp') && sig.signatures.length > 1 && !mod && !e.altKey && !e.shiftKey) { handled(); setSig({ ...sig, index: (sig.index + (key === 'ArrowDown' ? 1 : -1) + sig.signatures.length) % sig.signatures.length }); return; }
     }
     if (sig && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End' || key === 'Backspace' || key === 'Delete' || key === 'Enter')) laterSignature();
@@ -354,10 +362,13 @@ export function useTyping(w: WithSuggestions, later: Later) {
     };
     const readBack = () => {
       if (composing.current) return;
-      const span = diffSpan(doc.current.text, el.value);
-      if (!span) return;
+      const was = doc.current.text;
+      const { from, to } = held.current;
+      const inPart = diffSpan(was.slice(from, to), el.value);
+      if (!inPart) return;
+      const span = { ...inPart, from: inPart.from + from, to: inPart.to + from };
       const at = span.from + span.insert.length;
-      apply({ state: { text: el.value, sels: [cursor(at)], primary: 0 }, changes: [span] }, 'type');
+      apply({ state: { text: was.slice(0, from) + el.value + was.slice(to), sels: [cursor(at)], primary: 0 }, changes: [span] }, 'type');
     };
     const start = () => { composing.current = true; };
     const done = () => { composing.current = false; readBack(); };

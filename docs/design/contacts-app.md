@@ -27,6 +27,27 @@ List with letter heads and search; card with Email, coming meetings and latest m
 included; address books (new, move between); groups; Birthdays soon; Duplicates with Merge; Bring in and Export `.vcf`;
 multi-choose with Ctrl/Shift; Undo and Redo for every change.
 
+## With the Desk on
+
+Drawn in `123-app-redesigns/contacts.png`. With the Desk off (`useNoSide()` is false) the app is as it was: the list with
+its letters, and the card under its wide color.
+
+- **The list**: **Lately** first (at most five: written to, met, in a direct chat with, or reached from their card here
+  in the last 45 days), then **Everyone** from A to Z. It is read when Contacts opens, so nobody moves while you look.
+  Letters stand between people once there are more than 40. A birthday today says so under the name.
+- **The card** (`PersonCard.tsx`): face, name, work and the time where they are. **Message** is the main button when there
+  is a direct chat under their exact name; without one it is Email. Then Call, Email and Meet. Move, export and delete
+  are under ⋯ beside the name; Edit and Share (email the card, save it as a file) are in the bar.
+- **Between you** (`between.ts`): what waits first (an email a kept Get to zero plan said needs an answer, the next meeting,
+  a task), then the newest. Five rows, with the rest behind Show more. Only what is certain is listed:
+  - mail and meetings by an address on the card, one row for a conversation;
+  - open tasks and documents that hold that address or the whole name, and tasks made from their mail, meeting or chat;
+  - a first name alone, or a name two cards share, is not looked for.
+  Mail is asked once for each address, and each answer is kept until its app says it changed.
+- **Finding and places**: Search (Ctrl+F) opens a field over the list. Everyone, Birthdays soon, Duplicates, From Mail and
+  the groups are under the name, with every address book in the list that opens from there.
+- **A small window** shows the list or the card, with People to go back.
+
 ## Adding someone where you meet them
 
 Other apps use one piece, so that nobody gets a second card:

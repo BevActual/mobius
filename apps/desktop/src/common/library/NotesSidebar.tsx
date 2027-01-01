@@ -1,5 +1,5 @@
 import type { PageStart } from './starts';
-import { fillTemplate, isTemplate } from '../pages/docs-view';
+import { fillTemplate, folderForNew, isTemplate } from '../pages/docs-view';
 import { createdOf, sortPages, type NoteSort } from './note-sort';
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,6 +8,7 @@ import type { DeletedNote, NoteHit, NotePage } from '@mobius/shared';
 import { hasTag, onShowTag, tagCounts } from '../pages/note-tags';
 import { relativeTime } from '../time/relative-time';
 import { dayLabel, timeLabel, weekdayLabel } from '../time/dates';
+import { hasOwnFolder, ownFolder } from './own-folder';
 import type { NotesState } from './useNotes';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from '../between/FromMobius';
@@ -18,6 +19,7 @@ import { assignEntries, pageAssignment } from '../people/assign';
 import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from '../../ui';
 import { NoteAttachments } from '../../apps/notes/NoteAttachments';
 import { foldersWith, makeGuest, type Guest, type ListedPage } from '../people/guest-pages';
+import { LongRows } from './LongRows';
 import { FIRST_ROWS, MORE_ROWS, MoreRows } from './MoreRows';
 import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from '../../apps/notes/notes-smart';
 
@@ -38,13 +40,16 @@ const FILL_LATER = 350;
 
 /** A new page in `group`, or the first folder, or a folder made with the default name when there is none. */
 export function newItemIn(notes: NotesState, group: string | null | undefined, fallback?: string): void {
-  const into = group || notes.notebooks[0]?.name;
-  if (into) void notes.createPage(into);
-  else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
+  const make = (own: string | null) => {
+    const into = group || own || folderForNew(undefined, notes.notebooks);
+    if (into) void notes.createPage(into);
+    else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
+  };
+  if (group || !hasOwnFolder()) make(null); else void ownFolder(notes).then(make);
 }
 /** A page made from one of the app's starts (starts.ts), in the first folder, or a folder made with the default name. */
 export async function startPage(notes: NotesState, start: PageStart, fallback: string): Promise<void> {
-  const into = notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook(fallback));
+  const into = (await ownFolder(notes)) ?? notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook(fallback));
   const now = new Date();
   if (into) await notes.createPage(into, fillTemplate(start.title, now), fillTemplate(start.content, now));
 }
@@ -184,7 +189,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     ...(g.folder ? sharing.fileEntries(`${g.folder}/${pg.path}`) : []),
   ];
   const bookActions = notes.renameNotebook !== undefined || notes.trashNotebook !== undefined;
-  const openNotebook = (visiting && !visiting.apart ? visiting.state : notes).page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
+  const openNotebook = folderForNew((visiting && !visiting.apart ? visiting.state : notes).page?.path, notes.notebooks);
   /** The guests with a folder of this name, for its menu and its New. */
   const guestsIn = (name: string) => guests.filter((g) => (g.folders ?? []).some((f) => f.name === name && f.pages.some((pg) => pg.path.startsWith(`${name}/`))));
   const guestEntries = (name: string) => guestsIn(name).flatMap((g) => [...(g.folderMenu?.(name) ?? []), ...(g.folder ? sharing.entries(`${g.folder}/${name}`).map((e, i) => ({ ...e, separated: i === 0 })) : [])]);
@@ -276,6 +281,10 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const first = pinnedPages.length > 0 ? 'Pinned' : folders[0]?.name;
   const lead = (name: string) => (name === first ? pin : null);
 
+  /** How many rows stand above each folder's own, in the folders that are open. */
+  const above = new Map<string, number>();
+  folders.reduce((n, nb) => { above.set(nb.name, n); return n + (closedSections.has(`notebook:${nb.name}`) ? 0 : nb.pages.length); }, 0);
+
   return (
     <AppSidebar label={LIST_NAME[words.app] ?? words.groups} className="notes-side" data-app={words === NOTES_WORDS ? 'notes' : undefined}>
       {/* New first, then Search, then the places: one order in every app. New goes in the folder that is open (or the first). */}
@@ -301,11 +310,9 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
         <button type="button" className="side-space" title={`List only the ${words.items} that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>
       )}
       {narrowed && space && hits === null && tag === null ? (
-        <SidebarSection title={space.name} action={
-          <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}, not only those in ${space.name}`} onClick={() => setOnly(false)}>
+        <SidebarSection title={space.name} action={<button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}, not only those in ${space.name}`} onClick={() => setOnly(false)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
-          </button>
-        }>
+          </button>}>
           {inSpace.length === 0 && <li className="side-empty">No {words.items} are in {space.name} yet. A {words.item}’s menu adds it.</li>}
           {inSpace.map((pg) => pageRow(pg, pg.notebook, `space:${pg.path}`))}
         </SidebarSection>
@@ -378,8 +385,13 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
                 </li>
               )}
               {nb.pages.length === 0 && <li className="side-empty">No {words.items} yet.</li>}
-              {drawn(pagesOf(nb)).map((pg) => pageRow(pg))}
-              {nb.pages.length > drawn(pagesOf(nb)).length && <MoreRows onMore={rows < FIRST_ROWS ? fill : more} />}
+              {above.get(nb.name)! < FIRST_ROWS ? <>
+                {drawn(pagesOf(nb)).map((pg) => pageRow(pg))}
+                {nb.pages.length > drawn(pagesOf(nb)).length && <MoreRows onMore={rows < FIRST_ROWS ? fill : more} />}
+              </> : (
+                // Past the first hundred rows of the whole list: drawn once it is near, or twenty notebooks of a hundred notes are all drawn at once.
+                <LongRows items={pagesOf(nb)} row={(pg) => pageRow(pg)} height={words === NOTES_WORDS ? 56 : 32} before={above.get(nb.name)!} total={above.get(nb.name)! + nb.pages.length} keep={pagesOf(nb).findIndex((pg) => isOpen(pg.path, pg.from))} />
+              )}
             </SidebarSection>
           ))}
           {inside}

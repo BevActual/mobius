@@ -52,6 +52,29 @@ of variance. The formulas (`T.TEST`, `F.TEST`, `CHISQ.TEST`, `CONFIDENCE.T` and 
 `sheets.analyze` and `db.analyze` share one set of sums, `crates/mobius-workspace/src/stats.rs`, checked against SciPy.
 Rows added past the table's end are not in the comparison, as with a pivot table; a new group is not either.
 
+## What stands out
+
+Add, What stands out looks at every pair of columns in two thirds of the rows and tries what it finds in the third kept back
+(`sheets-standout.ts`; for people, [the guide](../guide/what-stands-out.md)). It runs in the window on the values already
+there, with its own small set of sums (`sheets-chance.ts`), since it needs places and shuffling, which `stats.rs` has not.
+Three things must stay so: which rows are kept back depends only on how many there are, the number looked at is always
+shown, and nothing read from the rows a lead was found in is given as its size. `sheets-standout.test.ts` tries it on 150
+tables with nothing in them. A plan (`sheets-plan.ts`) is a sheet of formulas like a comparison, whose answer waits for
+the last row.
+
+## Units
+
+A column's unit is what its heading says in brackets, so nothing is kept beside the workbook (`sheets-units.ts`; for people,
+[the guide](../guide/units.md)). The window works it out from the formulas for the first row's headings; the core's values are
+not touched, so a sum over a cell that shows "Units differ" still has its number. A formula it can't follow is silent.
+
+A sheet made whole (a PivotTable, a comparison, a table from "Use in…") starts with one step of undo: its making. Undo takes
+the sheet out and goes back to the one it was made from; there is no Redo of it, and a sheet changed since by anyone else stays.
+
+A sheet another program changes is read again when the person comes back to Mobius. Undo steps that would put an older value over
+one of its changes go. A value typed over one the person had not seen (it changed while Mobius stood in front) takes its
+place, one line says what was there, and Undo brings that back (`sheets-steps.ts`).
+
 ## How a sheet is shown is kept with the workbook
 
 Number formats, column widths, the header row and the frozen first column used to be remembered per device. They are
@@ -62,6 +85,13 @@ workbook. Filters stay per device: what one person hides should not hide it for 
 
 Not yet: an agent or host change that puts in or takes out a column does not move the formats and widths along (the
 window does when a person does it).
+
+## Words half typed
+
+What is being typed in a cell goes in it on every way out of the sheet, also when the grid is taken away without its
+editor losing the focus (another tab chosen, the tab closed, Quit from the tray): `leave` in `Sheets.tsx`. It is written
+to the sheet it was typed in, whichever is open when its turn comes. Words that can't go in (the cell was protected
+meanwhile, or the write failed) are kept on this device and are there, still being typed, when the sheet is next shown.
 
 ## A full sheet
 
@@ -87,3 +117,23 @@ The edge under a row's number drags its height (16 to 400 pixels); a double-clic
 height is kept in the sheet's view with the workbook, and goes to Excel as the row's own height (a point is 3/4 of a
 pixel). Heights Excel works out from a font are not brought in, only the ones a person set.
 
+
+## With the Desk on
+
+Drawn in `123-app-redesigns/sheets.png`; the rules for every app are in [An app, with the Desk on](apps-and-the-desk.md).
+With the Desk off nothing here applies. What is said in words is worked out in `sheets-says.ts`, by rule and from the
+cells, never by a model; where nothing sure can be said, nothing is.
+
+- **A chart is a card over the grid's empty columns**, under a sentence on what it shows (`SheetCharts.tsx`). A share of
+  the whole ("About two thirds of Cost is Battery packs") is only spoken of where the sheet itself adds that column up;
+  a rise or fall only over days, months or years; else it names the highest. The chart's own name, or "Cost by Item",
+  stands under the sentence. One column of names is drawn as a row each, the small ones together as "Everything else"
+  in a column that adds up. In Excel it is still a column chart.
+- **It never lies over the table by itself.** With no room beside it (a wide table, a small window, Style at the side)
+  "1 chart" stands at the foot and opens it. "Show charts" under the workbook's name puts the cards away.
+- **The foot has the sheet's own sums**: the row of totals, by its columns' names, and cells the person named
+  (`Left_to_pay` reads "Left to pay"; "Keep at the foot…" on a cell). Three show until others are ticked, per sheet and
+  on this device. Chosen cells show their sum, average and count there, and the figures can be ticked too.
+- **What Mobius changed is tinted**, a new row or column across the whole table, and answered under it: what it did
+  ("Added the total row and a chart"), Why, Undo and Keep. Try another is under Why. Undo takes back the charts of that
+  turn too, also with the Desk off, where Discard used to leave them.

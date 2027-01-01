@@ -1,24 +1,32 @@
 /**
- * Money (docs/design/new-apps.md): a household's money in plain files. A book (`money/<folder>/<book>.json`) holds the
+ * Finance, once called Money, as its id and files still are (docs/design/new-apps.md): a household's money in plain files. A book (`money/<folder>/<book>.json`) holds the
  * accounts, the categories with their monthly budgets and the rules that file a payee; each year's transactions sit
  * beside it as CSV (`<book> files/<year>.csv`). Bank exports come in as CSV, OFX or QFX with a preview; nothing signs in
  * to a bank. Filing a payee once teaches the book, subscriptions are found in repeats, and Reports draws the months.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { withSteps } from '@mobius/shared';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
+import { useTurn } from '../../common/basics/motion';
+import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
+import { InMoneySide, useMoneySide } from './MoneySide';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
+import { isTrades } from './invest-import';
+import { MoneyInvesting, type InvestAsk } from './MoneyInvesting';
+import { useExpects } from './MoneyQuestions';
+import { MoneyMonth, type Look } from './MoneyMonth';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
 
 export const MONEY_WORDS: SidebarWords = {
-  app: 'Money', group: 'folder', groups: 'Folders', item: 'book', items: 'books', defaultGroup: 'Money',
+  app: 'Finance', group: 'folder', groups: 'Folders', item: 'book', items: 'books', defaultGroup: 'Money',
   about: 'A book is your accounts, categories and budgets; its transactions are kept beside it as one CSV a year, so they open in Sheets or any spreadsheet. Nothing signs in to your bank.',
 };
 
@@ -27,7 +35,8 @@ export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={books} words={MONEY_WORDS} {...rest} />;
 }
 
-type View = 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
+type View = 'month' | 'investing' | 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
+const VIEW_NAME: Record<View, string> = { month: 'Month', investing: 'Investing', transactions: 'Transactions', budget: 'Budget', goals: 'Goals', subscriptions: 'Subscriptions', reports: 'Reports' };
 const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', fortnight: 'Every 2 weeks', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
 const KIND_WORD: Record<AccountKind, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', cash: 'Cash', other: 'Other' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
@@ -36,20 +45,22 @@ const FIRST_ROWS = 300;
 const CARRY = 'Carry over what is left each month';
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** What Mobius is asked when the person says what they want with their money, with what it needs to start. */
-export function moneyPrompt(words: string, path: string, book: Book, txns: readonly Txn[], month: string): string {
+/** What Mobius is asked when the person says what they want with their money: their words, and behind Details what it
+ * needs to start. `about` is what they looked at. */
+export function moneyPrompt(words: string, path: string, book: Book, txns: readonly Txn[], month: string, about = ''): string {
   const s = monthSummary(book, txns, month);
   const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
   const stem = path.replace(/\.json$/, '');
   const unfiled = txns.filter((t) => !t.category).length;
   const subs = subscriptions(txns, txns.reduce((m, t) => (t.date > m ? t.date : m), '') || todayText(), book.categories).filter((x) => !x.stopped);
-  return [
-    `Help with this money book: "${words.trim()}".`,
+  return withSteps(words.trim(), [
+    'This is about a money book in Finance.',
     `Read skills.read app:money for the format. The book is money/${path}; its transactions are in ${years.length ? years.map((y) => `money/${stem} files/${y}.csv`).join(', ') : `money/${stem} files/<year>.csv (none yet)`}.`,
     `${txns.length} transactions, ${unfiled} not filed yet. ${monthName(month)}: ${money(s.income, book.currency)} in, ${money(s.spent, book.currency)} spent.`,
     subs.length ? `Repeating charges: ${subs.slice(0, 12).map((x) => `${x.payee} ${money(x.amount, book.currency)} ${EVERY_WORD[x.every].toLowerCase()}`).join('; ')}.` : '',
     'Change only what is asked. Never change dates or amounts the bank gave; file transactions by their category column and add rules to the book for payees that come back.',
-  ].filter(Boolean).join('\n');
+    about,
+  ].filter(Boolean).join('\n'));
 }
 export const MONEY_IDEAS = [
   'File the transactions that are not filed yet',
@@ -66,16 +77,22 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const parsed = useMemo(() => parseBook(notes.text), [notes.text]);
   const book = 'book' in parsed ? parsed.book : null;
   const [txns, setTxns] = useState<Txn[] | null>(null);
-  const [view, setView] = useState<View>('transactions');
+  const [view, setView] = useState<View>('month'), main = useRef<HTMLDivElement>(null);
+  useTurn(main, view);
+  const [look, setLook] = useState<Look>({});
   const [month, setMonth] = useState(() => todayText().slice(0, 7));
   const [account, setAccount] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const beside = useMoneySide();
   const [adding, setAdding] = useState<AddStart | null>(null);
   const [receipts, setReceipts] = useState<DroppedReceipt[]>([]);
   const [found, setFound] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [importing, setImporting] = useState<{ name: string; text: string } | null>(null);
+  const [investAsk, setInvestAsk] = useState<InvestAsk | null>(null);
+  const expects = useExpects();
+  const [tradesFile, setTradesFile] = useState<{ name: string; text: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -98,7 +115,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     }
   }, []);
   useEffect(() => {
-    setTxns(null); setAccount(null); setNote(null); setDetail(null); setReceipts([]); setFound(null); stack.current = { undo: [], redo: [] };
+    setTxns(null); setAccount(null); setNote(null); setDetail(null); setReceipts([]); setFound(null); setInvestAsk(null); setTradesFile(null); stack.current = { undo: [], redo: [] };
     if (path) void load(path);
   }, [path, load]);
   useEffect(() => {
@@ -145,7 +162,11 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const undo = useCallback(() => { const s = stack.current.undo.pop(); if (s) { stack.current.redo.push(s); apply(s, true); } }, [apply]);
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
   useUndoKeys('.money-view', undo, redo);
-  const one = useOneBar();
+  // With no side bar (docs/design/apps-and-the-desk.md) Money opens on the month; without, on the list, as it always did.
+  const roomy = useWideWindow(1000);
+  const at: View = view;
+  // The button at the top left goes back to the month first.
+  useStepBack('money', at === 'transactions' || at === 'budget' || at === 'subscriptions' ? { label: 'Month', run: () => setView('month') } : null);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -156,6 +177,9 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       const folder = notes.notebooks[0]?.name ?? (await notes.createNotebook(MONEY_WORDS.defaultGroup ?? 'Money'));
       if (!folder || !(await notes.createPage(folder, 'My money'))) return;
     }
+    // A broker's list of what was bought and sold goes to Investing; anything else is a bank's.
+    if (isTrades(text)) { setView('investing'); setTradesFile({ name: f.name, text }); return; }
+    if (view === 'investing') { setNote('That file does not say which shares were bought and sold, so it was read as a bank’s.'); }
     setImporting({ name: f.name, text });
   };
   const bankFile = <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.qif,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />;
@@ -177,7 +201,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
 
   if (!notes.page || !path) {
     return (
-      <section {...dropped} className="money-view money-empty-view" aria-label="Money">
+      <section {...dropped} className="money-view money-empty-view" aria-label="Finance">
         <EmptyState waiting={!notes.arrived} app="money" label="No book open" title={notes.notebooks.some((n) => n.pages.length) ? 'No book open' : 'No money books yet'} line="Bring in your bank's exports, see where the money goes, set monthly budgets and find the subscriptions you pay for." action={{ label: 'Bring in a bank file…', run: () => picker.current?.click() }}
           also={{ label: 'Start an empty book', run: () => newItemIn(notes, null, MONEY_WORDS.defaultGroup) }} />
         {bankFile}
@@ -185,7 +209,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       </section>
     );
   }
-  if (!book) return <section className="money-view" aria-label="Money"><p className="money-problem" role="alert">{'problem' in parsed ? parsed.problem : 'This book could not be read.'}</p></section>;
+  if (!book) return <section className="money-view" aria-label="Finance"><p className="money-problem" role="alert">{'problem' in parsed ? parsed.problem : 'This book could not be read.'}</p></section>;
   const all = txns ?? [];
   const cur = book.currency;
 
@@ -206,7 +230,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const update = (t: Txn) => change({ txns: all.map((x) => (x.id === t.id ? t : x)) });
   /** A payment changed by its receipt: written, and brought into view with a ring round it. */
   const show = (t: Txn) => {
-    setView('transactions');
+    setView('transactions'); setLook({});
     setAccount((a) => (a && a !== t.account ? null : a));
     setMonth(t.date.slice(0, 7));
     setFound(t.id);
@@ -253,16 +277,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const bal = balances(book, all);
   const shown = account ? all.filter((t) => t.account === account) : all;
   const setRollover = () => { const { rollover, ...rest } = book; change({ book: rollover ? rest : { ...rest, rollover: true } }); };
-  const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Bring in a bank file…', run: () => picker.current?.click(), separated: !!onAsk },
-    { label: 'Add a transaction…', run: () => setAdding({}) },
-    { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
-    { label: 'File what is not filed', run: fileAllNow },
-    { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
-    { label: CARRY, checked: !!book.rollover, run: setRollover },
-    { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
-  ];
 
   /** What each account holds, across the top: the one pressed is what every view below is about. */
   const accounts = (
@@ -279,47 +293,59 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       ))}
     </aside>
   );
-  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />;
+  /** The same at the left, with the views that are not in the bar. */
+  const side = <InMoneySide>
+      <SidebarSection title="Accounts">
+        <SidebarRow label="All accounts" sub={money([...bal.values()].reduce((a, b) => a + b, 0), cur)} current={account === null && at !== 'transactions' && at !== 'budget' && at !== 'subscriptions'} onSelect={() => { setAccount(null); setView('month'); }} />
+        {book.accounts.map((a) => <SidebarRow key={a.id} icon={<AccountIcon kind={a.kind} />} label={a.name} sub={money(bal.get(a.id) ?? 0, cur)} current={account === a.id} onSelect={() => setAccount(a.id)} />)}
+      </SidebarSection>
+      <SidebarSection title="Views">
+        <SidebarRow label="All transactions" current={at === 'transactions'} onSelect={() => payments({})} />
+        <SidebarRow label="Budget" current={at === 'budget'} onSelect={() => setView('budget')} />
+        <SidebarRow label="Subscriptions" current={at === 'subscriptions'} onSelect={() => setView('subscriptions')} />
+      </SidebarSection>
+    </InMoneySide>;
+  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(['month', 'investing', 'goals', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
+  const invest = (what: InvestAsk['what']) => { setView('investing'); setInvestAsk((a) => ({ what, n: (a?.n ?? 0) + 1 })); };
+  const payments = (l: Look) => { setLook(l); setView('transactions'); };
+  /** What the side bar and the row of views had, under the book's name: which account it is about, and the other views. */
+  const places: MenuEntry[] = [
+    { label: 'All accounts', detail: money([...bal.values()].reduce((a, b) => a + b, 0), cur), checked: account === null, run: () => setAccount(null) },
+    ...book.accounts.map((a) => ({ label: a.name, detail: money(bal.get(a.id) ?? 0, cur), checked: account === a.id, run: () => setAccount(a.id) })),
+    { label: 'All transactions', separated: true, run: () => payments({}) },
+    { label: 'Budget', run: () => setView('budget') },
+    { label: 'Subscriptions', run: () => setView('subscriptions') },
+  ];
   return (
-    <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
+    <section {...dropped} className="money-view" aria-label={`Finance: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
-      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }]}
+      <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }, { label: 'Buying rule…', run: () => invest('rule') }, ...(expects ? [{ label: 'Question to follow…', run: () => invest('follow') }] : [])]}
+        fixed={[{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }].map((f) => (at === 'investing' ? { ...f, name: 'Find a company', title: 'Find a company', run: () => invest('find') } : f))}
         name={[
-          { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
+          ...places,
+          { label: 'Accounts and currency…', run: () => setEditingAccounts(true), separated: true },
           { label: 'File what is not filed', run: fileAllNow },
           { label: 'Budgets from the last 3 months', run: budgetsFromSpending },
           { label: CARRY, checked: !!book.rollover, run: setRollover },
-          ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
-        ]} />}
-      {!one && <>
-      <ToolbarControls label="Bring in">
-        <button type="button" className="strip-btn bar-tool-btn" title="Bring in a bank export: CSV, OFX or QFX" onClick={() => picker.current?.click()}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></svg><span>Bring in</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Add a transaction by hand" onClick={() => setAdding({})}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Transaction</span>
-        </button>
-      </ToolbarControls>
-      <ToolbarControls label="Show" place="view">
-        {views}
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Money" entries={menu} />
-      </>}
+          ...(onAsk ? [{ label: 'Finance with Mobius…', run: () => setAsking(true) }] : []),
+        ]} />
+      {roomy && <ToolbarControls label="Show"><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
       {bankFile}
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
-      <div className="money-main">
-        {one && <OverViews>{views}</OverViews>}
-        {accounts}
+      {side}
+      <div ref={main} className="money-main">
+        {!roomy && <OverViews>{views}</OverViews>}
+        {at !== 'month' && at !== 'investing' && !beside && accounts}
         {txns === null ? null
-          : all.length === 0 && view !== 'budget' && view !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
-          : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} found={found} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} onSoon={() => setView('subscriptions')} />
-          : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
-          : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
-          : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
+          : at === 'investing' ? <MoneyInvesting key={path} path={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(moneyPrompt(words, path, book, all, month, about)))} />
+          : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
+          : at === 'month' ? <MoneyMonth book={book} txns={shown} all={all} month={month} today={todayText()} account={account} onMonth={setMonth} onAccount={setAccount} onFile={file} onOpen={(t) => setDetail(t.id)} onPayments={payments} onBudget={() => setView('budget')} onSubscriptions={() => setView('subscriptions')}
+              category={(value, label, onChange) => <CategorySelect book={book} value={value} label={label} onChange={onChange} />} />
+          : at === 'transactions' ? <Transactions key={JSON.stringify(look)} look={look} book={book} txns={shown} month={month} found={found} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} onSoon={() => setView('subscriptions')} />
+          : at === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
+          : at === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
+          : at === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
           : <Reports book={book} account={account} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
       </div>
       {note && <p className="money-note" role="status">{note}</p>}
@@ -385,13 +411,14 @@ function dayName(date: string, today: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 
-function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, onRemove, onFileAll, onOpen, onSoon }: { book: Book; txns: readonly Txn[]; month: string; /** The payment a receipt has just found. */ found: string | null; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void; onOpen: (t: Txn) => void; onSoon: () => void }) {
+function Transactions({ look, book, txns, month, found, onMonth, showAccount, onFile, onRemove, onFileAll, onOpen, onSoon }: { /** What was pressed to come here. */ look: Look; book: Book; txns: readonly Txn[]; month: string; /** The payment a receipt has just found. */ found: string | null; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void; onOpen: (t: Txn) => void; onSoon: () => void }) {
   const [find, setFind] = useState('');
-  const [unfiledOnly, setUnfiledOnly] = useState(false);
+  const [unfiledOnly, setUnfiledOnly] = useState(look.unfiled ?? false);
   const [rows, setRows] = useState(FIRST_ROWS);
-  const [group, setGroup] = useState<string | null>(null);
+  const [group, setGroup] = useState<string | null>(look.group ?? null);
   useEffect(() => setRows(FIRST_ROWS), [month, find, unfiledOnly, group]);
-  useEffect(() => setGroup(null), [month]);
+  const monthWas = useRef(month);
+  useEffect(() => { if (monthWas.current !== month) setGroup(null); monthWas.current = month; }, [month]);
   const foundRow = useRef<HTMLTableRowElement>(null);
   useEffect(() => { if (found) { setFind(''); setUnfiledOnly(false); setGroup(null); setRows(Infinity); } }, [found]);
   useLayoutEffect(() => { if (found) foundRow.current?.scrollIntoView({ block: 'center' }); }, [found, month, rows]);
@@ -414,7 +441,7 @@ function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, 
   return (
     <div className="money-pane">
       <MonthBar month={month} onMonth={onMonth}>
-        <input className="money-find" type="search" aria-label="Find transactions" placeholder="Find in all months" value={find} onChange={(e) => setFind(e.target.value)} />
+        <input className="money-find" type="search" aria-label="Find transactions" placeholder="Find in all months" autoFocus={look.find} value={find} onChange={(e) => setFind(e.target.value)} />
         <button type="button" className="money-chip" aria-pressed={unfiledOnly} onClick={() => setUnfiledOnly((u) => !u)}>Not filed{unfiled ? ` (${unfiled})` : ''}</button>
         {unfiled > 0 && <Button kind="quiet" onClick={onFileAll}>File by rules</Button>}
       </MonthBar>
@@ -943,7 +970,7 @@ function AskDialog({ open, onOpenChange, onAsk }: { open: boolean; onOpenChange:
   const [words, setWords] = useState('');
   useEffect(() => { if (open) setWords(''); }, [open]);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Money with Mobius" description="Ask about your spending, budgets or subscriptions. Mobius reads this book; what it changes waits for you to keep."
+    <Dialog open={open} onOpenChange={onOpenChange} title="Finance with Mobius" description="Ask about your spending, budgets or subscriptions. Mobius reads this book; what it changes waits for you to keep."
       actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
       <label className="money-words">
         <span>What would you like?</span>

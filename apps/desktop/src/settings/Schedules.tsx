@@ -58,13 +58,13 @@ export function SchedulesSection(props: SectionProps) {
 
 /** Mobius's own: the morning brief, written into Home. */
 function MorningBrief({ subpage, highlight, preferences, onPreferences }: SectionProps) {
-  const description = 'Each morning after 5, Mobius writes what the day holds on Home: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.';
+  const description = 'Each morning after 5, Mobius writes what the day holds on the Desk: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.';
   const [asked, setAsked] = useState(false);
   return (
     <Row path={settingPath('schedules', subpage, 'morning-brief')} title="Morning brief" description={description} highlight={highlight === 'morning-brief'}>
       <Toggle label="Morning brief" checked={preferences.morningBrief} onChange={(morningBrief) => void onPreferences({ morningBrief })} />
       <button type="button" className="btn" onClick={() => { window.dispatchEvent(new Event(BRIEF_NOW_EVENT)); setAsked(true); }}>Write one now</button>
-      {asked && <p className="srow-text" role="status">Asked. It will be on Home when it is written.</p>}
+      {asked && <p className="srow-text" role="status">Asked. It will be on the Desk when it is written.</p>}
     </Row>
   );
 }
@@ -90,7 +90,7 @@ function Scheduled({ subpage, highlight, onOpenConversation }: SectionProps) {
     return null;
   };
   return (
-    <Row path={path('schedules')} title="Scheduled requests" description="Ask Mobius something at a time of day, on the days you choose. Each run is a new conversation, and it asks before acting as usual." highlight={highlight === 'schedules'}>
+    <Row path={path('schedules')} title="Scheduled requests" description="Ask Mobius something at a time of day, on the days you choose. Each run is a new thread, and it asks before acting as usual." highlight={highlight === 'schedules'}>
       {list && list.length === 0 && editing === null && <p className="srow-text schedule-empty">Nothing scheduled. For example: every weekday at 8:00, “Look at my tasks for today and tell me what to do first.”</p>}
       {list && list.length > 0 && (
         <ul className="schedule-list" aria-label="Schedules">

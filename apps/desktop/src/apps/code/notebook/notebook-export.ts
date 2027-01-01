@@ -1,5 +1,8 @@
 import { Marked } from 'marked';
-import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from '../code-notebook';
+import { mathMarkup } from '../../../common/pages/math';
+import { piecesOf, setAside } from './math-text';
+import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type NbTable, type Notebook } from '../code-notebook';
+import { casesOf, casesPlot, FITS, fitOf, pointsOf, pointsPlot, withOff } from './notebook-plot';
 import { chartLabels, chartNumber, chartTicks } from '../../../ui/Chart';
 
 /**
@@ -43,7 +46,7 @@ pre,code{font:13px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace}
 .out pre{margin:4px 0;white-space:pre-wrap}
 .err{color:#b42318}
 table{border-collapse:collapse;margin:8px 0;font-size:13px}th,td{border-bottom:1px solid #e5e5ea;padding:4px 10px;text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
-img{max-width:100%}.more{color:#86868b;font-size:12px}
+img{max-width:100%}.math{margin:12px 0;overflow-x:auto}.more{color:#86868b;font-size:12px}
 .chart{margin:8px 0}.chart svg{width:100%;height:auto;font:11px -apple-system,system-ui,sans-serif;fill:#86868b}.legend{display:flex;gap:14px;font-size:12px;margin-bottom:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 @media (prefers-color-scheme:dark){body{background:#161617;color:#f5f5f7}.code{background:#232325}th,td{border-color:#38383a}}`;
 
@@ -98,11 +101,45 @@ export function chartSvg(categories: readonly string[], series: readonly { name:
   return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${out.join('')}</svg></figure>`;
 }
 
+/** Points or a map of cases as a still SVG, from the same shapes the app draws, with what the fitted line says under it. */
+export function plotSvg(t: Pick<NbTable, 'columns' | 'rows'>, chart: NbChart): string {
+  const cases = chart.kind === 'map' ? casesOf(t, chart) : null, series = chart.kind === 'points' ? pointsOf(t, chart) : [];
+  const fits = series.map((s) => (chart.fit ? fitOf(s.points, chart.fit) : null));
+  const plot = cases ? casesPlot(cases, { x: chart.x, y: chart.y[0]!, of: chart.of! }, 720) : chart.kind === 'points' ? pointsPlot(series, fits, { x: chart.x, y: chart.y.length === 1 ? chart.y[0]! : '' }, 720, 340) : null;
+  if (!plot) return '';
+  const r = (v: number) => Math.round(v * 10) / 10, color = (k = 0) => CHART_COLORS[k % CHART_COLORS.length]!;
+  const drawn = plot.shapes.map((s) => {
+    if (s.is === 'line') return `<line x1="${r(s.x1)}" x2="${r(s.x2)}" y1="${r(s.y1)}" y2="${r(s.y2)}" stroke="${s.as === 'err' ? color(s.series) : '#d2d2d7'}" stroke-width="${s.as === 'err' ? 1.5 : 1}"/>`;
+    if (s.is === 'dot') return `<circle cx="${r(s.x)}" cy="${r(s.y)}" r="4" fill="${color(s.series)}"/>`;
+    if (s.is === 'path') return `<path d="${s.d}" fill="none" stroke="${color(s.series)}" stroke-width="2"/>`;
+    if (s.is === 'cell') return `<rect x="${r(s.x)}" y="${r(s.y)}" width="${r(s.w)}" height="${r(s.h)}" rx="3" fill="${s.share < 0 ? CHART_COLORS[1] : CHART_COLORS[0]}" fill-opacity="${r((0.06 + 0.94 * Math.abs(s.share)) * 10) / 10}"/>`;
+    return `<text x="${r(s.x)}" y="${r(s.y)}" text-anchor="${s.anchor}">${escapeHtml(s.text)}</text>`;
+  });
+  const says = series.flatMap((s, k) => { const f = fits[k]; return f ? [`<div class="more">${series.length > 1 ? `${escapeHtml(s.name)}: ` : ''}${FITS[f.kind].says}, ${FITS[f.kind].letters.map((l, i) => `${l} = ${withOff(f.values[i]!, f.off[i]!)}`).join(', ')}</div>`] : []; }).join('');
+  return `<figure class="chart"><svg viewBox="0 0 ${plot.width} ${r(plot.height)}" role="img" aria-label="${escapeHtml(cases ? `${chart.of} by ${chart.x} and ${chart.y[0]}` : `${chart.y.join(', ')} by ${chart.x}`)}">${drawn.join('')}</svg>${says}</figure>`;
+}
+
+/** A notebook's equations as MathML, for `notebookHtml` to put in the page. */
+export async function mathOf(nb: Notebook): Promise<Map<string, string>> {
+  const all = new Map<string, string>();
+  for (const c of nb.cells) for (const p of c.type === 'markdown' ? piecesOf(c.source) : []) {
+    if ('tex' in p) all.set(`block:${p.tex}`, await mathMarkup(p.tex, true));
+    else for (const tex of setAside(p.text).aside) all.set(`line:${tex}`, await mathMarkup(tex, false));
+  }
+  return all;
+}
+
 /** The notebook as one web page: text, code and what it gave (text, tables, figures, errors). Scripts never run in it. */
-export function notebookHtml(nb: Notebook, title: string): string {
+export function notebookHtml(nb: Notebook, title: string, math: ReadonlyMap<string, string> = new Map()): string {
+  const drawn = (tex: string, display: boolean) => math.get(`${display ? 'block' : 'line'}:${tex}`) ?? escapeHtml(tex);
+  const written = (source: string) => piecesOf(source).map((p) => {
+    if ('tex' in p) return `<div class="math">${drawn(p.tex, true)}</div>`;
+    const { text, aside } = setAside(p.text);
+    return (md.parse(text, { async: false }) as string).replace(/\uE000(\d+)\uE001/g, (_, i: string) => drawn(aside[Number(i)] ?? '', false));
+  }).join('');
   const body: string[] = [];
   for (const c of nb.cells) {
-    if (c.type === 'markdown') { body.push(`<section>${md.parse(c.source, { async: false }) as string}</section>`); continue; }
+    if (c.type === 'markdown') { body.push(`<section>${written(c.source)}</section>`); continue; }
     if (c.type === 'raw') { body.push(`<pre>${escapeHtml(c.source)}</pre>`); continue; }
     body.push(`${c.count !== null ? `<div class="count">[${c.count}]</div>` : ''}<pre class="code"><code>${escapeHtml(c.source.replace(/\s+$/, ''))}</code></pre>`);
     const out = c.outputs.map((o) => {
@@ -111,7 +148,7 @@ export function notebookHtml(nb: Notebook, title: string): string {
       if (o.kind === 'table') {
         const chart = chartOf(c);
         const drawn = chart ? chartData(o, chart) : null;
-        const figure = chart && drawn?.series.length ? chartSvg(drawn.categories, drawn.series, chart.kind, `${chart.y.join(', ')} by ${chart.x}`) : '';
+        const figure = chart && (chart.kind === 'points' || chart.kind === 'map') ? plotSvg(o, chart) : chart && drawn?.series.length ? chartSvg(drawn.categories, drawn.series, chart.kind, `${chart.y.join(', ')} by ${chart.x}`) : '';
         const nums = o.columns.map((_, i) => o.rows.length > 0 && o.rows.every((r) => r[i] === null || typeof r[i] === 'number'));
         const rows = o.rows.slice(0, 200).map((r) => `<tr>${r.map((v, i) => `<td${nums[i] ? ' class="n"' : ''}>${v === null ? '' : escapeHtml(String(v))}</td>`).join('')}</tr>`).join('');
         const more = o.total > Math.min(200, o.rows.length) ? `<div class="more">${Math.min(200, o.rows.length)} of ${o.total} rows</div>` : '';

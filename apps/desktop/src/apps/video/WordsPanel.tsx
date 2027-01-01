@@ -107,6 +107,7 @@ export function WordsPanel({ cut, film, t, playing, away, onOpenVoice, onSeek, o
         </div>
       ) : (
         <>
+          <p className="video-words-say">Cross out words to cut them</p>
           <div ref={list} className="video-words-text" role="listbox" aria-label="What is said" aria-multiselectable="true" tabIndex={0}
             aria-activedescendant={b >= 0 ? `film-line-${b}` : undefined} onKeyDown={press} onPointerDown={down} onPointerMove={over} onPointerUp={() => { drawing.current = false; }}
             onDoubleClick={(e) => { if (at(e.target) >= 0) onPlay(); }}>

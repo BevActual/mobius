@@ -3,7 +3,7 @@
  * against the person's files and mail (crates/mobius-workspace/src/follow/second.rs); a time they are busy is found
  * here, with the same reading of times as the rest of Mail. No model, and nothing is changed until they press it.
  */
-import { isNotesFailure, type CalendarEvent, type LookFound, type LookGoing, type LookSource } from '@mobius/shared';
+import { isNotesFailure, type CalendarEvent, type LookFound, type LookGoing, type LookSource, type PaperHeld } from '@mobius/shared';
 import { clock, isoDay, localDate } from '../common/time/calendar-view';
 import { dayLabel, daysFrom, weekdayLabel } from '../common/time/dates';
 import { roomFor } from '../common/time/said-asks';
@@ -22,15 +22,19 @@ export function setSecondLookOn(on: boolean): void {
 /** One thing to check: what it says, and what one press does. */
 export interface Check {
   /** The same question asked again after Leave it is not asked twice. */ key: string;
-  app: 'mail' | 'docs' | 'notes' | 'slides' | 'sheets' | 'calendar';
+  app: 'mail' | 'docs' | 'notes' | 'slides' | 'sheets' | 'calendar' | 'code';
   title: string; detail: string;
   /** The doubtful words, and the line they are in. */ words: string; text: string;
+  /** The paper it is about, by its key: its citation shows a name and a year instead. */ paper?: string;
+  /** The picture it is about, by its place on the page. */ figure?: number;
   fix:
     | { do: 'swap'; to: string; label: string; done: string }
     | { do: 'attach'; path: string; label: string; done: string }
     | { do: 'pick'; label: string; done: string }
     | { do: 'open'; target: HubTarget; label: string; done: string }
     | { do: 'show'; label: string; done: string }
+    /** Papers to look up, which asks the web, so only when pressed. */
+    | { do: 'papers'; ids: string[]; label: string; done: string }
     | null;
 }
 
@@ -42,7 +46,7 @@ function dayWords(iso: string | null, now: Date): string {
 }
 const onDay = (iso: string | null, now: Date) => { const d = dayWords(iso, now); return !d ? '' : /^(today|yesterday)$/.test(d) ? ` ${d}` : ` on ${d}`; };
 const firstName = (s: { name: string; email: string }) => (s.name.trim() || s.email.split('@')[0] || s.email).split(/[\s._]+/)[0]!.replace(/^./, (c) => c.toUpperCase());
-const appOf = (s: LookSource): Check['app'] => ('app' in s ? s.app : 'mail');
+const appOf = (s: LookSource): Check['app'] => ('app' in s ? s.app : s.in === 'notebook' ? 'code' : 'mail');
 
 /** "Veltro’s “Quote”", "“Build brief”", "P2 budget, row 4". */
 function named(s: LookSource): string {
@@ -57,6 +61,7 @@ export function targetOfSource(s: LookSource): HubTarget | null {
   switch (s.in) {
     case 'page': return { app: s.app, path: s.path, title: s.title };
     case 'cell': return { app: 'sheets', workbook: s.workbook, sheet: s.sheet };
+    case 'notebook': return { app: 'notebook', path: s.path, title: s.title };
     case 'event': return { app: 'calendar', date: s.on, event: s.id };
     default: return null;
   }
@@ -78,6 +83,19 @@ export function checkOf(f: LookFound, sharing: boolean, now = new Date()): Check
     return { ...base, app: 'mail', title: `${f.from.in === 'received' ? firstName(f.from) : 'Someone'} asked you not to name ${f.words}`, detail: `Email${f.from.in === 'received' ? ` from ${f.from.name || f.from.email}${f.from.day ? `, ${dayLabel(localDate(f.from.day))}` : ''}` : ''}`,
       fix: { do: 'show', label: 'Show me', done: 'Shown' } };
   }
+  if (f.kind === 'chance') {
+    const says = f.words.replace(/^=\s*/, ''), gives = f.to.replace(/^=\s*/, '');
+    const why = f.half ? 'It’s right only if you expected one side before you looked.' : f.crosses ? 'That is on the other side of .05.' : 'One of the two is mistyped.';
+    return { ...base, app: 'docs', title: `${f.test} gives p ${f.to}`, detail: `${sharing ? 'This document' : 'This message'} says p ${f.words}. ${why}`,
+      fix: f.swap ? { do: 'swap', to: f.to, label: `Change to ${gives}`, done: `Changed ${says} to ${gives}` } : sharing && !f.math ? { do: 'show', label: 'Show me', done: 'Shown' } : null };
+  }
+  if (f.kind === 'moved') return { ...base, app: appOf(f.from), title: `${start(named(f.from))} says ${f.to} now`, detail: `${sharing ? 'This document' : 'This message'} says ${f.words}, which came from there.`, fix: swap(f.to) };
+  if (f.kind === 'missing') return { ...base, app: 'docs', title: 'A paper you cite isn’t in your papers', detail: `The citation shows as missing: ${f.words}.`, paper: f.words, fix: { do: 'show', label: 'Show me', done: 'Shown' } };
+  if (f.kind === 'papers') {
+    const n = f.ids.length;
+    return { ...base, key: `papers:${f.ids.join()}`, app: 'docs', title: n === 1 ? '1 paper hasn’t been looked up' : `${n} papers haven’t been looked up`, detail: 'Mobius can ask doi.org and Crossref whether they exist, are the ones you mean, and still stand.',
+      fix: { do: 'papers', ids: f.ids, label: n === 1 ? 'Look it up' : 'Look them up', done: n === 1 ? 'Found, and it still stands' : `All ${n} found, and they still stand` } };
+  }
   const thing = f.what ? ` ${f.what}` : '';
   const too = f.too ? `${start(named(f.too))} says ${f.kind === 'count' ? f.to.toLowerCase() : f.said} too.` : `${sharing ? 'This document' : 'This message'} says ${f.kind === 'count' ? f.words.toLowerCase() : f.words}.`;
   const said = f.kind === 'count' ? `${f.to.toLowerCase()}${thing}` : f.said;
@@ -87,6 +105,27 @@ export function checkOf(f: LookFound, sharing: boolean, now = new Date()): Check
     : `${start(named(f.from))} says ${said}`;
   const target = sharing ? targetOfSource(f.from) : null;
   return { ...base, app: appOf(f.from), title, detail: too, fix: target ? { do: 'open', target, label: `Open ${f.from.in === 'event' ? 'the event' : 'it'}`, done: 'Opened' } : swap(f.to) };
+}
+
+/** Papers looked up that are not as they should be, each a thing to check. `going`: the document, to find where each is cited. */
+export function heldChecks(papers: readonly PaperHeld[], going: string): Check[] {
+  const lines = going.split('\n');
+  const row = (p: PaperHeld, title: string, detail: string): Check => {
+    const text = lines.find((l) => l.includes(`@${p.id}`)) ?? '';
+    return { key: `paper:${p.id}`, app: 'docs', title, detail, words: `@${p.id}`, text, paper: p.id, fix: { do: 'show', label: 'Show me', done: 'Shown' } };
+  };
+  return papers.flatMap((p) => {
+    const named = `“${p.title}”`;
+    switch (p.state) {
+      case 'withdrawn': return [row(p, 'This paper was withdrawn', `${named} has a public notice that says so.`)];
+      case 'doubted': return [row(p, 'This paper is in doubt', `The journal has published its concerns about ${named}.`)];
+      case 'none': return [row(p, 'This paper’s DOI doesn’t exist', `Nothing is registered under the DOI you have for ${named}.`)];
+      case 'other': return [row(p, 'This DOI is another paper’s', `You cite ${named}. Its DOI belongs to “${p.is ?? ''}”.`)];
+      case 'unfound': return [row(p, 'This paper wasn’t found', `Crossref has no paper called ${named}. Not everything is listed there, such as many older books.`)];
+      case 'unknown': return [row(p, 'This paper couldn’t be looked up', `There was no answer about ${named} just now.`)];
+      default: return [];
+    }
+  });
 }
 
 /** A time as written ("10:00", "3pm", "noon"), in words that name a day and a time. */

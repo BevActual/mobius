@@ -52,9 +52,11 @@ const isFavourite = (v: unknown): v is Favourite => {
   const text = (s: unknown, max: number) => typeof s === 'string' && s.length > 0 && [...s].length <= max && !/[\u0000-\u001f\u007f]/.test(s);
   return Object.keys(v).length === 3 && (kind === 'note' || kind === 'list' || kind === 'page') && text(id, 2000) && text(title, 120);
 };
-/** The apps that can be kept in the sidebar. */
+/** The apps Settings lists for the row; any other is kept there from the Desk or the launcher. */
 export const SIDEBAR_APPS = ['agent', 'search', 'browser', 'mail', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar'] as const;
-export type SidebarApp = (typeof SIDEBAR_APPS)[number];
+/** Any app may be in the row; one this version doesn't have is left out where the row is drawn. */
+export type SidebarApp = string;
+const MAX_ROW_APPS = 60;
 /** The sidebar's apps on a new install. Search folded into Ctrl+K: a saved list may still name it, and it is left out
  *  where the list is used. */
 export const DEFAULT_SIDEBAR_APPS: SidebarApp[] = SIDEBAR_APPS.filter((id) => id !== 'search');
@@ -81,7 +83,7 @@ export const APPEARANCE_CHECKS: { [K in keyof AppearanceSettings]: (v: unknown) 
   rightWidth: (v): v is number => inRange(v, SIDEBAR_WIDTH.right),
   clippingsPage: (v): v is string => typeof v === 'string' && (v === '' || (v.endsWith('.md') && [...v].length <= 500 && !/[\u0000-\u001f\u007f]/.test(v))),
   favourites: (v): v is Favourite[] => Array.isArray(v) && v.length <= MAX_FAVOURITES && v.every(isFavourite),
-  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= SIDEBAR_APPS.length && new Set(v).size === v.length && v.every((id) => (SIDEBAR_APPS as readonly unknown[]).includes(id)),
+  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= MAX_ROW_APPS && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)),
 };
 
 export function parseAppearancePatch(value: unknown): Partial<AppearanceSettings> | null {
@@ -165,6 +167,10 @@ export interface PreferencesSettings {
   speakSpeed: number;
   /** Words and names the voice says wrongly, each with how to say it, whatever voice speaks. */
   speakSayAs: { word: string; say: string }[];
+  /** How Mobius should work for the person, in their words: added to what it is told in every thread. */
+  ownInstructions: string;
+  /** The same for one app's work, by app id. */
+  appInstructions: Record<string, string>;
   /** Voices the person made in the voice box and named. */
   myVoices: MyVoice[];
   /** The voice box for Mobius's voice on this computer. */
@@ -190,8 +196,32 @@ export interface PreferencesSettings {
   foresightWriter: string;
   /** How much the agent may do in each app without asking: off, ask (the usual), read, or act. Risky actions still ask. */
   appAccess: AppAccess;
+  /** Filling in and clicking on websites: one yes covers a site for the job, or every step is asked about. */
+  websiteUse: WebsiteUse;
+  /** How each app tells you something while Mobius is in the background. What is not chosen is as `NOTICE_USUAL`. */
+  appNotices: Partial<Record<NoticeApp, NoticeHow>>;
+  /** Whose new mail is worth telling: the people in Contacts, or everyone. */
+  mailNoticesFrom: 'contacts' | 'everyone';
+  /** Which messages are: every conversation that isn't muted, or only those to you alone and where you are named. */
+  messagesNoticesFrom: 'everyone' | 'direct';
+  /** Dollars a month at which models that are paid for by what they are asked are not asked any more; 0 for no limit. */
+  monthLimit: number;
+  /** The percent of it at which Mobius says so; 0 for never. */
+  monthTellAt: number;
+  /** Minutes without anyone at the computer after which Mobius is locked; 0 for never. */
+  lockAfter: number;
+  /** How often everything is backed up: every night, every week, or never. */
+  backupWhen: '' | 'night' | 'week';
+  /** The folder or drive backups are kept on (an absolute path), or empty for none chosen. */
+  backupTo: string;
+  /** Websites with a rule of their own, which can only be stricter than `websiteUse`. What is final asks anyway. */
+  websiteRules: WebsiteRule[];
   /** The model for quick jobs (the Act mode's reviewer): `gateway|model`, or empty for the chat model. */
   quickModel: string;
+  /** The model that answers what is said to Live: '' for the chat's own, or `gateway|model`. */
+  liveModel: string;
+  /** The model that sorts mail: '' for the chat's own, or `local|<id>` of one on this computer. */
+  mailModel: string;
   /** The model that makes pictures (`gateway|model`), or empty for none. */
   imageModel: string;
   /** The model that makes shots for Video (`gateway|model`), or empty for the first the connected services have. */
@@ -215,17 +245,38 @@ export const FORESIGHT_LOOKS: readonly ForesightLook[] = ['mail', 'calendar', 'm
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder', AccessLevel>>;
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', play: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel; health?: AccessLevel; maps?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebook' | 'money' | 'lab' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', play: 'follow', notebook: 'follow', money: 'follow', health: 'follow', lab: 'follow', maps: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'contacts', 'media', 'recorder'];
+  const apps = Object.keys(DEFAULT_APP_ACCESS);
   return Object.keys(o).every((k) => apps.includes(k))
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));
 }
+export type WebsiteUse = 'job' | 'ask';
+/** A bare host in lower case, which covers its subdomains too; `ask` every time there, or only `look`. */
+export type WebsiteRule = { site: string; rule: 'ask' | 'look' };
+export const MAX_WEBSITE_RULES = 200;
+const isHost = (v: unknown): v is string => typeof v === 'string' && v.length <= 253 && v.split('.').every((part) => /^[a-z0-9-]+$/.test(part));
+/** What someone types for a website (`https://www.MyBank.example/login`, `mybank.example`) as a rule keeps it, or null. */
+export function websiteOf(typed: string): string | null {
+  const text = typed.trim();
+  let host: string;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    host = url.hostname.replace(/\.$/, '').replace(/^www\.(?=.*\.)/, '');
+  } catch {
+    return null;
+  }
+  return isHost(host) ? host : null;
+}
+export const isWebsiteRules = (v: unknown): v is WebsiteRule[] => Array.isArray(v) && v.length <= MAX_WEBSITE_RULES
+  && v.every((r) => typeof r === 'object' && r !== null && Object.keys(r).length === 2 && isHost((r as WebsiteRule).site) && ((r as WebsiteRule).rule === 'ask' || (r as WebsiteRule).rule === 'look'))
+  && new Set(v.map((r: WebsiteRule) => r.site)).size === v.length;
 /** `none` turns thinking off where the model allows it (models on this computer). */
 export type EffortChoice = '' | 'none' | 'low' | 'medium' | 'high';
 /** Ask first (manual), Propose, or Act (smart). Off is from before the three modes and reads as Act. */
@@ -235,7 +286,18 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+/** The apps that can tell you something, and how. */
+export type NoticeApp = 'calendar' | 'mail' | 'messages' | 'tasks' | 'browser' | 'money';
+export type NoticeHow = 'sound' | 'silent' | 'off';
+/** How each does it until you choose (crates/mobius-host/src/notify.rs `of_app` holds to the same). */
+export const NOTICE_USUAL: Record<NoticeApp, NoticeHow> = { calendar: 'sound', mail: 'silent', messages: 'sound', tasks: 'sound', browser: 'sound', money: 'silent' };
+/** How an app tells you something, by what is chosen. */
+export const noticeOf = (p: Pick<PreferencesSettings, 'appNotices' | 'notifyDownloads'>, app: NoticeApp): NoticeHow =>
+  app === 'browser' && !p.notifyDownloads ? 'off' : p.appNotices?.[app] ?? NOTICE_USUAL[app];
+
+export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+/** Words the person typed, on as many lines as they like. */
+const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
@@ -278,12 +340,26 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   foresightModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   foresightWriter: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,
+  ownInstructions: (v): v is string => isOwnWords(v, 2000),
+  appInstructions: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 12 && Object.entries(v).every(([app, words]) => /^[a-z]{1,20}$/.test(app) && isOwnWords(words, 1000)),
   speakSayAs: (v): v is { word: string; say: string }[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['word', 40], ['say', 80]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   speakTune: isSpeakTune,
   myVoices: (v): v is MyVoice[] => Array.isArray(v) && v.length <= 100 && v.every(isMyVoice) && new Set(v.map((x) => x.name)).size === v.length,
   speakCheck: (v): v is boolean => typeof v === 'boolean',
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
+  websiteUse: oneOf<WebsiteUse>('job', 'ask'),
+  appNotices: (v): v is PreferencesSettings['appNotices'] => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([app, how]) => app in NOTICE_USUAL && ['sound', 'silent', 'off'].includes(how as string)),
+  mailNoticesFrom: oneOf<PreferencesSettings['mailNoticesFrom']>('contacts', 'everyone'),
+  messagesNoticesFrom: oneOf<PreferencesSettings['messagesNoticesFrom']>('everyone', 'direct'),
+  monthLimit: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000,
+  monthTellAt: (v): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 95,
+  lockAfter: (v): v is number => [0, 5, 15, 30, 60].includes(v as number),
+  backupWhen: oneOf<PreferencesSettings['backupWhen']>('', 'night', 'week'),
+  backupTo: (v): v is string => typeof v === 'string' && v.length <= 1000 && (v === '' || /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(v)),
+  websiteRules: isWebsiteRules,
+  liveModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
+  mailModel: (v): v is string => typeof v === 'string' && (v === '' || /^local\|[^\r\n\0]{1,1000}$/.test(v)),
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),
@@ -299,6 +375,28 @@ export function parsePreferencesPatch(value: unknown): Partial<PreferencesSettin
 }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
+export interface BackupState {
+  /** Where this computer's own are, in `to`. */ root?: string | null;
+  to: string;
+  /** Whether that folder or drive is there now. */
+  there: boolean;
+  running: boolean;
+  /** The last one: when (ms), the person's files in it, their bytes, and how many could not be read. */
+  made: number | null;
+  files: number | null;
+  bytes: number | null;
+  missed: number | null;
+  /** Why the last try made none. */
+  error: string | null;
+  /** None for a week though they are on. */
+  late: boolean;
+}
+export interface BackupMade { id: string; made: number; version: string; files: number; bytes: number; root: string; computer: string }
+
+/** What Mobius keeps on the disk, in bytes, and the largest files in two of the groups (their path in Files). */
+export interface SpaceTaken { used: number; free: number | null; models: number; files: number; media: number; web: number; trash: number; other: number; largestFiles: LargeFile[]; largestMedia: LargeFile[] }
+export interface LargeFile { path: string; bytes: number }
+
 export interface SettingsBridge {
   appearance: {
     get(): Promise<AppearanceSettings>;
@@ -308,6 +406,35 @@ export interface SettingsBridge {
   /** Settings Mobius changed because the person asked (settings_tools.rs), for the Undo that is shown. */
   settingsByMobius?: {
     onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
+  };
+  /** Mobius locked while the person is away, and opened again by the computer's own way of telling who they are. */
+  lock?: {
+    /** `can`: this computer has such a way (Windows Hello is set up). Without one Mobius never locks. */
+    state(): Promise<{ locked: boolean; can: boolean }>;
+    now(): Promise<{ ok: boolean }>;
+    /** Asks, and answers once the person has. `busy`: it could not ask now. */
+    open(): Promise<{ open: boolean; busy: boolean }>;
+    onChange(listener: (locked: boolean) => void): () => void;
+  };
+  /** What takes space on this computer's disk. Counted when asked, which takes a moment with many files. */
+  taken?: { look(): Promise<SpaceTaken | null> };
+  /** Backing up everything, and going back to a backup (crates/mobius-save/src/backup.rs). */
+  backup?: {
+    state(): Promise<BackupState>;
+    /** Asks for a folder or drive with the system's picker, then backs up there. */
+    choose(): Promise<BackupState>;
+    now(): Promise<BackupState>;
+    /** The backups of this computer, newest first. */
+    list(): Promise<BackupMade[]>;
+    /** Asks for a folder and lists the backups in it, from this or another computer. Null when nothing was chosen. */
+    look(): Promise<{ ok: true; backups: BackupMade[] } | { ok: false; message: string } | null>;
+    /** Backs up what is here now and gets ready to go back; `restart` does it. */
+    goBack(root: string, id: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    restart(): Promise<void>;
+    open(root?: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What the last going back did, told once. */
+    went(): Promise<{ made: number; files: number } | { error: string } | null>;
+    onChange(listener: () => void): () => void;
   };
   preferences: {
     get(): Promise<PreferencesSettings>;

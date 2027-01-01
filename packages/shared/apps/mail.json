@@ -1,0 +1,21 @@
+{
+  "id": "mail",
+  "name": "Mail",
+  "group": "Communication",
+  "things": [],
+  "takes": [
+    { "form": "picture", "as": "Attached", "new": "A new email" },
+    { "form": "lines", "as": "As a list", "new": "A new email" },
+    { "form": "film", "as": "Attached", "new": "A new email" },
+    { "form": "sound", "as": "Attached", "new": "A new email" }
+  ],
+  "mobius": {
+    "read": [{ "can": "mail.read" }],
+    "change": [],
+    "free": ["mail.draft"],
+    "guideNone": "Its tools say all there is to know, and mail is no file",
+    "tools": { "own": ["mail"], "with": ["calendar", "tasks"] },
+    "checksNone": "The dates and sums in each draft are checked as it is written, by the tool that writes it"
+  },
+  "modes": [{ "id": "triage", "reads": [{ "tool": "tasks.list", "arguments": {} }], "tools": ["mail", "tasks", "calendar"], "effort": "low", "caps": { "mail.draft": 5 } }]
+}

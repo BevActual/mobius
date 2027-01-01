@@ -32,6 +32,8 @@ describe('song templates', () => {
       t.parts.forEach((p, i) => { if (p.plays) expect([s.tracks[i]!.instrument, instrumentPresets(p.plays.instrument).some((x) => x.name === p.plays!.preset)]).toEqual([p.plays.instrument, true]); });
       expect(s.main?.fx?.at(-1)?.kind, t.id).toBe('limiter');
       const back = parseSong(writeSong(s));
+      // It sounds the same opened again: no level is beyond what a song keeps.
+      expect('song' in back && back.song.tracks.map((x) => x.volume), t.id).toEqual(s.tracks.map((x) => x.volume));
       expect('song' in back && back.song.tracks.map((x) => x.clips[0]!.notes.length)).toEqual(s.tracks.map((x) => x.clips[0]!.notes.length));
     }
   });

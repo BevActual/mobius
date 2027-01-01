@@ -1,0 +1,17 @@
+{
+  "id": "skills",
+  "name": "Store",
+  "group": "Assistant",
+  "own": true,
+  "also": "Abilities Extensions Add apps Skills Connectors Plugins Catalog Updates MCP Tools",
+  "things": [
+    { "kind": "skill", "label": "Skill", "one": "skill", "many": "skills", "folder": "skills", "isFolder": true, "ends": [], "page": false, "calls": "skills", "tells": "name", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "skills/*" }, { "can": "skills.read" }],
+    "change": [{ "can": "files.write", "in": "skills/*" }],
+    "guideNone": "A skill is plain Markdown, and says itself how it is used",
+    "tools": { "own": [], "with": ["skills"] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

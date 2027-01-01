@@ -30,8 +30,6 @@ export interface MenuContext {
     todayBeside: boolean;
     /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
     trefoil: boolean;
-    /** The one-row bar and the look that comes with it, in the apps that have it (new-look.ts). */
-    newLook: boolean;
     /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
     glow: boolean;
     zoom: number;
@@ -60,7 +58,6 @@ export interface MenuContext {
     toggleMini: () => void;
     toggleTodayBeside: () => void;
     toggleTrefoil: () => void;
-    toggleNewLook: () => void;
     toggleGlow: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
@@ -102,7 +99,7 @@ export const nextZoom = (zoom: number, step: 1 | -1): number =>
 export function buildMenus(c: MenuContext): Menu[] {
   const { state: s, do: d, keys } = c;
   const file: Menu = { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New chat', d.create.conversation),
+    item('new-conversation', 'New thread', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -134,7 +131,6 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-out', 'Zoom out', () => d.zoom(nextZoom(s.zoom, -1)), { disabled: s.zoom <= ZOOM_STEPS[0] }),
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
     separator,
-    item('new-look', 'New look', d.toggleNewLook, { checked: s.newLook }),
     item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
     item('glow', 'Glow and shimmer (preview)', d.toggleGlow, { checked: s.glow }),
   ] };
@@ -173,7 +169,7 @@ export function buildMenus(c: MenuContext): Menu[] {
 export function buildFileMenu(c: MenuContext): Menu {
   const { state: s, do: d, keys } = c;
   return { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New chat', d.create.conversation),
+    item('new-conversation', 'New thread', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -195,10 +191,9 @@ export function buildFileMenu(c: MenuContext): Menu {
 }
 
 /**
- * The app's own menu, in its Home tab until the app's round gives it tabs of its own: what was the app's menu in the
- * title row, with the Notes sort order (once in View) and the Browser's Find.
+ * The app's own menu, under its name at the top left: the app's menu, with the Notes sort order (once in View) and the Browser's Find.
  */
-export function buildHomeMenu(c: MenuContext): Menu | null {
+export function buildOwnMenu(c: MenuContext): Menu | null {
   if (c.place) return null;
   const own = appMenu(c);
   if (!own) return null;
@@ -245,7 +240,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('save-note-template', 'Save as template', d.notes.saveAsTemplate, { disabled: !s.notes.hasPage || s.notes.isTemplate }),
         item('edit-note-templates', 'Edit templates…', d.notes.editTemplates),
         separator,
-        item('changes', 'Show what the agent changed', d.notes.changes, { disabled: !s.notes.changed }),
+        item('changes', 'Show what Mobius changed', d.notes.changes, { disabled: !s.notes.changed }),
         item('pin-note', s.notes.pinned ? 'Unpin' : 'Pin', d.notes.pin, { disabled: !s.notes.hasPage }),
         item('duplicate-note', 'Duplicate', d.notes.duplicate, { disabled: !s.notes.hasPage }),
         separator,
@@ -397,8 +392,8 @@ function appMenu(c: MenuContext): Menu | null {
         ] : []),
       ] };
     case 'agent':
-      return { id: 'app', label: 'Conversation', items: [
-        item('new-conversation-here', 'New chat', c.do.create.conversation),
+      return { id: 'app', label: 'Thread', items: [
+        item('new-conversation-here', 'New thread', c.do.create.conversation),
         item('stop', 'Stop', d.agent.stop, { keys: STOP_KEYS, disabled: !s.agent.busy }),
       ] };
     default:

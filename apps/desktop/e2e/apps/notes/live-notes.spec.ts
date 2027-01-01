@@ -35,7 +35,7 @@ async function openGarden(): Promise<void> {
 }
 /** The other window: joins the page's copy and keeps itself known to the host. */
 async function otherWindow(seed: boolean): Promise<void> {
-  await shell().evaluate(async (seedIt) => {
+  await shell().evaluate(async ([seedIt, held]) => {
     const live = (window as unknown as { mobius: { live: any } }).mobius.live;
     const w = window as unknown as { other: { client: string; version: number; heard: unknown[]; off: () => void; beat: number } };
     const heard: unknown[] = [];
@@ -49,15 +49,17 @@ async function otherWindow(seed: boolean): Promise<void> {
         { type: 'paragraph', content: [{ type: 'text', text: 'Plant the tulips before the frost.' }] },
       ] };
       await live.seed('notes/Home/Garden.md', joined.client, 0, doc);
+      // The window that saves the file says what is in it (useNotes.ts, fileHolds).
+      await live.fileIs('notes/Home/Garden.md', held);
       version = 0;
     }
     const beat = window.setInterval(() => void live.alive([joined.client]), 3000);
     w.other = { client: joined.client, version, heard, off, beat };
-  }, seed);
+  }, [seed, GARDEN] as const);
 }
 
 test('a note open in another window: what is typed there shows here, and this window, which opened it first, saves it', async () => {
-  mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
+  mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await openGarden();
   await otherWindow(false);
@@ -83,7 +85,7 @@ test('a note open in another window: what is typed there shows here, and this wi
 });
 
 test('a note another window opened first: typed here, it reaches that window, which saves it; when it closes, this one does', async () => {
-  mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
+  mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   // The other window has the note open first: it owns it.
   await otherWindow(true);

@@ -26,7 +26,7 @@ test.beforeEach(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   // Pages at localhost itself never rest; a name under it is a site like any other, and still this computer.
   origin = `http://rest.localhost:${(server.address() as AddressInfo).port}/page`;
-  mobius = await launch(`${origin}/one`, { tabsAt: 'top', env: {
+  mobius = await launch(`${origin}/one`, { env: {
     MOBIUS_REST_TABS_MS: '3000',
     // Without the harness's stand-in for the camera prompt: with it every page counts as allowed the camera, and such pages never rest.
     MOBIUS_CEF_SWITCHES: 'safebrowsing-disable-download-protection',

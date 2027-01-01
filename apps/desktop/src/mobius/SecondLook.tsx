@@ -53,9 +53,11 @@ export function useLookMarks(root: () => Element | null, checks: readonly Check[
 /** Brings a check's words into sight and marks them for a moment. */
 export function showWords(root: Element | null, c: Check): boolean {
   const at = root && findOnScreen(root, c.words, c.text);
-  if (!at || !('range' in at)) return false;
-  at.range.startContainer.parentElement?.scrollIntoView({ block: 'center' });
-  paint('mobius-look', at.range);
+  return Boolean(at && 'range' in at && showRange(at.range));
+}
+export function showRange(range: Range): boolean {
+  range.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+  paint('mobius-look', range);
   window.setTimeout(() => paint('mobius-look', null), 6000);
   return true;
 }
@@ -68,12 +70,12 @@ const Tile = ({ app }: { app: Check['app'] }) => <span className="hub-icon with-
  */
 export function SecondLookCard({ title, checks, goText, anywayText, onFix, onUndo, onLeave, onGo, onClose }: {
   title: string; checks: readonly Check[]; goText: string; anywayText: string;
-  /** Does what the check offers; false when it could not. */ onFix: (c: Check) => Promise<boolean>;
+  /** Does what the check offers; false when it could not, and more to check when looking brought some. */ onFix: (c: Check) => Promise<boolean | Check[]>;
   /** Puts a fix back; absent where there is nothing to put back. */ onUndo: (c: Check) => Promise<void>;
   onLeave: (c: Check) => void; onGo: () => void; onClose: () => void;
 }) {
   // As they were when it opened: a line put right stays, saying so, with its Undo.
-  const [rows] = useState(checks);
+  const [rows, setRows] = useState(checks);
   const [state, setState] = useState<Record<string, 'done' | 'left' | 'failed' | undefined>>({});
   const [busy, setBusy] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -95,6 +97,8 @@ export function SecondLookCard({ title, checks, goText, anywayText, onFix, onUnd
     setBusy(true);
     const ok = await onFix(c).catch(() => false);
     setBusy(false);
+    // What was looked up takes the place of the offer to look.
+    if (Array.isArray(ok) && ok.length) { setRows((all) => all.flatMap((r) => (r.key === c.key ? ok : [r]))); return; }
     mark(c, ok ? 'done' : 'failed');
   };
   const undo = async (c: Check) => { setBusy(true); await onUndo(c); setBusy(false); mark(c, undefined); };

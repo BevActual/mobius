@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { goToPlace, launch, startFixture, type Fixture, type Launched } from '../../harness';
 import { says, startModel, type ModelFixture } from '../../model-fixture';
 
-/** Foresight on Home (docs/design/foresight.md), with the real host: what is ready is put in the window's own store. */
+/** Foresight on the Desk (docs/design/foresight.md), with the real host: what is ready is put in the window's own store. */
 let fixture: Fixture;
 let model: ModelFixture;
 let mobius: Launched | undefined;
@@ -11,7 +11,11 @@ test.beforeEach(async () => { fixture = await startFixture(); model = await star
 test.afterEach(async () => { await mobius?.close(); mobius = undefined; await model.close(); await fixture.close(); });
 
 const shell = () => mobius!.shell;
-const group = () => shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Foresight' });
+const needs = () => shell().getByRole('region', { name: 'Needs you', exact: true });
+const NOTE = 'Note asking Veltro Cloud for the old price', BRIEF = 'One-page brief for the 1:00 PM Design review';
+const more = async (row: string, item: string | RegExp) => { await needs().getByRole('button', { name: `More for ${row}` }).click(); await shell().getByRole('menuitem', { name: item, exact: true }).click(); };
+/** What was just done, with its Undo. */
+const said = (text: string | RegExp) => shell().getByRole('region', { name: 'The Desk' }).getByRole('status').filter({ hasText: text });
 
 async function ready() {
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
@@ -20,7 +24,7 @@ async function ready() {
     const letter = 'Hello,\n\nCould we go back to the old price?\n\nAna', brief = 'Where it stands\n- Packs are on the way';
     window.localStorage.setItem('mobius.foresight', JSON.stringify({
       ready: [
-        { ...base, id: 'fs-1', key: '1', kind: 'rose', title: 'Note asking Veltro Cloud for the old price', why: 'It went from $12 to $18', from: 'From your payments in Money', written: letter, work: { type: 'mail', to: '', cc: '', subject: 'Our price went up', replyTo: null, body: letter } },
+        { ...base, id: 'fs-1', key: '1', kind: 'rose', title: 'Note asking Veltro Cloud for the old price', why: 'It went from $12 to $18', from: 'From your payments in Finance', written: letter, work: { type: 'mail', to: '', cc: '', subject: 'Our price went up', replyTo: null, body: letter } },
         { ...base, id: 'fs-2', key: '2', kind: 'brief', title: 'One-page brief for the 1:00 PM Design review', why: 'Nothing was prepared for it yet', from: 'From the event in your calendar', written: brief, work: { type: 'doc', title: 'Design review brief', body: brief } },
       ],
       waiting: [], made: { day: '', count: 0 }, looked: [], leaves: [], discards: [], rewrites: [],
@@ -29,42 +33,42 @@ async function ready() {
     await window.mobius.preferences.set({ foresight: 'on' });
   });
   await shell().reload();
-  await goToPlace(shell(), 'Home');
-  await expect(group()).toBeVisible({ timeout: 15_000 });
+  await goToPlace(shell(), 'Desk');
+  await expect(needs().getByRole('button', { name: `Read: ${NOTE}` })).toBeVisible({ timeout: 15_000 });
 }
 const drafts = () => shell().evaluate(async () => { const d = await window.mobius.mail!.drafts(); return Array.isArray(d) ? d.map((x) => ({ subject: x.subject, body: x.body, to: x.to })) : []; });
 
 test('what is ready can be changed, discarded and brought back in the person’s words, and kept as a draft that is not sent', async () => {
   await ready();
-  const name = 'Note asking Veltro Cloud for the old price';
   // Nothing is in Mail until it is kept.
   expect(await drafts()).toEqual([]);
-  await group().getByRole('button', { name: `Edit ${name}` }).click();
-  const words = group().getByRole('textbox', { name });
-  await expect(words).toBeFocused();
-  await words.fill('Hello,\n\nPlease put me back on $12.\n\nAna');
-  await group().getByRole('button', { name: `Discard ${name}` }).click();
-  await expect(group()).toContainText('Discarded. Less of this?');
-  await group().getByRole('button', { name: `Undo discarding ${name}` }).click();
-  await group().getByRole('button', { name: `Keep ${name}` }).click();
-  await expect(group()).toContainText('Kept in Drafts');
+  await needs().getByRole('button', { name: `Read: ${NOTE}` }).click();
+  const card = shell().getByRole('dialog', { name: NOTE });
+  await card.getByRole('textbox', { name: NOTE }).fill('Hello,\n\nPlease put me back on $12.\n\nAna');
+  await card.getByRole('button', { name: 'Discard' }).click();
+  await expect(card).toHaveCount(0);
+  await said(/^Discarded/).getByRole('button', { name: 'Undo' }).click();
+  // Back with the words as they were changed.
+  await needs().getByRole('button', { name: `Read: ${NOTE}` }).click();
+  await expect(card.getByRole('textbox', { name: NOTE })).toHaveValue(/Please put me back on \$12/);
+  await card.getByRole('button', { name: 'Keep' }).click();
+  await expect(said('Kept in Drafts')).toBeVisible();
   expect(await drafts()).toEqual([{ subject: 'Our price went up', body: 'Hello,\n\nPlease put me back on $12.\n\nAna', to: '' }]);
   // Undo takes the draft out again.
-  await group().getByRole('button', { name: `Undo keeping ${name}` }).click();
-  await expect(group().getByRole('button', { name: `Keep ${name}` })).toBeVisible();
+  await said('Kept in Drafts').getByRole('button', { name: 'Undo' }).click();
+  await expect(needs().getByRole('button', { name: `Read: ${NOTE}` })).toBeVisible();
   expect(await drafts()).toEqual([]);
   expect(model.requests.length).toBe(0);
 });
 
 test('a brief is kept in Docs with its headings, and a kind it is told to leave out is listed in Settings with Remove', async () => {
   await ready();
-  await group().getByRole('button', { name: /^Keep One-page brief/ }).click();
-  await expect(group()).toContainText('Kept in Docs');
+  await more(BRIEF, 'Keep');
+  await expect(said('Kept in Docs')).toBeVisible();
   const page = await shell().evaluate(() => window.mobius.docs!.read('Meetings/Design review brief.md'));
   expect(page).toMatchObject({ content: '# Design review brief\n\n## Where it stands\n\n- Packs are on the way\n' });
-  await group().getByRole('button', { name: /^Discard Note asking/ }).click();
-  await group().getByRole('button', { name: 'Price rises' }).click();
-  await expect(group()).toContainText('Mobius will leave out “Price rises” from now on');
+  await more(NOTE, /^Discard, and leave out Price rises$/);
+  await expect(said('Mobius will leave out “Price rises” from now on')).toBeVisible();
   const leaves = () => shell().evaluate(() => (JSON.parse(window.localStorage.getItem('mobius.foresight')!) as { leaves: { label: string }[] }).leaves.map((l) => l.label));
   expect(await leaves()).toEqual(['Price rises']);
 });

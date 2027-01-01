@@ -10,7 +10,7 @@ import { usePreferences } from '../../common/basics/usePreferences';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { FromMobius } from '../../common/between/FromMobius';
 import { RowMark } from '../../common/library/RowMark';
-import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from '../../ui';
+import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, UndoToast } from '../../ui';
 import { addressName, connectorDisplayName, connectorProblem, isConnectorName, splitArgs, suggestName } from './connector-form';
 import { dateTimeLabel } from '../../common/time/dates';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -35,7 +35,7 @@ const APP_REACH: Partial<Record<AppId, string[]>> = {
   browser: ['The web, with its own history, favorites and downloads on this computer'],
   mail: ['The mail accounts you add in Settings › Accounts'],
   messages: ['The chat accounts you add in Settings › Accounts', 'Your own Mobius space, run on this computer'],
-  calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a due date'],
+  calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a day'],
   contacts: ['The CardDAV address books you add in Settings › Accounts', 'Your mail and calendar, to show what you have with someone'],
   research: ['The web, to search and read pages for a report'],
   code: ['Projects in your workspace, and git'],
@@ -79,6 +79,9 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   passwords: 'A vault of your own in the KeePass format: logins, one-time codes and notes, locked with one main password. Mobius never sees them.',
   media: 'Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in your folders.',
   forms: 'Surveys, sign-ups, quizzes and checklists: fill them in here or send them as a web page, and read the answers in one place.',
+  lab: 'See how a small language model picks each word, layer by layer, and change its mind. It runs on your own computer, and is fetched only when you ask.',
+  maps: 'A map from your street to the stars: places you keep, a sheet’s places as points, the way on foot, and where the planets and stars are at any hour.',
+  health: 'What you eat, your workouts, sleep and weight in one place, kept in files on your own computer. It reads what Apple Health, Cronometer and Strong save.',
   money: 'Your money in one place: bank exports brought in, spending filed by category, monthly budgets and the subscriptions you pay for.',
   notebook: 'Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell. Jupyter files.',
   cad: '3D parts for printing and making: shapes that add, cut and keep, exported as STL, 3MF or OBJ.',
@@ -102,6 +105,9 @@ const APP_LINE: Partial<Record<AppId, string>> = {
   sheets: 'Spreadsheets with formulas',
   slides: 'Presentations and a player',
   board: 'Stickies, shapes and arrows',
+  lab: 'Look inside a small AI model',
+  maps: 'Streets, the Earth, planets and stars',
+  health: 'Food, workouts and sleep',
   money: 'Spending, budgets and bills',
   cad: 'Parts to print and make',
   circuits: 'Circuits you can try out',
@@ -294,13 +300,12 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
   const pick = () => picker.current?.click();
 
   const open = skills.open;
-  const one = useOneBar();
   const file = <input ref={picker} type="file" accept=".md,text/markdown,text/plain" hidden aria-label="Choose a SKILL.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(setShared); }} />;
   const sheets = <>
     {shared !== null && <InstallDialog text={shared} skills={skills} onClose={() => setShared(null)} />}
     {bringing && <BringInDialog onClose={() => setBringing(false)} />}
   </>;
-  if (one) return <>
+  return <>
     <OneBarTools app="skills" first={{ label: 'New skill', title: 'New skill (Ctrl+N)', icon: BAR_ICONS.add, run: requestNewSkill, disabled: !skills.available }} groups={[
       open ? [
         { label: 'Run', title: `Run /${open.name}`, icon: RUN, run: () => onRun(open.name) },
@@ -313,17 +318,6 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
     ]} />
     {file}{sheets}
   </>;
-  return (
-    <ToolbarControls label="Skills">
-      <button type="button" className="strip-btn abl-tool" onClick={requestNewSkill} disabled={!skills.available} title="New skill (Ctrl+N)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>New skill</span></button>
-      {open && <button type="button" className="strip-btn abl-tool" onClick={() => onRun(open.name)} title={`Run /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.5v9l7-4.5z" /></svg><span>Run</span></button>}
-      {open && <button type="button" className="strip-btn abl-tool" onClick={() => void skills.remove()} aria-label="Delete skill" title={`Delete /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6" /></svg></button>}
-      <button type="button" className="strip-btn abl-tool" onClick={pick} disabled={!skills.available} title="Install a skill from a file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v8M6.5 8.5 10 12l3.5-3.5M4.5 13.5v2h11v-2" /></svg><span>Install a skill…</span></button>
-      {file}
-      {window.mobius.skills?.found && <button type="button" className="strip-btn abl-tool" onClick={() => setBringing(true)} disabled={!skills.available} title="Bring in skills from Claude Code, Codex or Hermes on this computer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5h5l1.5 1.5h6.5v7.5h-13z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>From other agents…</span></button>}
-      {sheets}
-    </ToolbarControls>
-  );
 }
 
 function MoreGlyph() {
@@ -487,7 +481,6 @@ function ConnectorsLoading() {
 
 /** The MCP servers Mobius starts from mcp.json, as plain rows: what each is doing, and Remove in its ⋯ menu. */
 function Connectors() {
-  const one = useOneBar();
   const api = window.mobius.extensions;
   const { status, reload } = useConnectors();
   const [q] = useAbilitiesQuery();
@@ -553,12 +546,7 @@ function Connectors() {
   };
   return (
     <>
-      {api?.addConnector && one && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
-      {api?.addConnector && !one && (
-        <ToolbarControls label="Connectors">
-          <button type="button" className="strip-btn abl-tool" onClick={() => addingConnector.set(true)} title="Add a connector"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Add a connector…</span></button>
-        </ToolbarControls>
-      )}
+      {api?.addConnector && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
       {!api && <p className="abl-empty">Only the desktop app runs connectors.</p>}
       {status?.problem && <p className="field-error abl-problem" role="alert">{status.problem}</p>}
       {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}

@@ -11,7 +11,12 @@
   --side-icon: color-mix(in srgb, var(--ink) 62%, transparent);
   --side: var(--frame);
   --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
-  --page: var(--raised);
+  /* One ground for every app's page, its bar and its lists, in every theme. */
+  --page: var(--paper);
+  /* The chosen one in a list of people, letters or logins: a soft ground, whatever app it is in. A group of rows on a
+     page has a fainter one, and no lines. */
+  --row-pick: color-mix(in srgb, var(--ink) 7%, transparent);
+  --group: color-mix(in srgb, var(--ink) 4%, transparent);
   /* Glass, for what stands over the work and never for the work itself: see-through enough to carry its color, blurred
      enough to read on, with light along its top edge. */
   --glass: color-mix(in srgb, var(--raised) 58%, transparent);
@@ -33,6 +38,16 @@
 }
 :root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: var(--side); }
 
+/* Where Mobius draws the window's own buttons (Windows, Linux) they have a strip to themselves over the tools' row. It is
+   part of the bar, so pages still run up under both, and what starts below the bar needs no rule for it. */
+.app[data-one][data-strip] { --strip-h: 28px; --bar-h: 84px; }
+.app[data-strip] > .one-bar { padding-top: var(--strip-h); }
+.app[data-strip] > .one-bar > .window-buttons { position: absolute; top: 0; right: 0; margin: 0; }
+/* Two apps side by side stand under the bar, each with its name over it: beside the window's buttons they sat on them. */
+.app[data-one] .stage[data-split] > :is(.pane, .split-divider) { top: var(--bar-h); }
+.app[data-one] .stage[data-split] > .pane > .pane-body { --bar-h: 0px; }
+.app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) > .one-bar > .window-buttons { --ink: #f4f5f7; }
+
 /* ---- The row */
 .one-bar { grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); -webkit-app-region: drag; }
 .app[data-platform="darwin"] > .one-bar { padding-left: 82px; }
@@ -44,9 +59,8 @@
 .one-name { display: grid; min-width: 0; }
 .one-name .strip-title { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 20px; letter-spacing: -0.005em; }
 .one-name .toolbar-sub { padding-left: 6px; color: color-mix(in srgb, var(--ink) 74%, transparent); font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.one-file { height: 22px; padding: 0 6px; gap: 5px; font-weight: inherit; }
-.one-file svg { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-.one-file:hover, .one-file[data-popup-open] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.one-name[data-quiet] :is(.strip-title, .toolbar-sub:not(:has([data-status="error"], [data-status="conflict"], .sync-sub:is([data-tone="error"], [data-tone="warn"])))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.one-name[data-quiet] .toolbar-sub { padding-left: 0; }
 .one-place { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .one-slot { flex: 0 0 auto; display: flex; }
 .one-slot > .ui-toolbar-group { display: contents; }
@@ -62,10 +76,15 @@
 :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 /* Over a dark picture, film or scene the glass is dark and its icons light, whatever the theme. The app says so with
    data-under="dark" on its view; the bar's right end stays the theme's own while a panel is docked under it. */
-.app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector, .dock.right):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over {
+.app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over,
+.app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start {
   --ink: #f4f5f7; --bg: #1d1f24; --raised: #70747f; --muted: #c4c8d0; --glass: var(--glass-dark); --lit-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 6px 18px -8px rgb(0 0 0 / 0.5); --pick: rgb(255 255 255 / 0.22); --tint-ink: #fff;
 }
 :is(.one-group, .one-modes) + :is(.one-group, .one-modes), .one-history + .one-slot { margin-left: 8px; }
+/* A picture that runs to the window's edge under the whole bar (data-to-edge beside data-under): the way back and the
+   name stand on the same dark glass as the tools, since nothing else tells what is behind them. */
+.app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start { color: var(--ink); }
+/* The name is as tall as the way back beside it there. */
 .one-tray { display: flex; align-items: center; }
 .one-item { display: flex; }
 .one-tools:not([data-measuring]) [data-gone] { display: none; }
@@ -77,9 +96,9 @@
 .one-tool:active:not(:disabled) { transform: scale(0.94); }
 .one-tool:is([aria-pressed="true"], [data-popup-open]) { background: var(--pick); color: var(--tint-ink); }
 :is(.one-tool, .one-history .strip-btn):disabled { opacity: 0.35; }
-:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile, .work-more):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+:is(.one-tool, .one-pill, .one-modes button, .one-mode-now):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 /* How many wait on a tool (Comments, a call). */
-.one-badge, .work-tile-count { position: absolute; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: var(--fw-semibold); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.one-badge { position: absolute; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: var(--fw-semibold); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .one-badge { top: 1px; left: calc(50% + 3px); background: var(--ink); color: var(--bg); }
 /* Tools that come with a new choice arrive quickly, in place. */
 @keyframes one-in { from { opacity: 0; transform: scale(0.9); } }
@@ -92,10 +111,20 @@
 .one-modes button, .one-mode-now { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
 .one-modes button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .one-modes button[aria-checked="true"] { background: var(--raised); font-weight: var(--fw-semibold); box-shadow: 0 0 0 0.5px var(--one-line), 0 2px 6px -2px rgba(20, 24, 40, 0.3); }
+/* With the Desk on, the ways of looking at what is open stand in the middle of the bar, in glass, in every app. */
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-slot:has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-tools:not([data-measuring]):has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-tools:not([data-measuring]) > :is(.one-modes, .one-mode-now) { margin-inline: auto; }
+.one-bar-field > :is(.ui-views, .ui-segmented) { flex: none; box-sizing: border-box; height: 38px; margin-inline: auto; padding: 4px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.one-bar-field > :is(.ui-views, .ui-segmented) > button { height: 30px; border-radius: 15px; }
 .one-mode-now { display: inline-flex; align-items: center; gap: 6px; margin: 0 var(--sp-1); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: var(--fw-semibold); }
 .one-mode-now .one-down { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* The end: Comments, Ask, Share, then the window's buttons, on the same line and in the same style as the tools. */
+.one-act:empty { display: none; }
+.one-act { display: flex; margin-right: var(--sp-2); }
+.one-act .one-pill svg:not(.mobius-mark) { fill: currentColor; }
+.one-act .one-pill { height: 36px; padding: 0 var(--sp-4); border-radius: 18px; }
 .one-tray > .bar-mode { display: contents; }
 .one-own { order: 3; display: contents; }
 .one-own > * { order: 3; }
@@ -103,8 +132,6 @@
 .one-end .one-ask { order: 4; }
 .one-end .one-ask:has(.one-ask-word) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 36px; }
 .one-ask-word { padding-right: 10px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
-.one-end > .window-buttons { order: 9; height: var(--bar-h); margin: 0 calc(-1 * var(--sp-2)) 0 var(--sp-2); }
-.one-end .window-btn { height: var(--bar-h); }
 
 /* The buttons in the boxes that open from the bar (Share, Find, a comment). */
 .one-pill { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 13px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; cursor: default; }
@@ -115,16 +142,15 @@
 .one-pill svg:not(.mobius-mark) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .one-pill .mobius-mark { color: inherit; }
 .ask-box:focus-visible { outline: 0; }
+/* What an app with no side bar puts in the bar's middle: Sheets' cell and what is in it, Calendar's views. */
+.one-slot:has(.one-bar-field) { flex: 1; display: flex; align-items: center; gap: var(--sp-3); }
+.one-slot .ui-toolbar-group:has(> .one-bar-field) { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.one-bar-field { box-sizing: border-box; flex: 1; min-width: 0; max-width: 640px; padding: 0 6px; -webkit-app-region: no-drag; }
 .one-field { display: grid; gap: 6px; width: 280px; padding: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .one-field input { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-md); }
 
-/* The app's own icon leads the row: larger, and the launcher opens from it, so it needs no arrow. */
-.one-start .go-button { position: relative; padding: 0; gap: 4px; }
-.one-start .go-button .launcher-icon svg { width: 30px; height: 30px; padding: 5px; border-radius: 9px; }
-.one-start .go-button .launcher-dot { position: absolute; top: -2px; right: -2px; box-shadow: 0 0 0 2px var(--raised); }
-.one-start .go-button svg.go-button-chevron { display: none; }
-.one-start .work-side-btn, .one-start .work-side-btn[aria-pressed="true"] { background: none; border-radius: 10px; }
-.one-start .work-side-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.one-start .side-list-btn { background: none; border-radius: 10px; }
+.one-start .side-list-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 
 /* ---- The page: the window's full height, its top strip under the bar. What a page scrolls passes under the strip. */
 .app[data-one] > .body { grid-row: 1 / -1; }
@@ -134,6 +160,8 @@
   border: 0; border-radius: 0; background: var(--page-light, var(--page)); box-shadow: -1px 0 0 var(--one-line);
 }
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="bottom"] > .ui-panel { box-shadow: 0 -1px 0 var(--one-line); }
+/* The list of people and what they said are one white page, with no line between. */
+:root:not([data-panels="flat"]) .app[data-one]:has(.messages-side[data-desk]) .ui-panels-content.ui-panels-content.ui-panels-content { box-shadow: none; }
 :root:not([data-panels="flat"]) .app[data-one] .dock:is(.right, .inspector):not([data-floating]) { margin: 0; padding: var(--bar-h) 0 0; }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { position: relative; }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before {
@@ -147,48 +175,29 @@
 
 /* ---- The left panel, on the window itself: open work as app icons, then the app's own list. */
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"], .app[data-one] .ui-dock[data-dock="left"] { padding: var(--bar-h) 6px var(--sp-2); background: none; }
-:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
-.app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel { border: 0; background: transparent; box-shadow: none; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
 .app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
-.work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
-.work-tiles-list { display: contents; }
-.work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
-.work-tile > svg { width: 24px; height: 24px; box-sizing: border-box; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.work-tile:hover { background: color-mix(in srgb, var(--raised) 55%, transparent); }
-.work-tile:active { transform: scale(0.94); }
-.work-tile[data-dragging] { z-index: 1; opacity: 0.75; transform: scale(1.08); }
-.work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
-.work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
-.work-tile-away { position: absolute; right: -1px; bottom: -1px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--side); color: var(--ink); }
-:is(.work-tile-away, .work-names-away) > svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.work-names-away { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }
-.work-tile-add { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
-.work-tiles .work-head { padding-right: 2px; }
-.work-head-name { flex: 1 1 auto; padding: 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 30px; }
-.work-more { position: relative; flex: none; min-width: 30px; height: 24px; margin-left: 2px; padding: 0 6px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: color-mix(in srgb, var(--ink) 78%, transparent); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; cursor: default; }
-.work-more:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.work-tile-add > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-:is(.work-tile, .work-more)[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
-@media (prefers-reduced-motion: no-preference) { :is(.work-tile, .work-more)[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
+/* A list that stands beside the page and folds away (`stands`, docs/design/apps-and-the-desk.md, The list at the left): one
+   ground with the page, as Contacts and Notes have it, with no column of its own and no header. */
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands], .app[data-one] .ui-dock[data-stands] { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page-light, var(--page)); }
+.ui-dock[data-stands] > .ui-panel > .ui-panel-head { display: none; }
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands] + .ui-panels-main > .ui-panels-content { box-shadow: none; }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table, .side-new-row) { min-height: 36px; border-radius: 12px; }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table):hover { background: var(--group); }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--row-pick); font-weight: var(--fw-medium, 500); }
+.app[data-one] .ui-dock[data-stands] .side-search { height: 36px; border: 0; border-radius: 18px; background-color: var(--soft); box-shadow: none; }
+.ui-dock[data-stands] > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
+/* One an app draws itself (Mail, Contacts, Passwords; `useListFolded`) slides out at the left, and nothing in it can be reached. */
+[data-list-folded] { position: relative; overflow: hidden; }
+[data-list-folded] > :first-child { position: absolute; inset: 0 auto 0 0; width: 300px; transform: translateX(-100%); opacity: 0; visibility: hidden; }
+.app[data-one] [data-list-folded][data-list-folded][data-list-folded] { grid-template-columns: minmax(0, 1fr); }
+:is(.ct-body, .pw-body, .mail-page) > :first-child { transition: transform var(--dur-glide) var(--ease), opacity var(--dur-glide) var(--ease), visibility var(--dur-glide); }
 @keyframes work-tile-busy { 50% { opacity: 0.35; } }
 /* What an app has open, by name, under its icon. */
-.work-names { position: fixed; z-index: 70; box-sizing: border-box; width: 284px; margin-left: 6px; max-height: calc(100vh - 140px); overflow-y: auto; padding: 5px; border-radius: 14px; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 22px 50px -14px rgba(20, 24, 40, 0.45); transform-origin: 20px 0; }
-@media (prefers-reduced-motion: no-preference) { .work-names { animation: work-names-in var(--dur-fast) var(--ease); } }
 @keyframes work-names-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
-.work-names-row { position: relative; display: flex; align-items: center; border-radius: 9px; }
-.work-names-row:is(:hover, :focus-within) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.work-names-row[data-current] { font-weight: var(--fw-semibold); }
-.work-names-row > [role] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: default; }
-.work-names-row > [role] > :is(svg, img) { flex: none; width: 16px; height: 16px; }
-.work-names-row .work-tab-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.work-names-close { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: 4px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); opacity: 0; }
-.work-names-row:hover .work-names-close { opacity: 1; }
-@media (hover: none) { .work-names-close { opacity: 1; } }
-.work-names-close:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
-.work-names-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 
 /* ---- What Mobius changed: a colored edge and one light tint, the same in every app. */
 .app[data-one] { --changed: color-mix(in srgb, #6f8cff 7%, transparent); --changed-edge: linear-gradient(180deg, #5b8cff, #9b6bff); }
@@ -216,19 +225,11 @@
 }
 .app[data-one][data-app="agent"] .stage { --page-light: linear-gradient(180deg, var(--home-light), var(--page) 38%); }
 .app[data-one][data-app="agent"] :is(.stage:not(:has(.ui-panels)), .ui-panels-content)::before { border: 0; background: none; backdrop-filter: none; }
-
-/* The left panel in a column of its own, where the app has no list there (Docs, Home with its chats put away). */
-.app[data-one][data-work-side] { grid-template-columns: 248px minmax(0, 1fr); }
-.app[data-one][data-work-side] > .work-side { grid-row: 2; margin: 0 6px var(--sp-2); }
-
-/* Beside the open left panel the tools begin where the page does, whatever the name's length, so they never shift
-   from app to app; the panel's button waits at the panel's edge. */
-@media (min-width: 721px) {
-  .app[data-one]:has(.work-side) .one-start { box-sizing: border-box; width: calc(var(--left-wide, 248px) - 12px); max-width: none; }
-  .app[data-one]:has(.work-side) .one-start > .work-side-btn { margin-left: auto; }
-}
 /* A small window: less room between things before anything is lost. */
 @media (max-width: 1000px) { .one-start { max-width: 200px; } }
+/* No side bar, no button for it: the name has that room. */
+@media (min-width: 1001px) { .app[data-no-side] .one-start { max-width: min(440px, 32vw); } }
+@media (min-width: 721px) and (max-width: 1000px) { .app[data-no-side] .one-start { max-width: 270px; } }
 /* Not enough room for the page and a panel beside it: the panel slides over the page from the right, and the page keeps
    its width. */
 .app[data-one] .ui-panels { position: relative; }
@@ -240,13 +241,13 @@
 }
 :root .app[data-one] .dock.right[data-floating] { top: 0; right: 0; bottom: 0; box-sizing: border-box; padding-top: var(--bar-h); border-radius: 0; background: var(--page); box-shadow: -1px 0 0 var(--one-line), -24px 0 60px -30px rgba(20, 24, 40, 0.5); }
 @media (max-width: 860px) { .one-ask-word { display: none; } }
-@media (max-width: 720px) { .one-start { max-width: 150px; } .one-history [aria-label="Redo"] { display: none; } }
+@media (max-width: 720px) { .one-start { max-width: 150px; } .app[data-no-side] .one-start { max-width: 210px; } .one-start .dk-back-to > span { display: none; } .one-history [aria-label="Redo"] { display: none; } }
 @media (prefers-contrast: more) {
   .app[data-one], :root:not([data-panels="flat"]) .app[data-one] { --one-line: var(--ink); background: var(--frame); }
   .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); }
-  .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .one-tool:is([aria-pressed="true"], [data-popup-open]) { box-shadow: inset 0 0 0 1.5px var(--ink); }
 }
-@media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
 @media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); } }
 /* Solid again for anyone who asks for less see-through or more contrast, and where the web view cannot blur. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-dark: #3f424b; --glass-blur: none; } }
@@ -269,9 +270,12 @@
 /* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
    Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
 .app[data-one][data-settings] { --one-tint: #6b7280; }
-:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--side); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--page); }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-dock, .app[data-one][data-settings] .settings-frame .ui-dock { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page); box-shadow: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-panel > .ui-panel-head { display: none; }
+.app[data-one][data-settings] .settings-frame .ui-dock > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .settings-frame .ui-panels-main > .ui-panels-content { border: 0; box-shadow: none; }
 .app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }
 .app[data-one][data-settings] .one-own, .app[data-one][data-settings] .dock.inspector { display: none; }
-.app[data-one][data-settings] .one-start .go-button .launcher-icon svg[data-place="settings"] { background: var(--one-tint) !important; color: #fff !important; }

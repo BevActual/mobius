@@ -1,7 +1,7 @@
 /** Zooming, fitting, and where a point on the screen is in the design. */
 import { useCallback, useRef, useLayoutEffect } from 'react';
 import { type DesignDoc, pageOf } from '../design-format';
-import { zoomOnto, around } from '../design-view';
+import { zoomClear, around } from '../design-view';
 import { findNode } from './parts';
 import type { WithDesignFile } from './useDesignFile';
 
@@ -14,7 +14,7 @@ export function useZoom(w: WithDesignFile) {
   const showBox = useCallback((box: { x: number; y: number; w: number; h: number }, most: number) => {
     if (!view.current) return;
     const { width, height } = view.current.getBoundingClientRect();
-    const next = zoomOnto(box, width, height, 50, most);
+    const next = zoomClear(box, width, height, most);
     setZoom(next.zoom);
     setPan(next.pan);
   }, []);

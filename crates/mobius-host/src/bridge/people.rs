@@ -17,7 +17,7 @@ impl Bridge {
         let none = json!({ "asks": false });
         let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::apps::passwords::password_fill::fillable(url)) else { return none };
         let Some(browser) = self.browser.get().filter(|_| self.mail.accounts().as_array().is_some_and(|a| !a.is_empty())) else { return none };
-        if browser.eval(&tab, &crate::apps::passwords::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
+        if browser.eval(&tab, &crate::apps::mail::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
             return none;
         }
         let host = crate::apps::passwords::password_import::host_of(&url);
@@ -40,7 +40,7 @@ impl Bridge {
         let host = crate::apps::passwords::password_import::host_of(&url);
         let (_, code, _) = self.mail.code_for(&host).filter(|(found, ..)| found == id).ok_or("That code is no longer the newest one.")?;
         let browser = self.browser.get().ok_or("the Browser is not open")?;
-        let done = browser.eval(&tab, &crate::apps::passwords::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
+        let done = browser.eval(&tab, &crate::apps::mail::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
         if done.get("ok").and_then(Value::as_bool) != Some(true) {
             return Err(format!("Not filled: {}.", done.get("what").and_then(Value::as_str).unwrap_or("the page did not take it")));
         }
@@ -505,7 +505,13 @@ impl Bridge {
                 self.run_mail_triggers();
                 Ok(m.accounts())
             }
-            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), 300)),
+            "list" => Ok(m.list(text(0).unwrap_or("inbox"), text(1).unwrap_or("all"), text(2).unwrap_or(""), crate::apps::mail::store::LIST_MOST)),
+            // What is not kept here, asked for from its server (older.rs). Only reads there.
+            "older" => {
+                let ask = args.first().unwrap_or(&Value::Null);
+                let s = |k: &str| ask.get(k).and_then(Value::as_str);
+                m.older(&crate::apps::mail::older::Asked { mailbox: s("box").unwrap_or("all"), query: s("query").unwrap_or(""), account: s("account"), from: s("from") })
+            }
             "counts" => Ok(m.counts()),
             "read" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.read(id, true)),
             // An attachment, saved in the person's Downloads folder (the tests' own folder under MOBIUS_TEST, as the shell does).
@@ -654,7 +660,10 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary") {
+                if !matches!(method, "accounts" | "list" | "older" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary" | "correspondents")
+                    // Saved while the person goes on writing: no list needs reading again at every pause.
+                    && !(method == "saveDraft" && args.get(1).and_then(Value::as_bool) == Some(true))
+                {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value
@@ -1036,11 +1045,10 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
-    /// The Calendar app. Every answer is what was asked for or `{ ok: false, message }`.
-    pub(super) fn calendar_call(&self, method: &str, args: &[Value]) -> Value {
+    /// Calendar, on `cal`: the real calendars, or a way's. Every answer is what was asked for or `{ ok: false, message }`.
+    pub(super) fn calendar_call(&self, cal: &mobius_workspace::calendar::Calendar, method: &str, args: &[Value]) -> Value {
         use mobius_workspace::calendar::Draft;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let cal = &self.calendar;
         let draft = || Draft::from_json(args.get(1).unwrap_or(&Value::Null));
         let accounts = &self.calendar_accounts;
         let changed_accounts = |result: Result<Value, String>| {
@@ -1123,7 +1131,7 @@ impl Bridge {
                     .filter_map(|s| {
                         // The team's busy-times folder isn't a calendar of its own.
                         s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
-                        let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
+                        let name = s["folder"].as_str()?.rsplit('/').next()?.to_owned();
                         Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();

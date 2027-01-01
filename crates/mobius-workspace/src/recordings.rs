@@ -34,11 +34,7 @@ pub struct Recordings {
 }
 
 fn write_whole(file: &Path, bytes: &[u8]) -> Res<()> {
-    let temp = file.with_extension("mobius-tmp");
-    fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, file)).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(file, bytes).map_err(|e| e.to_string())
 }
 
 impl Recordings {
@@ -127,7 +123,7 @@ impl Recordings {
     }
 
     fn about(&self, name: &str) -> Value {
-        self.films.folder(name).ok().and_then(|d| fs::read_to_string(d.join(ABOUT)).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object).unwrap_or_else(|| json!({ "version": 1 }))
+        self.films.folder(name).ok().and_then(|d| mobius_save::read_json::<Value>(&d.join(ABOUT))).filter(Value::is_object).unwrap_or_else(|| json!({ "version": 1 }))
     }
 
     /// Changes what is said of a recording: the fields given take the place of the ones there, null takes one away.
@@ -220,7 +216,7 @@ impl Recordings {
         let bytes = base64_decode(film)?;
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let made = self.root.join(".film.webm");
-        let done = fs::write(&made, bytes).and_then(|()| crate::webm::finish_in_place(&made)).and_then(|()| fs::read(&made));
+        let done = mobius_save::whole(&made, bytes).and_then(|()| crate::webm::finish_in_place(&made)).and_then(|()| fs::read(&made));
         let _ = fs::remove_file(&made);
         Ok(json!({ "film": crate::notes::to_base64(&done.map_err(|e| e.to_string())?) }))
     }

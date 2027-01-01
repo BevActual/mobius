@@ -224,6 +224,17 @@ export function formatted(shown: string, format: NumberFormat | undefined, local
   } catch { return shown; }
 }
 
+/** What a cell shows: what it came to, in its column's number format, or as it was typed where that says more. */
+export function cellShown(raw: string, shown: string, format: NumberFormat | undefined, groups: boolean): string {
+  if ((format ?? 'auto') === 'auto') {
+    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
+    if (/^-?[\d.,]+%$/.test(raw)) return raw;
+    // A day a formula came to reads as one; one that was typed stays as it was.
+    if (raw.startsWith('=') && /^\d{4}-/.test(shown)) return formatted(shown, 'date');
+  }
+  return groups ? grouped(shown) : formatted(shown, format);
+}
+
 /** A column of years (2024, 2025) keeps its numbers as typed; any other column groups its thousands (48,000). */
 export function groupsThousands(values: readonly (readonly string[])[], col: number): boolean {
   const nums = values.map((row) => (row[col] ?? '').trim()).filter((v) => /^-?\d+(\.\d+)?$/.test(v));
@@ -728,8 +739,9 @@ export function regionAround(values: readonly (readonly string[])[], r: number, 
     grew = false;
     const rowHas = (y: number) => { for (let x = g.c0 - 1; x <= g.c1 + 1; x++) if (filled(y, x)) return true; return false; };
     const colHas = (x: number) => { for (let y = g.r0 - 1; y <= g.r1 + 1; y++) if (filled(y, x)) return true; return false; };
-    if (g.r0 > 0 && rowHas(g.r0 - 1)) { g.r0--; grew = true; }
-    if (rowHas(g.r1 + 1)) { g.r1++; grew = true; }
+    // All the rows there are first: looking down a column costs the block's height, so it isn't done again at every row.
+    while (g.r0 > 0 && rowHas(g.r0 - 1)) g.r0--;
+    while (rowHas(g.r1 + 1)) g.r1++;
     if (g.c0 > 0 && colHas(g.c0 - 1)) { g.c0--; grew = true; }
     if (colHas(g.c1 + 1)) { g.c1++; grew = true; }
   }

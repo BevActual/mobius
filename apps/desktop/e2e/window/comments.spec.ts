@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, fromPage } from '../harness';
 import { startMailServers, type MailFixture } from '../mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
@@ -34,7 +34,7 @@ const comments = (): Locator => shell().getByRole('button', { name: 'Comments', 
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar: in a narrow window its controls move into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -48,7 +48,7 @@ async function openApp(name: string): Promise<void> {
 test('a comment on a sheet cell is pinned there and can be kept as a note, for people only', async () => {
   await start();
   await openApp('Sheets');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await fromPage(shell(), 'Sheets', /^Offsite budget/);
   const cell = shell().getByRole('grid').getByRole('gridcell', { name: 'C2', exact: true });
   await expect(cell).toHaveText('320');
 
@@ -92,7 +92,7 @@ test('a comment on a sheet cell is pinned there and can be kept as a note, for p
 test('a comment dragged over cells goes on the first, its box stays in the window, and Escape and another workbook end it', async () => {
   await start();
   await openApp('Sheets');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await fromPage(shell(), 'Sheets', /^Offsite budget/);
   const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
   await expect(cell('C2')).toHaveText('320');
   await comments().click();
@@ -123,7 +123,7 @@ test('a comment sent to Mobius comes back resolved once its change is kept', asy
   // Show me first: Mobius writes without asking, and the change waits to be kept.
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
   await openApp('Sheets');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await fromPage(shell(), 'Sheets', /^Offsite budget/);
   const cell = shell().getByRole('grid').getByRole('gridcell', { name: 'C2', exact: true });
   await expect(cell).toHaveText('320');
 
