@@ -309,6 +309,8 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
   const mentionShown: Mention[] = typedMention ? mentionsFor(typedMention.query) ?? [] : [];
   const mentionOpen = typedMention !== null && mentionsFor('') !== null;
   useEffect(() => { setMentionAt(0); }, [typedMention?.query]);
+  const contextNow = useRef(context);
+  contextNow.current = context;
   const pickMention = async (m: Mention) => {
     if (!typedMention) return;
     const next = withoutMention(draft, typedMention.at, caret);
@@ -318,10 +320,12 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     const got = await m.pick().catch(() => null);
     if (!got) { setProblem(`${m.label} could not be read.`); return; }
     const item = got.text.length > MAX_CONTEXT_ITEM_CHARS ? { ...got, text: got.text.slice(0, MAX_CONTEXT_ITEM_CHARS) } : got;
-    if (context.some((c) => c.source === item.source)) return;
-    if (context.length >= MAX_CONTEXT_ITEMS) { setProblem(`At most ${MAX_CONTEXT_ITEMS} things go with one message.`); return; }
-    if (total(context) + item.text.length > MAX_CONTEXT_TOTAL_CHARS) { setProblem('That is too much to attach to one message along with what is already attached.'); return; }
-    onContext([...context, item]);
+    // Read while the file was: another picked meanwhile stays.
+    const had = contextNow.current;
+    if (had.some((c) => c.source === item.source)) return;
+    if (had.length >= MAX_CONTEXT_ITEMS) { setProblem(`At most ${MAX_CONTEXT_ITEMS} things go with one message.`); return; }
+    if (total(had) + item.text.length > MAX_CONTEXT_TOTAL_CHARS) { setProblem('That is too much to attach to one message along with what is already attached.'); return; }
+    onContext([...had, item]);
   };
   const shownProblem = problem ?? dictation.problem ?? talk.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
