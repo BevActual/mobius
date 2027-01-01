@@ -31,9 +31,8 @@
 [data-over] { position: relative; z-index: 4; }
 .dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
 .dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
-:is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
-/* With widgets under them they are as tall as what they hold, so Carry on stays in sight. */
-.dk-overview[data-close] > :is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
+/* As tall as what they hold, so no card stands half empty and Carry on stays in sight. */
+:is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
 .dk-needs, .dk-day[data-wide] { grid-column: span 2; }
 .dk-carry { grid-column: span 3; min-width: 0; }
 .dk-carry[data-wide] { grid-column: 1 / -1; }

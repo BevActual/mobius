@@ -175,7 +175,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
       </section>
   );
   return (
-    <div className="dk-overview" ref={page} data-close={line || undefined}>
+    <div className="dk-overview" ref={page}>
       <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you" onKeyDown={upAndDown}>
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
