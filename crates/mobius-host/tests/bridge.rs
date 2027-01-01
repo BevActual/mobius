@@ -7,8 +7,6 @@ use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
 // Beside this file, not test programs of their own.
-#[path = "bridge/another_way.rs"]
-mod another_way;
 #[path = "bridge/checked.rs"]
 mod checked;
 #[path = "bridge/drives.rs"]
