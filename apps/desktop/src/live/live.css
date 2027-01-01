@@ -22,10 +22,8 @@
     --live-light: 0.7;
   }
 }
-.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; color: var(--ink); }
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: calc(20px + var(--live-above, 0px)); transform: translateX(-50%); transition: bottom var(--dur-med) var(--ease); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; color: var(--ink); }
 .live-bar > :not(.live-glass) { position: relative; }
-/* On the Desk its own bar is at the foot: Live's stands above it. */
-:root:has(.dk:not([data-empty]) > .dk-bar) .live-bar { bottom: 114px; }
 /* The glass is a layer of its own under what the bar says, so it can change shape without squeezing the words
    (live-flow.ts). */
 .live-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); box-shadow: var(--live-edge), var(--live-lift); }
@@ -170,7 +168,7 @@ button.live-using:focus-visible, .live-choose > button:focus-visible { outline: 
 :root:is([data-transparency="reduced"], [data-drawing="software"]) .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; }
 @supports not (backdrop-filter: blur(1px)) { .live-bar.live-bar { --live-glass: var(--raised); } }
 @media (prefers-contrast: more) { .live-bar.live-bar { --live-edge: inset 0 0 0 1px var(--ink); --live-light: 0; } }
-@media (prefers-reduced-motion: reduce) { :is(.live-light, .live-light-reach, .live-light-colors) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .live-bar { transition: none; } :is(.live-light, .live-light-reach, .live-light-colors) { transition: none; } }
 @media (forced-colors: active) { .live-bar, .live-bar-icon, .live-bar-word { border: 1px solid ButtonText; } .live-light { display: none; } }
 
 /* What the person meant by "this", inside Mobius (PointRing.tsx): the bar's colors round it for a moment, what came

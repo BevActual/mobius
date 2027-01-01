@@ -67,7 +67,7 @@ changes until then. `live-plan.ts` works it out from the conversation the window
 - **Permission questions keep their card**, and come before the steps.
 - The bar's own row stays at its height: the card opens up from it in Mobius, and down from it over other programs, where
   the bar is at the top. Escape, or a second press, closes it. On the floating Mobius the thread is right below, so there is none.
-- On the Desk, which has a bar of its own at the foot, Live's bar stands above it.
+- Where an app, or the Desk, has a field or tools of its own at the foot, Live's bar stands above them (`live-foot.ts`).
 
 Not yet: choices drawn in the work itself (a time in the week you have open), and controls for what is in hand.
 

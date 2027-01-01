@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../harness';
+import { goTo, launch, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** Mobius Live's bar opens into the job in hand, and a question is answered on it (docs/design/mobius-live.md, The working card). */
@@ -79,10 +79,17 @@ test('a press on a choice answers Mobius’s question, and the bar opens to the 
   await bar().getByRole('button', { name: 'Steps' }).press('Escape');
   await expect(steps).toHaveCount(0);
 
+  // Calendar takes words at its foot: Live's bar stands above that too.
+  const clears = async (foot: string) => {
+    await expect(shell().locator(foot)).toBeVisible();
+    await expect.poll(async () => { const live = (await bar().boundingBox())!; return live.y + live.height - (await shell().locator(foot).boundingBox())!.y; }).toBeLessThanOrEqual(0);
+  };
+  await goTo(shell(), 'Calendar');
+  await clears('.ui-foot-field');
+
   // On the Desk, which has a bar of its own at the foot, Live's stands above it.
   await toDesk(shell());
-  const own = (await shell().locator('.dk-bar').boundingBox())!;
-  await expect.poll(async () => { const live = (await bar().boundingBox())!; return live.y + live.height; }).toBeLessThanOrEqual(own.y);
+  await clears('.dk-bar');
 });
 
 test('what is said while Mobius asks is the answer', async () => {

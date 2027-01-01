@@ -5,6 +5,7 @@ import type { HubTarget } from '../common/work/search-hub';
 import { Icon } from '../common/made/MadeParts';
 import { choiceParts, type LivePlanHandle } from './live-plan';
 import { useFlow } from './live-flow';
+import { useStandsAbove } from './live-foot';
 import { endLive, endWatching, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { useWatching, type Watching } from './live-watch';
 import { SpeakerIcon } from '../ui/SpeakerIcon';
@@ -172,12 +173,14 @@ function useNew(words: string | null): boolean {
 }
 
 /** The bar itself, drawn from its view; every button says what it does through `act`. */
-export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title: 'Show the conversation' } }: {
+export function LiveBarFace({ view, act, onSize, above = 0, mark = { action: 'open', title: 'Show the conversation' } }: {
   view: LiveBarView; act: (action: LiveBarAction, ask?: number, pick?: number) => void;
   /** What pressing the mark does: here, the conversation in Mobius; over other programs, the card; on the card, back to the bar. */
   mark?: { action: LiveBarAction; title: string };
   /** The bar's size as drawn, for the window around it over other programs. */
   onSize?: (width: number, height: number) => void;
+  /** How much higher it stands, to clear what an app has at the foot of its page. */
+  above?: number;
 }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -248,7 +251,7 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
   return (
     <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined} data-open={showsPlan || choices ? 'true' : undefined}
       onKeyDown={(event) => { if (event.key === 'Escape' && showsPlan) { event.stopPropagation(); setOpened(false); } }}
-      style={held && !ask && !showsPlan && !choices ? { minWidth: held } : undefined}
+      style={{ ...(held && !ask && !showsPlan && !choices ? { minWidth: held } : {}), ...(above ? { '--live-above': `${above}px` } : {}) } as CSSProperties}
       onPointerEnter={() => setHeld(root.current?.offsetWidth ?? null)} onPointerLeave={() => setHeld(null)}>
       <span className="live-glass" aria-hidden="true"><span className="live-light" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties}><span className="live-light-reach"><span className="live-light-colors" /></span></span></span>
       {logo}
@@ -449,6 +452,7 @@ export function LiveBar({ activity, speaking, control, countdown, ask = null, pl
     if (away && view) void window.mobius?.liveBar?.push({ ...view, rest });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sent` is the view, compared by what it says.
   }, [away, sent]);
+  const above = useStandsAbove(!!view && inApp);
   if (!view || !inApp) return null;
-  return <LiveBarFace view={view} act={act} />;
+  return <LiveBarFace view={view} act={act} above={above} />;
 }
