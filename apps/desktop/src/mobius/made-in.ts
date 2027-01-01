@@ -30,3 +30,8 @@ export function shownCard(item: Item): MadeCard | null {
   const args = item.args as { on?: unknown } | undefined;
   return String(args?.on ?? '').trim().toLowerCase() === 'desk' ? null : parseMade(args);
 }
+
+/** The calls that offered to watch for something in the turn whose answer is at `index`; the engine keeps each offer. */
+export const offeredIn = (items: readonly Item[], index: number): unknown[] => turnOf(items, index).flatMap((i) => (offered(i) ? [(i as { args?: unknown }).args] : []));
+/** A step that has its card under the answer. */
+export const offered = (i: Item): boolean => i.kind === 'tool' && (i.name === 'watch.add' || i.name === 'watch.page') && i.status === 'done' && !!i.args;

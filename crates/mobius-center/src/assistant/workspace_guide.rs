@@ -24,8 +24,81 @@ pub fn app_guide(name: &str) -> Option<&'static str> {
     mobius_apps::card(app).or_else(|| mobius_apps::cards().iter().find(|c| c.name.eq_ignore_ascii_case(app)))?.guide_text
 }
 
+/// The most of a guide that is handed over with a message: what a file of the app is, and its parts. Of a longer one
+/// (Music, 3D, CAD, Design) the beginning goes, and the model reads the rest when it needs it.
+const HANDED: usize = 7_000;
+
+/// The guide as it is handed over with a message, before the model is asked.
+#[must_use]
+pub fn guide_to_hand(name: &str) -> Option<String> {
+    let guide = app_guide(name)?;
+    if guide.len() <= HANDED {
+        return Some(guide.to_owned());
+    }
+    let end = guide.char_indices().filter(|(i, c)| *c == '\n' && *i <= HANDED).last().map_or(0, |(i, _)| i);
+    Some(format!("{}\n\n(This is the beginning. skills.read {name} gives all of it.)", &guide[..end]))
+}
+
+/// Words that ask for something to be made or changed.
+const MAKING: [&str; 18] = ["make", "create", "build", "draw", "design", "write", "compose", "put", "add", "turn", "start", "new", "change", "edit", "fix", "generate", "set", "prepare"];
+
+/// The reads that hand those guides over with the person's message.
+pub fn reads_for(said: &str) -> impl Iterator<Item = (String, serde_json::Value)> {
+    apps_asked_for(said).into_iter().map(|app| (mobius_agent::engine::READ_GUIDE.to_owned(), serde_json::json!({ "name": format!("app:{app}"), "handed": true })))
+}
+
+/// The apps whose files the person asks for in their own words ("make a form …", "… in Rooms"), two at most. A small
+/// model that is not shown how an app keeps its things writes an ordinary page in place of a form, and a list of
+/// what to read first does not help it: on the PC it never read one (docs/design/task-speed-suite.md).
+#[must_use]
+pub fn apps_asked_for(said: &str) -> Vec<&'static str> {
+    let words: Vec<String> = said.to_lowercase().split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).map(str::to_owned).collect();
+    if !words.iter().any(|w| MAKING.contains(&w.as_str())) {
+        return Vec::new();
+    }
+    let has = |phrase: &str| {
+        let parts: Vec<&str> = phrase.split(' ').collect();
+        words.windows(parts.len()).any(|at| at.iter().zip(&parts).enumerate().all(|(i, (w, p))| w == p || (i + 1 == parts.len() && (w.strip_suffix('s') == Some(p) || w.strip_suffix("es") == Some(p) || (p.ends_with('y') && w.strip_suffix("ies") == p.strip_suffix('y'))))))
+    };
+    let named = |name: &str| has(&format!("in {}", name.to_lowercase())) || has(&format!("with {}", name.to_lowercase()));
+    mobius_apps::cards().iter().filter(|c| c.guide_text.is_some() && !c.asked.is_empty() && (named(&c.name) || c.asked.iter().any(|a| a.split('+').all(has)))).map(|c| c.id.as_str()).take(2).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_person_asks_for_brings_its_apps_guide() {
+        for (said, apps) in [
+            ("My Club evening note says what I need. Make a form called Club evening that asks it", vec!["forms"]),
+            ("Make a deck of flashcards from my word list", vec!["cards"]),
+            ("Draw the circuit in my Porch light note", vec!["circuits"]),
+            ("Draw the flat in my Flat note in Rooms, as a home", vec!["rooms"]),
+            ("There is a sales.csv in my notebooks. Make a notebook there with a chart", vec!["notebook"]),
+            ("Write two new melodies for it", vec!["studio"]),
+            // Said of what is there, or meant otherwise.
+            ("How many answers did the form get?", vec![]),
+            ("Add a note to my Work notebook", vec![]),
+            ("Make a task to practise", vec![]),
+            ("Write to the platform team about the information they sent", vec![]),
+        ] {
+            assert_eq!(apps_asked_for(said), apps, "{said}");
+        }
+    }
+
+    #[test]
+    fn a_long_guide_is_handed_over_from_its_beginning() {
+        for card in mobius_apps::cards().iter().filter(|c| !c.asked.is_empty()) {
+            let name = format!("app:{}", card.id);
+            let guide = guide_to_hand(&name).unwrap_or_else(|| panic!("{name} is asked for and has no guide"));
+            assert!(guide.len() < HANDED + 100, "{name}: {}", guide.len());
+            assert!(app_guide(&name).unwrap().starts_with(&guide[..guide.len().min(900)]));
+        }
+        assert!(guide_to_hand("app:studio").unwrap().ends_with("(This is the beginning. skills.read app:studio gives all of it.)"));
+        assert!(!guide_to_hand("app:forms").unwrap().contains("This is the beginning"));
+    }
+
     #[test]
     fn the_guide_stays_short() {
         assert!(super::GUIDE.len() < 3030, "{}", super::GUIDE.len());

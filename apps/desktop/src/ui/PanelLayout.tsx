@@ -587,22 +587,12 @@ function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it w
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  // Under what the app marked as its place (`data-list-from`), else in the page's corner.
   const { overWidth } = panel;
   useLayoutEffect(() => {
-    const el = box.current, page = el?.offsetParent;
-    if (!el || !page) return undefined;
-    const place = () => {
-      if (overWidth) el.style.width = `min(${overWidth}px, calc(100% - 24px))`;
-      const from = document.querySelector('[data-list-from]')?.getBoundingClientRect();
-      if (!from || from.width === 0) { el.style.left = ''; return; }
-      const at = page.getBoundingClientRect();
-      el.style.left = `${Math.round(Math.max(12, Math.min(from.left - at.left, at.width - el.offsetWidth - 12)))}px`;
-    };
-    place();
+    const el = box.current;
+    if (!el) return;
+    if (overWidth) el.style.width = `min(${overWidth}px, calc(100% - 24px))`;
     growFrom(el, 'left');
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
   }, [overWidth]);
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;

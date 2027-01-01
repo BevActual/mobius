@@ -34,6 +34,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |
 | [The making of](guide/the-making-of.md) | A short film of a space's work growing from nothing to finished |
 | [Mobius on any website](guide/websites.md) | Filling in, choosing and attaching on a site for you, and what it always asks first |
+| [Tell me when](guide/tell-me-when.md) | Being told when an email, a file, a price or a number is what you wait for, and getting the next step ready |
 | [Try it both ways](guide/try-it-both-ways.md) | Trying a space's work another way beside the real one, and keeping one |
 | [The launcher](guide/launcher.md) | Finding, opening, doing and asking anything with Ctrl+K |
 | [Store](guide/abilities.md) | Adding and removing apps, skills and connectors (MCP) |

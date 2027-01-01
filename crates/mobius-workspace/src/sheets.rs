@@ -1698,9 +1698,9 @@ impl Sheets {
                     None => None,
                 };
                 let cells = match args.get("cells") {
-                    Some(c) => c.as_object().ok_or("cells is an object of address to value")?,
+                    Some(c) => c.as_object().ok_or(NO_CELLS)?,
                     None if charts.is_some() || rules.is_some() || styles.is_some() => &empty,
-                    None => return Err("cells is an object of address to value".into()),
+                    None => return Err(NO_CELLS.into()),
                 };
                 let mut changes = Vec::new();
                 for (address, value) in cells {
@@ -1739,6 +1739,9 @@ impl Sheets {
                     if let Some(said) = crate::sheet_check::after_change(&before, &self.problems(&workbook, &sheet)) {
                         out["check"] = json!(said);
                     }
+                    if let Some(said) = over_nothing(&changes, &after["cells"]) {
+                        out["empty"] = json!(said);
+                    }
                     if let Some(said) = far_below(&changes, &after["cells"]) {
                         out["gap"] = json!(said);
                     }
@@ -1764,6 +1767,23 @@ impl Sheets {
     fn checkpoint(&self, why: &str) {
         let _ = self.checkpoints.snapshot(&self.workspace, why);
     }
+}
+
+/// Said to a write with no cells in it, with what one looks like: told only what was missing, a small model sent the
+/// same empty call again until it was stopped.
+const NO_CELLS: &str = "cells is missing, or is not a list of addresses: give it the address and value of each cell to fill, such as \"cells\": {\"A2\": \"Pens\", \"B2\": \"4\", \"B3\": \"=SUM(B2:B2)\"}. Nothing was written.";
+
+/// What to say when a total just written adds up only empty cells: the rows were left out, as a small model does.
+fn over_nothing(changes: &[(usize, usize, String)], cells: &Value) -> Option<String> {
+    let mut found: Vec<String> = changes.iter().filter_map(|(r, c, value)| {
+        let range = value.trim().strip_prefix('=').and_then(|f| f.trim().split_once('(')).filter(|(name, _)| matches!(name.to_ascii_uppercase().as_str(), "SUM" | "AVERAGE" | "MIN" | "MAX" | "COUNT"))?.1.strip_suffix(')')?;
+        let (from, to) = range.split_once(':')?;
+        let ((r1, c1), (r2, c2)) = (parse_cell(&from.replace('$', ""))?, parse_cell(&to.replace('$', ""))?);
+        let filled = cells.as_array()?.iter().take(r2 + 1).skip(r1).any(|row| row.as_array().is_some_and(|row| row.iter().take(c2 + 1).skip(c1).any(|v| v.as_str().is_some_and(|v| !v.trim().is_empty()))));
+        (!filled).then(|| format!("{} counts {range}, and those cells are all empty", cell_name(*r, *c)))
+    }).collect();
+    found.truncate(3);
+    (!found.is_empty()).then(|| format!("{}; if they should hold something, or the range is wrong, put it right now", found.join("; ")))
 }
 
 /// What to say when a change filled a row with more than five empty rows between it and what the sheet already held: a
@@ -2286,6 +2306,17 @@ mod tests {
         assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A100": "", "B100": "", "A3": "Total", "B3": "=SUM(B2:B2)" } })).get("gap").is_none());
         // A second table with a little room above it is as it should be.
         assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A6": "People" } })).get("gap").is_none());
+    }
+
+    #[test]
+    fn a_total_over_empty_cells_and_a_write_with_no_cells_are_told_so() {
+        let (_d, s) = store();
+        let run = |cells: Value| serde_json::from_str::<Value>(&s.run("sheets.write", &json!({ "workbook": "Owed", "cells": cells })).unwrap()).unwrap();
+        let bare = run(json!({ "A1": "Who", "B1": "Amount", "A5": "Total", "D5": "=SUM(B2:B4)", "E5": "=sum($B$2:$B$4)" }));
+        assert!(bare["empty"].as_str().unwrap().starts_with("D5 counts B2:B4, and those cells are all empty; E5 counts"), "{bare}");
+        assert!(run(json!({ "A2": "Birch", "B3": "385.5", "B5": "=SUM(B2:B4)", "C5": "=B2+B3", "C6": "=SUM(Sheet 1!B2:B4)" })).get("empty").is_none());
+        let said = s.run("sheets.write", &json!({ "workbook": "Owed" })).unwrap_err();
+        assert!(said.contains("\"A2\"") && said.ends_with("Nothing was written."), "{said}");
     }
 
     #[test]

@@ -161,7 +161,9 @@ pub fn page(engine: &Path, game: &Kept) -> Result<String, String> {
     let held = json!({ "name": name, "files": files }).to_string().replace("</", "<\\/");
     let program = base.encode(std::fs::read(engine.join("mobius-play.wasm.gz")).map_err(missing)?);
     let script = base.encode(text("mobius-play.js")?);
-    let own = format!("<script type=\"application/json\" id=\"game\">{held}</script>\n<script type=\"application/octet-stream\" id=\"engine\">{program}</script>\n<script type=\"text/plain\" id=\"script\">{script}</script>");
+    // Those who wrote the engine are named wherever it goes.
+    let credits = text("licences.txt").unwrap_or_default().replace("</", "<\\/");
+    let own = format!("<script type=\"text/plain\" id=\"licences\">{credits}</script>\n<script type=\"application/json\" id=\"game\">{held}</script>\n<script type=\"application/octet-stream\" id=\"engine\">{program}</script>\n<script type=\"text/plain\" id=\"script\">{script}</script>");
     let html = text("play.html")?;
     let title = name.replace('&', "&amp;").replace('<', "&lt;");
     Ok(html.replace("<title>Play</title>", &format!("<title>{title}</title>")).replace("<!--game-->", &own).replace("<script type=\"module\" src=\"play.js\"></script>", &format!("<script type=\"module\">\n{}</script>", text("play.js")?)))
@@ -231,9 +233,9 @@ mod tests {
     #[test]
     fn a_page_holds_the_whole_game() {
         let (dir, game) = made();
-        for (name, text) in [("play.html", "<title>Play</title><!--game--><script type=\"module\" src=\"play.js\"></script>"), ("play.js", "go()"), ("mobius-play.js", "export default 1"), ("mobius-play.wasm.gz", "zz")] { std::fs::write(dir.path().join(name), text).unwrap(); }
+        for (name, text) in [("play.html", "<title>Play</title><!--game--><script type=\"module\" src=\"play.js\"></script>"), ("play.js", "go()"), ("mobius-play.js", "export default 1"), ("mobius-play.wasm.gz", "zz"), ("licences.txt", "Bevy: MIT")] { std::fs::write(dir.path().join(name), text).unwrap(); }
         let html = page(dir.path(), &game).unwrap();
-        assert!(html.contains("<title>My \"island\"</title>") && html.contains("go()") && html.contains("models/explorer.glb") && !html.contains("src=\"play.js\""));
+        assert!(html.contains("<title>My \"island\"</title>") && html.contains("go()") && html.contains("Bevy: MIT") && html.contains("models/explorer.glb") && !html.contains("src=\"play.js\""));
         assert!(page(&dir.path().join("none"), &game).is_err());
     }
 }

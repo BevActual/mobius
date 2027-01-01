@@ -77,7 +77,7 @@ function downloaded() {
   return bad;
 }
 
-/** The main workspace, and mobius-voice, mobius-plugins and mobius-play, which are their own (the first two ship with Mobius). */
+/** The main workspace, and mobius-voice, mobius-plugins and mobius-play, which are their own and ship with Mobius. */
 const WORKSPACES = ['.', 'crates/mobius-voice', 'crates/mobius-plugins', 'crates/mobius-play'];
 
 function crates() {

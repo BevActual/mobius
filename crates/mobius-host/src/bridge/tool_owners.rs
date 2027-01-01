@@ -5,7 +5,7 @@ use serde_json::Value;
 /// The app without a card that has tools of its own.
 const NO_CARD: &[(&str, &[&str])] = &[("files", &["drives"])];
 /// What every app uses.
-const CENTER: &[&str] = &["facts", "files", "images", "look", "memory", "projects", "schedules", "search", "settings", "show", "skills", "ways"];
+const CENTER: &[&str] = &["facts", "files", "images", "look", "memory", "projects", "schedules", "search", "settings", "show", "skills", "watch", "ways"];
 
 /// Tools that reach a workspace's files and name no one app's folder, and why.
 const NO_FOLDER: &[(&str, &str)] = &[

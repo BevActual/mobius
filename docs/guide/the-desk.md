@@ -9,7 +9,8 @@ back to where you were.
 - **Today**: your events and what to do, and what Mobius is working on.
 - **Widgets**: cards you kept from your apps, such as a checklist or a few cells of a workbook. They stay live. Only you
   move them.
-- **Carry on**: what you used last.
+- **Carry on**: what you used last, with the place you stopped. It opens right there: the line in a document, the slide,
+  the cell, the page, the second in a film.
 - **Made for you**: the one place Mobius fills by itself. A card in it goes again unless you press **Keep**.
 
 **Overview** and **Open**, at the top right, are two views of it: what matters now, or everything that is open.

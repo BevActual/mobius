@@ -75,7 +75,7 @@ function Row({ conversation, current, onSelect, onDelete, onArchive, isArchived,
       <button type="button" className="clist-main" aria-current={current ? 'true' : undefined} onClick={onSelect}>
         <span className="clist-title">{conversation.title}</span>
         <span className="clist-sub">
-          {conversation.activity !== 'idle' && <span className="badge" data-tone={ACTIVITY_TONE[conversation.activity]}>{ACTIVITY_TEXT[conversation.activity]}</span>}
+          {conversation.activity !== 'idle' && <span className="badge" data-tone={ACTIVITY_TONE[conversation.activity]}>{conversation.theirs ? 'You have control' : ACTIVITY_TEXT[conversation.activity]}</span>}
           {relativeTime(conversation.updated_ms, Date.now())}
           {itemOfChat(readItemChats(), conversation.id) && <span className="clist-about"> · {itemOfChat(readItemChats(), conversation.id)}</span>}
         </span>

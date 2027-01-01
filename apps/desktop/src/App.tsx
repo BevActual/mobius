@@ -298,6 +298,7 @@ export function App() {
       data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed', 'data-desk': desk || undefined }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
+        ...(settingsOpen ? {} : { listApp: homeApp(app) }),
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         one: {
             ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} chat={conversation.state.conversation} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}

@@ -40,6 +40,18 @@ export function agentCalls(): AgentBridge {
       runNow: (id) => call('schedules', 'runNow', [id], () => refused),
       onChange: (listener) => on<null>('mobius:schedules-changed', () => listener()),
     },
+    watches: {
+      list: () => call('watches', 'list', [], () => ({ watches: [], told: [] })),
+      add: (watch) => call('watches', 'add', [watch], () => refused),
+      set: (id, change) => call('watches', 'set', [id, change], () => refused),
+      remove: (id) => call('watches', 'remove', [id], () => refused),
+      putBack: (was) => call('watches', 'putBack', [was], () => refused),
+      read: (id) => call('watches', 'read', [id], () => null),
+      look: (id) => call('watches', 'look', [id], () => refused),
+      file: (id) => call('watches', 'file', [id], () => refused),
+      show: (id) => call('watches', 'show', [id], () => refused),
+      onChange: (listener) => on<null>('mobius:watches-changed', () => listener()),
+    },
     memory: {
       list: () => call<string[]>('memory', 'list', [], () => []),
       items: () => call('memory', 'items', [], () => []),

@@ -137,6 +137,16 @@ pub fn report(text: &str, exists: &dyn Fn(&str) -> bool) -> Result<Value, String
     Ok(json!({ "pages": pages.len(), "paper_mm": [pw, ph], "stories_fill": fill, "notes": notes }))
 }
 
+/// What a change to a publication left wrong, for the answer of the tool that changed it. How full a story's frames are
+/// is worked out, not measured, so it is never said to be certain.
+pub fn after_change(c: &crate::apps::Changed) -> Option<String> {
+    let there = crate::apps::looked::files_of(c);
+    crate::apps::looked::notes(c, "a publication", |text| report(text, &|src| there(src).is_some()), |note| {
+        let meant = ["is off the paper", "mm bleed; it is cut", "has no picture", "likely needs about"];
+        Some(!meant.iter().any(|m| note.contains(m)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -181,5 +191,18 @@ mod tests {
     fn a_path_is_inside_its_app() {
         assert_eq!(super::path_in(&json!({ "path": "publish/Fair/Flyer.json" }), "publish", "publication").as_deref(), Ok("Fair/Flyer.json"));
         assert!(super::path_in(&json!({ "path": "publish/Flyer.json" }), "publish", "publication").is_err());
+    }
+
+    #[test]
+    fn a_change_finds_a_picture_kept_beside_the_page() {
+        use crate::apps::Changed;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("publish/Fair/Flyer files")).unwrap();
+        std::fs::write(dir.path().join("publish/Fair/Flyer files/green.jpg"), "x").unwrap();
+        let now = flyer("Ten until four.");
+        let says = |now: &str| super::after_change(&Changed { root: dir.path(), path: "publish/Fair/Flyer.json", before: None, now });
+        assert_eq!(says(&now.to_string()), None);
+        let said = says(&now.to_string().replace("green.jpg", "blue.jpg")).unwrap();
+        assert!(said.contains("left 1 thing wrong") && said.contains("blue.jpg, which is not in"), "{said}");
     }
 }

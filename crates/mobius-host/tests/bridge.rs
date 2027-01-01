@@ -7,6 +7,8 @@ use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
 // Beside this file, not test programs of their own.
+#[path = "bridge/checked.rs"]
+mod checked;
 #[path = "bridge/drives.rs"]
 mod drives;
 #[path = "bridge/made.rs"]
@@ -3251,7 +3253,10 @@ fn a_spaces_deck_design_board_and_tasks_are_tried_another_way_too() {
         assert!(started.contains(held), "{held}: {started}");
     }
     tool("files.edit", json!({ "path": "slides/Work/Pitch.md", "old": "January", "new": "March" })).unwrap();
-    tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap();
+    assert!(!tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap().contains("Check ("));
+    // What a change left wrong comes back here too.
+    let on_top = tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "March\"}", "new": "March\"},{\"id\":\"s2\",\"type\":\"sticky\",\"x\":20,\"y\":0,\"w\":160,\"h\":160,\"color\":\"yellow\",\"text\":\"Boats\"}" })).unwrap();
+    assert!(on_top.contains("lies on top of"), "{on_top}");
     tool("design.edit", json!({ "design": "Work/App", "update": [{ "id": "n1", "set": { "text": "Open in March" } }] })).unwrap();
     tool("tasks.update", json!({ "list": "Build", "task": "Order the packs", "due": "2026-03-11" })).unwrap();
     // A list the space does not hold is copied when it is first changed; one that is not there stays an error.

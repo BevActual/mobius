@@ -2,6 +2,7 @@
   "id": "design",
   "name": "Design",
   "group": "Design and art",
+  "asked": ["wireframe", "mockup", "app screen"],
   "things": [
     { "kind": "design", "label": "Design", "one": "design", "many": "designs", "folder": "designs", "ends": [".json"], "page": true, "calls": "designs", "tells": "path", "sync": true }
   ],
