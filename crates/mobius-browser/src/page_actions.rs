@@ -10,6 +10,12 @@ pub const READ_SCRIPT: &str = "(() => ({ text: document.body ? document.body.inn
 const LOOK: &str = include_str!("page_look.js");
 const ACT: &str = include_str!("page_act.js");
 
+/// Gives a page that says nothing of its background one to lie on. Run in each page as it begins.
+#[must_use]
+pub fn canvas_script() -> String {
+    format!("({})()", include_str!("page_canvas.js").trim_end())
+}
+
 /// What the page holds, from line `from`, at most `most` characters of it.
 pub fn look_script(from: usize, most: usize) -> String {
     format!("{}({})", LOOK.trim_end(), json!({ "from": from, "most": most }))
