@@ -54,6 +54,9 @@ pub fn tool_descriptions() -> Vec<Value> {
     ]
 }
 
+/// Said when a link's place was one of `browser.look`'s numbers (page_numbers.rs).
+const NUMBER_LINKS: &str = "The numbers browser.look gives are not places on a page, so each link to one now leads to the words it stands beside.";
+
 /// A slide holds four bullets at most; prompts ask for it, and a model still writes five now and then.
 pub const MAX_BULLETS: usize = 4;
 
@@ -94,6 +97,7 @@ pub use along::{belongs, has_gone, same_thing, only_moved, pictures_of};
 mod closed;
 mod kept;
 mod loose_json;
+mod page_numbers;
 use kept::{mostly_kept, say_gone, would_gut};
 mod spelling;
 pub use closed::Closed;
@@ -1387,9 +1391,14 @@ impl Workspace {
                 }
                 let mended = loose_json::mended(relative, content);
                 let content = mended.as_deref().unwrap_or(content);
+                let linked = page_numbers::mended(relative, content);
+                let content = linked.as_deref().unwrap_or(content);
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
                 if mended.is_some() {
                     saved["mended"] = json!("It was not proper JSON (names and text go in double quotes), and was saved as the JSON it stands for.");
+                }
+                if linked.is_some() {
+                    saved["links"] = json!(NUMBER_LINKS);
                 }
                 if mostly_kept(&before, content) {
                     say_gone(&mut saved, &before, content);
@@ -1402,6 +1411,8 @@ impl Workspace {
             "files.edit" => {
                 let relative = text_arg(args, "path")?;
                 let (old, new) = (text_arg(args, "old")?, text_arg(args, "new")?);
+                let linked = page_numbers::mended(relative, new);
+                let new = linked.as_deref().unwrap_or(new);
                 let all = args.get("replaceAll").and_then(Value::as_bool).unwrap_or(false);
                 if old.is_empty() {
                     return Err("old must not be empty".into());
@@ -1437,6 +1448,9 @@ impl Workspace {
                 };
                 let mut result = self.save(relative, &changed, &format!("before the assistant edited {relative}"))?;
                 result["replaced"] = json!(if spared { whole.len() } else { count });
+                if linked.is_some() {
+                    result["links"] = json!(NUMBER_LINKS);
+                }
                 if spared {
                     result["left"] = json!(around(&text, &inside));
                     result["why_left"] = json!("the old text was changed everywhere it stands on its own; these are other, longer numbers or words that only hold it, and are right as they are");

@@ -19,3 +19,12 @@ export function sameUrl(a: string, b: string): boolean {
   const plain = (u: string) => u.replace(/#.*$/, '').replace(/\/+$/, '');
   return plain(a) === plain(b);
 }
+
+/**
+ * Where a tab that has the page open goes for a link to a place on it (`#prices`, or `#:~:text=` and the words): the tab's
+ * own address with that place, so the page moves there and is not loaded again. Null when the link names no place.
+ */
+export function placeIn(tab: string, link: string): string | null {
+  const place = /#.+$/.exec(link)?.[0];
+  return place ? tab.replace(/#.*$/, '') + place : null;
+}
