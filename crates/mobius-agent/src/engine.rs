@@ -410,6 +410,13 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["setting", "settings", "theme", "font", "zoom", "bigger", "smaller", "notifications", "notification", "sounds", "clock"], "settings"),
 ];
 
+/// The same for what takes several words to say: to be told when something happens, a page on a site to do something on.
+/// A model on this computer does not think of adding these itself, and answers that it can't.
+const NAMED_BY: &[(&[&str], &str)] = &[
+    (&["tell me when", "let me know when", "let me know if", "let me know as soon as", "tell me as soon as", "keep an eye on", "keep watching", "watch for", "watch my", "watch the", "watch this", "notify me", "alert me", "warn me"], "watch"),
+    (&["website", "web page", "webpage", "web site", "http", "https", "browser", "browse"], "browser"),
+];
+
 /// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are
 /// always offered.
 const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
@@ -420,6 +427,8 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let own = own.split("<attached").next().unwrap_or(own).to_lowercase();
     let words: Vec<&str> = own.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
     let mut kinds: Vec<&'static str> = NAMED_KINDS.iter().filter(|(names, _)| words.iter().any(|w| names.contains(w))).map(|(_, kind)| *kind).collect();
+    let said = format!(" {} ", words.join(" "));
+    kinds.extend(NAMED_BY.iter().filter(|(phrases, _)| phrases.iter().any(|p| said.contains(&format!(" {p} ")))).map(|(_, kind)| *kind));
     kinds.dedup();
     if words.iter().any(|w| FILE_WORDS.contains(w)) {
         kinds.retain(|k| *k != "photos");
