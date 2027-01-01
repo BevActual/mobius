@@ -115,7 +115,7 @@ export const TASKS = [
     target_ms: 1500,
     seed(ws) { write(ws, 'tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n- [x] Book the terrace\n'); },
     check(ws, answer, today) {
-      const days = comingDays(today, 5);
+      const days = [...comingDays(today, 5), ...(today.getDay() === 5 ? [day(today)] : [])];
       const line = openTasks(ws).find((l) => /bank/i.test(l));
       if (!line) return ok(false, 'no open task about the bank');
       return ok(days.some((d) => line.includes(d)), `the bank task is not due on Friday (${days[0]}): ${line.trim()}`);

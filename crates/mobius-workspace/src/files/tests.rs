@@ -545,6 +545,23 @@ fn a_file_an_app_shows_is_not_moved_to_where_none_would() {
 }
 
 #[test]
+fn files_go_into_the_folder_that_is_named_alone() {
+    let (_d, ws) = setup();
+    fs::create_dir_all(ws.root().join("Downloads/Old")).unwrap();
+    for f in ["a.pdf", "b.pdf", "c.pdf", "LICENSE.txt"] {
+        fs::write(ws.root().join("Downloads").join(f), f).unwrap();
+    }
+    let go = |moves: Value| call(&ws, "files.move", json!({ "folder": "Downloads", "moves": moves }));
+    go(json!([{ "from": "a.pdf", "to": "Receipts" }, { "from": "b.pdf", "to": "Receipts" }])).unwrap();
+    go(json!([{ "from": "c.pdf", "to": "Receipts/" }])).unwrap();
+    go(json!([{ "from": "Old", "to": "Receipts" }])).unwrap();
+    go(json!([{ "from": "LICENSE.txt", "to": "LICENSE" }])).unwrap();
+    for f in ["Receipts/a.pdf", "Receipts/b.pdf", "Receipts/c.pdf", "Receipts/Old", "LICENSE"] {
+        assert!(ws.root().join("Downloads").join(f).exists(), "{f}");
+    }
+}
+
+#[test]
 fn files_move_by_a_word_in_their_names() {
     let (_d, ws) = setup();
     for f in ["Receipt Acme.pdf", "hotel receipt.pdf", "Boarding pass.pdf"] {

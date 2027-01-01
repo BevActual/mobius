@@ -1453,7 +1453,7 @@ impl Workspace {
                     (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or use files.rename")?,
                 };
                 let by_name = self.moves_by_name(folder, moves)?;
-                let moves = by_name.as_ref().unwrap_or(moves);
+                let moves = &along::into_folders(&self.inside(folder)?, by_name.as_ref().unwrap_or(moves));
                 if moves.len() > MAX_MOVES {
                     return Err(format!("at most {MAX_MOVES} moves at once"));
                 }

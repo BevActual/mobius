@@ -55,6 +55,22 @@ fn take(from: &Path, to: &Path) {
     }
 }
 
+/// The moves with a file's own name added where `to` names only the folder it goes into: one that is there, or one that
+/// several are to go into. Told that something was already at Receipts, a small model said the receipts had been moved.
+pub(super) fn into_folders(dir: &Path, moves: &[Value]) -> Vec<Value> {
+    let part = |m: &Value, k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").trim_matches('/').to_owned();
+    moves.iter().map(|m| {
+        let (from, to) = (part(m, "from"), part(m, "to"));
+        let (source, target) = (dir.join(&from), dir.join(&to));
+        let shared = moves.iter().filter(|o| part(o, "to") == to).count() > 1 && source.is_file() && source.extension().is_some() && target.extension().is_none();
+        let folder = !to.is_empty() && !target.is_file() && (target.is_dir() || shared) && !same_thing(&source, &target) && !target.starts_with(&source);
+        match from.rsplit('/').next() {
+            Some(name) if folder && !name.is_empty() => json!({ "from": from, "to": format!("{to}/{name}") }),
+            _ => m.clone(),
+        }
+    }).collect()
+}
+
 /// Why Mobius may not move a file there: an app that shows it now would not any more, or the path was written from the
 /// workspace while moves are inside `folder`. A small model that had put a song in its place went on moving it, one
 /// folder deeper each time. Out of the apps' folders, and by the person, anything may be moved.
