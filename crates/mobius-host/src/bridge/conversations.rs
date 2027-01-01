@@ -17,7 +17,7 @@ fn own_instructions(preferences: &Value) -> String {
 
 /// Told with a message sent from the Browser while a page is open. Without it a small model answered that it can't see
 /// "this page". Neither the address nor the title is here: both are the page's own words, and an address can hold a key.
-const PAGE_OPEN: &str = "The person is in the Browser with a web page open in front of them: \"this page\", \"here\", or an ask that names no other place is about that page, and you can see and use it. browser.read gives its words. To fill or press something on it, first browser.look, then browser.act. Never answer that you have no access to the page before trying.";
+const PAGE_OPEN: &str = "The person is in the Browser with a web page open in front of them: \"this page\", \"here\", or an ask that names no other place is about that page, and you can see and use it. browser.read gives its words. To fill or press something on it, first browser.look, then browser.act. It may be another page, or changed, since you last looked: look again for each new ask about it. Never answer that you have no access to the page before trying.";
 
 /// Whether the tab in front shows a web page. A private one is left to the person to speak of.
 fn page_is_open(tabs: &[(String, String, String, bool)], private: impl Fn(&str) -> bool) -> bool {

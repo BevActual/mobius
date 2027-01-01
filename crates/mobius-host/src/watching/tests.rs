@@ -301,3 +301,17 @@ fn what_is_asked_for_is_checked() {
         assert!(said.contains(says), "{bad}: {said}");
     }
 }
+
+#[test]
+fn a_workbook_left_out_is_the_one_the_title_names_and_never_a_guess() {
+    let books = ["Zq budget", "Zq budget 2027", "Visitors"].map(str::to_owned);
+    let of = |args: Value| with_workbook(&args, &books)["workbook"].clone();
+    assert_eq!(of(json!({ "kind": "cell", "title": "Zq budget total in B3 goes over 60" })), json!("Zq budget"));
+    assert_eq!(of(json!({ "kind": "row", "title": "the ZQ Budget 2027 gets a new row" })), json!("Zq budget 2027"));
+    assert_eq!(of(json!({ "kind": "cell", "title": "Visitors pass the Zq budget" })), Value::Null, "two are named");
+    assert_eq!(of(json!({ "kind": "cell", "title": "The total goes over 60" })), Value::Null);
+    assert_eq!(of(json!({ "kind": "cell", "title": "Visitors", "workbook": "zq budget" })), json!("zq budget"));
+    assert_eq!(of(json!({ "kind": "cell", "title": "Zq budget goes over 60", "workbook": "Zq" })), json!("Zq budget"), "there is none called Zq");
+    assert_eq!(of(json!({ "kind": "cell", "title": "The total", "workbook": "Gone" })), json!("Gone"), "said to be missing, by its name");
+    assert_eq!(of(json!({ "kind": "mail", "title": "Visitors" })), Value::Null);
+}
