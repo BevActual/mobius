@@ -549,6 +549,8 @@ pub struct Turn {
     runs_over: usize,
     /// Results of tools the model is sent cut, by call, so that the request fits its window.
     cuts: HashMap<String, String>,
+    /// The room an answer needs that the window had no more of, in tokens: 0 until one was cut short.
+    answer_needs: usize,
     /// The size of the last request, as this program counts it.
     sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
@@ -864,7 +866,7 @@ impl Engine {
             setup.reads.iter().filter(|(name, arguments)| !handed(name, arguments)).take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), answer_needs: 0, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -981,6 +983,9 @@ impl Engine {
                 if let Some(u) = &completion.usage {
                     turn.was_counted(u.input);
                     turn.used = turn.used.saturating_add(u.input.saturating_sub(u.cached)).saturating_add(u.output);
+                }
+                if let Some(step) = self.cut_short(core, turn, &completion) {
+                    return step;
                 }
                 if !completion.text.is_empty() {
                     turn.events.push(AgentEvent::Message { text: completion.text.clone() });

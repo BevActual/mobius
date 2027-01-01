@@ -3,9 +3,10 @@
 
 use super::{AgentEvent, Engine, Step, Turn};
 use crate::compaction::{self, Compaction};
-use crate::message::Message;
-use crate::provider::{ChatRequest, Completion, ProviderError};
+use crate::message::{Message, ToolCall};
+use crate::provider::{ChatRequest, Completion, ProviderError, StopReason};
 use mobius_core::core::Core;
+use serde_json::Value;
 use std::collections::HashMap;
 
 /// The least a conversation must hold, in tokens, for a summary of it to make a request shorter.
@@ -26,13 +27,32 @@ fn halved(content: &str) -> String {
     format!("{}\n[{} characters left out here: this was too long to take in with the rest. Ask for a smaller part if you need them]\n{}", &content[..head], content[head..tail].chars().count(), &content[tail..])
 }
 
-/// The messages with the results that were cut for this turn in place of the whole ones.
+/// Where the cut form of what a call was asked with is kept, beside the results, which go by the call alone.
+fn asked_with(call_id: &str) -> String {
+    format!("{call_id} asked with")
+}
+
+/// The longest thing a call was asked with (the text of a file it wrote), as it was sent: its name, and how long it is.
+fn longest_part(call: &ToolCall) -> Option<(&String, usize)> {
+    call.arguments.as_object()?.iter().map(|(k, v)| (k, v.as_str().map_or_else(|| v.to_string().len(), str::len))).max_by_key(|(_, n)| *n)
+}
+
+/// The messages with what was cut for this turn in place of the whole.
 pub(super) fn with_cuts(mut messages: Vec<Message>, cuts: &HashMap<String, String>) -> Vec<Message> {
     for m in &mut messages {
         if let Message::Tool { call_id, content, .. } = m
             && let Some(cut) = cuts.get(call_id).filter(|c| c.len() < content.len())
         {
             content.clone_from(cut);
+        }
+        if let Message::Assistant { tool_calls, .. } = m {
+            for call in tool_calls {
+                if let Some(cut) = cuts.get(&asked_with(&call.id))
+                    && let Some(name) = longest_part(call).map(|(name, _)| name.clone())
+                {
+                    call.arguments[name.as_str()] = Value::from(cut.as_str());
+                }
+            }
         }
     }
     messages
@@ -68,23 +88,47 @@ impl Engine {
     }
 
     /// The most a request may come to by the closer count: the window, less room for the answer.
-    fn holds(&self) -> usize {
+    fn holds(&self, turn: &Turn) -> usize {
         let window = self.budget.context_tokens;
-        window - (window / 12).clamp(400, 4_000)
+        window - (window / 12).clamp(400, 4_000).max(turn.answer_needs.min(window / 3))
     }
 
-    /// The last thing tried: what the tools just gave is cut, the longest first, until the request fits. Only what
+    /// The window was full before the model had written its call (a whole file, on a small window): the answer is let
+    /// go and asked for again with the room it needs. `None` when nothing can be made shorter: the model then hears
+    /// that the call was no good.
+    pub(super) fn cut_short(&self, core: &Core, turn: &mut Turn, answer: &Completion) -> Option<Step> {
+        let wrote: usize = answer.tool_calls.iter().map(|c| compaction::close_tokens(c.arguments.as_str().unwrap_or_default())).sum();
+        if turn.answer_needs > 0 || answer.stop != StopReason::Length || answer.tool_calls.iter().all(|c| c.arguments.is_object()) || !turn.early.calls.is_empty() {
+            return None;
+        }
+        turn.answer_needs = (wrote * 2).max(self.budget.context_tokens / 6);
+        let before = turn.counted;
+        if let Some(step) = self.make_room(core, turn, false) {
+            return Some(step);
+        }
+        let request = self.request(core, turn);
+        (compaction::close_count(&request.system, &request.messages, &request.tools) < before).then(|| self.call_model(core, turn))
+    }
+
+    /// The last thing tried: what the tools just gave is cut, the longest first, until the request fits, and then what
+    /// they were asked with: a large file just written is in the call, not in its result. Only what
     /// the model is sent is cut: the turn keeps the whole of it, to know later what was read where. Nothing else is
     /// left to shorten, and a request over the window ends the turn with the work half done.
     fn cut_to_fit(&self, core: &Core, turn: &mut Turn) {
         for _ in 0..MOST_CUTS {
             let request = self.request(core, turn);
-            if !turn.is_over(&request, self.holds()) {
+            if !turn.is_over(&request, self.holds(turn)) {
                 return;
             }
-            let longest = request.messages.iter().filter_map(|m| if let Message::Tool { call_id, content, .. } = m { Some((call_id, content)) } else { None }).max_by_key(|(_, c)| c.len());
+            let result = request.messages.iter().filter_map(|m| if let Message::Tool { call_id, content, .. } = m { Some((call_id.clone(), content.clone())) } else { None }).max_by_key(|(_, c)| c.len());
+            let longest = result.filter(|(_, c)| c.len() >= LEAST_CUT).or_else(|| {
+                let calls = request.messages.iter().flat_map(|m| if let Message::Assistant { tool_calls, .. } = m { tool_calls.as_slice() } else { &[] });
+                let (call, name, _) = calls.filter_map(|c| longest_part(c).map(|(name, n)| (c, name, n))).max_by_key(|(_, _, n)| *n)?;
+                let part = &call.arguments[name.as_str()];
+                Some((asked_with(&call.id), part.as_str().map_or_else(|| part.to_string(), str::to_owned)))
+            });
             match longest {
-                Some((id, content)) if content.len() >= LEAST_CUT => turn.cuts.insert(id.clone(), halved(content)),
+                Some((key, content)) if content.len() >= LEAST_CUT => turn.cuts.insert(key, halved(&content)),
                 _ => return,
             };
         }
@@ -104,7 +148,7 @@ impl Engine {
         let limit = self.budget.limit().max(fixed + self.budget.tail()).max(room);
         // Tables and drawings take far more of the window than the rough count says, and instructions that fill it alone
         // are not made smaller here.
-        let over = turn.is_over(&request, self.holds()) && compaction::close_count(&request.system, &[], &request.tools) < self.holds();
+        let over = turn.is_over(&request, self.holds(turn)) && compaction::close_count(&request.system, &[], &request.tools) < self.holds(turn);
         if !force && !over && size <= limit {
             return None;
         }
@@ -115,7 +159,7 @@ impl Engine {
         let pruned = Compaction { pruned_before: current.pruned_before.max(tail), ..current.clone() };
         let pruned_view = ChatRequest { messages: with_cuts(compaction::view(&turn.messages, Some(&pruned)), &turn.cuts), ..request };
         let pruned_size = compaction::tokens_of(&pruned_view.system, &pruned_view.messages, &pruned_view.tools);
-        if !force && pruned_size <= fixed + (limit - fixed) * 3 / 4 && !turn.is_over(&pruned_view, self.holds()) {
+        if !force && pruned_size <= fixed + (limit - fixed) * 3 / 4 && !turn.is_over(&pruned_view, self.holds(turn)) {
             turn.compaction = Some(pruned);
             return None;
         }

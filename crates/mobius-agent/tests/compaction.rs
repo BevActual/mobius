@@ -226,6 +226,41 @@ fn what_tools_just_gave_is_cut_so_the_next_request_fits_and_the_turn_keeps_the_w
     assert!(matches!(turn.messages().last(), Some(Message::Tool { content, .. }) if content.len() > 5_000), "only what the model is sent is cut");
 }
 
+/// A file of numbers as a model writes one.
+fn writes(bytes: usize) -> ToolCall {
+    let file: String = (0..).map(|i| format!("{}.{},", i * 7 % 900, i % 10)).take(bytes / 6).collect();
+    ToolCall { id: "w".into(), name: "demo.echo".into(), arguments: json!({ "path": "rooms/Home.json", "text": file }) }
+}
+
+#[test]
+fn a_large_file_just_written_does_not_end_the_turn_by_filling_the_window() {
+    let (mut core, engine) = setup(5);
+    core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+    let (mut turn, _) = engine.start(&core, Vec::new(), "draw the home", 1);
+    let step = engine.on_model(&mut turn, &mut core, Ok(Completion { text: String::new(), tool_calls: vec![writes(9_000)], stop: StopReason::ToolUse, usage: None }));
+    let r = request(&step);
+    assert!(close(r) <= 4_096, "{} tokens", close(r));
+    let asked = r.messages.iter().find_map(|m| if let Message::Assistant { tool_calls, .. } = m { tool_calls.first() } else { None }).unwrap();
+    assert_eq!(asked.arguments["path"], "rooms/Home.json");
+    assert!(asked.arguments["text"].as_str().unwrap().contains("characters left out here"));
+    assert!(format!("{:?}", turn.messages()).len() > 9_000, "only what the model is sent is cut");
+}
+
+#[test]
+fn a_call_cut_short_by_a_full_window_is_asked_for_again_with_more_room_and_only_once() {
+    let (mut core, engine) = setup(9);
+    numbers(&mut core, 6_000);
+    let (mut turn, _) = engine.start(&core, Vec::new(), "draw the home", 1);
+    let step = engine.on_model(&mut turn, &mut core, calls(&["demo.table"]));
+    let before = close(request(&step));
+    let short = || Ok(Completion { text: String::new(), tool_calls: vec![ToolCall { arguments: json!(format!("{{\"text\": \"{}", "0.0,7.1,".repeat(200))), ..writes(600) }], stop: StopReason::Length, usage: None });
+    let step = engine.on_model(&mut turn, &mut core, short());
+    assert!(close(request(&step)) < before, "{} of {before}", close(request(&step)));
+    assert!(!format!("{:?}", turn.messages()).contains("\"w\""), "the half call is not kept");
+    engine.on_model(&mut turn, &mut core, short());
+    assert!(format!("{:?}", turn.messages()).contains("\"w\""), "the second time the model is told");
+}
+
 #[test]
 fn a_result_that_fits_is_never_cut() {
     let (mut core, engine) = setup(5);
