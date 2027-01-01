@@ -192,7 +192,7 @@ test('two copies of a model do the mail test, side by side, and the results stay
   await shot('test-in-use');
   // Settings says the same, with how it did.
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   const row = shell().locator('[data-setting="model.jobs.mail-model"]');
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText(`It got ${kept.results[1]!.right} of 76 right in Lab’s test.`);
