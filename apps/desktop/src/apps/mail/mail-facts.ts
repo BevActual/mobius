@@ -18,10 +18,12 @@ const NUMBER = '\\d{1,3}(?:[,.\\u00a0 ]\\d{3})*(?:[.,]\\d{2})?(?![\\d%])|\\d+(?:
 const CODE = 'USD|EUR|GBP|CAD|AUD|CHF|SEK|NOK|DKK|PLN|JPY';
 const SUM = new RegExp(`(?<![\\w.])(?:(?:US|CA|AU|A|C)?[$€£¥]\\s?(?:${NUMBER})|(?:${CODE})\\s(?:${NUMBER})|(?:${NUMBER})\\s?(?:€|£|(?:${CODE})\\b))`, 'g');
 
+/** How far a sentence is looked for on each side, so a statement of thousands of lines opens as fast as a short email. */
+const REACH = 600;
 /** Where the sentence, the line of a list, or the part of a sentence that a fact stands in begins and ends. */
 function around(text: string, from: number, to: number): [number, number] {
-  const before = text.slice(0, from), after = text.slice(to);
-  const start = Math.max(0, ...[...before.matchAll(/[.!?;](?=["'”’)]*\s)["'”’)]*\s+|\n\s*\n|\n(?=\s*(?:[-•*·–]|\d+[.)])\s)|,\s+(?:and|then|but)\s+/g)].map((m) => m.index + m[0].length));
+  const base = Math.max(0, from - REACH), before = text.slice(base, from), after = text.slice(to, to + REACH);
+  const start = base + Math.max(0, ...[...before.matchAll(/[.!?;](?=["'”’)]*\s)["'”’)]*\s+|\n\s*\n|\n(?=\s*(?:[-•*·–]|\d+[.)])\s)|,\s+(?:and|then|but)\s+/g)].map((m) => m.index + m[0].length));
   const end = /[.!?;](?=["'”’)]*(?:\s|$))|\n\s*\n|\n\s*(?:[-•*·–]|\d+[.)])\s|,\s+(?:and|then|but)\s/.exec(after);
   // Mail cuts its lines anywhere; a short line is one of its own ("Hotel: €280"), unless the one before it was cut there.
   const line = after.indexOf('\n'), whole = text.lastIndexOf('\n', from - 1) + 1, cut = whole > 0 && whole - 1 - (text.lastIndexOf('\n', whole - 2) + 1) >= 55;
@@ -92,8 +94,11 @@ export function factsIn(body: string, sent: Date, cities: ReadonlyMap<string, re
   const seen = new Set<string>();
   const all = [...times, ...days].sort((a, b) => a.start.localeCompare(b.start) || a.from - b.from).filter((d) => { const key = `${d.start} ${d.about}`; return !seen.has(key) && seen.add(key); });
   const amounts = [...text.matchAll(SUM)].filter((m) => !inQuote(m.index)).map((m) => ({ from: m.index, to: m.index + m[0].length }));
-  const sums = amounts.map((m): SumFact => { const f = fact(m, amounts); return { ...f, near: /(?:\b(?:about|around|roughly|approximately|up to|under|over|from|at least|at most))\s*$/i.exec(text.slice(Math.max(0, m.from - 16), m.from))?.[0].trim().toLowerCase() ?? '', total: /\b(?:total|altogether|in all|amount due|to pay)\b/i.test(f.about) }; });
-  return { days: all.slice(0, MOST), sums: [...sums.filter((s) => !s.total), ...sums.filter((s) => s.total)].filter((s, i, list) => list.findIndex((o) => o.words === s.words && o.about === s.about) === i).slice(0, MOST), ...citiesIn(text, cities, inQuote) };
+  const told = new Set<string>();
+  const sums = amounts.map((m, i): SumFact => { const f = fact(m, amounts.slice(Math.max(0, i - 1), i + 2)); return { ...f, near: /(?:\b(?:about|around|roughly|approximately|up to|under|over|from|at least|at most))\s*$/i.exec(text.slice(Math.max(0, m.from - 16), m.from))?.[0].trim().toLowerCase() ?? '', total: /\b(?:total|altogether|in all|amount due|to pay)\b/i.test(f.about) }; });
+  // What it comes to is kept, however many amounts come before it.
+  const once = sums.filter((s) => { const key = `${s.words} ${s.about}`; return !told.has(key) && told.add(key); }), totals = once.filter((s) => s.total).slice(0, MOST);
+  return { days: all.slice(0, MOST), sums: [...once.filter((s) => !s.total).slice(0, MOST - totals.length), ...totals], ...citiesIn(text, cities, inQuote) };
 }
 
 /** Whether laying it out says more at a glance than the email does: three things at least, of more than one kind, or a way between two cities. */
