@@ -284,7 +284,7 @@ export function mediaCalls(): MediaBridge {
       meterChain: (trackId) => call('music', 'meterChain', [trackId], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       stop: () => call('music', 'stop', [], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       seek: (beat) => call('music', 'seek', [beat], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
-      render: (path, name, song, format) => call('music', 'render', [path, name, song ?? null, format ?? 'wav32'], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
+      render: (path, name, song, format, shape) => call('music', 'render', [path, name, song ?? null, format ?? 'wav32', ...(shape ? [shape] : [])], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       freeze: (path, trackId, song) => call('music', 'freeze', [path, trackId, song ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       plugins: (fresh) => call('music', 'plugins', [fresh ?? false], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),
       pluginStart: (fx, file, id, state) => call('music', 'pluginStart', [fx, file, id, state ?? null], () => ({ ok: false as const, message: 'Music\'s engine is not available.' })),

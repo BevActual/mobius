@@ -2553,9 +2553,18 @@ fn placed(song: &Song, audio_track: bool, audio: Option<&crate::song::Audio>) ->
 /// How many frames a render of the whole song makes: to its end and its tail.
 #[must_use]
 pub fn song_frames(song: &Song, sample_rate: u32) -> usize {
+    ((seconds_of(song, sample_rate) + RENDER_TAIL) * f64::from(sample_rate)).ceil() as usize
+}
+
+/// How many frames the song's bars take, without a tail: how long it is as a loop.
+#[must_use]
+pub fn bars_frames(song: &Song, sample_rate: u32) -> usize {
+    (seconds_of(song, sample_rate) * f64::from(sample_rate)).round() as usize
+}
+
+fn seconds_of(song: &Song, sample_rate: u32) -> f64 {
     let line: Vec<(f64, f64)> = song.main_auto_of("tempo").iter().map(|p| (p.beat, p.value)).collect();
-    let seconds = Clock::with_tempo_line(sample_rate, song.tempo, &line).seconds_of_beat(song.beats()) + RENDER_TAIL;
-    (seconds * f64::from(sample_rate)).ceil() as usize
+    Clock::with_tempo_line(sample_rate, song.tempo, &line).seconds_of_beat(song.beats())
 }
 
 /// The whole song as stereo sound, from its start to its end and its tail.

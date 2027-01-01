@@ -1,0 +1,138 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 0,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Shards",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "plate",
+    "decay": 0.3,
+    "material": 0.6,
+    "hardness": 0.9,
+    "position": 0.3,
+    "noise": 0.4,
+    "noiseTone": 0.8,
+    "noiseLength": 0.05,
+    "vary": 0
+   },
+   "volume": 0.6,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Shards",
+     "notes": [
+      {
+       "pitch": 79,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.9
+      },
+      {
+       "pitch": 86,
+       "start": 0.03,
+       "length": 0.1,
+       "velocity": 0.7
+      },
+      {
+       "pitch": 91,
+       "start": 0.07,
+       "length": 0.1,
+       "velocity": 0.6
+      },
+      {
+       "pitch": 83,
+       "start": 0.13,
+       "length": 0.1,
+       "velocity": 0.5
+      },
+      {
+       "pitch": 94,
+       "start": 0.19,
+       "length": 0.1,
+       "velocity": 0.4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Crack",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 4200,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0.3,
+    "filterAttack": 0.001,
+    "filterDecay": 0.12,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.001,
+    "decay": 0.12,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 0.7,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Crack",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.9,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
