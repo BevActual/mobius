@@ -69,7 +69,8 @@
 .dk-rows[data-all] { margin-inline: -10px; padding-inline: 10px; max-height: min(420px, 48vh); overflow-y: auto; }
 .dk-needs .dk-rows > li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
 .dk-need { display: flex; align-items: center; gap: 6px; }
-.dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0; border: 0; border-radius: 8px; background: none; }
+/* Its light under the pointer goes past the icon, which stays in line with the heading. */
+.dk .dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; margin-left: -10px; padding: 0 0 0 10px; border: 0; border-radius: 8px; background: none; }
 .dk-two { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 20px; }
 .dk-two > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-two b, .dk-work b { font-weight: 550; }

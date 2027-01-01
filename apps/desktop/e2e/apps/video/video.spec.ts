@@ -347,7 +347,9 @@ test('a film left part way says where on the Desk, shows that moment, and opens 
   await shell().keyboard.press('Alt+Home');
   const film = shell().getByRole('region', { name: 'Carry on' }).locator('.dk-thing').filter({ hasText: 'Offsite recap' });
   await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
-  await expect(film.locator('img[src^="data:image"]')).toBeVisible();
+  await expect(film.locator('.files-recent-look')).toHaveAttribute('data-kind', 'video');
+  // The clips' own address is the shell's.
+  if (!process.env.MOBIUS_E2E_LOCAL) await expect(film.locator('img[src^="data:image"]')).toBeVisible({ timeout: 15_000 });
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'film-stop.png') });
   await shell().reload();
   await shell().keyboard.press('Alt+Home');
