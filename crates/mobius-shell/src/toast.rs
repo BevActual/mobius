@@ -4,8 +4,6 @@
 //! registers Mobius under its identifier. A build run from a cargo target directory has no shortcut, so it registers
 //! its own id here, under HKCU\Software\Classes\AppUserModelId (how an app with no shortcut names its toasts), and
 //! sends under that; without one its toasts would say "Windows PowerShell".
-//!
-//! The system's own sound is "Default" on Windows and "default" elsewhere; the wrong one is silence.
 use std::path::Path;
 
 /// The app id a build run from a cargo target directory sends its toasts under.
@@ -49,17 +47,30 @@ fn register_source_build() -> bool {
     set("DisplayName", SOURCE_BUILD_NAME) && set("IconUri", &icon.display().to_string())
 }
 
-/// Shows one notice. On Windows a source build that could not register its id sends under PowerShell's.
+/// Shows one notice, and says when it is clicked. A source build that could not register its id sends under
+/// PowerShell's.
+#[cfg(windows)]
+pub fn show(identifier: &str, notice: &mobius_host::notify::Notice, clicked: impl Fn() + Send + 'static) {
+    use tauri_winrt_notification::{Sound, Toast};
+    let id = app_id(identifier).unwrap_or_else(|| Toast::POWERSHELL_APP_ID.to_owned());
+    let (title, body, sound) = (notice.title.clone(), notice.body.clone(), (!notice.silent).then_some(Sound::Default));
+    std::thread::spawn(move || {
+        let toast = Toast::new(&id).title(&title).text2(&body).sound(sound).on_activated(move |_| {
+            clicked();
+            Ok(())
+        });
+        let _ = toast.show();
+    });
+}
+
+/// Shows one notice. Clicks are not passed on here.
+#[cfg(not(windows))]
 #[cfg_attr(target_os = "linux", allow(unused_variables))]
-pub fn show(identifier: &str, notice: &mobius_host::notify::Notice) {
+pub fn show(identifier: &str, notice: &mobius_host::notify::Notice, _clicked: impl Fn() + Send + 'static) {
     let mut toast = notify_rust::Notification::new();
     toast.summary(&notice.title).body(&notice.body).auto_icon();
     if !notice.silent {
-        toast.sound_name(if cfg!(windows) { "Default" } else { "default" });
-    }
-    #[cfg(windows)]
-    if let Some(id) = app_id(identifier) {
-        toast.app_id(&id);
+        toast.sound_name("default");
     }
     // macOS sends a notice for an app it knows; a source build is not one, so it borrows the Terminal's name.
     #[cfg(target_os = "macos")]

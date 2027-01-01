@@ -47,7 +47,7 @@ impl Bridge {
                     return Ok(json!({ "ok": true, "shown": false }));
                 }
                 let app = arg(2).as_str().unwrap_or("calendar").to_owned();
-                Ok(json!({ "ok": true, "shown": self.tell_for(&app, title, body) }))
+                Ok(json!({ "ok": true, "shown": self.tell_for(&app, title, body, arg(3).as_object().map(|o| Value::Object(o.clone()))) }))
             }
             ("share", "status") => Ok(self.mcp_server.status()),
             ("share", "token") => Ok(self.mcp_server.reveal_token().map_or(Value::Null, Value::String)),

@@ -131,7 +131,7 @@ impl Bridge {
     }
 
     /// The window was brought to the front. If that follows closely on a notice about a conversation, the person most likely
-    /// came for it (the system does not tell us a notice was clicked), so the window is told to open it.
+    /// came for it (not every system tells us a notice was clicked), so the window is told to open it.
     pub fn window_activated(&self, within: Duration) {
         let found = lock(&self.last_notice).take();
         if let Some((conversation, at)) = found
@@ -141,12 +141,26 @@ impl Bridge {
         }
     }
 
+    /// What a click on a notice does: its conversation or its thing opens.
+    pub(super) fn on_click(&self, conversation: Option<String>, open: Option<Value>) -> Box<dyn Fn() + Send> {
+        let (emit, last) = (self.emit.clone(), self.last_notice.clone());
+        Box::new(move || {
+            // Known for certain, so coming to the window after it needs no guess.
+            lock(&last).take();
+            if let Some(c) = &conversation {
+                emit("mobius:open-conversation", json!(c));
+            } else if let Some(open) = &open {
+                emit("mobius:open-notice", open.clone());
+            }
+        })
+    }
+
     /// Shows a notice; while testing it is recorded instead, because a test window never has the focus and nobody is watching.
-    /// Tells something for an app, as the person chose for it; false when it was not shown.
-    pub(super) fn tell_for(&self, app: &str, title: String, body: String) -> bool {
+    /// Tells something for an app, as the person chose for it; false when it was not shown. `open` is what it is about.
+    pub(super) fn tell_for(&self, app: &str, title: String, body: String, open: Option<Value>) -> bool {
         let prefs = lock(&self.preferences).get();
         let told = notify::of_app(&prefs, app)
-            .map(|silent| Notice { kind: "reminder", title, body, conversation: None, silent })
+            .map(|silent| Notice { kind: "reminder", title, body, conversation: None, open, silent })
             .and_then(|n| notify::hush(n, notify::quiet_now(&prefs)));
         if let Some(notice) = &told {
             self.tell(notice);
@@ -164,7 +178,7 @@ impl Bridge {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
             lock(&self.notices).push(notice.to_json());
         } else if let Some(d) = self.dialogs.get() {
-            d.show_notice(notice);
+            d.show_notice(notice, self.on_click(notice.conversation.clone(), notice.open.clone()));
         }
     }
 

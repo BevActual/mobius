@@ -611,8 +611,9 @@ pub trait Dialogs: Send + Sync {
     fn cancel_download(&self, path: &Path);
     /// Whether a Mobius window has the focus; notices are for when it does not.
     fn window_focused(&self) -> bool;
-    /// Tell the person something, outside the window.
-    fn show_notice(&self, notice: &Notice);
+    /// Tell the person something, outside the window. `clicked` is for where the system says that it was: it opens what
+    /// the notice is about, and the window is brought forward after it.
+    fn show_notice(&self, notice: &Notice, clicked: Box<dyn Fn() + Send>);
     /// How long nobody has touched the computer, in any program.
     fn idle(&self) -> Duration {
         Duration::ZERO
@@ -682,7 +683,7 @@ pub struct Bridge {
     engine: std::sync::OnceLock<String>,
     endpoints: Mutex<crate::model::endpoints::Endpoints>,
     archive: Mutex<mobius_store::archive::Archive>,
-    last_notice: Mutex<Option<(String, std::time::Instant)>>,
+    last_notice: Arc<Mutex<Option<(String, std::time::Instant)>>>,
     /// The words of the newest letters, which never change, so Second look reads each file once and not at every pause.
     letters: Mutex<std::collections::HashMap<String, String>>,
     models: OnceLock<Arc<crate::model::models::Models>>,
@@ -1048,7 +1049,7 @@ impl Bridge {
             endpoints: Mutex::new(crate::model::endpoints::Endpoints::open(data_dir.join("endpoints.json"), secrets.clone())),
             engine: std::sync::OnceLock::new(),
             archive: Mutex::new(mobius_store::archive::Archive::open(data_dir.join("archive.json"))),
-            last_notice: Mutex::new(None),
+            last_notice: Arc::default(),
             letters: Mutex::default(),
             models: OnceLock::new(),
             sorter: crate::apps::lab::job::JobModel::new(model_memory.clone()),
@@ -1583,6 +1584,13 @@ impl Bridge {
                 Ok(Value::Null)
             }
             "notices" => Ok(Value::Array(lock(&self.notices).clone())),
+            // The last one shown, clicked.
+            "clickNotice" => {
+                let last = lock(&self.notices).last().cloned().unwrap_or(Value::Null);
+                let conversation = last.get("conversation").and_then(Value::as_str).map(str::to_owned);
+                self.on_click(conversation, last.get("open").filter(|o| !o.is_null()).cloned())();
+                Ok(Value::Null)
+            }
             "awake" => Ok(json!(lock(&self.keep_awake).as_ref().is_some_and(KeepAwake::is_holding))),
             "probe" => {
                 let name = arg(0).as_str().ok_or_else(|| BridgeError::Invalid("a name is needed".into()))?;

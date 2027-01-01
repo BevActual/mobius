@@ -11,12 +11,14 @@ pub struct Notice {
     pub body: String,
     /// The conversation to open when the notice is clicked.
     pub conversation: Option<String>,
+    /// What an app's own notice is about, as the window gave it: the window opens it when the notice is clicked.
+    pub open: Option<Value>,
     pub silent: bool,
 }
 
 impl Notice {
     pub fn to_json(&self) -> Value {
-        json!({ "kind": self.kind, "title": self.title, "body": self.body, "conversation": self.conversation, "silent": self.silent })
+        json!({ "kind": self.kind, "title": self.title, "body": self.body, "conversation": self.conversation, "open": self.open, "silent": self.silent })
     }
 }
 
@@ -53,23 +55,23 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
             let tool = event.get("tool").and_then(Value::as_str)?;
             // Auto counting down before it sends or deletes: it goes ahead on its own unless stopped.
             if event.get("countdown_ms").is_some_and(Value::is_u64) {
-                return Some(Notice { kind: "needs-you", title: AHEAD.into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, silent });
+                return Some(Notice { kind: "needs-you", title: AHEAD.into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, open: None, silent });
             }
-            Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, silent })
+            Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, open: None, silent })
         }
         // A question waits for you as an approval does. Only that there is one is said, never the question itself.
-        "question" if flag(prefs, "notifyNeedsYou") => Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: "It has a question for you.".into(), conversation, silent }),
+        "question" if flag(prefs, "notifyNeedsYou") => Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: "It has a question for you.".into(), conversation, open: None, silent }),
         // A scheduled request ran on its own, maybe with the window closed and Mobius in the tray: its result waits
         // to be looked at, and any changes to be kept or discarded.
         "done" if flag(prefs, "notifyFinished") && scheduled => {
-            Some(Notice { kind: "finished", title: "A scheduled request is ready".into(), body: "Open Mobius to review what it did.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "A scheduled request is ready".into(), body: "Open Mobius to review what it did.".into(), conversation, open: None, silent })
         }
         "failed" if flag(prefs, "notifyFinished") && scheduled => {
-            Some(Notice { kind: "finished", title: "A scheduled request stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "A scheduled request stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, open: None, silent })
         }
-        "done" if flag(prefs, "notifyFinished") => Some(Notice { kind: "finished", title: "Mobius finished".into(), body: "Your request is done.".into(), conversation, silent }),
+        "done" if flag(prefs, "notifyFinished") => Some(Notice { kind: "finished", title: "Mobius finished".into(), body: "Your request is done.".into(), conversation, open: None, silent }),
         "failed" if flag(prefs, "notifyFinished") => {
-            Some(Notice { kind: "finished", title: "Mobius stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "Mobius stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, open: None, silent })
         }
         _ => None,
     }
@@ -121,7 +123,7 @@ pub fn decide_download_notice(before: Option<&Value>, after: &Value, prefs: &Val
     }
     let name = after.get("name").and_then(Value::as_str)?;
     let body: String = if name.chars().count() > MAX_BODY { format!("{}…", name.chars().take(MAX_BODY - 1).collect::<String>()) } else { name.to_owned() };
-    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, silent })
+    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, open: None, silent })
 }
 
 /// Entries of a download list by id, for comparing one list with the next.

@@ -249,7 +249,7 @@ impl Bridge {
                     if let Some(bridge) = rules.upgrade()
                         && !bridge.focused()
                     {
-                        bridge.tell_for("money", "Finance".into(), "Something you asked to be told about has happened.".into());
+                        bridge.tell_for("money", "Finance".into(), "Something you asked to be told about has happened.".into(), Some(json!({ "app": "open", "id": "money" })));
                     }
                 }
                 std::thread::sleep(crate::apps::money::runs::every());

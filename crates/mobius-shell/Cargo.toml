@@ -42,11 +42,10 @@ http = "1"
 # The interface's files, which build.rs puts in the program (MIT or BSD-3-Clause; MIT or Apache-2.0).
 brotli-decompressor = "6"
 percent-encoding = "2"
-# Work away from the main thread (MIT), choosing files (MIT), shortcuts from anywhere and notices (MIT or Apache-2.0).
+# Work away from the main thread (MIT), choosing files (MIT), and shortcuts from anywhere (MIT or Apache-2.0).
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 global-hotkey = "0.8"
-notify-rust = "4.17"
 arboard = "3"
 zeroize = "1"
 # Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
@@ -72,9 +71,13 @@ cef-dll-sys = "156.3"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console", "Win32_System_WinRT", "Win32_System_SystemInformation", "Foundation", "Security_Credentials_UI"] }
 # What Windows Hello answers with (src/away.rs). Already in the build.
 windows-future = "0.2"
+# Notices (src/toast.rs). MIT or Apache-2.0.
+tauri-winrt-notification = "0.7"
 
 # The system web view, WKWebView or WebKitGTK (MIT or Apache-2.0): src/native/view.rs.
 [target.'cfg(not(windows))'.dependencies]
+# Notices (src/toast.rs). MIT or Apache-2.0.
+notify-rust = "4.17"
 wry = { version = "0.58", default-features = false, features = ["os-webview", "linux-body", "x11"] }
 
 # A screen without its menu bar and Dock (src/native/window.rs).

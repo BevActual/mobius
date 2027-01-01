@@ -35,7 +35,7 @@ All windows are made in one folder of the shell (`src/native/`, step 5), so chan
 | The interface's files | Tauri's generated code | the built interface embedded by our own build script, with the same Content-Security-Policy |
 | Tray and menus | `tauri::tray`, `tauri::menu` | `tray-icon` and `muda` (MIT/Apache-2.0) |
 | Shortcuts from anywhere | plugin | `global-hotkey` (MIT/Apache-2.0) |
-| Notices | plugin (not on Windows) | `notify-rust` (MIT/Apache-2.0) on every system |
+| Notices | plugin (not on Windows) | `tauri-winrt-notification` on Windows, which tells when one is clicked, and `notify-rust` elsewhere (both MIT/Apache-2.0) |
 | Choosing files | plugin | `rfd` (MIT) |
 | One Mobius at a time | plugin | our own, with the same names as today |
 | Background work | `tauri::async_runtime` | `tokio` (MIT) |

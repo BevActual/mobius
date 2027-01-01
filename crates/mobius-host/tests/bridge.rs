@@ -236,7 +236,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -774,7 +774,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -901,7 +901,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             self.0.focused.load(std::sync::atomic::Ordering::SeqCst)
         }
-        fn show_notice(&self, notice: &mobius_host::notify::Notice) {
+        fn show_notice(&self, notice: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {
             self.0.shown.lock().unwrap().push(notice.title.clone());
         }
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {

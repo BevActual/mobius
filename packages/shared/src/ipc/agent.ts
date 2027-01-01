@@ -440,7 +440,7 @@ export interface AgentBridge {
   };
   /** The Calendar app. Only the Tauri shell has it. */
   /** What an app has to say, told by the system while Mobius is in the background, as chosen for that app. */
-  notices?: { remind(title: string, body: string, app?: NoticeApp): Promise<{ ok: true; shown: boolean } | NotesFailure> };
+  notices?: { remind(title: string, body: string, app?: NoticeApp, /** What it is about (the window's own `HubTarget`), given back to `onOpen`. */ open?: object): Promise<{ ok: true; shown: boolean } | NotesFailure>; /** An app's notice was clicked. */ onOpen(listener: (open: object) => void): () => void };
   /** The Skills app. Only the Tauri shell has it. */
   skills?: {
     list(): Promise<SkillInfo[] | NotesFailure>;

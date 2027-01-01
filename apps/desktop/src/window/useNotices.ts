@@ -26,7 +26,7 @@ export function useNotices(preferences: PreferencesSettings): void {
       const book = mailNoticesFrom === 'everyone' ? null : await window.mobius.contacts?.list().catch(() => null);
       const people = mailNoticesFrom === 'everyone' ? null : new Set((Array.isArray(book) ? book : []).flatMap((c) => c.emails.map((e) => e.value.trim().toLowerCase())));
       const said = mailSaid(inbox, before, people);
-      if (said) void tell(said.title, said.body, 'mail').catch(() => undefined);
+      if (said) void tell(said.title, said.body, 'mail', said.open).catch(() => undefined);
     };
     // One after another, or two that cross would both call the same mail new.
     const again = () => { running = running.then(look, look); };
@@ -50,7 +50,7 @@ export function useNotices(preferences: PreferencesSettings): void {
         if (gone) return;
         const said = messagesSaid(all, before, messagesPrefs().muted, now.current.messagesNoticesFrom === 'direct');
         for (const c of all) before.set(conversationKey(c.account, c.id), { unread: c.unread, mentions: c.mentions });
-        if (said && !document.hasFocus()) void tell(said.title, said.body, 'messages').catch(() => undefined);
+        if (said && !document.hasFocus()) void tell(said.title, said.body, 'messages', said.open).catch(() => undefined);
       } catch { /* looked at again in a minute */ } finally { busy = false; }
     };
     const off = [api.onChanged(() => void look())];

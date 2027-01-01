@@ -96,7 +96,8 @@ you, and when a request finishes. **Quiet hours** holds all of them back between
 | **Browser** | A download finishes |
 | **Finance** | Something you asked to be told about happens |
 
-A notice names who wrote, never what they wrote.
+A notice names who wrote, never what they wrote. On Windows, clicking one opens what it is about: the email, the
+conversation, the task or the event.
 
 **Keep the computer awake while working** (Settings ›
 General) stops the computer sleeping while Mobius is working on a request: while it is plugged in, always, or never. It

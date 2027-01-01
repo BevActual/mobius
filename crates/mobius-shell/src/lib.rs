@@ -150,8 +150,13 @@ impl Dialogs for SystemDialogs {
     fn window_focused(&self) -> bool {
         front::is(&self.window)
     }
-    fn show_notice(&self, notice: &mobius_host::notify::Notice) {
-        toast::show(native::IDENTIFIER, notice);
+    fn show_notice(&self, notice: &mobius_host::notify::Notice, clicked: Box<dyn Fn() + Send>) {
+        let handle = self.handle.clone();
+        toast::show(native::IDENTIFIER, notice, move || {
+            clicked();
+            let app = handle.clone();
+            let _ = handle.run_on_main_thread(move || tray::show_main(&app));
+        });
     }
     fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
         Box::new(awake::SystemBlocker::new())

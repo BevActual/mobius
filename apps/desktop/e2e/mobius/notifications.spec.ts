@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, holdingAwake, launch, recordedNotices, startFixture, type Fixture, type Launched, openSettings, goToSection } from '../harness';
+import { choose, clickNotice, holdingAwake, launch, recordedNotices, startFixture, type Fixture, type Launched, openSettings, goToSection } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
@@ -110,6 +110,18 @@ test('each app tells with a sound, without one or not at all, and mail names who
   });
   await expect.poll(async () => (await notices()).at(-1)).toMatchObject({ title: 'Ana Ruiz', body: 'New mail', silent: true });
   expect(JSON.stringify(await notices())).not.toContain('secret');
+});
+
+test('a notice that is clicked opens what it is about, with Settings out of the way', async () => {
+  await start([]);
+  await shell().evaluate(() => window.mobius.tasks!.add('Inbox', 'Call Ana', null));
+  await openPage('Notifications', 'By app');
+  await shell().evaluate(() => window.mobius.notices!.remind('Call Ana', 'Due now', 'tasks', { app: 'tasks', list: 'Inbox', task: 'Call Ana' }));
+  await expect(page()).toBeVisible();
+  await clickNotice(mobius!.app);
+  await expect(page()).toHaveCount(0);
+  await expect(shell().locator('.tasks-page')).toContainText('Call Ana');
+  await expect(shell().locator('.tasks-page').getByRole('heading', { level: 1 })).toContainText('Inbox');
 });
 
 test('a finished download is announced ', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {

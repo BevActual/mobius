@@ -118,7 +118,8 @@ export function agentCalls(): AgentBridge {
       onChanged: (listener) => on<{ name: string | null; by: string }>('mobius:skills-changed', listener),
     },
     notices: {
-      remind: (title, body, app) => call('notices', 'remind', [title, body, app ?? 'calendar'], () => ({ ok: true as const, shown: false })),
+      remind: (title, body, app, open) => call('notices', 'remind', [title, body, app ?? 'calendar', open ?? null], () => ({ ok: true as const, shown: false })),
+      onOpen: (listener) => on<object>('mobius:open-notice', listener),
     },
     research: {
       list: () => call('research', 'list', [], () => []),

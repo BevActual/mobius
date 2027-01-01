@@ -539,6 +539,9 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
 /** The notices the app would have shown (the test window never has the focus, so they are recorded instead). */
 export const recordedNotices = <T = unknown>(app: AppHandle): Promise<T[]> => testHook<T[]>(app, 'notices', []);
 
+/** Clicks the last notice recorded, as the system does where it tells of clicks. */
+export const clickNotice = (app: AppHandle): Promise<void> => testHook<void>(app, 'clickNotice', []);
+
 /** Whether the app is holding the computer awake. */
 export const holdingAwake = (app: AppHandle): Promise<boolean> => testHook<boolean>(app, 'awake', []);
 
