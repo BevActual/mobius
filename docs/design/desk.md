@@ -50,7 +50,10 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   asking. A row of Needs you with something to see first (an email, a reply ready to go, what a job changed, what a thread
   wants to do) opens where it is: who it goes to, its words or its files, and the buttons that finish it. The other rows
   step out and give it their room, so nothing else on the Desk moves, and come back when it is done or closed (Esc, the
-  cross or its name). Words Mobius wrote are changed there, behind Edit. Open goes to the thing itself. Carry on starts with what was used last. The top cards are as tall
+  cross or its name). Words Mobius wrote are changed there, behind Edit. Open goes to the thing itself. Carry on starts with what was used last, and
+  says where you stopped in it ("Pricing: … first ten people", "Slide 3 of 12", "Page 40 of 96"): it opens there, after a
+  restart too. What is said is kept on this computer (`src/common/pages/where-stopped.ts`), never for a locked note, and
+  nothing is said of a thing at its start. The top cards are as tall
   as what they hold, so none stands half empty. A card shows what is inside: words, a first page, a picture, a song's
   tracks, a home's plan (an app says how its files are drawn in `src/covers.ts`). Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be

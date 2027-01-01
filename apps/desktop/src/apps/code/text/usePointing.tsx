@@ -1,6 +1,7 @@
 /** Pointing at the text, finding and replacing, and going to a line. */
 import { segmentStart } from '../code-wrap';
-import { type MouseEvent as ReactMouseEvent, useEffect } from 'react';
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef } from 'react';
+import { keptView } from '../../../common/pages/doc-places';
 import { IS_MAC, type FindOptions, findAll, replacement } from '../code-edit';
 import { lineStarts, lineEnd, colAt, cursor, wordAt, lineOf, normalize, replaceSpans } from '../code-doc';
 import { offsetOf } from '../code-lsp';
@@ -13,7 +14,7 @@ export function usePointing(w: WithTyping, later: Later) {
   const {
     content, doc, geo, LINE, cw, TAB, hintsRef, hoverTimer, setHover, complete, completeAsk, setComplete, sig, sigAsk, sigTimer,
     setSig, smart, input, place, foldAt, primary, setFound, redraw, reveal, apply, setBar, history, openAround, jump,
-    lsp, path,
+    lsp, path, code,
   } = w;
   // —— The pointer ——
   const posAt = (clientX: number, clientY: number): number => {
@@ -151,8 +152,13 @@ export function usePointing(w: WithTyping, later: Later) {
 
   // —— Language smarts ——
   // A place sent from elsewhere (go to definition, the Problems panel): the cursor goes there once its file is open.
+  // A file opened again is at the line it was left on, without taking the keys.
+  const openedAs = useRef('');
   useEffect(() => {
-    const p = lsp?.takePending(path);
+    const sent = lsp?.takePending(path), file = `${code.project}/${path}`, fresh = openedAs.current !== file;
+    openedAs.current = file;
+    const left = !sent && fresh && doc.current.sels.every((s) => s.anchor === 0 && s.head === 0) ? keptView<[number, number]>(`code:${file}`) : null;
+    const p = sent ?? (left && left[0] + left[1] > 0 ? { line: left[0], character: left[1] } : null);
     if (!p) return;
     const st = lineStarts(doc.current.text);
     const at = offsetOf(st, doc.current.text.length, p.line, p.character);
@@ -160,7 +166,7 @@ export function usePointing(w: WithTyping, later: Later) {
     doc.current = { ...doc.current, sels: [cursor(at)], primary: 0 };
     openAround(lineOf(st, at));
     redraw();
-    input.current?.focus({ preventScroll: true });
+    if (sent) input.current?.focus({ preventScroll: true });
     requestAnimationFrame(() => reveal(true));
   }, [path, lsp?.pendingVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const placeOf = (at: number): [number, number] => {

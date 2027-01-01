@@ -27,9 +27,9 @@ function keep(key: string, cover: Cover) {
 }
 
 /** A file's picture, drawn once it is in view and again when the file changes; undefined until there is one, null when there is nothing to show. */
-export function useCover(kind: CoverKind | FileCover, path: string, modified: number, /** The other way being tried that the file is read from (`NotePage.way`). */ way?: string): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
+export function useCover(kind: CoverKind | FileCover, path: string, modified: number, /** The other way being tried that the file is read from (`NotePage.way`). */ way?: string, /** Drawn from here (`drawFile`), not from its start. */ from?: string): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
   const ref = useRef<HTMLSpanElement>(null);
-  const key = `${kind}/${path}`;
+  const key = `${kind}/${path}${from ? `#${from}` : ''}`;
   const [seen, setSeen] = useState(false);
   const [, again] = useState(0);
   useEffect(() => {
@@ -48,13 +48,13 @@ export function useCover(kind: CoverKind | FileCover, path: string, modified: nu
         const now = drawn.get(key);
         if (!live || (now?.modified === modified && now.way === way)) return;
         const draw = kind === 'picture' || kind === 'pdf' || kind === 'video'
-          ? import('./file-cover').then((m) => m.drawFile(kind, path))
+          ? import('./file-cover').then((m) => m.drawFile(kind, path, Number(from) || 0))
           : kind === 'own' ? import('./app-covers').then((m) => m.drawOwn(path))
           : import('./work-cover-draw').then((m) => m.drawCover(kind, path));
         keep(key, { modified, way, url: await draw.catch(() => null) });
       }).then(() => { if (live) again((n) => n + 1); });
     }, had && had.way === way ? REST_MS : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [seen, kind, key, path, modified, way]);
+  }, [seen, kind, key, path, modified, way, from]);
   return { ref, url: drawn.get(key)?.url };
 }
