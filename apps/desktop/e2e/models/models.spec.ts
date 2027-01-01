@@ -294,6 +294,42 @@ test('Models says which model answers, what steps in, and what does quick jobs',
   for (const title of ['Talk and work', 'Quick jobs', 'If it is unavailable', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
 });
 
+test('Live can have a model of its own, and Foresight’s stands beside it', async () => {
+  model = await startModel([says(['From the chat.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-live-'));
+  const snapshot = path.join(userData, 'models', 'models--acme--Little-9B-GGUF', 'snapshots', 'a1');
+  fs.mkdirSync(snapshot, { recursive: true });
+  fs.writeFileSync(path.join(snapshot, 'Little-9B-Q4_K_M.gguf'), patterned(500_000));
+  try {
+    await start({ userData, agent: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await openSettings(shell());
+    await goToSection(shell(), 'Models');
+    const live = page().locator('[data-setting="model.jobs.live-model"]');
+    await live.scrollIntoViewIfNeeded();
+    await expect(live.getByRole('combobox', { name: 'Model for Live' })).toContainText('Same as chat');
+    await live.getByRole('combobox').click();
+    await shell().getByRole('option', { name: /Little-9B/ }).click();
+    await expect.poll(() => shell().evaluate(async () => (await window.mobius.preferences.get()).liveModel)).toMatch(/^local\|/);
+    await expect.poll(() => shell().evaluate(async () => (await window.mobius.models.status()).runtime?.state), { timeout: 20_000 }).toBe('ready');
+    if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'live-model.png') });
+    // What is said to Live goes to it, and what is typed stays the chat's.
+    const send = (text: string, options?: { live: boolean }) => shell().evaluate(([text, options]) => window.mobius.agent.send('live-try', text, undefined, options), [text, options] as const);
+    expect(await send('said to Live', { live: true })).toMatchObject({ ok: true });
+    await expect.poll(() => shell().evaluate(async () => JSON.stringify(await window.mobius.agent.history('live-try'))), { timeout: 15_000 }).toMatch(/assistant/);
+    expect(model.requests).toHaveLength(0);
+    expect(await send('typed')).toMatchObject({ ok: true });
+    await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBe(1);
+    const foresight = page().locator('[data-setting="model.jobs.foresight-uses"]');
+    await expect(foresight).toContainText('Off.');
+    await foresight.getByRole('button', { name: 'Open Foresight’s settings' }).click();
+    await expect(page().getByRole('switch', { name: 'Get things ready' })).toBeVisible();
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
+});
+
 test('with Only this computer on, an online model is asked nothing until it is turned off', async () => {
   // An Ollama cloud model: its server is on this computer and passes what it is asked on, so it counts as online.
   model = await startModel([says(['From far away.'])]);

@@ -236,6 +236,8 @@ export interface ModelsBridge {
     useFallback?(id: string, model?: string): Promise<AgentResult>;
     /** The model for quick jobs, from a gateway (its address and key stay in the core); 'none' gives them to the chat model. */
     useQuick?(id: string, model?: string): Promise<AgentResult>;
+    /** The model that answers what is said to Live; 'none' for the chat's own. */
+    useLive?(id: string, model?: string): Promise<AgentResult>;
     /** The image models on gateways with a key (Settings, AI model, Pictures), and the one chosen (`gateway|model` or ''). */
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */

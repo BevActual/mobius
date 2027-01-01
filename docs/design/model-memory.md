@@ -51,6 +51,7 @@ The everyday voices run on the processor and aren't managed here.
 | Asked for | Used instead |
 | --- | --- |
 | Quick model | The chat model |
+| Live's own model, where one is chosen | The chat model. One model runs here at a time, so a different one than the chat or quick jobs already uses here can't be chosen |
 | Studio voice | The next voice in Settings; loaded anyway when there is none |
 | Change Voice, Sing, listening | The processor |
 | Songs and sounds | Nothing: they load with what there is, as before |

@@ -128,7 +128,7 @@ export function quickKey(catalog: ModelCatalog, quick: string): string {
  * The model for quick jobs, such as checking a step in Auto before it runs: a pop-up of the models the plans signed in
  * to and the connected gateways offer and the ones on this computer, or Same as chat. A small, fast model fits. Its address and key come from the gateway, in the core.
  */
-export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: () => void }) {
+export function QuickPopUp({ quick, onChanged, job = 'quick' }: { quick: string; onChanged?: () => void; /** Live's model is chosen the same way. */ job?: 'quick' | 'live' }) {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -138,20 +138,21 @@ export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: ()
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
   if (catalog === null) return <span className="srow-text" role="status">Loading models…</span>;
   // Plans signed in to come first, then gateways, then the models on this computer, which cost nothing to ask.
-  const groups = catalog.groups.filter((g) => g.kind !== 'server' && g.models.length > 0);
+  const groups = catalog.groups.filter((g) => g.kind !== 'server' && g.models.length > 0 && !(job === 'live' && g.id === 'antigravity'));
   const value = quickKey(catalog, quick);
   const choose = async (key: string) => {
     setProblem(null);
     const api = window.mobius.providers;
-    if (!api?.useQuick) { setProblem('That cannot be set here.'); return; }
+    const use = job === 'live' ? api?.useLive : api?.useQuick;
+    if (!use) { setProblem('That cannot be set here.'); return; }
     const [, id, ...rest] = key.split('|');
-    const result = key === 'none' ? await api.useQuick('none') : await api.useQuick(id ?? '', rest.join('|'));
+    const result = key === 'none' ? await use('none') : await use(id ?? '', rest.join('|'));
     if (!result.ok) setProblem(result.error);
     onChanged?.();
   };
   return (
     <>
-      <Select label="Quick model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...andChosen(grouped(groups), value)]} />
+      <Select label={job === 'live' ? 'Model for Live' : 'Quick model'} hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...andChosen(grouped(groups), value)]} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </>
   );

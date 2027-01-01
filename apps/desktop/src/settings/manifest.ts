@@ -94,6 +94,8 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'jobs', label: 'Smaller jobs', rows: [
         row('mail-model', 'Sorting mail', 'Which group each mail goes in: with your main model, or one on this computer.', 'sort mail', 'triage', 'inbox', 'models by task', 'local', 'private', 'lab', 'test'),
+        row('live-model', 'Live', 'Answers while you talk with Mobius Live. A quick one that can see pictures is best.', 'live model', 'talk', 'voice', 'conversation', 'models by task', 'fast model', 'screen'),
+        row('foresight-uses', 'Foresight', 'The model that reads what comes in and writes what is ready.', 'foresight model', 'suggestions', 'models by task'),
       ] },
       { id: 'picks', label: 'How it picks', rows: [
         row('only-here', 'Only this computer', 'No AI model online is asked anything. Models on this computer answer, or Mobius says that none can.', 'local only', 'offline', 'private', 'privacy', 'on device', 'no cloud', 'cloud', 'never send', 'stay on this computer'),

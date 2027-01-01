@@ -142,6 +142,9 @@ struct SendParams {
     /// Best fit: answer this turn with the quick model when one is set (the chat model steps in when it cannot).
     #[serde(default)]
     quick: bool,
+    /// The model that answers this turn, where one is chosen for its kind (Live's). The chat model steps in when it cannot.
+    #[serde(default)]
+    with: Option<crate::ask_each::OnlyParam>,
     /// The project the conversation belongs to: its rules count for this turn.
     #[serde(default)]
     project: Option<String>,
@@ -237,6 +240,8 @@ pub struct Agent {
     local: Option<Arc<LocalServer>>,
     /// Turns Best fit sent to the quick model, each with the rounds it has had.
     quick_turns: VecDeque<(u64, u32)>,
+    /// Turns a model of their own answers (Live's).
+    with_turns: VecDeque<(u64, With)>,
     model: Option<String>,
     max_steps: u32,
     inbox: SyncSender<Inbox>,
@@ -264,6 +269,15 @@ pub struct Agent {
     away: Away,
     /// The last turn told that a model on this computer answers in the chat model's place.
     told_instead: Option<u64>,
+}
+
+/// A model chosen for one turn.
+#[derive(Clone)]
+struct With {
+    provider: Arc<dyn Provider>,
+    model: String,
+    place: Place,
+    here: bool,
 }
 
 /// Where each of the chosen models is.
@@ -445,7 +459,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, main_here: false, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default(), only_here: Arc::default(), month_used: Arc::default(), away: Away::default(), told_instead: None })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, main_here: false, local: None, quick_turns: VecDeque::new(), with_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default(), only_here: Arc::default(), month_used: Arc::default(), away: Away::default(), told_instead: None })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -682,8 +696,10 @@ impl Agent {
                         inbox.send(Inbox::Switched { turn_id, model: request.model.clone(), why: why.to_owned() }).ok();
                     }
                     let on_quick = self.quick_turns.iter().any(|(id, _)| *id == turn_id) && self.quick_model().is_some();
+                    // One chosen for this turn answers it, unless it may not be asked.
+                    let with = self.with_turns.iter().find(|(id, _)| *id == turn_id).map(|(_, w)| w.clone()).filter(|w| !self.is_barred(w.place));
                     if let Some(here) = &instead {
-                        if self.told_instead != Some(turn_id) {
+                        if with.is_none() && self.told_instead != Some(turn_id) {
                             self.told_instead = Some(turn_id);
                             inbox.send(Inbox::Switched { turn_id, model: here.model.clone(), why: if self.is_only_here() { "only models on this computer may answer" } else { "this month's spending limit is reached" }.to_owned() }).ok();
                         }
@@ -695,6 +711,12 @@ impl Agent {
                     } else if on_quick && let Some((quick, quick_model)) = self.quick_model() {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
                         provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
+                    }
+                    if let Some(with) = with {
+                        let (told, chat_model) = (inbox.clone(), std::mem::replace(&mut request.model, with.model));
+                        provider = Arc::new(FallbackProvider::chosen(with.provider, provider, chat_model, with.here, Box::new(move |model, why| {
+                            told.send(Inbox::Switched { turn_id, model: model.to_owned(), why: why.to_owned() }).ok();
+                        })));
                     }
                     if let Some((second, second_model)) = self.second().filter(|_| instead.is_none()) {
                         let told = inbox.clone();
@@ -1005,13 +1027,23 @@ impl Extension for Agent {
                 if p.effort.as_deref().is_some_and(|e| !matches!(e, "none" | "low" | "medium" | "high")) {
                     return Err(ExtensionError::invalid_params("effort must be none, low, medium or high"));
                 }
+                let with = match &p.with {
+                    Some(w) if p.model.is_none() => {
+                        let name = w.model.trim();
+                        if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
+                            return Err(ExtensionError::invalid_params("the model must be a name of 1 to 200 characters"));
+                        }
+                        Some(With { provider: self.provider_at(&w.base_url, w.api_key.clone(), false)?, model: name.to_owned(), place: place_of(&w.base_url, name), here: w.here })
+                    }
+                    _ => None,
+                };
                 let reads = p.reads.iter().map(|r| (r.tool.clone(), if r.arguments.is_null() { json!({}) } else { r.arguments.clone() })).collect();
                 // One that rests is loaded again now, and the chat model answers this one.
                 if p.quick && p.model.is_none() && self.quick_rests() && !self.quick_warming.load(Ordering::SeqCst) {
                     let reads = self.quick_reads.clone();
                     self.warm_quick(core, reads.as_deref());
                 }
-                let to_quick = p.quick && p.model.is_none() && self.quick_model().is_some() && !self.quick_warming.load(Ordering::SeqCst);
+                let to_quick = p.quick && with.is_none() && p.model.is_none() && self.quick_model().is_some() && !self.quick_warming.load(Ordering::SeqCst);
                 let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: self.effort_of_mode(p.effort.as_deref()), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 // A model on this computer has read what a chat on Home starts with. A question from an
                 // app those tools do for gets the same, so its first question does not wait for other tools to be read (2.5 s).
@@ -1019,6 +1051,11 @@ impl Extension for Agent {
                     setup.app = None;
                 }
                 self.plan_window();
+                if let (Some(with), Some(w)) = (&with, &p.with)
+                    && !self.is_barred(with.place)
+                {
+                    self.host.set_context_window(window_for(&w.base_url, &with.model, None, &self.windows).ok().flatten());
+                }
                 let (turn, outs) = self.host.send_reading(core, &p.conversation, &p.text, setup).map_err(|e| host_error(&e))?;
                 if to_quick {
                     // The last few turns Best fit sent to the quick model; older ones have long finished.
@@ -1026,6 +1063,12 @@ impl Extension for Agent {
                         self.quick_turns.pop_front();
                     }
                     self.quick_turns.push_back((turn, 0));
+                }
+                if let Some(with) = with {
+                    if self.with_turns.len() >= MAX_QUICK_TURNS {
+                        self.with_turns.pop_front();
+                    }
+                    self.with_turns.push_back((turn, with));
                 }
                 self.queued.extend(outs);
                 Ok(json!({ "turn": turn }))

@@ -8,6 +8,7 @@ import { LockAway } from './LockAway';
 import { TakesSpace } from './TakesSpace';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { MailModelRow } from './MailModel';
+import { ForesightUses } from './ForesightUses';
 import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
 import { speaksWith } from './Voice';
@@ -309,7 +310,15 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
   if (subpage === 'here') return <ModelsHere {...(onGo ? { onGo } : {})} />;
   if (!settings) return <Placeholder />;
   const at = (row: string) => ({ path: rowPath('model', subpage, row), highlight: highlight === row });
-  if (subpage === 'jobs') return <MailModelRow {...at('mail-model')} chosen={preferences.mailModel} onChoose={(mailModel) => void onPreferences({ mailModel })} {...(onOpenApp ? { onLab: () => onOpenApp('lab') } : {})} />;
+  if (subpage === 'jobs') return (
+    <>
+      <MailModelRow {...at('mail-model')} chosen={preferences.mailModel} onChoose={(mailModel) => void onPreferences({ mailModel })} {...(onOpenApp ? { onLab: () => onOpenApp('lab') } : {})} />
+      <Row {...at('live-model')} title="Live" description="Answers while you talk with Mobius Live. A quick one that can see pictures is best.">
+        <QuickPopUp job="live" quick={preferences.liveModel} />
+      </Row>
+      <ForesightUses {...at('foresight-uses')} preferences={preferences} {...(onGo ? { onOpen: () => onGo('foresight') } : {})} />
+    </>
+  );
   if (subpage === 'main') return (
     <div className="job-cards">
       <Row {...at('chat-model')} job="talk" title="Talk and work" description={where}>

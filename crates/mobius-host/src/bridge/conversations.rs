@@ -297,6 +297,10 @@ impl Bridge {
                 if let Some(quick) = arg(3).get("quick") {
                     request["quick"] = quick.clone();
                 }
+                // { live: true }: said while Live listens, so the model chosen for Live answers.
+                if let Some(live) = arg(3).get("live") {
+                    request["live"] = live.clone();
+                }
                 // and { app: "mail" } says where it was sent from: for Settings, Usage, and so a small model is offered
                 // that app's tools first.
                 if let (Some(c), Some(app)) = (arg(0).as_str(), arg(3).get("app").and_then(Value::as_str).filter(|a| agent::is_app_name(a))) {
@@ -321,9 +325,14 @@ impl Bridge {
                         r.project = self.projects.project_of(&r.conversation);
                         self.turn_way_now(&r.conversation);
                         let bot = self.bot_for(&r.conversation);
+                        // An agent's own model stays its own.
+                        if r.live && bot.as_ref().is_none_or(|b| b.model.is_empty()) {
+                            r.with = self.model_for_live();
+                        }
+                        let own_model = r.with.is_some() || bot.as_ref().is_some_and(|b| !b.model.is_empty());
                         // Antigravity writes files with its own program, which would change the real ones.
                         if let Some(way) = self.way_of_turn(&r.conversation)
-                            && self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty()))
+                            && self.goes_to_antigravity(&r.conversation, own_model)
                         {
                             return Ok(failed(&format!("Antigravity can't work in {}. Choose another model, or switch to {} at the left.", way.name, way.other)));
                         }
@@ -336,7 +345,7 @@ impl Bridge {
                         let (conversation, text) = (r.conversation.clone(), r.text.clone());
                         // Antigravity works with its own program, which says nothing of each step: all that changes while
                         // it works is its, but for what others do beside it.
-                        let mut program = self.goes_to_antigravity(&conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
+                        let mut program = self.goes_to_antigravity(&conversation, own_model).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
                         self.queue_mark(move || {
                             let started = std::time::Instant::now();
                             // The turn's first step starts from this one, unless something changes before it.
@@ -367,7 +376,7 @@ impl Bridge {
                             }
                         });
                         self.antigravity.set_run_everything(&r.conversation, r.run_everything);
-                        if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
+                        if self.goes_to_antigravity(&r.conversation, own_model) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }
                         // Antigravity answered here before: the model picked now hears what was said.
