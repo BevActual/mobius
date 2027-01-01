@@ -194,6 +194,11 @@ pub enum Activity {
 
 const MAX_TITLE_CHARS: usize = 60;
 
+/// A message as the person sent it, without what Mobius put with it for the model: it goes back in the box to edit.
+fn as_sent(text: &str) -> String {
+    text.split(crate::engine::READS_OPEN).next().unwrap_or_default().to_owned()
+}
+
 fn title_of(messages: &[Message]) -> String {
     let first = messages.iter().find_map(|m| match m {
         Message::User { text, .. } => text.trim().lines().next().map(str::trim).filter(|line| !line.is_empty()),
@@ -651,7 +656,7 @@ impl Host {
                 self.histories.remove(conversation);
                 self.updated.remove(conversation);
             }
-            return Ok(question.asked);
+            return Ok(as_sent(&question.asked));
         }
         self.hold(conversation)?;
         let history = self.histories.get_mut(conversation).ok_or(HostError::NothingToRewind)?;
@@ -685,7 +690,7 @@ impl Host {
                 }
             }
         }
-        Ok(text)
+        Ok(as_sent(&text))
     }
 
     /// Forget a conversation, here and in storage. Not while it is working.

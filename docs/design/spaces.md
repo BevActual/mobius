@@ -75,7 +75,8 @@ the space holds, next to what its memory page says (`space_context` in `crates/m
 - its links.
 
 Only names and places, at most 40 things and 40 links: Mobius reads a thing when the ask needs it, and is told to look
-there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
+there before asking which document the person means. It goes with the person's message, and again only when it has changed
+(`TurnSetup::now`): in the instructions, each new thing would have a model on this computer read the whole thread again. Everything in it is wrapped as data, not instructions, as the
 memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
 
 ## What a thread reads of other spaces

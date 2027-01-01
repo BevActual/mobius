@@ -349,6 +349,10 @@ pub struct TurnSetup {
     /// At most this many calls of a tool run in the turn (Triage: five drafts). A call past that is not run, not shown,
     /// and answered as a plain result, so the model has no limit to report to the person.
     pub caps: Vec<(String, u32)>,
+    /// How things stand where the conversation is (what its space holds, what its memory page says), which changes as
+    /// the work goes on. It goes with the person's message, and only when the model has not been told the same: in the
+    /// instructions, each change would have a model on this computer read the whole conversation again.
+    pub now: Option<String>,
     /// Run everything: the person turned it on for this chat. Every step is allowed for them without asking, except
     /// those in `RUN_EVERYTHING_ASKS`, those an app or space is set to always ask about, and those shaped by something
     /// read from outside.
@@ -446,6 +450,20 @@ pub fn kinds_for_app(app: Option<&str>) -> Vec<&'static str> {
 
 /// Told to the model when the turn ends once its changes are made (`TurnSetup::finish_on_changes`).
 pub const FINISH_ON_CHANGES: &str = "This turn ends as soon as your changes are made, and the person sees a summary of them: you are not asked again afterwards. So in the answer that makes the changes, also write what you would tell the person (the list or the few lines asked for), with each call straight after the line it belongs to, so each change shows as soon as its line is written. If you still need to read something, read it first, in an answer of its own.";
+
+/// What begins how things stand (`TurnSetup::now`) in a message. Each telling takes the place of the one before.
+const NOW: &str = "How things stand now:\n";
+const NOW_ENDS: &str = "\n(That is how things stand.)";
+
+/// Whether the newest telling of how things stand in these messages says just this.
+fn told_last(messages: &[Message], now: &str) -> bool {
+    let opens = format!("{READS_OPEN}{NOW}");
+    messages
+        .iter()
+        .rev()
+        .find_map(|m| if let Message::User { text, .. } = m { text.split_once(opens.as_str()).map(|(_, told)| told) } else { None })
+        .is_some_and(|told| told.strip_prefix(now).is_some_and(|rest| rest.starts_with(NOW_ENDS)))
+}
 
 /// Reads done before the model is first asked, with what they gave, kept with the person's message.
 pub const READS_OPEN: &str = "\n\n<reads>\nAlready read for this message (use these; read again only what is missing):\n";
@@ -854,7 +872,12 @@ impl Engine {
     pub fn start_from(&self, core: &Core, mut history: Vec<Message>, compaction: Option<Compaction>, user_text: &str, id: u64, setup: TurnSetup) -> (Turn, Step) {
         let compaction = compaction.filter(|c| c.covers < history.len() && !matches!(history[c.covers], Message::Tool { .. }));
         let at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
-        history.push(Message::User { text: user_text.to_owned(), images: turn_images(&setup), at_ms, stood_in: None });
+        let sent_from = compaction.as_ref().map_or(0, |c| c.covers);
+        let text = match setup.now.as_deref().map(|now| now.replace(READS_CLOSE.trim_start(), "</ reads>")).filter(|now| !now.is_empty() && !told_last(&history[sent_from..], now)) {
+            Some(now) => format!("{user_text}{READS_OPEN}{NOW}{now}{NOW_ENDS}{READS_CLOSE}"),
+            None => user_text.to_owned(),
+        };
+        history.push(Message::User { text, images: turn_images(&setup), at_ms, stood_in: None });
         let reads: VecDeque<ToolCall> = if setup.plan_only {
             VecDeque::new()
         } else {
@@ -932,7 +955,14 @@ impl Engine {
                     }
                 })
                 .collect();
-            text.push_str(READS_OPEN);
+            // How things stand is there already: one block for both.
+            match text.strip_suffix(READS_CLOSE).map(str::len) {
+                Some(at) => {
+                    text.truncate(at);
+                    text.push_str("\n\n");
+                }
+                None => text.push_str(READS_OPEN),
+            }
             text.push_str(&blocks.join("\n\n").replace(READS_CLOSE.trim_start(), "</ reads>"));
             text.push_str(READS_CLOSE);
         }

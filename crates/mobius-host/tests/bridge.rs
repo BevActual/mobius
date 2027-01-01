@@ -2011,8 +2011,13 @@ fn a_project_thread_tells_the_model_its_project() {
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "plan the build"]))["ok"], true);
     let system = last()["system"].as_str().unwrap_or("").to_owned();
     assert!(system.contains("project \"Kestrel P2\"") && system.contains("Projects/Kestrel P2.md"), "{system}");
+    // What the project comes to hold is told with the message: the instructions stay word for word as they were.
+    call(&b, "projects", "addItem", json!([id, "docs", r#"{"app":"docs","path":"Work/Plan.md"}"#, "Wing plan"]));
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "and now?"]))["ok"], true);
+    assert_eq!(last()["system"], json!(system));
+    assert!(last()["now"].as_str().is_some_and(|n| n.contains("Wing plan") && n.contains("docs/Work/Plan.md")), "{}", last());
     assert_eq!(call(&b, "agent", "send", json!(["c-2", "hello"]))["ok"], true);
-    assert!(!last()["system"].as_str().unwrap_or("").contains("Kestrel"));
+    assert!(!last()["system"].as_str().unwrap_or("").contains("Kestrel") && last()["now"].is_null());
     // Nothing made yet: the project's page lists nothing.
     assert_eq!(call(&b, "projects", "made", json!([id])), json!([]));
     assert_eq!(call(&b, "projects", "made", json!(["nope"]))["ok"], false);
