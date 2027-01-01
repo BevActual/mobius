@@ -106,6 +106,18 @@ describe('placing events', () => {
     const tomorrow = ev('Gym', '2026-11-13T08:00', '2026-11-13T09:00');
     expect(eventsOn([standup, tomorrow], localDate('2026-11-12T19:00')).map((e) => e.title)).toEqual(['Standup']);
   });
+  it('is the same for every day as looking through all the events', () => {
+    const at = (n: number, h: number) => `${isoDay(new Date(2026, 9, 20 + n))}T${String(h).padStart(2, '0')}:00`;
+    // Lengths of none, hours, over midnight, days, and years; one ends before it starts, and one has no date that can be read.
+    const many = Array.from({ length: 120 }, (_, i) => ({ id: String(i), title: String(i), start: at(i % 40, i % 24), end: at((i % 40) + [0, 0, 1, 3, 700][i % 5]!, [i % 24, 23, 0, 12, 9][i % 5]!), allDay: i % 7 === 0, calendar: 'Calendar' }) as CalendarEvent);
+    many.push({ ...many[0]!, id: 'back', start: at(3, 10), end: at(3, 9) }, { ...many[0]!, id: 'none', start: 'soon', end: 'later' });
+    for (let n = -2; n < 50; n++) {
+      const start = new Date(2026, 9, 20 + n), from = start.getTime(), to = new Date(2026, 9, 21 + n).getTime();
+      const slow = many.filter((e) => { const s = localDate(e.start).getTime(), f = localDate(e.end).getTime(); return (s < to && f > from) || (s === f && s >= from && s < to); })
+        .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+      expect(eventsOn(many, start).map((e) => e.id)).toEqual(slow.map((e) => e.id));
+    }
+  });
 });
 
 describe('a new event said in words', () => {

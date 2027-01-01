@@ -187,6 +187,16 @@ export function lineOf(starts: readonly number[], pos: number): number {
   return lo;
 }
 
+/** How many lines a part of a long file's hidden field is, and how long a file has to be to be held in parts. */
+const PART = 200;
+const WHOLE = 1000;
+/** The part of the text the hidden field holds: all of it, or in a long file the run of lines the cursor is in. */
+export function fieldPart(length: number, starts: readonly number[], head: number): { from: number; to: number } {
+  if (starts.length <= WHOLE) return { from: 0, to: length };
+  const first = Math.floor(lineOf(starts, head) / PART) * PART;
+  return { from: starts[first]!, to: starts[first + PART] ?? length };
+}
+
 export const lineEnd = (text: string, starts: readonly number[], line: number): number => (line + 1 < starts.length ? starts[line + 1]! - 1 : text.length);
 
 /** How far across the screen a place in a line is, in character widths, with tabs reaching the next stop. */

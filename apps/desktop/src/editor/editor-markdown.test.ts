@@ -3,6 +3,7 @@ import { getSchema, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { MarkdownManager } from '@tiptap/markdown';
+import { Marked, marked } from 'marked';
 import type { Node } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
 import { AlignedHeading, AlignedParagraph, DocAlignment } from '../apps/docs/doc-align';
@@ -83,5 +84,21 @@ describe('the headings of a page', () => {
     expect(texts).toEqual(['1 Plan', '2 In the middle', '1 Quoted heading', '3 Last']);
     const later = state.apply(state.tr.insertText('ned', 5)).doc;
     for (const h of headingsOf(later)) { expect(later.nodeAt(h.pos)?.type.name).toBe('heading'); expect(later.nodeAt(h.pos)?.textContent).toBe(h.text); }
+  });
+});
+
+describe('a long page read', () => {
+  // The shared way of reading, in which every block searches all the rest of the page.
+  const plain = new MarkdownManager({ marked: Object.assign(new Marked(), { getDefaults: marked.getDefaults }) as unknown as typeof marked, extensions });
+  // (One thing differs on purpose: a lone `| --- | --- |` right under a paragraph was a part of it or not by whether a
+  // special block stood anywhere further down. Now it never depends on that.)
+  const lines = ['words', 'more **words**', '', '', '', ' ', '  a little in', '- one', '- [ ] to do', '  under it', '3. third', '> quoted', '# Title', '$$', 'x^2', '---', '```', '| A | B |\n| --- | --- |\n| 1 | 2 |',
+    '<!-- pagebreak -->', '<!-- align: center -->', '<!-- caption -->', '<!-- list: a -->', '[^1]: A source.', 'A claim.[^1]', '<div>', '\ttabbed', '==='];
+  it('comes to the same, whatever stands next to what', () => {
+    const next = numbers(11);
+    for (let i = 0; i < 1500; i++) {
+      const md = Array.from({ length: 2 + Math.floor(next() * 14) }, () => lines[Math.floor(next() * lines.length)]).join('\n');
+      expect(manager.parse(md), md).toEqual(plain.parse(md));
+    }
   });
 });

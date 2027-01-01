@@ -72,7 +72,7 @@ const said = (minutes: number, now: Date) => {
 export interface TodayRow { at: Located; subtasks: Located['task'][] }
 
 /** The tasks of today, in the free times between its events. */
-export function TasksToday({ rows, events, calendars, now, row, onEvent }: { rows: readonly TodayRow[]; events: readonly CalendarEvent[]; calendars: readonly string[]; now: Date; row: (r: TodayRow) => ReactNode; onEvent?: ((event: CalendarEvent) => void) | undefined }) {
+export function TasksToday({ rows, events, calendars, now, long, onEvent }: { rows: readonly TodayRow[]; events: readonly CalendarEvent[]; calendars: readonly string[]; now: Date; /** Draws a part's rows, of so many on the page. */ long: (part: readonly TodayRow[], onPage: number) => ReactNode; onEvent?: ((event: CalendarEvent) => void) | undefined }) {
   const { allDay, timed } = eventsLeft(events, now);
   const line = (event: CalendarEvent, when: string) => (
     <button key={`${event.id}:${event.start}`} type="button" className="day-event" style={{ ['--event' as string]: calendarColor(calendars, event.calendar) }} title="Open in Calendar" onClick={() => onEvent?.(event)}>
@@ -90,7 +90,7 @@ export function TasksToday({ rows, events, calendars, now, row, onEvent }: { row
         return (
           <section key={`gap ${i}`} className="day-part" aria-label={between ? `${name}, free` : name || 'Today'}>
             {name && <h2 className="day-part-name" data-free={part.rows.length === 0 || undefined}>{name}{between && <span> free</span>}</h2>}
-            {part.rows.length > 0 && <ul className="task-items" role="list" aria-label={name ? `To do ${name.charAt(0).toLowerCase()}${name.slice(1)}` : 'To do'}>{part.rows.map(row)}</ul>}
+            {part.rows.length > 0 && <ul className="task-items" role="list" aria-label={name ? `To do ${name.charAt(0).toLowerCase()}${name.slice(1)}` : 'To do'}>{long(part.rows, rows.length)}</ul>}
           </section>
         );
       })}

@@ -166,6 +166,35 @@ on main; 589 ms with start 3,838 ms), while fast runners (start about 1.5 s) ope
 by start time like the slowest switch. Scaled, ten runs came to 142 to 245 ms, and the budget is 350 ms (about one and a
 half times the highest).
 
+## Work that has piled up
+
+The budgets above time small files. On 1 January 2027 every app was opened on a workspace with years in it (3,000
+contacts, 1,500 tasks, 60 weekly events, a document of 3,000 paragraphs, a sheet of 20,000 rows, a code file of 20,000
+lines), in the browser on Linux, where the figures compare before with after only:
+
+| | Before | After |
+| --- | --- | --- |
+| A key in a sheet of 20,000 rows | 3,640 ms | 50 ms |
+| Opening that sheet | 9,400 ms | 340 ms |
+| A key in a code file of 20,000 lines | 706 ms | 41 ms |
+| Calendar's Year view | 6,850 ms | 50 ms |
+| Opening Tasks | 2,090 ms | 210 ms |
+| Opening Contacts | 1,550 ms | no wait |
+| Opening a document of 3,000 paragraphs | 1,700 ms | 570 ms |
+
+What was behind them, to look for first in something new:
+
+- **A search inside a search.** Each row, block or event looked through all the others again: the table round a cell
+  (`regionAround`), where a Markdown block ends (`ownMarked`), which events stand on a day (`daysOfEvents`), which task
+  an event is for (`calendar-tasks.ts`). Index the list once (a `WeakMap` by the list itself), or look only as far as the
+  answer can be.
+- **Every row drawn.** A list that can grow goes through `common/library/LongRows.tsx`: up to 150 rows it draws as
+  before, past that only what is near the view.
+- **A hidden field with the whole file.** The browser lays out all a text field holds at each change, seen or not. Code's
+  field holds the lines round the cursor in a file of over 1,000 lines (`fieldPart`).
+- **Measuring at every key.** Reading a size makes the browser lay out the page there and then: return first when there is
+  nothing to place.
+
 ## How long a file of code may be
 
 A file of code has 1,500 lines at most (`apps/desktop/src/file-size.test.ts`, part of `npm test`). A longer one is harder to change safely, for a
@@ -180,6 +209,10 @@ are opened, through `apps/desktop/src/lazy-apps.tsx`; their screens stay plainly
 takes to arrive. On 8 December 2026 this took the main script from 5.5 MB to 3.1 MB and local start from about 690–760
 ms to 560–620 ms. A new app with a big screen should go there too: import its parts in `window/` from `lazy-apps`, and
 keep anything the window needs besides the components (constants, helpers, hooks) in a module of its own.
+
+The Guide is there too since January 2027: its pages (400 kB of words) were read and sorted at every start. Moving
+Settings, Code, Sheets and Database as well was tried on 1 January 2027 and left out: 1.1 MB less script (5.9 to 4.8 MB)
+took about 10 ms off a start of 600 ms and 8 MB off the memory, for an empty moment the first time each is opened.
 
 Builds keep source maps (the profile above needs them). A release leaves them out with `MOBIUS_SOURCEMAP=0`: the shell
 carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.
