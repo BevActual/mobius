@@ -65,7 +65,7 @@ own page.
   part (its mail, events and files stay with the provider). Turning the last one off keeps the account listed.
 - **Add account…** lists the providers: Google, Microsoft, iCloud, Fastmail, Slack and Dropbox, then **Other
   account…** for a mail account, a CalDAV calendar, a calendar subscription, CardDAV contacts, a WebDAV or S3 drive,
-  Matrix or Telegram. Google and Microsoft sign in once, in your browser, for Calendar and Files together, and the
+  Matrix, Telegram or a phone line ([Calls you miss](phone-calls.md)). Google and Microsoft sign in once, in your browser, for Calendar and Files together, and the
   account's page then turns each on or off. The others open the app that adds them. Mail still takes an app password,
   added in **Mail**; Teams keeps its own sign-in in **Messages**.
 - **Remove account…** asks once more, then removes every app's part of the account.

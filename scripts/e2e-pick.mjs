@@ -82,6 +82,7 @@ export const OWNERS = [
   [/^crates\/mobius-workspace\/src\/(paint|paint_tools)\.rs$/, () => ['paint', 'video']],
   [/^crates\/mobius-workspace\/src\/design\.rs$/, () => ['design']],
   [/^crates\/mobius-workspace\/src\/contacts\.rs$/, () => ['contacts', 'mail', 'messages']],
+  [/^crates\/mobius-line\//, () => ['messages']],
   [/^crates\/mobius-workspace\/src\/recordings\.rs$/, () => ['recorder']],
   [/^crates\/mobius-workspace\/src\/(cloth|falls|grounds|letters|solids)\.rs$/, () => ['3d']],
   [/^crates\/mobius-workspace\/src\/(papers\/.*|papers\.rs|reading\/.*)$/, () => ['docs', 'browser']],

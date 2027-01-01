@@ -29,5 +29,5 @@ export function messagesSaid(now: readonly ChatChannel[], before: ReadonlyMap<st
   if (more.length === 0) return null;
   const who = names(more.map((c) => c.name));
   const one = more.length === 1 ? more[0]! : null;
-  return one ? { title: who, body: 'New message', open: { app: 'messages', account: one.account, channel: one.id, title: one.name } } : { title: 'New messages', body: `In ${who}`, open: { app: 'open', id: 'messages' } };
+  return one ? { title: who, body: one.phone ? 'Called, and Mobius answered' : 'New message', open: { app: 'messages', account: one.account, channel: one.id, title: one.name } } : { title: 'New messages', body: `In ${who}`, open: { app: 'open', id: 'messages' } };
 }

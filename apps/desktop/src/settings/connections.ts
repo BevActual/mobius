@@ -50,7 +50,7 @@ export interface AccountSources {
 
 export const NO_SOURCES: AccountSources = { mail: [], calendar: [], contacts: [], drives: [], googleDrive: null, chat: [], plans: [], providers: [], connectors: null, identities: [] };
 
-const CHAT_NAMES: Record<ChatAccount['service'], string> = { slack: 'Slack', matrix: 'Matrix', teams: 'Microsoft', discord: 'Discord', telegram: 'Telegram' };
+const CHAT_NAMES: Record<ChatAccount['service'], string> = { slack: 'Slack', matrix: 'Matrix', teams: 'Microsoft', discord: 'Discord', telegram: 'Telegram', phone: 'Phone' };
 const DRIVE_NAMES: Record<DriveAccount['kind'], string> = { webdav: 'WebDAV', s3: 'S3', dropbox: 'Dropbox', onedrive: 'Microsoft', local: 'This computer' };
 const PROVIDER_NAMES: Record<string, string> = { google: 'Google', microsoft: 'Microsoft' };
 

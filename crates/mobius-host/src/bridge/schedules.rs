@@ -261,6 +261,7 @@ impl Bridge {
         self.start_sorting();
         self.start_finding();
         self.start_watching();
+        self.start_phones();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {
             while let Some(bridge) = weak.upgrade() {

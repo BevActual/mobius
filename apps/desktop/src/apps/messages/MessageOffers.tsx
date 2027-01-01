@@ -21,7 +21,7 @@ export function useOffers(list: readonly ChatMessage[], kind: ChatChannel['kind'
     void window.mobius.files?.recent?.(RECENT).then((got) => { if (live && 'entries' in got) setRecent(got.entries); }).catch(() => undefined);
     return () => { live = false; };
   }, [wants]);
-  return useMemo(() => new Map(asking.flatMap((m) => { const o = offerFor(wordsOf(m), new Date(m.at), wants ? recent : []); return o ? [[m.id, o] as const] : []; })), [asking, wants, recent]);
+  return useMemo(() => new Map(asking.flatMap((m) => { if (m.call) return []; /* A call carries its own. */ const o = offerFor(wordsOf(m), new Date(m.at), wants ? recent : []); return o ? [[m.id, o] as const] : []; })), [asking, wants, recent]);
 }
 
 const Chip = ({ icon, title, onPress, children }: { icon: ReactNode; title: string; onPress: (at: () => DOMRect) => void; children: ReactNode }) => {
