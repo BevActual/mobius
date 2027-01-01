@@ -73,7 +73,7 @@
 .one-slot:has(.one-tools:not([data-bare])) .one-tools[data-bare] { display: none; }
 .one-group { position: relative; display: flex; align-items: center; }
 /* .glass-over is for an app's own controls that stand over a picture, a film or a scene. */
-:is(.dk-back[data-page], .one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+:is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 /* Over a dark picture, film or scene the glass is dark and its icons light, whatever the theme. The app says so with
    data-under="dark" on its view; the bar's right end stays the theme's own while a panel is docked under it. */
 .app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over,
@@ -84,7 +84,6 @@
 /* A picture that runs to the window's edge under the whole bar (data-to-edge beside data-under): the way back and the
    name stand on the same dark glass as the tools, since nothing else tells what is behind them. */
 .app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start { color: var(--ink); }
-.app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start :is(.dk-back) { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 /* The name is as tall as the way back beside it there. */
 .one-tray { display: flex; align-items: center; }
 .one-item { display: flex; }
