@@ -16,8 +16,9 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world/games/lantern-island` | The game's files, also built into the program |
 | `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, or its first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
-| `crates/mobius-host/src/games.rs`, `src/bridge/games.rs` | A game in the workspace: read, checked, tried, started, shared |
-| `apps/desktop/src/apps/play/PlayApp.tsx`, `PlayGame.tsx`, `PlayPanels.tsx`, `play-format.ts` | The app |
+| `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
+| `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the game's files in `play-format.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -38,8 +39,13 @@ What it costs: a page draws slower than the program does, and has no ray-traced 
 (`src/live.rs`), and the program understands the same ones (`--live`), so a large game can later be drawn by the program
 without the app being different.
 
-**Four things to do with a game:** Build, Rules, Play, Share. There is one panel at the right and, outside Play, a list at the
-left. A thing's numbers show only when it is chosen, and the game has the whole window while it is played.
+**Three ways to have a game open:** Build, Rules and Play, in the middle of the bar. What the game is made of is in a row at the
+foot while it is built, and what is chosen has a card beside it. The list of everything is under the game's name. While it
+is played, the game has the whole window and the bar only starts it again, fills the screen, or opens a field to say what
+should be different. Choosing a thing from the list looks at it from a side where nothing stands before it.
+
+**Checked by itself.** After Mobius changes a game's files, they are read as the engine reads them, and what is wrong is said with
+the file and the word. What was wrong before is left out.
 
 **From words.** Mobius starts from a game that plays, changes its files, checks them, and plays the game through before it
 says it is done ([docs/agent/play.md](../agent/play.md)). It never writes programs: a game is things, places and rules, so

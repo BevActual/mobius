@@ -173,3 +173,4 @@ A field on a card that already has a ground of its own says so with the class `b
 | Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
 | Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |
+| Play | On what you want to play, with two games that already play; then on its last game | None yet | Build, Rules and Play in the bar; what the game is made of at the foot while building; what is chosen in a card beside it; the game to the window's edge |

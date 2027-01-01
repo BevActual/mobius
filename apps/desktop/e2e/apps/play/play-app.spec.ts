@@ -141,8 +141,8 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await inspector().getByRole('button', { name: 'Delete' }).click();
   await expect.poll(() => thing('lantern-9')).toBeUndefined();
 
-  // Every change is a step back, the first one too.
-  await expect(inspector()).toBeHidden();
+  // Every change is a step back, the first one too. The card goes back to what was open before.
+  await expect(inspector()).toContainText('Who you play');
   for (let i = 0; i < 4; i++) await shell().keyboard.press('Control+z');
   await expect.poll(() => thing('lantern-2')?.size).toBeUndefined();
   await expect.poll(() => thing('lantern-2')?.at).not.toEqual([1.235, 2, 0.5]);

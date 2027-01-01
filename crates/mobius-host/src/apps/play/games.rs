@@ -22,13 +22,13 @@ pub fn is_play_tool(name: &str) -> bool { [CHECK, TRY, START].contains(&name) }
 pub fn tool_descriptions() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "The game's path in the workspace: play/<folder>/<name>.json." });
     vec![
-        json!({ "name": START, "capability": "files.write",
+        json!({ "name": START, "capability": "files.write", "resource_arg": "path", "resource_folder": "play/",
             "description": "Make a new game in Play from a finished one that plays, to change into what was asked for. Afterwards change its files with the file tools: skills.read app:play says what they are.",
             "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
-        json!({ "name": CHECK, "capability": "files.read",
+        json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Read a game as Play's engine does and say what is wrong with its files, naming the file and the word; or, when nothing is, how many of each kind of thing it has and where they stand.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": TRY, "capability": "files.read",
+        json!({ "name": TRY, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Play a game by itself, without a window, by the keys a person has, and say whether it can be won: how long it took, how often it fell, what it touched and when; or where it got stuck and what it could not reach. Use it after making or changing a game, and put right what stops it before saying the game is done.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
     ]
@@ -77,8 +77,7 @@ impl Kept {
             let to = self.beside.0.join(name);
             match text.as_str() {
                 Some(text) => {
-                    std::fs::create_dir_all(to.parent().unwrap_or(&self.beside.0)).map_err(|e| e.to_string())?;
-                    whole(&to, text.as_bytes())?;
+                    mobius_save::whole(&to, text).map_err(|e| e.to_string())?;
                 }
                 None => match std::fs::remove_file(&to) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()), _ => {} },
             }
@@ -89,8 +88,7 @@ impl Kept {
     pub fn begin(&self, from: &Held, name: &str) -> Result<(), String> {
         for (file, bytes) in &from.0 {
             let to = if file == "game.json" { self.page.clone() } else { self.beside.0.join(file) };
-            std::fs::create_dir_all(to.parent().unwrap_or(&self.beside.0)).map_err(|e| e.to_string())?;
-            if file == "game.json" { whole(&to, named(&String::from_utf8_lossy(bytes), name).as_bytes())? } else { whole(&to, bytes)? }
+            if file == "game.json" { mobius_save::whole(&to, named(&String::from_utf8_lossy(bytes), name)) } else { mobius_save::whole(&to, bytes) }.map_err(|e| e.to_string())?;
         }
         Ok(())
     }
@@ -101,12 +99,6 @@ impl Files for Kept {
 }
 
 fn plain(file: &str) -> bool { !file.starts_with('.') && file == mobius_workspace::notes::file_name_for(file) }
-
-/// Written whole beside it and then put in its place, so that a reader never sees half of it.
-fn whole(to: &Path, bytes: &[u8]) -> Result<(), String> {
-    let part = to.with_file_name(format!(".{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
-    std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, to)).map_err(|e| { let _ = std::fs::remove_file(&part); e.to_string() })
-}
 
 /// The first file of a game with another name in it, the rest of its text left as it was.
 fn named(text: &str, name: &str) -> String {

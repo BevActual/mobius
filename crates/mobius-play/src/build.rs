@@ -77,7 +77,7 @@ fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f
         let look = looks(*way, down);
         let from = middle - look * far;
         // Who is played is no thing of the game's squares, and stands about so high and wide.
-        let stands = player.is_some_and(|at| [0.4, 1.2].iter().any(|up| { let to = at + Vector::new(0.0, 0.0, *up) - from; let along = to.dot(look); along < far && (to - look * along).length() < 0.9 }));
+        let stands = player.is_some_and(|at| [0.4, 1.2].iter().any(|up| { let to = at + Vector::new(0.0, 0.0, *up) - from; let along = to.dot(look); along < far && (to - look * along).length() < 1.4 }));
         !stands && nearest(&things, &kinds, from, look, own).is_none_or(|(_, at, _)| at > far)
     }).unwrap_or(way)
 }

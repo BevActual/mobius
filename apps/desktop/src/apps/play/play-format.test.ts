@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { addThing, apply, between, changeFile, changeRules, changeThing, differences, doWords, listed, readGame, removeThing, several, undoing, whenWords, written, type Game, type Texts } from './play-format';
 
-const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island', import.meta.url));
+const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
 const TEXTS: Texts = Object.fromEntries(['game.json', 'rules.json', ...files('kinds'), ...files('squares')].map((p) => [p, readFileSync(FOLDER + p, 'utf8')]));
 const game = (texts: Texts): Game => { const g = readGame(texts, files('sounds')); if ('problem' in g) throw new Error(g.problem); return g; };

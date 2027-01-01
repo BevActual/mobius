@@ -3,6 +3,7 @@
  * reading is crates/mobius-play/world/src/files.rs, which has the last word on whether a game is right). A change is
  * the few files it touches, so what else is in them stays as it was written, and undo puts just those back.
  */
+import { withSteps } from '@mobius/shared';
 export type Texts = Readonly<Record<string, string>>;
 /** Files changed: their new text, or null for one taken away. */
 export type Patch = Record<string, string | null>;
@@ -179,9 +180,9 @@ export const lightOf = (sky: Sky | undefined): string | null => LIGHTS.find((l) 
 
 // ---- What Mobius is asked --------------------------------------------------------------------------------------------
 
-/** The person's own words first, and only what the guide (docs/agent/play.md) cannot know after them. */
-export const makePrompt = (words: string): string => `Make a game in Play: ${words.trim()}\n\n(Read skills.read app:play first and work in its order. Put it in play/Games/ under a short name of its own.)`;
+/** The person's own words, which are what the chat shows, and only what the guide (docs/agent/play.md) cannot know after them. */
+export const makePrompt = (words: string): string => withSteps(`Make a game: ${words.trim()}`, 'The game is for Play. Read skills.read app:play first and work in its order. Put it in play/Games/ under a short name of its own.');
 export function changePrompt(words: string, path: string, g: Game, chosen: string | null): string {
   const winnable = g.rules.some((r) => r.do.includes('win'));
-  return `${words.trim()}\n\n(In the game play/${path}${chosen ? `, about ${chosen}` : ''}. Read skills.read app:play first, change only what was asked, and use play.check at the end${winnable ? ', and play.try if what has to be reached is different' : ''}.)`;
+  return withSteps(words.trim(), `In the game play/${path}${chosen ? `, about ${chosen}` : ''}. Read skills.read app:play first, change only what was asked, and use play.check at the end${winnable ? ', and play.try if what has to be reached is different' : ''}.`);
 }

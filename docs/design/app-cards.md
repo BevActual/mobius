@@ -67,7 +67,7 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
   `<folder>/<notebook>/<page>` and opened by that path. `calls` is the name of its calls from the window and of the event that says one
   changed (`mobius:circuits-changed`), and `tells` is what that event says: the `path`, or the name alone under another word (`list`).
   `isFolder` says that each is a folder of such files, as a workbook is of its sheets.
-  `beside` names files kept next to one that say something of it, such as a photo's edits: a change there is a change of it. `tellsOf` is
+  `beside` names files kept next to one that say something of it, such as a photo's edits: a change there is a change of it. `inFiles` says the same of the `<name> files` folder beside it, where most of a game is. `tellsOf` is
   for an event that names the folder one is in (`folder`, a contact's address book) or none of them (`any`, Paint).
 - **`shows`** is what the app can keep current inside a card Mobius makes: its `id` (asked for as `<app>/<id>`), the reading it needs
   (`can`, one that `mobius.read` has) and what it `takes`, a `list`, a `day` or a `place` in a file ([Made for you](made-for-you.md)). One

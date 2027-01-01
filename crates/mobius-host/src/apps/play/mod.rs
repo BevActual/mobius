@@ -51,7 +51,7 @@ impl Play<'_> {
         let Some(new) = new else { return Ok(json!({ "base64": std::fs::read(at).ok().map(|b| base.encode(b)) })) };
         self.game(path)?;
         let bytes = base.decode(new).ok().filter(|b| b.len() < 2_000_000 && b.starts_with(&[0xff, 0xd8])).ok_or("That is not a picture.")?;
-        std::fs::create_dir_all(&self.covers).and_then(|()| std::fs::write(at, bytes)).map_err(|e| e.to_string())?;
+        mobius_save::whole(&at, &bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "base64": new }))
     }
 

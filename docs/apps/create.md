@@ -1698,14 +1698,16 @@ Games made by describing them, changed while they run, and shared as a web page.
 - **Play** (**3**) it at once: W A S D or the arrows to run, Space to jump, the mouse to look round; a gamepad works too. Press Esc to
   get your mouse back and build.
 - **Build** (**1**): look round with the mouse and press a thing to choose it. Drag it, or use the panel at the right for its size, which way
-  it faces and whether it travels. **Add** puts down one more of anything the game has. At the left is what there is to find, to
-  stand on and to look at. With nothing chosen, the panel has how the one you play moves, and the light: day, evening, night.
+  it faces and whether it travels. The row at the foot puts down one more of what the game has, and **New…** asks Mobius for something it
+  hasn't. Under the game's name: **In this game** lists what there is to find, to stand on and to look at, and **How it plays and is
+  lit** has how the one you play moves, and the light: day, evening, night.
 - **Rules** (**2**) reads as sentences: "When the explorer first touches a lantern, it lights up". Change them there, or say
   what should happen.
-- **Mobius changes the game while it is open.** Say it in Rules, or with **Change it with Mobius…** under the game's name. You stay where you were, with what
+- **Mobius changes the game while it is open.** Say it under the thing you chose, or press **Change it** in the bar while you play. You stay where you were, with what
   you had already done. A line says what is different; **Keep** or **Discard** it.
-- **Share** (**4**) saves the whole game as one web page. It opens in the newest Chrome or Edge, with nothing to install;
-  the newest Safari and Firefox should show it too, but have not been tried. **Play it through** has Mobius play your game and say whether it can be won.
+- **Share** in the bar: **Save as a web page** makes one file of the whole game. It opens in the newest Chrome or Edge, with nothing to install;
+  the newest Safari and Firefox should show it too, but have not been tried. **Can it be won?** has Mobius play
+  your game through and say.
 - **Undo** steps back through every change, 100 deep.
 
 Play is young: it is for small games in 3D with running, jumping and things to find. Enemies, levels, saving and flat games come next.

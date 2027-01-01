@@ -47,6 +47,9 @@
 .play-view .ui-foot-tools .play-dot { width: 18px; height: 18px; margin: 1px 0; }
 .play-rule h3, .play-rule li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin: 0; border-bottom: 0.5px solid var(--hairline); }
 .play-rule h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.play-rule li .ui-field { flex-direction: row; align-items: center; gap: var(--sp-2); }
+.play-rule li .ui-field-label { color: var(--ink); font-size: inherit; font-weight: inherit; }
+.play-rule li .ui-field-box { flex: 1; }
 .play-rule li > :first-child { flex: 1; min-width: 0; }
 .play-rule :is(h3, li) > button { opacity: 0; }
 .play-rule :is(h3, li):is(:hover, :focus-within) > button { opacity: 1; }
