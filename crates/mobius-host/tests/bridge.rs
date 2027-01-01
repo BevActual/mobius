@@ -504,6 +504,12 @@ mod browser {
         // Private addresses are refused until the person allows them.
         assert!(b.host_request("host.tool", &json!({ "tool": "browser.open", "arguments": { "url": "http://localhost:3000/" } })).unwrap_err().contains("local network"));
         assert!(!engine.calls().iter().any(|c| c.contains("localhost")));
+        // A page that asks the person in a box of its own can't be read until they answer, and Mobius is told what it asks.
+        let ask = mobius_browser::page_asks::Request { url: "https://a.example/", kind: mobius_browser::page_asks::Kind::Confirm, site: None, message: "Delete it for good?", default: "" };
+        b.page_asked("tab-1", &ask, Box::new(|_| {}));
+        let waits = b.host_request("host.tool", &json!({ "tool": "browser.read", "arguments": { "tabId": "tab-1" } })).unwrap_err();
+        assert!(waits.contains("a.example asks in a box of its own, \"Delete it for good?\""), "{waits}");
+        b.page_ask_gone("tab-1");
         call(&b, "preferences", "set", json!([{ "agentPrivateUrls": true }]));
         b.host_request("host.tool", &json!({ "tool": "browser.read", "arguments": {} })).ok();
     }

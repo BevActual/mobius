@@ -48,6 +48,14 @@ kept from Mobius") and painted over in pictures. An address's secret-looking par
 
 Every step checks the tab's site again first, so a press that leads to another site ends what was allowed.
 
+A press can make the page ask in a box of its own (`confirm`, `prompt`, `alert`), which holds its scripts. The Browser shows
+it in its strip (page_asks.rs), and `ToolDeps::asks` tells the tools: the steps after it are not taken, `browser.commit` says
+that it is **not** done yet and what the page asks, and the page can't be read or used until the person has answered there.
+
+An address on this computer or the person's network is refused before the card when Settings don't allow it (`web_only`, sent
+with the core's rules). The core goes by the name alone; a name that only leads there is refused by the host once it is
+looked up (`net_rules.rs`).
+
 ## Signing in
 
 After a page is opened or used, the host looks for a password field (`sign_in_needed`). The tool's answer then tells

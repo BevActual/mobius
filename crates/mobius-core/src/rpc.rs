@@ -94,6 +94,9 @@ struct SetModeParams {
 #[serde(deny_unknown_fields)]
 struct SetRulesParams {
     rules: Vec<crate::permissions::Rule>,
+    /// Pages on this computer and the person's own network are not opened.
+    #[serde(default)]
+    web_only: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -377,6 +380,7 @@ fn dispatch(core: &mut Core, extension: &mut dyn Extension, method: &str, params
                 return Err(RpcError::invalid_params("at most 200 rules"));
             }
             core.set_rules(params.rules)?;
+            core.set_web_only(params.web_only);
             Ok(json!({}))
         }
         "permissions.grants" => to_value(core.grants()),
