@@ -20,9 +20,9 @@ pub struct Finish { pub metal: u8, pub rough: u8, pub emit: u16, pub grass: bool
 
 /// Triangles with their colours, as Bevy draws them: y up.
 #[derive(Default)]
-struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, colour: Vec<[f32; 4]>, sides: Vec<u32>, /** Where on its picture each corner is; none where there is no picture. */ on: Vec<[f32; 2]> }
+pub struct Coloured { at: Vec<[f32; 3]>, out: Vec<[f32; 3]>, pub colour: Vec<[f32; 4]>, pub sides: Vec<u32>, /** Where on its picture each corner is; none where there is no picture. */ on: Vec<[f32; 2]> }
 impl Coloured {
-    fn add(&mut self, t: &Tri, colour: impl Fn(Vec3) -> [f32; 4]) {
+    pub fn add(&mut self, t: &Tri, colour: impl Fn(Vec3) -> [f32; 4]) {
         let n = self.at.len() as u32;
         self.at.extend(t.at.iter().map(|p| gl(*p).to_array()));
         self.out.extend(t.out.iter().map(|p| gl(*p).to_array()));
@@ -72,6 +72,7 @@ pub struct Drawn {
     pub bulbs: Vec<Bulb>,
     /// Its shape, z up, to find what is under the pointer, and the box round it. What only grows on it is left out.
     pub shape: std::sync::Arc<Tri>, pub low: Vec3, pub high: Vec3,
+    pub tracks: Vec<play_world::road::Track>,
 }
 
 /// The finishes made so far, shared by every kind.
@@ -179,7 +180,7 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, finishes: &mut Finishes, meshe
         if o.material.picture.is_some() { part.papered(&shape(o), o) } else { part.add(&shape(o), |_| c) }
     }
     for grows in &kind.look.grows { grow(kind, ground, grows, &mut parts) }
-    if let Some(g) = ground && let Some(top) = kind.look.objects.get(g.top).map(shape) { lie_over(kind, g, &top, &mut parts) }
+    if let Some(g) = ground && let Some(top) = kind.look.objects.get(g.top).map(shape) { lie_over(kind, g, &top, &mut parts); for t in &g.roads { crate::drive::road(t, &mut parts) } drawn.tracks.clone_from(&g.roads) }
     for (f, part) in parts {
         let material = finishes.0.entry(f.clone()).or_insert_with(|| {
             let emit = f32::from(f.emit) / 20.0;
@@ -224,7 +225,7 @@ fn grow(kind: &Kind, ground: Option<&Ground>, grows: &Grows, parts: &mut BTreeMa
 /// Where something that grows stands now that the ground was shaped, if neither a path nor water is there.
 fn stands_on(g: &Ground, at: Vec3, chance: f32) -> Option<Vec3> {
     let at = at + Vec3::Z * g.up(f64::from(at.x), f64::from(at.y)) as f32;
-    (g.path(at) <= 0.1 + chance * 0.6 && g.water(at).is_none()).then_some(at)
+    (g.path(at) <= 0.1 + chance * 0.6 && g.bare(at) < 0.3 && g.water(at).is_none()).then_some(at)
 }
 fn blade(f: &Finish, c: [f32; 4], t: &Tri, (at, turn, size, shade): (Vec3, Quat, f32, f32), parts: &mut BTreeMap<Finish, Coloured>) {
     let mut one = t.clone();
@@ -275,7 +276,7 @@ fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Col
             if u + v > 1.0 { (u, v) = (1.0 - u, 1.0 - v) }
             let (at, sort) = (a + (b - a) * u + (c - a) * v, (any() * small.len() as f32) as usize);
             let how = (Quat::from_rotation_z(any() * TAU), 0.75 + any() * 0.6, 0.85 + any() * 0.3);
-            if g.path(at) > 0.1 + any() * 0.6 || g.water(at).is_some() { continue }
+            if g.path(at) > 0.1 + any() * 0.6 || g.bare(at) > 0.3 || g.water(at).is_some() { continue }
             let (f, c, t) = &small[sort.min(small.len() - 1)];
             blade(f, *c, t, (at, how.0, how.1, how.2), parts);
         }
@@ -320,7 +321,7 @@ mod tests {
         let pack = Pack::read(&crate::built_in()).expect("the island is a good game");
         let kind = &pack.kinds[pack.kind("start-island").expect("an island")];
         let of = |strokes: &[(Shaping, [f64; 2])]| {
-            let g = Ground::of(kind, &strokes.iter().map(|(does, at)| Stroke { does: *does, along: vec![*at], wide: 2.0, by: 0.4 }).collect::<Vec<_>>());
+            let g = Ground::of(kind, &strokes.iter().map(|(does, at)| Stroke { does: *does, along: vec![*at], wide: 2.0, by: 0.4, ..Stroke::default() }).collect::<Vec<_>>());
             let top = g.shaped(&shape(&kind.look.objects[g.top]));
             let mut parts = BTreeMap::new();
             for w in &kind.look.grows { grow(kind, Some(&g), w, &mut parts) }

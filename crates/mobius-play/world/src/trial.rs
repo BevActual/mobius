@@ -182,13 +182,13 @@ impl Bot {
             let far = flat(to);
             // Over its middle, and no faster than gets it there.
             let go = if far > 1e-6 { let pace = (far * 2.5).min(1.0); [to.x / far * pace, to.y / far * pace] } else { [0.0; 2] };
-            return Some(Keys { go, jump: p.speed.z > 0.0 });
+            return Some(Keys { go, jump: p.speed.z > 0.0, ..Keys::default() });
         }
         if !p.grounded || p.safe > 0.3 { return None }
         let (id, to) = moving.into_iter().map(|(id, m)| (id, m - at)).filter(|(_, to)| to.z.abs() < 0.5 && (0.9..2.1).contains(&flat(*to))).min_by(|a, b| flat(a.1).total_cmp(&flat(b.1)))?;
         self.onto = Some(id);
         let far = flat(to);
-        Some(Keys { go: [to.x / far, to.y / far], jump: true })
+        Some(Keys { go: [to.x / far, to.y / far], jump: true, ..Keys::default() })
     }
 
     fn think(&mut self, world: &World, from: Vector, moving: &[(Arc<str>, Vector)], dangers: &[(Vector, f64)]) {
@@ -222,6 +222,14 @@ impl Bot {
         if self.stuck.is_some() || *world.resource::<State>() == State::Won { return still }
         let Some((at, p)) = world.query::<(&Place, &Player)>().iter(world).next().map(|(a, p)| (a.at, p.clone())) else { return still };
         if world.resource::<Leaving>().0.is_some() { return still }
+        if let Some(car) = world.query_filtered::<&crate::drive::Car, With<Player>>().iter(world).next() {
+            let (road, speed) = (car.road.is_some(), car.speed);
+            if !road { self.stuck = Some("there is no road to drive along".into()); return still }
+            // Waiting at the start and behind somebody is no standstill.
+            self.waited = if speed.abs() < 1.0 { self.waited + DT } else { 0.0 };
+            if self.waited > 15.0 { self.stuck = Some(format!("it stands still at {:.1}, {:.1}, {:.1}", at.x, at.y, at.z)) }
+            return Keys { itself: true, ..still };
+        }
         let level = world.resource::<Playing>().0.level.clone();
         if self.level != level { *self = Bot { level, ..Bot::default() } }
         self.thought += DT;
@@ -260,7 +268,7 @@ impl Bot {
         let pace = if jump { (far * 6.0).min(1.0) } else { (far * 4.0).clamp(0.25, 1.0) };
         let go = if far > 1e-6 { [gap.x / far * pace, gap.y / far * pace] } else { [0.0; 2] };
         // Let go for a moment on the ground, so that every jump is a new press.
-        Keys { go, jump: jump && !(p.grounded && self.flying) }
+        Keys { go, jump: jump && !(p.grounded && self.flying), ..still }
     }
 }
 
@@ -321,6 +329,8 @@ fn plays(pack: Arc<Pack>, longest: f64, only: bool) -> Result<Report, String> {
                     let how = if world.resource::<Touching>().met_someone() { How::Caught } else { How::Fell };
                     trouble(&mut report, &level, stood, how);
                 }
+                What::Lap(n) => report.story.push((report.seconds, format!("lap {n}"))),
+                What::Finished(n) => report.story.push((report.seconds, format!("came in at place {n}"))),
                 What::Leaves => done |= only,
                 What::Came(to) => { level = to.to_string(); report.levels.push(Went { level: level.clone(), seconds: 0.0, falls: 0, caught: 0 }) }
                 What::Won => report.won = true,

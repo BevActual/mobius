@@ -17,6 +17,7 @@ use bevy::post_process::bloom::Bloom;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use play_world::drive::Car;
 use play_world::files::View;
 use play_world::rules::What;
 use play_world::{Game, Physics, Place, Player, Playing, State, Thing, Vector, Was};
@@ -95,12 +96,20 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     }
 }
 
-fn turn(mut eye: ResMut<Eye>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, moved: Res<AccumulatedMouseMotion>, keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad, With<crate::input::Real>>, playing: Res<Playing>, cursors: Query<&CursorOptions, With<PrimaryWindow>>) {
+fn turn(mut eye: ResMut<Eye>, windows: Query<&Window, With<PrimaryWindow>>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, moved: Res<AccumulatedMouseMotion>, keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad, With<crate::input::Real>>, playing: Res<Playing>, cursors: Query<&CursorOptions, With<PrimaryWindow>>) {
     let view = playing.0.game.camera.view;
     if matches!(view, View::Above | View::Side) { return }
     let eyes = view == View::Eyes;
     let mut by = Vec2::ZERO;
-    if eyes && cursors.iter().next().is_some_and(held) { by += moved.delta * 0.0025 }
+    if eyes && cursors.iter().next().is_some_and(held) {
+        by += moved.delta * 0.0025;
+        // A mouse that stops at the edge turns on from there.
+        if free() && let Some((at, wide)) = windows.iter().next().and_then(|w| Some((w.cursor_position()?.x, w.width()))) {
+            let edge = (wide * 0.14).max(1.0);
+            let far = ((at - (wide - edge)).max(0.0) - (edge - at).max(0.0)) / edge;
+            by.x += far * far.abs() * time.delta_secs() * 2.6;
+        }
+    }
     else if mouse.any_pressed([MouseButton::Left, MouseButton::Right]) { by += moved.delta * 0.005 }
     for pad in &pads { let s = pad.right_stick(); if s.length() > 0.15 { by += Vec2::new(s.x, -s.y) * time.delta_secs() * 2.8 } }
     by.x += (f32::from(u8::from(keys.pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.pressed(KeyCode::KeyQ)))) * time.delta_secs() * 2.2;
@@ -109,12 +118,12 @@ fn turn(mut eye: ResMut<Eye>, time: Res<Time>, mouse: Res<ButtonInput<MouseButto
     eye.by_hand = if by == Vec2::ZERO { eye.by_hand + time.delta_secs() } else { 0.0 };
 }
 
-fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player)>, mut camera: Query<&mut Transform, With<Sees>>) {
-    let (Some((place, was, p)), Ok(mut camera)) = (who.iter().next(), camera.single_mut()) else { return };
+fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player, Option<&Car>)>, mut camera: Query<&mut Transform, With<Sees>>) {
+    let (Some((place, was, p, car)), Ok(mut camera)) = (who.iter().next(), camera.single_mut()) else { return };
     let dt = time.delta_secs();
     let view = playing.0.game.camera.view;
     let eyes = view == View::Eyes;
-    let now = between(&was.0, place, part.part).at + Vector::Z * if eyes { EYES } else { HEAD };
+    let now = between(&was.0, place, part.part).at + Vector::Z * match car { Some(c) if eyes => c.build.eyes(), Some(c) => c.build.eyes() * 0.85, None if eyes => EYES, None => HEAD };
     // Along the ground it keeps up; up and down it follows softly, so a jump is seen and not ridden.
     let mut at = eye.at.filter(|a| a.distance(now) < 6.0).unwrap_or(now);
     (at.x, at.y) = (now.x, now.y);
@@ -122,7 +131,17 @@ fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res
     eye.at = Some(at);
     let ease = |rate: f32| 1.0 - (-dt * rate).exp();
     let speed = Vec2::new(p.speed.x as f32, p.speed.y as f32);
-    if view == View::Behind && eye.by_hand > 1.2 && speed.length() > 1.0 && *state == State::Going {
+    if let Some(c) = car {
+        // Behind a car, where it goes and not quite where it points: so a slide is seen from the side.
+        if matches!(view, View::Behind | View::Eyes) && eye.by_hand > 1.2 && *state == State::Going {
+            let goes = if c.speed > 3.0 { speed.y.atan2(speed.x) } else { p.facing as f32 };
+            let points = p.facing as f32;
+            let off = (goes - points).sin().atan2((goes - points).cos()).clamp(-0.7, 0.7);
+            let off = (points + if eyes { 0.0 } else { off * 0.6 } - eye.way).sin().atan2((points + if eyes { 0.0 } else { off * 0.6 } - eye.way).cos());
+            eye.way += off * ease(if eyes { 14.0 } else { 4.2 });
+            eye.down += (if eyes { 0.05 } else { (playing.0.game.camera.down as f32).to_radians() } - eye.down) * ease(1.5);
+        }
+    } else if view == View::Behind && eye.by_hand > 1.2 && speed.length() > 1.0 && *state == State::Going {
         // More the more it runs across the view; none when it runs straight at it.
         let across = (speed.y.atan2(speed.x) - eye.way).sin();
         eye.way += across * ease(0.9);
@@ -162,12 +181,20 @@ fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res
 fn held(cursor: &CursorOptions) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = cursor;
+        if free() { return cursor.grab_mode == CursorGrabMode::Locked }
         let page = js_sys::Reflect::get(&js_sys::global(), &"document".into()).and_then(|d| js_sys::Reflect::get(&d, &"pointerLockElement".into()));
         page.is_ok_and(|e| !e.is_null() && !e.is_undefined())
     }
     #[cfg(not(target_arch = "wasm32"))]
     { cursor.grab_mode == CursorGrabMode::Locked }
+}
+
+/// The browser never gives the mouse: it is looked round with where it is (web/play.js).
+fn free() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    { js_sys::Reflect::get(&js_sys::global(), &"playFree".into()).is_ok_and(|v| v.is_truthy()) }
+    #[cfg(not(target_arch = "wasm32"))]
+    { false }
 }
 
 /// Through the eyes of the one you play, a press gives the mouse to the game, and Escape or anything else that is not
@@ -183,7 +210,12 @@ fn take_mouse(playing: Res<Playing>, building: Res<Building>, resting: Res<crate
         if !want { cursor.grab_mode = CursorGrabMode::None; want = true }
     }
     let to = if want { CursorGrabMode::Locked } else { CursorGrabMode::None };
-    if cursor.grab_mode != to { cursor.grab_mode = to }
+    if cursor.grab_mode != to {
+        cursor.grab_mode = to;
+        // The page keeps Escape for the game while it has the mouse.
+        #[cfg(target_arch = "wasm32")]
+        let _ = js_sys::Reflect::set(&js_sys::global(), &"playHolds".into(), &want.into());
+    }
     if cursor.visible == want { cursor.visible = !want }
 }
 

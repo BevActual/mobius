@@ -33,7 +33,12 @@ pub struct StepTime { pub steps: f64, pub thought: f64 }
 /// The kinds drawn so far.
 #[derive(Resource, Default)]
 pub struct Kinds { all: HashMap<usize, Drawn>, /** Those whose ground was shaped, each for itself. */ own: HashMap<Arc<str>, (usize, Shaped, Drawn)> }
-impl Kinds { pub fn get(&self, thing: &Thing) -> Option<&Drawn> { self.own.get(&thing.id).map(|o| &o.2).or_else(|| self.all.get(&thing.kind)) } }
+impl Kinds { pub fn get(&self, thing: &Thing) -> Option<&Drawn> { self.own.get(&thing.id).map(|o| &o.2).or_else(|| self.all.get(&thing.kind)) }
+    /// The roads on a thing that was shaped.
+    pub fn tracks(&self, thing: &Thing, by: &Shaped) -> Option<Vec<play_world::road::Track>> { self.own.get(&thing.id).filter(|o| o.1 == *by).map(|o| o.2.tracks.clone()) }
+    /// Keeps what is drawn of a kind that is drawn by others, to be found under the pointer.
+    pub fn hold(&mut self, kind: usize, draw: impl FnOnce() -> Drawn) { self.all.entry(kind).or_insert_with(draw); }
+}
 /// When what moves is put where it is now.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StandsDrawn;
@@ -107,7 +112,7 @@ pub fn placed(place: &Place, origin: Origin) -> Transform {
 /// A place part of the way from one to another.
 pub fn between(was: &Place, now: &Place, part: f64) -> Place { Place { at: was.at.lerp(now.at, part), turn: was.turn.slerp(now.turn, part) } }
 
-type Undressed = (With<Thing>, Without<Shown>);
+type Undressed = (With<Thing>, Without<Shown>, Without<play_world::drive::Car>);
 fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>, Option<&Shaped>), Undressed>) {
     for (e, thing, place, size, lit, shaped) in &things {
         let kind = &playing.0.kinds[thing.kind];

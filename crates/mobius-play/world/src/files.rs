@@ -210,7 +210,27 @@ pub struct Kind {
     /// It moves by itself: what it does alone, and when it sees you.
     #[serde(default)]
     pub mind: Option<Mind>,
+    /// It has wheels and can be driven: by you, when it is who the game says you play.
+    #[serde(default)]
+    pub drive: Option<Drive>,
 }
+/// How something with wheels goes. Its weight is its body's `kg`.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Drive {
+    /// Metres a second at most, and how many more each second.
+    pub speed: f64,
+    pub quick: f64,
+    /// How well it holds the road: 1 for a good car on a dry one.
+    pub grip: f64,
+    /// How much its back goes out in a sharp bend, from 0 to 1.
+    pub slides: f64,
+    /// It goes along the nearest road by itself.
+    pub itself: bool,
+    /// One can get in and out of it.
+    pub enter: bool,
+}
+impl Default for Drive { fn default() -> Self { Drive { speed: 25.0, quick: 7.0, grip: 1.0, slides: 0.3, itself: false, enter: false } } }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -443,6 +463,8 @@ pub enum When {
     Sees(String),
     /// Again and again, with this many seconds between.
     Every(f64),
+    /// You come in from a race, as this one or better: 1 is first.
+    Finishes(u32),
     // These are only asked, in `if` and `choose`: they are so or not, and do not happen.
     /// `it`, or every one of a kind, is lit.
     Lit(String),
@@ -630,6 +652,14 @@ impl Pack {
             if mind.then == Then::Talks && mind.says.is_empty() { return wrong("it talks, and its mind has nothing in “says”.") }
             if mind.then == Then::Throws && mind.throws.as_ref().is_none_or(|t| self.kind(t).is_none()) { return wrong("it throws, and “throws” does not name a kind there is.") }
         }
+        for (name, &k) in &self.names {
+            let Some(d) = &self.kinds[k].drive else { continue };
+            let wrong = |why: &str| Err(format!("kinds/{name}.json: {why}"));
+            if !(1.0..=120.0).contains(&d.speed) || !(0.5..=40.0).contains(&d.quick) { return wrong("it drives at 1 to 120 metres a second, and gets quicker by 0.5 to 40 each second.") }
+            if !(0.1..=3.0).contains(&d.grip) || !(0.0..=1.0).contains(&d.slides) { return wrong("its grip is from 0.1 to 3, and how much it slides from 0 to 1.") }
+            if self.kinds[k].mind.is_some() { return wrong("it has a “mind” and a “drive”; what drives by itself has “itself”: true in its “drive”.") }
+        }
+        let mut races = 0;
         let mut seen = std::collections::BTreeSet::new();
         for (&(x, y), things) in &self.squares {
             for t in things {
@@ -646,6 +676,11 @@ impl Pack {
                     if !self.kind(&t.kind).is_some_and(|k| crate::ground::can(&self.kinds[k])) || t.travels.is_some() { return Err(format!("{file}: the ground of “{}” is shaped, and only what stays where it is and is made of objects can be.", t.id)) }
                     if t.ground.len() > crate::ground::MOST_STROKES { return Err(format!("{file}: “{}” has more than {} strokes.", t.id, crate::ground::MOST_STROKES)) }
                     if let Some((n, why)) = t.ground.iter().enumerate().find_map(|(n, s)| Some((n + 1, s.wrong()?))) { return Err(format!("{file}: in the ground of “{}”, a stroke {why}; number {n} does not.", t.id)) }
+                }
+                for race in t.ground.iter().filter_map(|s| s.race.as_ref()) {
+                    races += 1;
+                    if races > 1 { return Err(format!("{file}: “{}” has a second race, and a level has one.", t.id)) }
+                    if let Some(other) = race.others.iter().find(|o| self.kind(o).is_none_or(|k| self.kinds[k].drive.is_none())) { return Err(format!("{file}: “{other}” is in the race on “{}”, and there is no kinds/{other}.json with a “drive”.", t.id)) }
                 }
                 let right = self.square_of(Vector::from(t.at));
                 if right != (x, y) { return Err(format!("{file}: “{}” stands in square {}_{}.", t.id, right.0, right.1)) }

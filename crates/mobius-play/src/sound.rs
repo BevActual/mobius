@@ -51,6 +51,13 @@ fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, sta
     for what in &news.0 {
         match what {
             What::Sound(name) => once(&mut commands, &sounds, name, 0.8, if counts { UP[sounds.counted % UP.len()] } else { 1.0 }),
+            What::GotIn => once(&mut commands, &sounds, "door-close", 0.5, 1.15),
+            What::GotOut => once(&mut commands, &sounds, "door-open", 0.45, 1.15),
+            What::Waits(_) => once(&mut commands, &sounds, "button", 0.7, 0.8),
+            What::Went => once(&mut commands, &sounds, "button", 0.9, 1.6),
+            What::Flag => once(&mut commands, &sounds, "checkpoint", 0.3, 1.25),
+            What::Lap(_) => once(&mut commands, &sounds, "checkpoint", 0.6, 1.0),
+            What::Finished(n) if !news.0.iter().any(|w| matches!(w, What::Sound(_))) => once(&mut commands, &sounds, if *n == 1 { "win" } else { "checkpoint" }, 0.7, 1.0),
             What::Jumped => once(&mut commands, &sounds, "jump", 0.35, 1.0),
             What::Landed(fast) if *fast > 2.0 => once(&mut commands, &sounds, "land", (*fast as f32 / 14.0).min(0.7), 1.0),
             // A rule that makes a sound of its own for it says enough.

@@ -4,7 +4,7 @@ Play is Mobius's game engine, and the app over it. The aim is an engine that can
 Unreal, so the first game is small and what it stands on is not. This page says what is built, how a game is kept, and
 why it is built this way.
 
-**State:** the engine and two games, Lantern Island and Lantern Trail (three levels, and others who move by themselves), in `crates/mobius-play`; and the app, where a game is made from
+**State:** the engine and three games, Lantern Island, Lantern Trail (three levels, and others who move by themselves) and Coast Road (a race of cars), in `crates/mobius-play`; and the app, where a game is made from
 words or from one that plays, changed while it runs, and shared as a web page.
 
 ## What is where
@@ -13,12 +13,12 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | --- | --- |
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
-| `crates/mobius-play/world/games` | The games' files (Lantern Trail holds only what Lantern Island has not), also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, or the first island alone |
+| `crates/mobius-play/world/games` | The games' files (the others hold only what Lantern Island has not), also built into the program |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
-| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the game's files in `play-format.ts` |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the cards of cars and roads in `PlayDrive.tsx`, the game's files in `play-format.ts` and `play-drive.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -53,8 +53,8 @@ because anyone can read them, and because they are what Mobius is told in the sa
 no, or code, and the three are the same rule: what is changed in one shows in the others. Only code that says more than steps can
 becomes a file of its own, and then the steps say so. While the game is played, the way the rule last went is orange in all three.
 
-**The ground is shaped with a brush.** Ground, in the bar while building, puts eight tools at the foot: Raise, Lower,
-Smooth, Path, Grass, Trees, Rocks and Water. The brush is a ring that lies on the ground, and the wheel makes it larger.
+**The ground is shaped with a brush.** Ground, in the bar while building, puts nine tools at the foot: Raise, Lower,
+Smooth, Path, Road, Grass, Trees, Rocks and Water. The brush is a ring that lies on the ground, and the wheel makes it larger.
 Dragging on ground draws; dragging beside it looks round as ever, and the right button goes along. Held still, Raise and
 Lower go on. What stands on the ground, and the start, rise and sink with it. Each stroke is one undo. Strokes are kept on
 the thing they were done to (`ground`, in `world/src/ground.rs`), not as a picture of heights: a hill goes with its island,
@@ -76,6 +76,14 @@ can reach nothing but the game, so one made by someone else is safe to open.
 
 **Sharing.** One `.html` file with the engine and the game in it. It needs a browser with WebGPU and says so where there is none.
 Mobius puts nothing on the internet: you send the file, or put it where you like.
+
+**A road is a line one bends.** With Road in hand, dragging over the ground draws one, and the few points it goes through stay
+on it to be dragged; a press between two makes one more, and Delete takes the last one away (`roads.rs`). The land, the kerbs in
+its bends and what stands there follow while it is dragged; what would stand in its way goes, and comes back with undo. Its card says what it
+is made of, how wide it is, and its race in a sentence.
+
+**A car is a sentence too**: who drives it, and how it goes. "You drive it" makes it the one you play, and the level starts where
+it stood. "You can get in and out" leaves you on foot, with F beside its door.
 
 ## Bevy, or wgpu directly
 
@@ -126,6 +134,18 @@ A game is seen from behind the one you play, from above, from the side, or throu
 - From above and from the side the camera keeps its way, so a key always goes the same way on the screen, and it does
   not come nearer for a tree that stands between.
 - Through their eyes a press gives the mouse to the game, and Escape gives it back. Who you play is not drawn.
+
+## Cars, roads and races
+
+- **A car** (`world/src/drive.rs`) is a box on springs, one under each wheel, in the same physics as everything else. Any kind can be
+  one: its wheels are found from its shapes, and where there are none it stands on four that are not seen. How far its front
+  wheels turn grows less with speed, and its back holds a little less than its front, so it slides before it turns over.
+  One that lies on its roof is put back on its road.
+- **A road** (`world/src/road.rs`) is a stroke of the ground like the others, so it goes with its island. It levels the land
+  under it and eases it down at its sides.
+- **A race** (`world/src/race.rs`) belongs to its road. The others drive by the same wheels and the same physics as you, and are not pulled
+  along when they are behind. Coming in ends the game unless a rule waits for it (`finishes`).
+- The engine and the tires are heard as sounds made while one drives, not from files.
 
 ## How it runs
 

@@ -30,7 +30,7 @@ fn world(files: &Held) -> World {
     world
 }
 fn run(w: &mut World, seconds: f64, go: [f64; 2]) {
-    *w.resource_mut::<Keys>() = Keys { go, jump: false };
+    *w.resource_mut::<Keys>() = Keys { go, jump: false, ..Keys::default() };
     for _ in 0..(seconds * 60.0) as usize { let from = w.resource::<Happened>().0.len(); step(w); back::remember(w, from) }
 }
 fn at(w: &mut World, id: &str) -> Option<Vector> { w.query::<(&Place, &Thing)>().iter(w).find(|(_, t)| &*t.id == id).map(|(p, _)| p.at) }

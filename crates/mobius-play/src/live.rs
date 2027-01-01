@@ -45,6 +45,8 @@ pub enum Ask {
     /// While building, the pointer is a round brush that shapes the ground, or with `trees` or `rocks` says where
     /// to put some; without one, it chooses and moves things.
     Brush { with: Option<crate::brush::Hand> },
+    /// Takes away the point of the road that was last taken hold of.
+    LessRoad,
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
@@ -140,6 +142,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             crate::build::turn(world, on);
         }
         Ask::Brush { with } => world.resource_mut::<crate::brush::Brush>().take(with),
+        Ask::LessRoad => crate::roads::less(world),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
         Ask::Views => world.resource_mut::<crate::camera::Glances>().ask(),
