@@ -23,7 +23,8 @@ jobs:
     # Pinned: ubuntu-latest moved to 26.04, whose image finds none of the WebKitGTK packages below in apt (only
     # Microsoft's repository answers), so every run failed at "Install the system libraries".
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # About 35 minutes with last time's build kept, and up to 50 without: the first run after GitHub let it go.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       # A merge left half done (conflict markers committed) fails here in seconds, before anything is installed.
