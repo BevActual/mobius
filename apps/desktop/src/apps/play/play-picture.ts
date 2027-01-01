@@ -8,9 +8,11 @@ const MOST_BYTES = 2 * 1024 * 1024;
 
 /** A picture chosen on this computer, or none when it is closed. */
 export const pictureHere = (): Promise<File | undefined> => new Promise((done) => {
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-  input.onchange = () => done(input.files?.[0]);
-  input.oncancel = () => done(undefined);
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true });
+  const end = (file?: File) => { input.remove(); done(file); };
+  input.onchange = () => end(input.files?.[0]);
+  input.oncancel = () => end();
+  document.body.append(input);
   input.click();
 });
 

@@ -173,7 +173,7 @@ export function Surfaces({ game: g, kind, files, onPaper, onPicture }: { game: G
 }
 
 /** What happens when, as sentences: all of it, or what has to do with the kind chosen. */
-export function RulesPanel({ game: g, kind, onRules, onAll, onHear }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAll: () => void; /** Plays a sound, to hear what it is. */ onHear: (sound: string) => void }) {
+export function RulesPanel({ game: g, kind, onRules, onAll, onHear, onOpen }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAll: () => void; /** Plays a sound, to hear what it is. */ onHear: (sound: string) => void; /** Shows one as steps. */ onOpen: (rule: number) => void }) {
   const shown = g.rules.map((rule, i) => ({ rule, i })).filter(({ rule }) => (!rule.in || rule.in === g.level) && (!kind || ruleIsAbout(rule, kind)));
   const edit = (i: number, change: (r: Rule) => void) => { const next = structuredClone(g.rules) as Rule[]; change(next[i]!); onRules(next); };
   const n = kind ? howMany(g, kind) : 0;
@@ -203,20 +203,21 @@ export function RulesPanel({ game: g, kind, onRules, onAll, onHear }: { game: Ga
     ...(kind ? [kind] : others).filter((k) => g.kinds.get(k)?.mind).flatMap((k): When[] => [{ lands_on: k }, { sees: k }]),
     ...(kind ? [kind] : others).filter((k) => g.kinds.get(k)?.look?.light).map((k): When => ({ all_lit: k })),
     ...counts.map((what): When => ({ counted: { what, reaches: 10 } })),
+    ...(kind ? [] : [{ every: 1 }]),
     ...(kind || g.rules.some((r) => 'falls_below' in r.when) ? [] : [{ falls_below: -10 }]),
   ].filter((w) => !g.rules.some((r) => JSON.stringify(r.when) === JSON.stringify(w)));
-  const begin = (when: When) => () => onRules([...g.rules, { ...(g.levels.length > 1 && ('all_lit' in when || 'counted' in when) && { in: g.level }), when, do: 'falls_below' in when ? ['go_back'] : 'lands_on' in when ? [{ vanish: 'it' }] : 'sees' in when ? [{ say: 'Somebody saw you' }] : 'touches' in when ? [g.kinds.get(when.touches.what)?.look?.light ? { light: 'it' } : { vanish: 'it' }] : ['win'] }]);
+  const begin = (when: When) => () => onRules([...g.rules, { ...(g.levels.length > 1 && ('all_lit' in when || 'counted' in when) && { in: g.level }), when, do: 'falls_below' in when ? ['go_back'] : 'lands_on' in when ? [{ vanish: 'it' }] : 'sees' in when ? [{ say: 'Somebody saw you' }] : 'every' in when ? [] : 'touches' in when ? [g.kinds.get(when.touches.what)?.look?.light ? { light: 'it' } : { vanish: 'it' }] : ['win'] }]);
   return (
     <div className="play-inspector" aria-label="What it does">
       {kind && <header className="play-of"><span className="muted">{n > 1 ? `All ${n} do the same` : 'Its rules'}</span><Button kind="quiet" onClick={onAll}>All rules</Button></header>}
       {shown.length === 0 && <p className="muted">{kind ? 'Nothing happens with it yet.' : 'Nothing happens in this game yet.'}</p>}
       {shown.map(({ rule, i }) => (
         <section key={i} className="play-rule" aria-label={ruleWords(g, rule)}>
-          <h3><span>{ruleWords(g, rule)}</span><IconButton label="Take this rule away" icon={GONE} onClick={() => onRules(g.rules.filter((_, x) => x !== i) as Rule[])} /></h3>
+          <h3><button type="button" className="play-rule-open" title="Show its steps" onClick={() => onOpen(i)}>{ruleWords(g, rule)}</button><IconButton label="Take this rule away" icon={GONE} onClick={() => onRules(g.rules.filter((_, x) => x !== i) as Rule[])} /></h3>
           {'counted' in rule.when && <ValueRow label="How many" value={rule.when.counted.reaches} min={1} max={9999} onChange={(v, live) => { if (!live) edit(i, (r) => { if ('counted' in r.when) r.when.counted.reaches = Math.round(v); }); }} />}
           <ul>{rule.do.map((d, at) => (
             <li key={at}>{typeof d === 'object' && 'say' in d ? <Says label="Says" words={d.say} onWords={(say) => edit(i, (r) => { r.do[at] = { say }; })} />
-              : typeof d === 'object' && 'play' in d ? <Select label="Plays" quiet value={d.play} choices={sounds} onChange={(play) => { edit(i, (r) => { r.do[at] = { play }; }); onHear(play); }} /> : <span>{doWords(g, d)}</span>}
+              : typeof d === 'object' && 'play' in d ? <Select label="Plays" quiet value={d.play} choices={sounds} onChange={(play) => { edit(i, (r) => { r.do[at] = { play }; }); onHear(play); }} /> : typeof d === 'object' && 'choose' in d ? <button type="button" className="play-rule-open" title="Show its steps" onClick={() => onOpen(i)}>{doWords(g, d)}</button> : <span>{doWords(g, d)}</span>}
               <IconButton label={`Take away “${doWords(g, d)}”`} icon={GONE} onClick={() => edit(i, (r) => { r.do.splice(at, 1); })} /></li>
           ))}</ul>
           <Menu label="What else happens" entries={more(rule, i)} trigger={<button type="button" className="play-more">Add what happens</button>} />

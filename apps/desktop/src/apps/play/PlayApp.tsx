@@ -12,12 +12,13 @@ import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
-import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, ruleWords, setMeets, setMind, tidy, undoing, wins, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { PlayBack } from './PlayBack';
 import { PlayBring } from './PlayBring';
 import { pictureFor, pictureHere } from './play-picture';
 import { PlayLevels } from './PlayLevels';
+import { PlaySteps, type Depth } from './PlaySteps';
 import { GamePanel, InThisGame, MindPanel, RulesPanel, Surfaces, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
@@ -284,6 +285,8 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [bringing, setBringing] = useState(false);
+  /** The rule that is shown in full at the foot, by its number, and how. It stays while the game is played, to see it happen. */
+  const [rule, setRule] = useState<number | null>(null), [depth, setDepth] = useState<Depth>('steps');
   /** The map of its levels is over it. */
   const [map, setMap] = useState(false);
   /** Every setting of the chosen one that moves, not only what it does. */
@@ -439,7 +442,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       const at = '123'.indexOf(k);
       if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
       else if (e.key === 'Backspace' && mode === 'play' && !e.repeat) does(goBack);
-      else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (opened && mode === 'rules') setRule(null); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
       else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
     };
     window.addEventListener('keydown', onKey);
@@ -489,9 +492,9 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const partsPanel: PanelSpec = { id: 'parts', name: 'In this game', dock: 'left', group: 'side', over: '', render: () => game && <InThisGame game={game} chosen={chosen?.kind ?? null} onChoose={choose} onGame={() => { chooseNothing(); if (mode !== 'build') chooseMode('build'); showPanel('inspector'); }} /> };
   const share: MenuEntry[] = [
     { label: 'Save as a web page', run: () => { setNote('Saving the page…'); void savePage().then(setNote); } },
-    ...(game?.rules.some((r) => r.do.includes('win')) ? [{ label: 'Can it be won? Let Mobius play it', run: () => { setNote('Mobius is playing it…'); void tryIt().then(setNote); } }] : []),
+    ...(game?.rules.some(wins) ? [{ label: 'Can it be won? Let Mobius play it', run: () => { setNote('Mobius is playing it…'); void tryIt().then(setNote); } }] : []),
   ];
-  const sky = game?.file.sky;
+  const sky = game?.file.sky, opened = rule !== null && mode !== 'build' && !back && !asking && state !== 'stopped' ? game?.rules[rule] : undefined;
   const beside = mode === 'rules' ? (chosen && game ? nameOf(game, chosen.kind) : 'What happens when') : thing && game ? nameOf(game, thing.kind) : null;
   // Said once it has not been put right in a moment: a change of several files comes one by one.
   const refused = !busy && (wrong ?? play.refused);
@@ -518,9 +521,11 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
         {game && bringing && <PlayBring game={game} files={Object.keys(files.data)} onBring={bring} onClose={() => setBringing(false)} />}
         {game && back && mode === 'play' && !asking && state !== 'stopped' && <PlayBack game={game} past={back.past} at={back.at} spots={back.spots} onLook={(to) => ask({ do: 'back', to })} onPlay={playOn} onChange={change} />}
         {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
-        {game && mode !== 'play' && !map && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
+        {game && opened && <PlaySteps key={rule} game={game} rule={opened} ran={play.ran.get(rule!) ?? null} depth={depth} onDepth={setDepth} onClose={() => { setRule(null); if (mode === 'play') focus(); }}
+          onRule={(to) => change(changeRules(game.rules.map((r, i) => (i === rule ? to : r))))} onHear={(sound) => ask({ do: 'hear', sound })} {...(onAsk && { onSay: (words: string) => onAsk(changePrompt(words, path, game, `rule ${rule! + 1} in rules.json: ${ruleWords(game, opened)}`), true) })} />}
+        {game && mode !== 'play' && !map && !opened && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
           onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>
-          {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} />
+          {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} onOpen={setRule} />
             : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
                 onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
                 <ThingPanel game={game} thing={thing} surfaces={surfaces} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />

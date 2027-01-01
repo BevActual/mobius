@@ -32,6 +32,7 @@ addEventListener('message', (e) => {
     tell({ looks: { at: ask.to ?? 15.5, level: 'first' } });
     tell({ spots: [[0, 700, 400], [1, 712, 420]] });
   }
+  if (ask.do === 'again') tell({ ran: { rule: 0, not: false, chose: [[0, false]], waits: false } });
   if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
@@ -202,7 +203,7 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   await island();
   await mode('Build').click();
   await openList();
-  await list().getByRole('button', { name: /^Start island/i }).first().click();
+  await list().getByRole('button', { name: /^First island/ }).first().click();
   const grass = inspector().getByRole('button', { name: /^Picture on grass/ });
   await expect(grass).toHaveText('Plain color');
   await grass.click();
@@ -222,6 +223,43 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   await grass.click();
   await shell().getByRole('menuitem', { name: 'Plain color' }).click();
   await expect.poll(() => made().some((o) => o.material.picture)).toBe(false);
+});
+
+test('a rule is read as steps, asks something, and shows which way it went', async () => {
+  await island();
+  const rules = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island files', 'rules.json'), 'utf8')) as { rules: { do: unknown[] }[] }).rules;
+  const before = rules()[0]!.do.length;
+  await mode('Rules').click();
+  await inspector().getByRole('button', { name: /^When the explorer first touches a lantern/ }).click();
+  const steps = shell().locator('.play-steps');
+  await expect(steps.getByRole('heading')).toContainText('first touches a lantern');
+  await expect(inspector()).toHaveCount(0);
+  // Something asked at the end, and what happens if it is not so.
+  await steps.getByRole('button', { name: /^Add after: / }).click();
+  await shell().getByRole('menuitem', { name: /^Ask something first/ }).click();
+  await expect.poll(() => rules()[0]!.do.length).toBe(before + 1);
+  await steps.getByRole('button', { name: 'No: Nothing' }).click();
+  await shell().getByRole('menuitem', { name: 'The screen shakes' }).click();
+  await expect.poll(() => rules()[0]!.do.at(-1)).toMatchObject({ choose: { yes: [], no: ['shake'] } });
+  await shot('play-12-steps.png');
+  // A card is changed where it stands.
+  await steps.getByRole('button', { name: /^If: / }).click();
+  await shell().getByRole('dialog').getByRole('combobox', { name: 'What is asked' }).click();
+  await shell().getByRole('option', { name: /chance comes up/ }).click();
+  await expect.poll(() => rules()[0]!.do.at(-1)).toMatchObject({ choose: { if: { chance: 0.5 }, no: ['shake'] } });
+  await shell().keyboard.press('Escape');
+  // While it is played it stays, and the way it took is lit.
+  await mode('Play').click();
+  await shell().getByRole('button', { name: 'Start again' }).click();
+  await expect(steps.getByRole('status')).toContainText('Happened just now');
+  await expect(steps.locator('.play-step[data-went][data-side="no"]')).toHaveCount(1);
+  await expect(steps.locator('.play-step[data-went][data-side="yes"]')).toHaveCount(0);
+  await shot('play-13-went.png');
+  await steps.getByRole('radio', { name: 'Words' }).click();
+  await expect(steps.getByRole('listitem').filter({ hasText: 'Otherwise' })).toHaveCount(1);
+  await shot('play-14-words.png');
+  await steps.getByRole('button', { name: 'Close' }).click();
+  await expect(steps).toHaveCount(0);
 });
 
 test('a game whose graphics are taken away says so, and is started again', async () => {

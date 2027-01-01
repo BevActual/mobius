@@ -13,8 +13,8 @@ export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: num
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
 export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
-export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string };
-export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string };
+export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { lit: string } | { hearts_left: number } | { chance: number };
+export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number }; camera?: { back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
@@ -147,7 +147,7 @@ const those = (g: Game, kind: string) => (howMany(g, kind) === 1 ? `the ${lower(
 /** Whether one of this kind comes after you once it sees you. */
 export const comesAfter = (g: Game, kind: string): boolean => ['chases', 'calls'].includes(g.kinds.get(kind)?.mind ? g.kinds.get(kind)!.mind!.then ?? 'chases' : '');
 /** A rule's first words: when, and what must be so as well. */
-export const ruleWords = (g: Game, r: Rule): string => `${whenWords(g, r.when)}${r.if ? `, once ${whenWords(g, r.if).replace(/^When /, '')}` : ''}`;
+export const ruleWords = (g: Game, r: Rule): string => `${whenWords(g, r.when)}${r.if ? `, once ${ifWords(g, r.if)}` : ''}`;
 export function whenWords(g: Game, when: When): string {
   const you = `the ${lower(nameOf(g, g.file.play))}`;
   const one = (kind: string) => (howMany(g, kind) === 1 ? `the ${lower(nameOf(g, kind))}` : a(nameOf(g, kind)));
@@ -158,7 +158,17 @@ export function whenWords(g: Game, when: When): string {
   if ('touches' in when) return `When ${you} ${when.touches.first_time ? 'first ' : ''}touches ${howMany(g, when.touches.what) === 1 ? `the ${lower(nameOf(g, when.touches.what))}` : a(nameOf(g, when.touches.what))}`;
   if ('counted' in when) return `When ${when.counted.what} gets to ${when.counted.reaches}`;
   if ('all_lit' in when) { const n = howMany(g, when.all_lit); return n === 1 ? `When the ${lower(nameOf(g, when.all_lit))} is lit` : `When all ${n} ${lower(several(nameOf(g, when.all_lit)))} are lit`; }
-  return `When ${you} falls off`;
+  if ('every' in when) return when.every === 1 ? 'Every second' : `Every ${when.every} seconds`;
+  if ('falls_below' in when) return `When ${you} falls off`;
+  return `When ${ifWords(g, when)}`;
+}
+/** What is asked, as it stands after "if". */
+export function ifWords(g: Game, when: When): string {
+  if ('counted' in when) return when.counted.reaches === 1 ? `you have any ${when.counted.what}` : `you have ${when.counted.reaches} ${when.counted.what} or more`;
+  if ('lit' in when) return `${when.lit === 'it' ? 'it' : those(g, when.lit)} ${when.lit === 'it' || howMany(g, when.lit) === 1 ? 'is' : 'are'} lit`;
+  if ('hearts_left' in when) return `you have ${when.hearts_left} ${when.hearts_left === 1 ? 'heart' : 'hearts'} left${when.hearts_left > 1 ? ' or fewer' : ''}`;
+  if ('chance' in when) return `a ${Math.round(when.chance * 100)}% chance comes up`;
+  return whenWords(g, when).replace(/^When /, '');
 }
 export function doWords(g: Game, does: Do): string {
   if (does === 'win') return 'You win';
@@ -167,6 +177,10 @@ export function doWords(g: Game, does: Do): string {
   if (does === 'keep') return 'Going back starts from here';
   if (does === 'lose_heart') return 'You lose a heart';
   if (does === 'gain_heart') return 'You get a heart back';
+  if (does === 'shake') return 'The screen shakes';
+  if ('choose' in does) return `It depends on whether ${ifWords(g, does.choose.if)}`;
+  if ('take' in does) return `Takes ${does.take.how_many} from ${does.take.what}`;
+  if ('wait' in does) return `Waits ${does.wait === 1 ? 'a second' : `${does.wait} seconds`}`;
   if ('go_to' in does) return `On to ${g.levels.find((l) => l.id === does.go_to)?.name ?? does.go_to}`;
   const [what, of] = Object.entries(does)[0] as [string, string];
   const one = of === 'it' || howMany(g, of) === 1, it = cap(of === 'it' ? 'it' : those(g, of));
@@ -174,13 +188,19 @@ export function doWords(g: Game, does: Do): string {
     case 'light': return `${it} ${one ? 'lights' : 'light'} up`;
     case 'dark': return `${it} ${one ? 'goes' : 'go'} dark`;
     case 'vanish': return `${it} ${one ? 'disappears' : 'disappear'}`;
+    case 'runs_away': return `${it} ${one ? 'runs' : 'run'} away`;
     case 'play': return `${soundName(of)} plays`;
     case 'count': return `Adds one to ${of}`;
     default: return `Says “${of}”`;
   }
 }
+/** Every step of a list, those inside choices too. */
+export const everyDo = (list: readonly Do[]): Do[] => list.flatMap((d) => (typeof d === 'object' && 'choose' in d ? [d, ...everyDo(d.choose.yes ?? []), ...everyDo(d.choose.no ?? [])] : [d]));
+/** A list with each step that is not a choice put through `to`. */
+export const mapDo = (list: readonly Do[], to: (d: Do) => Do): Do[] => list.map((d) => (typeof d === 'object' && 'choose' in d ? { choose: { ...d.choose, ...(d.choose.yes && { yes: mapDo(d.choose.yes, to) }), ...(d.choose.no && { no: mapDo(d.choose.no, to) }) } } : to(d)));
+export const wins = (r: Rule): boolean => everyDo(r.do).includes('win');
 /** Whether a rule has to do with a kind of thing. */
-export const ruleIsAbout = (rule: Rule, kind: string): boolean => ('touches' in rule.when && rule.when.touches.what === kind) || ('lands_on' in rule.when && rule.when.lands_on === kind) || ('sees' in rule.when && rule.when.sees === kind) || ('all_lit' in rule.when && rule.when.all_lit === kind) || rule.do.some((d) => typeof d === 'object' && !('play' in d) && !('say' in d) && !('go_to' in d) && !('count' in d) && Object.values(d)[0] === kind);
+export const ruleIsAbout = (rule: Rule, kind: string): boolean => ('touches' in rule.when && rule.when.touches.what === kind) || ('lands_on' in rule.when && rule.when.lands_on === kind) || ('sees' in rule.when && rule.when.sees === kind) || ('all_lit' in rule.when && rule.when.all_lit === kind) || everyDo(rule.do).some((d) => typeof d === 'object' && ('light' in d || 'dark' in d || 'vanish' in d || 'runs_away' in d) && Object.values(d)[0] === kind);
 
 /** What there is in a game, as its list has it: who you play, what the rules are about, and the rest of the world. */
 export function listed(g: Game): { you: string; who: string[]; find: string[]; world: string[] } {
@@ -223,7 +243,7 @@ export function differences(was: Game, now: Game): string[] {
 
 /** A way from one level to another: the rule it is, by its number, and how one gets there in a few words. */
 export interface Way { from: string; to: string; rule: number; words: string }
-const goesTo = (r: Rule): string | null => { const d = r.do.find((x) => typeof x === 'object' && 'go_to' in x); return d && typeof d === 'object' && 'go_to' in d ? d.go_to : null; };
+const goesTo = (r: Rule): string | null => { const d = everyDo(r.do).find((x) => typeof x === 'object' && 'go_to' in x); return d && typeof d === 'object' && 'go_to' in d ? d.go_to : null; };
 /** In the words of a sign on the way: "All lanterns lit", "Through the gate". */
 function wayWords(g: Game, r: Rule): string {
   const w = r.when;
@@ -251,7 +271,7 @@ export function mapOf(g: Game): Map<string, { across: number; down: number }> {
   return new Map(g.levels.map((l) => { const across = at.get(l.id)!, down = count.get(across) ?? 0; count.set(across, down + 1); return [l.id, { across, down }]; }));
 }
 /** What ends a level as it is: the rule that wins or goes on from it. */
-const ending = (g: Game, level: string): number => g.rules.findIndex((r) => (!r.in || r.in === level) && (r.do.includes('win') || goesTo(r) !== null));
+const ending = (g: Game, level: string): number => g.rules.findIndex((r) => (!r.in || r.in === level) && (wins(r) || goesTo(r) !== null));
 const slug = (name: string, taken: readonly string[]) => { const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'level'; let s = base, n = 2; while (taken.includes(s)) s = `${base}-${n++}`; return s; };
 /**
  * One more level after the last one of the map. It is a copy of `like`, or only the ground one starts on there. What
@@ -264,10 +284,10 @@ export function addLevel(texts: Texts, g: Game, name: string, like: string, empt
   const was = `${folderOf(from.id)}squares/`;
   if (!empty) { for (const [p, text] of Object.entries(texts)) if (p.startsWith(was)) patch[`levels/${id}/squares/${p.slice(was.length)}`] = text; }
   else if (ground) patch[squareOf({ ...g, level: id }, ground.at)] = lines('things', [bare(ground as Thing & { in?: string })]);
-  const rules = structuredClone(g.rules) as Rule[], n = rules.findIndex((r) => r.do.includes('win'));
+  const rules = structuredClone(g.rules) as Rule[], n = rules.findIndex((r) => wins(r));
   if (n >= 0) {
     const win = rules[n]!, last = win.in ?? [...mapOf(g)].sort((x, y) => x[1].across - y[1].across).map(([l]) => l).at(-1)!;
-    rules[n] = { ...win, in: last, do: win.do.map((d) => (d === 'win' ? { go_to: id } : d)) };
+    rules[n] = { ...win, in: last, do: mapDo(win.do, (d): Do => (d === 'win' ? { go_to: id } : d)) };
     rules.splice(n + 1, 0, { ...structuredClone(win), in: id });
     Object.assign(patch, changeRules(rules));
   }
@@ -282,7 +302,7 @@ export function renameLevel(texts: Texts, level: string, name: string): Patch {
 export function removeLevel(texts: Texts, g: Game, level: string): Patch {
   const patch: Patch = Object.fromEntries(Object.keys(texts).filter((p) => level !== FIRST && p.startsWith(folderOf(level))).map((p) => [p, null]));
   const on = ways(g).find((w) => w.from === level && w.to !== level)?.to;
-  const rules = g.rules.filter((r) => r.in !== level).map((r) => (goesTo(r) === level ? { ...r, do: r.do.map((d): Do => (typeof d === 'object' && 'go_to' in d ? (on ? { go_to: on } : 'win') : d)) } : r));
+  const rules = g.rules.filter((r) => r.in !== level).map((r) => (goesTo(r) === level ? { ...r, do: mapDo(r.do, (d): Do => (typeof d === 'object' && 'go_to' in d ? (on ? { go_to: on } : 'win') : d)) } : r));
   return { ...patch, ...changeRules(rules) };
 }
 /** The ways one could get from a level to the next: what is lit in it, and what stands in it once. */
@@ -295,9 +315,9 @@ export function waysOn(g: Game, level: string): { words: string; when: When }[] 
 export function connect(g: Game, from: string, to: string, when: When | null): Patch {
   const rules = structuredClone(g.rules) as Rule[], n = ending(g, from), same = rules.findIndex((r) => (!r.in || r.in === from) && goesTo(r) === to);
   // Where nothing leads on any more, the game is won.
-  if (!when) { if (same >= 0) rules[same]!.do = rules[same]!.do.map((d): Do => (typeof d === 'object' && 'go_to' in d ? 'win' : d)); }
+  if (!when) { if (same >= 0) rules[same]!.do = mapDo(rules[same]!.do, (d): Do => (typeof d === 'object' && 'go_to' in d ? 'win' : d)); }
   else if (same >= 0) { const { if: _, ...r } = rules[same]!; rules[same] = { ...r, when }; }
-  else if (n >= 0 && rules[n]!.do.includes('win') && JSON.stringify(rules[n]!.when) === JSON.stringify(when) && rules[n]!.in === from) rules[n] = { ...rules[n]!, do: rules[n]!.do.map((d) => (d === 'win' ? { go_to: to } : d)) };
+  else if (n >= 0 && wins(rules[n]!) && JSON.stringify(rules[n]!.when) === JSON.stringify(when) && rules[n]!.in === from) rules[n] = { ...rules[n]!, do: mapDo(rules[n]!.do, (d): Do => (d === 'win' ? { go_to: to } : d)) };
   else rules.push({ in: from, when, do: [{ go_to: to }] });
   return changeRules(rules);
 }
@@ -430,7 +450,7 @@ export const lightOf = (sky: Sky | undefined): string | null => LIGHTS.find((l) 
 /** The person's own words, which are what the chat shows, and only what the guide (docs/agent/play.md) cannot know after them. */
 export const makePrompt = (words: string): string => withSteps(`Make a game: ${words.trim()}`, 'The game is for Play. Read skills.read app:play first and work in its order. Put it in play/Games/ under a short name of its own.');
 export function changePrompt(words: string, path: string, g: Game, chosen: string | null): string {
-  const winnable = g.rules.some((r) => r.do.includes('win'));
+  const winnable = g.rules.some((r) => wins(r));
   return withSteps(words.trim(), `In the game play/${path}${g.levels.length > 1 ? `, in the level ${g.levels.find((l) => l.id === g.level)!.name} (${g.level})` : ''}${chosen ? `, about ${chosen}` : ''}. Read skills.read app:play first, change only what was asked, and use play.check at the end${winnable ? ', and play.try if what has to be reached is different' : ''}.`);
 }
 
