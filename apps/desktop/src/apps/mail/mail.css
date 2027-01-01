@@ -57,6 +57,7 @@
 .mail-reader:focus-visible { outline: none; }
 .mail-reader-head { display: flex; gap: var(--sp-3); align-items: center; }
 .mail-reader-head .mail-format { margin-left: auto; }
+.mail-reader-head .mail-format + .mail-format { margin-left: 0; }
 .mail-reader-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mail-subject { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: -0.015em; color: var(--ink); }
 .mail-reader-who b { color: var(--ink); font-weight: var(--fw-semibold); }

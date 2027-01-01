@@ -2,7 +2,7 @@ import { createContext } from 'react';
 import type { MadeCard } from '@mobius/shared';
 import { shownCard } from '../../mobius/made-in';
 import type { Item } from '../../mobius/conversation';
-import { calm, canMove, EASE_SPRING, springAt } from './desk-glide';
+import { calm, canMove, EASE_SPRING, springAt } from '../../common/basics/spring';
 
 /** Asking about a card on the Desk (docs/design/desk.md, "A card grows into its answer"): which one, and how it goes there and back. */
 

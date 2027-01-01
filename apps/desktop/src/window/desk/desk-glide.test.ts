@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { springAt } from './desk-glide';
+import { springAt } from '../../common/basics/spring';
 
 describe('the spring things on the Desk move on', () => {
   it('starts where the thing is, at the speed it has, and comes to rest at its place without passing it', () => {

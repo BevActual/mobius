@@ -1,23 +1,12 @@
 import { useEffect, type RefObject } from 'react';
+import { calm, canMove, EASE_SPRING, REST_MS, springAt } from '../../common/basics/spring';
 
 /**
  * How things on the Desk go from one arrangement to the next: every card moves from where it is to where it belongs on one
  * spring. Asked to go elsewhere on its way, it turns from where it is at the speed it has, so nothing starts again or waits.
  */
 
-/** How firmly the spring pulls (1/s): about half a second to rest, with no bounce. */
-const PULL = 16;
-const REST_MS = 520;
 const STEPS = 26;
-
-/** How far off its place a thing is after `t` seconds, begun `x` off at speed `v`; and how fast it goes then. */
-export const springAt = (x: number, v: number, t: number): { x: number; v: number } => {
-  const b = v + PULL * x, e = Math.exp(-PULL * t);
-  return { x: (x + b * t) * e, v: (b - PULL * (x + b * t)) * e };
-};
-
-export const canMove = (): boolean => typeof Element.prototype.animate === 'function' && document.visibilityState !== 'hidden';
-export const calm = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Going { run: Animation; x: number; y: number; vx: number; vy: number; at: number }
 const going = new WeakMap<Element, Going>();
@@ -42,9 +31,6 @@ export function glideFrom(el: HTMLElement, x: number, y: number, more: { over?: 
   if (more.over) { el.dataset.over = ''; run.onfinish = () => { delete el.dataset.over; }; }
   going.set(el, { run, x, y, vx, vy, at: performance.now() });
 }
-
-/** The spring as an easing, for what only changes size. */
-export const EASE_SPRING = `linear(${Array.from({ length: 25 }, (_, i) => (i === 24 ? 1 : 1 - springAt(1, 0, (i / 24) * (REST_MS / 1000)).x).toFixed(4)).join(', ')})`;
 
 /** A picture of something that has just gone, for the moment it takes to leave. `at` is its place on the window. */
 export function leaveBehind(el: HTMLElement, at: { left: number; top: number; width: number; height: number }, to: { x?: number; y?: number; scale?: number }, inside: HTMLElement, look = ''): void {
