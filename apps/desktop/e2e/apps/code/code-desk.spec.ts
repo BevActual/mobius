@@ -253,6 +253,8 @@ test('a new file takes the keyboard, and Run offers the open file where the proj
 
   // In a small window the list lies over the page: a file picked in it takes the keyboard too, as the list goes.
   await resizeWindow(mobius!.app, 720, 760);
+  // The list leaves its place at the side a moment after the window is small; the key before that would fold it there.
+  await expect(shell().getByRole('button', { name: 'Show the list', exact: true })).toBeVisible();
   await shell().keyboard.press('Alt+l');
   await shell().getByRole('dialog', { name: 'Explorer', exact: true }).getByRole('treeitem', { name: /README\.md/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeFocused();
