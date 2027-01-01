@@ -81,13 +81,13 @@ const MARCH = [
 ];
 
 /** Asked from the space's menu, as a person does. */
-async function ask(answer = 'In March it costs 1,300 less.'): Promise<void> {
+async function ask(answer = 'In March it costs 1,300 less.', words = 'we move the build to March?'): Promise<void> {
   await shell().getByRole('button', { name: 'Space: Kestrel P2 build' }).click();
   await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
   const box = shell().getByRole('textbox', { name: /Message/ });
   await expect(box).toBeFocused();
-  await shell().keyboard.type('we move the build to March?');
-  await expect(box).toHaveText(/^What if we move the build to March\?$/).catch(async () => expect(box).toHaveValue('What if we move the build to March?'));
+  await shell().keyboard.type(words);
+  await expect(box).toHaveText(`What if ${words}`).catch(async () => expect(box).toHaveValue(`What if ${words}`));
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('log', { name: 'Conversation' }).getByText(answer)).toBeVisible({ timeout: 20_000 });
   await goToPlace(shell(), 'Desk');
@@ -257,13 +257,7 @@ test('a third way is tried beside the two, and keeping one leaves the other to t
     callsTool('ways-compare', { facts: [{ name: 'Cost', planned: '54,500', this: '41,000' }, { name: 'Build week', planned: 'January 11', this: 'March 8' }] }),
     says(['With two people it costs 13,500 less.'])]);
   await ask();
-  const box = shell().getByRole('textbox', { name: /Message|Ask about the two, or try a third/ });
-  await box.click();
-  await shell().keyboard.type('What if only two people came as well?');
-  await shell().keyboard.press('Enter');
-  await expect(shell().getByText('With two people it costs 13,500 less.')).toBeVisible({ timeout: 20_000 });
-  await goToPlace(shell(), 'Desk');
-  await putAway();
+  await ask('With two people it costs 13,500 less.', 'only two people came as well?');
   await expect(ways().getByRole('radio')).toHaveText(['As planned', 'March', 'Two people']);
   const three = shell().getByRole('region', { name: 'Three ways' });
   await expect(three.getByRole('region', { name: 'As planned' })).toContainText('54,500');
