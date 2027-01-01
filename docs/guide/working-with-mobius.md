@@ -77,7 +77,7 @@ still mislead it, so use it for work you can undo. Turn it off in the same menu.
 ### Using other programs
 
 Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
-beside the message box or in **Settings › What Mobius can do › Other programs on this computer**.
+beside the message box or in **Settings › What Mobius can do › In other programs**.
 
 - While it is on, Mobius opens, reads, clicks and types in other programs without asking each time, whichever permission
   you chose, also **Ask me first**. Sending, paying, deleting and confirming there still ask.
@@ -95,7 +95,7 @@ No other kind of step can be allowed this way.
 
 ### Per-app access
 
-**Settings › What Mobius can do › What Mobius may do in each app** sets each app to
+**Settings › What Mobius can do › In apps** sets each app to
 **Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask as
 [above](#what-always-asks), whatever you pick here. A
 [space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.
