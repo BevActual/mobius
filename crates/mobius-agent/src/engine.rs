@@ -22,6 +22,7 @@ use crate::untrusted;
 
 mod answer;
 mod pictures;
+mod room;
 
 use answer::guide_app;
 pub use pictures::MAX_TOOL_PICTURES;
@@ -504,9 +505,6 @@ const NOTHING_SAID: &str = "(A check by Mobius, not written by the person.) Your
 /// What the person reads when the model made changes and, asked once more, still wrote nothing about them.
 const DONE_WITHOUT_A_WORD: &str = "(The model stopped without writing an answer. Its steps are listed above: check that everything you asked for is there.)";
 
-/// The least a conversation must hold, in tokens, for a summary of it to make a refused request shorter.
-const WORTH_A_SUMMARY: usize = 1_000;
-
 /// Why a turn failed whose request the model could not hold, with nothing left to make shorter.
 const TOO_LONG: &str = "This is more than the model can take in at once. Ask about less at a time. If the model runs on this computer, you can also choose a larger Context size in Settings and run the model again.";
 
@@ -545,6 +543,12 @@ pub struct Turn {
     summarizing: Option<usize>,
     /// A request was refused as too long once already in this turn.
     overflow_retried: bool,
+    /// What the request now with the model comes to by the closer count, and how far the model's own count of the last
+    /// one was above that (a part in a hundred; 100 is the same).
+    counted: usize,
+    runs_over: usize,
+    /// Results of tools the model is sent cut, by call, so that the request fits its window.
+    cuts: HashMap<String, String>,
     /// The size of the last request, as this program counts it.
     sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
@@ -860,7 +864,7 @@ impl Engine {
             setup.reads.iter().filter(|(name, arguments)| !handed(name, arguments)).take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -946,6 +950,7 @@ impl Engine {
         match result {
             Err(error) if compaction::is_context_overflow(&error) && !turn.overflow_retried => {
                 turn.overflow_retried = true;
+                turn.was_refused(self.budget.context_tokens);
                 match self.make_room(core, turn, true) {
                     Some(step) => step,
                     // The model's server has said meanwhile how little it holds, so fewer tools go with the request.
@@ -972,7 +977,9 @@ impl Engine {
             Ok(completion) => {
                 // A step that answered: a later slow or dropped one may be asked again too.
                 turn.retried = false;
+                turn.overflow_retried = false;
                 if let Some(u) = &completion.usage {
+                    turn.was_counted(u.input);
                     turn.used = turn.used.saturating_add(u.input.saturating_sub(u.cached)).saturating_add(u.output);
                 }
                 if !completion.text.is_empty() {
@@ -1380,6 +1387,7 @@ impl Engine {
         let request = self.request(core, turn);
         let used = compaction::tokens_of(&request.system, &request.messages, &request.tools);
         turn.sent = used;
+        turn.counted = compaction::close_count(&request.system, &request.messages, &request.tools);
         turn.events.push(AgentEvent::Context { used, limit: self.budget.context_tokens });
         Step::CallModel(request)
     }
@@ -1472,7 +1480,7 @@ impl Engine {
             model: self.model_of(turn),
             system,
             messages: {
-                let all = with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures);
+                let all = with_pictures(corrected(room::with_cuts(compaction::view(&turn.messages, turn.compaction.as_ref()), &turn.cuts), turn), &turn.pictures);
                 if turn.blind { without_pictures(all) } else { all }
             },
             tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
@@ -1492,55 +1500,6 @@ impl Engine {
     fn size_of_request(&self, core: &Core, turn: &Turn) -> usize {
         let request = self.request(core, turn);
         compaction::tokens_of(&request.system, &request.messages, &request.tools)
-    }
-
-    /// When the next request would be too big for the window: drop old tool output, and if that is not enough, ask
-    /// the model for a summary (returned as the step to take). `force` is for a request the provider already refused.
-    fn make_room(&self, core: &Core, turn: &mut Turn, force: bool) -> Option<Step> {
-        let request = self.request(core, turn);
-        let size = compaction::tokens_of(&request.system, &request.messages, &request.tools);
-        // The instructions and the tools go with every request and no summary makes them smaller. On a small window
-        // (a model on this computer) they can fill most of the share kept for the request; measured against that share
-        // alone, every turn after the first would ask for a summary of a conversation of a few lines. So the
-        // conversation always gets at least a tail's worth of room beyond them.
-        let fixed = compaction::tokens_of(&request.system, &[], &request.tools);
-        // And where they leave it little (17,000 tokens of 32,768), it gets three, as far as a quarter of the window stays
-        // free for the answer: with one, a guide and a floor plan filled it, and every step began with a summary.
-        let room = (fixed + 3 * self.budget.tail()).min(self.budget.context_tokens * 3 / 4);
-        let limit = self.budget.limit().max(fixed + self.budget.tail()).max(room);
-        if !force && size <= limit {
-            return None;
-        }
-        let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
-        // After a refusal the window is smaller than assumed: keep a tail that is a part of what was refused.
-        let tail_budget = if force { self.budget.tail().min(size / 4) } else { self.budget.tail() };
-        let tail = compaction::tail_start(&turn.messages, current.covers, tail_budget)?;
-        // A few lines summed up come out about as long, so the question would only be refused again, later.
-        if force && compaction::tokens_of("", &turn.messages[current.covers..tail], &[]) < WORTH_A_SUMMARY {
-            return None;
-        }
-        let pruned = Compaction { pruned_before: current.pruned_before.max(tail), ..current.clone() };
-        let pruned_size = compaction::tokens_of(&request.system, &compaction::view(&turn.messages, Some(&pruned)), &request.tools);
-        if !force && pruned_size <= fixed + (limit - fixed) * 3 / 4 {
-            turn.compaction = Some(pruned);
-            return None;
-        }
-        turn.summarizing = Some(tail);
-        let previous = (!current.summary.is_empty()).then_some(current.summary.as_str());
-        Some(Step::CallModel(compaction::summary_request(&self.model_of(turn), previous, &turn.messages[current.covers..tail], &self.budget)))
-    }
-
-    /// The model wrote the summary (or failed to: then a plain list takes its place). Carry on with the real call.
-    fn on_summary(&self, turn: &mut Turn, core: &Core, tail: usize, result: Result<Completion, ProviderError>) -> Step {
-        let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
-        let previous = (!current.summary.is_empty()).then_some(current.summary.as_str());
-        let summary = match result {
-            Ok(c) if !c.text.trim().is_empty() && c.tool_calls.is_empty() => c.text.trim().to_owned(),
-            _ => compaction::fallback_summary(previous, &turn.messages[current.covers..tail]),
-        };
-        turn.compaction = Some(Compaction { covers: tail, summary, pruned_before: current.pruned_before.max(tail) });
-        turn.events.push(AgentEvent::Compacted { messages: tail - current.covers });
-        self.call_model(core, turn)
     }
 
     fn run_calls(&self, turn: &mut Turn, core: &mut Core, mut queue: VecDeque<ToolCall>, mut announce: bool) -> Step {

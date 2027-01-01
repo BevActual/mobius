@@ -197,3 +197,88 @@ fn a_cancelled_turn_ignores_a_late_summary() {
     assert_eq!(engine.on_model(&mut turn, &mut core, answer("late summary")), Step::Done);
     assert!(turn.compaction().is_none());
 }
+
+/// A tool that gives a table of numbers, which a model counts as two or three times what its length says.
+fn numbers(core: &mut Core, bytes: usize) {
+    let table: String = (0..).map(|i| format!("{}.{},", i * 7 % 900, i % 10)).take(bytes / 6).collect();
+    core.register_tool(ToolSpec::new("demo.table", "A table", "demo.echo").unwrap(), Box::new(move |_| Ok(json!({ "table": table })))).unwrap();
+    core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+}
+
+fn calls(names: &[&str]) -> Result<Completion, ProviderError> {
+    let tool_calls = names.iter().enumerate().map(|(i, n)| ToolCall { id: format!("t{i}"), name: (*n).into(), arguments: json!({ "part": i }) }).collect();
+    Ok(Completion { text: String::new(), tool_calls, stop: StopReason::ToolUse, usage: None })
+}
+
+fn close(r: &ChatRequest) -> usize {
+    mobius_agent::compaction::close_count(&r.system, &r.messages, &r.tools)
+}
+
+#[test]
+fn what_tools_just_gave_is_cut_so_the_next_request_fits_and_the_turn_keeps_the_whole() {
+    let (mut core, engine) = setup(5);
+    numbers(&mut core, 6_000);
+    let (mut turn, _) = engine.start(&core, Vec::new(), "add up both tables", 1);
+    let step = engine.on_model(&mut turn, &mut core, calls(&["demo.table", "demo.table"]));
+    let r = request(&step);
+    assert!(close(r) <= 4_096, "{} tokens", close(r));
+    assert!(matches!(r.messages.last(), Some(Message::Tool { content, .. }) if content.contains("characters left out here") && content.contains("0.0,7.1")), "{:?}", r.messages.last());
+    assert!(matches!(turn.messages().last(), Some(Message::Tool { content, .. }) if content.len() > 5_000), "only what the model is sent is cut");
+}
+
+#[test]
+fn a_result_that_fits_is_never_cut() {
+    let (mut core, engine) = setup(5);
+    numbers(&mut core, 1_800);
+    let (mut turn, _) = engine.start(&core, Vec::new(), "read the table", 1);
+    let step = engine.on_model(&mut turn, &mut core, calls(&["demo.table"]));
+    assert!(!format!("{:?}", request(&step)).contains("left out here"));
+}
+
+#[test]
+fn a_turn_may_be_refused_as_too_long_again_after_a_step_that_answered() {
+    let (mut core, mut engine) = setup(9);
+    engine.set_context_window(Some(1_000_000));
+    numbers(&mut core, 6_000);
+    let too_long = || Err(ProviderError::Http { status: 400, message: "the request exceeds the available context size (n_ctx_slot)".into() });
+    let (mut turn, _) = engine.start(&core, chat(6, 1_000), "what next?", 1);
+    engine.on_model(&mut turn, &mut core, too_long());
+    engine.on_model(&mut turn, &mut core, answer("summary"));
+    for _ in 0..2 {
+        engine.on_model(&mut turn, &mut core, calls(&["demo.table"]));
+    }
+    let step = engine.on_model(&mut turn, &mut core, too_long());
+    assert!(matches!(step, Step::CallModel(_)), "{step:?}");
+}
+
+#[test]
+fn a_model_that_counts_more_than_we_do_gets_less_the_next_time() {
+    let sent = |real: u64| {
+        let (mut core, engine) = setup(5);
+        numbers(&mut core, 4_000);
+        let (mut turn, step) = engine.start(&core, Vec::new(), "read the table", 1);
+        let counted = close(request(&step)) as u64;
+        let usage = mobius_agent::provider::Usage { input: counted * real / 100, ..Default::default() };
+        let Ok(c) = calls(&["demo.table"]) else { unreachable!() };
+        close(request(&engine.on_model(&mut turn, &mut core, Ok(Completion { usage: Some(usage), ..c }))))
+    };
+    assert!(sent(150) < sent(100));
+}
+
+#[test]
+fn a_summary_in_the_middle_of_a_turn_keeps_what_the_person_asked_word_for_word() {
+    let (mut core, engine) = setup(30);
+    let asked = format!("put the switch on pin 7. {}", "More about the switch. ".repeat(60));
+    let (mut turn, mut step) = engine.start(&core, chat(1, 1_200), &asked, 1);
+    let mut left = 20;
+    while !is_summary_request(request(&step)) {
+        left -= 1;
+        assert!(left > 0, "a summary was due");
+        let Ok(c) = calls(&["demo.echo"]) else { unreachable!() };
+        let tool_calls = c.tool_calls.into_iter().map(|t| ToolCall { id: format!("s{left}"), arguments: json!({ "n": format!("{left}{}", "x".repeat(1_500)) }), ..t }).collect();
+        core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+        step = engine.on_model(&mut turn, &mut core, Ok(Completion { tool_calls, ..c }));
+    }
+    let step = engine.on_model(&mut turn, &mut core, answer("## Goal\nA switch."));
+    assert!(first_text(request(&step)).ends_with(asked.trim()), "{}", first_text(request(&step)));
+}
