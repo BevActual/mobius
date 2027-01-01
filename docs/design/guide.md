@@ -585,8 +585,9 @@ moves.
   keep their full size while the dock's own size grows, and the app beside it gives up its room smoothly
   (`dockIn`, `dockOut`). Switching app does not slide docks: the whole app settles in instead. Opening or closing
   Settings settles in the same way.
-- A new page in the same place (a Settings section, another conversation in the Mobius panel) rises 4px out of a light
-  fade in 150ms, as System Settings turns a page (`pageIn`).
+- A new page in the same place (a Settings section, another conversation in the Mobius panel, another folder in Files,
+  another view of Finance, Health or Rooms) rises 4px out of a light fade in 150ms, as System Settings turns a page
+  (`pageIn`, `useTurn`).
 - The launcher grows in, and fades out in 120ms as it closes (`popOut`). The focus is back in the app at once, so the
   next keys never wait for it, and it takes no clicks on its way out.
 - **What Mobius has just made is seen arriving** (`arrive.ts`), in every app the same way. It grows from where it belongs:
