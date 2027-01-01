@@ -190,9 +190,11 @@ export function useCodePreview(code: CodeState) {
     if (picking) { setPicking(false); await say('stopPick'); return; }
     if (!live.current.url) await open();
     setPicked(null);
-    const pages = await say('pick');
-    if (pages > 0) setPicking(true);
-    else setMessage('Open the preview first, then pick.');
+    // Said before asking: a quick click on the page can answer before the asking itself comes back, and must stay picked.
+    setPicking(true);
+    if (await say('pick') > 0) return;
+    setPicking(false);
+    setMessage('Open the preview first, then pick.');
   }, [open, picking, say]);
 
   return { url, tab, screen, checked, clearChecked: () => setChecked(null), errors, clearErrors: () => setErrors([]), picking, picked, clearPicked: () => setPicked(null), message, open, reload: () => say('reload'), pick };
