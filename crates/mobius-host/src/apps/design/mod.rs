@@ -1,6 +1,7 @@
 //! Design, with Type.
 
 pub mod design_site;
+pub mod type_check;
 pub mod type_files;
 
 use crate::bridge::Emit;

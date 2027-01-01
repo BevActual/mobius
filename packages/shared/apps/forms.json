@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "forms/*" }],
     "change": [{ "can": "files.write", "in": "forms/*" }],
     "tools": { "own": [], "with": [] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "forms.check", "after": ["files.write", "files.edit"], "in": "forms/", "runs": "itself" }]
   }
 }

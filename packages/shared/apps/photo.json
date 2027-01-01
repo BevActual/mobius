@@ -10,6 +10,6 @@
     "read": [{ "can": "files.read", "in": "photos/*" }],
     "change": [{ "can": "files.write", "in": "photos/*" }],
     "tools": { "own": ["photos"], "with": ["images"] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "photos.check", "after": ["files.write", "files.edit"], "in": "photos/", "runs": "itself" }]
   }
 }

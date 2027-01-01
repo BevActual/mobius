@@ -12,6 +12,6 @@
     "read": [{ "can": "files.read", "in": "studio/*" }],
     "change": [{ "can": "files.write", "in": "studio/*" }],
     "tools": { "own": ["music", "studio", "audio"], "with": [] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "songs.check", "after": ["files.write", "files.edit"], "in": "studio/", "runs": "itself" }]
   }
 }

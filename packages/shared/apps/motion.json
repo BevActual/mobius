@@ -12,6 +12,6 @@
     "read": [{ "can": "files.read", "in": "motion/*" }],
     "change": [{ "can": "files.write", "in": "motion/*" }],
     "tools": { "own": ["motion"], "with": [] },
-    "checks": [{ "tool": "motion.check", "after": ["files.write", "files.edit"], "in": "motion/", "runs": "asked" }]
+    "checks": [{ "tool": "motion.check", "after": ["files.write", "files.edit"], "in": "motion/", "runs": "itself" }]
   }
 }

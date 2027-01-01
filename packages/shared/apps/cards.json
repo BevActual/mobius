@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "cards/*" }],
     "change": [{ "can": "files.write", "in": "cards/*" }],
     "tools": { "own": [], "with": [] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "cards.check", "after": ["files.write", "files.edit"], "in": "cards/", "runs": "itself" }]
   }
 }

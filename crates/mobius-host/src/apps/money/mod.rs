@@ -1,4 +1,5 @@
 pub mod broker;
+pub mod check;
 pub mod expect;
 pub mod history;
 pub mod plan;

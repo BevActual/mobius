@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "cad/*" }],
     "change": [{ "can": "files.write", "in": "cad/*" }],
     "tools": { "own": ["cad"], "with": [] },
-    "checks": [{ "tool": "cad.check", "after": ["files.write", "files.edit"], "in": "cad/", "runs": "asked" }]
+    "checks": [{ "tool": "cad.check", "after": ["files.write", "files.edit"], "in": "cad/", "runs": "itself" }]
   }
 }

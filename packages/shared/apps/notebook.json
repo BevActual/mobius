@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "notebooks/*" }, { "can": "db.read" }],
     "change": [{ "can": "files.write", "in": "notebooks/*" }],
     "tools": { "own": [], "with": ["db"] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "notebook.check", "after": ["files.write", "files.edit"], "in": "notebooks/", "runs": "itself" }]
   }
 }

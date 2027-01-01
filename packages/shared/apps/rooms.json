@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "rooms/*" }],
     "change": [{ "can": "files.write", "in": "rooms/*" }],
     "tools": { "own": [], "with": [] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "rooms.check", "after": ["files.write", "files.edit"], "in": "rooms/", "runs": "itself" }]
   }
 }

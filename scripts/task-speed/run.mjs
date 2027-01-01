@@ -17,6 +17,8 @@
 //     --variant <label>     what this run tries (an A/B arm), as the results name it
 //     --only <ids>          these tasks only, comma separated (see tasks.mjs)
 //     --hard                the harder tasks instead (hard-tasks.mjs): is it right, more than is it quick
+//     --long                longer jobs that cross several apps (long-tasks.mjs), each judged part by part
+//     --no-checks           Mobius does not look over what it changed (A/B: what the apps' checks are worth)
 //     --extra               also the tasks that need the network
 //     --only-needed-tools   offer each task only its apps' tools (A/B: fewer tools per call)
 //     --one-chat            every task in one conversation (A/B: a growing context), not a fresh one each
@@ -41,7 +43,7 @@ const MARK = '.task-speed-data';
 
 function options(argv) {
   const o = { repeat: 1, timeout: 120 };
-  const flags = new Set(['bridge', 'setup', 'extra', 'hard', 'only-needed-tools', 'one-chat']);
+  const flags = new Set(['bridge', 'setup', 'extra', 'hard', 'long', 'no-checks', 'only-needed-tools', 'one-chat']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`what is ${a}?`);
@@ -91,6 +93,7 @@ const exeName = (name) => (process.platform === 'win32' ? `${name}.exe` : name);
 
 function testEnv(o, data) {
   const env = { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: data };
+  if (o['no-checks']) env.MOBIUS_TEST_NO_CHECKS = '1';
   if (o.claude) env.MOBIUS_TEST_CLAUDE = path.resolve(o.claude);
   if (o['agent-url']) { env.MOBIUS_AGENT_URL = o['agent-url']; if (o['agent-model']) env.MOBIUS_AGENT_MODEL = o['agent-model']; }
   return env;
@@ -207,15 +210,19 @@ async function runOnce(app, o, data, task, conversation) {
   }
   if (!doneAt) {
     await app.call('agent', 'cancel', [conversation]).catch(() => {});
-    return { ok: false, why: `not done in ${o.timeout} s`, ms: 0 };
+    // What it had done by then still counts as parts of a long job.
+    const parts = task.long ? task.check(ws, '', today) : {};
+    return { ...parts, ok: false, why: `not done in ${o.timeout} s${parts.why ? ` (${parts.why})` : ''}`, ms: 0 };
   }
   const history = await app.call('agent', 'history', [conversation]);
   const answer = lastAnswer(history);
   const rows = timingRows(data, conversation, sentAt);
   const split = splitTurn(rows, sentAt, doneAt, asks);
-  const checked = state === 'failed' ? { ok: false, why: `the turn failed: ${failedWhy ?? 'no reason given'}` } : task.check(ws, answer, today);
+  const checked = state === 'failed' ? { ...(task.long ? task.check(ws, answer, today) : {}), ok: false, why: `the turn failed: ${failedWhy ?? 'no reason given'}` } : task.check(ws, answer, today);
+  // How often a tool's answer said that the change left something to put right.
+  const checksSaid = JSON.stringify(history.slice(before)).match(/heck \(Mobius looked at the result\)/g)?.length ?? 0;
   // A wrong run keeps what was said and done in it: a rare one is hard to have again.
-  return { ...checked, ...split, asks: asks.length, answer: answer.slice(0, 400), ...(checked.ok ? {} : { said: history.slice(before) }) };
+  return { ...checked, ...split, asks: asks.length, checks_said: checksSaid, answer: answer.slice(0, 400), ...(checked.ok ? {} : { said: history.slice(before) }) };
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
@@ -233,7 +240,7 @@ async function main() {
     const settings = await app.call('agent', 'getSettings', []);
     if (!settings?.configured) throw new Error('the test copy has no model: run once with --setup and choose one, or give --agent-url or --claude');
     const wanted = o.only ? new Set(o.only.split(',').map((s) => s.trim())) : null;
-    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : o.hard ? t.hard : !t.hard && (!t.extra || o.extra)));
+    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : o.long ? t.long : o.hard ? t.hard : !t.hard && !t.long && (!t.extra || o.extra)));
     if (!tasks.length) throw new Error('no tasks to run');
     const model = o.model ?? settings.model;
     console.log(`task speed: ${tasks.length} tasks, model ${model}, ${o.bridge ? 'dev bridge' : 'window'}, data ${data}`);
@@ -251,7 +258,7 @@ async function main() {
       const ok = right.length * 2 >= runs.length && right.length > 0;
       const wrong = runs.filter((r) => !r.ok).map(({ why, ms, answer, said }) => ({ why, ms, answer, said }));
       // Each run by itself too, so a difference between two builds can be told from the spread within one.
-      const each = runs.map((r) => ({ ok: r.ok, ms: r.ms, model_rounds: r.model_rounds, tokens_in: r.tokens_in, tokens_cached: r.tokens_cached, tokens_out: r.tokens_out }));
+      const each = runs.map((r) => ({ ok: r.ok, ms: r.ms, ...(task.long ? { parts: r.parts, parts_done: r.parts_done ?? 0, why: r.why, tool_calls: r.steps?.filter((x) => x.step === 'tool').length, checks_said: r.checks_said } : {}), model_rounds: r.model_rounds, tokens_in: r.tokens_in, tokens_cached: r.tokens_cached, tokens_out: r.tokens_out }));
       const { said: _, ...picked } = pick;
       const result = { task: task.id, kind: task.kind, target_ms: task.target_ms, ...picked, ok, right: right.length, runs: runs.length, each, ...(wrong.length ? { wrong } : {}) };
       result.score = scoreOf(task, result);
@@ -259,15 +266,18 @@ async function main() {
       const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
       console.log(`${task.id.padEnd(16)} ${ok ? 'right' : 'WRONG'} ${String(result.score).padStart(3)}  ${s(result.ms ?? 0).padStart(7)} (target ${s(task.target_ms)}): model ${s(result.model_ms ?? 0)} in ${result.model_rounds ?? 0} rounds, own ${s(result.own_ms ?? 0)}, wait ${s(result.wait_ms ?? 0)}, other ${s(result.other_ms ?? 0)}${ok ? '' : ` - ${result.why}`}${ok && wrong.length ? ` - ${wrong.length} of ${runs.length} wrong: ${wrong[0].why}` : ''}`);
     }
+    // A long job is many parts: how many of them were done says more than how many jobs were done whole.
+    const jobs = results.flatMap((r) => r.each.filter((e) => e.parts));
+    const [done, parts] = ['parts_done', 'parts'].map((k) => jobs.reduce((a, e) => a + e[k], 0));
     const score = Math.round(results.reduce((a, r) => a + r.score, 0) / results.length);
     const out = {
       suite: 'task-speed', version: 1, when: new Date().toISOString(), model, release: o.release ?? null, variant: o.variant ?? null,
-      window: o.bridge ? 'dev-bridge' : 'chromium', only_needed_tools: !!o['only-needed-tools'], one_chat: !!o['one-chat'], repeat: o.repeat,
-      speed_score: score, right: results.filter((r) => r.ok).length, tasks: results,
+      window: o.bridge ? 'dev-bridge' : 'chromium', only_needed_tools: !!o['only-needed-tools'], one_chat: !!o['one-chat'], checks: !o['no-checks'], repeat: o.repeat,
+      speed_score: score, right: results.filter((r) => r.ok).length, ...(parts ? { parts_done: done, parts } : {}), tasks: results,
     };
     const file = path.resolve(o.out ?? path.join(data, `task-speed-${o.release ?? new Date().toISOString().slice(0, 10)}${o.variant ? `-${o.variant}` : ''}.json`));
     fs.writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
-    console.log(`\nSpeed score ${score} (${out.right}/${results.length} right). Results: ${file}`);
+    console.log(`\nSpeed score ${score} (${out.right}/${results.length} right)${parts ? `, ${done} of ${parts} parts done, ${jobs.filter((e) => e.ok).length} of ${jobs.length} runs all right` : ''}. Results: ${file}`);
   } finally {
     await app.stop();
   }

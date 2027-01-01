@@ -11,6 +11,6 @@
     "read": [{ "can": "files.read", "in": "publish/*" }],
     "change": [{ "can": "files.write", "in": "publish/*" }],
     "tools": { "own": ["publish"], "with": ["images"] },
-    "checks": [{ "tool": "publish.check", "after": ["files.write", "files.edit"], "in": "publish/", "runs": "asked" }]
+    "checks": [{ "tool": "publish.check", "after": ["files.write", "files.edit"], "in": "publish/", "runs": "itself" }]
   }
 }

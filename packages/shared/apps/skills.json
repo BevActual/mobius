@@ -12,6 +12,6 @@
     "change": [{ "can": "files.write", "in": "skills/*" }],
     "guideNone": "A skill is plain Markdown, and says itself how it is used",
     "tools": { "own": [], "with": ["skills"] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "skills.check", "after": ["files.write", "files.edit"], "in": "skills/", "runs": "itself" }]
   }
 }
