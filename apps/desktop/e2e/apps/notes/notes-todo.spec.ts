@@ -41,7 +41,7 @@ async function start(note: string): Promise<void> {
   fs.writeFileSync(file('notes', 'Home', 'Porch.md'), note);
   fs.mkdirSync(file('tasks'), { recursive: true });
   fs.writeFileSync(file('tasks', 'Inbox.md'), `# Inbox\n\n- [ ] Existing\n`);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_TEST_OPENED: called } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_TEST_OPENED: called } });
   await resizeWindow(mobius.app, 1440, 900);
 }
 async function openNote(): Promise<void> {
@@ -265,7 +265,7 @@ test('a paragraph that starts with a space, after a checklist, keeps every lette
   let page = '# Porch\n\n- [ ] Buy seed\n\n Made-up\n';
   for (const n of [1, 2, 3]) {
     if (n === 1) await start(page);
-    else { mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top' }); await resizeWindow(mobius.app, 1440, 900); }
+    else { mobius = await launch(fixture.origin + '/', { userData }); await resizeWindow(mobius.app, 1440, 900); }
     await openNote();
     await text().getByText(n === 1 ? 'Made-up' : `R-${n - 1}.`, { exact: true }).click();
     await shell().keyboard.press('Control+End');

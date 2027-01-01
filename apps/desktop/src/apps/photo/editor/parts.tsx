@@ -78,8 +78,3 @@ export function pngOf(pixels: Uint8ClampedArray, w: number, h: number): string {
 }
 /** What the editor's panel shows. Snapshots are one of them only where Photo has no side bar; elsewhere they are a panel of their own. */
 export type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill' | 'snapshots';
-/** Photo's tabs in the top bar (View is the shell's): Library over an album, Edit over a photo, and Export (making
- * things from photos: a slideshow, a print, an HDR or a panorama) beside either. */
-export const LIBRARY_TAB = { id: 'library', label: 'Library', key: 'L' } as const;
-export const EDIT_TAB = { id: 'edit', label: 'Edit', key: 'E' } as const;
-export const OUTPUT_TAB = { id: 'export', label: 'Export', key: 'X' } as const;

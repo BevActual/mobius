@@ -113,24 +113,6 @@ export function dayOf(text: string | undefined): Date | null {
 export const milestoneLine = (m: { target?: string; done: boolean }, now: Date) => targetLine(m.target, m.done ? 'completed' : 'started', now);
 
 
-/** What Home shows of the space the window is in: its name, one line on its goal when it has one, and what it holds. */
-export interface SpaceOnHome { id: string; name: string; /** Its Tasks list, where it has one. */ list?: string; line: string; late: boolean; things: { id: string; app: string; ref: string; label: string }[]; threads: { id: string; title: string; line: string }[]; links: { id: string; title: string; url: string; host: string }[] }
-/**
- * A space for Home (docs/design/spaces.md): the things it holds in the order they were added, its threads newest
- * first, and its links. The line says where its goal stands ("In progress · due Jan 12 · late") and is empty for a
- * space with no status and no day: a space need not have a goal.
- */
-export function spaceOnHome(project: ProjectInfo, conversations: readonly ConversationInfo[], now: Date): SpaceOnHome {
-  const due = targetLine(project.target, project.status, now);
-  const line = [project.status ? statusName(project.status) : '', due ? `due ${due.text === 'Today' || due.text === 'Tomorrow' ? due.text.toLowerCase() : due.text}` : '', due?.late ? 'late' : ''].filter(Boolean).join(' · ');
-  const host = (url: string) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
-  return {
-    id: project.id, name: project.name, ...(project.list ? { list: project.list } : {}), line, late: due?.late ?? false,
-    things: (project.items ?? []).map((i) => ({ ...i })),
-    threads: projectThreads(project, conversations).map((t) => ({ id: t.id, title: t.info?.title.trim() || 'New thread', line: threadLine(t.info, now.getTime()) })),
-    links: (project.links ?? []).map((l) => ({ ...l, host: host(l.url) })),
-  };
-}
 
 /** The file a thing kept in a space is drawn from: null for what is no file. Which thing it is, keyOf in things.ts says. */
 export function pathOfRef(ref: string): string | null {

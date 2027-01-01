@@ -4,7 +4,7 @@ import { ProjectAbout, ProjectLinks, ProjectRules, useTaskLists, type ProjectsSt
 import { Button, Confirm, Dialog } from '../../ui';
 
 /**
- * A space made and kept from the switcher at the head of the list of open work (docs/design/spaces.md), so that a
+ * A space made and kept from the Desk's list of spaces (docs/design/spaces.md), so that a
  * space needs no app of its own: New space asks for a name; Space settings holds the name, what the space is for,
  * how much Mobius may do in each app there, its links, the Tasks list that holds its work, and Delete. Deleting a space deletes nothing it holds.
  */

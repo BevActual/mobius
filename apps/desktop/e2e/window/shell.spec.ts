@@ -6,7 +6,7 @@ let mobius: Launched;
 
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
 });
 test.afterEach(async () => {
   await mobius.close();
@@ -17,7 +17,7 @@ const address = () => mobius.shell.getByRole('textbox', { name: 'Address or ques
 const tabTitles = () => mobius.shell.locator('.tab-title');
 
 test('opens one window with a single visible page glued to the slot', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  await expect(mobius.shell.locator('.strip-title')).toHaveText('Fixture home');
+  await expect(mobius.shell.getByRole('button', { name: 'File: Fixture home' })).toBeVisible();
   const view = await expectVisibleView(mobius.app);
   expect(view.url).toBe(fixture.origin + '/');
   await expect(tabTitles()).toHaveText(['Fixture home']);

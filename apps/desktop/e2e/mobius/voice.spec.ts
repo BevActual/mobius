@@ -184,8 +184,11 @@ test('a meeting recorded in a note is written down in the page, and Fill in my n
   expect(speech!.heard.filter((h) => h.path === '/v1/audio/transcriptions')).toHaveLength(1);
   // Filling in the notes and the actions are asked of Mobius in its box, ready to send; nothing went to the model yet.
   await shell().getByRole('button', { name: 'Fill in my notes' }).click();
-  await expect(composer()).toHaveValue(/Add each action to Tasks/);
+  await expect(composer()).toHaveValue('Fill in my notes from the meeting');
   expect(model!.requests).toHaveLength(0);
+  // What Mobius should do with them goes along when it is sent.
+  await composer().press('Enter');
+  await expect.poll(() => JSON.stringify(model!.requests)).toContain('Add each action to Tasks');
 });
 
 test('Record meeting on a calendar event opens its page in Meetings, says which event it was, and listens', async () => {

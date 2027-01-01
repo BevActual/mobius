@@ -15,6 +15,13 @@ const shell = () => mobius!.shell;
 const view = (): Locator => shell().getByRole('region', { name: 'Recorder', exact: true });
 const bar = (name: string): Locator => shell().getByRole('button', { name, exact: true });
 const choose = (): Locator => shell().getByRole('dialog');
+/** What is recorded and Record itself, in one row on Recorder's page. */
+const row = (): Locator => view().getByRole('toolbar', { name: 'What is recorded' });
+const pick = async (what: 'Screen' | 'Window' | 'Part' | 'Camera' | 'Voice') => {
+  await row().getByRole('button', { name: /^What to record/ }).click();
+  await shell().getByRole('radio', { name: what, exact: true }).click();
+  await shell().keyboard.press('Escape');
+};
 const kept = () => fs.readdirSync(path.join(userData, 'workspace', 'recordings')).filter((n) => !n.startsWith('.'));
 const aboutOf = (name: string) => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'recordings', name, 'about.json'), 'utf8')) as Record<string, unknown>;
 const shot = async (name: string) => {
@@ -44,13 +51,11 @@ async function start(real = false, desk = false): Promise<void> {
 
 test('the screen is recorded with the camera, finished with switches, and goes on to a note', async () => {
   await start();
-  await expect(view().getByText('Nothing recorded yet')).toBeVisible();
+  await expect(row().getByRole('button', { name: 'What to record: Screen 1' })).toBeVisible();
   await shot('01-empty.png');
-  await bar('Record').first().click();
-  await expect(choose().getByRole('button', { name: /Screen 1/ })).toHaveAttribute('aria-pressed', 'true');
-  for (const name of ['Camera', 'Microphone']) if (!(await choose().getByRole('switch', { name }).isChecked())) await choose().getByRole('switch', { name }).click();
+  for (const name of ['Camera', 'Voice']) if (await row().getByRole('button', { name }).getAttribute('aria-pressed') !== 'true') await row().getByRole('button', { name }).click();
   await shot('02-choose.png');
-  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  await row().getByRole('button', { name: 'Record', exact: true }).click();
   await expect(view().getByRole('timer')).toContainText('0:0', { timeout: 10_000 });
   await shell().waitForTimeout(6500);
   await shot('03-recording.png');
@@ -93,9 +98,8 @@ test('the screen is recorded with the camera, finished with switches, and goes o
 
 test('a part of the screen is recorded, its pauses are cut, and Video opens it as a project', async () => {
   await start();
-  await bar('Record').first().click();
-  await choose().getByRole('radio', { name: 'Part' }).click();
-  await choose().getByRole('button', { name: 'Choose the part' }).click();
+  await pick('Part');
+  await row().getByRole('button', { name: 'Record', exact: true }).click();
   const whole = shell().getByRole('group', { name: /Drag over the part you want/ });
   await expect(whole).toBeVisible({ timeout: 15_000 });
   const b = (await whole.boundingBox())!;
@@ -310,9 +314,9 @@ test('only a part of the screen, a voice, and everything in the library by day',
   await shot('20-part.png');
   await shell().getByRole('button', { name: 'Keep this part' }).click();
   await expect(view().locator('.rec-shot canvas')).toBeVisible({ timeout: 15_000 });
-  await bar('Record').first().click();
-  await choose().getByRole('radio', { name: 'Voice' }).click();
-  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  await bar('Back to Recorder').click();
+  await pick('Voice');
+  await row().getByRole('button', { name: 'Record', exact: true }).click();
   await expect(view().getByText('Recording your voice')).toBeVisible({ timeout: 10_000 });
   await shell().waitForTimeout(5000);
   await shot('21-voice-running.png');
@@ -465,11 +469,10 @@ test('the real screen of a Windows computer is recorded, and only when it is ask
   // Without the person's press the window may not see the screen.
   const refused = await shell().evaluate(() => navigator.mediaDevices.getUserMedia({ video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:0:0' } } } as unknown as MediaStreamConstraints).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'seen'; }, () => 'refused'));
   expect(refused).toBe('refused');
-  await bar('Record').first().click();
-  await expect(choose().getByRole('button', { name: /Screen 1/ })).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  await expect(view().getByRole('button', { name: /as it is now. Look again/ })).toBeVisible({ timeout: 20_000 });
   await shot('50-real-choose.png');
-  for (const name of ['Camera', 'Microphone', 'Computer sound']) if (await choose().getByRole('switch', { name }).isChecked()) await choose().getByRole('switch', { name }).click();
-  await choose().getByRole('button', { name: 'Record', exact: true }).click();
+  for (const name of ['Camera', 'Voice', 'Computer sound']) if (await row().getByRole('button', { name }).getAttribute('aria-pressed') === 'true') await row().getByRole('button', { name }).click();
+  await row().getByRole('button', { name: 'Record', exact: true }).click();
   // The bar opens over other programs and its clock runs. When it does not come, what Recorder says is in the failure.
   const bars = async () => { for (const page of await otherWindows(mobius!.app)) if (await page.locator('.rec-bar').count()) return page; return null; };
   await expect.poll(async () => ((await bars()) ? 'the bar' : `no bar: ${await view().innerText()}`), { timeout: 20_000 }).toBe('the bar');

@@ -9,7 +9,7 @@ import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import type { NotesState } from '../../common/library/useNotes';
-import { Button, FootField, ONE_BAR, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { Button, FootField, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { changeWords, NUDGE_LAYER, nudgeOf, numberAt, parseLab, withHead, withNudge, withNumber, withText, wordsOf, writeLab, type LabPage, type Nudge, type Place } from './lab-format';
 import { HeadsCard, ModelCard, NextCard, NumberCard } from './LabCards';
 import { LayerView, ModelView, NumbersView, SentenceView } from './LabViews';
@@ -113,7 +113,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
     <section className="lab-view" aria-label={`Lab: ${notes.page.title}`} aria-busy={quick.busy || full.busy || undefined}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={steps.current.undo.length > 0} canRedo={steps.current.redo.length > 0} />
       {bar}
-      {roomy && <ToolbarControls label="Zoom" tab={ONE_BAR}><div className="one-bar-field lab-bar-views">{views}</div></ToolbarControls>}
+      {roomy && <ToolbarControls label="Zoom"><div className="one-bar-field lab-bar-views">{views}</div></ToolbarControls>}
       <div className="lab-stage">
         {!roomy && <OverViews>{views}</OverViews>}
         <div key={zoom} className="lab-zoom" data-inward={inward || undefined}>

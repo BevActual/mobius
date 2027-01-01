@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
-import { clipboardText, launch, startFixture, type Fixture, type Launched, turnEnded } from '../harness';
+import { clipboardText, goToPlace, launch, startFixture, type Fixture, type Launched, turnEnded } from '../harness';
 import { callsTool, refuses, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
@@ -108,19 +108,18 @@ test('a question that failed after an answered one has the only Try again', asyn
   await expect(shell().getByRole('button', { name: 'Try again' })).toHaveCount(1);
 });
 
-test('the actions work in the Agent app too', async () => {
+test('the actions work in an answer on the Desk too', async () => {
   await start([says(['In the app.']), says(['Again in the app.'])]);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
+  await goToPlace(shell(), 'Desk');
+  await shell().getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('hello');
   await shell().keyboard.press('Enter');
-  await say('hello');
   await expect(log().locator('.msg.assistant')).toHaveText('In the app.');
   await shell().getByRole('button', { name: 'Try again' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('Again in the app.');
 });
 
 test('a finished tool step shows what it was asked and what it returned', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  await start([callsTool('browser-tabs'), says(['You have one tab.'])]);
+  await start([callsTool('browser-tabs', {}), says(['You have one tab.'])]);
   await say('what tabs are open?');
   const approval = shell().getByRole('group', { name: /Approval needed/ });
   await approval.getByRole('button', { name: 'Allow once' }).click();
@@ -137,7 +136,7 @@ test('a finished tool step shows what it was asked and what it returned', { tag:
 });
 
 test('a tool step that failed says so in its details', async () => {
-  await start([callsTool('no-such-tool'), says(['That did not work.'])]);
+  await start([callsTool('no-such-tool', {}), says(['That did not work.'])]);
   await say('do something odd');
   await expect(log().locator('.msg.assistant')).toHaveText('That did not work.');
   await shell().getByRole('button', { name: /Show details:/ }).click();

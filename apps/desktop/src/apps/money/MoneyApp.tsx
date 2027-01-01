@@ -11,7 +11,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
@@ -160,12 +160,11 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const undo = useCallback(() => { const s = stack.current.undo.pop(); if (s) { stack.current.redo.push(s); apply(s, true); } }, [apply]);
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
   useUndoKeys('.money-view', undo, redo);
-  const one = useOneBar();
   // With no side bar (docs/design/apps-and-the-desk.md) Money opens on the month; without, on the list, as it always did.
-  const noSide = useNoSide() && one, roomy = useWideWindow(1000);
-  const at: View = view === 'month' && !noSide ? 'transactions' : view;
+  const roomy = useWideWindow(1000);
+  const at: View = view;
   // The button at the top left goes back to the month first.
-  useStepBack('money', noSide && (at === 'transactions' || at === 'budget' || at === 'subscriptions') ? { label: 'Month', run: () => setView('month') } : null);
+  useStepBack('money', at === 'transactions' || at === 'budget' || at === 'subscriptions' ? { label: 'Month', run: () => setView('month') } : null);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -276,19 +275,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const bal = balances(book, all);
   const shown = account ? all.filter((t) => t.account === account) : all;
   const setRollover = () => { const { rollover, ...rest } = book; change({ book: rollover ? rest : { ...rest, rollover: true } }); };
-  const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Finance with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Bring in a bank file…', run: () => picker.current?.click(), separated: !!onAsk },
-    { label: 'Add a transaction…', run: () => setAdding({}) },
-    { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
-    { label: 'Add shares you own…', run: () => invest('add') },
-    { label: 'Make a buying rule…', run: () => invest('rule') },
-    ...(expects ? [{ label: 'Follow a question…', run: () => invest('follow') }] : []),
-    { label: 'File what is not filed', run: fileAllNow },
-    { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
-    { label: CARRY, checked: !!book.rollover, run: setRollover },
-    { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
-  ];
 
   /** What each account holds, across the top: the one pressed is what every view below is about. */
   const accounts = (
@@ -306,8 +292,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     </aside>
   );
   /** The same at the left, with the views that are not in the bar. */
-  const side = noSide && (
-    <InMoneySide>
+  const side = <InMoneySide>
       <SidebarSection title="Accounts">
         <SidebarRow label="All accounts" sub={money([...bal.values()].reduce((a, b) => a + b, 0), cur)} current={account === null && at !== 'transactions' && at !== 'budget' && at !== 'subscriptions'} onSelect={() => { setAccount(null); setView('month'); }} />
         {book.accounts.map((a) => <SidebarRow key={a.id} icon={<AccountIcon kind={a.kind} />} label={a.name} sub={money(bal.get(a.id) ?? 0, cur)} current={account === a.id} onSelect={() => setAccount(a.id)} />)}
@@ -317,13 +302,12 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         <SidebarRow label="Budget" current={at === 'budget'} onSelect={() => setView('budget')} />
         <SidebarRow label="Subscriptions" current={at === 'subscriptions'} onSelect={() => setView('subscriptions')} />
       </SidebarSection>
-    </InMoneySide>
-  );
-  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(noSide ? ['month', 'investing', 'goals', 'reports'] as const : ['transactions', 'budget', 'goals', 'subscriptions', 'investing', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
+    </InMoneySide>;
+  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(['month', 'investing', 'goals', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
   const invest = (what: InvestAsk['what']) => { setView('investing'); setInvestAsk((a) => ({ what, n: (a?.n ?? 0) + 1 })); };
   const payments = (l: Look) => { setLook(l); setView('transactions'); };
   /** What the side bar and the row of views had, under the book's name: which account it is about, and the other views. */
-  const places: MenuEntry[] = !noSide ? [] : [
+  const places: MenuEntry[] = [
     { label: 'All accounts', detail: money([...bal.values()].reduce((a, b) => a + b, 0), cur), checked: account === null, run: () => setAccount(null) },
     ...book.accounts.map((a) => ({ label: a.name, detail: money(bal.get(a.id) ?? 0, cur), checked: account === a.id, run: () => setAccount(a.id) })),
     { label: 'All transactions', separated: true, run: () => payments({}) },
@@ -333,40 +317,23 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   return (
     <section {...dropped} className="money-view" aria-label={`Finance: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
-      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }, { label: 'Buying rule…', run: () => invest('rule') }, ...(expects ? [{ label: 'Question to follow…', run: () => invest('follow') }] : [])]}
-        {...(noSide ? { fixed: [{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }].map((f) => (at === 'investing' ? { ...f, name: 'Find a company', title: 'Find a company', run: () => invest('find') } : f)) } : {})}
+      <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }, { label: 'Buying rule…', run: () => invest('rule') }, ...(expects ? [{ label: 'Question to follow…', run: () => invest('follow') }] : [])]}
+        fixed={[{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }].map((f) => (at === 'investing' ? { ...f, name: 'Find a company', title: 'Find a company', run: () => invest('find') } : f))}
         name={[
           ...places,
-          { label: 'Accounts and currency…', run: () => setEditingAccounts(true), separated: noSide },
+          { label: 'Accounts and currency…', run: () => setEditingAccounts(true), separated: true },
           { label: 'File what is not filed', run: fileAllNow },
           { label: 'Budgets from the last 3 months', run: budgetsFromSpending },
           { label: CARRY, checked: !!book.rollover, run: setRollover },
           ...(onAsk ? [{ label: 'Finance with Mobius…', run: () => setAsking(true) }] : []),
-        ]} />}
-      {noSide && roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
-      {!one && <>
-      <ToolbarControls label="Bring in">
-        <button type="button" className="strip-btn bar-tool-btn" title="Bring in a bank export: CSV, OFX or QFX" onClick={() => picker.current?.click()}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></svg><span>Bring in</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Add a transaction by hand" onClick={() => setAdding({})}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Transaction</span>
-        </button>
-      </ToolbarControls>
-      <ToolbarControls label="Show" place="view">
-        {views}
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Finance" entries={menu} />
-      </>}
+        ]} />
+      {roomy && <ToolbarControls label="Show"><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
       {bankFile}
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
       {side}
       <div className="money-main">
-        {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
+        {!roomy && <OverViews>{views}</OverViews>}
         {at !== 'month' && at !== 'investing' && !beside && accounts}
         {txns === null ? null
           : at === 'investing' ? <MoneyInvesting key={path} path={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(moneyPrompt(words, path, book, all, month, about)))} />

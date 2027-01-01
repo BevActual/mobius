@@ -52,8 +52,10 @@ export function DeskThread({ w, thread, panel, open, from }: { w: DeskWindow; th
   useLayoutEffect(() => {
     if (was.current.shape === 'card' && shape === 'page') { growFrom(box.current, was.current.at); moveOn(beside.current, from.current ?? new Map()); }
     from.current = null;
+    // Opened from a row or a card: the keys are in its message box, which could not take them while it was out of sight.
+    if (was.current.shape === 'none' && shape !== 'none') w.setFocusToken((n) => n + 1);
     was.current = { shape, at: null };
-  }, [shape, from]);
+  }, [shape, from]); // eslint-disable-line react-hooks/exhaustive-deps
   useGrowing(box, shape === 'card');
   // Its name once it has one of its own: until then it is the question right under it.
   const name = w.conversation.list.find((c) => c.id === w.conversation.id)?.title ?? '';
@@ -63,7 +65,7 @@ export function DeskThread({ w, thread, panel, open, from }: { w: DeskWindow; th
         {shape === 'card' && (
           // The card grows upwards while an answer comes in: a press that began on a button stays that button's.
           <header className="dk-thread-head" onPointerDown={(e) => (e.target as Element).closest('button')?.setPointerCapture(e.pointerId)}>
-            <b>{firstWords(w.conversation.state.items).startsWith(name.replace(/(…|\.\.\.)$/, '').trim()) ? '' : name}</b>
+            <b>{thread.agent ?? (firstWords(w.conversation.state.items).startsWith(name.replace(/(…|\.\.\.)$/, '').trim()) ? '' : name)}</b>
             <button type="button" className="dk-round" aria-label="Open as a page" title="Open as a page" onClick={() => { was.current.at = box.current!.getBoundingClientRect(); thread.open(); w.setFocusToken((n) => n + 1); }}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500h3.500V8M15.500 4.500l-4.500 4.500M8 15.500H4.500V12M4.500 15.500 9 11" /></svg>
             </button>

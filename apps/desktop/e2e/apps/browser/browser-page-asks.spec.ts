@@ -32,7 +32,7 @@ test.beforeEach(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  mobius = await launch(`${origin}/`, { tabsAt: 'top' });
+  mobius = await launch(`${origin}/`);
 });
 test.afterEach(async () => {
   await mobius?.close();

@@ -116,7 +116,7 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
-    // Spaces (docs/design/spaces.md): a chat begun on Home or beside the space's work while a space shows is that
+    // Spaces (docs/design/spaces.md): a chat begun on the Desk or beside the space's work while a space shows is that
     // space's thread from its first message, so the space's rules and memory are the ones Mobius works by. The
     // message box says so before it is sent.
     const thread = conversation.state.conversation;

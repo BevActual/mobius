@@ -1,6 +1,6 @@
 /** What the canvas keeps while a picture is open: the brush, the tool, the view, guides and what is selected. */
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useNoSide, useOneBar, type MenuEntry } from '../../../ui';
+import { type MenuEntry } from '../../../ui';
 import type { Dab } from '../paint-doc';
 import type { MarkPoint } from '../paint-marks';
 import type { LoadedBrush, MediaRun } from '../paint-brush';
@@ -21,9 +21,6 @@ export function usePaintState(w: PaintCanvasGiven) {
   const {
     paint, toVideo,
   } = w;
-  const one = useOneBar();
-  /** The Desk is on: the picture runs to the window's edge, with the tools over it. */
-  const desk = useNoSide() && one;
   const [part, setPart] = useState<PaintPart>('draw');
   const holdRef = useRef<(id: Tool) => void>(() => undefined);
   const open = paint.open!;
@@ -148,7 +145,7 @@ export function usePaintState(w: PaintCanvasGiven) {
     return () => ro.disconnect();
   }, []);
   return {
-    one, desk, part, setPart, holdRef, open, brush, setBrush, symmetry, grid, setGrid, quick, liquifyMode, setLiquifyMode,
+    part, setPart, holdRef, open, brush, setBrush, symmetry, grid, setGrid, quick, liquifyMode, setLiquifyMode,
     persp, setPerspState, setPersp, guideWords, guideRows, vpDrag, tool, setTool, view, setView, angle, angleRef,
     turnView, viewRef, host, screen, box, flat, stroke, painting, strokeSeed, holding, stopHolding, pointer, pan,
     setSpace, setAlt, shownTool, layer, size, pixelBrush, shape, setShape, tolerance, setTolerance, bucketAll,

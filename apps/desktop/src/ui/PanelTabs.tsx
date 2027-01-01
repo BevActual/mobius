@@ -3,7 +3,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
 import { Resizer } from '../common/basics/Resizer';
-import { NoSideContext } from './no-side';
 import { afterPaint } from './frame';
 
 /**
@@ -109,7 +108,8 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
   }, [mobiusAsked]);
   const setOpen = useCallback((next: boolean) => {
     if (key === '') return;
-    if (standing) { setAsked(next ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
+    // Asked for with something chosen, it goes when nothing is any more.
+    if (standing) { setAsked(next && chosenNow === null ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
     setOpenNow((all) => ({ ...all, [key]: next }));
     setFront(next ? 'inspector' : 'mobius');
     write(OPEN_KEY + key, next ? 'open' : 'closed');
@@ -123,11 +123,13 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
     setWanted(id);
   }, [openMobius]);
   useEffect(() => {
-    if (!wanted || !tabs.some((t) => t.id === wanted)) return;
-    choose(wanted);
-    setOpen(true);
-    setWanted(null);
-  }, [wanted, tabs, choose, setOpen]);
+    if (!wanted || !tabs.some((t) => t.id === wanted)) return undefined;
+    const bring = () => { choose(wanted); setOpen(true); setWanted(null); };
+    if (!standing) { bring(); return undefined; }
+    // What is chosen may change with the same press (Design's Colors clears it): that lands first.
+    const soon = window.setTimeout(bring);
+    return () => window.clearTimeout(soon);
+  }, [wanted, tabs, choose, setOpen, standing]);
   const api = useMemo(() => ({ tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, floats: standing && !kept, keep: keepBeside }), [tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, standing, kept, keepBeside]);
   return <PanelTabsContext.Provider value={api}>{children}</PanelTabsContext.Provider>;
 }
@@ -137,9 +139,9 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
  * screen and the inspector is open, and goes when the app goes. `shown` says whether it starts shown (the defaults in
  * panel-layouts.md are used when it is left out).
  *
- * `beside` is for the settings of what is chosen (a shape, a shot, a piece of furniture) in an app without a side bar:
+ * `beside` is for the settings of what is chosen (a shape, a shot, a piece of furniture):
  * give the chosen thing's name, or null while nothing is chosen. The panel then stands over the work at its right, comes
- * with the choice and goes with it, and the person can keep it in its column at the side. Elsewhere it changes nothing.
+ * with the choice and goes with it, and the person can keep it in its column at the side.
  */
 export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, children }: {
   id: string; name: string; shown?: boolean; beside?: string | null;
@@ -155,15 +157,14 @@ export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, child
   const add = api?.add;
   const remove = api?.remove;
   const starts = shown ?? STARTS_SHOWN.has(id);
-  const noSide = useContext(NoSideContext), stands = noSide ? beside : undefined;
   useEffect(() => {
     if (!add || !remove) return undefined;
-    add({ id, name, shown: starts, ...(stands === undefined ? {} : { beside: stands }), ...(title && stands !== undefined ? { title } : {}) });
+    add({ id, name, shown: starts, ...(beside === undefined ? {} : { beside }), ...(title && beside !== undefined ? { title } : {}) });
     return undefined;
-  }, [add, remove, id, name, starts, stands, title]);
+  }, [add, remove, id, name, starts, beside, title]);
   useEffect(() => (remove ? () => remove(id) : undefined), [remove, id]);
   const host = api?.hosts[id];
-  return host ? createPortal(<>{children}{stands !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
+  return host ? createPortal(<>{children}{beside !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
 }
 
 /**
@@ -184,37 +185,10 @@ export function useInspector(): { panels: { id: string; name: string }[]; open: 
 /** The width under which the inspector and Mobius take turns in one column (styles.css). */
 export const SHARED_COLUMN_QUERY = '(max-width: 1439px)';
 
-function useSharedColumn(): boolean {
-  const has = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
-  const [narrow, setNarrow] = useState(() => has && window.matchMedia(SHARED_COLUMN_QUERY).matches);
-  useEffect(() => {
-    if (!has) return undefined;
-    const list = window.matchMedia(SHARED_COLUMN_QUERY);
-    const on = () => setNarrow(list.matches);
-    on();
-    list.addEventListener('change', on);
-    return () => list.removeEventListener('change', on);
-  }, [has]);
-  return narrow;
-}
 
 /** Whether Mobius is stepped aside: the window has room for one of the two and the open inspector is in front. */
 export const mobiusSteppedAside = (narrow: boolean, inspectorOpen: boolean, front: 'inspector' | 'mobius'): boolean =>
   narrow && inspectorOpen && front === 'inspector';
-
-/**
- * For the toolbar's Mobius button: whether Mobius is stepped aside for the inspector, and a way to bring it forward.
- * Pressed always means Mobius is in front, so while it is stepped aside the button shows not pressed and a press
- * brings it forward rather than closing it.
- */
-export function useMobiusStepAside(): { aside: boolean; bringForward: () => void } {
-  const api = useContext(PanelTabsContext);
-  const narrow = useSharedColumn();
-  const aside = !!api && api.tabs.length > 0 && mobiusSteppedAside(narrow, api.open, api.front);
-  const show = api?.show;
-  const bringForward = useCallback(() => show?.('mobius'), [show]);
-  return { aside, bringForward };
-}
 
 const inspectorWidth = (): number => {
   const n = Number(read(WIDTH_KEY));

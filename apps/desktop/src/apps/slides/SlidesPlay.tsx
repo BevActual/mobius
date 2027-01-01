@@ -9,7 +9,7 @@ import { clock, jumpTarget, pace, playOrder } from './slides-view';
  * on the left third goes back), a number and Return jumps, B blacks the screen, P shows the presenter's view with the
  * next slide, the notes and the clock, L turns the pointer into a laser dot, and Esc stops.
  */
-export function Play({ slides, start, strip, minutes, onClose }: { slides: Slide[]; start: number; /** No side bar: the presenter's view has the slides at its foot. */ strip: boolean; /** The time set for the talk. */ minutes: number | undefined; onClose: () => void }) {
+export function Play({ slides, start, minutes, onClose }: { slides: Slide[]; start: number; /** The time set for the talk. */ minutes: number | undefined; onClose: () => void }) {
   // The slides that play, by their number in the deck: skipped ones are left out (all of them play if every one is skipped).
   const shown = useMemo(() => { const s = playOrder(slides); return s.length ? s : slides.map((_, i) => i); }, [slides]);
   const [at, setAtRaw] = useState(() => shown.find((i) => i >= start) ?? shown[shown.length - 1] ?? 0);
@@ -92,7 +92,7 @@ export function Play({ slides, start, strip, minutes, onClose }: { slides: Slide
   const slide = slides[at] ?? blankSlide();
   const next = slides[shown[pos + 1] ?? -1];
   const spent = now - began;
-  const talk = strip && minutes ? pace({ slides, shown, from, at, minutes, spent }) : null;
+  const talk = minutes ? pace({ slides, shown, from, at, minutes, spent }) : null;
   const whole = talk ? Math.max(1, Math.round(talk.total / 60_000)) : 0;
   const strips = useRef<HTMLElement>(null);
   useEffect(() => { strips.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [at, presenter]);
@@ -101,9 +101,8 @@ export function Play({ slides, start, strip, minutes, onClose }: { slides: Slide
       onPointerMove={(e) => { if (laser) setDot({ x: e.clientX, y: e.clientY }); }}
       onClick={(e) => { if (presenter) return; go(e.clientX < window.innerWidth / 3 ? -1 : 1); }}>
       {presenter ? (
-        <div className="slide-presenter" data-strip={strip || undefined}>
-          {strip && (
-            <div className="slide-presenter-top">
+        <div className="slide-presenter" data-strip>
+          <div className="slide-presenter-top">
               <span><button type="button" title="Stop (Esc)" onClick={onClose}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9" /></svg>Stop</button></span>
               <span><b aria-label="Time presenting">{clock(spent)}</b>{talk && ` of ${from === first ? '' : 'about '}${whole === 1 ? '1 minute' : `${whole} minutes`}`}</span>
               <span>
@@ -112,28 +111,19 @@ export function Play({ slides, start, strip, minutes, onClose }: { slides: Slide
                 <button type="button" aria-label="Next" title="Next (→)" onClick={() => go(1)} disabled={at === last}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>
               </span>
             </div>
-          )}
-          <div className="slide-presenter-now">{!strip && <span className="slide-presenter-label">Now · {at + 1} of {slides.length}</span>}<div className="slide-play-stage"><SlideFace slide={slide} upTo={slide.build ? built : undefined} /></div>
+          <div className="slide-presenter-now"><div className="slide-play-stage"><SlideFace slide={slide} upTo={slide.build ? built : undefined} /></div>
             {talk && <><div className="slide-presenter-time" aria-hidden="true"><span style={{ width: `${Math.min(100, (spent / talk.total) * 100)}%` }} /></div><p className="slide-presenter-pace">{talk.words}</p></>}
           </div>
           <div className="slide-presenter-side">
-            {!strip && <span className="slide-presenter-clock" aria-label="Time presenting">{clock(spent)}</span>}
             <span className="slide-presenter-label">Next</span>
             {next ? <div className="slide-presenter-next"><Playing.Provider value={false}><SlideFace slide={next} /></Playing.Provider></div> : <p className="slide-presenter-end">End of the deck</p>}
-            {!strip && <span className="slide-presenter-label">Notes</span>}
             <p className="slide-presenter-notes">{slide.notes || 'No notes on this slide.'}</p>
-            {!strip && <div className="slide-presenter-go">
-              <button type="button" onClick={() => go(-1)} disabled={at === first}>Back</button>
-              <button type="button" onClick={() => go(1)} disabled={at === last}>Next</button>
-            </div>}
           </div>
-          {strip && (
-            <nav ref={strips} className="slide-presenter-strip" aria-label="Slides">
+          <nav ref={strips} className="slide-presenter-strip" aria-label="Slides">
               <Playing.Provider value={false}>
                 {shown.map((i) => <button key={i} type="button" aria-label={`Slide ${i + 1}: ${slides[i]!.title || 'Untitled'}`} aria-current={i === at ? 'true' : undefined} onClick={() => { setBlack(false); jump(i); }}><SlideFace slide={slides[i]!} /></button>)}
               </Playing.Provider>
             </nav>
-          )}
         </div>
       ) : (
         <div className="slide-play-frame">

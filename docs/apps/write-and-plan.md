@@ -43,7 +43,7 @@ Quick pages, saved as you type.
   opened Mobius, as a note doesn't say when each of its lines was written.
 - **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
-  in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
+  in a chat of its own, in the background, and what it did waits on the Desk. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
 - **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.
@@ -244,8 +244,8 @@ Your calendars by day, week or month.
   calendar file and on CalDAV servers; Outlook calendars show it but do not take changes to it yet.
 - **Going?** in an invitation someone sent you: **Yes**, **No** or **Maybe**, as Google Calendar, kept at once (a
   repeating event asks which times it is for). You are known by your mail and calendar account addresses. Your answer is
-  kept in the calendar file and on CalDAV servers; Mobius sends no reply mail of its own. **Answer** on an invitation in
-  Home opens the event here.
+  kept in the calendar file and on CalDAV servers; Mobius sends no reply mail of its own. **Answer** on an invitation on
+  the Desk opens the event here.
 - **Record meeting** (right-click an event, or in its details) opens the event's page in the **Meetings** notebook,
   named for its day and title and saying which event it was and who is on it, and starts listening as Notes' Record a meeting does.
   The same event opens the same page again.

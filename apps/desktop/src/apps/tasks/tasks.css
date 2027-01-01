@@ -121,7 +121,6 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task-list { display: inline-flex; align-items: center; }
 /* When it is planned for (Things' When), grey beside the deadline: a day, or Someday. */
 .task-plan { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.inspector-someday { color: var(--ink); }
 /* A task that waits for another: its words step back, and the row says what it waits for, cut short when it is long. */
 .task[data-waiting] > .task-line .task-text { color: var(--muted); }
 .task-waits { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
@@ -197,37 +196,17 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .task-inspector .task-inspector-title { font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
 .task-inspector .task-inspector-notes { min-height: calc(var(--row-list) * 2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-group); background: var(--bg); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-md); line-height: var(--lh-body); }
 .task-inspector-notes:focus { box-shadow: inset 0 0 0 1px var(--ink); }
-.inspector-group { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-group); background: var(--bg); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
-.inspector-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h); }
-.inspector-row + .inspector-row { padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line-soft); }
-.inspector-label { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
-.inspector-label .task-flagged svg { width: 15px; height: 15px; }
-.inspector-label .task-repeat { margin-right: var(--sp-1); }
-.inspector-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.inspector-chips .chip { height: var(--control-h); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--sel); font-size: var(--fs-sm); }
-.inspector-chips .chip:hover { background: color-mix(in srgb, var(--ink) 12%, var(--sel)); }
-.inspector-chips .chip[aria-pressed="true"], .task-repeat-days .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
-.inspector-heading { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.task-repeat-days .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .inspector-subtasks { list-style: none; margin: 0; padding: 0; display: grid; }
 .inspector-subtasks li { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-side); border-bottom: var(--hairline-w) solid var(--line-soft); font-size: var(--fs-md); }
 .inspector-subtasks li[data-done] span { color: var(--muted); }
-.inspector-subtasks, .inspector-add { --check: 16px; --check-gap: var(--sp-3); }
-.inspector-add { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-side); }
-.inspector-add input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: var(--fs-md); }
-.inspector-add .task-plus { padding: 1px; }
-.inspector-mobius { display: flex; flex-wrap: wrap; gap: var(--sp-2); background: transparent; box-shadow: none; padding: 0; }
-.inspector-mobius .side-start { height: var(--control-h); padding: 0 var(--sp-3); font-size: var(--fs-sm); }
-.inspector-hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.inspector-subtasks { --check: 16px; --check-gap: var(--sp-3); }
 .task-inspector-foot { margin-top: auto; display: flex; justify-content: center; padding-top: var(--sp-1); }
 .task-inspector-foot .btn.danger { background: transparent; border-color: transparent; color: var(--danger); font-weight: var(--fw-medium); }
 .task-inspector-foot .btn.danger:hover { background: var(--danger-wash); }
-
-.inspector-date { position: relative; display: inline-flex; align-items: center; }
 /* Details: the shared date and time fields; an overdue date reads red. */
-.inspector-date[data-tone="late"] .ui-date-value { color: var(--danger); }
 .inspector-time { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .inspector-time > .ui-time-field { width: 132px; }
-
 
 @media (prefers-reduced-motion: reduce) {
   .list-confirm, .task-when, .task-went, .task-skeleton-bar { animation: none; }
@@ -243,10 +222,6 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 .tasks-title-count { font-size: var(--fs-md); font-weight: var(--fw-regular); letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* A done subtask stays in place, muted, and shows its tools only under the pointer (or keyboard focus), not after its tick. */
 .task-items .task[data-done]:not([data-picked]) > .task-line:not(:hover):not(:has(:focus-visible)) > .task-tools { display: none; }
-
-/* The tool row: New task, Filter and Sort, centred. */
-.tasks-tools { display: inline-flex; align-items: center; gap: 2px; }
-.tasks-tools .strip-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 /* Mobius's change: the floating bar under the last task it changed. */
 .task-items > .task-change { list-style: none; padding: 0 0 var(--sp-2); }
 /* On hover the row's tools take the place of its flag and date: the flag button where the flag was, the date
@@ -276,7 +251,6 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 
 /* Chosen with Ctrl/⌘- or Shift-click: the picked row's colour, so many read as one set. */
 .task[data-chosen] > .task-line { background: var(--sel); --tools-bg: var(--sel); }
-.tasks-chosen-count { padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 /* A space's goal at the head of its list: where it stands, its day, how far the list is, its milestones. */
 /* In the list's column, as its title and tasks are (auto sides), and one line however narrow: the space's name gives
    way first, then the health word and the count, which Details and the title say too. The status is as wide as the

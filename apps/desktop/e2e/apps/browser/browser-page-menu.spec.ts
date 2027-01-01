@@ -11,7 +11,7 @@ test.afterEach(async () => { await mobius?.close(); mobius = undefined; });
 
 test("a page's right-click menu is Mobius's menu, and its pick runs in the page", { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page menu" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  mobius = await launch(`${fixture.origin}/`, { tabsAt: 'top' });
+  mobius = await launch(`${fixture.origin}/`);
   const shell = mobius.shell;
   const titles = shell.locator('.tab-title');
   await expect(titles).toHaveText(['Fixture home']);

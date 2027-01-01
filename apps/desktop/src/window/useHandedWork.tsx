@@ -1,7 +1,6 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
-import { deskOn } from './desk/desk-on';
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
-import { botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
+import { withSteps, botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
 import { keepTurn } from '../review/ReviewStrip';
 import { type AppId, appName } from '../apps';
 import { doneText, type BackgroundDone, answerOf } from '../mobius/background';
@@ -15,7 +14,6 @@ import type { OwnApp } from '../common/basics/Rail';
 import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
-import { useDeskOn } from './desk/desk-on';
 
 export function useHandedWork(w: WithLayout, later: Later) {
   const {
@@ -73,9 +71,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
   // launcher's Tasks and the Inbox's Working rows. Briefs and the person's own agents are listed elsewhere.
   const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
   const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
-  // The Desk lists everything Mobius is working on, wherever it was asked.
-  const desk = useDeskOn();
-  const taskProgress = useTaskProgress(desk ? conversation.list.filter((c) => c.activity === 'working' || c.waiting > 0).map((c) => c.id) : runningTasks.map((r) => r.conversation));
+  const taskProgress = useTaskProgress(conversation.list.filter((c) => c.activity === 'working' || c.waiting > 0).map((c) => c.id));
   const openTask = useRef<(id: string | null) => void>(() => undefined);
   openTask.current = (id) => { if (id === null) { later.current.launch.places.home(); return; } conversation.select(id); later.current.launch.openMobius(); };
   const launcherTasks = useSame(launcherOpen ? [
@@ -102,10 +98,10 @@ export function useHandedWork(w: WithLayout, later: Later) {
         const task: CodeTask = { project: made.project, base, branch: made.branch, title };
         codeTasks.put(task);
         void code.reload();
-        const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
+        const result = await conversation.assign(withSteps(ask, codeTaskPrompt(ask, task)), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
         handoffs.start(result.id, title, undefined, `${CODE_TASK_ITEM}${task.project}`);
-        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on Home to review when done.`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on the Desk to review when done.`);
       })();
       return;
     }
@@ -113,8 +109,8 @@ export function useHandedWork(w: WithLayout, later: Later) {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
       // Begun in a space, it is that space's, so what comes of it waits there.
-      if (deskOn() && w.spaceChosen && w.projects.list.some((p) => p.id === w.spaceChosen)) void w.projects.addThread(w.spaceChosen, result.id);
-      setToast(deskOn() ? 'Started. You can follow it on the Desk.' : 'Started. Its progress is in the launcher, and it will be on Home when done.');
+      if (w.spaceChosen && w.projects.list.some((p) => p.id === w.spaceChosen)) void w.projects.addThread(w.spaceChosen, result.id);
+      setToast('Started. You can follow it on the Desk.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
@@ -175,13 +171,13 @@ export function useHandedWork(w: WithLayout, later: Later) {
           {checks?.some((c) => c.state === 'fail')
             ? act('Fix CI', 'Ask Mobius to fix the failing checks, in the same worktree', async () => {
               const failing = checks.filter((c) => c.state === 'fail');
-              const result = await conversation.assign(fixCiPrompt(task, failing), [], 'code');
+              const result = await conversation.assign(withSteps('Fix the failing checks', fixCiPrompt(task, failing)), [], 'code');
               if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
               handoffs.drop(run.conversation);
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
               setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
               handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, run.item);
-              setToast('Mobius is fixing the checks. It will be on Home to commit and push.');
+              setToast('Mobius is fixing the checks. It will be on the Desk to commit and push.');
             }, true)
             : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
           {remove}

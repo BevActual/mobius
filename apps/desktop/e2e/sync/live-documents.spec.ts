@@ -16,7 +16,7 @@ test.afterEach(async () => {
 });
 
 test('two editors share one live copy through the host: steps reach both, and the owner passes on', async () => {
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
   await expect(mobius.shell.locator('.core-status')).toHaveText('Core ready');
   const seen = await mobius.shell.evaluate(async () => {
     const live = (window as unknown as { mobius: { live: any } }).mobius.live;

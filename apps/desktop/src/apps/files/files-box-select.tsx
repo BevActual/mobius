@@ -43,7 +43,7 @@ export function useBoxSelect({ list, picked, onPick, onClear, onDone, off }: {
     // Menus and panels are drawn elsewhere on the window though React has them inside this page.
     if (now.current.off || e.button !== 0 || e.pointerType === 'touch' || !page.contains(target) || target.closest(NOT_EMPTY)) return;
     const row = target.closest<HTMLElement>('[data-path]');
-    if (row && (row.matches('.files-thing, .files-folder') || row.closest('[data-view="grid"]') || now.current.picked.has(row.dataset.path!))) return;
+    if (row && (row.matches('.files-thing, .files-folder') || now.current.picked.has(row.dataset.path!))) return;
     let scroller: HTMLElement | null = page;
     while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
     const scrolled = () => scroller?.scrollTop ?? 0;

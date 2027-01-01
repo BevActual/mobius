@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, expectOnApp, goToPlace, launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, showMobius } from '../../harness';
+import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -25,15 +25,8 @@ test.afterEach(async () => {
 async function start(replies: ModelReply[] = [], system = ''): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...(system ? { MOBIUS_AGENT_SYSTEM: system } : {}) } });
-  await expect(composer()).toBeEnabled({ timeout: 15_000 });
-  await openApp('Agent');
-  await expect(list()).toBeVisible();
+  await goToPlace(shell(), 'Desk');
 }
-const openApp = async (name: string) => {
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
-  await shell().keyboard.press('Enter');
-};
 const shell = () => mobius!.shell;
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
 const list = (): Locator => shell().getByRole('complementary', { name: 'Threads' });
@@ -48,17 +41,22 @@ const say = async (text: string) => {
     await expect(log().locator('.msg.user').filter({ hasText: text })).toHaveCount(1, { timeout: 2000 });
   }).toPass({ timeout: 15_000 });
 };
-/** Agents opens from All apps and the Agent app's sessions from Home in the launcher, not from tabs in the sidebar. */
-/** The Agent app shows its sessions (Home) or its agents. */
-const shows = async (what: 'Agents' | 'Sessions') => {
-  // The Go button names where you are: Agents among the agents, Home among the sessions.
-  await expectOnApp(shell(), what === 'Agents' ? 'Agents' : 'Home');
-  if (what === 'Agents') await expect(list().getByRole('region', { name: 'Agents' })).toBeVisible();
-  else await expect(list().getByRole('region', { name: 'Agents' })).toHaveCount(0);
-};
+/** The thread in hand on the Desk, with the agent's name over it when it is with one. */
+const inHand = (): Locator => shell().getByRole('region', { name: 'Your answer' });
+/** Agents is found by its name: your agents at the left, the chosen one's page beside them. */
 const openAgents = async () => {
-  await openAllApps(shell());
-  await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Agents', exact: true }).click();
+  await goToPlace(shell(), 'Agents');
+  await expect(list().getByRole('region', { name: 'Agents' })).toBeVisible();
+};
+/** Asked on the Desk's own field, with nothing in hand. */
+const askDesk = async (text: string) => {
+  await goToPlace(shell(), 'Desk');
+  if (await inHand().isVisible()) await inHand().getByRole('button', { name: 'Close', exact: true }).click();
+  const field = shell().getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' });
+  await field.fill(text);
+  await shell().getByRole('option', { name: /Ask/ }).first().waitFor();
+  await field.press('Enter');
+  await expect(log().locator('.msg.user')).toContainText([text]);
 };
 /** An agent's action, from its row's More menu. */
 const fromMenu = async (agent: string, item: string) => {
@@ -68,8 +66,8 @@ const fromMenu = async (agent: string, item: string) => {
   await shell().getByRole('menu', { name: agent }).getByRole('menuitem', { name: item }).click();
   // A menu item runs once the menu has closed: wait for that, and for a new session to open empty.
   await expect(shell().getByRole('menu')).toHaveCount(0);
-  if (item === 'New session') {
-    await shows('Sessions');
+  if (item === 'New session' && agent !== 'Mobius') {
+    await expect(inHand()).toContainText(agent);
     await expect(log().locator('.msg')).toHaveCount(0);
   }
 };
@@ -83,15 +81,13 @@ async function newBot(name: string, instructions = '', modelName = ''): Promise<
   await form.getByRole('button', { name: 'Create' }).click();
   // The bot's first session opens a moment later, empty: wait for it, so what is said next goes to the bot.
   await expect(form).toHaveCount(0);
-  await shows('Sessions');
+  await expect(inHand()).toContainText(name);
   await expect(log().locator('.msg')).toHaveCount(0);
 }
 
-test('the side list switches between sessions and bots, and starts with Mobius alone', async () => {
+test('your agents start with Mobius alone', async () => {
   await start();
-  await shows('Sessions');
   await openAgents();
-  await shows('Agents');
   const rows = list().getByRole('region', { name: 'Agents' }).getByRole('listitem');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Mobius');
@@ -105,8 +101,7 @@ test('the side list switches between sessions and bots, and starts with Mobius a
 test('a bot is made, its sessions use its instructions and model, and other sessions do not', async () => {
   await start([says(['bot answer']), says(['plain answer'])], 'Be brief.');
   await newBot('Researcher', 'Always cite sources.', 'research-model');
-  // Creating the bot puts you in a new session with it.
-  await shows('Sessions');
+  // Creating the bot puts you in a new thread with it.
   await say('hello bot');
   await expect(log().locator('.msg.assistant')).toHaveText('bot answer');
   const first = model!.requests.at(-1)!;
@@ -114,29 +109,22 @@ test('a bot is made, its sessions use its instructions and model, and other sess
   expect(JSON.stringify(first.messages)).toContain('Be brief.');
   expect(JSON.stringify(first.messages)).toContain('Always cite sources.');
   // A plain session keeps the usual setup.
-  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
-  await openAgents();
-  await fromMenu('Mobius', 'New session');
-  await say('hello plain');
+  await askDesk('hello plain');
   await expect(log().locator('.msg.assistant')).toHaveText('plain answer');
   const second = model!.requests.at(-1)!;
   expect(second.model).toBe('chat-model');
   expect(JSON.stringify(second.messages)).not.toContain('Always cite sources.');
 });
 
-test('sessions are grouped under their bot and a bot opens its latest session', async () => {
+test('an agent’s page has its own runs, and choosing one opens it', async () => {
   await start([says(['one']), says(['two'])]);
-  await say('plain question');
+  await askDesk('plain question');
   await expect(log().locator('.msg.assistant')).toHaveText('one');
   await newBot('Writer', 'Write well.');
   await say('writer question');
   await expect(log().locator('.msg.assistant')).toHaveText('two');
-  await expect(list().getByRole('heading', { name: 'Writer' })).toBeVisible();
-  await expect(list().getByRole('heading', { name: 'Mobius' })).toBeVisible();
-  await expect(list().getByRole('region', { name: 'Writer' })).toContainText('writer question');
-  await expect(list().getByRole('region', { name: 'Mobius' })).toContainText('plain question');
   await openAgents();
-  // An agent's row opens its page, whose Recent runs are its sessions; choosing one opens it.
+  // An agent's row opens its page, whose Recent runs are its threads; choosing one opens it.
   await list().getByRole('button', { name: /^Mobius/ }).first().click();
   const runs = shell().getByRole('list', { name: 'Sessions with Mobius' });
   await expect(runs).toContainText('plain question');
@@ -182,10 +170,7 @@ test('removing a bot asks first, takes its sessions with it, and leaves the othe
   await newBot('Temp');
   await say('to the bot');
   await expect(log().locator('.msg.assistant')).toHaveText('bot said');
-  await barTools(shell()).getByRole('button', { name: 'New thread' }).click().catch(() => undefined);
-  await openAgents();
-  await fromMenu('Mobius', 'New session');
-  await say('to mobius');
+  await askDesk('to mobius');
   await expect(log().locator('.msg.assistant')).toHaveText('plain said');
   await openAgents();
   await fromMenu('Temp', 'Remove…');
@@ -195,9 +180,11 @@ test('removing a bot asks first, takes its sessions with it, and leaves the othe
   await fromMenu('Temp', 'Remove…');
   await list().getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(list().getByRole('region', { name: 'Agents' })).not.toContainText('Temp');
-  await goToPlace(shell(), 'Home');
-  await expect(list()).not.toContainText('to the bot');
-  await expect(list()).toContainText('to mobius');
+  await list().getByRole('button', { name: /^Mobius/ }).first().click();
+  await shell().getByRole('list', { name: 'Sessions with Mobius' }).getByRole('button', { name: /to mobius/ }).click();
+  await shell().getByRole('button', { name: /: all threads$/ }).click();
+  await expect(shell().getByRole('menu', { name: 'Threads' })).toContainText('to mobius');
+  await expect(shell().getByRole('menu', { name: 'Threads' })).not.toContainText('to the bot');
 });
 
 test('bots and their sessions are still there after a restart', async () => {
@@ -207,56 +194,13 @@ test('bots and their sessions are still there after a restart', async () => {
   await expect(log().locator('.msg.assistant')).toHaveText('kept');
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await expect(composer()).toBeEnabled({ timeout: 15_000 });
-  await openApp('Agent');
+  await goToPlace(shell(), 'Desk');
   await openAgents();
   await expect(list().getByRole('region', { name: 'Agents' })).toContainText('Keeper');
   // Its model is on its page.
   await list().getByRole('button', { name: 'Keeper', exact: true }).click();
   await expect(shell().getByRole('region', { name: 'Keeper' }).filter({ hasText: 'What it does' })).toContainText('keeper-model');
-  await goToPlace(shell(), 'Home');
-  // One agent with chats: no group heading, the chat is in the list.
-  await expect(list()).toContainText('persist this');
-});
-
-test('a bot\'s group can be folded away, and stays folded after a restart', async () => {
-  await start([says(['one']), says(['two'])]);
-  await say('plain question');
-  await expect(log().locator('.msg.assistant')).toHaveText('one');
-  await newBot('Writer');
-  await say('writer question');
-  await expect(log().locator('.msg.assistant')).toHaveText('two');
-  const toggle = list().getByRole('button', { name: /^Writer/ }).first();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(list()).not.toContainText('writer question');
-  await expect(list()).toContainText('plain question');
-  await shell().reload();
-  await showMobius(shell());
-  await expect(composer()).toBeEnabled({ timeout: 15_000 });
-  await openApp('Agent');
-  await expect(list().getByRole('button', { name: /^Writer/ }).first()).toHaveAttribute('aria-expanded', 'false');
-  await list().getByRole('button', { name: /^Writer/ }).first().click();
-  await expect(list()).toContainText('writer question');
-});
-
-test('searching the sessions shows only matches, even inside a folded group', async () => {
-  await start([says(['one']), says(['two'])]);
-  await say('apples are red');
-  await expect(log().locator('.msg.assistant')).toHaveText('one');
-  await newBot('Writer');
-  await say('pears are green');
-  await expect(log().locator('.msg.assistant')).toHaveText('two');
-  await list().getByRole('button', { name: /^Writer/ }).first().click();
-  const search = list().getByRole('searchbox', { name: 'Search threads' });
-  await search.fill('PEARS');
-  await expect(list()).toContainText('pears are green');
-  await expect(list()).not.toContainText('apples are red');
-  await search.fill('nothing like this');
-  await expect(list()).toContainText('No thread matches');
-  await search.fill('');
-  await expect(list()).toContainText('apples are red');
+  await expect(shell().getByRole('list', { name: 'Sessions with Keeper' })).toContainText('persist this');
 });
 
 test('bots can be moved up and down, Mobius stays first, and the order is kept', async () => {
@@ -287,25 +231,20 @@ test('bots can be moved up and down, Mobius stays first, and the order is kept',
   await expect(shell().getByRole('menu')).toHaveCount(0);
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await expect(composer()).toBeEnabled({ timeout: 15_000 });
-  await openApp('Agent');
+  await goToPlace(shell(), 'Desk');
   await openAgents();
   await expect.poll(names).toEqual(['Mobius', 'Gamma', 'Alpha', 'Beta']);
 });
 
 test('a conversation can be made a bot: its form is filled in from it, says what it may touch, and it can start on a schedule', async () => {
   await start([says(['Here is your week.'])]);
-  await openApp('Agent');
-  await say('Look at my tasks and calendar and plan the week');
+  await askDesk('Look at my tasks and calendar and plan the week');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Here is your week.');
-  await goToPlace(shell(), 'Home');
-  // The row's More menu, shown on hover beside Archive, has Make into an agent and Delete.
-  const row = list().getByRole('listitem').filter({ hasText: 'Look at my tasks and calendar' }).first();
-  await row.hover();
-  await row.getByRole('button', { name: /^More for / }).click();
+  // What the thread's page can do has Make into an agent.
+  await shell().getByRole('button', { name: 'Open as a page' }).click();
+  await shell().getByRole('button', { name: 'More for this thread' }).click();
   await shell().getByRole('menuitem', { name: 'Make into an agent' }).click();
   const form = shell().getByRole('form', { name: 'New agent' });
-  await shows('Agents');
   await expect(form.getByRole('textbox').nth(1)).toHaveValue(/Look at my tasks and calendar and plan the week/);
   await expect(form).toContainText('What it may touch');
   await form.getByRole('textbox').first().fill('Week planner');
@@ -320,8 +259,10 @@ test('a conversation can be made a bot: its form is filled in from it, says what
   expect(schedules.find((s) => s.title === 'Week planner')?.bot).toMatch(/^[a-z0-9]{6}$/);
 });
 
-test('a job sent to the server shows under Mobius in Agents and comes back to Home’s Inbox to keep', async () => {
-  await start();
+test('a job sent to the server shows under Mobius in Agents and comes back to the Desk to keep', async () => {
+  await start([says(['Good morning.'])]);
+  await askDesk('Good morning');
+  await expect(log().locator('.msg.assistant')).toHaveText('Good morning.');
   await shell().evaluate(() => {
     type Job = { id: string; ask: string; app: string | null; from: string; at: number; state: string; result?: string; changed?: string[]; updated: number; here: boolean };
     const w = window as unknown as { jobs: Job[]; kept: string[] };
@@ -352,12 +293,12 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
   await expect(onServer.getByRole('button', { name: 'Keep Summarize this week’s mail' })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
 
-  await goToPlace(shell(), 'Home');
-  const inbox = shell().getByRole('group', { name: 'Needs you' });
+  await goToPlace(shell(), 'Desk');
+  const inbox = shell().getByRole('region', { name: 'Needs you', exact: true });
   await expect(inbox).toContainText('Tidy the meeting notes');
   await expect(inbox).not.toContainText('Summarize this week’s mail');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-inbox.png') }); }
-  await inbox.getByRole('button', { name: 'Keep Tidy the meeting notes' }).click();
+  await inbox.getByRole('button', { name: 'Keep: Tidy the meeting notes' }).click();
   await expect(inbox.getByText('Tidy the meeting notes')).toHaveCount(0);
   expect(await shell().evaluate(() => (window as unknown as { kept: string[] }).kept)).toEqual(['j1']);
 });

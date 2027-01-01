@@ -17,12 +17,10 @@ export { Menu, PointMenu, useAnyMenuOpen, useMenuCounted, type MenuEntry } from 
 export { UndoToast } from './UndoToast';
 export { ListenButton, OPEN_SPEAKING_SETTINGS } from './Listen';
 export { BeforeAfter, HoldButton, useHold, type Hold } from './BeforeAfter';
-export { SHOW_TOOLS, AppFrame, useOneBar, useNoSide, useListPlace, useOneBarShell, ToolbarControls, ToolbarItem, ToolbarMode, useToolbarTabs, useContextualTab, useToolbarUndo, ToolbarUndoFrom, type ToolbarParts, type ToolbarUndo, type ToolbarPlace } from './AppFrame';
-export { ONE_BAR, OneBarTools, OneBarAct, OneBarEnd, OneBarName, OneTool, type BarModes, type BarTool } from './OneBar';
+export { AppFrame, useListPlace, useOneBarShell, ToolbarControls, ToolbarMode, useToolbarUndo, ToolbarUndoFrom, type ToolbarParts, type ToolbarUndo } from './AppFrame';
+export { OneBarTools, OneBarAct, OneBarEnd, OneBarName, OneTool, type BarModes, type BarTool } from './OneBar';
 export { BAR_ICONS, barIcon } from './bar-icons';
 export { barNow as oneBarNow, onBar as whenOneBar, findTools, type ToolList } from './one-bar';
-export { type ToolbarTab } from './toolbarTabs';
-export { type ToolbarPriority } from './toolbarFit';
 export { useKeyboardClaim, keyboardClaimed } from './keyboardClaim';
 export { ViewSwitch, type ViewChoice } from './ViewSwitch';
 export { AppSidebar, SidebarSearch, SidebarSection, SidebarRow, type SidebarRowDrop } from './AppSidebar';
@@ -55,7 +53,6 @@ export { LINE_SHAPES, LINE_SHAPE_NAMES, replaceStretch, shapePoints, simplify, t
 export { DeviceChain, DeviceFrame, type DeviceEdit, EqGraph, EQ_TYPE_NAMES, bandLevel, eqLevel, type EqBand, type EqType } from './Devices';
 export { PadGrid, type Pad } from './Pads';
 export { TOOL_ICONS, ToolGroup, type ToolIconName } from './ToolIcons';
-export { KeyHintBar, type KeyHint } from './KeyHintBar';
 export { FilterBar, PreviewStrip, pickTag, filterCount, type FilterGroup, type TagPicks } from './Browse';
 export { Popover, AnchoredPopover, PopoverTitle, PopoverLink, ChoiceMenu, type Choice } from './Popover';
 export { Dialog, Confirm } from './Dialog';

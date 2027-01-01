@@ -1,3 +1,4 @@
+import { withSteps } from '@mobius/shared';
 import { ABILITY_ITEM, abilityAsk, jobSteps, markSaved } from '../../apps/store/ability-offer';
 import { readRuns, type BackgroundDone } from '../../mobius/background';
 import type { DeskWindow } from './DeskLayer';
@@ -15,7 +16,7 @@ export async function saveAsAbility({ savingAbility, conversation, handoffs, set
   saving.add(run.conversation);
   try {
     const job = jobSteps(await window.mobius.agent.history(run.conversation).catch(() => []));
-    const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
+    const result = await conversation.assign(withSteps(`Save “${run.ask.replace(/\s+/g, ' ').trim().slice(0, 80)}” as an Ability`, abilityAsk(run.ask, job)), [], 'skills', { tools: ['skills', 'files'] });
     if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
     handoffs.start(result.id, `Ability from ${run.ask}`, undefined, item);
     setToast('Mobius is writing it as an Ability. It will be on the Desk to keep.');

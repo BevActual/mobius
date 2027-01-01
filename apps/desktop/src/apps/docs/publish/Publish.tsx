@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../../common/basics/ContextMenu';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn } from '../../../common/library/NotesSidebar';
 import { PUBLISH_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
@@ -9,7 +9,7 @@ import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
 import type { NotesState } from '../../../common/library/useNotes';
 import { onPrintKey } from '../../../ui/find-box';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useShowPanelTab, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Slider, Switch, TextField, ToolbarUndoFrom, useShowPanelTab, type BarTool, type MenuEntry } from '../../../ui';
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
@@ -231,11 +231,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const [check, setCheck] = useState<{ issues: Issue[]; thenPrint: boolean } | null>(null);
   const [layingOut, setLayingOut] = useState(false);
   const [picking, setPicking] = useState(false);
-  const one = useOneBar();
-  // With the Desk on (docs/design/publish.md, With the Desk on): each spread fills the desk, the pages are a strip at its
-  // foot, and what is chosen has its settings beside it. A small window shows a page at a time.
-  const strip = useNoSide() && one;
-  const small = useSmall() && strip;
+  const small = useSmall();
   const showPanel = useShowPanelTab();
   /** The master being changed, if one is: the desk shows it in place of the pages. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -247,7 +243,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   useEffect(() => { setSelected(null); setLinking(null); setCurrent(0); setEditing(null); }, [path]);
   // A publication opens at a zoom its pages fit across the desk at (no more than 100%), and keeps fitting as the
   // desk narrows or widens (a panel opening beside it) until the zoom is chosen by hand.
-  const pageWide = pub ? (strip ? (small ? 1 : Math.max(1, ...spreads(pub.pages.length, pub.page.facing).map((spread) => spread.length))) : pub.page.facing ? 2 : 1) * px(pub.page.w) : 0;
+  const pageWide = pub ? (small ? 1 : Math.max(1, ...spreads(pub.pages.length, pub.page.facing).map((spread) => spread.length))) * px(pub.page.w) : 0;
   const pageTall = pub ? px(pub.page.h) : 0;
   /** How wide the desk is, for keeping a spread clear of the settings beside it; 0 where they take none of it. */
   const [deskWide, setDeskWide] = useState(0);
@@ -258,24 +254,19 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     const el = desk.current;
     if (!el || !pageWide) return undefined;
     const fit = () => {
-      if (strip) {
-        const look = getComputedStyle(el), tall = el.clientHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom) - (editing ? 60 : 0), wide = el.clientWidth;
-        if (zoomedByHand.current || tall < 80 || wide < 120) return;
-        const z = Math.max(0.1, Math.min(1.5, Math.floor(Math.min(tall / pageTall, (wide - 2 * DESK_EDGE) / pageWide) * 100) / 100));
-        setZoom(z);
-        // Settings kept in their column have taken their room already.
-        const kept = document.querySelector('.dock.inspector:not([data-beside], [hidden])');
-        setDeskWide(small || kept ? 0 : wide);
-        return;
-      }
-      const room = el.clientWidth - 80;
-      if (room > 100 && !zoomedByHand.current) setZoom(Math.max(0.25, Math.min(1, Math.floor((room / pageWide) * 20) / 20)));
+      const look = getComputedStyle(el), tall = el.clientHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom) - (editing ? 60 : 0), wide = el.clientWidth;
+      if (zoomedByHand.current || tall < 80 || wide < 120) return;
+      const z = Math.max(0.1, Math.min(1.5, Math.floor(Math.min(tall / pageTall, (wide - 2 * DESK_EDGE) / pageWide) * 100) / 100));
+      setZoom(z);
+      // Settings kept in their column have taken their room already.
+      const kept = document.querySelector('.dock.inspector:not([data-beside], [hidden])');
+      setDeskWide(small || kept ? 0 : wide);
     };
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [path, pageWide, pageTall, strip, small, editing, fitAgain]);
+  }, [path, pageWide, pageTall, small, editing, fitAgain]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   // On the Desk the page in hand is the one in view, followed as the desk scrolls (but not on the way to a page asked for).
@@ -283,7 +274,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const pageCount = pub?.pages.length ?? 0;
   useEffect(() => {
     const el = desk.current;
-    if (!strip || !el || editing || !pageCount) return undefined;
+    if (!el || editing || !pageCount) return undefined;
     const look = () => {
       if (Date.now() < going.current) return;
       const mid = el.getBoundingClientRect().top + el.clientHeight / 2;
@@ -296,7 +287,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     };
     el.addEventListener('scroll', look, { passive: true });
     return () => el.removeEventListener('scroll', look);
-  }, [strip, editing, pageCount]);
+  }, [ editing, pageCount]);
 
   const history = useUndo('publish', path, publish.text, publish.edit);
   const change = useCallback((fn: (p: Publication) => void) => {
@@ -625,8 +616,8 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const scrollToPage = (i: number) => {
     going.current = Date.now() + 700;
     // What is chosen on a page that goes out of view takes its settings with it.
-    if (strip && sel && !spreads(pub.pages.length, pub.page.facing && !small).some((spread) => spread.includes(i) && spread.includes(sel.page))) setSelected(null);
-    setCurrent(i); if (editing) { setEditing(null); window.setTimeout(() => desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: strip ? 'center' : 'nearest' }), 30); return; } desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: strip ? 'center' : 'nearest', behavior: 'smooth' }); };
+    if (sel && !spreads(pub.pages.length, pub.page.facing && !small).some((spread) => spread.includes(i) && spread.includes(sel.page))) setSelected(null);
+    setCurrent(i); if (editing) { setEditing(null); window.setTimeout(() => desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'center' }), 30); return; } desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
   const toPlace = (from: number, to: number) => {
     if (from === to || to < 0 || to >= pub.pages.length) return;
     change((p) => movePage(p, from, to));
@@ -689,22 +680,12 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     { label: 'Print or save as PDF…', run: print },
     { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true, separated: true },
   ];
-  const fileEntries: MenuEntry[] = strip ? deskEntries : [
-    { label: 'Page setup…', run: () => setSettingUp(true) },
-    { label: 'Text styles…', run: () => setStylesOpen(true) },
-    { label: 'New master', run: newMaster },
-    { label: 'Add a page', run: () => addPageAfter() },
-    { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true },
-    { label: 'New from a template…', run: () => setPicking(true) },
-    { label: 'Lay out a doc…', run: () => setLayingOut(true), disabled: !window.mobius.docs },
-    { label: 'Check before printing…', run: () => { void runCheck(false); }, separated: true },
-    { label: 'Print or save as PDF…', run: print },
-  ];
+  const fileEntries: MenuEntry[] = deskEntries;
 
   /** What a spread of `n` pages leaves at its right beyond the middle, so the settings beside a choice never cover it. */
   const clear = (n: number) => {
     const free = deskWide - n * pageW * zoom;
-    return !strip || !deskWide || free <= 2 * DESK_EDGE || free / 2 >= CARD_ROOM ? undefined : { marginRight: 2 * Math.min(CARD_ROOM, free - DESK_EDGE) - free };
+    return !deskWide || free <= 2 * DESK_EDGE || free / 2 >= CARD_ROOM ? undefined : { marginRight: 2 * Math.min(CARD_ROOM, free - DESK_EDGE) - free };
   };
 
   /** A page on the desk, or (at -1) the master being changed. */
@@ -745,29 +726,27 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const asRows = (tools: readonly BarTool[]): MenuEntry[] => tools.map((t) => ({ label: t.label, run: t.run! }));
   const zoomTools = <>
     <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10" /></Icon></button>
-    {strip ? <button type="button" className="pub-zoom" title="Fit the page in the window" aria-label={`Zoom ${Math.round(zoom * 100)}%: fit the page in the window`} onClick={() => { zoomedByHand.current = false; setFitAgain((n) => n + 1); }}>{Math.round(zoom * 100)}%</button>
-      : <span className="pub-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>}
+    <button type="button" className="pub-zoom" title="Fit the page in the window" aria-label={`Zoom ${Math.round(zoom * 100)}%: fit the page in the window`} onClick={() => { zoomedByHand.current = false; setFitAgain((n) => n + 1); }}>{Math.round(zoom * 100)}%</button>
     <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
   </>;
 
   const inHand = TOOLS.find((t) => t.id === tool)!;
   const adds: MenuEntry[] = [
-    ...(strip ? TOOLS.filter((t) => t.id !== 'select').map((t): MenuEntry => ({ label: t.label, icon: <Icon>{t.icon}</Icon>, keys: t.key.toUpperCase(), run: () => { setTool(t.id); window.setTimeout(() => desk.current?.focus(), 0); } })) : []),
-    { label: 'Page', run: () => addPageAfter(), separated: strip }, { label: 'Page number', run: addNumber },
+    ...TOOLS.filter((t) => t.id !== 'select').map((t): MenuEntry => ({ label: t.label, icon: <Icon>{t.icon}</Icon>, keys: t.key.toUpperCase(), run: () => { setTool(t.id); window.setTimeout(() => desk.current?.focus(), 0); } })),
+    { label: 'Page', run: () => addPageAfter(), separated: true }, { label: 'Page number', run: addNumber },
   ];
   const thumbRow = (pg: Publication['pages'][number], i: number) => {
     // The strip lies along the foot on the Desk, and stands at the side without it.
-    const back = strip ? 'ArrowLeft' : 'ArrowUp', on = strip ? 'ArrowRight' : 'ArrowDown';
+    const back = 'ArrowLeft', on = 'ArrowRight';
     return (
       <div key={i} className="pub-thumb-row" data-dragging={lifted === i || undefined}
         onDragOver={(e) => { if (lifted !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
         onDrop={(e) => { if (lifted === null) return; e.preventDefault(); toPlace(lifted, i); setLifted(null); }}>
-        <button type="button" className="pub-thumb" draggable={pub.pages.length > 1} title={strip ? `Page ${i + 1}. Drag to move it, or Alt+Left and Alt+Right` : 'Drag to move it, or Alt+Up and Alt+Down'} aria-keyshortcuts={`Alt+${back} Alt+${on}`}
+        <button type="button" className="pub-thumb" draggable={pub.pages.length > 1} title={`Page ${i + 1}. Drag to move it, or Alt+Left and Alt+Right`} aria-keyshortcuts={`Alt+${back} Alt+${on}`}
           onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `Page ${i + 1}`); setLifted(i); }} onDragEnd={() => setLifted(null)}
           onKeyDown={(e) => { if (e.altKey && (e.key === back || e.key === on)) { e.preventDefault(); toPlace(i, i + (e.key === back ? -1 : 1)); } }}
           onContextMenu={(e) => { e.preventDefault(); scrollToPage(i); setPageMenu({ x: e.clientX, y: e.clientY, page: i }); }} aria-current={i === current || undefined} aria-label={`Page ${i + 1}`} onClick={() => scrollToPage(i)}>
           <Thumb pub={pub} page={i} />
-          {!strip && <span>{i + 1}{pg.master && <small className="pub-thumb-master" title={`Master ${pub.masters.find((m) => m.id === pg.master)?.name ?? pg.master}`}> · {pg.master}</small>}</span>}
         </button>
       </div>
     );
@@ -775,55 +754,23 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const chosenItem = sel?.item ?? null;
 
   return (
-    <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined} data-strip={strip || undefined} data-small={small || undefined} style={vars}>
+    <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined} data-strip data-small={small || undefined} style={vars}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one ? <>
-        <OneBarTools app="publish" groups={strip ? [] : [drawing, looks, whole]} name={fileEntries} add={adds}
-          tools={[{ label: 'Frames', entries: asRows(drawing) }, { label: 'Text', entries: asRows(looks) }, ...(strip ? [{ label: 'Publication', entries: asRows(whole) }] : [])]} />
-        {strip && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: print it or save it as a PDF', icon: BAR_ICONS.share, menu: [{ label: 'Print or save as PDF…', run: print }, { label: 'Check before printing…', run: () => { void runCheck(false); } }] }} /></OneBarEnd>}
-        <div className={strip ? 'pub-zooms' : 'pub-zooms glass-over'} role="group" aria-label="Zoom">{zoomTools}</div>
-      </> : <>
-      <ToolbarControls label="Tools">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><Icon>{t.icon}</Icon></button>
-        ))}
-      </ToolbarControls>
-      <ToolbarControls label="Pages">
-        <button type="button" className="strip-btn bar-text-btn" title="A new page after this one" onClick={() => addPageAfter()}>Add page</button>
-        <button type="button" className="strip-btn bar-text-btn" title="The paper, facing pages and margins" onClick={() => setSettingUp(true)}>Page setup…</button>
-        <button type="button" className="strip-btn bar-text-btn" title="The page's number, at the foot" onClick={addNumber}>Page number</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Every page at its size, to print or save as PDF" onClick={print}>Print or PDF…</button>
-      </ToolbarControls>
-      <ToolbarControls label="Text">
-        <button type="button" className="strip-btn bar-text-btn" title="The look of body text and headings in every story" onClick={() => setStylesOpen(true)}>Text styles…</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Lines a body-text line apart, to line things up by" aria-pressed={grid} onClick={() => setGrid((g) => !g)}>Baseline grid</button>
-      </ToolbarControls>
-      <ToolbarControls label="Zoom">{zoomTools}</ToolbarControls>
-      <AppMenu label="Page layout" entries={fileEntries} />
-      </>}
+      <OneBarTools app="publish" groups={[]} name={fileEntries} add={adds}
+          tools={[{ label: 'Frames', entries: asRows(drawing) }, { label: 'Text', entries: asRows(looks) }, { label: 'Publication', entries: asRows(whole) }]} />
+        <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: print it or save it as a PDF', icon: BAR_ICONS.share, menu: [{ label: 'Print or save as PDF…', run: print }, { label: 'Check before printing…', run: () => { void runCheck(false); } }] }} /></OneBarEnd>
+        <div className="pub-zooms" role="group" aria-label="Zoom">{zoomTools}</div>
 
       <nav className="pub-pages" aria-label="Pages">
-        {strip ? <>
-          {spreads(pub.pages.length, pub.page.facing).map((spread) => (
+        {spreads(pub.pages.length, pub.page.facing).map((spread) => (
             <div key={spread.join('-')} className="pub-strip-spread" data-current={(!editing && spread.includes(current)) || undefined}>{spread.map((i) => thumbRow(pub.pages[i]!, i))}</div>
           ))}
           <button type="button" className="pub-strip-add" aria-label="Add page" title="A new page after this one" onClick={() => addPageAfter()}><Icon><path d="M10 4.5v11M4.5 10h11" /></Icon></button>
-        </> : <>
-        {pub.pages.map(thumbRow)}
-        <button type="button" className="pub-master-btn" onClick={() => addPageAfter()}><Icon><path d="M10 4.5v11M4.5 10h11" /></Icon>Add page</button>
-        <div className="pub-masters" role="group" aria-label="Masters">
-          <strong>Masters</strong>
-          {pub.masters.map((m) => (
-            <button key={m.id} type="button" className="pub-master-btn" aria-pressed={editing === m.id} title="Change what this master puts on its pages" onClick={() => editMaster(editing === m.id ? null : m.id)}><b>{m.id}</b>{m.name}</button>
-          ))}
-          <button type="button" className="pub-master-btn" onClick={newMaster}><Icon><path d="M10 4.5v11M4.5 10h11" /></Icon>New master</button>
-        </div>
-        </>}
       </nav>
 
       {pageMenu && createPortal(<ContextMenu x={pageMenu.x} y={pageMenu.y} label={`Page ${pageMenu.page + 1}`} onClose={() => setPageMenu(null)} items={[
-        { label: strip ? 'Move left' : 'Move up', disabled: pageMenu.page === 0, run: () => toPlace(pageMenu.page, pageMenu.page - 1) },
-        { label: strip ? 'Move right' : 'Move down', disabled: pageMenu.page >= pub.pages.length - 1, run: () => toPlace(pageMenu.page, pageMenu.page + 1) },
+        { label: 'Move left', disabled: pageMenu.page === 0, run: () => toPlace(pageMenu.page, pageMenu.page - 1) },
+        { label: 'Move right', disabled: pageMenu.page >= pub.pages.length - 1, run: () => toPlace(pageMenu.page, pageMenu.page + 1) },
         { label: 'Delete this page', disabled: pub.pages.length <= 1, danger: true, separated: true, run: () => change((p) => removePage(p, pageMenu.page)) },
       ]} />, document.body)}
 
@@ -844,7 +791,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
           </div>
         ))}
         {cropping && <div className="pub-linking" role="status">Drag the picture inside its frame, and scroll to zoom. <button type="button" className="btn" onClick={() => { setCropping(null); desk.current?.focus(); }}>Done</button></div>}
-        {strip && tool !== 'select' && <div className="pub-linking" role="status">{tool === 'line' ? 'Drag on the page to draw the line.' : `Drag on the page to draw the ${inHand.label.toLowerCase()}, or click to place one.`} <button type="button" className="btn" onClick={() => setTool('select')}>Cancel</button></div>}
+        {tool !== 'select' && <div className="pub-linking" role="status">{tool === 'line' ? 'Drag on the page to draw the line.' : `Drag on the page to draw the ${inHand.label.toLowerCase()}, or click to place one.`} <button type="button" className="btn" onClick={() => setTool('select')}>Cancel</button></div>}
         {linking && <div className="pub-linking" role="status">Click the text frame the words should carry on in. <button type="button" className="btn" onClick={() => setLinking(null)}>Cancel</button></div>}
       </div>
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for the frame" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); else pickFor.current = null; }} />
@@ -859,8 +806,8 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         { label: 'Delete', title: `Delete the ${KIND_NAMES[chosenItem.kind].toLowerCase()}`, icon: BAR_ICONS.trash, run: () => { change((p) => removeItems(p, new Set([chosenItem.id]))); setSelected(null); } },
       ]} />}
 
-      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind])); } : undefined}>
-        <PublishInspector pub={pub} beside={strip} onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
+      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(withSteps(words, framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind]))); } : undefined}>
+        <PublishInspector pub={pub} onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
           onLink={(story) => { setLinking(story); setTool('select'); }}
           onCarryOn={(story) => {
             // As InDesign's autoflow: pages after the last one, each with a frame in its margins, until the words fit.
@@ -868,7 +815,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
             change((p) => { added = carryOn(p, story); });
             setNote(added === 1 ? 'Added a page for the rest of the words.' : `Added ${added} pages for the rest of the words.`);
           }}
-          onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(fitPrompt(pub, story, left)); } : undefined}
+          onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(withSteps('Fit the words to their frames', fitPrompt(pub, story, left))); } : undefined}
           onCrop={(it) => { void startCrop(it); desk.current?.focus(); }}
           onPicture={pick}
           onPageSetup={() => setSettingUp(true)} />
@@ -933,8 +880,7 @@ function Rest({ folded, children }: { folded: boolean; children: ReactNode }) {
 }
 
 /** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
-function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onCrop, onPageSetup }: {
-  /** It stands beside what is chosen (the Desk): what is used most first, the rest under More. */ beside: boolean; onCaption: (it: PubItem) => void;
+function PublishInspector({ onCaption, pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onCrop, onPageSetup }: { onCaption: (it: PubItem) => void;
   pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>; current: number; editing: string | null; onNewMaster: () => void;
   change: (fn: (p: Publication) => void) => void;
   onLink: (story: string) => void; onCarryOn: (story: string) => void; onFit?: (story: string, left: number) => void; onPicture: (id: string) => void; onCrop?: (it: PubItem) => void; onPageSetup: () => void;
@@ -981,7 +927,7 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
   const at = thread.findIndex((t) => t.item.id === id);
   const flow = story ? flowed.get(story) : undefined;
   return (
-    <div className="pub-inspector" data-stands={beside || undefined} aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
+    <div className="pub-inspector" data-stands aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
       <strong data-own-name="">{KIND_NAMES[it.kind]} <span className="muted">{sel.master ? `on master ${sel.master}` : `on page ${sel.page + 1}`}</span></strong>
       {story && (
         <>
@@ -1009,7 +955,7 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           </div>
         </>
       )}
-      {it.kind === 'picture' && beside && (
+      {it.kind === 'picture' && (
         <>
           <div className="pub-pair">
             <Button onClick={() => onPicture(id)}>{it.src ? 'Replace' : 'Choose a picture…'}</Button>
@@ -1024,24 +970,6 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           <Button kind="quiet" onClick={() => onCaption(it)}>Add a caption</Button>
         </>
       )}
-      {it.kind === 'picture' && !beside && (
-        <>
-          <Button onClick={() => onPicture(id)}>{it.src ? 'Replace the picture…' : 'Choose a picture…'}</Button>
-          <div className="pub-row">
-            <span className="pub-field-name">Fit</span>
-            <Segmented label="Fit" value={it.fit ?? 'fill'} onChange={(fit) => set({ fit })} choices={[{ value: 'fill', label: 'Fill the frame' }, { value: 'fit', label: 'Show it all' }]} />
-          </div>
-          {it.src && (
-            <div className="pub-box pub-crop" role="group" aria-label="Crop">
-              <NumberField label="Zoom (%)" value={Math.round((it.zoom ?? 1) * 100)} min={100} max={500} step={10} onChange={(z) => set({ zoom: z > 100 ? Math.min(5, z / 100) : undefined })} />
-              <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
-              <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />
-              {onCrop && <Button title="Or double-click the picture" onClick={() => onCrop(it)}>Move in frame</Button>}
-              <Button disabled={!it.zoom && !it.focus} onClick={() => set({ zoom: undefined, focus: undefined })}>Reset crop</Button>
-            </div>
-          )}
-        </>
-      )}
       {(it.kind === 'shape' || it.kind === 'line') && (
         <div className="pub-colours">
           {it.kind === 'shape' && <label className="pub-field"><span>Fill</span><input type="color" aria-label="Fill color" value={it.fill ?? '#ffffff'} onChange={(e) => set({ fill: e.target.value })} /></label>}
@@ -1049,9 +977,9 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           <NumberField label="Weight (pt)" value={it.weight ?? (it.kind === 'line' ? 1 : 0)} min={0} max={20} step={0.25} onChange={(weight) => set(weight > 0 ? { weight, stroke: it.stroke ?? '#1a1a1a' } : { weight: undefined, stroke: undefined })} />
         </div>
       )}
-      {it.kind === 'shape' && it.shape !== 'ellipse' && beside && <Slider label="Corners" max={Math.max(1, Math.floor(Math.min(it.w, it.h) / 2))} step={1} value={Math.round(it.radius ?? 0)} format={(v) => (v ? `${v} mm` : '0')} onChange={(v) => set({ radius: v || undefined })} />}
-      <Rest folded={beside}>
-      {it.kind === 'picture' && beside && it.src && (
+      {it.kind === 'shape' && it.shape !== 'ellipse' && <Slider label="Corners" max={Math.max(1, Math.floor(Math.min(it.w, it.h) / 2))} step={1} value={Math.round(it.radius ?? 0)} format={(v) => (v ? `${v} mm` : '0')} onChange={(v) => set({ radius: v || undefined })} />}
+      <Rest folded>
+      {it.kind === 'picture' && it.src && (
         <div className="pub-box" role="group" aria-label="Crop">
           <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
           <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />

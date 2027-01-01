@@ -59,7 +59,7 @@ async function otherWindow(seed: boolean): Promise<void> {
 }
 
 test('a note open in another window: what is typed there shows here, and this window, which opened it first, saves it', async () => {
-  mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
+  mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await openGarden();
   await otherWindow(false);
@@ -85,7 +85,7 @@ test('a note open in another window: what is typed there shows here, and this wi
 });
 
 test('a note another window opened first: typed here, it reaches that window, which saves it; when it closes, this one does', async () => {
-  mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
+  mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   // The other window has the note open first: it owns it.
   await otherWindow(true);

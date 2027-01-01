@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, toDesk, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -68,10 +68,8 @@ async function open(space: string): Promise<void> {
   await shell().evaluate((id) => localStorage.setItem('mobius.work.space', id), space === 'Sunroom' ? 'p1' : 'p2');
   await shell().reload();
   await shell().waitForSelector('html[data-keys-ready]', { state: 'attached' });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Home');
-  await shell().keyboard.press('Enter');
-  await shell().getByRole('button', { name: `More for ${space}` }).click();
+  await toDesk(shell());
+  await shell().getByRole('button', { name: `Space: ${space}` }).click();
   await shell().getByRole('menuitem', { name: 'The making of…' }).click();
 }
 const screen = async (name: string) => { if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `making-of-${name}.png`) }); };

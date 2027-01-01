@@ -1,6 +1,6 @@
 import { DocStylePanel } from './DocStylePanel';
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, OneBarTools, PanelTab, useInspector, useNoSide, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, OneBarTools, PanelTab, useInspector, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Docs' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style and Review, and nothing that comes and
@@ -37,7 +37,7 @@ export function DocsBar({ state, does, insert, file, review, share, viewing, mod
   mod: string;
   aligns: readonly { id: string; label: string; icon: string }[];
 }) {
-  const s = state, side = useInspector(), noSide = useNoSide();
+  const s = state, side = useInspector();
   const styleTool: BarTool = { label: 'Style', title: 'Style: headings, fonts and lists', icon: I.style, side: 'style', panel: (close) => <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={close} /> };
   const reviewTool: BarTool = { label: 'Review', name: s.suggestions > 0 ? `Review, ${s.suggestions} suggested` : 'Review', title: 'Review: suggestions, comments and find', icon: I.review, menu: review, ...(s.suggestions > 0 ? { count: s.suggestions } : {}) };
   const row = (label: string, checked: boolean, run: () => void, keys?: string): MenuEntry => ({ label, checked, run, ...(keys ? { keys } : {}) });
@@ -56,7 +56,7 @@ export function DocsBar({ state, does, insert, file, review, share, viewing, mod
   const add = viewing ? [] : insert.filter((e) => e.add).map(({ add: _add, ...e }) => e);
   const rest = viewing ? [] : insert.filter((e) => !e.add);
   return (<>
-    {!viewing && noSide && <PanelTab id="style" name="Style">{side.open && side.active === 'style' && <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={() => undefined} kept={page ?? null} />}</PanelTab>}
+    {!viewing && <PanelTab id="style" name="Style">{side.open && side.active === 'style' && <DocStylePanel state={s} does={does} mod={mod} aligns={aligns} onDone={() => undefined} kept={page ?? null} />}</PanelTab>}
     <OneBarTools app={app} add={add} fixed={viewing ? [reviewTool] : [styleTool, reviewTool]} groups={[extra]} name={file} tools={[...words, ...(rest.length ? [{ label: 'Add', entries: rest }] : []), { label: 'Review', entries: review }, { label: 'Share', entries: share }]} />
   </>);
 }

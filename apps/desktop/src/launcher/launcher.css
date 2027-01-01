@@ -34,18 +34,7 @@
 .launcher-option[data-kind="recent"] .launcher-detail, .launcher-option[data-kind="item"] .launcher-detail { font-variant-numeric: tabular-nums; }
 .launcher-status { position: absolute; width: var(--hairline-w); height: var(--hairline-w); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The Go button, leading the top bar: the open app's icon and name, a dot while anything waits, and a chevron. */
-.go-button {
-  position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--button-h);
-  padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink);
-  font: inherit; font-size: var(--fs-lg); font-weight: var(--fw-semibold); cursor: default;
-}
-.go-button:hover, .go-button[aria-expanded="true"] { background: var(--sel); }
-.go-button:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
-.go-button .launcher-icon svg { width: var(--sp-6); height: var(--sp-6); padding: var(--sp-1); }
 
-.go-button .launcher-dot { position: static; flex: none; }
-.go-button svg.go-button-chevron { width: var(--sp-4); height: var(--sp-4); color: var(--muted); fill: none; stroke: currentColor; }
 
 /* With nothing typed it is as tall as what it holds; from the first letter it keeps one height, so nothing jumps as
    results come and go. Its top never moves. */

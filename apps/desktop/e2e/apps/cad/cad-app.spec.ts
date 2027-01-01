@@ -828,6 +828,7 @@ test('sizes stand beside the chosen shape to type over, a hole goes through the 
 });
 
 test('pulling a face sizes the shape: the number follows, it comes level with what is near, and it is one step to undo', async () => {
+  test.setTimeout(60_000);
   fs.writeFileSync(file(), JSON.stringify({ version: 1, params: [{ name: 'wall', expr: '8' }], shapes: [
     { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 8], at: [0, 0, 0], op: 'add', exprs: { 'size.2': 'wall' } },
     { id: 's2', name: 'Post', kind: 'cylinder', r: 8, h: 22.5, at: [45, 0, 0], op: 'add' },

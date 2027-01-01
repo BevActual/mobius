@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import type { ThreadsLook } from '../../mobius/ConversationMenu';
 import { readItemChats } from '../../mobius/itemChats';
 import { hereOf } from '../../mobius/surface';
@@ -12,6 +13,8 @@ export type ThreadShape = 'none' | 'card' | 'page';
 export interface DeskThreadState {
   shape: ThreadShape;
   things: ThreadThing[];
+  /** The person's own agent it is with; null for Mobius itself. */
+  agent: string | null;
   look: ThreadsLook;
   /** What is asked next is answered on the Desk. */
   askHere(words: string): void;
@@ -26,7 +29,7 @@ export interface DeskThreadState {
  * work when something is opened from it, until the person puts it away.
  */
 export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): DeskThreadState {
-  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen, archive } = w;
+  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen, archive, bots, botIds } = w;
   const { items, busy, conversation: id } = conversation.state;
   const begun = items.length > 0;
   const here = on && inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && (!begun || !split);
@@ -40,6 +43,10 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
     token.current = incoming?.token;
     if (here && !begun) setAsked(id);
   }, [incoming?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A new thread with one of the person's agents opens its message box, named, so it is clear who is asked.
+  const owner = botOfConversation(id, botIds), agent = owner === MAIN_BOT_ID ? null : bots.bots.find((b) => b.id === owner)?.name ?? null;
+  useLayoutEffect(() => { if (here && agent && !begun) setAsked(id); }, [here, agent, begun, id]);
 
   // Gone from the Desk to a thing: the thread comes along beside it. A Desk with nothing begun has put it away.
   const had = useRef(false);
@@ -63,7 +70,7 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
     ...(newKeys ? { newKeys } : {}),
   };
   return {
-    shape, things, look,
+    shape, things, look, agent,
     askHere: (words) => { said.current = words; setAsked(id); },
     open: () => setAsked(null),
     close: () => {

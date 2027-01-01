@@ -30,13 +30,13 @@ function measured(name: Name, value: number, unit: 'ms' | 'MB' | 'kB' | 'nodes')
   if (budget > 0) expect.soft(rounded, `${name} is over its budget`).toBeLessThanOrEqual(budget);
 }
 
-/** The apps a switch goes between, each with the panel that shows it has drawn. */
+/** The apps a switch goes between, each with the list, or the page, that shows it has drawn. */
 const APPS: Array<[string, string]> = [
   ['Notes', 'Notebooks'],
   ['Tasks', 'Lists'],
   ['Calendar', 'Calendars'],
   ['Mail', 'Mailboxes'],
-  ['Docs', 'Documents'],
+  ['Docs', 'Document text'],
   ['Files', 'Places'],
 ];
 
@@ -62,9 +62,9 @@ async function switchTo(shell: Page, name: string, panel: string): Promise<numbe
       new Promise<number>((resolve, reject) => {
         const w = window as unknown as { speedPressed: number };
         const shown = () => {
-          const side = document.querySelector<HTMLElement>(`aside[aria-label="${panel}"]`);
-          const go = document.querySelector('.go-button')?.getAttribute('aria-label') ?? '';
-          return w.speedPressed >= 0 && !!side?.checkVisibility() && go.startsWith(`${name}.`);
+          const side = document.querySelector<HTMLElement>(`:is(aside, [role="textbox"])[aria-label="${panel}"]`);
+          const app = document.querySelector<HTMLElement>('.app')?.dataset.app;
+          return w.speedPressed >= 0 && !!side?.checkVisibility() && app === name.toLowerCase();
         };
         const given = performance.now();
         const look = () => {
@@ -173,11 +173,11 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
-/** Starts Mobius and gives how long until it can be used: the window drawn with its Go button, shortcuts ready. */
+/** Starts Mobius and gives how long until it can be used: the window drawn shortcuts ready. */
 async function start(env: Record<string, string> = {}): Promise<number> {
   const began = Date.now();
-  mobius = await launch('about:blank', { userData, lists: 'shown', env });
-  await expect(mobius.shell.locator('.go-button')).toBeVisible({ timeout: 60_000 });
+  mobius = await launch('about:blank', { userData, env });
+  await expect(mobius.shell.locator('.one-bar, .dk').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   await mobius.shell.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
   const took = Date.now() - began;
   // A laptop-sized window, wide enough that Mail and Calendar show their panels (they hide them below 1200 px).
@@ -193,6 +193,9 @@ test('start, switching apps, a long list and memory after long use stay within t
     const n = String(i).padStart(4, '0');
     fs.writeFileSync(path.join(big, `Page ${n}.md`), `# Page ${n}\n\nA note kept on day ${i}, with a #tag and a [link](https://example.com/${i}).\n`);
   }
+  // Docs opens on a document.
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Plan.md'), '# Plan\n\nThree days.\n');
 
   // Start. The first start on a new folder makes the web view's profile; the second is the start a person has every day.
   measured('first start', await start(), 'ms');

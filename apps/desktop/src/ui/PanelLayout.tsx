@@ -1,6 +1,6 @@
 import { useSideFolds } from './side-fold';
 import { putSideList, toggleSideList } from './bar-own';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { PointMenu, useMenuCounted, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
@@ -63,6 +63,8 @@ export interface PanelSpec {
    *  away with one button or the dock's key, which the app remembers. In less room it opens over the page as above
    *  (docs/design/apps-and-the-desk.md, The list at the left). */
   stands?: boolean;
+  /** With `over`: there is no room for it here, so it opens over the page even for someone who keeps it at the side. */
+  tight?: boolean;
   /** With `over`: the app draws this list at its own left where there is room (Notes), so only in less room does this one
    *  have the button in the bar. */
   small?: boolean;
@@ -72,10 +74,6 @@ export interface PanelSpec {
 
 /** The shell's own panels (pieces), in every app's layout beside the app's own. A layout inside another gets none. */
 const ShellPanels = createContext<readonly PanelSpec[]>([]);
-/** The shell's list of open work is showing at the left (work tabs, docs/design/work-tabs.md). It goes at the head of
- *  the app's left dock, above the app's own list, so the two are one panel's worth of room and never a third column:
- *  the layout hands the shell the place (`slot`) to draw it in. Null: no list, or a layout inside another. */
-export const WorkSideContext = createContext<{ slot: RefCallback<HTMLElement> } | null>(null);
 export const ShellPanelsContext = ShellPanels;
 const NO_SHELL_PANELS: readonly PanelSpec[] = [];
 
@@ -303,7 +301,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const roomy = useRoomy(root);
   const panels = useMemo(() => placedPanels(declared, saved.dock).map((p) => {
     if (p.over !== undefined && p.stands && roomy) { const { over: _over, ...rest } = p; return { ...rest, shown: true }; }
-    if (p.over === undefined || !saved.kept?.[p.id]) return p;
+    if (p.over === undefined || p.tight || !saved.kept?.[p.id]) return p;
     const { over: _over, ...rest } = p;
     return { ...rest, shown: true, onHide: () => letGo.current(p.id) };
   }), [declared, saved.dock, saved.kept, roomy]);
@@ -317,7 +315,6 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const update = useCallback((change: (was: SavedLayout) => SavedLayout) => {
     setSaved((was) => { const next = change(was); writeLayout(app, next); return next; });
   }, [app]);
-  const workSide = useContext(WorkSideContext);
   const keepOpen = useCallback((id: string, on: boolean) => update((was) => {
     const { kept: before, ...rest } = was;
     const kept = { ...before };
@@ -527,7 +524,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const rightDock = useRef<HTMLDivElement>(null);
   const bottomDock = useRef<HTMLDivElement>(null);
   const place = away ? `${appId}\u0000away` : appId;
-  const l = useDockMotion('left', left, leftSize, place, leftDock, workSide !== null);
+  const l = useDockMotion('left', left, leftSize, place, leftDock);
   const b = useDockMotion('bottom', bottom, bottomSize, place, bottomDock);
   const r = useDockMotion('right', right, rightSize, place, rightDock);
   // The one-row bar's tools begin where the page does (new-look.css), so it is told how wide the left dock is.
@@ -544,13 +541,12 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     <div ref={root} className="ui-panels" data-app={appId} data-left={l.panels.length > 0 || undefined} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
       {l.panels.length > 0 && (
         <div ref={leftDock} className="ui-dock" data-dock="left" data-stands={l.panels.every((p) => p.stands) || undefined} style={{ width: l.size }} {...leaving(l)}>
-          {workSide && <div className="work-side-slot" ref={workSide.slot} />}
           {draw(l.panels)}
           <DockEdge dock="left" size={l.size} onSize={(n) => resize('left', n)} />
         </div>
       )}
       <div ref={main} className="ui-panels-main">
-        <div className="ui-panels-content"><WorkSideContext.Provider value={null}><ShellPanels.Provider value={NO_SHELL_PANELS}><SideListContext.Provider value={sideList}>{children}</SideListContext.Provider></ShellPanels.Provider></WorkSideContext.Provider></div>
+        <div className="ui-panels-content"><ShellPanels.Provider value={NO_SHELL_PANELS}><SideListContext.Provider value={sideList}>{children}</SideListContext.Provider></ShellPanels.Provider></div>
         {b.panels.length > 0 && (
           <div ref={bottomDock} className="ui-dock" data-dock="bottom" style={{ height: b.size }} {...leaving(b)}>
             <DockEdge dock="bottom" size={b.size} onSize={(n) => resize('bottom', n)} />
@@ -568,7 +564,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
         const r = saved.float![p.id]!;
         const place = { key: p.id, panels: [p], front: p };
         return (
-          <div key={p.id} className="ui-float" style={{ left: `min(${r.x}px, calc(100% - 120px))`, top: `min(${r.y}px, calc(100% - 48px))`, width: `min(${r.width}px, 100%)`, height: `min(${r.height}px, 100%)` }}>
+          <div key={p.id} className="ui-float" style={{ left: `min(${r.x}px, calc(100% - 120px))`, top: `max(var(--bar-h, 0px), min(${r.y}px, calc(100% - 48px)))`, width: `min(${r.width}px, 100%)`, height: `min(${r.height}px, 100%)` }}>
             <Panel place={place} floating={r} onHide={() => hide(place)} onChoose={choose} onMove={(x, dock) => move(x.id, dock)} onFloat={(x, rect) => floatPanel(x.id, rect)} onDrag={setMoving} />
             <FloatSize onSize={(width, height) => floatPanel(p.id, { ...r, width, height })} />
           </div>
@@ -717,23 +713,22 @@ interface DockMotion { panels: PanelSpec[]; size: number; leaving: boolean }
 /**
  * What a dock draws: its shown panels, or, for the moment it takes to slide back into its edge, the ones just hidden.
  * Opening a dock slides it out. Neither happens when the place changes (another app, or Settings over this one: the
- * whole page settles in then) or when the window is not shown. `still`: it never slides, as at the left while the list of
- * open work shares that dock: the list stays where it is and only the app's own part comes and goes.
+ * whole page settles in then) or when the window is not shown.
  */
-function useDockMotion(dock: PanelDock, shown: PanelSpec[], size: number, place: string, ref: RefObject<HTMLDivElement | null>, still = false): DockMotion {
+function useDockMotion(dock: PanelDock, shown: PanelSpec[], size: number, place: string, ref: RefObject<HTMLDivElement | null>): DockMotion {
   const open = shown.length > 0;
   const [gone, setGone] = useState<{ panels: PanelSpec[]; size: number } | null>(null);
   const before = useRef({ place, open, panels: shown, size });
   // Whether the dock, as last drawn, may slide away: by the time a close is seen here it has already left the page.
   const mayLeave = useRef(false);
-  useLayoutEffect(() => { if (ref.current) mayLeave.current = !still && dockLeaves(ref.current); });
+  useLayoutEffect(() => { if (ref.current) mayLeave.current = dockLeaves(ref.current); });
   useLayoutEffect(() => {
     const was = before.current;
     before.current = { place, open, panels: open ? shown : was.panels, size: open ? size : was.size };
     if (was.place !== place) { setGone(null); return; }
     if (open && !was.open) {
       setGone(null);
-      if (ref.current && !still) dockIn(ref.current, dock, size);
+      if (ref.current) dockIn(ref.current, dock, size);
     } else if (!open && was.open && mayLeave.current) {
       setGone({ panels: was.panels, size: was.size });
     }
@@ -777,7 +772,7 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
   const moveEntries: MenuEntry[] = !movable ? [] : floating
     ? DOCKS.map((d) => ({ label: d === 'bottom' ? 'Dock at the bottom' : `Dock on the ${d}`, run: () => onMove(spec, d) }))
     : [...DOCKS.filter((d) => d !== spec.dock).map((d) => ({ label: d === 'bottom' ? 'Move to the bottom' : `Move to the ${d}`, run: () => onMove(spec, d) })), { label: 'Pop out', run: () => onFloat(spec), separated: true }];
-  const drag = useRef<{ x: number; y: number; page: DOMRect; over: PanelDock | null; live: boolean; home: boolean; box: DOMRect; at: { x: number; y: number } } | null>(null);
+  const drag = useRef<{ x: number; y: number; page: DOMRect; over: PanelDock | null; live: boolean; home: boolean; box: DOMRect; at: { x: number; y: number }; under: number } | null>(null);
   const [held, setHeld] = useState(false);
   const section = useRef<HTMLElement>(null);
   const [shape, setShape] = useState<PanelShape>(() => (spec.dock === 'bottom' ? 'strip' : 'column'));
@@ -794,15 +789,16 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
     const box = section.current?.getBoundingClientRect();
     if (!page || !box) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, page, over: null, live: false, home: true, box, at: { x: box.left - page.left, y: box.top - page.top } };
+    drag.current = { x: e.clientX, y: e.clientY, page, over: null, live: false, home: true, box, at: { x: box.left - page.left, y: box.top - page.top }, under: parseFloat(getComputedStyle(e.currentTarget).getPropertyValue('--bar-h')) || 0 };
   };
-  /** Where the panel's box would float with the pointer at (x, y), kept on the page. */
+  /** Where the panel's box would float with the pointer at (x, y), kept on the page and out from under the window's
+   * bar, which would cover the header it is moved by. */
   const floatAt = (d: NonNullable<typeof drag.current>, x: number, y: number): FloatRect => {
     const width = floating ? d.box.width : Math.min(420, Math.max(260, d.box.width));
     const height = floating ? d.box.height : Math.min(520, Math.max(240, d.box.height));
     const left = floating ? d.at.x + x - d.x : x - d.page.left - Math.min(60, width / 2);
     const top = floating ? d.at.y + y - d.y : y - d.page.top - 16;
-    return { x: Math.min(Math.max(0, left), Math.max(0, d.page.width - 120)), y: Math.min(Math.max(0, top), Math.max(0, d.page.height - 48)), width, height };
+    return { x: Math.min(Math.max(0, left), Math.max(0, d.page.width - 120)), y: Math.min(Math.max(d.under, top), Math.max(0, d.page.height - 48)), width, height };
   };
   const last = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragMove = (e: ReactPointerEvent<HTMLElement>) => {
@@ -836,7 +832,7 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
     if (!keep) {
       // Put a floating panel back where it was.
       const box = section.current?.parentElement;
-      if (floating && box?.classList.contains('ui-float')) { box.style.left = `${floating.x}px`; box.style.top = `${floating.y}px`; }
+      if (floating && box?.classList.contains('ui-float')) { box.style.left = `${floating.x}px`; box.style.top = `max(var(--bar-h, 0px), ${floating.y}px)`; }
       return;
     }
     if (d.over) onMove(spec, d.over);

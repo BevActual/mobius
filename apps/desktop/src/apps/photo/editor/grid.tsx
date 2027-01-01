@@ -10,7 +10,7 @@ import { useState, useRef, useEffect, type DragEvent, useMemo, type KeyboardEven
 import { type Label, LABELS, parseEdits, copyEdits } from '../photo-edit';
 import { type SmartAlbum, type SmartRule, inSmartAlbum, SMART_FIELDS, type SmartField, smartDefault, MAX_RULES, type Showing, SHOWING, keywordsIn, shows, hasKeyword, zoomStep, exportMax, surveyPick, markKey, PHOTO_ACCEPT, SORTS, GRID_SIZES, exportWords, monthOf, takenWords } from '../photo-view';
 import { type PhotosState, SMART_PREFIX, RECENTLY_DELETED, spansLibrary, albumTitle } from '../usePhotos';
-import { Menu, Dialog, Button, TextField, Select, useOneBar, type MenuEntry, OverMenu, AppMenu, ToolbarControls, ToolbarItem } from '../../../ui';
+import { Menu, Dialog, Button, TextField, Select, type MenuEntry, OverMenu } from '../../../ui';
 import { ExportDialog } from '../PhotoExport';
 import { loadImage, placedFor, render, EXPORT_MAX, copyPicture, drawPhoto, COPY_MAX } from '../photo-file';
 import { EMAIL_NEEDS_ACCOUNT } from '../../../common/between/email-file';
@@ -19,10 +19,9 @@ import { PrintSheet } from '../PhotoPrint';
 import { HdrSheet } from '../PhotoHdr';
 import { PanoSheet } from '../PhotoPano';
 import { DupesSheet } from '../PhotoDupes';
-import { Icon, FLAG, STAR, CLOSE, THUMB_MAX, SHOW_KEY, ZOOM_KEY, drawerFor, typing, printKey, LIBRARY_TAB, PLUS, TRASH, markLabel, DRAG_TYPE } from './parts';
-import { copyParts, useExportSettings, saveExport, NOT_COPIED, COPIED, emailDrawn, copyKey, ExportOptions } from './copyAndExport';
+import { Icon, FLAG, STAR, CLOSE, THUMB_MAX, SHOW_KEY, ZOOM_KEY, drawerFor, typing, printKey, markLabel, DRAG_TYPE } from './parts';
+import { copyParts, useExportSettings, saveExport, NOT_COPIED, COPIED, emailDrawn, copyKey } from './copyAndExport';
 import { slideKey, Slideshow, Survey } from './slideshow';
-import { PhotoTabs, OutputTools } from './controls';
 
 
 /** The open photo's stars and flag, at the foot of the content: click a star (again to take it off), or the flag. */
@@ -161,7 +160,6 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
   const list = bin ? all : all.filter((p) => shows(showing, p) && (!keyword || hasKeyword(p, keyword)) && (!person || hasKeyword({ keywords: p.people }, person)));
   const thumb = useThumbs(bin ? (path) => photos.readDeleted(path) : photos.read, list, bin ? 'bin:' : '');
   const [renaming, setRenaming] = useState<string | null>(null);
-  const one = useOneBar();
   const [exportOpen, setExportOpen] = useState(false);
   const [emptying, setEmptying] = useState(false);
   useEffect(() => { if (!emptying) return undefined; const t = window.setTimeout(() => setEmptying(false), 4000); return () => window.clearTimeout(t); }, [emptying]);
@@ -217,7 +215,7 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
     const onKey = (e: KeyboardEvent) => {
       if (bin || list.length === 0 || slides !== null || printing || surveying) return;
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !typing(e.target) && list.length >= 2) { e.preventDefault(); e.stopPropagation(); survey(); }
-      else if (one && e.key === 'Escape' && forSurvey.length && !typing(e.target) && !document.querySelector('[role="dialog"], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); setForSurvey([]); }
+      else if (e.key === 'Escape' && forSurvey.length && !typing(e.target) && !document.querySelector('[role="dialog"], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); setForSurvey([]); }
       else if (slideKey(e)) { e.preventDefault(); e.stopPropagation(); playFrom(); }
       else if (printKey(e)) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
     };
@@ -227,7 +225,7 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
   const [exporting, setExporting] = useState(false);
   /** Saves every photo shown, one after another, then lists the album once. */
   const exportShown = async () => {
-    const run = one && forSurvey.length ? list.filter((p) => forSurvey.includes(p.path)) : [...list];
+    const run = forSurvey.length ? list.filter((p) => forSurvey.includes(p.path)) : [...list];
     if (exporting || run.length === 0) return;
     setExporting(true);
     let done = 0;
@@ -297,7 +295,7 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
   );
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      {one && <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} onMake={bin ? null : () => photos.maker.setOpen(true)} show={showEntries} sort={sortEntries}
+      <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} onMake={bin ? null : () => photos.maker.setOpen(true)} show={showEntries} sort={sortEntries}
         picked={!bin && forSurvey.length ? {
           count: forSurvey.length, onCompare: survey, onClear: () => setForSurvey([]),
           onRate: (rating) => void withPicked(async (path) => { await photos.mark(path, { rating }); }),
@@ -305,15 +303,12 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
           onTrash: () => void withPicked(async (path) => { await photos.deletePhoto(path); }),
         } : null}
         onEmpty={bin && list.length > 0 ? { count: list.length, run: () => void photos.emptyDeleted() } : null}
-        exporting={!bin && list.length > 0 ? { count: toExport, busy: exporting, run: () => setExportOpen(true) } : null} exportAs={exportWords(exportSettings)} make={bin ? [] : albumOut} size={sizeEntries} />}
-      {one && all.length > 0 && <PhotoOver><span className="photo-meta" role="status" title={bin ? 'Kept until you empty Recently Deleted' : undefined}>{howMany}</span><span className="photo-over-end">
+        exporting={!bin && list.length > 0 ? { count: toExport, busy: exporting, run: () => setExportOpen(true) } : null} exportAs={exportWords(exportSettings)} make={bin ? [] : albumOut} size={sizeEntries} />
+      {all.length > 0 && <PhotoOver><span className="photo-meta" role="status" title={bin ? 'Kept until you empty Recently Deleted' : undefined}>{howMany}</span><span className="photo-over-end">
         {showEntries.length > 0 && <OverMenu label="Show which photos" name={`Show: ${onlySome || 'All photos'}`} now={onlySome || 'All photos'} on={!!onlySome} entries={showEntries} />}
         {sortEntries.length > 0 && <OverMenu label="Sort by" name={`Sort by: ${SORTS.find((o) => o.id === photos.sort)?.label ?? ''}`} now={SORTS.find((o) => o.id === photos.sort)?.label ?? ''} entries={sortEntries} />}
         {list.length > 0 && zoomSlider}</span></PhotoOver>}
       {exportOpen && <ExportDialog count={toExport} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportShown()} onClose={() => setExportOpen(false)} />}
-      {!one && <PhotoTabs first={LIBRARY_TAB} />}
-      {!one && !bin && <AppMenu label="Photo" entries={albumOut} />}
-      {!one && !bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
       {hdr !== null && <HdrSheet photos={photos} list={list} at={hdr} onClose={() => setHdr(null)} />}
       {pano !== null && <PanoSheet photos={photos} list={list} at={pano} onClose={() => setPano(null)} />}
       {dupes && <DupesSheet photos={photos} list={list} onOpen={(path) => { setDupes(false); void photos.openPhoto(path); }} onClose={() => setDupes(false)} />}
@@ -322,54 +317,6 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
       {album && <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
-      {!one && <ToolbarControls label="Album">
-        <ToolbarItem priority="low" menu={[]}>
-          <span className="photo-meta" title={bin && list.length > 0 ? 'Kept until you empty Recently Deleted' : undefined}>{howMany}</span>
-        </ToolbarItem>
-        {!bin && all.length > 0 && (
-          <ToolbarItem priority="low" menu={SHOWING.map((o) => ({ label: o.label, checked: showing === o.id, run: () => setShowing(o.id) }))}>
-            <Select hideLabel quiet className="photo-showing" label="Show" value={String(showing)} onChange={(v: string) => setShowing(SHOWING.find((o) => String(o.id) === v)?.id ?? 'all')}
-              choices={SHOWING.map((o) => ({ value: String(o.id), label: o.label }))} />
-          </ToolbarItem>
-        )}
-        {album && all.length > 1 && (
-          <ToolbarItem priority="low" menu={SORTS.map((o) => ({ label: o.label, checked: photos.sort === o.id, run: () => photos.setSort(o.id) }))}>
-            <Select hideLabel quiet className="photo-showing" label="Sort" value={photos.sort} onChange={(v: string) => photos.setSort(v === 'taken' ? 'taken' : 'name')}
-              choices={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
-          </ToolbarItem>
-        )}
-        {albumKeywords.length > 0 && (
-          <ToolbarItem priority="low" menu={[{ label: 'Any keyword', checked: !keyword, run: () => setKeyword(null) }, ...albumKeywords.map((k) => ({ label: k.keyword, detail: String(k.count), checked: keyword === k.keyword, run: () => setKeyword(k.keyword) }))]}>
-            <Select hideLabel quiet className="photo-showing" label="Keyword" value={keyword ?? '*'} onChange={(v: string) => setKeyword(v === '*' ? null : v)}
-              choices={[{ value: '*', label: 'Any keyword' }, ...albumKeywords.map((k) => ({ value: k.keyword, label: `${k.keyword} (${k.count})` }))]} />
-          </ToolbarItem>
-        )}
-        {albumPeople.length > 0 && (
-          <ToolbarItem priority="low" menu={[{ label: 'Anyone', checked: !person, run: () => setPerson(null) }, ...albumPeople.map((k) => ({ label: k.keyword, detail: String(k.count), checked: person === k.keyword, run: () => setPerson(k.keyword) }))]}>
-            <Select hideLabel quiet className="photo-showing" label="Person" value={person ?? '*'} onChange={(v: string) => setPerson(v === '*' ? null : v)}
-              choices={[{ value: '*', label: 'Anyone' }, ...albumPeople.map((k) => ({ value: k.keyword, label: `${k.keyword} (${k.count})` }))]} />
-          </ToolbarItem>
-        )}
-        {list.length > 0 && (
-          <ToolbarItem priority="low" menu={sizeEntries}>
-            {zoomSlider}
-          </ToolbarItem>
-        )}
-        {album && list.length > 0 && (
-          <ToolbarItem priority="low" menu={[{ label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, disabled: exporting, run: () => void exportShown() }]}>
-            <button type="button" className="strip-btn photo-tb" disabled={exporting} aria-label={`Export the ${list.length === 1 ? 'photo' : `${list.length} photos`} shown`} title={`Export the photos shown, with their edits: ${exportWords(exportSettings)}`} onClick={() => void exportShown()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
-            <ExportOptions settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} />
-          </ToolbarItem>
-        )}
-        {album && <ToolbarItem priority="keep"><button type="button" className="strip-btn photo-tb" onClick={() => picker.current?.click()}><Icon d={PLUS} /><span>Add photos</span></button></ToolbarItem>}
-        {bin && list.length > 0 && (
-          <ToolbarItem>
-            <button type="button" className="strip-btn photo-tb" data-danger={emptying || undefined} onClick={() => { if (emptying) { setEmptying(false); void photos.emptyDeleted(); } else setEmptying(true); }}>
-              <Icon d={TRASH} /><span>{emptying ? `Delete ${list.length === 1 ? '1 photo' : `${list.length} photos`} for good` : 'Empty'}</span>
-            </button>
-          </ToolbarItem>
-        )}
-      </ToolbarControls>}
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       {list.length === 0 && all.length > 0 ? (
         <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); setPerson(null); } }} />

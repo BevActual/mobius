@@ -29,7 +29,7 @@ export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: str
 }
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
-import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from '../ui';
+import { DotCharacter, type CharacterState } from '../ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
@@ -97,7 +97,7 @@ export type LauncherWidgetRow = LauncherWidget & { run: () => void };
 export interface LauncherTaskRow { id: string; label: string; detail: string; state: 'working' | 'needs-you' | 'done' | 'failed'; run: () => void }
 /** An agent at work, drawn as its dot character. */
 export interface LauncherAgentRow { id: string; name: string; state: CharacterState; detail?: string; run: () => void }
-const PLACE_NAMES: Record<Place, string> = { home: 'Home', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
+const PLACE_NAMES: Record<Place, string> = { home: 'Desk', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
 const HOME_ICON = <><path d="M3.5 9 10 3.5 16.5 9" /><path d="M5 7.8V16h10V7.8" /></>;
 const PLACE_ICONS: Record<Place, ReactNode> = { home: HOME_ICON, activity: OWN_ICONS.activity, changes: OWN_ICONS.changes, abilities: OWN_ICONS.extensions, settings: OWN_ICONS.settings };
 
@@ -131,7 +131,7 @@ interface Props {
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
   /** The open app's own tools that fit what was typed (window/useMenus.tsx, from the one-row bar): known at once, unlike `find`. */
   tools?: (query: string) => readonly FoundItem[];
-  /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
+  /** The Desk, Activity, Store and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
   /** Opens Settings at a setting found by name, as Raycast's settings search does. */
   onOpenSetting?: (hit: SearchHit) => void;
@@ -145,6 +145,8 @@ interface Props {
   again?: number;
   /** The field of the Desk (docs/design/desk.md): all apps are shown beside it, so this list has no view of them. Shut, it lists nothing and hears your own keys, as the window's launcher does. */
   onAllApps?: () => void;
+  /** Changes when All apps is asked for: it opens on its apps. */
+  showApps?: number;
   /** For the reference sheet: start in All apps. */
   startIn?: LauncherView;
   /** Opened already narrowed to one app (Ctrl+O in Notes); `n` changes with each such opening. */
@@ -161,7 +163,7 @@ interface Props {
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
   /** In the floating Mobius over other programs (FloatWindow.tsx): Mobius's mark leads the field, and these end it. */
   floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
-  /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
+  /** Opens as the field alone, with All apps, the Desk and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
   /** Enter asks, unless what is typed is the name of something (the Desk's field, where asking is the first thing it is for). */
   asksFirst?: boolean;
@@ -356,7 +358,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, unasked, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, showApps, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -440,6 +442,12 @@ export function Launcher({
     againWas.current = again;
     if (open) switchView(view === 'apps' ? 'start' : 'apps');
   }, [again, open, view, switchView]);
+  const appsWas = useRef(showApps);
+  useEffect(() => {
+    if (!open || appsWas.current === showApps) return;
+    appsWas.current = showApps;
+    switchView('apps');
+  }, [showApps, open, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
   const alone = fieldAlone && (!inline || !!floating) && !grown && (!query || (inline && !open)) && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
@@ -788,7 +796,7 @@ export function Launcher({
       })),
       // As in Spotlight and Raycast: names that start with what was typed come before names that only contain it.
       // Settings and Store are places, not apps: their own group, above Apps.
-      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
+      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : p === 'home' ? 'Desk Home' : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
         id: `place-${p}`, kind: 'place', place: p, label: PLACE_NAMES[p], run: () => places[p]!(),
       })),
       ...appRows.filter((a) => named(a.label)),
@@ -1258,49 +1266,6 @@ export function Launcher({
       </dialog>
     </>
   );
-}
-
-/**
- * The Go button, leading the top bar: the open app's icon, its name in the tooltip and to assistive tech (Andrew, 21
- * November 2026: icon only, so the bar keeps its room for tools). It opens the launcher, and carries one dot while
- * anything waits in any app (the launcher shows which). It replaces the app rail.
- */
-export function GoButton({ app, name, waiting = 0, keys, onOpen, open, menu }: {
-  app: AppId | Place;
-  /** The name shown; by default the app's. */
-  name?: string;
-  /** How many things wait across every app. */
-  waiting?: number;
-  /** The launcher's keys, as this computer writes them, for the tooltip. */
-  keys?: string;
-  onOpen: () => void;
-  /** The launcher is open. */
-  open?: boolean;
-  /** What is for all of Mobius (Settings, Store, the window), on the right button. */
-  menu?: readonly MenuEntry[];
-}) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const place = (Object.keys(PLACE_NAMES) as string[]).includes(app) ? (app as Place) : undefined;
-  const label = name ?? (place ? PLACE_NAMES[place] : appName(app));
-  return (<>
-    <button
-      type="button"
-      className="go-button"
-      aria-haspopup="dialog"
-      aria-expanded={open ?? undefined}
-      aria-label={`${label}. Go to another app${waiting > 0 ? `. ${waiting} waiting` : ''}`}
-      title={keys ? `${label}: go to another app (${keys})` : `${label}: go to another app`}
-      onClick={onOpen}
-      {...(menu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); } } : {})}
-    >
-      <span className="launcher-icon" data-kind={place ? 'place' : 'app'} aria-hidden="true">
-        {place ? <svg viewBox="0 0 20 20" data-place={place}>{PLACE_ICONS[place]}</svg> : <svg viewBox="0 0 20 20" data-app={app}>{APP_ICONS[app]}</svg>}
-      </span>
-      {waiting > 0 && <span className="launcher-dot" aria-hidden="true" />}
-      <svg className="go-button-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 8.5 10 12l3.5-3.5" /></svg>
-    </button>
-    {menu && at && <PointMenu x={at.x} y={at.y} label="Mobius" entries={menu} onClose={() => setAt(null)} />}
-  </>);
 }
 
 /** After an app opens: unless the app already took the keyboard itself, the work area takes it. True when it moved. */

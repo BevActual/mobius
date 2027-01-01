@@ -1397,9 +1397,9 @@ format is described in `apps/desktop/src/apps/video/motion/motion-format.ts`.
 (It was called Scene before.) 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
-- **Rangefinder camera**, offered where there are no scenes yet and under **All scenes**, is a finished one to open;
+- **Rangefinder camera**, offered where there are no scenes yet and under **Scenes as pictures**, is a finished one to open;
   switch on **Rendered** in **Look** to see its glass and metal.
-- **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
+- **Scenes as pictures**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
   has the same pictures.
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the

@@ -8,7 +8,6 @@ import { thingOf as kindOf } from '../../things';
 import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
-import { useDeskOn } from './desk-on';
 import { closedAfter, closedThings, hasShelf, keepClosed, lastIn, showShelf } from './desk-shelf';
 import { folderForNew } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';
@@ -19,7 +18,7 @@ import { projectOf } from '../work-tabs';
  */
 export function useSpaceApp(w: WithOpening) {
   const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, openApp, openTarget, chooseWork, homeTab, split } = w;
-  const desk = useDeskOn() && !WORK_WINDOW, on = desk && space !== '' && spaceInfo !== null;
+  const desk = !WORK_WINDOW, on = desk && space !== '' && spaceInfo !== null;
   const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets, studio: songs, research, reader: reading, views, photo: photos, canvas: paint, video, database: databases, code, recorder: { clear: async () => { recorder.openRecording(null); return false; } } };
 
   // What is closed on purpose in an app with a shelf stays closed until it is opened again.

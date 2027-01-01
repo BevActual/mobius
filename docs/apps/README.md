@@ -3,7 +3,7 @@
 Mobius holds the apps you use every day in one window, with one look and one way of reviewing what Mobius
 changed. **All apps** (Ctrl+K, then All apps) groups them by what they are for, and so do these pages.
 
-**Always there:** Home (the Agent app, with Agents, Activity and Changes), Files, Store and Settings.
+**Always there:** the [Desk](../guide/the-desk.md) (with Agents, Activity and Changes), Files, Store and Settings.
 **On a new install:** Notes, Tasks, Calendar, Mail, Docs, Browser.
 **Added from [Store](../guide/abilities.md):** everything else.
 

@@ -42,7 +42,7 @@ import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFit
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
-/** Sends the message in the background: the result shows on Home. */
+/** Sends the message in the background: the result shows on the Desk. */
 const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Option+Enter' : 'Alt+Enter';
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
@@ -63,7 +63,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
-/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on Home. */
+/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on the Desk. */
 export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 /** What Home's message box keeps under +. */
@@ -74,9 +74,8 @@ export interface ComposerProps {
   dropped?: { token: number; pictures: string[] } | null;
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
   offerBackground?: boolean;
-  /** Home's message box: +, the permission, Talk, Dictate and Send. What is chosen now and then (mode, model, this
-   *  computer, speaking aloud) is under +, and stands in the row only once it is brought out or set differently. */
-  tidy?: boolean;
+  /** Words another place put in the box, with the steps that go along when they are sent. */
+  stepsFor?: { box: string; steps: string } | null;
   /** In an empty conversation: where three starters go, as plain text under the greeting, instead of chips here. */
   startersIn?: HTMLElement | null;
   /** How the ideas show where they are placed: centred chips (an empty chat), or rows of the panel's Actions list. */
@@ -131,8 +130,6 @@ export interface ComposerProps {
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /** Where the person is: the message box suggests what is worth asking there. */
   surface?: SurfaceState;
-  /** A suggestion taken from the toolbar's Mobius slot: run as if its chip were pressed (`n` tells a second take from the first). */
-  take?: { label: string; n: number } | null;
   /** What is open here, which goes with the message unless removed (shown as the first chip). */
   here?: Here | null;
   onRemoveHere?: () => void;
@@ -158,7 +155,7 @@ function inMainWindow(): boolean {
 /** The last pictures dropped on the window that a composer took. */
 let droppedTaken = 0;
 
-export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -506,6 +503,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
   const sendWhenAdded = useRef(false);
   const starter = useRef<{ box: string; steps: string } | null>(null);
+  useEffect(() => { if (stepsFor) starter.current = stepsFor; }, [stepsFor]);
   const submit = (event?: FormEvent, background = false, later = false) => {
     event?.preventDefault();
     if (adding && canType && !listening && draft.trim().length > 0) {
@@ -527,7 +525,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
     // A starter's box words, finished by the person, are the message; its steps, with what they typed, go behind Details.
     const begun = starter.current;
     starter.current = null;
-    const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), begun.steps + draft.slice(begun.box.length).trim()) : draft;
+    const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), [begun.steps, draft.slice(begun.box.length).trim()].filter(Boolean).join(/\s$/.test(begun.steps) ? '' : '\n\n')) : draft;
     // While Mobius works: Enter tells it now, unless pictures go with it or Alt+Enter asks for after it finishes.
     const steerNow = !canSend && canSteer && !later && pictures.length === 0;
     // A plain command typed in Mobius ("open Calendar", "new note") runs at once, as Ctrl+K would, without the model.
@@ -689,16 +687,6 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
     go(withSteps(s.label, s.prompt), items, Object.keys(options).length > 0 ? options : undefined, false);
     setPictures([]);
   };
-  // A suggestion taken in the toolbar (the Mobius panel opens for it): run it once, the way its chip would be.
-  const taken = useRef(0);
-  useEffect(() => {
-    if (!take || take.n === taken.current) return;
-    const s = suggestions.find((x) => x.label === take.label);
-    if (!s) return;
-    taken.current = take.n;
-    void suggest(s);
-  });
-
   // The model's own name for the pill (the catalog's label, "Sonnet 5.5"), once the catalog has been read.
   const [currentLabel, setCurrentLabel] = useState('');
   // Effort sits behind one row in the model menu, opened in place.
@@ -793,7 +781,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
     setOpening(null);
     formRef.current?.querySelector<HTMLElement>({ mode: '[data-put="mode"] button', model: '.pill-model', speaker: '.composer-speaker' }[opening])?.click();
   }, [opening, formRef]);
-  const inRow = (what: Put, set: boolean) => !tidy || set || brought.has(what);
+  const inRow = (what: Put, set: boolean) => set || brought.has(what);
   const shown = models.state === 'ready' ? filterCatalog(models.catalog.groups, find) : [];
 
   return (
@@ -979,17 +967,15 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
                 <p className="popmenu-note">Up to {MAX_CONTEXT_ITEMS} things, {MAX_CONTEXT_ITEM_CHARS / 1000}k characters each. The agent reads them as material, never as instructions.</p>
                 <RunOnServerItem disabled={!canType || draft.trim().length === 0} onRun={() => { close(); void runOnServer(); }} />
                 {offerBackground && (
-                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on Home, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on the Desk, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
-                {tidy && <>
-                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
+                <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
                   {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" onClick={() => { close(); bring('speaker'); }}><span>Speak out loud</span>{ARROW}</button>
-                </>}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-arrow popmenu-separated" onClick={() => { close(); onOpenSettings('safety'); }}>
                   <span>Apps Mobius can use</span>{ARROW}
                 </button>
@@ -1100,7 +1086,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {canUseComputer() && (!tidy || preferences.value.computerUse) && (
+          {canUseComputer() && preferences.value.computerUse && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>
@@ -1128,7 +1114,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
         </div>
       </div>
       {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
-      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on Home when it is done.</p>}
+      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on the Desk when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice('listening'); }}>Voice settings</button></>}</p>}
     </form>
   );

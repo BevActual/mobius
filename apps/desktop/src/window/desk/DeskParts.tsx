@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { appName, type AppId } from '../../apps';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { MobiusMark } from '../../common/basics/MobiusMark';
-import { Look } from '../../common/library/FilesRecent';
+import { Look } from '../../common/library/FileLook';
 import { plainLines, withoutMarks } from '../../common/pages/markdown';
 import { answerOf } from '../../mobius/background';
 import type { DeskThing } from './desk-view';
@@ -48,7 +48,7 @@ export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** Whe
 }
 
 /** "Lisbon, in Photo"; an app opened as it stands is only its name. */
-export const thingName = (t: Pick<DeskThing, 'app' | 'label' | 'space'>): string => `${thingIn(t)}${t.space ? `, from ${t.space}` : ''}`;
+export const thingName = (t: Pick<DeskThing, 'app' | 'label' | 'space' | 'away'>): string => `${thingIn(t)}${t.space ? `, from ${t.space}` : ''}${t.away ? ', in its own window' : ''}`;
 const thingIn = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a thread` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
 
 /** Three dots: the rest of what can be done with a row or a card. */
