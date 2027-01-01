@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import type { ProjectsState } from '../../common/work/Projects';
@@ -7,7 +7,7 @@ import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIOR
 /**
  * A space's goal at the head of its Tasks list (docs/design/spaces.md): where it stands, the day it is due, how much
  * of the list is done, and its milestones. A space's tracking lives with its tasks (the Projects app is retired). The
- * head stays one line: priority, the start day and the updates (how it is going, in a sentence, latest first) open
+ * head stays one line, with only what the space uses: a status, a day and milestones not set yet, priority, the start day and the updates (how it is going, in a sentence, latest first) open
  * under "Details", and a milestone or an earlier update is renamed or deleted from its own menu.
  */
 export function TasksGoal({ project, projects, done, total, now = new Date() }: { project: ProjectInfo; projects: Pick<ProjectsState, 'setDetails' | 'addMilestone' | 'editMilestone' | 'removeMilestone' | 'postUpdate' | 'removeUpdate'>; /** Tasks done, and all tasks, in the list. */ done: number; total: number; now?: Date }) {
@@ -43,29 +43,34 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
     if (!name.trim()) return;
     void projects.addMilestone(project.id, name, day || undefined).then((ok) => { if (ok) { setName(''); setDay(''); setAdding(false); } });
   };
+  // A space with no plan yet has its name and count here, and the rest waits under Details: four quick tasks need no more.
+  const planned = !!(project.status || project.target || latest || milestones.length > 0);
+  // A day stays while it is typed over: a half-typed date is no date for a moment.
+  const dayOf = useRef('');
+  if (project.target) dayOf.current = project.id;
   return (
     <section className="tasks-goal" aria-label={`Goal of ${project.name}`}>
       <div className="tasks-goal-line">
         <span className="tasks-goal-space">{project.name}</span>
-        <select className="popup tasks-goal-status" aria-label="Status" value={project.status ?? ''} onChange={(e) => void projects.setDetails(project.id, { status: e.target.value as ProjectStatus | '' })}>
+        {(details || project.status) && <select className="popup tasks-goal-status" aria-label="Status" value={project.status ?? ''} onChange={(e) => void projects.setDetails(project.id, { status: e.target.value as ProjectStatus | '' })}>
           <option value="">No status</option>
           {PROJECT_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <label className="tasks-goal-due tasks-goal-target" data-late={due?.late || undefined}>
+        </select>}
+        {(details || project.target || dayOf.current === project.id) && <label className="tasks-goal-due tasks-goal-target" data-late={due?.late || undefined}>
           <span>{due?.late ? 'Was due' : 'Due'}</span>
           {/* The day in words, with the date field lying over it: a click opens its calendar, typing changes it. */}
           <b aria-hidden="true">{due ? due.text : 'Add a day'}</b>
           <input type="date" aria-label={`Target day${due ? `, ${due.text}` : ''}${due?.late ? ', late' : ''}`} value={project.target ?? ''} onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* Typed instead. */ } }} onChange={(e) => void projects.setDetails(project.id, { target: e.target.value })} />
-        </label>
+        </label>}
         {total > 0 && <span className="tasks-goal-progress" role="meter" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-valuetext={`${done} of ${total} done`}>{done} of {total} done</span>}
         <span className="tasks-goal-ends">
           {latest && !details && <span className="tasks-goal-health" data-health={latest.health} title={latest.text}>{healthName(latest.health)}</span>}
           <button type="button" className="link-btn tasks-goal-add" aria-expanded={details} onClick={() => setDetails((on) => !on)}>Details</button>
-          <button type="button" className="link-btn tasks-goal-add" aria-expanded={adding} onClick={() => setAdding((on) => !on)}>Add milestone</button>
+          {(details || adding || milestones.length > 0) && <button type="button" className="link-btn tasks-goal-add" aria-expanded={adding} onClick={() => setAdding((on) => !on)}>Add milestone</button>}
         </span>
       </div>
       {/* The words above say the same, so the bar is only for the eye. */}
-      {total > 0 && <span className="tasks-goal-bar" aria-hidden="true"><i style={{ width: `${(done / total) * 100}%` }} /></span>}
+      {total > 0 && (planned || done > 0) && <span className="tasks-goal-bar" aria-hidden="true"><i style={{ width: `${(done / total) * 100}%` }} /></span>}
       {details && (
         <div className="tasks-goal-more">
           <div className="tasks-goal-line">
@@ -145,6 +150,10 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
     </section>
   );
 }
+
+/** The space a list can become the list of: one with none yet, or whose list was deleted. */
+export const spaceForList = (space: ProjectInfo | null, tasks: { loaded: boolean; lists: readonly { name: string }[] }): ProjectInfo | null =>
+  space && (!space.list || (tasks.loaded && !tasks.lists.some((l) => l.name === space.list))) ? space : null;
 
 /** In a space that has no Tasks list yet, the list on screen can become the one that holds its work. */
 export function TasksGoalOffer({ space, onUse }: { space: string; onUse: () => void }) {

@@ -12,7 +12,9 @@ import { MadeTasksToast } from './window/MadeTasksToast';
 import { MailGoneToast } from './window/MailGoneToast';
 import { APP_PARTS, useKeepOnDesk } from './window/desk/KeepOnDesk';
 import { isoDay, planDay } from './common/time/tasks-view';
-import { taskId } from './common/between/goes-with';
+import { targetOf, taskId } from './common/between/goes-with';
+import { setTaskPlace } from './common/time/make-tasks';
+import { keptAs as workKeptAs } from './window/work-tabs';
 import { hereOf } from './mobius/surface';
 import { ChatPanel } from './mobius/ChatPanel';
 import { MobiusBar } from './apps/home/MobiusBar';
@@ -145,6 +147,15 @@ export function App() {
     workingTitles, setQuitAsk, spaceSheet, makeSpace,
   } = w;
   const spaceHeld = spaceNow?.items?.map((i) => i.ref);
+  // A space's list keeps being its own under another name, and takes the tasks made from what the space holds (docs/design/tasks.md).
+  tasks.renamed.current = (from, to) => { for (const p of projects.list) if (p.list === from) void projects.setDetails(p.id, { list: to }); };
+  setTaskPlace((from) => {
+    const at = targetOf(from);
+    if (!at) return null;
+    const thing = { app: at.app, ref: JSON.stringify(at) };
+    const holds = projects.list.filter((p) => p.list && tasks.lists.some((l) => l.name === p.list) && workKeptAs({ id: p.id, name: p.name, threads: p.threads, items: p.items ?? [] }, thing));
+    return (holds.find((p) => p.id === spaceNow?.id) ?? holds[0])?.list ?? null;
+  });
   // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
   tasks.setAside.current = (list, task) => {
     const day = planDay(task);

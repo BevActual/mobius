@@ -67,6 +67,8 @@ export function useTasks() {
   live.current = all;
   /** Mobius's starts: the sidebar hands over how to fill the message box, for the page's own starts. */
   const ask = useRef<((prompt: string) => void) | null>(null);
+  /** Told when a list gets another name, so a space follows its own; the window sets it (App.tsx). */
+  const renamed = useRef<((from: string, to: string) => void) | null>(null);
   /** Opens a new event in Calendar for a task, to be added there; the window sets it (App.tsx). */
   const setAside = useRef<((list: string, task: TaskItem) => void) | null>(null);
 
@@ -369,6 +371,7 @@ export function useTasks() {
     if (!done || isNotesFailure(done)) { if (done) setMessage(done.message); return null; }
     setMessage('');
     renamePieceItem('tasks.list', list, done.name);
+    renamed.current?.(list, done.name);
     await refresh();
     setViewState((v) => (v.kind === 'list' && v.name === list ? { kind: 'list', name: done.name } : v));
     return done.name;
@@ -389,7 +392,7 @@ export function useTasks() {
 
   return {
     available: api !== undefined, loaded: loaded || api === undefined, lists, all, headings, view, setView, message, query, setQuery, picked: pickedTask ? { list: picked!.list, task: pickedTask } : null, pick: setPicked,
-    deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask, setAside,
+    deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask, setAside, renamed,
     chosen, setChosen, isChosen, bulk,
     finished, undoComplete, dismissFinished: () => setFinished(null),
     moved, setDays, undoMoved, dismissMoved: () => setMoved(null),

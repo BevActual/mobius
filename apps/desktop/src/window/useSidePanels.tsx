@@ -6,6 +6,7 @@ import { type AppId, homeApp } from '../apps';
 import { ConversationSidebar } from '../apps/home/ConversationSidebar';
 import { ActivitySidebar } from '../apps/home/ActivityApp';
 import { CommentsGroup } from '../common/pages/Comments';
+import { spaceForList } from '../apps/tasks/tasks-goal';
 import { TasksSidebar, TasksListPiece } from '../apps/tasks/Tasks';
 import { CalendarSidebar, CalendarDayPiece } from '../apps/calendar/Calendar';
 import { NotePiece } from '../apps/notes/NotePiece';
@@ -106,7 +107,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <CalendarSidebar calendar={calendar} pin={null} changed={waits.marks.calendars} review={waits.calendars} onNew={createFor('calendar')!.run} starts={later.current.startsFor('calendar')} onStart={later.current.startWithMobius} />;
         case 'tasks':
           // `onMade`: the first list made in a space is that space's (docs/design/tasks.md).
-          return <TasksSidebar tasks={tasks} pin={null} onMade={spaceInfo && !spaceInfo.list ? (list) => void projects.setDetails(spaceInfo.id, { list }) : undefined} changed={waits.marks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
+          return <TasksSidebar tasks={tasks} pin={null} onMade={spaceForList(spaceInfo, tasks) ? (list) => void projects.setDetails(spaceInfo!.id, { list }) : undefined} changed={waits.marks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
         case 'skills':
           return <ExtensionsSidebar place={extPlace} onPlace={setExtPlace} skills={skills} pin={null} changed={waits.marks.skills} />
         case 'video':

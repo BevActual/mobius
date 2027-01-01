@@ -33,7 +33,7 @@ import { SharedQueue, WantedPages, KindPages, RecentChanges, PageGraph, WikiPage
 import { expandSlash } from '../apps/store/skill-format';
 import { restOfToday } from '../apps/home/home-apps';
 import { ContactsView } from '../apps/contacts/ContactsApp';
-import { TasksGoal, TasksGoalOffer } from '../apps/tasks/tasks-goal';
+import { spaceForList, TasksGoal, TasksGoalOffer } from '../apps/tasks/tasks-goal';
 import { NoteEditor } from '../apps/notes/NoteEditor';
 import { toDeck, toDoc, toDraft, toNote } from '../apps/recorder/recorder-send';
 import { notebookText } from './parts';
@@ -72,10 +72,12 @@ export function paneContentOf(w: WithRequests) {
           </>
         );
       case 'notes':
-        return <NoteEditor notes={notes} pinned={pinnedNotes} onOpen={openTarget} onWiki={(path, title) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); }} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={waits.reviewOf('notes', notes.page?.path)} working={conversation.state.busy} />;
-      case 'tasks':
+        return <NoteEditor notes={notes} pinned={pinnedNotes} onOpen={openTarget} onWiki={(path, title) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); }} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={notes.page && liveMarks.notes.has(notes.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+      case 'tasks': {
+        const takes = spaceForList(spaceInfo, tasks);
         // `milestones`: for a list's timeline (docs/design/tasks.md).
-        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} milestones={(list) => projects.list.find((x) => x.list === list)?.milestones ?? []} tasks={tasks} onMade={spaceInfo && !spaceInfo.list ? (list) => void projects.setDetails(spaceInfo.id, { list }) : undefined} onOpen={openTarget} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' ? waits.reviewOf('lists', tasks.view.name) : null} working={conversation.state.busy} />;
+        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : takes ? <TasksGoalOffer space={takes.name} onUse={() => void projects.setDetails(takes.id, { list })} /> : null; }} milestones={(list) => projects.list.find((x) => x.list === list)?.milestones ?? []} tasks={tasks} onMade={takes ? (list) => void projects.setDetails(takes.id, { list }) : undefined} onOpen={openTarget} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' ? waits.reviewOf('lists', tasks.view.name) : null} working={conversation.state.busy} />;
+      }
       case 'docs':
         return <DocEditor docs={docs} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} inFrame autoFocus={app === 'docs'} review={waits.reviewOf('docs', docs.page?.path)} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
