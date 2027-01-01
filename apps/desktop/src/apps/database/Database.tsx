@@ -326,11 +326,13 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
   const [editing, setEditingAt] = useState<(At & { typed?: string }) | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
   const marks = useMarks();
+  /** The person picked a row here, so a change of Mobius's does not take the card from it. */
+  const chose = useRef(false);
   const [menu, setMenu] = useState<CellMenu | null>(null);
   /** The row whose name was pressed in a narrow window, where its card would lie over the table's other columns. */
   const [picked, setPicked] = useState<number | null>(null);
   const showCard = useShowPanelTab();
-  useEffect(() => { setFilter(db.browse.filter); setEditing(null); setActive({ row: 0, col: 0 }); setPicked(null); }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFilter(db.browse.filter); setEditing(null); setActive({ row: 0, col: 0 }); setPicked(null); chose.current = false; }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
   // A saved view opened: the filter box says what it filters by.
   useEffect(() => { setFilter(db.browse.filter); }, [db.applied]); // eslint-disable-line react-hooks/exhaustive-deps
   // Typing settles for a moment before the rows are read again.
@@ -402,7 +404,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
       PageUp: { row: Math.max(0, row - 10), col }, PageDown: { row: Math.min(last.row, row + 10), col },
     };
     const to = move[e.key];
-    if (to) { e.preventDefault(); if (hidden(to.col)) to.col = to.col === 0 ? 1 : Math.max(0, to.col - 1); setActive(to); return; }
+    if (to) { e.preventDefault(); chose.current = true; if (hidden(to.col)) to.col = to.col === 0 ? 1 : Math.max(0, to.col - 1); setActive(to); return; }
     if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); if (works[col]) setWorking(columns[col]!); else setEditing({ row, col }); }
     else if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = (e.target as HTMLElement).getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row, col }); }
     else if (e.key === 'Delete' && ctrl) { e.preventDefault(); removeRow(row); }
@@ -479,6 +481,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
   const edit: GridEdit | undefined = hasId ? {
     save, editing, setEditing, along, nextRow, valueOf: (j, text) => typedValue(text, typeOf(columns[j]!)), active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     setActive: (to) => {
+      chose.current = true;
       setActive(to);
       if (wide) return;
       const name = looks[to.col]?.look === 'title';
@@ -499,6 +502,14 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     { label: 'Use in…', separated: true, run: () => { const at: ChosenRow = { rowid: rowid(m.row), at: m.row, columns, values: rows[m.row]!, looks }; useIn([rowParcel(titleOf(at, db), at, (j) => copyText(m.row, j))]); } },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
+  // What Mobius added, or else changed first, is the row the card shows, until the person picks one.
+  const added = hasId && r?.ok ? r.rows.findIndex((x) => marks.rows.has(Number(x[0]))) : -1;
+  const first = added >= 0 || !hasId || !r?.ok ? added : r.rows.findIndex((x) => Boolean(marks.cells[String(x[0])]));
+  useEffect(() => {
+    if (first < 0 || chose.current || editing) return;
+    setActive({ row: first, col: 0 });
+    requestAnimationFrame(() => document.querySelector(`.db-result .db-grid tbody tr:nth-child(${first + 1})`)?.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  }, [first, db.table]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new row opens its first cell for typing once it is on the page.
   const [fresh, setFresh] = useState<number | null>(null);
   useEffect(() => {
