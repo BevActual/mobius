@@ -28,7 +28,9 @@ impl Bridge {
 
     /// What is added to the agent's instructions every turn: what it remembers, and the skills it may follow.
     pub(super) fn instructions(&self) -> String {
-        [own_instructions(&lock(&self.preferences).get()), self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        // Apart, so the preferences are free again: what follows reads them too.
+        let own = own_instructions(&lock(&self.preferences).get());
+        [own, self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
     /// Said while no picture can be made: a model that finds out by trying looks for other ways, for minutes on end.
