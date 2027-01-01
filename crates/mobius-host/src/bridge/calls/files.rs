@@ -37,8 +37,8 @@ impl Bridge {
                 let most = arg(1).as_u64().unwrap_or(200 * 1024 * 1024).min(200 * 1024 * 1024);
                 let (top, inner) = path.split_once('/').unwrap_or(("", &path));
                 let made = match top {
-                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner),
-                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner),
+                    "docs" if inner.ends_with(".md") => self.docs.word_copy(inner, None),
+                    "notes" if inner.ends_with(".md") => self.notes.word_copy(inner, None),
                     "sheets" if inner.ends_with(".csv") && inner.matches('/').count() == 1 => self.sheets.excel_copy(inner.split('/').next().unwrap_or("")),
                     "slides" if inner.ends_with(".md") => match arg(2).as_str() {
                         Some(deck) => self.slides.powerpoint_copy(inner, deck),

@@ -20,6 +20,8 @@ function rememberedMode(): CalendarMode {
 /** The Calendar app's state: the calendars, the days on screen and their events, and changes that show at once. */
 export function useCalendar() {
   const api = window.mobius.calendar;
+  // Its events, with the way of the space being tried over them (docs/design/both-ways.md).
+  const here = api?.shown ?? api;
   const [calendars, setCalendars] = useState<string[]>([]);
   const [sources, setSources] = useState<CalendarSource[]>([]);
   const [accounts, setAccounts] = useState<CalendarAccount[]>([]);
@@ -29,6 +31,8 @@ export function useCalendar() {
   const setMode = useCallback((m: CalendarMode) => { setModeState(m); try { window.localStorage.setItem(MODE_KEY, m); } catch { /* Not kept. */ } }, []);
   /** Shows one day without remembering the view, for Mobius's changes beside the chat, where a week is too narrow to read. */
   const showDay = useCallback((day: Date) => { setModeState('day'); setAnchor(day); }, []);
+  /** The view the person last chose, after `showDay`. */
+  const showChosen = useCallback(() => setModeState(rememberedMode()), []);
   const [anchor, setAnchor] = useState(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(hiddenCalendars);
@@ -72,7 +76,7 @@ export function useCalendar() {
     const days = daysFor(live.current.mode, live.current.anchor, true);
     // Day has the next one too: a small window shows it beside (calendar-desk.ts).
     const last = live.current.mode === 'day' ? addDays(days[0]!, 1) : days[days.length - 1]!;
-    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(last)), api.sources(), api.accounts(), api.suggestions()]);
+    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), (here ?? api).events(isoDay(days[0]!), isoDay(last)), api.sources(), api.accounts(), api.suggestions()]);
     // Contacts read again with the events: at start the address book may not have been read yet.
     void loadPeople();
     if (!isNotesFailure(waiting)) setSuggestions(waiting);
@@ -138,14 +142,14 @@ export function useCalendar() {
     return result as T;
   }, [refresh]);
 
-  const add = useCallback(async (calendar: string, draft: CalendarDraft) => settle(await api?.add(calendar, draft)), [api, settle]);
-  const update = useCallback(async (event: CalendarEvent, draft: CalendarDraft) => settle(await api?.update(event.calendar, event.id, draft)), [api, settle]);
+  const add = useCallback(async (calendar: string, draft: CalendarDraft) => settle(await here?.add(calendar, draft)), [here, settle]);
+  const update = useCallback(async (event: CalendarEvent, draft: CalendarDraft) => settle(await here?.update(event.calendar, event.id, draft)), [here, settle]);
   const remove = useCallback(async (event: CalendarEvent, scope: RepeatScope = 'all') => {
     const at = event.occurrence ?? event.start;
     const series = event.repeats && scope !== 'all';
     // Gone at once from what is shown: that time, it and the times after, or every time.
     setEvents((cur) => cur.filter((e) => e.id !== event.id || (series && (scope === 'one' ? (e.occurrence ?? e.start) !== at : (e.occurrence ?? e.start) < at))));
-    return settle(await (series ? api?.remove(event.calendar, event.id, at, scope) : api?.remove(event.calendar, event.id)));
+    return settle(await (series ? here?.remove(event.calendar, event.id, at, scope) : here?.remove(event.calendar, event.id)));
   }, [api, settle]);
   const createCalendar = useCallback(async (name: string) => {
     const made = await settle(await api?.create(name));
@@ -197,7 +201,7 @@ export function useCalendar() {
   const range = daysFor(mode, anchor, true);
   const birthdays = contactsApi && people.length ? birthdayEvents(people, isoDay(range[0]!), isoDay(range[range.length - 1]!), birthdayAlerting) : [];
   const shown = [...events, ...birthdays].filter((e) => !hidden.has(e.calendar));
-  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, made, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask, hasBirthdays: contactsApi !== undefined, birthdayAlert: birthdayAlerting, chooseBirthdayAlert, birthdaysName: BIRTHDAYS };
+  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, showChosen, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, made, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask, hasBirthdays: contactsApi !== undefined, birthdayAlert: birthdayAlerting, chooseBirthdayAlert, birthdaysName: BIRTHDAYS };
 }
 
 export type CalendarState = ReturnType<typeof useCalendar>;

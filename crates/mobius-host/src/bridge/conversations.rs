@@ -607,6 +607,7 @@ impl Bridge {
         if method == "agent.event" {
             let event = &params["event"];
             self.note_timing(json!({ "step": "event", "conversation": params["conversation"], "turn": params["turn"], "kind": event["kind"], "name": event.get("name").or_else(|| event.get("tool")) }));
+            self.show_what_waits(event);
         }
         if method == "agent.usage" {
             self.record_usage(params);

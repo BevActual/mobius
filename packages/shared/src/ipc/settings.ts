@@ -196,6 +196,10 @@ export interface PreferencesSettings {
   foresightWriter: string;
   /** How much the agent may do in each app without asking: off, ask (the usual), read, or act. Risky actions still ask. */
   appAccess: AppAccess;
+  /** Filling in and clicking on websites: one yes covers a site for the job, or every step is asked about. */
+  websiteUse: WebsiteUse;
+  /** Websites with a rule of their own, which can only be stricter than `websiteUse`. What is final asks anyway. */
+  websiteRules: WebsiteRule[];
   /** The model for quick jobs (the Act mode's reviewer): `gateway|model`, or empty for the chat model. */
   quickModel: string;
   /** The model that makes pictures (`gateway|model`), or empty for none. */
@@ -221,8 +225,8 @@ export const FORESIGHT_LOOKS: readonly ForesightLook[] = ['mail', 'calendar', 'm
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel; health?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', notebook: 'follow', money: 'follow', health: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel; health?: AccessLevel; maps?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', notebook: 'follow', money: 'follow', health: 'follow', maps: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
@@ -232,6 +236,27 @@ export function isAppAccess(v: unknown): v is AppAccess {
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));
 }
+export type WebsiteUse = 'job' | 'ask';
+/** A bare host in lower case, which covers its subdomains too; `ask` every time there, or only `look`. */
+export type WebsiteRule = { site: string; rule: 'ask' | 'look' };
+export const MAX_WEBSITE_RULES = 200;
+const isHost = (v: unknown): v is string => typeof v === 'string' && v.length <= 253 && v.split('.').every((part) => /^[a-z0-9-]+$/.test(part));
+/** What someone types for a website (`https://www.MyBank.example/login`, `mybank.example`) as a rule keeps it, or null. */
+export function websiteOf(typed: string): string | null {
+  const text = typed.trim();
+  let host: string;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    host = url.hostname.replace(/\.$/, '').replace(/^www\.(?=.*\.)/, '');
+  } catch {
+    return null;
+  }
+  return isHost(host) ? host : null;
+}
+export const isWebsiteRules = (v: unknown): v is WebsiteRule[] => Array.isArray(v) && v.length <= MAX_WEBSITE_RULES
+  && v.every((r) => typeof r === 'object' && r !== null && Object.keys(r).length === 2 && isHost((r as WebsiteRule).site) && ((r as WebsiteRule).rule === 'ask' || (r as WebsiteRule).rule === 'look'))
+  && new Set(v.map((r: WebsiteRule) => r.site)).size === v.length;
 /** `none` turns thinking off where the model allows it (models on this computer). */
 export type EffortChoice = '' | 'none' | 'low' | 'medium' | 'high';
 /** Ask first (manual), Propose, or Act (smart). Off is from before the three modes and reads as Act. */
@@ -241,7 +266,7 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -294,6 +319,8 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakCheck: (v): v is boolean => typeof v === 'boolean',
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
+  websiteUse: oneOf<WebsiteUse>('job', 'ask'),
+  websiteRules: isWebsiteRules,
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),

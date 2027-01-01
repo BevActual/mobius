@@ -36,7 +36,7 @@ export function useShortcuts(w: WithOpening) {
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
     preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, addressDraft, inReader, settings,
     setNotice, setAddressDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, health, setTerminalFocus, setAskingResearch,
+    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, health, maps, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
  // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,6 +248,7 @@ export function useShortcuts(w: WithOpening) {
     { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); makeIn('type', faces, 'Fonts', 'Untitled typeface'); } },
     { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); makeIn('cards', decks, 'Cards', 'Untitled deck'); } },
     { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); makeIn('forms', formsList, 'Forms', 'Untitled form'); } },
+    { id: 'map', label: 'New map', app: 'maps', run: () => { closeSettings(); makeIn('maps', maps, 'Maps', 'Untitled map'); } },
     { id: 'health-record', label: 'New health record', app: 'health', run: () => { closeSettings(); makeIn('health', health, 'Health', 'My health'); } },
     { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
@@ -281,7 +282,7 @@ export function useShortcuts(w: WithOpening) {
   const createFor = (id: AppId): StartAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'maps', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];
   // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
   const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
   const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];

@@ -50,7 +50,8 @@ export interface Paper {
   DOI?: string;
   URL?: string;
   /** `file`: its PDF, by its path in the workspace. */
-  custom?: { file?: string };
+  /** Its PDF here, the day it was last looked up, and whether doi.org or Crossref then had it as it is here. */
+  custom?: { file?: string; seen?: string; found?: boolean };
   [field: string]: unknown;
 }
 /** Some words of a citation or a reference, in one look. */
@@ -59,6 +60,12 @@ export interface CiteRun { text: string; italic?: boolean; bold?: boolean; under
 export interface ShownCites { cites: { runs: CiteRun[]; missing: string[] }[]; list: { id: string; runs: CiteRun[] }[]; hanging: boolean }
 /** What was found: the one paper, or several it could be. `title` is a PDF's own, when it says one. */
 export type PaperFound = { paper: Paper } | { choices: Paper[]; title?: string };
+
+/** A paper found by its words, to be sorted by what it is about. */
+export interface PaperSeen { title: string; url: string; year: number | null; /** Its abstract; empty when there is none. */ text: string; withdrawn: boolean }
+
+/** A paper held against the public records. `other`: its DOI is another paper's, `is`. `doubted`: its journal has said it has concerns. `unknown`: no answer now. */
+export interface PaperHeld { id: string; title: string; state: 'right' | 'none' | 'other' | 'withdrawn' | 'doubted' | 'unfound' | 'unknown'; is?: string }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface NotesBridge {
@@ -80,6 +87,12 @@ export interface NotesBridge {
     near(words: string): Promise<{ pages: { id: string; title: string; url: string }[]; pdfs: string[] }>;
     /** A paper by its DOI, link or title, from doi.org and Crossref. */
     lookUp(text: string): Promise<PaperFound | NotesFailure>;
+    /** Papers that hold some words (AND, OR, brackets and quotes), from OpenAlex: how many there are, and the closest `most` (500 at most). `wide`: in their full text too. */
+    search(query: string, most: number, wide?: boolean): Promise<{ total: number; papers: PaperSeen[] } | NotesFailure>;
+    /** Looks papers of the library up at doi.org and Crossref: whether each is there, is the one it says, and stands. */
+    check(ids: string[]): Promise<{ papers: PaperHeld[] } | NotesFailure>;
+    /** Papers the person said to leave: not asked about again for a while. */
+    leave(ids: string[]): Promise<{ ok: true } | NotesFailure>;
     fromTab(tab: string): Promise<PaperFound | NotesFailure>;
     fromPdf(path: string): Promise<PaperFound | NotesFailure>;
     onChanged(listener: () => void): () => void;

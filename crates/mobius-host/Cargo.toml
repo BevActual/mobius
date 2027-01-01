@@ -43,6 +43,8 @@ base64 = "0.22"
 # computer.look: a picture of another program's window, sent to the model (MIT/Apache, already in the build).
 png = "0.18"
 percent-encoding = "2"
+# A folder others can repeat is tried in an empty one (apps/docs/repeat.rs).
+tempfile = "3"
 url = "2"
 # Passwords (Apps lead): KeePass .kdbx vaults. MIT; its crypto crates are MIT/Apache.
 keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
@@ -77,7 +79,6 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 dev-bridge = []
 
 [dev-dependencies]
-tempfile = "3"
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]

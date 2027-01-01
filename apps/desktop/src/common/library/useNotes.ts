@@ -45,13 +45,13 @@ export const pathOfKey = (key: string): string => key.replace(/\?way=[^?]*$/, ''
 export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebooks', 'forms', 'cards', 'type']);
 /** The kinds that can be tried another way (docs/design/both-ways.md), which the window reads again when it is switched. */
 const WAY_KINDS: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'designs', 'boards']);
-const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebooks', 'money', 'health', 'forms', 'cards', 'type', 'pdf']);
+const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebooks', 'money', 'health', 'maps', 'forms', 'cards', 'type', 'pdf']);
 /** The most recently changed page, if any. */
 export function newestPage<T extends { modified: number }>(pages: readonly T[]): T | undefined {
   return pages.reduce<T | undefined>((best, pg) => (!best || pg.modified > best.modified ? pg : best), undefined);
 }
 
-export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'health' | 'forms' | 'cards' | 'type' | 'pdf' | 'research' | 'reading' | 'wiki' | 'views';
+export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'health' | 'maps' | 'forms' | 'cards' | 'type' | 'pdf' | 'research' | 'reading' | 'wiki' | 'views';
 /** Said on the window when the person closes the tab of a page, by its app and path. */
 const WORK_GONE = 'mobius-work-gone';
 interface WorkGone { app: string; path: string }

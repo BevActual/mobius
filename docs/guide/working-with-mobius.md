@@ -52,9 +52,11 @@ These are asked about each time and can never be allowed for good:
 - running a command,
 - deleting files,
 - reading a secret,
-- clicking or typing on a web page,
+- sending, paying, booking, deleting or agreeing to something [on a website](websites.md),
 - writing to or deleting from a drive,
 - confirming something in another program, such as pressing its Send or Delete.
+
+Filling in and clicking on a website asks once for the site and the task, and that ends with the task.
 
 There are two exceptions, and you turn both on yourself: **Auto** runs commands that only look, and
 [Run everything](#run-everything-in-one-thread) answers some of these for you in one thread.
@@ -68,7 +70,7 @@ Mobius never sends mail itself: it writes a draft and you press Send. Whatever y
 ### Run everything in one thread
 
 **Run everything in this thread…**, in the Permission menu, lets Mobius work in that one thread without asking, commands and
-web pages included. It still asks before paying, sending to other people, deleting, pushing or publishing, reading
+web pages included. It still asks before paying, sending to other people or on a website, deleting, pushing or publishing, reading
 secrets and confirming in another program. A script it runs can still change or remove files, and something it reads can
 still mislead it, so use it for work you can undo. Turn it off in the same menu.
 
@@ -88,7 +90,7 @@ beside the message box or in **Settings › What Mobius can do › Other program
 
 When Mobius asks to search the web or read a page, the card also offers **Allow for this question**. It covers
 searching and reading web pages until Mobius has answered that message, so a piece of research asks once instead of
-at every search. Clicking, typing or signing in on a site still asks each time, and the next message asks again.
+at every search. Using a site asks [for that site](websites.md), and the next message asks again.
 No other kind of step can be allowed this way.
 
 ### Per-app access

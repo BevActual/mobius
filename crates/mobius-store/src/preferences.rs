@@ -100,6 +100,19 @@ fn is_senders(v: &Value) -> bool {
     v.as_array().is_some_and(|a| a.len() <= 500 && a.iter().all(|s| s.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 254 && s.contains('@') && !s.chars().any(|c| c.is_whitespace() || c.is_control() || c.is_uppercase()))))
 }
 
+/// Websites with a rule of their own: a bare host in lower case (its subdomains too), and whether Mobius asks every time
+/// there or only looks. At most 200, each once.
+fn is_website_rules(v: &Value) -> bool {
+    let host = |s: &str| !s.is_empty() && s.len() <= 253 && s.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+    v.as_array().is_some_and(|a| {
+        let mut seen = std::collections::HashSet::new();
+        a.len() <= 200
+            && a.iter().all(|r| {
+                r.as_object().is_some_and(|o| o.len() == 2) && r["site"].as_str().is_some_and(|s| host(s) && seen.insert(s)) && one_of(&r["rule"], &["ask", "look"])
+            })
+    })
+}
+
 /// The inbox's own split tabs, as Superhuman's: at most 8, each a name and a search (from:github.com, to:team@…).
 fn is_splits(v: &Value) -> bool {
     v.as_array().is_some_and(|a| {
@@ -141,7 +154,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 61] = [
+static FIELDS: [Field; 63] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -220,6 +233,9 @@ static FIELDS: [Field; 61] = [
     Field { name: "foresightModel", default: || json!(""), check: is_quick_model },
     Field { name: "foresightWriter", default: || json!(""), check: is_quick_model },
     Field { name: "appAccess", default: app_access_default, check: is_app_access },
+    // On websites: one yes covers a site for the job, or every step is asked about; and the sites with a rule of their own.
+    Field { name: "websiteUse", default: || json!("job"), check: |v| one_of(v, &["job", "ask"]) },
+    Field { name: "websiteRules", default: || json!([]), check: is_website_rules },
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
@@ -408,6 +424,20 @@ mod access_tests {
         assert_eq!((access["browser"].as_str(), access["notes"].as_str(), access["tasks"].as_str(), access["calendar"].as_str(), access["mail"].as_str()), (Some("follow"), Some("follow"), Some("off"), Some("follow"), Some("follow")));
         assert_eq!(open(old).get()["appAccess"]["tasks"], "off");
         assert_eq!(open(dir.path().join("new.json")).get()["appAccess"]["notes"], "follow");
+    }
+
+    #[test]
+    fn a_websites_rule_names_a_bare_host_once() {
+        for good in [json!([]), json!([{ "site": "mybank.example", "rule": "look" }, { "site": "10.0.0.5", "rule": "ask" }, { "site": "localhost", "rule": "ask" }])] {
+            assert!(is_website_rules(&good), "{good}");
+        }
+        for bad in [
+            json!("x"), json!([{ "site": "https://mybank.example", "rule": "look" }]), json!([{ "site": "MyBank.example", "rule": "look" }]), json!([{ "site": "", "rule": "look" }]),
+            json!([{ "site": "a..b", "rule": "look" }]), json!([{ "site": "a.example", "rule": "job" }]), json!([{ "site": "a.example", "rule": "ask", "more": 1 }]),
+            json!([{ "site": "a.example", "rule": "ask" }, { "site": "a.example", "rule": "look" }]),
+        ] {
+            assert!(!is_website_rules(&bad), "{bad}");
+        }
     }
 
     #[test]

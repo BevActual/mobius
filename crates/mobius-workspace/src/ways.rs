@@ -8,15 +8,19 @@
 //! What is copied is a *thing*, named by its workspace path: a page (a document, a note, a deck, a design or a
 //! whiteboard) with its comments and its files folder (`docs/Work/Plan.md`, `boards/Work/Ideas.json`), a whole workbook
 //! (`sheets/Budget`) or a task list (`tasks/Build.md`).
+//!
+//! Events are not copied: a way keeps only the ones it changed (calendar_over.rs), in `calendar/` under both folders.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use similar::{Algorithm, DiffOp};
 
+use crate::calendar::{Calendar, over};
 use crate::notes::{Notes, deck_title, files_folder_name, is_locked, title_of};
 use crate::sheets::Sheets;
 use crate::tasks::Tasks;
@@ -31,6 +35,9 @@ type Res<T> = Result<T, String>;
 const GONE: &str = "That way is not there any more.";
 const MAX_FACTS: usize = 6;
 const MAX_ROWS: usize = 60;
+const MAX_DRAFTS: usize = 10;
+/// Tried at once beside the real one: with it, as many as can be told apart side by side.
+const MAX_OPEN: usize = 2;
 /// The most of a changed line shown beside the other way's.
 const MAX_PHRASE: usize = 60;
 
@@ -67,6 +74,20 @@ pub struct Way {
     pub things: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub facts: Vec<Fact>,
+    /// Emails Mobius wrote for this way (`mail.draft`'s own fields): put in Drafts when it is kept, never before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<Value>,
+}
+
+/// What the person chose before a way is kept.
+#[derive(Debug, Default)]
+pub struct Choice {
+    /// Things whose clashes keep the person's own edit.
+    pub mine: Vec<String>,
+    /// Events with guests in an online calendar that are to change: its server writes to the guests by itself.
+    pub tell: Vec<String>,
+    /// The person's own addresses, who is not a guest.
+    pub me: Vec<String>,
 }
 
 pub struct Ways {
@@ -185,6 +206,21 @@ fn put(root: &Path, path: &str, bytes: &[u8]) -> Res<()> {
     mobius_save::whole(&to, bytes).map_err(|e| e.to_string())
 }
 
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    let Ok(entries) = fs::read_dir(from) else { return Ok(()) };
+    for entry in entries {
+        let (entry, at) = entry.map(|e| (e.path(), to.join(e.file_name())))?;
+        if entry.is_dir() {
+            copy_all(&entry, &at)?;
+        } else {
+            // Written, not copied with its date, as in `hold`.
+            fs::write(&at, fs::read(&entry)?)?;
+        }
+    }
+    Ok(())
+}
+
 /// Lines with their breaks, the last one given a break too, so it can be told apart from others.
 fn lines(text: &str) -> Vec<String> {
     text.split_inclusive('\n').map(|l| if l.ends_with('\n') { l.to_owned() } else { format!("{l}\n") }).collect()
@@ -244,6 +280,11 @@ pub fn join(base: &str, this: &str, real: &str, mine: bool) -> (String, usize) {
 impl Three {
     fn changed(&self) -> bool {
         self.now != self.base
+    }
+
+    /// Whether keeping the way would change the real file.
+    fn differs(&self) -> bool {
+        self.changed() && self.joined(false).bytes != self.real
     }
 
     /// The file with this way kept. `mine` takes the real one where both changed the same place.
@@ -360,9 +401,9 @@ impl Ways {
         self.list().iter().rev().filter(|w| w.space == space).cloned().collect()
     }
 
-    /// The one being tried in a space.
-    pub fn open_in(&self, space: &str) -> Option<Way> {
-        self.of(space).into_iter().find(|w| w.state == State::Open)
+    /// The ones being tried in a space, newest first.
+    pub fn open_in(&self, space: &str) -> Vec<Way> {
+        self.of(space).into_iter().filter(|w| w.state == State::Open).collect()
     }
 
     /// The small workspace holding the files as they are this way.
@@ -394,31 +435,135 @@ impl Ways {
         Notes::of_app(self.root(id), self.kept(id), folder).exporting_to(&self.workspace)
     }
 
+    /// The calendars as they are this way: the real ones, with the events it changed in place of theirs.
+    pub fn calendar(&self, id: &str, real: &Calendar) -> Calendar {
+        real.over(&self.root(id), &self.base(id))
+    }
+
+    fn event_changes(&self, id: &str) -> Vec<(String, Vec<over::Change>)> {
+        let (now, base) = (self.root(id), self.base(id));
+        over::calendars(&now, &base).into_iter().map(|c| { let all = over::changes(&now, &base, &c); (c, all) }).filter(|(_, all)| !all.is_empty()).collect()
+    }
+
+    /// The events that are not this way in the real calendar now, each beside what it really is.
+    fn events_beside(&self, id: &str, calendar: &Calendar) -> Vec<(String, Vec<over::Change>)> {
+        let mut all = self.event_changes(id);
+        for (file, changes) in &mut all {
+            let Some(name) = calendar.named_as(file) else { continue };
+            changes.retain_mut(|c| {
+                let Ok(real) = calendar.parts(&name, &c.uid) else { return true };
+                c.now = c.joined(&real, false).parts;
+                c.base = real;
+                !over::same(&c.now, &c.base)
+            });
+        }
+        all.retain(|(_, changes)| !changes.is_empty());
+        all
+    }
+
+    /// A workbook's values with this way kept.
+    fn joined_book(&self, id: &str, book: &str, files: &[Three]) -> Res<Vec<(String, Vec<Vec<String>>)>> {
+        if files.iter().all(|f| f.real == f.base) {
+            return self.sheets(id).values(book);
+        }
+        // Worked out from the joined files, laid somewhere of their own for a moment.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let at = self.dir.join(id).join(format!("joined-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+        let written = files.iter().try_for_each(|f| f.joined(false).bytes.map_or(Ok(()), |b| put(&at, &f.path, &b)));
+        let values = written.and_then(|()| Sheets::new(at.clone(), self.kept(id)).values(book));
+        let _ = fs::remove_dir_all(&at);
+        values
+    }
+
+    /// Whether the way changed any event.
+    pub fn has_events(&self, id: &str) -> bool {
+        !self.event_changes(id).is_empty()
+    }
+
+    /// Everyone on an event of this computer's own calendars that keeping the way changes, with what to tell them:
+    /// nobody writes to them by itself.
+    pub fn guests_to_tell(&self, id: &str, real: &Calendar, me: &[String]) -> Vec<over::Change> {
+        self.events_beside(id, real).into_iter().filter(|(c, _)| real.named_as(c).is_some_and(|c| !real.is_online(&c))).flat_map(|(_, all)| all).filter(|c| !c.guests(me).is_empty()).collect()
+    }
+
+    /// An email Mobius wrote for this way. Written again to the same person, it takes the first one's place.
+    pub fn add_draft(&self, id: &str, draft: Value) -> Res<()> {
+        let mut list = self.list();
+        let way = list.iter_mut().find(|w| w.id == id).ok_or(GONE)?;
+        way.drafts.retain(|d| d["to"] != draft["to"] || d["replyTo"] != draft["replyTo"]);
+        if way.drafts.len() >= MAX_DRAFTS {
+            return Err("There are too many emails for one way.".into());
+        }
+        way.drafts.push(draft);
+        self.save(&list)
+    }
+
+    /// The emails of a way just kept, to put in Drafts, once.
+    pub fn take_drafts(&self, id: &str) -> Vec<Value> {
+        let mut list = self.list();
+        let taken = list.iter_mut().find(|w| w.id == id).map(|w| std::mem::take(&mut w.drafts)).unwrap_or_default();
+        if !taken.is_empty() {
+            let _ = self.save(&list);
+        }
+        taken
+    }
+
+    /// A calendar the person renamed: every way follows it.
+    pub fn calendar_renamed(&self, from: &str, to: &str) {
+        for way in self.list().iter() {
+            for root in [self.root(&way.id), self.base(&way.id)] {
+                let at = |name: &str| root.join(crate::calendar::FOLDER).join(format!("{name}.ics"));
+                let _ = fs::rename(at(from), at(to));
+            }
+        }
+    }
+
     pub fn sheets(&self, id: &str) -> Sheets {
         Sheets::new(self.root(id), self.kept(id)).exporting_to(&self.workspace)
     }
 
     /// Starts another way of `space`, holding a copy of `things` (what cannot be tried, or is not there,
-    /// is left out). One is tried at a time.
+    /// is left out). With `from`, one being tried, it starts as that one is: what it changed, its events and its emails.
     ///
     /// # Errors
-    /// When one is open already, the name is not a few words, or nothing could be copied.
-    pub fn start(&self, space: &str, name: &str, other: &str, things: &[String], now_ms: u64) -> Res<Way> {
+    /// When two are open already, the name is not a few words, or nothing could be copied.
+    pub fn start(&self, space: &str, name: &str, other: &str, from: Option<&str>, things: &[String], now_ms: u64) -> Res<Way> {
         let words = |text: &str| Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty() && t.chars().count() <= 24);
         let name = words(name).ok_or("Give the way a name of one to three words, such as In March.")?;
-        let other = words(other).unwrap_or_else(|| "As planned".into());
+        let open = self.open_in(space);
+        // The real one has one name beside all of them.
+        let other = open.first().map(|w| w.other.clone()).or_else(|| words(other)).unwrap_or_else(|| "As planned".into());
         if name.eq_ignore_ascii_case(&other) {
             return Err("The two ways need different names.".into());
         }
-        if let Some(open) = self.open_in(space) {
-            return Err(format!("\"{}\" is being tried in this space already. The person can keep it or leave it on the space's Home first.", open.name));
+        if let Some(same) = open.iter().find(|w| w.name.eq_ignore_ascii_case(&name)) {
+            return Err(format!("\"{}\" is being tried in this space already. Give this one another name, or change that one.", same.name));
         }
+        if let [one, two, ..] = &open[..] {
+            return Err(format!("\"{}\" and \"{}\" are being tried in this space already. The person can keep one or leave one on the space's Home first.", two.name, one.name));
+        }
+        let from = match from.map(str::trim).filter(|f| !f.is_empty() && !f.eq_ignore_ascii_case(&other)) {
+            Some(from) => Some(open.into_iter().find(|w| w.name.eq_ignore_ascii_case(from)).ok_or_else(|| format!("No way called \"{from}\" is being tried in this space."))?),
+            None => None,
+        };
         let mut id = format!("{now_ms:x}");
         while self.dir.join(&id).exists() {
             id.push('0');
         }
         fs::create_dir_all(self.root(&id)).map_err(|e| e.to_string())?;
-        let way = Way { id: id.clone(), space: space.to_owned(), name, other, state: State::Open, made_ms: now_ms, things: BTreeSet::new(), facts: Vec::new() };
+        let (mut held, mut drafts) = (BTreeSet::new(), Vec::new());
+        if let Some(from) = from {
+            // All of it as it is at one moment.
+            let _turn = crate::saving::turn();
+            for (a, b) in [(self.root(&from.id), self.root(&id)), (self.base(&from.id), self.base(&id))] {
+                if let Err(e) = copy_all(&a, &b) {
+                    let _ = fs::remove_dir_all(self.dir.join(&id));
+                    return Err(format!("{} could not be copied: {e}", from.name));
+                }
+            }
+            (held, drafts) = (from.things, from.drafts);
+        }
+        let way = Way { id: id.clone(), space: space.to_owned(), name, other, state: State::Open, made_ms: now_ms, things: held, facts: Vec::new(), drafts };
         self.list().push(way);
         for thing in things.iter().filter_map(|t| thing_of(t)) {
             if files_of(&self.workspace, &thing).is_empty() {
@@ -479,8 +624,8 @@ impl Ways {
     pub fn set_state(&self, id: &str, state: State) -> Res<Way> {
         let mut list = self.list();
         let space = list.iter().find(|w| w.id == id).ok_or(GONE)?.space.clone();
-        if state == State::Open && list.iter().any(|w| w.space == space && w.id != id && w.state == State::Open) {
-            return Err("Another way is being tried in this space. Keep it or leave it first.".into());
+        if state == State::Open && list.iter().filter(|w| w.space == space && w.id != id && w.state == State::Open).count() >= MAX_OPEN {
+            return Err("Two other ways are being tried in this space. Keep one or leave one first.".into());
         }
         let way = list.iter_mut().find(|w| w.id == id).ok_or(GONE)?;
         way.state = state;
@@ -556,13 +701,14 @@ impl Ways {
     }
 
     /// The things this way changed: `{ path, title, fresh, count, about, planned, this }` for each, where `fresh` is one
-    /// made this way only, and `planned` and `this` are the words or the cell that differ first.
-    pub fn differences(&self, id: &str) -> Res<Vec<Value>> {
+    /// made this way only, and `planned` and `this` are the words or the cell that differ first. `planned` is the real one as it is now.
+    pub fn differences(&self, id: &str, calendar: &Calendar) -> Res<Vec<Value>> {
         let way = self.get(id).ok_or(GONE)?;
         let mut rows = Vec::new();
         for thing in &way.things {
             let files = self.threes(id, thing);
-            if !files.iter().any(Three::changed) || lacks(thing, &files) || rows.len() >= MAX_ROWS {
+            // Against the real one as it is now: what was kept from another way, or edited since, is no difference.
+            if !files.iter().any(Three::differs) || lacks(thing, &files) || rows.len() >= MAX_ROWS {
                 continue;
             }
             let fresh = files.iter().all(|f| f.base.is_none());
@@ -571,11 +717,13 @@ impl Ways {
                 None
             } else if is_book(thing) {
                 let book = thing.trim_start_matches("sheets/");
-                let planned = Sheets::new(&self.base(id), self.checkpoints.clone()).values(book).unwrap_or_default();
-                cells_difference(&planned, &self.sheets(id).values(book).unwrap_or_default())
+                let real = Sheets::new(self.workspace.clone(), self.checkpoints.clone()).values(book);
+                let planned = real.or_else(|_| Sheets::new(self.base(id), self.checkpoints.clone()).values(book)).unwrap_or_default();
+                cells_difference(&planned, &self.joined_book(id, book, &files).unwrap_or_default())
             } else {
-                let read = |root: &Path| fs::read_to_string(root.join(thing)).unwrap_or_default();
-                let (planned, this) = (read(&self.base(id)), read(&self.root(id)));
+                let page = files.iter().find(|f| f.path == *thing);
+                let text = |bytes: Option<&Vec<u8>>| bytes.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
+                let (planned, this) = (text(page.and_then(|f| f.real.as_ref().or(f.base.as_ref()))), text(page.and_then(|f| f.joined(false).bytes).as_ref()));
                 let found = if is_locked(&planned) || is_locked(&this) {
                     None
                 } else if thing.starts_with("tasks/") {
@@ -592,13 +740,18 @@ impl Ways {
             }
             rows.push(row);
         }
+        for (calendar, all) in self.events_beside(id, calendar) {
+            let Some((planned, this, count)) = over::difference(&all) else { continue };
+            rows.push(json!({ "path": format!("calendar/{calendar}.ics"), "title": calendar, "fresh": false, "count": count, "about": "", "planned": planned, "this": this, "day": over::first_day(&all) }));
+        }
         Ok(rows)
     }
 
     /// What keeping this way does, before it is done: `changes` (each with `fresh`, `also` when the real one was
     /// edited too and both stay, and `clash` when both changed the same place), and `stays`, the things edited since
-    /// that this way did not touch.
-    pub fn plan(&self, id: &str) -> Res<Value> {
+    /// that this way did not touch. A calendar says what happens to its events (`said`, `names`), and which have
+    /// guests: `online` ones change only when the person says so (`Choice::tell`). `drafts` are the emails that go in Drafts.
+    pub fn plan(&self, id: &str, calendar: &Calendar, me: &[String]) -> Res<Value> {
         let way = self.get(id).ok_or(GONE)?;
         let (mut changes, mut stays) = (Vec::new(), Vec::new());
         for thing in &way.things {
@@ -612,7 +765,7 @@ impl Ways {
             };
             if lacks(thing, &files) {
                 stays.push(row(json!({})));
-            } else if files.iter().any(Three::changed) {
+            } else if files.iter().any(Three::differs) {
                 let joined: Vec<Joined> = files.iter().filter(|f| f.changed()).map(|f| f.joined(false)).collect();
                 let clash = joined.iter().any(|j| j.clash);
                 let also = !clash && (joined.iter().any(|j| j.also) || files.iter().any(|f| !f.changed() && f.real != f.base));
@@ -621,22 +774,64 @@ impl Ways {
                 stays.push(row(json!({})));
             }
         }
-        Ok(json!({ "changes": changes, "stays": stays }))
+        for (file, mut all) in self.event_changes(id) {
+            let Some(name) = calendar.named_as(&file) else { continue };
+            all.retain(|c| calendar.parts(&name, &c.uid).map_or(true, |real| !over::same(&c.joined(&real, false).parts, &real)));
+            if all.is_empty() {
+                continue;
+            }
+            let (mut also, mut clash, mut guests) = (false, false, Vec::new());
+            for c in &all {
+                let joined = c.joined(&calendar.parts(&name, &c.uid)?, false);
+                also |= joined.also;
+                clash |= joined.clash;
+                let to: Vec<String> = c.guests(me).into_iter().map(|p| if p.name.is_empty() { p.email } else { p.name }).collect();
+                if !to.is_empty() {
+                    guests.push(json!({ "id": c.uid, "title": c.title(), "to": to, "online": calendar.is_online(&name) }));
+                }
+            }
+            let names: Vec<&str> = all.iter().map(over::Change::title).collect();
+            changes.push(json!({ "path": format!("calendar/{file}.ics"), "title": file, "said": over::heading(&all), "names": names, "guests": guests, "fresh": false, "also": also && !clash, "clash": clash }));
+        }
+        let drafts: Vec<Value> = way.drafts.iter().map(|d| json!({ "to": d["to"], "subject": d["subject"] })).collect();
+        Ok(json!({ "changes": changes, "stays": stays, "drafts": drafts }))
     }
 
-    /// Makes this way the real one: only what it changed is written, joined with what was edited meanwhile. `mine` are
-    /// the things whose clashes go to the real file. The copy then holds what was there before, under the other way's
-    /// name, so keeping it again puts that back. Gives the things written.
+    /// Makes this way the real one: only what it changed is written, joined with what was edited meanwhile. The copy
+    /// then holds what was there before, under the other way's name, so keeping it again puts that back. Gives the
+    /// things written.
     ///
     /// # Errors
-    /// When a file cannot be written: what was written before it stays, and the way is still there to keep again.
-    pub fn keep(&self, id: &str, mine: &[String]) -> Res<Vec<String>> {
+    /// When something cannot be written: what was written before it stays, and the way is as it was, to keep again.
+    pub fn keep(&self, id: &str, choice: &Choice, calendar: &Calendar) -> Res<Vec<String>> {
         let way = self.get(id).ok_or(GONE)?;
         crate::files::Workspace::new(self.workspace.clone(), self.checkpoints.clone()).mark(&format!("before keeping {}", way.name))?;
+        let mut written = Vec::new();
+        // Events first: a server that cannot be reached stops it before anything else has changed.
+        let mut events = Vec::new();
+        let mut changed: Vec<_> = self.event_changes(id).into_iter().filter_map(|(file, all)| Some((!calendar.is_online(&calendar.named_as(&file)?), calendar.named_as(&file)?, file, all))).collect();
+        changed.sort_by_key(|c| c.0);
+        for (here, name, file, mut all) in changed {
+            let (path, online) = (format!("calendar/{file}.ics"), !here);
+            for c in &mut all {
+                let real = calendar.parts(&name, &c.uid)?;
+                // Its guests would hear of it from the server, which the person has not said yes to: it stays as it is.
+                let stays = online && !c.guests(&choice.me).is_empty() && !choice.tell.contains(&c.uid);
+                let after = if stays { real.clone() } else { c.joined(&real, choice.mine.contains(&path)).parts };
+                if !over::same(&after, &real) {
+                    calendar.put_parts(&name, &c.uid, &after)?;
+                }
+                // Written by a try that then failed, it goes back to what it was before that one.
+                let was = if over::same(&real, &c.now) { std::mem::take(&mut c.base) } else { real };
+                (c.now, c.base) = (was, after);
+            }
+            written.push(path);
+            events.push((file, all));
+        }
         // From the look at what each real file holds now to the joined one in its place, no save or change synced from
         // another computer lands between.
         let _turn = crate::saving::turn();
-        let mut written = Vec::new();
+        let mut copies: Vec<(String, Option<Vec<u8>>, Option<Vec<u8>>)> = Vec::new();
         for thing in &way.things {
             let files = self.threes(id, thing);
             if !files.iter().any(Three::changed) {
@@ -645,24 +840,31 @@ impl Ways {
             // Put back, a page or a workbook that came with the way kept stays: keeping never deletes one.
             let stays = lacks(thing, &files);
             for f in files {
-                let after = if stays { f.real.clone() } else { f.joined(mine.contains(thing)).bytes };
+                let after = if stays { f.real.clone() } else { f.joined(choice.mine.contains(thing)).bytes };
                 if after != f.real {
                     self.write(thing, &f.path, after.as_deref())?;
                 }
-                if is_attached(thing, &f.path) {
-                    continue;
-                }
-                for (root, bytes) in [(self.root(id), &f.real), (self.base(id), &after)] {
-                    // The other way has it too, once it stays.
-                    match bytes {
-                        Some(b) => put(&root, &f.path, b)?,
-                        None => { let _ = fs::remove_file(root.join(&f.path)); }
-                    }
+                if !is_attached(thing, &f.path) {
+                    let was = if !stays && f.changed() && f.real == f.now { f.base } else { f.real };
+                    copies.push((f.path, was, after));
                 }
             }
             if !stays {
                 written.push(thing.clone());
             }
+        }
+        // All of it is real now, so the copy becomes the other way.
+        for (path, was, after) in copies {
+            for (root, bytes) in [(self.root(id), was), (self.base(id), after)] {
+                // The other way has it too, once it stays.
+                match bytes {
+                    Some(b) => put(&root, &path, &b)?,
+                    None => { let _ = fs::remove_file(root.join(&path)); }
+                }
+            }
+        }
+        for (file, all) in events {
+            over::keep_changes(&self.root(id), &self.base(id), &file, &all)?;
         }
         let mut list = self.list();
         let now = list.iter_mut().find(|w| w.id == id).ok_or(GONE)?;
@@ -671,6 +873,17 @@ impl Ways {
             std::mem::swap(&mut f.planned, &mut f.this);
         }
         now.state = State::Kept;
+        // Any other way was beside the real one of before: it is left, to try again beside this one.
+        let (real, facts) = (now.other.clone(), now.facts.clone());
+        for w in list.iter_mut().filter(|w| w.space == way.space && w.id != id && w.state != State::Kept) {
+            w.state = State::Aside;
+            w.other.clone_from(&real);
+            // Emails it began with that go out with this one are not written twice.
+            w.drafts.retain(|d| !way.drafts.contains(d));
+            for f in &mut w.facts {
+                f.planned = facts.iter().find(|k| k.name == f.name).map(|k| k.planned.clone()).unwrap_or_default();
+            }
+        }
         self.save(&list)?;
         Ok(written)
     }

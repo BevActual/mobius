@@ -38,8 +38,14 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
   or a service on your network.
 - **Settings › Apps › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
-- **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, and downloads a reference style from
+- **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, or when you press **Look them up**
+  before sharing or **Check it's a real paper** on a citation (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.
+- **What has been studied**, in Research, looks for papers at OpenAlex when you press **Look them up** or **Search wider**. It is sent
+  the words you gave, with no account, and nothing else of yours.
+- **Maps** fetches streets from OpenFreeMap for the part you look at, from a city's size down; it can tell from that which part it was. The
+  words you look up go to OpenStreetMap, only when you choose **Look up**, press Enter or **Find on the map**, or say where you are with an address. Neither needs an account or is
+  told who or where you are: where you are is what you typed, and it stays on this computer. Ways on foot, the planets and the sky are worked out here.
 - **Prices and practice money in Finance** come from Alpaca, only after you connect a practice account of your own. It is asked
   about the companies you hold, watch or look up, never how much you hold or paid. The practice account and its orders are kept by
   Alpaca. Your key stays in this computer's key store; **Disconnect Alpaca** in Investing removes it.

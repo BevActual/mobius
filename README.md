@@ -183,6 +183,7 @@ These have no picture here yet.
 | [**Notebook**](docs/apps/write-and-plan.md#notebook) | Notes, code and charts on one page, in Jupyter's own format |
 | [**Finance**](docs/apps/write-and-plan.md#finance) | Accounts, spending, budgets, subscriptions and shares, from the files your bank and broker give you |
 | [**Health**](docs/apps/write-and-plan.md#health) | Food, vitamins, workouts, sleep and weight, kept in files on your own computer |
+| [**Maps**](docs/apps/browse-and-find.md#maps) | Streets, the whole Earth, the planets and tonight’s sky, with your places and a sheet’s rows on them |
 | [**Forms**](docs/apps/write-and-plan.md#forms) | Surveys, sign-ups, quizzes and checklists |
 | [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |
 | [**Paint**](docs/apps/create.md#paint) | Painting and drawing in layers |

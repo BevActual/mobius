@@ -173,6 +173,23 @@ impl Bridge {
         }
     }
 
+    /// While a step on a page that can't be taken back waits for the person, its button is ringed there.
+    pub(super) fn show_what_waits(&self, event: &Value) {
+        use mobius_browser::page_actions::{CLEAR_RING, waits_script};
+        let Some(browser) = self.browser.get().cloned() else { return };
+        let script = match event["kind"].as_str() {
+            Some("needs_approval") if event["tool"] == "browser.commit" => match (event["arguments"]["n"].as_u64(), event["arguments"]["control"].as_str()) {
+                (Some(n), Some(control)) => waits_script(n, control),
+                _ => return,
+            },
+            Some("tool_result") if event["name"] == "browser.commit" => CLEAR_RING.to_owned(),
+            _ => return,
+        };
+        let Some(tab) = event["arguments"]["tabId"].as_str().map(str::to_owned).or_else(|| browser.active_id()) else { return };
+        // The page answers in its own time; what the core says next does not wait for it.
+        std::thread::spawn(move || browser.look_in(&tab, &script));
+    }
+
     /// The tab a browser tool used is the task's while it runs: read by Mobius, or driven by it (opening, clicking,
     /// typing). Reading a tab Mobius drives leaves it driven.
     pub(super) fn mark_driver(&self, browser: &mobius_browser::tabs::Browser, tool: &str, args: &Value, result: &str, conversation: &str) {
@@ -182,7 +199,7 @@ impl Bridge {
         }
         let from_result = serde_json::from_str::<Value>(result).ok().and_then(|v| v.get("tabId").and_then(Value::as_str).map(str::to_owned));
         let Some(tab) = from_result.or_else(|| args.get("tabId").and_then(Value::as_str).map(str::to_owned)).or_else(|| browser.active_id()) else { return };
-        let driver = if tool == "browser.read" { Driver::Reading } else { Driver::Mobius };
+        let driver = if matches!(tool, "browser.read" | "browser.look") { Driver::Reading } else { Driver::Mobius };
         let current = browser.driver(&tab);
         if current == Some(Driver::Yours) || (driver == Driver::Reading && current == Some(Driver::Mobius)) {
             return;

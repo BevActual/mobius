@@ -4,6 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { barShare, launch, removeTestData, runTool, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
@@ -54,9 +55,9 @@ const docFile = () => path.join(userData, 'workspace', 'docs', 'Work', 'Cells.md
 const text = () => fs.readFileSync(docFile(), 'utf8');
 
 /** Docs with a document open in it, and a paper's own page open in the Browser. */
-async function start() {
+async function start(words = '# Cells\n\nThey age well.\n\nThey lose the most when pushed.\n') {
   fs.mkdirSync(path.dirname(docFile()), { recursive: true });
-  fs.writeFileSync(docFile(), '# Cells\n\nThey age well.\n\nThey lose the most when pushed.\n');
+  fs.writeFileSync(docFile(), words);
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   model = await startModel([]);
   mobius = await launch(`${origin}/paper`, { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_PAPERS_URL: origin } });
@@ -148,6 +149,8 @@ test('papers are found and cited at the cursor, and the reference list keeps its
   // The Word copy has the words.
   await barShare(shell).click();
   await shell.getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  // Mobius asks first about papers not looked up since they changed (second-look.md).
+  await shell.getByRole('dialog', { name: 'Before you share' }).getByRole('button', { name: 'Share anyway' }).click();
   await expect(shell.getByRole('status').filter({ hasText: 'Saved to Exports/Cells.docx' })).toBeVisible();
 
   // The last citation of a paper taken out, it leaves the list.
@@ -157,4 +160,48 @@ test('papers are found and cited at the cursor, and the reference list keeps its
   await expect(page.locator('.doc-ref')).toContainText('Whittingham');
   await expect(page.locator('.doc-cite')).toHaveText('[1, p. 4275]');
   await expect.poll(text).not.toContain('armand');
+});
+
+/** A paper in two columns, its passage on the second page's right-hand one. */
+async function cathodesPdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.TimesRoman);
+  const other = ['Many hosts were tried in turn, and few of', 'them were kept. The first was a sulfide', 'made by hand in small amounts. The cost', 'of each was written down at the time and', 'compared again a year afterwards.', 'Later work used larger cells for this.'];
+  const said = ['The voltage was held for one hour first.', 'Cells that are charged at a high rate lose', 'the most capacity, because lithium cannot', 'spread evenly through the cathode.', 'A slower rate gave no such loss.', 'We measured each cell four times.'];
+  for (let n = 1; n <= 3; n++) {
+    const page = doc.addPage([595, 842]);
+    if (n === 1) page.drawText('Lithium batteries and cathode materials', { x: 60, y: 780, size: 18, font });
+    for (const [x, lines] of [[60, other], [320, n === 2 ? said : other]] as const) lines.forEach((l, i) => page.drawText(l, { x, y: 720 - i * 14, size: 11, font }));
+  }
+  return doc.save();
+}
+
+test('a citation shows where the paper’s own PDF comes closest to the sentence, and whether the paper is real', async () => {
+  const ws = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(ws, 'pdf', 'Papers'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'pdf', 'Papers', 'Cathodes.pdf'), await cathodesPdf());
+  fs.mkdirSync(path.join(ws, 'papers'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'papers', 'library.json'), JSON.stringify([{ ...CATHODES, id: 'whittingham2004', custom: { file: 'pdf/Papers/Cathodes.pdf' } }]));
+  const { shell, page } = await start('# Cells\n\nThey age well.\n\nCells lose the most capacity when they are charged at a high rate [@whittingham2004]. Penguins swim faster than any of the other birds do [@whittingham2004].\n\nAs was said, “lithium cannot spread evenly through the cathode” [@whittingham2004].\n');
+  const cited = shell.getByRole('dialog', { name: 'Citation' });
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) for (const scheme of ['light', 'dark'] as const) { await shell.emulateMedia({ colorScheme: scheme }); await shell.waitForTimeout(400); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `cite-${name}-${scheme}.png`) }); } };
+  await page.locator('.doc-cite').nth(0).click();
+  await expect(cited.getByRole('img', { name: 'Page 2: Cells that are charged at a high rate lose the most capacity, because lithium cannot spread evenly through the cathode.' })).toBeVisible();
+  await expect(cited).toContainText('The closest passage in your PDF, on page 2');
+  // Whether it is real is asked only when pressed, and kept with the paper.
+  await expect(cited).not.toContainText('Real paper');
+  await cited.getByRole('button', { name: 'Check it’s a real paper' }).click();
+  await expect(cited).toContainText('Real paper, found at doi.org');
+  await shot('near');
+  await shell.keyboard.press('Escape');
+  await page.locator('.doc-cite').nth(1).click();
+  await expect(cited).toContainText('No passage in your PDF is close to this sentence. It may say it in other words');
+  await expect(cited).toContainText('Real paper, found at doi.org');
+  await expect(cited.getByRole('img')).toHaveCount(0);
+  await shell.keyboard.press('Escape');
+  await page.locator('.doc-cite').nth(2).click();
+  await expect(cited).toContainText('Your PDF says this word for word, on page 2');
+  await shot('quoted');
+  // The paper opens at that page.
+  await cited.getByRole('button', { name: 'Open paper' }).click();
+  await expect(shell.locator('.pdfViewer .page[data-page-number="2"]')).toBeInViewport({ ratio: 0.5, timeout: 15_000 });
 });

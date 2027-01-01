@@ -1,0 +1,20 @@
+/* A heading's unit, after its name (SheetUnits.tsx). */
+.sheet-unit { color: var(--muted); font-weight: var(--fw-regular, 400); }
+/* Two things that can't go together: words where a number would mean nothing. */
+.sheet-page .sheet-table td[data-units="mixed"] { color: var(--muted); font-style: italic; }
+.sheet-page .sheet-table td[data-units] { text-decoration: underline dotted var(--c-amber) 1.5px; text-underline-offset: 3px; }
+
+.ui-popover.sheet-units { box-sizing: border-box; width: 340px; max-width: calc(100vw - 16px); max-height: min(480px, 70vh); overflow-y: auto; padding: var(--sp-3) var(--sp-4); }
+.ui-popover.sheet-units:focus-visible { outline: none; }
+.sheet-units-head, .sheet-units-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: 36px; }
+.sheet-units-head h3 { margin: 0; font-size: inherit; font-weight: var(--fw-semibold); }
+.sheet-units-head span, .sheet-units-row > span:last-child { color: var(--muted); font-size: var(--fs-sm); }
+.sheet-units-row > span:last-child { text-align: right; }
+.sheet-units-row small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.sheet-units-row, .sheet-units-off, .sheet-units-note { border-top: 0.5px solid var(--hairline); }
+.sheet-units-row input { box-sizing: border-box; width: 110px; height: 28px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: var(--soft); color: var(--ink); font: inherit; text-align: right; }
+.sheet-units-note { margin: 0; padding: var(--sp-3) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+.sheet-units-off { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; }
+.sheet-units-off p { margin: 0; font-size: var(--fs-sm); }
+.sheet-units-off b { display: block; font-weight: var(--fw-medium); }
+.sheet-units-off button { flex: none; height: 28px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--soft); color: var(--ink); font: inherit; }

@@ -43,8 +43,8 @@ const setMode = async (mode: 'manual' | 'propose' | 'smart' | 'off') => {
 };
 const coreMode = async () => (await coreCall<{ mode: string }>(mobius!.app, 'permissions.mode', {})).mode;
 
-test('with approvals off (from before the three modes) the agent opens a site without asking but a click still asks; back to manual it asks again', async () => {
-  await start([callsTool('browser-open', { url: fixture.origin + '/second' }), says(['Opened.']), callsTool('browser-click', { text: 'More' }), says(['Clicked.']), callsTool('browser-tabs', {}), says(['Listed.'])]);
+test('with approvals off (from before the three modes) the agent opens a site without asking but sending something there still asks; back to manual it asks again', async () => {
+  await start([callsTool('browser-open', { url: fixture.origin + '/second' }), says(['Opened.']), callsTool('browser-commit', { site: fixture.origin, n: 1, control: 'Send', ask: 'Send it?' }), says(['Clicked.']), callsTool('browser-tabs', {}), says(['Listed.'])]);
   await expect.poll(coreMode).toBe('manual');
   await setMode('off');
   await expect.poll(coreMode).toBe('off');
@@ -52,9 +52,9 @@ test('with approvals off (from before the three modes) the agent opens a site wi
   await expect(log().locator('.msg.assistant')).toHaveText('Opened.');
   await expect(card()).toHaveCount(0);
   await say('click');
-  // Clicking in a page is a floor: it asks in every mode, Off too.
-  await expect(card()).toContainText('Needs you');
-  await card().getByRole('button', { name: 'Allow once' }).click();
+  // What can't be taken back on a page is a floor: it asks in every mode, Off too.
+  await expect(card()).toContainText('Send it?');
+  await card().getByRole('button', { name: 'Send' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Clicked.');
   await setMode('manual');
   await expect.poll(coreMode).toBe('manual');
@@ -129,16 +129,16 @@ test('with smart approvals a DENY asks the person, who can allow it once but nev
   await expect(log().locator('.msg.assistant').last()).toHaveText('Opened.');
 });
 
-test('in Act, clicking in a page is never left to the reviewer: it stops as Needs you, allow once only', async () => {
-  await start([callsTool('browser-click', { text: 'More' }), says(['Clicked.'])]);
+test('in Act, sending something on a page is never left to the reviewer: it stops for the person, allow once only', async () => {
+  await start([callsTool('browser-commit', { site: fixture.origin, n: 1, control: 'Send', ask: 'Send it?' }), says(['Clicked.'])]);
   await setMode('smart');
   await expect.poll(coreMode).toBe('smart');
   await say('click');
-  await expect(card()).toContainText('Needs you');
+  await expect(card()).toContainText('Send it?');
   await expect(card().getByRole('button', { name: 'Always allow' })).toHaveCount(0);
   // The reviewer was not asked: the only call to the model so far is the turn itself.
   expect(model!.requests).toHaveLength(1);
-  await card().getByRole('button', { name: 'Allow once' }).click();
+  await card().getByRole('button', { name: 'Send' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Clicked.');
 });
 
@@ -195,10 +195,9 @@ test('sign in once per task: a page that asks for a password stops as Needs you,
   await say('open the form');
   await card().getByRole('button', { name: 'Allow once' }).click();
   const signIn = shell().getByRole('group', { name: /^Sign in to 127\.0\.0\.1/ });
-  await expect(signIn).toContainText('Needs you');
+  await expect(signIn).toContainText('Sign in, and Mobius goes on');
   await expect(log().locator('.msg.assistant').last()).toHaveText('I need you to sign in.');
-  await signIn.getByRole('button', { name: 'Sign in' }).click();
-  await signIn.getByRole('button', { name: 'Done, I signed in' }).click();
+  await signIn.getByRole('button', { name: 'I’m in' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Carrying on.');
   const line = shell().getByRole('status').filter({ hasText: /Signed in to 127\.0\.0\.1.* for this task/ });
   await expect(line).toBeVisible();
