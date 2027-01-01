@@ -15,7 +15,8 @@ As Gmail's conversation view groups them
 - **Opening a row opens its latest message.** The earlier messages of the conversation, your sent replies included, sit
   folded above it, one line each (who, their first words, when). A click opens one in place; another folds it.
 - **Done (E) and Later (H) act on the whole conversation** in the list, as Superhuman's do, and Undo puts back all of
-  it. The arrows and J and K move from conversation to conversation.
+  it. The arrows and J and K move from conversation to conversation. The arrows pressed on a row keep the
+  keyboard there; in the message being read they scroll it.
 
 ## One list, with the Desk on
 
