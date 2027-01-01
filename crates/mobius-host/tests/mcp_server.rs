@@ -2,8 +2,8 @@
 //! Another app using Mobius's workspace over MCP, as the person allowed in Settings.
 use std::sync::{Arc, Mutex};
 
-use mobius_host::mcp_server::McpServer;
-use mobius_host::secrets::MemorySecrets;
+use mobius_host::assistant::mcp_server::McpServer;
+use mobius_host::sign_in::secrets::MemorySecrets;
 use serde_json::{Value, json};
 
 fn call(url: &str, token: &str, body: &Value) -> Value {

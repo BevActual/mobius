@@ -1,7 +1,7 @@
 # App guides for the agent
 
 Each file here is a longer guide to one app's files, which the agent reads only when it needs it. The short guide
-sent with every turn (`crates/mobius-host/src/workspace_guide.rs`) points to them; the agent reads one with
+sent with every turn (`crates/mobius-host/src/assistant/workspace_guide.rs`) points to them; the agent reads one with
 `skills.read` and the name `app:<file name>` (for example `app:music` reads `music.md`).
 
 The files are built into Mobius, so a change here ships with the next build. Each app's lead owns its file. To add

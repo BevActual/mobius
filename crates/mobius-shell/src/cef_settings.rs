@@ -1,4 +1,4 @@
-//! The Browser's settings (mobius_host::browser_settings) in Chromium's profile, on disk: written into the profile's
+//! The Browser's settings (mobius_host::apps::browser::browser_settings) in Chromium's profile, on disk: written into the profile's
 //! Preferences file before Chromium starts, and the person's cookies, site data and cached files removed while Chromium
 //! is not running (clear on exit; Clear browsing data before Chromium has started).
 #![cfg_attr(not(windows), allow(dead_code))]

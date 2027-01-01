@@ -4,7 +4,7 @@ import { freshShotId, isCard, type Cut, type Shape, type Shot } from './cut-form
 
 /**
  * Make a shot in Video: what is asked for, the shots being made and made, and trying one in the film. The core asks the
- * service and waits for it (crates/mobius-host/src/shots.rs), so a shot arrives even when Mobius was closed meanwhile.
+ * service and waits for it (crates/mobius-host/src/making/shots.rs), so a shot arrives even when Mobius was closed meanwhile.
  */
 export type ShotFrom = 'words' | 'picture' | 'join';
 export interface ShotForm { words: string; from: ShotFrom; seconds: number; sound: boolean; count: number; /** The picture it starts on. */ picture: { dataUrl: string; name: string } | null }

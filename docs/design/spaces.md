@@ -66,7 +66,7 @@ The Browser's own spaces are linked to these spaces: a space holds pages and doc
 ## Mobius knows the space
 
 Each turn in one of a space's threads (a chat begun on its Home or beside one of its documents), Mobius is told what
-the space holds, next to what its memory page says (`space_context` in `crates/mobius-host/src/projects.rs`):
+the space holds, next to what its memory page says (`space_context` in `crates/mobius-host/src/spaces/projects.rs`):
 
 - what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
 - each thing it holds, by name and app, with the place its tools read it at (`docs/…`, `notes/…`, `slides/…`,

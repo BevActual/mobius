@@ -34,7 +34,7 @@ export function linkAddress(typed: string): string | null {
 /**
  * The message as it will read: bold, italic, links and lists shown as they go out, typed with the usual keys
  * (Ctrl+B, Ctrl+I, Ctrl+Shift+8 and 7) or the Draft tab. It is kept as Markdown, which the host sends as HTML beside
- * the plain text (crates/mobius-host/src/mail/rich.rs). `value` is only what the person writes: a signature or quote
+ * the plain text (crates/mobius-host/src/apps/mail/rich.rs). `value` is only what the person writes: a signature or quote
  * stays outside (mail-body.ts).
  */
 /** Which formatting the caret is in, for the Draft tab's buttons to show pressed. */

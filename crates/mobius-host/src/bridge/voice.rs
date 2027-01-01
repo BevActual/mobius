@@ -4,17 +4,17 @@ use super::*;
 impl Bridge {
     /// Whether the listening model chosen is the one on this computer.
     pub(super) fn hears_here(&self) -> bool {
-        lock(&self.preferences).get()["hearingModel"].as_str().is_some_and(|c| c.split_once('|').is_some_and(|(id, _)| id == crate::hearing::HERE.0))
+        lock(&self.preferences).get()["hearingModel"].as_str().is_some_and(|c| c.split_once('|').is_some_and(|(id, _)| id == crate::sound::hearing::HERE.0))
     }
 
     /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     pub(super) fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let kept = lock(&self.preferences).get();
-        let (id, model) = kept["hearingModel"].as_str().and_then(|c| c.split_once('|')).ok_or(crate::hearing::NO_LISTENER)?;
-        if id == crate::hearing::OWN {
+        let (id, model) = kept["hearingModel"].as_str().and_then(|c| c.split_once('|')).ok_or(crate::sound::hearing::NO_LISTENER)?;
+        if id == crate::sound::hearing::OWN {
             return Ok((kept["hearingUrl"].as_str().unwrap_or("").to_owned(), None, model.to_owned()));
         }
-        let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
+        let provider = crate::model::providers::find(id).ok_or("The listening model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
             return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, AI services.", provider.name));
@@ -33,15 +33,15 @@ impl Bridge {
         let model = if model.is_empty() { "whisper-1".to_owned() } else { model };
         let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Voice.", "setup": true });
         let mut device_unset = None;
-        for with in crate::voice::order(&first, &fallback) {
+        for with in crate::sound::voice::order(&first, &fallback) {
             let got = match with {
                 "chat" => self.agent.transcribe(bytes, mime, &model),
                 // The window sends a 16 kHz WAV when this is the choice; anything else comes back with `wav` so it
                 // converts the recording and asks again.
                 "device" => self.device_voice.transcribe(bytes, &self.listener_used(), meeting),
-                "local" => crate::voice::transcribe_local(&url, &model, bytes, mime),
+                "local" => crate::sound::voice::transcribe_local(&url, &model, bytes, mime),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
-                    (Some(key), Some(base)) => crate::voice::transcribe_elevenlabs(&base, &key, &model, bytes, mime),
+                    (Some(key), Some(base)) => crate::sound::voice::transcribe_elevenlabs(&base, &key, &model, bytes, mime),
                     _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to listen with it.", "setup": true }),
                 },
                 _ => continue,
@@ -67,7 +67,7 @@ impl Bridge {
     pub(super) fn listen_model(&self, asked: Option<&str>) -> String {
         let saved = lock(&self.preferences).get()["listenModel"].as_str().unwrap_or("").to_owned();
         let model = asked.filter(|m| !m.is_empty()).map_or(saved, str::to_owned);
-        if model.is_empty() { crate::voice_local::DEFAULT_MODEL.to_owned() } else { model }
+        if model.is_empty() { crate::sound::voice_local::DEFAULT_MODEL.to_owned() } else { model }
     }
 
     /// The model that writes a recording down: the one chosen, or, when that isn't set up yet, one that is.
@@ -81,8 +81,8 @@ impl Bridge {
     pub(super) fn warm_voice(&self) -> Value {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
-        let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listener_used());
-        let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
+        let listen = crate::sound::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listener_used());
+        let speak = crate::sound::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         self.device_voice.set_tune(&prefs["speakTune"]);
@@ -91,7 +91,7 @@ impl Bridge {
             let voice = Arc::clone(&self.device_voice);
             let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref(), speed));
         }
-        if crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"studio") {
+        if crate::sound::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"studio") {
             self.warm_studio();
         }
         // Talking has begun, so the model on this computer that may answer loads too, when it rests.
@@ -125,14 +125,14 @@ impl Bridge {
     }
 
     pub(super) fn speak(&self, text: &str) -> Value {
-        let text: String = text.trim().chars().take(crate::voice::MAX_SPEAK_CHARS).collect();
+        let text: String = text.trim().chars().take(crate::sound::voice::MAX_SPEAK_CHARS).collect();
         if text.is_empty() {
             return failed("There is nothing to read.");
         }
         let prefs = lock(&self.preferences).get();
-        let text = crate::voice::say_as(&text, &prefs["speakSayAs"]);
+        let text = crate::sound::voice::say_as(&text, &prefs["speakSayAs"]);
         // Tags ([laugh], [pause]) are for Mobius's own voice; every other speaker gets the words alone.
-        let plain = crate::voice_local::without_tags(&text);
+        let plain = crate::sound::voice_local::without_tags(&text);
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model, voice) = (s("speakWith"), s("speakFallback"), s("speakUrl"), s("speakModel"), s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
@@ -140,9 +140,9 @@ impl Bridge {
         self.device_voice.set_tune(&prefs["speakTune"]);
         self.device_voice.set_check(prefs["speakCheck"].as_bool().unwrap_or(true), &self.listener_used());
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Voice.", "setup": true });
-        let order = crate::voice::order(&first, &fallback);
+        let order = crate::sound::voice::order(&first, &fallback);
         let alone = order.len() == 1;
-        let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&plain) {
+        let studio_wav = |studio: &crate::sound::sound_local::DeviceSound| match studio.speak(&plain) {
             Ok(wav) => {
                 use base64::Engine as _;
                 json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav)) })
@@ -164,9 +164,9 @@ impl Bridge {
                     studio_loading = true;
                     continue;
                 }
-                "local" => crate::voice::speak_local(&url, &model, &voice, &plain, speed),
+                "local" => crate::sound::voice::speak_local(&url, &model, &voice, &plain, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
-                    (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &plain, speed),
+                    (Some(key), Some(base)) => crate::sound::voice::speak_elevenlabs(&base, &key, &model, &voice, &plain, speed),
                     _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to speak with it.", "setup": true }),
                 },
                 _ => continue,
@@ -217,7 +217,7 @@ impl Bridge {
             "chat" => {
                 let base = self.agent.base_url();
                 let lower = base.to_ascii_lowercase();
-                let cannot = crate::providers::SUBSCRIPTIONS.iter().any(|s| s.address.eq_ignore_ascii_case(&base))
+                let cannot = crate::model::providers::SUBSCRIPTIONS.iter().any(|s| s.address.eq_ignore_ascii_case(&base))
                     || lower.contains("anthropic.com")
                     || self.providers.id_for_address(&base) == Some("llamacpp");
                 if base.is_empty() {

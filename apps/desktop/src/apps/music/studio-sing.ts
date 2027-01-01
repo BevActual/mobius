@@ -1,6 +1,6 @@
 /**
  * Sing (docs/design/voice-designer.md, "Voice instrument in Music"): a MIDI clip's notes sung to a line of lyrics by
- * SoulX-Singer on this computer (crates/mobius-host/src/sing.rs), one word a note. The sung part goes on a new audio
+ * SoulX-Singer on this computer (crates/mobius-host/src/apps/music/sing.rs), one word a note. The sung part goes on a new audio
  * track under the clip's, where the clip is, and the clip is muted, as Change voice does.
  */
 import { MOBIUS_VOICE, NANO_BASE_VOICES, type MyVoice, type SpeakTune } from '@mobius/shared';
@@ -43,7 +43,7 @@ export function wordsOnNotes(notes: readonly SungNote[], lyrics: string): SungNo
 /** How many words the lyrics give: one a note, `-` or `_` holding the word before. */
 export const lyricWords = (lyrics: string): number => lyrics.split(/\s+/).filter(Boolean).length;
 
-/** A voice Mobius speaks in, made a singer (crates/mobius-host/src/singer.rs). `label` is said in the list, `short` in names. */
+/** A voice Mobius speaks in, made a singer (crates/mobius-host/src/apps/music/singer.rs). `label` is said in the list, `short` in names. */
 export interface Singer { id: string; label: string; short: string; singer: { voice: string; tune: SpeakTune } }
 
 /** Every voice that can sing: the ones made here first, newest first, then Mobius's own. Only its own voice family can, so another service's voice is left out. */

@@ -55,14 +55,14 @@ impl Bridge {
     /// Sign in to OpenRouter at this pretend site. Does nothing unless the test hooks are on.
     pub fn use_openrouter_for_tests(&self, site: &str) {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
-            *lock(&self.key_sign_in) = Arc::new(crate::key_sign_in::KeySignIn::new(site));
+            *lock(&self.key_sign_in) = Arc::new(crate::sign_in::key_sign_in::KeySignIn::new(site));
         }
     }
 
     /// Sign in to Hugging Face at this pretend site, with this client id. Does nothing unless the test hooks are on.
     pub fn use_hugging_face_for_tests(&self, site: &str, client_id: &str) {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
-            *lock(&self.hf_sign_in) = Arc::new(crate::device_sign_in::DeviceSignIn::new("Hugging Face", site, client_id, crate::device_sign_in::HUGGING_FACE_SCOPES).polling_every(std::time::Duration::from_millis(200)));
+            *lock(&self.hf_sign_in) = Arc::new(crate::sign_in::device_sign_in::DeviceSignIn::new("Hugging Face", site, client_id, crate::sign_in::device_sign_in::HUGGING_FACE_SCOPES).polling_every(std::time::Duration::from_millis(200)));
         }
     }
 
@@ -81,7 +81,7 @@ impl Bridge {
 
     /// Where Antigravity's progress goes: through the same door as the core's, so a turn is checkpointed, noticed and
     /// shown like Mobius's own. Before the bridge is shared it goes straight to the window.
-    pub(super) fn antigravity_notify(&self) -> crate::antigravity::Notify {
+    pub(super) fn antigravity_notify(&self) -> crate::model::antigravity::Notify {
         let (me, emit) = (self.me.get().cloned(), self.emit.clone());
         Arc::new(move |method: &str, params: &Value| match me.as_ref().and_then(std::sync::Weak::upgrade) {
             Some(bridge) => bridge.on_core_notification(method, params),
@@ -95,10 +95,10 @@ impl Bridge {
 
     /// How an Antigravity conversation reaches the rest of Mobius: its progress, the core (which decides each call to
     /// Mobius's tools), and the application's tools themselves.
-    pub(super) fn antigravity_links(&self) -> crate::antigravity::Links {
+    pub(super) fn antigravity_links(&self) -> crate::model::antigravity::Links {
         let core = self.core.clone();
         let me = self.me.get().cloned();
-        crate::antigravity::Links {
+        crate::model::antigravity::Links {
             notify: self.antigravity_notify(),
             core: Arc::new(move |method: &str, params: Value| core.call(method, params, Duration::from_secs(30)).map_err(|e| match e {
                 crate::process::CallError::Rpc(e) => e.message,
@@ -116,7 +116,7 @@ impl Bridge {
     pub(super) fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
         // The model picked now decides, so picking another model moves an Antigravity chat off Antigravity (its
         // quota or failures no longer stop the chat). Only a turn Antigravity is still working on stays with it.
-        self.antigravity.working(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::providers::ANTIGRAVITY_ADDRESS))
+        self.antigravity.working(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::model::providers::ANTIGRAVITY_ADDRESS))
     }
 
     pub fn use_copilot_for_tests(&self, site: &str, client_id: &str, command: &Path) {
@@ -127,9 +127,9 @@ impl Bridge {
     }
 
     /// Use Google Drive at this pretend Google, as this app. Does nothing unless the test hooks are on.
-    pub fn use_google_drive_for_tests(&self, app: crate::google_drive::App, at: crate::google_drive::Endpoints) {
+    pub fn use_google_drive_for_tests(&self, app: crate::apps::files::google_drive::App, at: crate::apps::files::google_drive::Endpoints) {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
-            *lock(&self.google_drive) = Arc::new(crate::google_drive::GoogleDrive::new(Some(app), at, self.secrets.clone(), &self.data_dir.join("google-drive.json")));
+            *lock(&self.google_drive) = Arc::new(crate::apps::files::google_drive::GoogleDrive::new(Some(app), at, self.secrets.clone(), &self.data_dir.join("google-drive.json")));
         }
     }
 
@@ -156,7 +156,7 @@ impl Bridge {
                 Ok(json!({ "ok": true }))
             }
             "signIn" => {
-                let apps: Vec<crate::identities::App> = args.first().and_then(|a| a.get("apps")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter_map(crate::identities::App::parse).collect()).unwrap_or_default();
+                let apps: Vec<crate::sign_in::identities::App> = args.first().and_then(|a| a.get("apps")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter_map(crate::sign_in::identities::App::parse).collect()).unwrap_or_default();
                 let emit = self.emit.clone();
                 let done: Arc<dyn Fn(Result<Value, String>) + Send + Sync> = Arc::new(move |kept: Result<Value, String>| match kept {
                     Ok(done) => {
@@ -190,7 +190,7 @@ impl Bridge {
     }
 
     pub(super) fn google_drive_call(&self, method: &str, args: &[Value]) -> Value {
-        use crate::google_drive::CHANGED;
+        use crate::apps::files::google_drive::CHANGED;
         let google = lock(&self.google_drive).clone();
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let emit = self.emit.clone();
@@ -211,7 +211,7 @@ impl Bridge {
             "linkOf" => Ok(text(0).and_then(|p| google.link_of(p)).map_or(Value::Null, |l| json!(l))),
             "forget" => text(0).ok_or_else(|| "Which file?".to_owned()).and_then(|p| google.forget(p)).map(|()| json!({ "ok": true })),
             "saveBack" => text(0).ok_or_else(|| "Which file?".to_owned()).and_then(|path| {
-                let bytes = self.workspace.read_file(path, crate::drives::MAX_FILE)?;
+                let bytes = self.workspace.read_file(path, crate::apps::files::drives::MAX_FILE)?;
                 let link = google.save_back(path, &bytes)?;
                 emit("mobius:google-drive-changed", json!({ "saved": link }));
                 Ok(json!({ "ok": true, "link": link }))
@@ -239,11 +239,11 @@ impl Bridge {
     /// Sign in to ChatGPT at this pretend OpenAI. Does nothing unless the test hooks are on.
     pub fn use_chatgpt_for_tests(&self, issuer: &str) {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
-            *lock(&self.chatgpt) = Arc::new(crate::chatgpt::ChatGpt::new(issuer, &format!("{}/v1", issuer.trim_end_matches('/')), self.secrets.clone()));
+            *lock(&self.chatgpt) = Arc::new(crate::sign_in::chatgpt::ChatGpt::new(issuer, &format!("{}/v1", issuer.trim_end_matches('/')), self.secrets.clone()));
         }
     }
 
-    pub(super) fn chatgpt_call(&self, method: &str, sub: &crate::providers::Subscription, model: Option<&str>) -> Value {
+    pub(super) fn chatgpt_call(&self, method: &str, sub: &crate::model::providers::Subscription, model: Option<&str>) -> Value {
         let chatgpt = lock(&self.chatgpt).clone();
         let active = self.agent.base_url().eq_ignore_ascii_case(sub.address);
         match method {
@@ -272,7 +272,7 @@ impl Bridge {
                 json!({ "ok": true })
             }
             // The account's own list when OpenAI gives it, else the usual ones.
-            "models" => json!({ "ok": true, "models": chatgpt.models().unwrap_or_else(|_| crate::providers::CHATGPT_MODELS.iter().map(|(id, _)| (*id).to_owned()).collect()) }),
+            "models" => json!({ "ok": true, "models": chatgpt.models().unwrap_or_else(|_| crate::model::providers::CHATGPT_MODELS.iter().map(|(id, _)| (*id).to_owned()).collect()) }),
             "use" => {
                 let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) else { return failed("Choose a model.") };
                 if model.len() > 100 || !model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':' | '/')) {
@@ -288,7 +288,7 @@ impl Bridge {
     }
 
     /// Google Antigravity in Settings: whether its CLI is here and signed in, its sign-in, and using it.
-    pub(super) fn antigravity_call(&self, method: &str, sub: &crate::providers::Subscription) -> Value {
+    pub(super) fn antigravity_call(&self, method: &str, sub: &crate::model::providers::Subscription) -> Value {
         match method {
             "accountStatus" => {
                 let mut status = mobius_claude::antigravity::status(self.antigravity.command().as_deref());
@@ -326,7 +326,7 @@ impl Bridge {
         }
     }
 
-    pub(super) fn copilot_call(&self, method: &str, sub: &crate::providers::Subscription, model: Option<&str>) -> Value {
+    pub(super) fn copilot_call(&self, method: &str, sub: &crate::model::providers::Subscription, model: Option<&str>) -> Value {
         let active = self.agent.base_url().eq_ignore_ascii_case(sub.address);
         let command = lock(&self.copilot_command).clone();
         match method {
@@ -380,7 +380,7 @@ impl Bridge {
 
     /// Sign in to a subscription: its own app's sign-in, in a window of its own. Mobius never handles the account.
     pub(super) fn sign_in(&self, id: &str) -> Value {
-        if crate::providers::find_subscription(id).is_none() {
+        if crate::model::providers::find_subscription(id).is_none() {
             return failed("That is not a plan Mobius can sign in to.");
         }
         let command = lock(&self.claude_command).clone();
@@ -436,7 +436,7 @@ impl Bridge {
 
     pub fn mcp_status(&self) -> Value {
         let mut status = self.mcp.status();
-        let listed = crate::mcp::configured(&self.data_dir.join("mcp.json"));
+        let listed = crate::assistant::mcp::configured(&self.data_dir.join("mcp.json"));
         let names = |key: &str, field: Option<&str>| -> Vec<String> {
             status[key].as_array().map(|a| a.iter().filter_map(|v| field.map_or(v.as_str(), |f| v[f].as_str()).map(str::to_owned)).collect()).unwrap_or_default()
         };

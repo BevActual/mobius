@@ -49,7 +49,7 @@ env:
   # SoulX-Singer's voice conversion as audio.cpp's GGUF (sound-models.yml lists the files to pin).
   SINGER_SVC_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-SVC-GGUF/soulx-singer-svc-q8_0.gguf
   # SoulX-Singer's singing model, and its English example singer (Soul-AILab/SoulX-Singer, Apache-2.0), as Mobius pins
-  # them (crates/mobius-host/src/sound_local.rs).
+  # them (crates/mobius-host/src/sound/sound_local.rs).
   SINGER_SVS_MODEL: https://huggingface.co/audio-cpp/SoulX-Singer-GGUF/resolve/ded36295f789661e590e4bf6ad49a25470cf830d/SoulX-Singer-GGUF/soulx-singer-q8_0.gguf
   SINGER_EXAMPLE: https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio
   # Read 2026-12-24. Only HOT-Step CPP's MOSS-Music header files are used, with GGML itself rather than its fork.
@@ -57,7 +57,7 @@ env:
   HOTSTEP_SHA: c826bc0a45dd716a4802e087b4a358733364e42b
   GGML_REPO: ggml-org/ggml
   GGML_SHA: 1b7fc2e968acd728a254926a97e673ce375e0942
-  # MOSS-Music as Mobius pins it (crates/mobius-host/src/sound_local.rs), for the check below.
+  # MOSS-Music as Mobius pins it (crates/mobius-host/src/sound/sound_local.rs), for the check below.
   LISTEN_EARS: https://huggingface.co/scragnog/MOSS-Music-8B-Instruct-GGUF/resolve/9fe86435bd542bf29cbf4984e9e0ab0ea8ca7e00/moss-aud-f16.gguf
   LISTEN_MODEL: https://huggingface.co/nerualdreming/MOSS-Music-8B-Instruct-GGUF/resolve/0b4eac01086c26baf93238aa8b142ec07b3ae56d/moss-lm-q4_k_m.gguf
   CUDA_VERSION: 12.4.1
@@ -126,7 +126,7 @@ jobs:
             --threads "$(nproc)" --audio take.wav --voice-ref voice.wav --request-option num_steps=8 \
             --request-option seed=1 --out changed.wav --log 2>&1 | tail -20
           python3 -I "$GITHUB_WORKSPACE/scripts/check-singer.py" check changed.wav 24000 4
-      # audiocpp_cli sings Mobius's own score (scripts/sing-check-target.json, as crates/mobius-host/src/sing.rs writes
+      # audiocpp_cli sings Mobius's own score (scripts/sing-check-target.json, as crates/mobius-host/src/apps/music/sing.rs writes
       # it) in the example singer's voice, on the CPU: a 24 kHz file as long as the score.
       - name: Sing a score
         working-directory: ${{ runner.temp }}/src

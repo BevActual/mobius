@@ -1,7 +1,7 @@
 /**
  * The Singer card of a sung clip (docs/design/voice-designer.md, "Singers"): who can sing and how each is drawn, where
  * each sings best, singing the part again or only a few of its words, and the tries to choose between. The screen is
- * StudioSinger.tsx; the singing is crates/mobius-host/src/sing.rs.
+ * StudioSinger.tsx; the singing is crates/mobius-host/src/apps/music/sing.rs.
  */
 import { MOBIUS_VOICE, type MyVoice, type SpeakTune } from '@mobius/shared';
 import { noteName, type ArrangeClip, type Song, type Sung, type TrackColour } from './song-format';
@@ -71,7 +71,7 @@ function blended(print: VoicePrint | undefined, tune: SpeakTune): VoicePrint | u
   return print && other && tune.blend ? mixPrints(print, other, tune.blend.amount) : print;
 }
 
-/** Where a singer sings best, as crates/mobius-host/src/singer.rs has it (a little over where it talks); null when not known. */
+/** Where a singer sings best, as crates/mobius-host/src/apps/music/singer.rs has it (a little over where it talks); null when not known. */
 export function reachOf(card: Pick<SingerCard, 'print' | 'tune'> | null): { from: number; to: number } | null {
   if (!card?.print) return null;
   const middle = card.print.at + (card.tune?.pitch ?? 0) + 6;

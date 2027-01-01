@@ -9,7 +9,7 @@ import { shapeOf } from './scene-modifiers';
 
 /**
  * Make a model, in 3D: a photo, a drawing or a few sides of one thing turned into a shape with its colors, on this
- * computer (crates/mobius-host/src/model_make.rs). Words, or a change to the picture, first become a picture. The takes
+ * computer (crates/mobius-host/src/apps/three_d/model_make.rs). Words, or a change to the picture, first become a picture. The takes
  * stay with the scene's files until one is kept or they are discarded.
  */
 export const SIDES = [{ value: 'front', label: 'Front' }, { value: 'left', label: 'Left' }, { value: 'back', label: 'Back' }, { value: 'right', label: 'Right' }] as const;

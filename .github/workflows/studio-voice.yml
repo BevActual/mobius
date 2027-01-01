@@ -5,7 +5,7 @@
 # their SHA-256s, so a changed upstream file or a wrong result stops the run before anything is published.
 #
 # GitHub keeps a release file to 2 GiB, so the main file is published in two parts; Mobius joins them and checks the
-# whole (crates/mobius-host/src/sound_local.rs). The voice the model speaks in (ref.wav, made by MOSS itself, no real
+# whole (crates/mobius-host/src/sound/sound_local.rs). The voice the model speaks in (ref.wav, made by MOSS itself, no real
 # person's) is added beside them from Andrew's PC. A published file is never replaced.
 #
 # Run it by hand (Actions > Studio voice > Run workflow), once.

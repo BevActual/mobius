@@ -30,7 +30,7 @@ The terms decide how this is built. The Copilot route (`crates/mobius-claude/src
 ## How it works
 
 - **Settings.** In **Settings › Gateways**, Google Antigravity is a plan row like Claude's. Choosing it routes new messages in the Mobius panel to Antigravity.
-- **The session.** Each conversation is one `agy acp` process with one ACP session, started in the Mobius workspace (`crates/mobius-claude/src/antigravity.rs`, `crates/mobius-host/src/antigravity.rs`). Antigravity runs its own loop with its own tools.
+- **The session.** Each conversation is one `agy acp` process with one ACP session, started in the Mobius workspace (`crates/mobius-claude/src/antigravity.rs`, `crates/mobius-host/src/model/antigravity.rs`). Antigravity runs its own loop with its own tools.
 - **No files or terminal from Mobius.** Mobius offers no file or terminal access of its own (ACP `fs` and `terminal` are off).
 - **Sign-in.** The CLI keeps the sign-in. Mobius checks it only by asking the CLI for a session.
 - **What reaches the window.** Answer text, steps, plans and the end of a turn arrive the same way as from Mobius's own agent. So each turn is checkpointed and can be reviewed and undone.

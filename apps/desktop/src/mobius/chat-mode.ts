@@ -7,7 +7,7 @@ import type { ApprovalModeChoice } from '@mobius/shared';
  * with Go ahead as Show me first whose turns are kept at once.
  */
 export type SharedMode = 'agent' | 'ask' | 'plan' | 'research';
-/** An app's own mode: a preset whose instructions the host holds (crates/mobius-host/src/agent.rs, APP_MODES). */
+/** An app's own mode: a preset whose instructions the host holds (crates/mobius-host/src/assistant/agent.rs, APP_MODES). */
 export type AppModeId = 'triage' | 'review' | 'analyse' | 'debug';
 export type ChatMode = SharedMode | AppModeId;
 

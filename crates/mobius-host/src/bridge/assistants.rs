@@ -13,7 +13,7 @@ impl Bridge {
             let bots: Vec<(String, String)> = lock(&self.bots).all().iter().map(|b| (b.id.clone(), b.name.clone())).collect();
             let (accounts, emit) = (Arc::clone(&self.messages), self.emit.clone());
             std::thread::spawn(move || {
-                match accounts.sync_space_members(&bots, &|user, password| crate::homeserver::register(&url, &token, user, password)) {
+                match accounts.sync_space_members(&bots, &|user, password| crate::apps::messages::homeserver::register(&url, &token, user, password)) {
                     Ok(()) => emit("mobius:messages-changed", json!({ "account": null, "channel": null })),
                     Err(error) => eprintln!("[space] the agents' membership wasn't brought up to date: {error}"),
                 }
@@ -23,7 +23,7 @@ impl Bridge {
 
     /// What the person wrote in an agent's room in the local space goes to that agent, in its own conversation (seen in
     /// Agents like any other); the answer comes back to the room when the turn ends.
-    pub(super) fn ask_member(&self, member: &crate::messages::Member, text: &str) {
+    pub(super) fn ask_member(&self, member: &crate::apps::messages::messages::Member, text: &str) {
         let Some(request) = agent::parse_send(&json!({ "conversation": member.conversation, "text": text })) else {
             return;
         };
@@ -45,16 +45,16 @@ impl Bridge {
         if !self.messages.is_matrix(account) {
             return Err("Mobius answers in Matrix conversations only.".into());
         }
-        let ask = crate::room_ask::asks_mobius(ask).unwrap_or(ask).trim();
+        let ask = crate::apps::messages::room_ask::asks_mobius(ask).unwrap_or(ask).trim();
         if ask.is_empty() {
             return Err("Say what Mobius should do.".into());
         }
         let root = thread.or(about).ok_or("Mobius answers in a thread: say which message asked.")?;
-        let history = self.messages.history(account, room, None, thread, crate::room_ask::CONTEXT_MESSAGES)?;
+        let history = self.messages.history(account, room, None, thread, crate::apps::messages::room_ask::CONTEXT_MESSAGES)?;
         let messages = history.as_array().cloned().unwrap_or_default();
         let asker = messages.iter().rev().find(|m| m.pointer("/author/me") == Some(&json!(true))).and_then(|m| m.pointer("/author/name")).and_then(Value::as_str).unwrap_or("the person who asked").to_owned();
-        let conversation = crate::schedules::conversation_for_run(None);
-        let text = crate::room_ask::prompt(ask, &asker, &messages);
+        let conversation = crate::assistant::schedules::conversation_for_run(None);
+        let text = crate::apps::messages::room_ask::prompt(ask, &asker, &messages);
         let request = agent::parse_send(&json!({ "conversation": conversation, "text": text })).ok_or("That can't be sent to Mobius.")?;
         self.mark_before(&conversation, ask, "before an ask from Messages");
         lock(&self.room_turns).insert(conversation.clone(), RoomTurn { account: account.to_owned(), room: room.to_owned(), thread: root.to_owned(), asker, last: String::new() });

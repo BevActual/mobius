@@ -32,7 +32,7 @@ fn stopped(why: &str, message: &str) -> Value {
 }
 
 /// Whether another `calls` may be made, or what to say when they may not.
-fn within(month: &crate::usage::Spent, today: &crate::usage::Spent, calls: usize, stop: f64) -> Result<(), Value> {
+fn within(month: &crate::model::usage::Spent, today: &crate::model::usage::Spent, calls: usize, stop: f64) -> Result<(), Value> {
     if month.usd >= stop {
         return Err(stopped("month", &format!("It has reached the ${stop} it stops at this month.")));
     }
@@ -44,7 +44,7 @@ fn within(month: &crate::usage::Spent, today: &crate::usage::Spent, calls: usize
 
 impl Bridge {
     /// This month's calls, and today's.
-    fn foresight_spent(&self) -> (crate::usage::Spent, crate::usage::Spent) {
+    fn foresight_spent(&self) -> (crate::model::usage::Spent, crate::model::usage::Spent) {
         let now = chrono::Local::now();
         let (day, first) = (now.format("%Y-%m-%d").to_string(), now.format("%Y-%m-01").to_string());
         let prices = self.prices.prices();
@@ -61,14 +61,14 @@ impl Bridge {
             // What the models being looked at cost, for the month's estimate in Settings and on Home.
             "prices" => {
                 // The person's own server is priced by where it is: nothing on this computer.
-                let own = crate::usage::gateway_of(&self.agent.base_url(), &self.providers);
+                let own = crate::model::usage::gateway_of(&self.agent.base_url(), &self.providers);
                 let asked: Vec<(&str, &str, &str)> = arg(0).as_array().into_iter().flatten().filter_map(Value::as_str).take(20)
                     .map(|m| {
                         let (gateway, model) = m.split_once('|').unwrap_or((m, ""));
                         (m, if gateway == "server" { own.as_str() } else { gateway }, model)
                     })
                     .collect();
-                if self.fetch_prices && self.prices.stale() && asked.iter().any(|(_, gateway, _)| crate::usage::is_priced(gateway)) {
+                if self.fetch_prices && self.prices.stale() && asked.iter().any(|(_, gateway, _)| crate::model::usage::is_priced(gateway)) {
                     self.prices.refresh();
                 }
                 let prices = self.prices.prices();
@@ -91,8 +91,8 @@ impl Bridge {
     /// the schema.
     fn foresight_ask(&self, request: &Value) -> Value {
         let Some(step) = request["step"].as_str().and_then(step) else { return failed("That step is not known.") };
-        let asks: Vec<crate::ask_each::Ask> = request["items"].as_array().into_iter().flatten()
-            .filter_map(|i| Some(crate::ask_each::Ask { id: i["id"].as_str()?.to_owned(), prompt: i["prompt"].as_str()?.to_owned() }))
+        let asks: Vec<crate::assistant::ask_each::Ask> = request["items"].as_array().into_iter().flatten()
+            .filter_map(|i| Some(crate::assistant::ask_each::Ask { id: i["id"].as_str()?.to_owned(), prompt: i["prompt"].as_str()?.to_owned() }))
             .collect();
         if asks.is_empty() {
             return json!({ "ok": true, "answers": [] });
@@ -114,7 +114,7 @@ impl Bridge {
             return refused;
         }
         lock(&self.sent_from).insert(APP.to_owned(), APP.to_owned());
-        let job = crate::ask_each::Job {
+        let job = crate::assistant::ask_each::Job {
             conversation: APP.to_owned(),
             system: request["system"].as_str().unwrap_or("").to_owned(),
             asks,
@@ -138,7 +138,7 @@ impl Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usage::Spent;
+    use crate::model::usage::Spent;
 
     #[test]
     fn it_stops_at_the_months_dollars_and_the_days_calls() {

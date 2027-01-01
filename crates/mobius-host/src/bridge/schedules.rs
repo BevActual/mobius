@@ -4,10 +4,10 @@ use super::*;
 impl Bridge {
     /// Tells the core about the tools this application runs. Called each time the core becomes ready.
     /// Starts one scheduled request: a new conversation, reviewable like any turn. Says which conversation it is.
-    pub(super) fn run_schedule(&self, schedule: &crate::schedules::Schedule) -> Value {
+    pub(super) fn run_schedule(&self, schedule: &crate::assistant::schedules::Schedule) -> Value {
         // An agent that was removed since: the run is Mobius's own.
         let bot = schedule.bot.as_deref().filter(|b| lock(&self.bots).get(b).is_some());
-        let conversation = crate::schedules::conversation_for_run(bot);
+        let conversation = crate::assistant::schedules::conversation_for_run(bot);
         let Some(request) = agent::parse_send(&json!({ "conversation": conversation, "text": schedule.prompt })) else {
             return failed("That request cannot be sent.");
         };
@@ -91,7 +91,7 @@ impl Bridge {
     /// Starts `bot` on `ask` in a chat of its own, as a schedule does, and tells the window so the run lands in Home's
     /// Inbox.
     pub(super) fn start_agent_run(&self, bot: &str, title: &str, ask: &str) -> bool {
-        let conversation = crate::schedules::conversation_for_run(Some(bot));
+        let conversation = crate::assistant::schedules::conversation_for_run(Some(bot));
         let Some(request) = agent::parse_send(&json!({ "conversation": conversation, "text": ask })) else {
             return false;
         };
@@ -120,7 +120,7 @@ impl Bridge {
         if self.core.status() != Status::Ready || !self.agent.settings()["configured"].as_bool().unwrap_or(false) {
             return Err("The runner's agent isn't set up.".into());
         }
-        let conversation = crate::schedules::conversation_for_run(None);
+        let conversation = crate::assistant::schedules::conversation_for_run(None);
         let ask = match &job.app {
             Some(app) => format!("{}\n\n(Sent from {} about {app}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
             None => format!("{}\n\n(Sent from {}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
@@ -296,7 +296,7 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                 bridge.mail_came(account);
                 drop(bridge);
                 let began = std::time::Instant::now();
-                while let Ok(came) = server.wait_for_mail(&mut count, crate::mail::watch::WAIT, &mut || wanted()) {
+                while let Ok(came) = server.wait_for_mail(&mut count, crate::apps::mail::watch::WAIT, &mut || wanted()) {
                     failed = 0;
                     if !wanted() {
                         server.logout();
@@ -306,11 +306,11 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                         bridge.mail_came(account);
                     }
                 }
-                failed = crate::mail::watch::failed_after(failed, began.elapsed());
+                failed = crate::apps::mail::watch::failed_after(failed, began.elapsed());
             }
             Err(_) => drop(bridge),
         }
-        std::thread::sleep(crate::mail::watch::rest_after(failed));
+        std::thread::sleep(crate::apps::mail::watch::rest_after(failed));
         failed += 1;
     }
     true

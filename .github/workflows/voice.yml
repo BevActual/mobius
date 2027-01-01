@@ -16,7 +16,7 @@ on:
       - scripts/voice-nano-check.mjs
       - scripts/voice-had-check.mjs
       - scripts/voice-nano-parts.py
-      - crates/mobius-host/src/voice_local.rs
+      - crates/mobius-host/src/sound/voice_local.rs
       - .github/workflows/voice.yml
 
 permissions:
@@ -43,7 +43,7 @@ env:
   NANO_GRAPHS: embed_tokens_fp16 language_model_q4f16 conditional_decoder_q4 speech_encoder_q4f16
   # Qwen3-TTS 1.7B VoiceDesign (Apache-2.0), at a fixed revision: makes a new voice from a description.
   DESIGNER: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/resolve/5ecdb67327fd37bb2e042aab12ff7391903235d3
-  # The Studio voice as Nano describes it, pinned in crates/mobius-host/src/voice_local.rs.
+  # The Studio voice as Nano describes it, pinned in crates/mobius-host/src/sound/voice_local.rs.
   STUDIO_VOICE: https://github.com/BevActual/mobius/releases/download/voice-0.5.0/nano-studio.nanovoice
   # The Studio voice's recording, which Nano speaks in (Mobius's own studio-voice-0.1.0 prerelease).
   STUDIO_REF: https://github.com/BevActual/mobius/releases/download/studio-voice-0.1.0/ref.wav
@@ -151,7 +151,7 @@ jobs:
           mv "$quick" "$quick.aside" && pace
           mv "$quick.aside" "$quick" && pace
 
-  # What people already have: the published program and files that crates/mobius-host/src/voice_local.rs pins, each
+  # What people already have: the published program and files that crates/mobius-host/src/sound/voice_local.rs pins, each
   # checked against its pin, speaking on Windows and macOS. No build, so it answers in a few minutes.
   published:
     if: ${{ github.event_name == 'pull_request' }}
@@ -170,7 +170,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Speak with the published program
         run: |
-          pins=crates/mobius-host/src/voice_local.rs
+          pins=crates/mobius-host/src/sound/voice_local.rs
           releases=https://github.com/BevActual/mobius/releases/download
           mkdir -p "$RUNNER_TEMP/published/ears" && cd "$RUNNER_TEMP/published"
           fetch() { # <release> <name>: the file, checked against the SHA-256 pinned for that name

@@ -29,7 +29,7 @@ gets version history and activity like any other JSON file there.
 
 Columns that work themselves out are kept in a `works` part beside `links`, by table: how each is worked out, never its
 values, so there is nothing in them to merge or to go stale. A plain database keeps the same in `<name>.works.json`.
-`crates/mobius-host/src/db_works.rs` turns each into SQL that is read with the rows; a formula can only name columns and
+`crates/mobius-host/src/apps/database/db_works.rs` turns each into SQL that is read with the rows; a formula can only name columns and
 the functions listed there, so none of it is run as SQL a person wrote.
 
 | Two people at once | What happens |
@@ -47,7 +47,7 @@ the functions listed there, so none of it is run as SQL a person wrote.
 Database asks for everything in SQL, and so does Mobius (`db.query`, `db.execute`, and
 `db.column` for worked-out columns and links). So each device keeps a SQLite
 copy of a list in `databases/.lists/` (a dot folder, which never syncs) and the code in
-`crates/mobius-host/src/db_lists.rs` keeps the two the same:
+`crates/mobius-host/src/apps/database/db_lists.rs` keeps the two the same:
 
 - Before a list is read, a file that changed (sync wrote it) is brought into the copy.
 - After a statement changed the copy, what that statement changed is carried into the file. If the file moved in

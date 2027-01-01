@@ -1,0 +1,20 @@
+//! What Mobius knows, may do and works with in a conversation.
+
+pub mod access;
+pub mod agent;
+pub mod ask_each;
+pub mod comments;
+pub mod context;
+pub mod context_file;
+pub(crate) mod mcp;
+pub mod mcp_server;
+pub mod mcp_sign_in;
+pub mod memory;
+pub mod schedules;
+pub mod settings_tools;
+pub mod show;
+pub mod skills_found;
+pub mod skills_repo;
+pub mod turn_history;
+pub mod web;
+pub mod workspace_guide;

@@ -1,6 +1,6 @@
 /**
  * Separate Stems to New Audio Tracks (Live 12 manual, ch. 22 "Stem Separation"): an audio clip's sound split by Demucs
- * on this computer (crates/mobius-host/src/stems.rs) into vocals, drums, bass and the rest, each a clip on a new audio
+ * on this computer (crates/mobius-host/src/apps/music/stems.rs) into vocals, drums, bass and the rest, each a clip on a new audio
  * track in a new group in the source track's colour, the source clip switched off (Live: "the source clip is
  * deactivated to avoid doubled output").
  */

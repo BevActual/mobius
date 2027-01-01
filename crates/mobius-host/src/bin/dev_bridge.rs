@@ -50,7 +50,7 @@ fn main() {
     }));
     let hub = Arc::new(Hub::default());
     // Secrets stay in a file in the data folder: this is never a person's own Mobius.
-    let secrets = Arc::new(mobius_host::secrets::FileSecrets::new(base_dir.join("test-secrets.json")));
+    let secrets = Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(base_dir.join("test-secrets.json")));
     let bridge = Arc::new(Bridge::new(core.clone(), base_dir.clone(), hub.emit(), secrets));
     let _ = slot.set(bridge.clone());
     bridge.share_self();

@@ -293,7 +293,7 @@ links, then checked against this repo.
 3. **Project rules for code.** Hermes reads AGENTS.md, CLAUDE.md and .cursorrules from the project it works in, and
    scans them for injected instructions first.
    ([context files](https://hermes-agent.nousresearch.com/docs/user-guide/features/context-files))
-   - Built (29 November 2026, `crates/mobius-host/src/project_rules.rs`): a message sent from Code with a project open
+   - Built (29 November 2026, `crates/mobius-host/src/apps/code/project_rules.rs`): a message sent from Code with a project open
      carries the project's name, and the core adds its `AGENTS.md`, `CLAUDE.md` and `.cursorrules` to the turn's
      instructions (8,000 characters each, 12,000 in all; a link is never followed). Each is scanned first: a file with
      characters a person cannot see, or words that try to override Mobius's instructions, is left out, and Mobius is
@@ -302,11 +302,11 @@ links, then checked against this repo.
    from Claude Code, Codex and others.
    - Take: "Add from a repository" in the Store, scanned and shown before it is kept.
    - Take: an import of Abilities from `~/.claude/skills` and `~/.hermes/skills`, all on this computer.
-   - Built (29 November 2026, `crates/mobius-host/src/skills_found.rs`): Abilities › Skills › **From other agents…**
+   - Built (29 November 2026, `crates/mobius-host/src/assistant/skills_found.rs`): Abilities › Skills › **From other agents…**
      lists the skills in Claude Code's, Codex's and Hermes's folders, each with what it is for and **Bring in**. Links are
      never followed, and each is scanned as a code project's rules are: one that tries to steer Mobius, or has no name
      or description, says why and cannot come in. Nothing in one runs until Mobius is asked for it.
-   - Built (29 November 2026, `crates/mobius-host/src/skills_repo.rs`): the same dialog takes a GitHub repository
+   - Built (29 November 2026, `crates/mobius-host/src/assistant/skills_repo.rs`): the same dialog takes a GitHub repository
      (`owner/name`, or a link to it or to a folder in it) and lists every `SKILL.md` in it, scanned the same way, each
      with **Bring in**. It reads only GitHub's file list and each SKILL.md, with no sign-in; Bring in reads the skill
      again and scans it again before it is kept. Up to 40 skills from one repository.

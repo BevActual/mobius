@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 
 /// Where the builds are published: a prerelease that is never Latest (`.github/workflows/homeserver.yml`).
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/homeserver-tuwunel-2f0587000ae5/";
-/// Each computer's build and its SHA-256, as `crates/mobius-host/src/homeserver.rs` pins them. A download that doesn't
+/// Each computer's build and its SHA-256, as `crates/mobius-host/src/apps/messages/homeserver.rs` pins them. A download that doesn't
 /// match is thrown away.
 const BUILDS: &[(&str, &str, &str)] = &[
     ("windows-x86_64", "tuwunel-2f0587000ae5-x86_64-pc-windows-msvc.gz", "ab7442ff09c5cff6c3103589411f6e79ade2fe3c9b69a39e8c3365196a6aa221"),

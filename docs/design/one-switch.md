@@ -8,7 +8,7 @@ asked for the connection to work like WireGuard. The guide is [Sync and teams](.
 The first computer runs the [Mobius server](mobius-server.md) inside Mobius, listening only to that computer
 (`mobius_server::run_here`). The others reach it over a line of their own (`crates/mobius-computers`). To the rest of
 sync the line looks like a server at an address on this computer, so rounds, merging and news are the same as with a
-server set up by hand (`crates/mobius-host/src/server_sync/home.rs`).
+server set up by hand (`crates/mobius-host/src/sync/server_sync/home.rs`).
 
 As in WireGuard:
 

@@ -123,7 +123,7 @@ export interface ShotTake { id: string; state: 'making' | 'made' | 'failed'; wor
 export interface ModelTake { kind: 'model'; id: string; state: 'making' | 'made' | 'failed'; words: string; label: string; detail: string; few: boolean; bones: boolean; at: number; clip?: string; message?: string }
 /**
  * A whole film from one ask: what each part would be, for the person to look over before anything is made or spent
- * (crates/mobius-host/src/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
+ * (crates/mobius-host/src/apps/video/film_plan.rs). Shots come in the film's order, then the song, what is read and the sounds.
  */
 export interface FilmPlan {
   version: 1;
