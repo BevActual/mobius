@@ -33,7 +33,7 @@ const keepList = async (shell: Page) => { await openList(shell); await shell.get
 
 test('a link is kept as just its words, read with Mobius, and archived when done', async () => {
   model = await startModel([says(['Casa Amora: nine rooms in Príncipe Real, breakfast included.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell.keyboard.press('Control+k');
@@ -131,7 +131,7 @@ test('a link is kept as just its words, read with Mobius, and archived when done
 });
 
 test('a site is followed by its feed, and its posts open as articles in the reading list', async () => {
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
@@ -180,7 +180,7 @@ test('a site is followed by its feed, and its posts open as articles in the read
 });
 
 test('feeds come in from another reader\'s OPML file and go out as one', async () => {
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
@@ -221,7 +221,7 @@ function savedBefore(list: string, title: string, daysAgo: number): void {
 test('pages saved in an earlier version are found by name before the Browser is opened, whatever list they are in', async () => {
   savedBefore('Reading list', 'Harbour ferries', 3);
   savedBefore('Reading', 'Made-up reading', 5);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   // Started again in Notes, so nothing of the Browser's has been read: its list loads when it is first opened.
   await shell.evaluate(() => localStorage.setItem('mobius.split.panes', JSON.stringify(['notes', null])));
@@ -245,7 +245,7 @@ test('Read later lists every page saved in an earlier version, and leaves out th
   for (let n = 1; n <= 13; n++) savedBefore('Reading list', `Saved page ${n}`, n);
   savedBefore('Reading', 'Made-up reading', 30);
   savedBefore('Archive', 'Finished page', 1);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
@@ -265,7 +265,7 @@ test('Read later lists every page saved in an earlier version, and leaves out th
 
 test('with nothing left in the Reading list, a page saved in another list still opens', async () => {
   savedBefore('Reading', 'Made-up reading', 5);
-  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, openMobius: false });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');

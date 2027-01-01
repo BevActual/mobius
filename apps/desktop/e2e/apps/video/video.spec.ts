@@ -73,7 +73,8 @@ test('clips are played through the media address, added to the cut as shots, tri
 
   await timeline().getByRole('option', { name: /^Shot 2: sunset\.webm/ }).click();
   const shot = shell().getByRole('region', { name: 'Shot' });
-  // In and Out read as timecode, and take it or plain seconds.
+  // In and Out are on the card's Cut page. They read as timecode, and take it or plain seconds.
+  await videoPart('Cut');
   await expect(shot.getByRole('textbox', { name: 'Out' })).toHaveValue('0:05.0');
   await shot.getByRole('textbox', { name: 'Out' }).fill('2.5');
   await shot.getByRole('textbox', { name: 'Out' }).press('Enter');

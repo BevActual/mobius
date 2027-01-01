@@ -55,6 +55,9 @@ async function chooseSpace(name: string): Promise<void> {
 /** What a space can do is in the same list: its settings, its folder in Files, its memory page, and pieces kept with it. */
 async function more(name: string, entry: string): Promise<void> {
   await home();
+  // A thread open on the Desk lies over the rest of it: put away first, as a person does.
+  const thread = desk().locator('.dk-under');
+  if (await thread.isVisible()) { await shell().keyboard.press('Escape'); await expect(thread).toHaveCount(0); }
   await space(name).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText(entry).click();
 }

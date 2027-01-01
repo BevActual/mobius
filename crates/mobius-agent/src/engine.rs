@@ -501,6 +501,9 @@ const NOTHING_SAID: &str = "(A check by Mobius, not written by the person.) Your
 /// What the person reads when the model made changes and, asked once more, still wrote nothing about them.
 const DONE_WITHOUT_A_WORD: &str = "(The model stopped without writing an answer. Its steps are listed above: check that everything you asked for is there.)";
 
+/// The least a conversation must hold, in tokens, for a summary of it to make a refused request shorter.
+const WORTH_A_SUMMARY: usize = 1_000;
+
 /// Why a turn failed whose request the model could not hold, with nothing left to make shorter.
 const TOO_LONG: &str = "This is more than the model can take in at once. Ask about less at a time. If the model runs on this computer, you can also choose a larger Context size in Settings and run the model again.";
 
@@ -1522,6 +1525,10 @@ impl Engine {
         // After a refusal the window is smaller than assumed: keep a tail that is a part of what was refused.
         let tail_budget = if force { self.budget.tail().min(size / 4) } else { self.budget.tail() };
         let tail = compaction::tail_start(&turn.messages, current.covers, tail_budget)?;
+        // A few lines summed up come out about as long, so the question would only be refused again, later.
+        if force && compaction::tokens_of("", &turn.messages[current.covers..tail], &[]) < WORTH_A_SUMMARY {
+            return None;
+        }
         let pruned = Compaction { pruned_before: current.pruned_before.max(tail), ..current.clone() };
         let pruned_size = compaction::tokens_of(&request.system, &compaction::view(&turn.messages, Some(&pruned)), &request.tools);
         if !force && pruned_size <= fixed + (limit - fixed) * 3 / 4 {
