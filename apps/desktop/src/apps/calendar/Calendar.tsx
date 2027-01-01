@@ -14,8 +14,7 @@ import { settleBy, settleGone } from '../../common/pages/settle';
 import { ContactPanel, useAddressSuggestions } from '../../common/people/ContactPanel';
 import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, endAfterStart, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
 import { DEFAULT_LIST_NAME, planDay } from '../../common/time/tasks-view';
-import { marksOf } from '../../common/time/task-days';
-import { sameThing, tasksOn, type DayTask } from './calendar-tasks';
+import { sameThing, taskOn, tasksOn, type DayTask } from './calendar-tasks';
 import type { CalendarState, DueTask } from './useCalendar';
 import { landing, newIn, useArrivals } from '../../common/basics/arrive';
 import './calendar.css';
@@ -501,7 +500,7 @@ function taskFor(tasks: readonly DueTask[], event: Shown): DueTask | undefined {
   if (tasks.length === 0) return undefined;
   const first = isoDay(localDate(event.start));
   const last = event.allDay ? isoDay(addDays(localDate(event.end), -1)) : isoDay(localDate(event.end));
-  return tasks.find((d) => sameThing(d, event) && marksOf(d.task).some((m) => m.day >= first && m.day <= last));
+  return taskOn(tasks, event, first, last);
 }
 
 /** A task's due time in minutes from midnight, or null when it is due only on a day. */
