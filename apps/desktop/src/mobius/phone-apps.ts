@@ -49,7 +49,8 @@ async function inbox(api: AppsApi) {
 async function mailPage(api: AppsApi, label: unknown): Promise<PhoneMail> {
   const { accounts, here, drafts, sent } = await inbox(api);
   if (label === 'transactions' || label === 'updates') return { accounts: accounts.length, asks: [], other: threads(here.filter((m) => m.category === label)).slice(0, MOST_ROWS).map((t) => mailRow(t, drafts)), rest: [] };
-  const { rows, asks } = asksFirst(threads(withAsks(here.filter((m) => m.category === 'primary'), here, drafts, sent)), drafts, sent);
+  const { rows: first, asks, nothing } = asksFirst(threads(withAsks(here.filter((m) => m.category === 'primary'), here, drafts, sent)), drafts, sent);
+  const rows = [...first, ...nothing];
   const shown = rows.slice(0, Math.max(asks, MOST_ROWS)).map((t) => mailRow(t, drafts));
   return { accounts: accounts.length, asks: shown.slice(0, asks), other: shown.slice(asks), rest: (['transactions', 'updates'] as const).map((l) => ({ label: l, count: threads(here.filter((m) => m.category === l)).length })).filter((r) => r.count > 0) };
 }

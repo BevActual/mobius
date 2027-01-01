@@ -46,15 +46,14 @@ impl Bridge {
             "place" => match (text(0), text(1)) {
                 (Some(id), Some(group)) => done(self.mail.place(id, group).map(|(from, prompt)| {
                     if self.preference("sortLearns") == "on" {
-                        let helpers = self.helpers.clone();
-                        let group = group.to_owned();
-                        std::thread::spawn(move || { let _ = helpers.learn(&from, &prompt, &group); });
+                        let (helpers, emit, group) = (self.helpers.clone(), self.emit.clone(), group.to_owned());
+                        std::thread::spawn(move || if helpers.learn(&from, &prompt, &group).is_ok() { emit(crate::helpers::EVENT, json!({})) });
                     }
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 })),
                 _ => json!({ "ok": false, "message": "An email and a place are needed." }),
             },
-            "forget" => done(self.helpers.forget()),
+            "forget" => done(self.helpers.forget().map(|()| (self.emit)(crate::helpers::EVENT, json!({})))),
             _ => return Err(BridgeError::NotAvailable(format!("helpers.{method} is not available in this build yet."))),
         })
     }
