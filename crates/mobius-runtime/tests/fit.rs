@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use mobius_runtime::fit::{Assessment, Candidate, Fit, Hardware, assess, recommend, ROOMY_CONTEXT, USUAL_CONTEXT, context_for};
+use mobius_runtime::fit::{Assessment, Candidate, Fit, Hardware, assess, recommend, ROOMY_CONTEXT, USUAL_CONTEXT, context_for, kept_prompts};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -177,4 +177,12 @@ fn a_model_gets_the_larger_size_only_where_all_of_it_still_fits_the_card() {
     // One that fills the card by itself (Muse Glimmer, 11 GB), and a computer with no known card.
     assert_eq!(context_for(10_990_000_000, &card(11_500_000_000)), USUAL_CONTEXT);
     assert_eq!(context_for(6_600_000_000, &Hardware { gpu_name: None, vram_total: 0, ..card(0) }), USUAL_CONTEXT);
+}
+
+#[test]
+fn prompts_kept_from_other_conversations_take_a_small_part_of_the_memory() {
+    assert_eq!(kept_prompts(32 << 30), 1_024);
+    assert_eq!(kept_prompts(8 << 30), 512);
+    assert_eq!(kept_prompts(64 << 30), 2_048);
+    assert_eq!(kept_prompts(1 << 40), 8_192, "never more than the server takes by itself");
 }

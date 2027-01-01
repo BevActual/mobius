@@ -87,6 +87,13 @@ pub fn assess(weights: u64, hardware: &Hardware) -> Assessment {
     }
 }
 
+/// How much ordinary memory the server may fill with what it read in other conversations, so that going back to one is
+/// quick, in MiB: a part in 32 of it. Left alone it takes up to 8 GB, and a computer with 32 GB was down to 3.5 after an
+/// hour of work (Muse Glimmer); with 1 GB it stayed over 10, with every job right.
+pub fn kept_prompts(ram_total: u64) -> u64 {
+    (ram_total >> 20).div_ceil(32).clamp(512, 8_192)
+}
+
 /// The size a model starts with when the person left it to Mobius, and the larger one where the card has room. Long
 /// jobs across several apps came out right far less often with the smaller (62 parts in 100 against 85, Qwen3.5 9B).
 pub const USUAL_CONTEXT: u32 = 16_384;

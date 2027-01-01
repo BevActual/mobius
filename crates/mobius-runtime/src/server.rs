@@ -56,6 +56,8 @@ const AT_ONCE: u32 = 2;
 /// Told the number, the server would cut the context size in that many parts; this has them share the whole of it. Given
 /// as a variable, which a server too old to know it passes over.
 const SHARE_THE_WINDOW: (&str, &str) = ("LLAMA_ARG_KV_UNIFIED", "1");
+/// The most memory for prompts kept from other conversations (`fit::kept_prompts`), passed over by an old server too.
+pub const KEPT_PROMPTS: &str = "LLAMA_ARG_CACHE_RAM";
 
 /// The command line. The server only listens on this computer, and tool calls are switched on.
 pub fn build_args(spec: &LaunchSpec) -> Vec<String> {

@@ -9,11 +9,11 @@ use mobius_core::rpc::{Extension, ExtensionError, params_as};
 use mobius_runtime::discover::discover;
 use mobius_runtime::download::{DownloadError, Options as DownloadOptions, Progress, download};
 use mobius_runtime::engine::{self, EngineError};
-use mobius_runtime::fit::{Hardware, assess, context_for};
+use mobius_runtime::fit::{Hardware, assess, context_for, kept_prompts};
 use mobius_runtime::hardware;
 use mobius_runtime::hub::{HubClient, files_of_model, safe_file_path, valid_repo_id};
 use mobius_runtime::local::{LocalModel, scan};
-use mobius_runtime::server::{LaunchSpec, RuntimeError, default_binary_candidates, free_port, locate_binary, reap_stale};
+use mobius_runtime::server::{KEPT_PROMPTS, LaunchSpec, RuntimeError, default_binary_candidates, free_port, locate_binary, reap_stale};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -336,12 +336,16 @@ impl Models {
         };
         self.local.stop();
         // Looked at now that the model before has given its memory back.
+        let hardware = hardware::detect();
+        let mut extra_env = self.config.llama_env.clone();
+        // Before what is set for the server by hand, which wins.
+        extra_env.insert(0, (KEPT_PROMPTS.to_owned(), kept_prompts(hardware.ram_total).to_string()));
         let context = params.context.unwrap_or_else(|| {
             let pictures = model.projector.as_ref().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
-            context_for(model.size.saturating_add(pictures), &usable(hardware::detect(), &self.local, Some(&binary)))
+            context_for(model.size.saturating_add(pictures), &usable(hardware, &self.local, Some(&binary)))
         });
         let port = free_port().map_err(|e| ExtensionError::application("spawn", &e.to_string()))?;
-        let spec = LaunchSpec { binary, model: model.path.clone(), projector: model.projector.clone(), port, context, gpu_layers: -1, extra_env: self.config.llama_env.clone() };
+        let spec = LaunchSpec { binary, model: model.path.clone(), projector: model.projector.clone(), port, context, gpu_layers: -1, extra_env };
         let (base_url, name) = self.local.start(spec, &model).map_err(|e| runtime_error(&e))?;
         if let Ok(mut windows) = self.windows.lock() {
             windows.clear();
