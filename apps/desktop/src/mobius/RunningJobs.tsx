@@ -7,9 +7,10 @@ export function runningElsewhere(conversations: readonly ConversationInfo[], ope
   return conversations.filter((c) => c.id !== open && (c.activity === 'working' || c.activity === 'needs_you'));
 }
 
-/** What a row says it is: needs you first, then handed off, then just working. */
+/** What a row says it is: needs you first, then yours (you took over, so it does nothing), then handed off, then just working. */
 export function jobState(c: ConversationInfo, background: ReadonlySet<string>): string {
   if (c.activity === 'needs_you' || c.waiting > 0) return 'Needs you';
+  if (c.theirs) return 'You have control';
   return background.has(c.id) ? 'In the background' : 'Working';
 }
 
