@@ -62,7 +62,7 @@
 .play-say { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px 8px 18px; border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px -14px rgb(0 0 0 / 0.35); }
 .play-say:focus-within { box-shadow: 0 0 0 1.5px var(--app-play), 0 8px 24px -14px rgb(0 0 0 / 0.35); }
 .play-say input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg, 16px); outline: none; box-shadow: none; }
-.play-starts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
+.play-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; }
 .play-start { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; }
 .play-start img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 14px; object-fit: cover; }
 .play-start:hover img { box-shadow: 0 0 0 2px var(--app-play); }
