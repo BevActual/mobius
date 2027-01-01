@@ -120,6 +120,9 @@ pub struct Message {
     /// A kept plan said it needs a reply.
     #[serde(default)]
     pub needs_reply: bool,
+    /// Where it stands in the inbox and who put it there, with email sorted as it arrives (sorting.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sorted: Option<super::sorting::Place>,
     /// Moved out of the inbox on the server too, to `archive` or `later`: kept here while it is there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_box: Option<String>,
@@ -342,7 +345,7 @@ pub fn summary_line(answer: &str) -> Option<String> {
 }
 
 /// Whether a message shows in the inbox now: not archived, and not put off until later.
-fn in_inbox(m: &Message, now: i64) -> bool {
+pub(crate) fn in_inbox(m: &Message, now: i64) -> bool {
     m.mailbox == "inbox" && !m.archived && !m.trashed && m.later_ms.is_none_or(|t| t <= now)
 }
 
@@ -635,7 +638,7 @@ pub fn sort_needs_chat(m: &Message, answer: &str) -> bool {
     (m.list && group != "archive") || (group == "reply" && !from_a_person(&m.from))
 }
 
-fn group_of(m: &Message, s: &Sorted) -> &'static str {
+pub(crate) fn group_of(m: &Message, s: &Sorted) -> &'static str {
     // A prize to claim is archived even when the model was taken in by it, and a delivery that already happened,
     // asking nothing, has nothing left to tell.
     if prize_offer(m) {
@@ -652,17 +655,17 @@ fn group_of(m: &Message, s: &Sorted) -> &'static str {
 
 /// One message's answer.
 #[derive(Debug, Clone)]
-struct Sorted {
-    group: String,
-    asks: bool,
-    urgent: bool,
-    why: String,
+pub(crate) struct Sorted {
+    pub(crate) group: String,
+    pub(crate) asks: bool,
+    pub(crate) urgent: bool,
+    pub(crate) why: String,
     /// Missing in an answer counts as sure: older answers had no `sure`.
-    sure: bool,
+    pub(crate) sure: bool,
 }
 
 /// The JSON in an answer, even with words or a code fence around it.
-fn parse_sorted(text: &str) -> Option<Sorted> {
+pub(crate) fn parse_sorted(text: &str) -> Option<Sorted> {
     let (start, end) = (text.find('{')?, text.rfind('}')?);
     let v: Value = serde_json::from_str(text.get(start..=end)?).ok()?;
     let group = v["group"].as_str()?.trim().to_lowercase();
@@ -744,6 +747,8 @@ pub struct Mail {
     syncing: Mutex<()>,
     /// The messages whose sign-in code was filled into a page: not offered again.
     codes_used: Mutex<Vec<String>>,
+    /// The emails a model is reading now to say where they belong (sorting.rs).
+    pub(crate) reading: Mutex<std::collections::HashSet<String>>,
     /// Mail asked for from the servers that is not kept here (older.rs).
     pub(crate) older: super::older::Older,
 }
@@ -972,7 +977,7 @@ impl Mail {
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
         let dir = data_dir.join("mail");
         let saved = mobius_save::read_json(&dir.join("mail.json")).unwrap_or_default();
-        Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at), syncing: Mutex::new(()), codes_used: Mutex::new(Vec::new()), older: super::older::Older::default() }
+        Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at), syncing: Mutex::new(()), codes_used: Mutex::new(Vec::new()), reading: Mutex::default(), older: super::older::Older::default() }
     }
 
     /// The filter service on the mail server's own name; a test server's on the port the tests give.
@@ -1083,7 +1088,7 @@ impl Mail {
         self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn save(&self, saved: &Saved) {
+    pub(crate) fn save(&self, saved: &Saved) {
         mobius_save::keep(&self.dir.join("mail.json"), saved);
     }
 
@@ -1465,7 +1470,7 @@ impl Mail {
             None => (Person { name: String::new(), email: String::new() }, Vec::new(), Vec::new(), String::new(), 0, String::from_utf8_lossy(raw).into_owned(), Vec::new(), String::new(), Vec::new(), false),
         };
         let category = if mailbox == "sent" { "primary" } else { categorize(&subject, &from.email, list, &text) }.to_owned();
-        Message { id: format!("{account}/{mailbox}/{uid}"), account: account.to_owned(), mailbox: mailbox.to_owned(), uid, from, to, cc, subject, date_ms, seen: has("\\Seen") || mailbox == "sent", flagged: has("\\Flagged"), preview: preview_of(&text), category, attachments, message_id, references, list, archived: false, later_ms: None, trashed: false, needs_reply: false, server_box: None, older: false }
+        Message { id: format!("{account}/{mailbox}/{uid}"), account: account.to_owned(), mailbox: mailbox.to_owned(), uid, from, to, cc, subject, date_ms, seen: has("\\Seen") || mailbox == "sent", flagged: has("\\Flagged"), preview: preview_of(&text), category, attachments, message_id, references, list, archived: false, later_ms: None, trashed: false, needs_reply: false, sorted: None, server_box: None, older: false }
     }
 
     /// The unread messages in the inbox, newest first: what Triage sorts.
@@ -1619,7 +1624,12 @@ impl Mail {
                 }
             }
         }
-        json!(found)
+        let mut shown = json!(found);
+        let reading = self.reading.lock().unwrap_or_else(|p| p.into_inner());
+        for m in shown.as_array_mut().into_iter().flatten().filter(|m| m["id"].as_str().is_some_and(|id| reading.contains(id))) {
+            m["reading"] = json!(true);
+        }
+        shown
     }
 
     /// The people you write to, from Sent (To and Cc), most written to first: each one's address, the name they were
@@ -2474,6 +2484,7 @@ impl Mail {
     fn answered(saved: &mut Saved, draft: &Draft) {
         if let Some(m) = saved.messages.iter_mut().find(|m| draft.reply_to.as_ref() == Some(&m.id)) {
             m.needs_reply = false;
+            if let Some(place) = m.sorted.as_mut().filter(|p| p.group == "reply") { place.group = "later".into(); }
         }
     }
 

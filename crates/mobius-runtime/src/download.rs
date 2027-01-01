@@ -50,7 +50,7 @@ pub struct Options {
     /// Free space to assume instead of asking the disk (tests use this).
     pub available_space: Option<u64>,
     /// The version of the repository to fetch from, by its commit, in place of the newest. With it a model's own files
-    /// may be fetched too (`.safetensors` and the `.json` beside it), each with the hash it must have.
+    /// may be fetched too (`.safetensors`, `.onnx` and the `.json` beside them), each with the hash it must have.
     pub revision: Option<String>,
 }
 
@@ -100,7 +100,7 @@ pub fn download(client: &HubClient, repo: &str, files: &[RepoFile], dest_root: &
     let revision = options.revision.as_deref();
     let allowed = |f: &RepoFile| {
         let ends = |with: &str| f.path.to_ascii_lowercase().ends_with(with);
-        ends(".gguf") || (revision.is_some() && f.sha256.is_some() && (ends(".safetensors") || ends(".json")))
+        ends(".gguf") || (revision.is_some() && f.sha256.is_some() && (ends(".safetensors") || ends(".onnx") || ends(".json")))
     };
     if !valid_repo_id(repo) || revision.is_some_and(|r| r.len() != 40 || !r.bytes().all(|b| b.is_ascii_hexdigit())) || files.iter().any(|f| !safe_file_path(&f.path) || !allowed(f)) {
         return Err(DownloadError::BadName);

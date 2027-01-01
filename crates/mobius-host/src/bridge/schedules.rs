@@ -35,6 +35,7 @@ impl Bridge {
     /// its own. Its result lands in Home's Inbox, its changes wait for Keep, and what always asks (sending, paying,
     /// deleting) still asks. The first look only notes where things stand, so mail already there starts nothing.
     pub fn run_mail_triggers(&self) {
+        self.sorting.soon();
         // One look at a time: mail that just came and the look every minute must not both start an agent on it.
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = lock(&ONE);
@@ -256,6 +257,7 @@ impl Bridge {
             }
         });
         self.watch_mail();
+        self.start_sorting();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {
             while let Some(bridge) = weak.upgrade() {
