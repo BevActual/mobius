@@ -1,5 +1,5 @@
 // Makes what Maps carries with it, so the Earth and the sky work with no internet:
-//   apps/desktop/src/apps/maps/data/earth.json    land and countries, 1:50 million (Natural Earth, public domain, by world-atlas, ISC)
+//   apps/desktop/src/common/earth/earth.json    land and countries, 1:50 million (Natural Earth, public domain, by world-atlas, ISC)
 //   apps/desktop/src/apps/maps/data/sky.json      stars you can see, constellations, the Milky Way (d3-celestial, BSD-3-Clause)
 //   crates/mobius-host/src/apps/maps/cities.tsv   the world's cities (Natural Earth, public domain)
 //   node scripts/maps-data.mjs <folder with world-atlas and d3-celestial in node_modules> <ne_10m_populated_places.geojson>
@@ -19,7 +19,7 @@ const ra = (deg) => round((deg + 360) % 360, 100);
 // The Earth: the countries' outlines as they come (TopoJSON), with only their names kept.
 const atlas = json(path.join(from, 'node_modules/world-atlas/countries-50m.json'));
 for (const g of atlas.objects.countries.geometries) { g.properties = { name: g.properties.name }; delete g.id; }
-fs.writeFileSync(new URL('earth.json', out), JSON.stringify(atlas));
+fs.writeFileSync(new URL('../../../common/earth/earth.json', out), JSON.stringify(atlas));
 
 // The sky. A star: right ascension, declination, brightness (magnitude), color (B-V), and its name where it has one.
 const names = sky('starnames');

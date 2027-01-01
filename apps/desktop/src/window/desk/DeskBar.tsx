@@ -3,7 +3,8 @@ import { APPS, appName, isAvailable, isListed, recentItems, wordsOf, type AppId 
 import { Launcher, withWaiting } from '../../launcher/Launcher';
 import { UNASKED } from '../../launcher/unasked';
 import { LivingTrefoil } from '../../ui';
-import { canMove, leaveBehind } from './desk-glide';
+import { canMove } from '../../common/basics/spring';
+import { leaveBehind } from './desk-glide';
 import { DeskIcon } from './DeskParts';
 import { ALL_APPS } from '../parts';
 import type { DeskWindow } from './DeskLayer';
