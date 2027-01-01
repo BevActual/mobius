@@ -2881,6 +2881,9 @@ fn what_mobius_writes_in_any_app_is_checked_by_itself() {
         assert!(said.contains("Check (Mobius looked at the result)") && said.contains(says), "{path}: {said}");
         assert!(!write(path, content).contains("Check ("), "{path}: it was so before this change");
     }
+    // What it comes to, and that nobody would find it, is said of apps with no check of their own too.
+    assert!(write("slides/Work/Pitch.md", "## One\n\n---\n\n## Two\n").ends_with("It has 2 slides."));
+    assert!(write("docs/Words/Spanish.json", r#"{"version":1,"cards":[{"id":"c1","front":"gato","back":"cat"}]}"#).contains("write it to cards/Words/Spanish.json"));
 }
 
 /// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that

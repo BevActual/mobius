@@ -12,7 +12,7 @@ pub fn said(c: &Changed) -> String {
     if c.before.is_some() {
         return String::new();
     }
-    let told: Vec<String> = count(c.path, c.now).map(|what| format!("It has {what}.")).into_iter().chain(lost(c.path)).collect();
+    let told: Vec<String> = count(c.path, c.now).map(|what| format!("It has {what}.")).into_iter().chain(lost(c.path).or_else(|| astray(c.path, c.now))).collect();
     if told.is_empty() { String::new() } else { format!("\n\n{}", told.join(" ")) }
 }
 
@@ -31,6 +31,26 @@ fn lost(path: &str) -> Option<String> {
     let plain = |s: &str| s.to_lowercase().replace([' ', '-', '_'], "");
     let after_its_kind = [&thing.one, &thing.label, &card.name].iter().any(|k| plain(k) == plain(stem)) && plain(inside) != plain(stem);
     (after_its_kind && !file.ends_with(".md")).then(|| format!("Its title is the file's name, so the person sees it as \"{stem}\". If they gave it a name, that is the file's: {folder}/{inside}/<name>.{}.", file.rsplit_once('.').map_or("json", |(_, e)| e)))
+}
+
+/// The lists that tell an app's file by what is in it.
+const TOLD_BY: [(&str, &str); 9] = [("cards", "cards"), ("questions", "forms"), ("wires", "circuits"), ("walls", "rooms"), ("tracks", "studio"), ("items", "boards"), ("frames", "designs"), ("shapes", "cad"), ("objects", "scene")];
+
+/// What to say of an app's file written somewhere else: ten right flashcards in `docs/Spanish/` are in no deck.
+fn astray(path: &str, text: &str) -> Option<String> {
+    let folder = path.split('/').next()?;
+    let apps = || mobius_apps::things().filter(|t| t.page && !t.is_folder);
+    // Code keeps files of any kind, and an app's own folder has been looked at.
+    if !path.ends_with(".json") || folder == "code" || apps().any(|t| t.folder == folder && t.ends.iter().any(|e| e == ".json")) || path.contains(" files/") {
+        return None;
+    }
+    let file: Value = serde_json::from_str(text).ok()?;
+    let (_, home) = TOLD_BY.iter().find(|(has, _)| file[*has].is_array())?;
+    let card = mobius_apps::cards().iter().find(|c| c.things.iter().any(|t| t.folder == *home))?;
+    let mut parts = path.rsplit('/');
+    let name = parts.next()?;
+    let inside = parts.next().filter(|p| *p != folder).unwrap_or(&card.name);
+    Some(format!("It looks like one of {}'s files, and {} does not show it there: if it is, write it to {home}/{inside}/{name} and delete this one. Its name there is what the person called it.", card.name, card.name))
 }
 
 /// Where it says how a file of this app is written, for a model whose file came out wrong.
@@ -99,6 +119,11 @@ mod tests {
         for (path, part) in [("forms/Club.json", Some("Move it to forms/Forms/Club.json")), ("boards/Retro/board.json", Some("sees it as \"board\"")), ("boards/Retro/whiteboard.json", Some("boards/Retro/<name>.json")), ("boards/Retro/Retro.json", None), ("docs/Plan.md", Some("docs/Docs/Plan.md")), ("docs/Work/Document.md", None), ("money/Home.json", None), ("code/app/form.json", None), ("forms/A/B files/answers.csv", None)] {
             assert_eq!(lost(path).is_some(), part.is_some(), "{path}");
             assert!(part.is_none_or(|p| lost(path).unwrap().contains(p)), "{:?}", lost(path));
+        }
+        assert!(said(&changed("docs/Spanish/Lesson 4.json", None, r#"{"cards":[{}]}"#)).contains("write it to cards/Spanish/Lesson 4.json"));
+        assert!(said(&changed("Club.json", None, r#"{"questions":[]}"#)).contains("forms/Forms/Club.json"));
+        for (path, text) in [("code/app/cards.json", r#"{"cards":[]}"#), ("docs/A/data.json", r#"{"rows":[]}"#), ("docs/A/B.md", "# B"), ("docs/A/B files/x.json", r#"{"cards":[]}"#)] {
+            assert_eq!(said(&changed(path, None, text)), "", "{path}");
         }
         assert_eq!(said(&changed("cards/A/B.json", Some("{}"), r#"{"cards":[{}]}"#)), "");
         assert_eq!(said(&changed("cards/A/B.json", None, r#"{"cards":[{}]}"#)), "\n\nIt has 1 card.");

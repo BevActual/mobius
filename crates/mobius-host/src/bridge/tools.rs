@@ -202,9 +202,10 @@ impl Bridge {
             let path = args.get("path").and_then(Value::as_str).unwrap_or("").replace('\\', "/");
             // Where a new page with no folder goes, so the app it lands in hears of it by its real path.
             let path = if tool == "files.write" { self.workspace.in_a_folder(&path).unwrap_or(path) } else { path };
-            let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
-            let checks = if matches!(tool, "files.write" | "files.edit") { crate::apps::checks_after(tool, &path) } else { Vec::new() };
-            let before = if checked || !checks.is_empty() { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
+            let written = matches!(tool, "files.write" | "files.edit");
+            let checked = written && path.ends_with(".md");
+            let checks = if written { crate::apps::checks_after(tool, &path) } else { Vec::new() };
+            let before = if written { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
             let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
             let now = || self.workspace.bytes(&path);
             let mut moved = Vec::new();
@@ -230,7 +231,7 @@ impl Bridge {
             if checked && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now) {
                 said.push_str(&wrong);
             }
-            if !checks.is_empty() && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
+            if written && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
                 let change = crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now };
                 said.push_str(&crate::apps::made::said(&change));
                 let wrong: String = checks.iter().filter_map(|check| check(&change)).collect();
