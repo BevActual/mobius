@@ -75,16 +75,16 @@ export function ThingCard({ thing, w, open, small, stopped, mark, children }: { 
     const where = thing.url !== undefined ? hostOf(thing.url) || appName(thing.app) : thing.conversation ? 'Thread' : appName(thing.app);
     return (
       <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-        <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
-        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop}>{stop}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
+        <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} part={stop?.part} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
+        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop.words}>{stop.words}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
       </div>
     );
   }
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} part={stop?.part} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
-      {stop && <p className="dk-stop" title={stop}>{stop}</p>}
+      {stop && <p className="dk-stop" title={stop.words}>{stop.words}</p>}
     </div>
   );
 }

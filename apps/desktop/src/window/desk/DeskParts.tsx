@@ -14,7 +14,7 @@ export function DeskIcon({ app, size = 20 }: { app: string; size?: number }) {
 }
 
 /** A file's picture, drawn again when the file changes, from a card's button on this page too. */
-function LiveLook({ path }: { path: string }) {
+function LiveLook({ path, part }: { path: string; part: string | undefined }) {
   const [changed, setChanged] = useState(0);
   useEffect(() => {
     const [top, ...rest] = path.split('/'), inside = rest.join('/');
@@ -22,7 +22,7 @@ function LiveLook({ path }: { path: string }) {
     if (top === 'docs' || top === 'notes' || top === 'slides') return window.mobius[top]?.onChanged((c) => { if (!c.path || c.path === inside) setChanged(Date.now()); });
     return undefined;
   }, [path]);
-  return <Look path={path} {...(changed ? { modified: changed } : {})} />;
+  return <Look path={path} part={part} {...(changed ? { modified: changed } : {})} />;
 }
 
 /** The last thing Mobius said in a chat, as plain words. */
@@ -36,10 +36,10 @@ function LastWords({ id, title, moved }: { id: string; title: string; moved: num
 export const hostOf = (url: string): string => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
 
 /** What is inside a thing, on its card: the page, the picture, the last answer, or its app's icon. */
-export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined  }) {
+export function DeskLook({ thing, moved = 0, icon, part }: { thing: DeskThing; /** Shown from here, not from its start (where-stopped.ts). */ part?: string | undefined; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined  }) {
   if (thing.conversation) return <LastWords id={thing.conversation} title={thing.label} moved={moved} />;
   if (thing.writing !== undefined) return <span className="dk-words"><b>{thing.label}</b><span>{thing.writing || 'Nothing written yet'}</span></span>;
-  if (thing.path) return <LiveLook path={thing.path} />;
+  if (thing.path) return <LiveLook path={thing.path} part={part} />;
   if (thing.app === 'browser') {
     const host = hostOf(thing.url ?? '');
     return <span className="dk-web">{icon ? <img src={icon} alt="" /> : <DeskIcon app="browser" size={40} />}{host && <span>{host}</span>}</span>;

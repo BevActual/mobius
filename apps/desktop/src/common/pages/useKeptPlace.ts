@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/react';
 import { keepView, notePlace, type DocPlace } from './doc-places';
-import { keepStop, stopIn } from './where-stopped';
+import { keepStop, stopIn, type Stop } from './where-stopped';
 
 const REST_MS = 400;
 
@@ -25,7 +25,7 @@ export function useKeptPlace({ editor, scroller, kind, path, here, quiet = false
   useEffect(() => {
     if (quiet && path) keepStop(`${kind}/${path}`, null);
     if (!scroller || !editor || !path) return undefined;
-    let place: DocPlace | null = null, stop: string | null = null, timer = 0;
+    let place: DocPlace | null = null, stop: Stop | null = null, timer = 0;
     const write = () => {
       window.clearTimeout(timer);
       if (!place) return;

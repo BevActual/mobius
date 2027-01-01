@@ -152,7 +152,7 @@ test('what is asked before an AI is chosen stays in the field through setup, and
 
 test('Carry on says where you stopped in a document and a deck, and opens there, after a restart too', async () => {
   put('docs/Work/Offer.md', `# Offer\n\nA short start.\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of what we do.\n\n`).join('')}## Pricing\n\nWe charge a flat fee for the first ten people.\n`);
-  put('slides/Work/Pitch.md', '---\nmarp: true\n---\n\n# One\n\n---\n\n# Two\n\n---\n\n# Three\n');
+  put('slides/Work/Harbour.md', '# One\n\n---\n\n# Two\n\n---\n\n# Three\n');
   await start();
   const openOne = async (name: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name); await shell().getByRole('option', { name: new RegExp(`^${name}`) }).first().click(); };
   await openOne('Offer');
@@ -163,13 +163,16 @@ test('Carry on says where you stopped in a document and a deck, and opens there,
   await toDesk(shell());
   const card = (name: string) => desk().getByRole('region', { name: 'Carry on' }).locator('.dk-thing').filter({ hasText: name });
   await expect(card('Offer').locator('.dk-stop')).toHaveText('Pricing: … first ten people. The next ten pay');
-  await openOne('Pitch');
+  await openOne('Harbour');
   await shell().getByRole('option', { name: /Three/ }).or(shell().getByRole('button', { name: /^Slide 3/ })).first().click();
   await toDesk(shell());
-  await expect(card('Pitch').locator('.dk-stop')).toHaveText('Slide 3 of 3');
+  await expect(card('Harbour').locator('.dk-stop')).toHaveText('Slide 3 of 3');
+  // The picture is of that place too.
+  await expect(card('Harbour').locator('.dk-card')).toContainText('Three');
+  await expect(card('Offer').locator('.dk-card')).toContainText('We charge a flat fee');
   await shot('carry-on-stops');
-  await mobius!.close();
-  await start();
+  await shell().reload();
+  await toDesk(shell());
   await expect(card('Offer').locator('.dk-stop')).toHaveText(/^Pricing: .*The next ten pay$/);
   await card('Offer').locator('.dk-card').click();
   await expect(words).toBeInViewport();

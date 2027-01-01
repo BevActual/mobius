@@ -11,14 +11,14 @@ const after = (words: string): number => { let at = -1; doc.descendants((n, pos)
 
 describe('where you stopped in a page', () => {
   it('is its heading and the last words before the cursor', () => {
-    expect(stopIn(doc, after('the first ten'), true)).toBe('Pricing: … a flat fee for the first ten');
-    expect(stopIn(doc, after('We charge a'), true)).toBe('Pricing: We charge a');
-    expect(stopIn(doc, after('A start.'), true)).toBe('A start.');
+    expect(stopIn(doc, after('the first ten'), true)).toEqual({ words: 'Pricing: … a flat fee for the first ten', part: 'Pricing' });
+    expect(stopIn(doc, after('We charge a'), true)).toEqual({ words: 'Pricing: We charge a', part: 'Pricing' });
+    expect(stopIn(doc, after('A start.'), true)).toEqual({ words: 'A start.' });
   });
   it('is the heading alone when read, in the heading itself, or on an empty line', () => {
-    expect(stopIn(doc, after('the first ten'), false)).toBe('Pricing');
-    expect(stopIn(doc, after('Pric'), true)).toBe('Pricing');
-    expect(stopIn(doc, doc.content.size - 1, true)).toBe('Pricing');
+    expect(stopIn(doc, after('the first ten'), false)).toEqual({ words: 'Pricing', part: 'Pricing' });
+    expect(stopIn(doc, after('Pric'), true)).toEqual({ words: 'Pricing', part: 'Pricing' });
+    expect(stopIn(doc, doc.content.size - 1, true)).toEqual({ words: 'Pricing', part: 'Pricing' });
   });
   it('is nothing at the page’s own name, or when only read above the first heading', () => {
     expect(stopIn(doc, after('Pla'), true)).toBeNull();
@@ -31,7 +31,9 @@ describe('where you stopped in a page', () => {
       keepStop('docs/A.md', 'Pricing');
       keepStop('docs/B.md', 'Costs');
       keepStop('docs/A.md', 'Dates');
-      expect([stopOf('docs/A.md'), stopOf('docs/B.md'), stopOf('docs/C.md'), stopOf(null)]).toEqual(['Dates', 'Costs', null, null]);
+      expect([stopOf('docs/A.md'), stopOf('docs/B.md'), stopOf('docs/C.md'), stopOf(null)]).toEqual([{ words: 'Dates' }, { words: 'Costs' }, null, null]);
+      keepStop('slides/D.md', { words: 'Slide 3 of 4', part: '2' });
+      expect(stopOf('slides/D.md')).toEqual({ words: 'Slide 3 of 4', part: '2' });
       keepStop('docs/A.md', null);
       expect(stopOf('docs/A.md')).toBeNull();
     });

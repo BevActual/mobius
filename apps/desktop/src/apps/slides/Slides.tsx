@@ -142,14 +142,14 @@ function SlideGlow({ slide }: { slide: Slide }) {
 }
 
 /** A deck's first slide as its cover, read once it is on the page. */
-export function DeckCover({ path, modified, way }: { path: string; modified: number; /** Of the other way being tried (`NotePage.way`). */ way?: string | undefined }) {
+export function DeckCover({ path, modified, way, at = 0 }: { path: string; modified: number; /** The slide shown, from 0: its first unless one is asked for. */ at?: number; /** Of the other way being tried (`NotePage.way`). */ way?: string | undefined }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void window.mobius.slides?.read(path).then((got) => { if (live && 'content' in got) setText(got.content); }).catch(() => undefined);
     return () => { live = false; };
   }, [path, modified, way]);
-  const first = text === null ? undefined : parseDeck(text)[0];
+  const all = text === null ? [] : parseDeck(text), first = all[at] ?? all[0];
   if (text === null || !first) return <span className="wall-cover" />;
   return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
 }
@@ -741,7 +741,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }
   useEffect(() => { if (path) keepView(`slides:${path}`, chosen); }, [path, chosen]);
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
-  useEffect(() => { if (path) keepStop(`slides/${path}`, at > 0 ? `Slide ${at + 1} of ${slides.length}` : null); }, [path, at, slides.length]);
+  useEffect(() => { if (path) keepStop(`slides/${path}`, at > 0 ? { words: `Slide ${at + 1} of ${slides.length}`, part: String(at) } : null); }, [path, at, slides.length]);
   const [playing, setPlaying] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; i: number } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
