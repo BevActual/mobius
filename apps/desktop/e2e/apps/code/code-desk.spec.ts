@@ -227,3 +227,56 @@ async function openMobius() {
   await shell().locator('.one-ask').click();
   await shell().locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
 }
+
+test('a new file takes the keyboard, and Run offers the open file where the project names nothing', async () => {
+  fs.rmSync(path.join(project, 'package.json'));
+  await start();
+  await barTools(shell()).getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'New file…' }).click();
+  await shell().getByRole('textbox', { name: 'File name' }).fill('second.js');
+  await shot('name-a-file');
+  await shell().keyboard.press('Enter');
+  const made = shell().getByRole('textbox', { name: 'Contents of second.js' });
+  await expect(made).toBeFocused();
+  await shell().keyboard.type("console.log('from the ' + 'new file');");
+  await expect(made).toHaveValue(/from the/);
+
+  // What is typed and not saved yet is what runs.
+  await foot().getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(shell().getByRole('option', { name: /node second\.js/ })).toContainText('the open file');
+  await shell().keyboard.press('Enter');
+  const output = shell().getByRole('region', { name: 'Console' });
+  await expect(output).toContainText('from the new file');
+  expect(fs.readFileSync(path.join(project, 'second.js'), 'utf8')).toContain('from the');
+  await shot('console');
+
+  // In a small window the list lies over the page: a file picked in it takes the keyboard too, as the list goes.
+  await resizeWindow(mobius!.app, 720, 760);
+  await shell().keyboard.press('Alt+l');
+  await shell().getByRole('dialog', { name: 'Explorer', exact: true }).getByRole('treeitem', { name: /README\.md/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeFocused();
+});
+
+test('from nothing: a project is named, a file made in it, and the typing is in the file', async () => {
+  fs.rmSync(project, { recursive: true });
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Code');
+  await shell().getByRole('option', { name: /^Code/ }).first().click();
+  await shell().getByRole('region', { name: 'Explorer' }).getByRole('button', { name: 'New project' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Project name' })).toBeFocused();
+  await shot('name-a-project');
+  await shell().keyboard.type('Tasks');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('textbox', { name: 'Project name' })).toHaveCount(0);
+  await barTools(shell()).getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'New file…' }).click();
+  await shell().getByRole('textbox', { name: 'File name' }).fill('list.js');
+  await shell().keyboard.press('Enter');
+  const made = shell().getByRole('textbox', { name: 'Contents of list.js' });
+  await expect(made).toBeFocused();
+  await shell().keyboard.type('const left = 2;');
+  await expect(made).toHaveValue('const left = 2;');
+});
