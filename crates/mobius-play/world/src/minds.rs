@@ -21,6 +21,8 @@ const AWAKE: f64 = 90.0;
 const NOTICES: f64 = 0.4;
 const LOOKS: f64 = 1.6;
 const FORGETS: f64 = 2.0;
+/// And how long a rule's fright lasts.
+const SCARED: f64 = 4.0;
 /// How much of its speed it walks its round at, and how long it stands at each place of it.
 const STROLL: f64 = 0.42;
 const STANDS: f64 = 0.7;
@@ -51,8 +53,9 @@ pub struct Mind {
     /// How long it has been at this, and how long it has not seen who it is after.
     since: f64,
     hidden: f64,
-    /// How long it still sees nobody.
+    /// How long it still sees nobody, and how long it is afraid of you.
     blind: f64,
+    scared: f64,
     /// The way it goes, and the step it thinks again at.
     way: Vec<Vector>,
     thinks: u64,
@@ -92,10 +95,12 @@ impl Mind {
         // With no round of its own it goes about its place.
         if round.len() == 1 && what.alone == Alone::Round { round.extend([[1.6, 0.0, 0.0], [1.6, 1.6, 0.0], [0.0, 1.6, 0.0]].map(|p| home + Vector::from(p))) }
         let ahead = at.turn * Vector::X;
-        Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
+        Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, scared: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
     }
     /// Where it is going and what it is doing in another moment, when it is still the same one that stands there.
     pub fn same(&self, other: &Mind) -> bool { self.what == other.what && self.round.first() == other.round.first() && (self.what.alone == Alone::Wanders || self.what.after == After::StaysThere || self.round == other.round) }
+    /// Runs from you, whatever it does when it sees you.
+    pub fn scare(&mut self) { self.now(Doing::Acts); (self.scared, self.blind) = (SCARED, 0.0) }
     fn now(&mut self, doing: Doing) { (self.doing, self.since, self.hidden, self.thinks) = (doing, 0.0, 0.0, 0); self.way.clear() }
     fn shape(&self) -> Capsule { Capsule::new(Vector::Z * self.wide, Vector::Z * (self.tall - self.wide).max(self.wide + 0.01), self.wide) }
 }
@@ -103,6 +108,7 @@ impl Mind {
 /// Who went back is not chased on: everyone goes home, and sees nobody for a moment.
 pub fn forget(world: &mut World) {
     for mut m in world.query::<&mut Mind>().iter_mut(world) {
+        m.scared = 0.0;
         m.blind = FORGETS;
         if matches!(m.doing, Doing::Notices | Doing::Acts | Doing::Looks) { m.now(Doing::GoesHome) }
     }
@@ -217,10 +223,12 @@ pub fn go(world: &mut World) {
             let what = m.what.clone();
             m.since += DT;
             m.blind = (m.blind - DT).max(0.0);
+            m.scared = (m.scared - DT).max(0.0);
+            let then = if m.scared > 0.0 { Then::Flees } else { what.then };
 
             let acts = matches!(m.doing, Doing::Acts | Doing::Notices);
             let sight = what.sees * if acts { KEEPS } else { 1.0 };
-            let sees = playing && m.blind == 0.0 && what.then != Then::Nothing && far <= sight && (you.z - place.at.z).abs() < (what.sees * 0.6).max(2.0) && {
+            let sees = playing && m.blind == 0.0 && then != Then::Nothing && far <= sight && (you.z - place.at.z).abs() < (what.sees * 0.6).max(2.0) && {
                 let eye = place.at + Vector::Z * (m.tall * 0.8);
                 let to = middle - eye;
                 let long = to.length().max(1e-6);
@@ -237,7 +245,7 @@ pub fn go(world: &mut World) {
                     m.now(Doing::Acts);
                     if let Some(words) = what.says.get(m.said % what.says.len().max(1)) { m.said += 1; wishes.push(Wish::Says(thing.id.clone(), words.clone())) }
                 }
-                Doing::Acts if m.hidden > HIDDEN || !playing => m.now(Doing::Looks),
+                Doing::Acts if (m.hidden > HIDDEN && m.scared == 0.0) || !playing => m.now(Doing::Looks),
                 Doing::Looks if m.since > LOOKS => {
                     if what.after == After::StaysThere { let moved = place.at - m.round[0]; for p in &mut m.round { *p += moved } }
                     m.now(Doing::GoesHome);
@@ -266,7 +274,7 @@ pub fn go(world: &mut World) {
                         m.next = 1;
                     }
                 }
-                Doing::Acts => match what.then {
+                Doing::Acts => match then {
                     Then::Chases | Then::Calls => to = Some(you),
                     Then::Follows => if far > BESIDE { to = Some(you); pace *= ((far - BESIDE) * 1.2).clamp(0.3, 1.0) } else { faces = Some(you) },
                     Then::Talks | Then::Nothing => faces = Some(you),
@@ -285,7 +293,7 @@ pub fn go(world: &mut World) {
             let known = ways.known.entry((m.wide * 100.0) as u64 * 1000 + (m.tall * 10.0) as u64).or_default();
             let mut ground = Ground { physics: &physics.0, known, wide: m.wide, tall: m.tall };
             let due = m.thinks <= tick;
-            if m.doing == Doing::Acts && what.then == Then::Flees {
+            if m.doing == Doing::Acts && then == Then::Flees {
                 if due || m.way.is_empty() {
                     m.thinks = tick + THINKS;
                     let back = libm::atan2(-gap.y, -gap.x);

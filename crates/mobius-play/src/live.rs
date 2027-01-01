@@ -177,7 +177,7 @@ pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_wor
 }
 
 /// What whoever shows it may want to know: what was won, said and counted.
-fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>) {
+fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>, time: Res<Time<Real>>, mut told: Local<std::collections::HashMap<usize, (f32, play_world::rules::Ran)>>) {
     if !*begun { *begun = true; say(&json!({ "ready": true })) }
     let mut keeps = false;
     for what in &news.0 {
@@ -187,6 +187,13 @@ fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<S
             What::Won => say(&json!({ "won": true })),
             What::Hearts(left, lost) => say(&json!({ "hearts": left, "lost": lost })),
             What::Kept | What::Came(_) => keeps = true,
+            // One that goes on all the time is told of four times a second at most, unless it went another way.
+            What::Ran(ran) => {
+                let now = time.elapsed_secs();
+                if told.get(&ran.rule).is_some_and(|(at, was)| now - at < 0.25 && was == ran) { continue }
+                told.insert(ran.rule, (now, ran.clone()));
+                say(&json!({ "ran": { "rule": ran.rule, "not": ran.not, "chose": ran.chose, "waits": ran.waits } }));
+            }
             _ => {}
         }
     }

@@ -391,7 +391,7 @@ pub struct Rule {
     #[serde(default, rename = "in")]
     pub level: Option<String>,
     pub when: When,
-    /// Only when this is so as well: a count, or a kind all lit.
+    /// Only when this is so as well.
     #[serde(default, rename = "if")]
     pub only: Option<When>,
     #[serde(rename = "do")]
@@ -412,6 +412,15 @@ pub enum When {
     LandsOn(String),
     /// One of this kind sees you.
     Sees(String),
+    /// Again and again, with this many seconds between.
+    Every(f64),
+    // These are only asked, in `if` and `choose`: they are so or not, and do not happen.
+    /// `it`, or every one of a kind, is lit.
+    Lit(String),
+    /// This many hearts are left, or fewer.
+    HeartsLeft(u32),
+    /// So often, from 0 (never) to 1 (always).
+    Chance(f64),
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -434,6 +443,16 @@ pub enum Do {
     /// On to another level.
     GoTo(String),
     Win,
+    /// This many less of a count, and never fewer than none.
+    Take { what: String, how_many: i64 },
+    /// What moves by itself is afraid of you for a while.
+    RunsAway(String),
+    /// The picture shakes.
+    Shake,
+    /// What comes after this happens so many seconds later.
+    Wait(f64),
+    /// One or the other, and then on with what comes after.
+    Choose { #[serde(rename = "if")] only: When, #[serde(default)] yes: Vec<Do>, #[serde(default)] no: Vec<Do> },
 }
 
 /// A whole game, read and checked.

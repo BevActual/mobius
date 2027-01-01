@@ -143,6 +143,7 @@ pub(crate) fn enter(world: &mut World) {
     world.insert_resource(minds::Ways::default());
     world.insert_resource(Clock::default());
     world.insert_resource(Touching::default());
+    world.insert_resource(rules::Later::default());
     world.insert_resource(Leaving::default());
     world.insert_resource(squares::Squares::default());
     player::enter(world, &pack);
@@ -207,6 +208,8 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let Rules(old) = world.resource::<Rules>().clone();
     let score = std::mem::take(&mut world.resource_mut::<Score>().0);
     let touching = world.resource::<Touching>().carried(&was.rules, &pack.rules);
+    // A rule that is another now does not go on with what it was before.
+    let later = if was.rules == pack.rules { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
 
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
@@ -228,6 +231,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     known.changed = changed;
     world.insert_resource(Score(steps.counts.iter().map(|name| old.counts.iter().position(|c| c == name).and_then(|i| score.get(i)).copied().unwrap_or(0)).collect()));
     world.insert_resource(touching);
+    world.insert_resource(later);
     world.insert_resource(state);
     world.insert_resource(Clock { tick });
     let who = who.map(|(mut p, at)| {
