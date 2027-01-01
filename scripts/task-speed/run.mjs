@@ -173,6 +173,14 @@ function timingRows(data, conversation, since) {
 const lastAnswer = (history) => history.filter((m) => m.role === 'assistant' && m.text).at(-1)?.text ?? '';
 
 /** One task, once: seed, say it, answer what Mobius asks, wait until the turn is over, check. */
+/** Judges what was done. A file so odd that the judge trips over it is a wrong answer, with none of its parts done. */
+function look(task, ws, answer, today) {
+  try { return task.check(ws, answer, today); } catch (error) {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'task-speed-empty-'));
+    try { return { ...task.check(empty, '', today), parts_done: 0, ok: false, why: `what it made can't be read (${error.message})` }; } finally { fs.rmSync(empty, { recursive: true, force: true }); }
+  }
+}
+
 async function runOnce(app, o, data, task, conversation) {
   const today = new Date();
   const ws = seed(data, task, today);
@@ -211,14 +219,14 @@ async function runOnce(app, o, data, task, conversation) {
   if (!doneAt) {
     await app.call('agent', 'cancel', [conversation]).catch(() => {});
     // What it had done by then still counts as parts of a long job.
-    const parts = task.long ? task.check(ws, '', today) : {};
+    const parts = task.long ? look(task, ws, '', today) : {};
     return { ...parts, ok: false, why: `not done in ${o.timeout} s${parts.why ? ` (${parts.why})` : ''}`, ms: 0 };
   }
   const history = await app.call('agent', 'history', [conversation]);
   const answer = lastAnswer(history);
   const rows = timingRows(data, conversation, sentAt);
   const split = splitTurn(rows, sentAt, doneAt, asks);
-  const checked = state === 'failed' ? { ...(task.long ? task.check(ws, answer, today) : {}), ok: false, why: `the turn failed: ${failedWhy ?? 'no reason given'}` } : task.check(ws, answer, today);
+  const checked = state === 'failed' ? { ...(task.long ? look(task, ws, answer, today) : {}), ok: false, why: `the turn failed: ${failedWhy ?? 'no reason given'}` } : look(task, ws, answer, today);
   // How often a tool's answer said that the change left something to put right.
   const checksSaid = JSON.stringify(history.slice(before)).match(/heck \(Mobius looked at the result\)/g)?.length ?? 0;
   // A wrong run keeps what was said and done in it: a rare one is hard to have again.

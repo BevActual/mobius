@@ -317,17 +317,18 @@ export function longTasks({ write, read, filesUnder, openTasks, events, notesTit
       seed(ws) { write(ws, 'notes/Music/Ideas.md', '# Ideas\n\nA slow evening song, warm and simple.\n'); },
       check(ws) {
         const song = made(ws, 'studio', 'Porch');
-        const tracks = song?.tracks ?? [];
+        const list = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+        const tracks = list(song?.tracks);
         // Every note where it is heard: a clip's own notes, no later than the clip, at the song's beats.
-        const heard = (t) => [...(t.clips ?? []).flatMap((c) => {
+        const heard = (t) => [...list(t.clips).flatMap((c) => {
           const round = c.loop?.end > 0 ? c.loop.end : c.length;
-          return (c.notes ?? []).filter((n) => n.start < round).flatMap((n) => Array.from({ length: Math.max(1, Math.ceil((c.length - n.start) / round)) }, (_, i) => ({ ...n, start: c.start + n.start + i * round })));
-        }), ...(t.notes ?? [])].filter((n) => n.start < 32);
+          return list(c.notes).filter((n) => n.start < round).flatMap((n) => Array.from({ length: Math.max(1, Math.ceil((c.length - n.start) / round)) }, (_, i) => ({ ...n, start: c.start + n.start + i * round })));
+        }), ...list(t.notes)].filter((n) => n.start < 32);
         const of = (words, kind) => tracks.find((t) => t.instrument === kind) ?? tracks.find((t) => words.test(t.name ?? ''));
         const [drums, bass, piano] = [of(/drum|beat/i, 'drums'), of(/bass/i, 'bass'), of(/piano|chord|keys/i, 'piano')];
         const bars = (t) => new Set((t ? heard(t) : []).map((n) => Math.floor(n.start / 4))).size;
         const inKey = (t) => { const n = t ? heard(t) : []; return n.length > 0 && n.filter((x) => [9, 11, 0, 2, 4, 5, 7, 8].includes(x.pitch % 12)).length >= n.length * 0.95; };
-        const over = tracks.some((t) => { const c = [...(t.clips ?? [])].sort((a, b) => a.start - b.start); return c.some((x, i) => i > 0 && x.start < c[i - 1].start + c[i - 1].length - 0.01); });
+        const over = tracks.some((t) => { const c = list(t.clips).sort((a, b) => a.start - b.start); return c.some((x, i) => i > 0 && x.start < c[i - 1].start + c[i - 1].length - 0.01); });
         const starts = new Map();
         for (const n of piano ? heard(piano) : []) starts.set(n.start, (starts.get(n.start) ?? 0) + 1);
         const note = notesTitled(ws, 'Porch chords')[0] ?? '';

@@ -587,6 +587,8 @@ pub struct Turn {
     /// Pictures tools gave back this turn (a window of another program), by call, newest last: the newest few go to
     /// the model after their results, and none are kept in the conversation once the turn ends.
     pictures: Vec<(String, Vec<String>)>,
+    /// The model refused a request for the pictures in it: the rest of the turn goes without them, and says so.
+    blind: bool,
     /// The turn was stopped for its own good (going in circles, its step limit, a lot of usage) after real work: it
     /// stays in the conversation, so the model knows next time what it did and where ("carry on" goes on from there).
     kept: bool,
@@ -838,7 +840,7 @@ impl Engine {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -925,6 +927,11 @@ impl Engine {
             // again with their results rather than the turn failing with changes it cannot account for.
             Err(_) if !turn.early.calls.is_empty() => self.on_model(turn, core, Ok(Completion { text: String::new(), tool_calls: Vec::new(), stop: crate::provider::StopReason::ToolUse, usage: None })),
             Err(error) if compaction::is_context_overflow(&error) => self.too_long(turn),
+            // A tool's chart or a picture from earlier must not end the turn on a model that reads words only.
+            Err(error) if !turn.blind && no_eyes(&error) => {
+                turn.blind = true;
+                self.call_model(core, turn)
+            }
             // A long turn should not be lost to a slow or dropped answer: the step is asked again, once after each
             // step that answered, with everything the turn found so far.
             Err(error) if passing(&error) && !turn.retried => {
@@ -1474,7 +1481,10 @@ impl Engine {
         ChatRequest {
             model: self.model_of(turn),
             system,
-            messages: with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures),
+            messages: {
+                let all = with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures);
+                if turn.blind { without_pictures(all) } else { all }
+            },
             tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
             effort: if turn.nudged.is_some() { Some(crate::provider::NO_REASONING.to_owned()) } else { turn.setup.effort.clone().or_else(|| self.effort.clone()) },
             max_tokens: None,
@@ -1805,6 +1815,29 @@ fn take_pictures(content: String) -> (String, Vec<String>) {
         None => Value::Object(object).to_string(),
     };
     (rest, pictures)
+}
+
+/// Whether a model's server refused a request because the model does not take pictures (llama.cpp without the model's
+/// picture file, Ollama, vLLM, and services for models that read words only).
+fn no_eyes(error: &ProviderError) -> bool {
+    let ProviderError::Http { status, message } = error else { return false };
+    let said = message.to_lowercase();
+    matches!(status, 400 | 404 | 415 | 422 | 500 | 501)
+        && ["image input is not supported", "does not support image", "do not support image", "not support image", "support image input", "required for image input", "image_url is only supported", "unknown variant `image_url`", "is not a multimodal model", "mmproj"].iter().any(|p| said.contains(p))
+}
+
+/// The conversation for a model that can't see: words in place of its pictures, so it does not speak of what it never saw.
+fn without_pictures(messages: Vec<Message>) -> Vec<Message> {
+    messages
+        .into_iter()
+        .map(|m| match m {
+            Message::User { text, images, at_ms, stood_in } if !images.is_empty() => {
+                let text = format!("{text}\n\n(From Mobius: {} here, and you can't see pictures. Go by the words; where the answer needs what the picture shows, say that you can't see it.)", if images.len() == 1 { "there is a picture".to_owned() } else { format!("there are {} pictures", images.len()) });
+                Message::User { text, images: Vec::new(), at_ms, stood_in }
+            }
+            m => m,
+        })
+        .collect()
 }
 
 /// The conversation as the model is sent it: after each run of tool results, the pictures those tools gave, as one

@@ -13,6 +13,9 @@ const RECORDED: [(&str, f64, f64); 10] = [("strings", 36.0, 88.0), ("violins", 5
 pub fn after_change(c: &Changed) -> Option<String> {
     if c.path.contains(" files/") { return None; }
     if let Err(why) = mobius_audio::song::Song::parse(c.now) {
+        // What is wrong in the song's own words, where it can be told: "expected a sequence at column 30" helps nobody.
+        let plain = serde_json::from_str::<Value>(c.now).map(|song| look(&song).wrong.into_iter().take(3).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+        let why = if plain.is_empty() { why } else { plain };
         return Some(looked::broken("a song", &format!("{why}.").replace("..", ".")));
     }
     looked::json(c, "a song", look)
@@ -49,8 +52,12 @@ fn look(song: &Value) -> Found {
             "drums" if t["kind"].is_null() => Some(("drums", 36.0, 51.0)),
             _ => None,
         };
+        for part in ["clips", "notes"] {
+            looked::is_list(t, part, &format!("{who}: its"), &mut f);
+        }
         let mut clips: Vec<(f64, f64, &str)> = Vec::new();
         for c in list(t, "clips") {
+            looked::is_list(c, "notes", &format!("{who}: a clip's"), &mut f);
             let (Some(start), Some(length)) = (c["start"].as_f64(), c["length"].as_f64()) else {
                 f.wrong(format!("{who}: a clip has no start and length in beats, so it is left out."));
                 continue;
@@ -112,6 +119,11 @@ mod tests {
             assert!(all.contains(part), "{part}\n{all}");
         }
         assert!(found.open[0].contains("horns was recorded over 33 to 77"), "{found:?}");
+        let odd = json!({ "version": 2, "tempo": 96, "bars": 8, "tracks": { "drums": { "clips": [] } } }).to_string();
+        let said = after_change(&changed("studio/A/B.json", None, &odd)).unwrap();
+        assert!(said.contains("can't be opened as a song. The file's tracks must be a list, [ … ], and it is an object"), "{said}");
+        let odd = look(&json!({ "tempo": 96, "bars": 8, "tracks": [{ "id": "t1", "name": "Bass", "clips": { "a": 1 } }] }));
+        assert_eq!(odd.wrong, ["The track \"Bass\": its clips must be a list, [ … ], and it is an object, so none of it is there."]);
         assert!(after_change(&changed("studio/A/B.json", None, "{\"tempo\": 9000, \"bars\": 4}")).unwrap().contains("can't be opened as a song"));
     }
 }

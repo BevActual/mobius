@@ -694,6 +694,32 @@ fn pictures_a_tool_gives_back_go_to_the_model_as_pictures_after_the_results_not_
 }
 
 #[test]
+fn a_model_that_cannot_see_goes_on_with_words_when_a_tool_gives_a_picture() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.remote");
+    let picture = "data:image/png;base64,iVBORw0KGgo=";
+    let refused = || Err(ProviderError::Http { status: 500, message: "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj".into() });
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("r1", "demo.remote", json!({}))]), refused(), calls("", vec![call("r2", "demo.remote", json!({}))]), text("The chart is made.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "chart the sales", 1);
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let gave = json!({ "text": "a chart", "pictures": [picture] }).to_string();
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r1", Ok(gave.clone()));
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r2", Ok(gave));
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 4, "asked again once, and the next picture is not tried");
+    for (i, sent) in [(1, 1), (2, 0), (3, 0)] {
+        assert_eq!(requests[i].messages.iter().map(|m| if let Message::User { images, .. } = m { images.len() } else { 0 }).sum::<usize>(), sent, "request {i}");
+    }
+    assert!(matches!(requests[2].messages.last(), Some(Message::User { text, .. }) if text.contains("you can't see pictures")));
+    // A server that refuses even the words ends the turn, as any other error does.
+    let provider = ScriptedProvider::new(vec![refused(), refused(), refused()]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "hello", 2);
+    assert_ne!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+}
+
+#[test]
 fn looking_again_at_something_that_changed_is_not_going_in_circles_but_the_same_picture_is() {
     // A game looked at after each move: the same call and the same words, but a new picture each time.
     let mut w = world(50);

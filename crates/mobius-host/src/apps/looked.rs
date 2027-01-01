@@ -113,10 +113,22 @@ pub fn n(v: f64) -> String {
     format!("{}", if r == 0.0 { 0.0 } else { r })
 }
 
+/// Says when what should be a list is something else: a small model now and then writes `"tracks": {"drums": …}`, and
+/// the app then shows nothing of it.
+pub fn is_list(v: &Value, name: &str, whose: &str, found: &mut Found) {
+    let is = match &v[name] {
+        Value::Null | Value::Array(_) => return,
+        Value::Object(_) => "an object",
+        _ => "one value",
+    };
+    found.wrong(format!("{whose} {name} must be a list, [ … ], and it is {is}, so none of it is there."));
+}
+
 /// Says which ids are missing or used twice, in the lists named (each with what one of them is).
 pub fn ids(v: &Value, lists: &[(&str, &str)], found: &mut Found) {
     let mut seen = std::collections::HashSet::new();
     for (name, one) in lists {
+        is_list(v, name, "The file's", found);
         for (i, x) in list(v, name).iter().enumerate() {
             let id = words(x, "id");
             if id.is_empty() {
