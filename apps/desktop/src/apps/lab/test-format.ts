@@ -1,3 +1,5 @@
+import { copyNames, modelName } from '../../common/work/model-names';
+
 /**
  * A page of Lab's Test (docs/agent/lab.md): models on this computer, one of Mobius's own jobs, and what each made of it. The
  * result of a model is put in the page by the program itself as it comes, so it is there whether or not the page was open.
@@ -35,23 +37,7 @@ const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v &&
 export const writeTest = (p: TestPage): string => `${JSON.stringify(sorted({ version: 1, job: 'mail', ...p.rest, kind: 'test', models: p.models, results: p.results }), null, 2)}\n`;
 export const NEW_TEST = writeTest({ models: [], results: [], rest: {} });
 
-const QUANT = /[-_.](?:UD[-_])?((?:IQ|Q|TQ)(\d+)(?:_[A-Z0-9]+)*|(?:BF|FP?)(16|32))$/i;
-/** A model's file as it is called here: the model, and how many bits its copy keeps of each number. */
-export function modelName(id: string): { name: string; copy: string } {
-  const file = (id.split(/[\\/]/).pop() ?? id).replace(/\.gguf$/i, '').replace(/-\d{5}-of-\d{5}$/, ''), found = QUANT.exec(file);
-  const name = (found ? file.slice(0, found.index) : file).replace(/[-_]+/g, ' ').trim(), bits = found?.[2] ?? found?.[3];
-  return { name: name || file, copy: bits ? `${bits}-bit copy` : '' };
-}
-/** What tells one copy from another where two keep as many bits: the letters after the number. */
-export function copyNames(ids: readonly string[]): Map<string, { name: string; copy: string; whole: string }> {
-  const named = ids.map((id) => ({ id, ...modelName(id) }));
-  return new Map(named.map(({ id, name, copy }) => {
-    const twin = named.some((n) => n.id !== id && n.name === name && n.copy === copy);
-    const letters = twin ? QUANT.exec((id.split(/[\\/]/).pop() ?? id).replace(/\.gguf$/i, '').replace(/-\d{5}-of-\d{5}$/, ''))?.[0].slice(1) : undefined;
-    const full = letters ? `${copy} (${letters})` : copy;
-    return [id, { name, copy: full, whole: full ? `${name}, ${full.replace(' copy', '')}` : name }];
-  }));
-}
+export { copyNames, modelName };
 export const gb = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
 export const GROUP_NAMES: Record<string, string> = { reply: 'Reply', later: 'Later', archive: 'Archive', '': 'No answer' };
 

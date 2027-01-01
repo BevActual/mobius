@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so its answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{back_from, follow, hide, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
+pub use windows_front::{back_from, follow, hide, interface_has_keyboard, is, keyboard_back, ours, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, wait_for_change, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -47,7 +47,7 @@ pub fn watch(window: &crate::native::Window, told: impl Fn(bool) + Send + Sync +
 mod windows_front {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+    use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -55,7 +55,7 @@ mod windows_front {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SHOW_WINDOW_CMD, SM_SWAPBUTTON, SW_HIDE, SW_SHOWNOACTIVATE,
+        EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SHOW_WINDOW_CMD, SM_SWAPBUTTON, SW_HIDE, SW_SHOWNOACTIVATE,
         SetForegroundWindow, ShowWindow, WA_INACTIVE, WINEVENT_OUTOFCONTEXT, WM_ACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
     };
     use windows::core::w;
@@ -95,8 +95,28 @@ mod windows_front {
         }
     }
 
+    /// Another window came to the front since it was last asked.
+    static CHANGED: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+
+    /// Waits until another window comes to the front (true), at most this long. For one thread, and after `follow`.
+    pub fn wait_for_change(most: Duration) -> bool {
+        let (changed, heard) = &CHANGED;
+        let (mut now, _) = heard.wait_timeout_while(changed.lock().unwrap_or_else(PoisonError::into_inner), most, |changed| !*changed).unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *now)
+    }
+
+    /// Whether the window in front is one of Mobius's own.
+    pub fn ours() -> bool {
+        let mut pid = 0;
+        // SAFETY: only asks Windows which window is in front, and whose it is.
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        pid == std::process::id()
+    }
+
     unsafe extern "system" fn came_forward(_: HWINEVENTHOOK, _: u32, window: HWND, _: i32, _: i32, _: u32, _: u32) {
         note(&mut BEEN.lock().unwrap_or_else(PoisonError::into_inner), window.0 as isize);
+        *CHANGED.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        CHANGED.1.notify_all();
     }
 
     /// From now on, remember which windows were in front, for `back_from`.

@@ -10,6 +10,8 @@ import '../../common/pages/docs-one.css';
  * Sheets.tsx gives each tool what it does.
  */
 export const SHEET_ICONS = {
+  // An arrow into a page: the chosen chart put somewhere else.
+  into: barIcon('M11 4.500h4.500v11h-11v-6M4.500 4.500l6 6M10.500 6.500v4h-4'),
   number: barIcon('M14.5 5.500l-9 9M6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'),
   sum: barIcon('M14.5 4.500h-9l5 5.5-5 5.500h9'),
   filter: barIcon('M3.5 5h13l-5 6v4.500l-3-1.500v-3z'),
@@ -77,7 +79,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
   /** Rows are hidden by a filter, or its buttons show. */
   errors: { count: number; next: () => void };
   /** The chosen chart: its kinds, showing the cells it draws, drawing the chosen ones, taking it away. */
-  chart: { kinds: readonly MenuEntry[]; cells: readonly MenuEntry[]; remove: () => void } | null;
+  chart: { kinds: readonly MenuEntry[]; cells: readonly MenuEntry[]; useIn: () => void; remove: () => void } | null;
   name: readonly MenuEntry[];
   share: readonly MenuEntry[];
   tools: readonly ToolList[];
@@ -95,6 +97,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
   const drawn: BarTool[] = chart ? [
     { label: 'Chart type', icon: ICONS.chart, menu: chart.kinds },
     { label: 'Chart data', title: 'The cells this chart draws', icon: ICONS.cells, menu: chart.cells },
+    { label: 'Use in…', title: 'Put this chart in a document or another app (Ctrl+C copies it)', icon: ICONS.into, run: chart.useIn },
     { label: 'Remove chart', icon: I.trash, run: chart.remove },
   ] : [];
   const all: ToolList[] = [

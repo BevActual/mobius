@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "name": "Snow Harbor",
+ "start": [-0.6,-0.6,0.05],
+ "facing": 20,
+ "sky": {
+  "top": "#6d93c4",
+  "middle": "#a9c4dd",
+  "horizon": "#dfe9f0",
+  "below": "#b4c6d6",
+  "strength": 0.75,
+  "clear": 150,
+  "sun": {
+   "from": 250,
+   "height": 32,
+   "colour": "#fff1e0",
+   "strength": 0.75
+  }
+ }
+}

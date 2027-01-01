@@ -8,7 +8,7 @@ export interface CodeTask {
   /** As the list shows it: `npm run build`, `cargo test`, `make lint`. */
   command: string;
   /** Where it comes from, said beside it. */
-  from: 'package.json' | 'Cargo.toml' | 'Makefile' | '.vscode/tasks.json';
+  from: 'package.json' | 'Cargo.toml' | 'Makefile' | '.vscode/tasks.json' | 'the open file';
   /** A task's own name, where its file gives one (VS Code's `label`). */
   label?: string;
   /** It keeps running (a dev server, a watcher): started to run alongside, with its output as it comes. */
@@ -18,6 +18,19 @@ export interface CodeTask {
 /** Scripts and commands that go on until stopped. */
 const KEEPS = /^(dev|start|serve|watch|preview)(:|$)/;
 const KEEP_COMMAND = /\b(--watch|watch|serve|vite(?!\s+build)|next dev|nodemon)\b/;
+
+/** What runs a file on its own, by its ending. */
+const RUNS: Record<string, string> = { js: 'node', mjs: 'node', cjs: 'node', py: 'python3', rb: 'ruby', php: 'php', go: 'go run', sh: 'bash' };
+
+/** The open file run on its own (`node second.js`), or null for one that is not a program by itself. */
+export function fileTask(path: string, windows = false): CodeTask | null {
+  const ending = /\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+  const by = windows && ending === 'py' ? 'python' : RUNS[ending];
+  // A name a shell would read as more than a name is left for the person to type.
+  if (!by || /["'`$\\%!&|<>^;\n]/.test(path)) return null;
+  const name = path.startsWith('-') ? `./${path}` : path;
+  return { command: `${by} ${/^[\w./@+-]+$/.test(name) ? name : `"${name}"`}`, from: 'the open file', keep: false };
+}
 
 /** The package manager a project uses, from the lock file it keeps. */
 export function packageManager(paths: readonly string[]): 'npm' | 'pnpm' | 'yarn' | 'bun' {

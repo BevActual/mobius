@@ -1,0 +1,120 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Board",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "beam",
+    "decay": 0.09,
+    "material": 0.35,
+    "hardness": 0.35,
+    "position": 0.3,
+    "noise": 0.3,
+    "noiseTone": 0.25,
+    "noiseLength": 0.02,
+    "vary": 0
+   },
+   "volume": 0.9,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Board",
+     "notes": [
+      {
+       "pitch": 50,
+       "start": 0,
+       "length": 0.05,
+       "velocity": 0.75
+      },
+      {
+       "pitch": 57,
+       "start": 0.035,
+       "length": 0.04,
+       "velocity": 0.35
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Shoe",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 1500,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0.1,
+    "filterAttack": 0.001,
+    "filterDecay": 0.03,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.001,
+    "decay": 0.03,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 0.35,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Shoe",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.03,
+       "velocity": 0.6,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

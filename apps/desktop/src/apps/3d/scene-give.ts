@@ -7,9 +7,11 @@ import { keptHanging } from './scene-cloth';
 import { fallen, keptAsKeys } from './scene-falls';
 import { filmSeconds, recordScene } from './scene-film';
 import { parseScene, type SceneDoc } from './scene-format';
+import type { ForGame } from './scene-game';
 import { toGlb, type PictureBytes } from './scene-gltf';
 import { drawScene, sceneCamera } from './scene-look';
 import { shapeOf } from './scene-modifiers';
+import { movesReady } from './scene-moves';
 import { asPng, ourPicture, peopleIn } from './scene-people';
 import { grownScene } from './scene-places';
 import { solidsReady } from './scene-solids';
@@ -53,10 +55,12 @@ export async function sceneFilm(path: string, doc: SceneDoc, title: string, how:
   return madeFile(film.blob, title, film.ext);
 }
 
-/** The scene as one glTF file (.glb), as it stands at `frame`; what moves by keys goes on moving. */
-export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame = doc.animation?.start ?? DEFAULT_ANIMATION.start): Promise<Uint8Array> {
+/** The scene as one glTF file (.glb), as it stands at `frame`; what moves by keys goes on moving. With `game`, its people bring
+ *  each move as an animation by its name, and its shapes a lighter copy when asked (scene-game.ts). */
+export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame = doc.animation?.start ?? DEFAULT_ANIMATION.start, game: ForGame | null = null): Promise<Uint8Array> {
   if (!doc.objects.some((o) => !o.hidden)) throw new Error('Add an object first: there is nothing in it yet.');
   await solidsReady(doc);
+  if (game && doc.characters?.length) await movesReady();
   // Characters go out as they were built, with their bones, their weights and every frame of what they do.
   const run = keptAsKeys(await fallen(doc)), geometry = geometryCache(shapeOf), goes = grownScene(posedScene(keptHanging(run, run.run, frame), frame, true));
   // The pictures materials show, read from the scene's files to go inside the file.
@@ -68,7 +72,7 @@ export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame
     if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
   }
   // Wood, brick and the rest become pictures, so they look the same there.
-  return toGlb(goes, geometry, title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry));
+  return toGlb(goes, geometry, title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry), game);
 }
 export const sceneShape = async (path: string, doc: SceneDoc, title: string, frame?: number): Promise<File> =>
   new File([await sceneGlb(path, doc, title, frame) as Uint8Array<ArrayBuffer>], fileNamed(title, 'glb', 'Scene'), { type: 'model/gltf-binary' });

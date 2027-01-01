@@ -477,6 +477,8 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     }
     if (voiceWords(text, true)) { setLive({ saying: speakWordsDone(speakWords(text, true)!) }); return; }
     onDraft('');
+    // Mobius waits at a question: what is said answers it. Told as more about the job, it would wait on.
+    if (onAnswer) { onAnswer(text); return; }
     if (busy && onSteer) { onSteer(text); return; }
     if (busy) { onQueue?.(text, context, undefined); return; }
     const send = () => {

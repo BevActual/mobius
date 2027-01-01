@@ -14,6 +14,7 @@ import { filesCalls } from './tauri/files';
 import { notesCalls } from './tauri/notes';
 import { sheetsCalls } from './tauri/sheets';
 import { labCalls } from './tauri/lab';
+import { helpersCalls } from './tauri/helpers';
 import { mediaCalls } from './tauri/media';
 import { recorderCalls } from './tauri/recorder';
 import { codeCalls } from './tauri/code';
@@ -46,6 +47,7 @@ export function createTauriBridge(): MobiusBridge {
     ...notesCalls(),
     ...sheetsCalls(),
     ...labCalls(),
+    ...helpersCalls(),
     ...mediaCalls(),
     ...recorderCalls(),
     ...codeCalls(),

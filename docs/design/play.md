@@ -1,11 +1,11 @@
 # Play
 
-Play is Mobius's game engine, with an app over it to come. The aim is an engine that can one day stand beside
+Play is Mobius's game engine, and the app over it. The aim is an engine that can one day stand beside
 Unreal, so the first game is small and what it stands on is not. This page says what is built, how a game is kept, and
 why it is built this way.
 
-**State:** the engine and one game, Lantern Island, in `crates/mobius-play`. It runs as a program of its own. The app,
-sharing a game as a web page, and Mobius making one from words come after it has been tried on a real computer.
+**State:** the engine and two games, Lantern Island and Lantern Trail (three levels, and others who move by themselves), in `crates/mobius-play`; and the app, where a game is made from
+words or from one that plays, changed while it runs, and shared as a web page.
 
 ## What is where
 
@@ -13,11 +13,56 @@ sharing a game as a web page, and Mobius making one from words come after it has
 | --- | --- |
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
-| `crates/mobius-play/games/lantern-island` | The game's files, also built into the program |
+| `crates/mobius-play/world/games` | The games' files (Lantern Trail holds only what Lantern Island has not), also built into the program |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, or the first island alone |
+| `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
+| `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
+| `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the game's files in `play-format.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
 Mobius shouldn't wait for. `.github/workflows/play.yml` checks it on Linux and Windows and keeps the Windows program.
+
+## The app
+
+**The game is a page inside the window.** The engine is also built for the web, and the app shows that build in a frame of its
+own (`play://`, which Chromium sees as `http://play.localhost`). The plan had been a program of its own with its picture
+laid into the window. A page was chosen instead because:
+
+- menus, glass and Ask lie over it as over anything else, where a second program's picture would cover them;
+- it is what a shared game is, so what you see while making it is what others get;
+- it runs apart from Mobius's own window: a game that stops leaves the rest going, and it can't read your files. It is
+  given the game's files and nothing else.
+
+What it costs: a page draws slower than the program does, and has no ray-traced light. The app and the game only talk in small messages
+(`src/live.rs`), and the program understands the same ones (`--live`), so a large game can later be drawn by the program
+without the app being different.
+
+**Three ways to have a game open:** Build, Rules and Play, in the middle of the bar. What the game is made of is in a row at the
+foot while it is built, and what is chosen has a card beside it. The list of everything is under the game's name. While it
+is played, the game has the whole window and the bar only starts it again, fills the screen, or opens a field to say what
+should be different. Choosing a thing from the list looks at it from a side where nothing stands before it.
+
+**Somebody who moves by themselves is a sentence.** Chosen, a shade's card says "It walks its round. When it sees you, it chases you. When it
+catches you, you lose a heart." The words with a color are pressed to make them others. On the ground round it are what it sees and where it
+walks, with handles to drag. *Try this one* starts you just out of its sight. Sentences were chosen over a diagram of states
+because anyone can read them, and because they are what Mobius is told in the same words.
+
+**Levels are a map over the game.** Each is a picture with how hard it is under it: Mobius plays each one when the map is opened, and the bar says how that went,
+orange when it is too hard, with where it fell. The ways between them are the rules that lead on, so a way is changed there or in Rules alike.
+
+**Where you left off** is kept on this computer, not in the game's files, which are for everybody who plays it. A shared page keeps it in the browser.
+
+**Checked by itself.** After Mobius changes a game's files, they are read as the engine reads them, and what is wrong is said with
+the file and the word. What was wrong before is left out.
+
+**From words.** Mobius starts from a game that plays, changes its files, checks them, and plays the game through before it
+says it is done ([docs/agent/play.md](../agent/play.md)). It never writes programs: a game is things, places and rules, so
+one made by someone else is safe to open.
+
+**Sharing.** One `.html` file with the engine and the game in it. It needs a browser with WebGPU and says so where there is none.
+Mobius puts nothing on the internet: you send the file, or put it where you like.
 
 ## Bevy, or wgpu directly
 
@@ -43,13 +88,16 @@ Bevy changes in ways that break things every few months, so:
 
 A folder of small text files, so that two people, or a person and Mobius, can change parts of it at once.
 
+In the workspace the first is the page itself, `play/<folder>/<name>.json`, and the rest is in `<name> files` beside it.
+
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
 | `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
-| `rules.json` | What happens when: touches, all lit, falls below; then light, play, count, say, vanish, go back, win |
-| `models/`, `sounds/` | glTF, Ogg |
+| `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below; then light, play, count, say, vanish, hearts, go back, go to a level, win |
+| `levels/<name>/` | Another place of the game: its `level.json` (name, start, sky, music) and its own squares |
+| `models/`, `sounds/` | glTF (`.glb`), Ogg |
 
 Distances are in metres and z is up, as in 3D. A file with a word it doesn't know is refused with the file and the
 word, so that a mistake is seen when it is made.
@@ -61,6 +109,8 @@ word, so that a mistake is seen when it is made.
 - **Places** are 64-bit numbers, drawn from a point near the camera, so things far out don't shake.
 - **Squares** near the player are loaded and far ones let go. What was changed in them is remembered.
 - **Rules** become small steps that can touch the game and nothing else. Scripts will become the same steps.
+- **Changed while it runs.** A changed file is taken between two steps. You stay where you are, and what is lit, found and
+  counted stays so. A change that has a mistake in it is refused whole, and the game goes on as it was.
 - **Trying itself.** `--try` plays a game without a window: it finds the ground, plans the way with jumps, and presses
   the keys a person would. If it wins, the game can be won. If it doesn't, it says where it stopped. This is how Mobius
   will test a game it makes.
@@ -74,6 +124,8 @@ cargo run --release -- <folder>            play another game's folder
 cargo run --release -- --try               can it be won?
 cargo run --release -- --measure 30 --out speed.json          how fast is it here?
 cargo run --release -- --measure 30 --many 10000              with 10,000 more things
+cargo +1.97.1 test -p play-world           the rules, the physics and every start
+node web/make.mjs <folder>                 the web page, into a folder
 cargo run --release -- --film pictures --seconds 10           a picture for each frame, without a window
 ```
 
@@ -81,6 +133,29 @@ cargo run --release -- --film pictures --seconds 10           a picture for each
 slowest one in twenty and one in a hundred, and the longest, with the graphics card's name. `--size` is in the
 screen's own dots, however Windows scales it. What the self-playing player spends thinking is given apart, since a
 person's game has none of it.
+
+## What the other apps make
+
+**3D.** "From 3D…" takes a scene, or any `.glb` file, into the game (`play-model.ts`). The file goes in `models/` as it is, stood on
+the ground, and made ten, a hundred or a thousand times smaller when it came in centimetres or millimetres. Its front
+(glTF's +z) is the game's 0 degrees. What it is solid as is written in its kind: a shape of at most about 600 triangles for each
+part, a box where a shape cannot be made that light, and an upright cylinder for what has bones. So are its moves and how fast
+each goes, which 3D writes in the file; the engine finds them by the words in their names, as most tools name them, and
+matches the walk or run to how fast one goes, so that feet do not slide (`model.rs`). One that can walk can be who you play.
+Files packed with Draco or meshopt are refused with a sentence. 3D's lighter copies for far away are not used yet.
+
+**Music.** Every game has the sounds in `crates/mobius-audio/game-sounds` without carrying them (`sounds.rs`); one of its own with the same
+name comes first. Steps sound as what is under the feet, which the kind says (`ground`), and losing a heart is heard where no rule
+makes a sound of its own.
+
+## Going back in time
+
+While a game is played in the app, `play_world::back` keeps what may be otherwise a moment later, four times a second for two
+minutes: where you are, what moves and what it is about, what fell and how fast, what was lit, taken and counted. It keeps no
+copy of the physics, so what touched may settle a hair differently. Looking at a moment puts the game in that state and
+stands it still; playing on forgets what came after. A game changed meanwhile goes on as its files are now: what was moved is
+where it was put, and everything else is as it was. Each fall is kept with the ground that was not reached, for "Move it
+closer". A page that is shared keeps nothing of this.
 
 ## How fast it is
 
@@ -102,7 +177,8 @@ world: without a window that took 72 ms on a cloud processor, where the longest 
 Each step is a game that plays, and shows what the next one needs.
 
 1. **Lantern Island**, steady on a real computer. *Done: see How fast it is.*
-2. **Making and changing:** the app, the rules as sentences, Mobius making a game from words, sharing it as a page.
+2. **Making and changing:** the app, the rules as sentences, Mobius making a game from words, sharing it as a page. *Built;
+   not yet tried on a real computer.*
 3. **A real small game:** several levels, others who find their way, menus, saving, flat games drawn in Paint.
 4. **A good-looking one:** real light, weather, water, plants, blended movement.
 5. **A big world:** land shaped by hand or by Mobius, far things drawn simply, very detailed models.

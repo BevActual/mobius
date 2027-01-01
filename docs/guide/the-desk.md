@@ -21,6 +21,13 @@ Type anywhere on the Desk to find something, open an app, or ask Mobius. The ans
 open it as a page. Open something under the answer and the thread comes along beside it. **All apps**, beside the field,
 has every app, and what a new document, workbook or deck can start from.
 
+## Over a game or another program
+
+On Windows, press **Alt+Home** while a game, a film or anything else fills the screen: your Desk comes over it, with what
+needs you, today, your widgets and the field. Tick things off or answer them there, or ask something. Alt+Home, Esc, or a
+press beside the cards takes you back. In other programs, press **Ctrl+Space** and then the Desk button in the field.
+Anything you open goes on in Mobius.
+
 ## Spaces
 
 The name at the top left is the space you are in. Press it for your other spaces, or to make one. A space has a Desk of

@@ -30,7 +30,7 @@ export function waiting(list: readonly ChatMessage[], kind: ChatChannel['kind'],
 }
 
 /** "Task for Thursday": it says a reminder only where Tasks gives one, which takes a time. */
-function dayWords(day: SaidDay, now: Date): string {
+export function dayWords(day: SaidDay, now: Date): string {
   const near = dueLabel(day.due, now).text;
   const on = /^(?:Today|Tomorrow)$/.test(near) ? near.toLowerCase() : (localDate(day.due).getTime() - now.getTime()) / 86_400_000 < 6 ? formatWith(localDate(day.due), { weekday: 'long' }) : near;
   return day.time ? `Remind me ${on} at ${timeWords(day.time, now)}` : `Task for ${on}`;

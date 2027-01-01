@@ -75,10 +75,11 @@ pub fn plain(text: &str) -> String {
     out.replace(CLOSE, "")
 }
 
-/// The same for its figures: `<!-- picture: width 45; from notebooks/Lab/Fit.ipynb a 0 x1 -->` keeps only the look.
+/// The same for its figures and charts: `<!-- picture: width 45; from notebooks/Lab/Fit.ipynb a 0 x1 -->` keeps only the
+/// look.
 fn figures_plain(text: &str) -> std::borrow::Cow<'_, str> {
     const PICTURE: &str = "<!-- picture: ";
-    if !text.contains("from notebooks/") {
+    if !text.contains("from notebooks/") && !text.contains("from sheets/") {
         return text.into();
     }
     let mut out = String::with_capacity(text.len());

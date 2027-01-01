@@ -1542,6 +1542,14 @@ impl Notes {
         Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
     }
 
+    /// A file made from a page, put in the workspace's Exports under a name nothing there has.
+    pub fn put_in_exports(&self, title: &str, ext: &str, bytes: &[u8]) -> Res<Value> {
+        let folder = self.workspace.join(EXPORTS);
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let name = write_fresh(&folder, &file_name_for(title), ext, bytes)?;
+        Ok(json!({ "saved": format!("{EXPORTS}/{name}"), "name": name }))
+    }
+
     /// The bytes of one of a page's own files, by the link written in the page; none for anything outside its folder.
     fn asset_bytes(&self, path: &str, reference: &str) -> Option<Vec<u8>> {
         let file = self.asset_file(path, reference)?;
@@ -1724,6 +1732,8 @@ impl Notes {
             "mid"
         } else if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 {
             "mp3"
+        } else if bytes.len() >= 4 && &bytes[..4] == b"OggS" {
+            "ogg"
         } else {
             "wav"
         };
@@ -1734,6 +1744,7 @@ impl Notes {
                     "flac" => "a FLAC sound is saved as .flac".into(),
                     "mp3" => "an MP3 sound is saved as .mp3".into(),
                     "mid" => "a MIDI file is saved as .mid".into(),
+                    "ogg" => "an Ogg sound is saved as .ogg".into(),
                     _ => "a sound is saved as WAV".into(),
                 })
             }

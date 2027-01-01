@@ -1,8 +1,12 @@
 //! Puts what is in the game's world on the screen, and runs its steps: sixty a second however fast it draws, with what
 //! moves drawn between its last two places. Places are exact numbers in the game and small ones on the card, counted
 //! from a point near the camera, so a thing far out in a large world stands as still as one at its middle.
+use crate::build::Building;
+use crate::creature::Gait;
+use crate::live::{Renewed, Resting};
 use crate::look::{self, Drawn, Finishes};
 use crate::{colour, gl};
+use bevy::ecs::schedule::ScheduleLabel;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
@@ -24,8 +28,16 @@ pub struct News(pub Vec<play_world::rules::What>);
 #[derive(Resource, Default, Clone, Copy)]
 pub struct StepTime { pub steps: f64, pub thought: f64 }
 
+/// The kinds drawn so far.
 #[derive(Resource, Default)]
-struct Kinds(HashMap<usize, Drawn>);
+pub struct Kinds(HashMap<usize, Drawn>);
+impl Kinds { pub fn get(&self, kind: usize) -> Option<&Drawn> { self.0.get(&kind) } }
+/// When what moves is put where it is now.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StandsDrawn;
+/// What is made from a game's files besides its things: run when the engine starts, and again when they change.
+#[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Renew;
 #[derive(Component)]
 struct Bulb(look::Bulb);
 #[derive(Component)]
@@ -40,10 +52,25 @@ pub enum Do { Keys, Step, Show }
 pub fn plugin(app: &mut App) {
     app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>();
     app.configure_sets(Update, (Do::Keys, Do::Step, Do::Show).chain());
-    app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand).chain().in_set(Do::Show)));
+    app.init_schedule(Renew).add_systems(Startup, |world: &mut World| world.run_schedule(Renew)).add_systems(Renew, kept);
+    app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
+}
+
+/// Kinds that are as they were keep what was drawn of them, under the numbers they have now.
+fn kept(renewed: Res<Renewed>, playing: Res<Playing>, mut kinds: ResMut<Kinds>) {
+    let Some(was) = &renewed.was else { return };
+    let now = &playing.0;
+    let old = std::mem::take(&mut kinds.0);
+    kinds.0 = old.into_iter().filter_map(|(k, drawn)| { let n = now.kind(was.name_of(k))?; (now.kinds[n] == was.kinds[k]).then_some((n, drawn)) }).collect();
 }
 
 fn steps(world: &mut World) {
+    if world.resource::<Building>().on || world.resource::<Resting>().0 || crate::back::stands(world) {
+        world.resource_mut::<News>().0.clear();
+        world.resource_mut::<Happened>().0.clear();
+        *world.resource_mut::<Between>() = Between { left: 0.0, part: 1.0 };
+        return;
+    }
     let passed = world.resource::<Time<Real>>().delta_secs_f64();
     let passed = if world.resource::<crate::Asked>().film.is_some() { world.resource::<Time>().delta_secs_f64() } else { passed };
     // After a long wait (the window was put away) it goes on from where it was rather than catching up.
@@ -53,7 +80,9 @@ fn steps(world: &mut World) {
         let began = Instant::now();
         crate::measure::steer(world);
         let thought = Instant::now();
+        let before = world.resource::<Happened>().0.len();
         play_world::step(world);
+        play_world::back::remember(world, before);
         took.thought += (thought - began).as_secs_f64() * 1e3;
         took.steps += thought.elapsed().as_secs_f64() * 1e3;
         left -= DT;
@@ -146,14 +175,15 @@ fn lamps(time: Res<Time>, lit: Query<Has<Lit>>, mut bulbs: Query<(&Bulb, &ChildO
 }
 
 /// What moves goes to where it is now; the rest only when the point places are counted from does.
-fn stand(mut origin: ResMut<Origin>, part: Res<Between>, who: Query<&Place, With<play_world::Player>>, mut moving: Query<(&Place, &Was, &mut Transform, Option<&Size>)>, mut still: Query<(&Place, &mut Transform, &Size), Without<Was>>) {
-    if let Some(at) = who.iter().next().map(|p| p.at) && at.distance(origin.0) > NEAR_ORIGIN {
+fn stand(mut origin: ResMut<Origin>, part: Res<Between>, building: Res<Building>, who: Query<&Place, With<play_world::Player>>, mut moving: Query<(&Place, &Was, &mut Transform, Option<&Size>, Option<&Gait>)>, mut still: Query<(&Place, &mut Transform, &Size), Without<Was>>) {
+    if let Some(at) = if building.on { Some(building.about) } else { who.iter().next().map(|p| p.at) } && at.distance(origin.0) > NEAR_ORIGIN {
         origin.0 = Vector::new(at.x.round(), at.y.round(), 0.0);
         still.par_iter_mut().for_each(|(place, mut t, size)| *t = placed(place, *origin).with_scale(Vec3::splat(size.0 as f32)));
     }
     let (origin, part) = (*origin, part.part);
-    moving.par_iter_mut().for_each(|(place, was, mut t, size)| {
-        let now = placed(&between(&was.0, place, part), origin).with_scale(Vec3::splat(size.map_or(1.0, |s| s.0 as f32)));
+    moving.par_iter_mut().for_each(|(place, was, mut t, size, gait)| {
+        let mut now = placed(&between(&was.0, place, part), origin).with_scale(Vec3::splat(size.map_or(1.0, |s| s.0 as f32)));
+        if let Some(g) = gait { now.translation.y += g.up; now.rotation *= Quat::from_rotation_x(g.lean) }
         if *t != now { *t = now }
     });
 }

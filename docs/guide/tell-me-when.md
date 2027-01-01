@@ -37,6 +37,9 @@ An agent can start the same way: in **New agent**, choose **When something happe
 **Watching for 3 things**, under **Today** on the Desk, opens the list. There you can look now, pause, go on, switch
 between once and each time, or stop. The line is only there while something is watched.
 
+Emails, files and rows that came while it was paused are not told when it goes on. A price or a number is, if it got
+there meanwhile and still is.
+
 ## Good to know
 
 - It watches while Mobius is open, and looks once when you open it. Nothing is seen while the computer is off.

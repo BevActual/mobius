@@ -4,6 +4,7 @@ import { useHanded } from '../../common/between/useHanded';
 import { PagePreview } from '../../common/library/StartChoices';
 import { NOTE_STARTS } from '../../common/library/starts';
 import { placeOf } from '../../common/pages/doc-places';
+import { openedAt } from '../../common/pages/open-at';
 import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { openWebLink } from '../../common/between/web-link';
 import type { HubTarget } from '../../common/work/search-hub';
@@ -614,7 +615,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   backToPlace.current = () => {
     const kept = editor && !editor.isDestroyed && path ? placeOf(`notes:${path}`, editor.state.doc.content.size) : null;
     if (!kept || !editor) return;
-    try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('addToHistory', false)); } catch { /* the place no longer holds text */ }
+    editor.view.dispatch(openedAt(editor.state, kept.from, kept.to));
     const here = pageNow;
     const box = scrollerNow.current;
     box?.scrollTo({ top: kept.top });

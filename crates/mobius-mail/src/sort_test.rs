@@ -61,6 +61,7 @@ impl Sample {
             trashed: false,
             later_ms: None,
             needs_reply: false,
+            sorted: None,
             server_box: None,
         }
     }

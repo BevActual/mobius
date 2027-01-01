@@ -23,7 +23,7 @@ import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
-import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
+import { STOPPED_NOTE, endedWithReply, foundAfter, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
 import { ComparedAnswer } from '../common/made/MadeCompared';
 import { comparedIn, comparedNow, madeIn, offered, offeredIn, shownCard } from './made-in';
@@ -33,6 +33,8 @@ import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
+import { livePlan } from '../live/live-plan';
+import { runsEverything } from './chat-mode';
 import { useShownOnce } from './shown-once';
 import { setLive, useLiveStatus } from '../live/live-state';
 import { createPortal } from 'react-dom';
@@ -333,7 +335,7 @@ export function windowOfStep(name: string, args: unknown): { app: string; window
   return typeof app === 'string' && typeof window === 'number' && Number.isSafeInteger(window) ? { app, window } : null;
 }
 
-function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item, { kind: 'tool' }>; onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>; onDetails: (callId: string) => Promise<Details>; onOpenItem?: ((target: HubTarget) => void) | undefined }) {
+function ToolRow({ item, foundAfter: found = false, onAnswer, onDetails, onOpenItem }: { item: Extract<Item, { kind: 'tool' }>; foundAfter?: boolean; onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>; onDetails: (callId: string) => Promise<Details>; onOpenItem?: ((target: HubTarget) => void) | undefined }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const [open, setOpen] = useState(false);
@@ -374,7 +376,7 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
     setSending(false);
   };
   return (
-    <div className="tool" data-status={item.status}>
+    <div className="tool" data-status={found ? 'looked' : item.status}>
       <div className="tool-line">
         <span className="tool-dot" aria-hidden="true" />
         {/* What it did, in words ("Add “Book the film” to Inbox in Tasks"); the tool's own name stays in the tooltip and Details. */}
@@ -385,7 +387,7 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             ? <button type="button" className="tool-name link-btn" data-plain title={`Open it (${item.name})`} onClick={() => onOpenItem?.(target)}>{said ?? item.name}</button>
             : <span className="tool-name" data-plain={said ? true : undefined} title={item.name}>{said ?? item.name}</span>;
         })()}
-        <span className="tool-status">{step?.undone ? 'Put back' : STATUS_TEXT[item.status]}</span>
+        <span className="tool-status">{step?.undone ? 'Put back' : found ? 'Looked again' : STATUS_TEXT[item.status]}</span>
         {item.status === 'done' && step && !step.undone && (
           <button type="button" className="msg-action tool-undo" disabled={undoing} aria-label={`Undo: ${spoken}`} aria-disabled={step.later || undefined}
             title={step.later ? LATER : `Put back ${step.files.length === 1 ? 'what this step changed' : `the ${step.files.length} files this step changed`}, as they were before it`} onClick={() => void undoStep()}>Undo</button>
@@ -820,6 +822,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   // this conversation ("Has used Tasks"), which is not what it is looking at.
   // It says it sees only what actually goes with the message: the chip for what is open here, unless it was removed.
   const runs = toolRuns(state.items);
+  const foundNext = foundAfter(state.items);
   const films = plannedFilms(state.items);
   const inRun = new Set([...runs].flatMap(([at, n]) => Array.from({ length: n - 1 }, (_, k) => at + k + 1)));
   const here = hereOf(surface);
@@ -1095,7 +1098,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 <ToolGroup key={item.id} items={state.items.slice(index, index + runs.get(index)!) as Extract<Item, { kind: 'tool' }>[]} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
               ) : inRun.has(index) || shownCard(item) || offered(item) ? null : (
                 <Fragment key={item.id}>
-                  <ToolRow item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
+                  <ToolRow item={item} foundAfter={foundNext.has(item.id)} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
                   {films.has(index) && <FilmPlanCard project={films.get(index)!} onOpenItem={onOpenItem} />}
                 </Fragment>
               ),
@@ -1120,7 +1123,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              ask={askOf(state.items, onAnswer) ?? shownOnce}
+              ask={askOf(state.items, onAnswer, onReply) ?? shownOnce}
+              plan={livePlan(state.items, state.busy, { mode: preferences.value.approvalMode, everything: runsEverything(state.conversation) })}
+              onOpenItem={onOpenItem}
               silent={liveSilent}
               onVoice={() => void preferences.set({ speakReplies: liveSilent ? (speakReplies === 'never' ? 'auto' : 'always') : 'never' })}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}

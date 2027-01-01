@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import type { DbChoice } from '@mobius/shared';
 import { Button, Dialog } from '../../ui';
 import { CHOICE_COLOURS, MAX_CHOICES, nextChoiceColour } from './db-view';
+import type { Along, Step } from './DbParts';
 
 const COLOUR_NAMES: Record<DbChoice['colour'], string> = { blue: 'Blue', green: 'Green', amber: 'Orange', violet: 'Purple', red: 'Red', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', coral: 'Coral', stone: 'Gray' };
 /** A choice's colour as CSS. */
@@ -16,8 +17,8 @@ export function ChoiceChip({ choice }: { choice: DbChoice }) {
  * A pick-list cell being changed: its choices listed under it, narrowed as you type. Up and Down move through them,
  * Enter picks one (or adds what was typed as a new choice), Escape puts the cell back, and an empty pick empties it.
  */
-export function ChoiceInput({ start, choices, onDone }: { start: string; choices: readonly DbChoice[]; onDone: (text: string | null, byKey: boolean, added?: DbChoice) => void }) {
-  const [typed, setTyped] = useState('');
+export function ChoiceInput({ start, typed: first, steps, choices, onDone }: Along & { start: string; choices: readonly DbChoice[]; onDone: (text: string | null, byKey: boolean, added?: DbChoice, step?: Step) => void }) {
+  const [typed, setTyped] = useState(first ?? '');
   const shown = choices.filter((c) => c.name.toLowerCase().includes(typed.trim().toLowerCase()));
   const exact = choices.some((c) => c.name.toLowerCase() === typed.trim().toLowerCase());
   const adds = typed.trim() !== '' && !exact && choices.length < MAX_CHOICES;
@@ -25,12 +26,12 @@ export function ChoiceInput({ start, choices, onDone }: { start: string; choices
   const [at, setAt] = useState(() => Math.max(0, shown.findIndex((c) => c.name === start)));
   const done = useRef(false);
   const list = useId();
-  const finish = (text: string | null, byKey = false, added?: DbChoice) => { if (!done.current) { done.current = true; onDone(text, byKey, added); } };
-  const take = (o: (typeof options)[number] | undefined, byKey: boolean) => {
-    if (!o) { finish(null, byKey); return; }
-    if (o.kind === 'pick') finish(o.choice.name, byKey);
-    else if (o.kind === 'clear') finish('', byKey);
-    else { const choice = { name: typed.trim(), colour: nextChoiceColour(choices) }; finish(choice.name, byKey, choice); }
+  const finish = (text: string | null, byKey = false, added?: DbChoice, step?: Step) => { if (!done.current) { done.current = true; onDone(text, byKey, added, step); } };
+  const take = (o: (typeof options)[number] | undefined, byKey: boolean, step?: Step) => {
+    if (!o) { finish(null, byKey, undefined, step); return; }
+    if (o.kind === 'pick') finish(o.choice.name, byKey, undefined, step);
+    else if (o.kind === 'clear') finish('', byKey, undefined, step);
+    else { const choice = { name: typed.trim(), colour: nextChoiceColour(choices) }; finish(choice.name, byKey, choice, step); }
   };
   const pickAt = Math.min(at, options.length - 1);
   return (
@@ -43,6 +44,7 @@ export function ChoiceInput({ start, choices, onDone }: { start: string; choices
           if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(options.length - 1, i + 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
           else if (e.key === 'Enter') { e.preventDefault(); take(options[pickAt], true); }
+          else if (e.key === 'Tab' && (steps || typed.trim())) { if (steps) e.preventDefault(); take(typed.trim() ? options[pickAt] : undefined, !!steps, steps ? (e.shiftKey ? -1 : 1) : undefined); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null, true); }
         }} />
       <ul className="db-choose-list" id={list} role="listbox" aria-label="Choices">

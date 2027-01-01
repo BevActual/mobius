@@ -1,0 +1,14 @@
+{"version":1,"rules":[
+ {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},"keep"]},
+ {"when":{"touches":{"what":"heart"}},"do":["gain_heart",{"vanish":"it"},{"play":"chime"}]},
+ {"when":{"touches":{"what":"shade"}},"do":["lose_heart",{"play":"back"}]},
+ {"when":{"touches":{"what":"watcher"}},"do":["lose_heart",{"play":"back"}]},
+ {"when":{"touches":{"what":"snowball"}},"do":["lose_heart",{"play":"back"}]},
+ {"when":{"lands_on":"shade"},"do":[{"vanish":"it"},{"play":"land"}]},
+ {"when":{"lands_on":"watcher"},"do":[{"vanish":"it"},{"play":"land"}]},
+ {"in":"first","when":{"all_lit":"lantern"},"do":[{"play":"shine"},{"say":"On to the snow"},{"go_to":"snow-harbor"}]},
+ {"in":"snow-harbor","when":{"all_lit":"lantern"},"do":[{"light":"gate"},{"play":"shine"},{"say":"The gate is open"}]},
+ {"in":"snow-harbor","when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]},
+ {"in":"night-watch","when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"play":"shine"},{"say":"The night is over"},"win"]},
+ {"when":{"falls_below":-9},"do":[{"play":"back"},"lose_heart","go_back"]}
+]}

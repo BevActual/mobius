@@ -6,6 +6,7 @@ import { type AppId, homeApp } from '../apps';
 import { ConversationSidebar } from '../apps/home/ConversationSidebar';
 import { ActivitySidebar } from '../apps/home/ActivityApp';
 import { CommentsGroup } from '../common/pages/Comments';
+import { spaceForList } from '../apps/tasks/tasks-goal';
 import { TasksSidebar, TasksListPiece } from '../apps/tasks/Tasks';
 import { CalendarSidebar, CalendarDayPiece } from '../apps/calendar/Calendar';
 import { NotePiece } from '../apps/notes/NotePiece';
@@ -16,7 +17,7 @@ import { MailSidebar, MailThreadPiece } from '../apps/mail/Mail';
 import { MessagesSidebar } from '../apps/messages/Messages';
 import { SlidesSidebar } from '../apps/slides/Slides';
 import { CodeSidebar } from '../apps/code/Code';
-import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, HealthSidebar, LabSidebar, MapsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, PlaySidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, HealthSidebar, LabSidebar, MapsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../apps/database/views/Views';
 import { ResearchSidebar } from '../apps/docs/research/Research';
 import { feeds as readerFeeds, FeedsSection } from '../apps/browser/reader/ReaderFeeds';
@@ -43,9 +44,9 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
     setNotice, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
-    listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
+    listSpace, spaceInfo, projects, syncedIn, notes, notesSort, liveMarks, waits, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
-    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, media, recorder, pw, faces,
+    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, games, media, recorder, pw, faces,
     contacts, books, health, lab, maps, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
     createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
@@ -91,7 +92,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'notes':
         case 'cards':
         case 'wiki':
-          return <NotesList wiki={wiki} showing={inWiki} place={wikiPlace} onPlace={(place) => { setWikiPlace(place); openApp('wiki'); }} onEnter={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); }} incoming={wikiIncoming} pageIcon={sideIcon('wiki')} guests={inNotesList} icon={sideIcon('notes')} onHost={() => openApp('notes')} folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => later.current.togglePin({ kind: 'note', id: path, title })} starts={later.current.startsFor('notes')} onStart={later.current.startWithMobius} />;
+          return <NotesList wiki={wiki} showing={inWiki} place={wikiPlace} onPlace={(place) => { setWikiPlace(place); openApp('wiki'); }} onEnter={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); }} incoming={wikiIncoming} pageIcon={sideIcon('wiki')} guests={inNotesList} icon={sideIcon('notes')} onHost={() => openApp('notes')} folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={waits.marks.notes} pinned={pinnedNotes} onPin={(path, title) => later.current.togglePin({ kind: 'note', id: path, title })} starts={later.current.startsFor('notes')} onStart={later.current.startWithMobius} />;
         case 'files':
           return <FilesSidebar files={files} pin={null} />;
         case 'mail':
@@ -101,20 +102,21 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'docs':
         case 'pdf':
         case 'publish':
-          return <DocsSidebar guests={inDocsList} icon={sideIcon('docs')} onHost={() => openApp('docs')} space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={later.current.startsFor('docs')} onStart={later.current.startWithMobius} />;
+          return <DocsSidebar guests={inDocsList} icon={sideIcon('docs')} onHost={() => openApp('docs')} space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={waits.marks.docs} starts={later.current.startsFor('docs')} onStart={later.current.startWithMobius} />;
         case 'calendar':
-          return <CalendarSidebar calendar={calendar} pin={null} changed={liveMarks.calendars} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} onNew={createFor('calendar')!.run} starts={later.current.startsFor('calendar')} onStart={later.current.startWithMobius} />;
+          return <CalendarSidebar calendar={calendar} pin={null} changed={waits.marks.calendars} review={waits.calendars} onNew={createFor('calendar')!.run} starts={later.current.startsFor('calendar')} onStart={later.current.startWithMobius} />;
         case 'tasks':
-          return <TasksSidebar tasks={tasks} pin={null} changed={liveMarks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
+          // `onMade`: the first list made in a space is that space's (docs/design/tasks.md).
+          return <TasksSidebar tasks={tasks} pin={null} onMade={spaceForList(spaceInfo, tasks) ? (list) => void projects.setDetails(spaceInfo!.id, { list }) : undefined} changed={waits.marks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
         case 'skills':
-          return <ExtensionsSidebar place={extPlace} onPlace={setExtPlace} skills={skills} pin={null} changed={liveMarks.skills} />
+          return <ExtensionsSidebar place={extPlace} onPlace={setExtPlace} skills={skills} pin={null} changed={waits.marks.skills} />
         case 'video':
         case 'motion':
-          return <VideoSidebar video={video} animations={guest('motion', motion, MOTION_WORDS)} onVideo={inMotion ? () => openApp('video') : undefined} pin={null} changed={liveMarks.video} />
+          return <VideoSidebar video={video} animations={guest('motion', motion, MOTION_WORDS)} onVideo={inMotion ? () => openApp('video') : undefined} pin={null} changed={waits.marks.video} />
         case 'studio':
-          return <MusicSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
+          return <MusicSidebar songs={songs} pin={null} changed={waits.marks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
         case 'photo':
-          return <PhotoSidebar photos={photos} pin={null} changed={liveMarks.photos} />
+          return <PhotoSidebar photos={photos} pin={null} changed={waits.marks.photos} />
         case 'canvas':
           return <PaintSidebar paint={paint} />
         case 'terminal':
@@ -123,19 +125,21 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'views':
         case 'forms':
           // Views are Database's pages (fold-in): dashboards listed under the databases.
-          return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} forms={formsGuest} onDatabase={inViews || inForms ? () => openApp('database') : undefined}
+          return <DatabaseSidebar db={databases} pin={null} changed={waits.marks.databases} forms={formsGuest} onDatabase={inViews || inForms ? () => openApp('database') : undefined}
             views={{ pages: views.notebooks.flatMap((nb) => nb.pages), current: inViews ? (views.page?.path ?? null) : null, changed: viewMarks, onOpen: (path, title) => { openApp('views'); void views.open(path, title); }, onNew: () => { openApp('views'); newView(views); } }} />
         case 'reader':
           // Reader is the Browser's reader mode (fold-in, 2026-11-22): the same tabs panel, with the article current in Read later.
           return browserSidebar;
         case 'research':
-          return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
+          return <ResearchSidebar research={research} pin={null} changed={waits.marks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
         case 'board':
-          return <WhiteboardSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
+          return <WhiteboardSidebar boards={boards} pin={null} changed={waits.marks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
         case 'cad':
           return <CadSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
         case 'scene':
           return <ThreeDSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
+        case 'play':
+          return <PlaySidebar games={games} pin={null} starts={later.current.startsFor('play')} onStart={later.current.startWithMobius} />;
         case 'circuits':
           return <CircuitsSidebar circuits={circuits} pin={null} starts={later.current.startsFor('circuits')} onStart={later.current.startWithMobius} />;
         case 'rooms':
@@ -161,14 +165,14 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           }
         case 'code':
         case 'notebook':
-          return <CodeSidebar code={code} space={spaceInfo ? { name: spaceInfo.name, projects: (spaceInfo.items ?? []).filter((i) => i.app === 'code').map((i) => { try { return String((JSON.parse(i.ref) as { project?: unknown }).project ?? ''); } catch { return ''; } }) } : undefined} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
+          return <CodeSidebar code={code} space={spaceInfo ? { name: spaceInfo.name, projects: (spaceInfo.items ?? []).filter((i) => i.app === 'code').map((i) => { try { return String((JSON.parse(i.ref) as { project?: unknown }).project ?? ''); } catch { return ''; } }) } : undefined} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={waits.marks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
-          return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
+          return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={waits.marks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
         case 'design':
         case 'type':
-          return <DesignSidebar designs={designs} guests={[guest('type', faces, TYPE_WORDS)]} icon={sideIcon('design')} onHost={() => openApp('design')} pin={null} changed={liveMarks.designs} starts={later.current.startsFor('design')} onStart={later.current.startWithMobius} />
+          return <DesignSidebar designs={designs} guests={[guest('type', faces, TYPE_WORDS)]} icon={sideIcon('design')} onHost={() => openApp('design')} pin={null} changed={waits.marks.designs} starts={later.current.startsFor('design')} onStart={later.current.startWithMobius} />
         case 'slides':
-          return <SlidesSidebar space={listSpace('slides')} slides={slides} pin={null} changed={liveMarks.slides} starts={later.current.startsFor('slides')} onStart={later.current.startWithMobius} />
+          return <SlidesSidebar space={listSpace('slides')} slides={slides} pin={null} changed={waits.marks.slides} starts={later.current.startsFor('slides')} onStart={later.current.startWithMobius} />
         case 'browser':
           return browserSidebar;
         default:

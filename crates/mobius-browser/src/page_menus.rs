@@ -24,6 +24,8 @@ pub struct Menu {
     /// Where it was asked for, in the page's own coordinates (CSS pixels from the page's top left corner).
     pub x: f64,
     pub y: f64,
+    /// Words of the page are selected where it was asked for, so the Browser adds what can be done with them.
+    pub selected: bool,
     pub items: Vec<Item>,
 }
 
@@ -119,7 +121,7 @@ impl PageMenus {
         match &self.open {
             None => Value::Null,
             Some((id, m, _)) => json!({
-                "id": id, "tabId": m.tab, "x": m.x, "y": m.y,
+                "id": id, "tabId": m.tab, "x": m.x, "y": m.y, "selected": m.selected,
                 "items": m.items.iter().map(|i| json!({ "command": i.command, "label": i.label, "enabled": i.enabled, "checked": i.checked, "separated": i.separated })).collect::<Vec<_>>(),
             }),
         }
@@ -137,7 +139,7 @@ mod tests {
     }
 
     fn menu(tab: &str) -> Menu {
-        Menu { tab: tab.into(), x: 10.0, y: 20.0, items: vec![item(1, "Back", true), item(2, "Forward", false)] }
+        Menu { tab: tab.into(), x: 10.0, y: 20.0, selected: false, items: vec![item(1, "Back", true), item(2, "Forward", false)] }
     }
 
     fn recorder() -> (Arc<Mutex<Vec<Option<i32>>>>, impl Fn() -> Pick) {

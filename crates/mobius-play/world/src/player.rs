@@ -46,7 +46,20 @@ pub struct Player {
     /// Where it last stood on firm ground, and for how long it has.
     pub firm: Place,
     stood: f64,
+    /// Where it goes back to: the level's start, or the last place kept.
+    pub start: Place,
+    /// Seconds in which nothing hurts, after something did.
+    pub safe: f64,
 }
+
+impl Player {
+    /// Whether the time in which nothing hurts ended in this step.
+    pub fn just_unsafe(&self) -> bool { self.safe <= 0.0 && self.safe > -DT }
+}
+/// How long nothing hurts after something did, and how it is thrown back: along the ground and up, in metres a second.
+const SAFE: f64 = 1.4;
+const BACK: f64 = 4.6;
+const UP: f64 = 4.2;
 
 pub fn enter(world: &mut World, pack: &Pack) {
     let facing = pack.game.facing.to_radians();
@@ -54,7 +67,7 @@ pub fn enter(world: &mut World, pack: &Pack) {
     let mut physics = world.resource_mut::<Physics>();
     let handle = physics.0.insert_body(RigidBodyBuilder::kinematic_position_based().pose(Pose::from_parts(place.at, Rotation::IDENTITY)));
     physics.0.insert_collider(ColliderBuilder::capsule_from_endpoints(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE).friction(0.0).user_data(u128::MAX), Some(handle));
-    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0 }));
+    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0 }));
 }
 
 /// The shape it has, `grown` by some metres all round, from its feet.
@@ -73,7 +86,7 @@ fn controller(snap: bool) -> KinematicCharacterController {
 }
 
 /// The part of the way from one angle to another, the short way round.
-fn turn_to(from: f64, to: f64, part: f64) -> f64 {
+pub fn turn_to(from: f64, to: f64, part: f64) -> f64 {
     use std::f64::consts::{PI, TAU};
     from + ((to - from + PI).rem_euclid(TAU) - PI) * part
 }
@@ -86,6 +99,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let go = if go.length_squared() > 1.0 { go.normalize() } else { go };
         p.asked = if keys.jump && !p.held { 0.0 } else { p.asked + DT };
         p.held = keys.jump;
+        if p.safe > -1.0 { p.safe -= DT }
 
         let flat = Vector::new(p.speed.x, p.speed.y, 0.0);
         let more = go * moves.speed - flat;
@@ -138,6 +152,33 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         if p.stood > 0.35 { p.stood = 0.0; p.firm = *place }
         if let Some(body) = world.bodies.get_mut(solid.0) { body.set_next_kinematic_position(Pose::from_parts(place.at, Rotation::IDENTITY)) }
     }
+}
+
+/// The one that plays now takes over from the one before a change: where it was, how fast, and its last firm ground.
+pub fn take_over(world: &mut World, was: &Player, at: Place) {
+    put(world, |_| at);
+    if let Some(mut p) = world.query::<&mut Player>().iter_mut(world).next() { *p = was.clone(); }
+}
+
+/// From here on it goes back to where it last stood firmly.
+pub fn keep(world: &mut World) { for mut p in world.query::<&mut Player>().iter_mut(world) { p.start = p.firm } }
+
+/// Something hurt it, and throws it back from there. Not when something just did.
+pub fn hurt(world: &mut World, from: Option<Vector>) -> bool {
+    let mut did = false;
+    for (mut p, at) in world.query::<(&mut Player, &Place)>().iter_mut(world) {
+        if p.safe > 0.0 { continue }
+        (p.safe, did) = (SAFE, true);
+        let away = from.map(|f| Vector::new(at.at.x - f.x, at.at.y - f.y, 0.0)).filter(|v| v.length() > 1e-3).map_or(Vector::ZERO, Vector::normalize);
+        p.speed = away * BACK + Vector::Z * UP;
+        p.grounded = false;
+    }
+    did
+}
+/// Up again from what it came down on.
+pub fn bounce(world: &mut World) {
+    let jump = world.resource::<Playing>().0.game.moves.jump.clamp(0.5, 3.0);
+    for mut p in world.query::<&mut Player>().iter_mut(world) { p.speed.z = (2.0 * RISING * jump * 0.7).sqrt(); p.grounded = false; p.off = 1.0 }
 }
 
 /// Puts it somewhere else, standing still.

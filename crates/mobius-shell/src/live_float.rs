@@ -30,7 +30,7 @@ const TALLEST: f64 = 440.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 17] = [
+const ACTIONS: [&str; 19] = [
     "open",
     "stop",
     "takeOver",
@@ -48,6 +48,8 @@ const ACTIONS: [&str; 17] = [
     "mute",
     "voice",
     "watchDone",
+    "askChoose",
+    "using",
 ];
 /// The mark at rest: a small round button near the right edge of the screen, this far across and this far off the edge.
 const MARK: f64 = 50.0;
@@ -116,12 +118,15 @@ fn height_for(state: &Value) -> f64 {
 }
 
 /// What a press on the bar tells the main window: the action, and for an answer the request it answers, so a press
-/// on a bar drawn a moment ago never answers a newer ask.
-fn press(action: &str, ask: Option<&Value>) -> Value {
-    match ask.and_then(Value::as_u64) {
-        Some(ask) => serde_json::json!({ "action": action, "ask": ask }),
-        None => serde_json::json!({ "action": action }),
+/// on a bar drawn a moment ago never answers a newer ask, and which of its choices was pressed.
+fn press(action: &str, ask: Option<&Value>, pick: Option<&Value>) -> Value {
+    let mut said = serde_json::json!({ "action": action });
+    for (name, value) in [("ask", ask), ("pick", pick)] {
+        if let Some(number) = value.and_then(Value::as_u64) {
+            said[name] = number.into();
+        }
     }
+    said
 }
 
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
@@ -291,10 +296,48 @@ fn placed_right(app: &App, shape: Shape) -> bool {
     now.is_none() || *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == now.map(|screen| (screen, shape))
 }
 
-/// A program fills the screen in front (a film, a game, a presentation), as Windows tells apps that would otherwise
-/// show a notification.
+/// A program fills the screen in front (a film, a game, a presentation): Windows says so to apps that would otherwise
+/// show a notification, or its window covers the screen. Windows' own word misses some windows that only cover it.
 #[cfg(windows)]
-fn full_screen_in_front() -> bool {
+pub(crate) fn full_screen_in_front() -> bool {
+    windows_says_full() || covers_its_screen()
+}
+
+/// The window in front has no title bar and covers its whole screen, the taskbar too. The desktop and the system's own
+/// sheets (Start, the switch between windows) do as well, and are no program.
+#[cfg(windows)]
+pub(crate) fn covers_its_screen() -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetClassNameW, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, WS_CAPTION};
+    // SAFETY: plain questions about the window in front, each written into a value of this frame.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_invalid() || GetWindowLongPtrW(front, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 {
+            return false;
+        }
+        let (mut its, mut shells) = (0, 0);
+        GetWindowThreadProcessId(front, Some(&mut its));
+        let shell = GetShellWindow();
+        if !shell.is_invalid() {
+            GetWindowThreadProcessId(shell, Some(&mut shells));
+        }
+        let mut name = [0u16; 64];
+        let long = GetClassNameW(front, &mut name).max(0) as usize;
+        if (shells != 0 && its == shells) || String::from_utf16_lossy(&name[..long]) == "Windows.UI.Core.CoreWindow" {
+            return false;
+        }
+        let (mut at, mut screen) = (RECT::default(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() });
+        if GetWindowRect(front, &mut at).is_err() || !GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mut screen).as_bool() {
+            return false;
+        }
+        let all = screen.rcMonitor;
+        at.left <= all.left && at.top <= all.top && at.right >= all.right && at.bottom >= all.bottom
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_says_full() -> bool {
     use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     // SAFETY: a plain query with no arguments.
     unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))
@@ -312,7 +355,7 @@ fn in_the_way(full_screen: bool, card: bool, state: &Value) -> bool {
 }
 
 fn out_of_the_way(app: &App, state: &Value) -> bool {
-    in_the_way(full_screen_in_front(), crate::float::showing(app), state)
+    in_the_way(full_screen_in_front() || crate::desk_over::showing(), crate::float::showing(app), state)
 }
 
 /// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.
@@ -485,7 +528,8 @@ pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
                 own_area(None);
                 return crate::float::open(app, crate::float::Shows::Chat, false);
             }
-            if action == "open" {
+            // What a step is using opens in Mobius too, so Mobius comes forward for both.
+            if action == "open" || action == "using" {
                 hide(app);
                 if let Some(main) = app.window("main") {
                     let _ = main.unminimize();
@@ -504,7 +548,7 @@ pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
                     page.focus();
                 }
             }
-            let _ = app.emit_to("main", "mobius:live-bar-act", press(action, args.get(1)));
+            let _ = app.emit_to("main", "mobius:live-bar-act", press(action, args.get(1), args.get(2)));
             Ok(Value::Null)
         }
         _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a Live bar call." })),
@@ -524,10 +568,11 @@ mod tests {
 
     #[test]
     fn an_answer_names_the_ask_it_answers() {
-        assert_eq!(super::press("askAllow", Some(&json!(12))), json!({ "action": "askAllow", "ask": 12 }));
-        assert_eq!(super::press("stop", None), json!({ "action": "stop" }));
+        assert_eq!(super::press("askAllow", Some(&json!(12)), None), json!({ "action": "askAllow", "ask": 12 }));
+        assert_eq!(super::press("stop", None, None), json!({ "action": "stop" }));
+        assert_eq!(super::press("askChoose", Some(&json!(12)), Some(&json!(1))), json!({ "action": "askChoose", "ask": 12, "pick": 1 }));
         // Anything but a request number is left out, and the main window then answers nothing.
-        assert_eq!(super::press("askAllow", Some(&json!("12"))), json!({ "action": "askAllow" }));
+        assert_eq!(super::press("askAllow", Some(&json!("12")), None), json!({ "action": "askAllow" }));
     }
 
     #[test]

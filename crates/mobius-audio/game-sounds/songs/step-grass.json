@@ -1,0 +1,143 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": -2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Blades",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 2600,
+    "resonance": 0.05,
+    "drive": 0,
+    "filterEnv": 0.35,
+    "filterAttack": 0.012,
+    "filterDecay": 0.08,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.012,
+    "decay": 0.08,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 1,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Blades",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.05,
+       "velocity": 0.6,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      },
+      {
+       "pitch": 127,
+       "start": 0.055,
+       "length": 0.06,
+       "velocity": 0.45,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Earth",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 260,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0,
+    "filterAttack": 0.004,
+    "filterDecay": 0.06,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.004,
+    "decay": 0.06,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 0.9,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Earth",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.05,
+       "velocity": 0.7,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

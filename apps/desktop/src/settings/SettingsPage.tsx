@@ -7,6 +7,7 @@ import { AboutSection, AdvancedSection, AppearanceSection, BrowserSection, Keybo
 import { LocalModelsSection } from './LocalModels';
 import { ProvidersSection } from './ProviderKeys';
 import { ForesightSection } from './Foresight';
+import { HelpersSection } from './Helpers';
 import { SchedulesSection } from './Schedules';
 import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
@@ -62,6 +63,7 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   safety: SafetySection,
   schedules: SchedulesSection,
   foresight: ForesightSection,
+  helpers: HelpersSection,
   browser: BrowserSection,
   // Mail's accounts (from the Mail app).
   mail: ({ highlight }) => <MailAccountsSettings highlight={highlight === 'mail-accounts'} />,

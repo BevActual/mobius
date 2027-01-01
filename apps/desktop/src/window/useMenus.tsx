@@ -21,6 +21,7 @@ import { calendarPrefs, setCalendarPrefs } from '../common/time/calendar-view';
 import { DEFAULT_LIST_NAME } from '../common/time/tasks-view';
 import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../common/work/search-hub';
 import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
+import { showSlideWith } from '../apps/slides/slides-view';
 import { useDailyLauncherSources, useMoreLauncherSources } from '../launcher/app-launcher';
 import { useNoteQuickOpen, recentNotes } from '../apps/notes/note-quick-open';
 import { setCheckedLast } from '../common/work/checked-last';
@@ -359,6 +360,8 @@ export function useMenus(w: WithAsking) {
     // Everything found in your apps: what Mobius already holds, then what each app's own source finds.
     find: (query: string) => findInSources(query, launcherFind(launcherSources(), query).slice(0, 8).map((r) => ({ id: r.key, app: targetApp(r.target) ?? (r.target.app === 'calendar' ? 'calendar' : 'agent'), label: r.title, detail: r.where, run: () => { opener.current = null; closeSettings(); openTarget(r.target, r.title); }, ...withShow(r.target, r.title) }))),
     commands: allCommands,
+    /** A file close in meaning, at the line that fits. */
+    openFile: (path: string, says?: string) => { opener.current = null; closeSettings(); if (says && path.startsWith('slides/')) showSlideWith(path.slice(7), says); openChangedFile(path); },
     /** 'shelf' where the app has nothing to open, and the Desk shows what it can start from instead. */
     openApp: (id: AppId): 'shelf' | undefined => {
       opener.current = null; closeSettings(); if (id === 'agent') setSideMode('sessions');
@@ -391,6 +394,8 @@ export function useMenus(w: WithAsking) {
   // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).
   setAppReflexes({ commands: allCommands, openApp: launch.openApp });
   const launchNow = useRef(launch);
+  const openThing = useRef((target: HubTarget) => { closeSettings(); openTarget(target); });
+  openThing.current = (target) => { closeSettings(); openTarget(target); };
   const foundForWindow = useRef(new Map<string, () => void>());
   launchNow.current = launch;
   // Chosen in the launcher's own window: Mobius has come forward, and opens it here.
@@ -409,6 +414,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
     else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
     else if (chosen.kind === 'found') foundForWindow.current.get(chosen.id)?.();
+    else if (chosen.kind === 'open') openThing.current(chosen.target as HubTarget);
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
   // The launcher's own window asks what is found for its words; it gets them as plain rows, and opens one by its id.

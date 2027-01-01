@@ -115,7 +115,7 @@ export function useDatabases(active = true) {
     const first = which ?? info?.tables[0]?.name ?? null;
     setTable(first);
     // Board stays Board from table to table; another table opens on its rows.
-    setView((v) => (first ? (v === 'board' ? 'board' : 'data') : 'sql'));
+    setView((v) => (first && v === 'board' ? 'board' : 'data'));
     const kept = first ? tablePrefs(name, first) : { where: [], summary: {}, group: null };
     const b = { ...FIRST_BROWSE, where: kept.where };
     setPrefs(kept);
@@ -185,6 +185,8 @@ export function useDatabases(active = true) {
     if (list && !api.createList) { setMessage('Lists are not available here.'); return null; }
     const made = await (list ? api.createList!(name) : api.create(name));
     if (isNotesFailure(made)) { setMessage(made.message); return null; }
+    // It opens on a table to fill in, not on a blank page: the one the database is for, by its name.
+    await api.query(made.name, newTableSql(cleanName(made.name.split('/').pop() ?? '') || 'Table'));
     await choose(made.name);
     return made.name;
   }, [api, choose]);

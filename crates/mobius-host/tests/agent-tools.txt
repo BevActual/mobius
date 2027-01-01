@@ -27,6 +27,9 @@ health.foods
 health.log
 health.days
 maps.find
+play.start
+play.check
+play.try
 photos.edit
 canvas.read
 canvas.add_layers

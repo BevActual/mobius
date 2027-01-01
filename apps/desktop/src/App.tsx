@@ -12,7 +12,9 @@ import { MadeTasksToast } from './window/MadeTasksToast';
 import { MailGoneToast } from './window/MailGoneToast';
 import { APP_PARTS, useKeepOnDesk } from './window/desk/KeepOnDesk';
 import { isoDay, planDay } from './common/time/tasks-view';
-import { taskId } from './common/between/goes-with';
+import { targetOf, taskId } from './common/between/goes-with';
+import { setTaskPlace } from './common/time/make-tasks';
+import { keptAs as workKeptAs } from './window/work-tabs';
 import { hereOf } from './mobius/surface';
 import { ChatPanel } from './mobius/ChatPanel';
 import { MobiusBar } from './apps/home/MobiusBar';
@@ -87,6 +89,7 @@ import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
+import { OverFeed } from './window/desk/over/OverFeed';
 import { DeskBack, deskPlaces } from './window/desk/DeskBack';
 import { DeskIcon } from './window/desk/DeskParts';
 import { useDeskThread } from './window/desk/useDeskThread';
@@ -116,7 +119,7 @@ export function App() {
   const w = { ...w15, ...paneContentOf(w15) };
   later.current = w;
   const {
-    setLiveOn, rightOpen, openRight, setFocusToken, rightFloating, peeked, surface, openTarget, conversation,
+    setLiveOn, rightOpen, openRight, setFocusToken, rightFloating, peeked, surface, openTarget, conversation, waits,
     settings, coreStatus, sendAsked, driveTasks, pieceCards, app, tasks, calendar, code, debugTest, inMail, mail,
     triageMail, projects, bots, openApp, handBack, saveSettings, setSetup, focusToken, talkToken, incoming,
     openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, appearance,
@@ -145,6 +148,15 @@ export function App() {
     workingTitles, setQuitAsk, spaceSheet, makeSpace,
   } = w;
   const spaceHeld = spaceNow?.items?.map((i) => i.ref);
+  // A space's list keeps being its own under another name, and takes the tasks made from what the space holds (docs/design/tasks.md).
+  tasks.renamed.current = (from, to) => { for (const p of projects.list) if (p.list === from) void projects.setDetails(p.id, { list: to }); };
+  setTaskPlace((from) => {
+    const at = targetOf(from);
+    if (!at) return null;
+    const thing = { app: at.app, ref: JSON.stringify(at) };
+    const holds = projects.list.filter((p) => p.list && tasks.lists.some((l) => l.name === p.list) && workKeptAs({ id: p.id, name: p.name, threads: p.threads, items: p.items ?? [] }, thing));
+    return (holds.find((p) => p.id === spaceNow?.id) ?? holds[0])?.list ?? null;
+  });
   // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
   tasks.setAside.current = (list, task) => {
     const day = planDay(task);
@@ -407,7 +419,7 @@ export function App() {
                 <PanelsListed on={!split || focused === index}>
                   {/* Pieces sit at the window's right: in split view, in the right pane only, so each shows once. */}
                   <ShellPanelsContext.Provider value={!split || index === 1 ? shownPieces : NO_PANELS}>
-                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'The Desk' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
+                    <TryAnotherContext.Provider value={waits.elsewhere(id) ? null : tryAnother}><TurnRunningContext.Provider value={conversation.state.busy && !waits.elsewhere(id)}><AppBoundary name={id === 'agent' ? 'The Desk' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider></TryAnotherContext.Provider>
                   </ShellPanelsContext.Provider>
                 </PanelsListed>
               </Pane>
@@ -417,12 +429,13 @@ export function App() {
               : [pane];
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
+          {deskHere && <OverFeed w={w} keys={keysReady ? bindings.desk : ''} say={madeWorld.say} />}
           {toast && <div className="toast" role="status">{toast}</div>}
           {kept.said}
           <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <WordsKeptToast onOpen={(file) => { closeSettings(); w.openChangedFile(file); }} />
-          <WhichVersion stores={[w.designs, w.boards, w.publish, w.motion, w.cad, w.scenes, w.homes, w.circuits, w.nbooks, w.books, w.formsList, w.decks, w.faces, w.songs]} />
+          <WhichVersion stores={[w.designs, w.boards, w.publish, w.motion, w.cad, w.scenes, w.homes, w.circuits, w.games, w.nbooks, w.books, w.formsList, w.decks, w.faces, w.songs]} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
@@ -497,6 +510,7 @@ export function App() {
         taskWhere={launcherOpen && taskInCode() ? `In a worktree of ${code.project}` : undefined}
         about={launcherAbout}
         onOpenUrl={showPage}
+        onOpenFile={launch.openFile}
         clipboard={clipboardHistory}
         system={systemSearch}
         recent={launcherOpen ? recentItems() : []}

@@ -125,6 +125,8 @@ export interface PreferencesSettings {
   clock: ClockChoice;
   /** Minimising the window hides it to the tray (the notification area), off the taskbar. */
   minimizeToTray: boolean;
+  /** Leaves the keys for Mobius from anywhere to a program that fills the screen: a game, a film, slides. */
+  leaveKeysInFullScreen: boolean;
   /** The language Mobius's own words are shown in. */
   language: LanguageId;
   /** How much text a local model keeps in view. More uses more graphics memory. */
@@ -222,6 +224,13 @@ export interface PreferencesSettings {
   liveModel: string;
   /** The model that sorts mail: '' for the chat's own, or `local|<id>` of one on this computer. */
   mailModel: string;
+  /** Email sorted as it arrives: '' before the person was asked. Turned on through `helpers`, which fetches what it needs. */
+  sortMail: '' | 'on' | 'off';
+  /** Whether that learns from what the person moves. Only their own yes turns it on. */
+  sortLearns: '' | 'on' | 'off';
+  /** Whether documents and notes are found by what they mean too, and photos by what is in them; '' before the person was asked. */
+  findMeaning: '' | 'on' | 'off';
+  findPhotos: '' | 'on' | 'off';
   /** The model that makes pictures (`gateway|model`), or empty for none. */
   imageModel: string;
   /** The model that makes shots for Video (`gateway|model`), or empty for the first the connected services have. */
@@ -245,8 +254,8 @@ export const FORESIGHT_LOOKS: readonly ForesightLook[] = ['mail', 'calendar', 'm
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel; health?: AccessLevel; maps?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'lab' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', notebook: 'follow', money: 'follow', health: 'follow', lab: 'follow', maps: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel; health?: AccessLevel; maps?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebook' | 'money' | 'lab' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', play: 'follow', notebook: 'follow', money: 'follow', health: 'follow', lab: 'follow', maps: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
@@ -295,7 +304,7 @@ export const NOTICE_USUAL: Record<NoticeApp, NoticeHow> = { calendar: 'sound', m
 export const noticeOf = (p: Pick<PreferencesSettings, 'appNotices' | 'notifyDownloads'>, app: NoticeApp): NoticeHow =>
   app === 'browser' && !p.notifyDownloads ? 'off' : p.appNotices?.[app] ?? NOTICE_USUAL[app];
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { lockAfter: 0, notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, leaveKeysInFullScreen: true, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], ownInstructions: '', appInstructions: {}, myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, websiteUse: 'job', websiteRules: [], appNotices: {}, mailNoticesFrom: 'contacts', messagesNoticesFrom: 'everyone', monthLimit: 0, monthTellAt: 80, backupWhen: '', backupTo: '', quickModel: '', liveModel: '', mailModel: '', sortMail: '', sortLearns: '', findMeaning: '', findPhotos: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 /** Words the person typed, on as many lines as they like. */
 const isOwnWords = (v: unknown, max: number): v is string => typeof v === 'string' && [...v].length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v);
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
@@ -311,6 +320,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
   clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
+  leaveKeysInFullScreen: isFlag,
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),
   localRest: (v): v is number => v === 0 || v === 10 || v === 60,
@@ -360,6 +370,10 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   websiteRules: isWebsiteRules,
   liveModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   mailModel: (v): v is string => typeof v === 'string' && (v === '' || /^local\|[^\r\n\0]{1,1000}$/.test(v)),
+  sortMail: oneOf<PreferencesSettings['sortMail']>('', 'on', 'off'),
+  sortLearns: oneOf<PreferencesSettings['sortLearns']>('', 'on', 'off'),
+  findMeaning: oneOf<PreferencesSettings['findMeaning']>('', 'on', 'off'),
+  findPhotos: oneOf<PreferencesSettings['findPhotos']>('', 'on', 'off'),
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),

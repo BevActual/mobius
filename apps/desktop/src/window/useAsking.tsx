@@ -33,7 +33,7 @@ export function useAsking(w: WithSidePanels) {
   const {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
-    showPage, inBrowser, inNotes, inTasks, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook,
+    showPage, inBrowser, inNotes, inTasks, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inPlay, inNotebook,
     inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, docs, openTarget, databases,
     terminal,
@@ -220,7 +220,7 @@ export function useAsking(w: WithSidePanels) {
     // A field whose words are in that history says so (data-own-undo), as a slide's do.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inPlay || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an

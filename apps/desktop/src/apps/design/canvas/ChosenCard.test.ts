@@ -26,7 +26,7 @@ describe('fitting the page clear of what stands over it', () => {
   const ends = (box: { x: number; y: number; w: number; h: number }, w: number, h: number) => { const v = zoomClear(box, w, h); return { right: v.pan.x + (box.x + box.w) * v.zoom, bottom: v.pan.y + (box.y + box.h) * v.zoom }; };
   it('leaves the foot and the card’s side free in a wide window', () => {
     const at = ends({ x: 0, y: 0, w: 1250, h: 760 }, 1440, 844);
-    expect(at.right).toBeLessThanOrEqual(1440 - 292 + 4);
+    expect(at.right).toBeLessThanOrEqual(1440 - 344 + 4);
     expect(at.bottom).toBeLessThanOrEqual(844 - 76);
   });
   it('uses the whole width where there is no room for both', () => {

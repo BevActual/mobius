@@ -20,10 +20,11 @@ import { type TaskReminder, reminderDue, reminderSaid } from '../apps/tasks/task
 import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../apps/notes/NoteEditor';
 import { liveTitle } from '../common/library/notes-state';
+import { useIn } from '../common/between/handing';
 import type { ClipPage, WebSelectionAction } from '../common/between/SelectionMenu';
 import { taskSaid } from '../common/time/days-said';
 import { makeTasks, offerUndo } from '../common/time/make-tasks';
-import { clipToNotes } from '../apps/browser/reader/clip';
+import { clipParcel, clipToNotes } from '../apps/browser/reader/clip';
 import { tasksSaid } from '../common/time/said-tasks';
 import { useNoteTicks } from './useNoteTicks';
 import { WORK_WINDOW } from './parts';
@@ -58,6 +59,7 @@ export function useRequests(w: WithMenus) {
     const result = await window.mobius.context.selection().catch(() => ({ ok: false as const, error: 'The selection could not be read.' }));
     if (!result.ok) { setNotice(result.error); return; }
     const { item } = result;
+    if (action === 'use') { useIn([clipParcel(item)]); return; }
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }

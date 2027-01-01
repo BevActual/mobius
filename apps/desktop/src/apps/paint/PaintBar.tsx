@@ -27,6 +27,7 @@ const ICONS = {
   right: barIcon('M16 4v3.500h-3.500M15.700 7.300A6.500 6.500 0 1 0 16.500 11'),
   left: barIcon('M4 4v3.500h3.500M4.300 7.300A6.500 6.500 0 1 1 3.500 11'),
   size: barIcon('M12 3.500h4.500V8M8 16.500H3.500V12M16.500 3.500l-5 5M3.500 16.500l5-5'),
+  half: barIcon('M10 3.500v13M3.500 10h13M6 6.700h1.500M12.500 13.300H14', <rect x="3.500" y="3.500" width="13" height="13" rx="1.500" strokeDasharray="2.500 2" />),
   frames: barIcon('M7 5v10M13 5v10M3.500 8.500H7M3.500 11.500H7M13 8.500h3.500M13 11.500h3.500', <rect x="3.500" y="5" width="13" height="10" rx="1.500" />),
   grid: barIcon('M8 3.500v13M12.500 3.500v13M3.500 8h13M3.500 12.500h13', <rect x="3.500" y="3.500" width="13" height="13" rx="1.500" />),
 };
@@ -49,7 +50,7 @@ export function PaintBar({ over, layers, guides, part, onPart, tool, add, name, 
   name: readonly MenuEntry[];
   /** Something is selected. */
   has: boolean;
-  act: Record<'all' | 'none' | 'again' | 'invert' | 'fill' | 'clear' | 'describe' | 'copy' | 'crop' | 'adjust' | 'clip' | 'transform' | 'flipH' | 'flipV' | 'right' | 'left' | 'canvas' | 'image' | 'grid' | 'animate', PaintDo>;
+  act: Record<'all' | 'none' | 'again' | 'invert' | 'fill' | 'clear' | 'describe' | 'copy' | 'crop' | 'adjust' | 'clip' | 'transform' | 'flipH' | 'flipV' | 'right' | 'left' | 'canvas' | 'image' | 'half' | 'grid' | 'animate', PaintDo>;
   clipped: boolean;
   lifting: boolean;
   filters: readonly MenuEntry[];
@@ -81,7 +82,7 @@ export function PaintBar({ over, layers, guides, part, onPart, tool, add, name, 
     image: [[does('transform', lifting ? 'Apply transform' : 'Free transform', lifting ? 'Apply transform (Enter)' : 'Free transform (Ctrl+T)', ICONS.transform, lifting),
       does('left', 'Rotate 90° counterclockwise', 'Rotate 90° counterclockwise', ICONS.left), does('right', 'Rotate 90° clockwise', 'Rotate 90° clockwise', ICONS.right),
       does('flipH', 'Flip horizontal', 'Flip left to right', ICONS.across), does('flipV', 'Flip vertical', 'Flip top to bottom', ICONS.down)],
-    [does('canvas', 'Canvas size…', 'Change the canvas around the picture', ICONS.size)],
+    [does('canvas', 'Canvas size…', 'Change the canvas around the picture', ICONS.size), does('half', 'Shift by half', 'Bring the edges to the middle, to mend a seam in a picture that repeats', ICONS.half)],
     [does('animate', 'Animation', 'Draw frame by frame, on a timeline', ICONS.frames, animated), does('grid', 'Pixel grid', 'Show the pixel grid when zoomed in', ICONS.grid, grid)]],
   };
   const exports = <OneTool align="end" tool={{ label: 'Export', title: 'Export the picture: PNG, JPEG or WebP, to Photo or a file', icon: I.share, run: onExport }} />;
@@ -92,7 +93,7 @@ export function PaintBar({ over, layers, guides, part, onPart, tool, add, name, 
   if (over) return <>
     <OneBarTools app="canvas" add={add} name={[...name, ...view.map((e, i) => (i === 0 ? { ...e, separated: true } : e))]} tools={[...tools, { label: 'Guides', entries: guides.rows }]}
       groups={[[{ label: 'Adjust', title: 'Adjust: filters and changes to light and color', icon: ICONS.light, menu: rowsOf('adjust') }, { label: 'Image', title: 'Image: turn, flip, size and animate', icon: I.picture, menu: rowsOf('image') },
-        { label: 'Guides', name: `Guides: ${guides.words}`, title: guides.on ? `Guides: ${guides.words}` : 'Guides: symmetry and perspective', icon: ICONS.guides, menu: guides.rows, ...(guides.on ? { pressed: true } : {}) }]]} />
+        { label: 'Guides', name: `Guides: ${guides.words}`, title: guides.on ? `Guides: ${guides.words}` : 'Guides: symmetry, perspective and repeating', icon: ICONS.guides, menu: guides.rows, ...(guides.on ? { pressed: true } : {}) }]]} />
     <OneBarEnd><OneTool align="end" tool={{ label: 'Layers', title: layers.shown ? 'Put the layers away' : 'Show the layers', icon: ICONS.layers, pressed: layers.shown, run: layers.toggle }} /></OneBarEnd>
     <OneBarEnd last>{exports}</OneBarEnd>
     {over(groups.select.slice(1).flat())}

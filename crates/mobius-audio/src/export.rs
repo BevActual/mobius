@@ -2,7 +2,8 @@
 //! into 24 or 16-bit WAV or FLAC on the way out. Going down to 16 or 24 bits dithers once, at the end, with triangular
 //! (TPDF) noise of one step; louder than 0 dB is clipped there, and the window says so. FLAC is lossless, through
 //! `flacenc` (Apache-2.0). MP3 is Live's 320 kbps constant bitrate (or 192 kbps for a smaller file), through Mobius's
-//! own encoder in [`crate::mp3`].
+//! own encoder in [`crate::mp3`]. Ogg Vorbis is for games and web pages (`crate::game`): small, and exactly as long as
+//! what went in, where an MP3 has silence at its ends; through `vorbis-enc` (BSD-3-Clause, pure Rust).
 
 /// What an export is written as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,10 +16,12 @@ pub enum Format {
     Flac(u8),
     /// MP3 at this many kbps, constant bitrate.
     Mp3(u16),
+    /// Ogg Vorbis at about 160 kbps.
+    Ogg,
 }
 
 impl Format {
-    /// From the window's word: `wav32`, `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps) or `mp3-192`; anything
+    /// From the window's word: `wav32`, `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps), `mp3-192` or `ogg`; anything
     /// else is 32-bit float WAV.
     #[must_use]
     pub fn of(word: &str) -> Self {
@@ -29,6 +32,7 @@ impl Format {
             "flac16" => Self::Flac(16),
             "mp3" => Self::Mp3(320),
             "mp3-192" => Self::Mp3(192),
+            "ogg" => Self::Ogg,
             _ => Self::Float,
         }
     }
@@ -39,6 +43,7 @@ impl Format {
         match self {
             Self::Flac(_) => "flac",
             Self::Mp3(_) => "mp3",
+            Self::Ogg => "ogg",
             _ => "wav",
         }
     }
@@ -68,6 +73,7 @@ pub fn encode(left: &[f32], right: &[f32], rate: u32, format: Format, seed: u32)
             let clip = |s: &[f32]| s.iter().map(|v| v.clamp(-1.0, 1.0)).collect::<Vec<_>>();
             crate::mp3::encode(&clip(left), &clip(right), rate, u32::from(kbps))
         }
+        Format::Ogg => ogg(left, right, rate),
     }
 }
 
@@ -120,6 +126,21 @@ fn pcm_wav(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
         out.extend_from_slice(&s.to_le_bytes()[..width]);
     }
     Ok(out)
+}
+
+fn ogg(left: &[f32], right: &[f32], rate: u32) -> Result<Vec<u8>, String> {
+    use vorbis_enc::{BitrateManagementStrategy, EncoderBuilder};
+    let failed = |e: &dyn std::fmt::Display| format!("The Ogg file could not be made: {e}");
+    let (rate, two) = (std::num::NonZeroU32::new(rate).ok_or("The Ogg file needs a sample rate.")?, std::num::NonZeroU8::MIN.saturating_add(1));
+    let mut encoder = EncoderBuilder::new(rate, two, Vec::new())
+        .bitrate_management_strategy(BitrateManagementStrategy::QualityVbr { target_quality: 0.5 })
+        .build()
+        .map_err(|e| failed(&e))?;
+    // A second or so at a time: the encoder keeps what it is given until it has been written.
+    for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
+        encoder.encode_audio_block([l, r]).map_err(|e| failed(&e))?;
+    }
+    encoder.finish().map_err(|e| failed(&e))
 }
 
 fn flac(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
@@ -199,5 +220,18 @@ mod tests {
         assert_eq!((bytes[0], bytes[1] & 0xFE, bytes[2] >> 4), (0xFF, 0xFA, 14));
         let small = encode(&l, &l, 44_100, Format::Mp3(192), 1).unwrap();
         assert!(small.len() * 5 < bytes.len() * 3 + 2000, "{} vs {}", small.len(), bytes.len());
+    }
+
+    #[test]
+    fn an_ogg_is_as_long_as_what_went_in_and_sounds_like_it() {
+        for frames in [4_000, 50_001] {
+            let l = tone(frames, 0.4);
+            let bytes = encode(&l, &l, 48_000, Format::Ogg, 1).unwrap();
+            assert_eq!(&bytes[..4], b"OggS");
+            // The last page says how many frames there are.
+            let last = bytes.windows(4).rposition(|w| w == b"OggS").unwrap();
+            assert_eq!(u64::from_le_bytes(bytes[last + 6..last + 14].try_into().unwrap()), frames as u64);
+            assert!(bytes.len() < frames * 4 / 3 + 6_000, "{}", bytes.len());
+        }
     }
 }

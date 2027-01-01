@@ -1,0 +1,7 @@
+{"version":1,"things":[
+ {"id":"tree-1","kind":"tree","at":[-2.05,1.5,0],"size":1.15,"turn":[0,0,0]},
+ {"id":"bush-1","kind":"bush","at":[-0.6,2.7,0],"size":0.8,"turn":[0,0,0]},
+ {"id":"cloud-8","kind":"cloud","at":[-32.164,38.053,13.554],"size":2.13,"turn":[0,0,316.372]},
+ {"id":"cloud-22","kind":"cloud","at":[-20.632,23.299,-1.676],"size":1.809,"turn":[0,0,112.057]},
+ {"id":"far-island-3","kind":"far-island","at":[-26.146,57.334,1.901],"size":1.584,"turn":[0,0,91.192]}
+]}

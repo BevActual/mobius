@@ -186,7 +186,8 @@ impl View {
         if if cfg!(target_os = "linux") { first } else { fills } {
             builder = builder
                 .with_asynchronous_custom_protocol(crate::web_view_door::SCHEME.into(), answers(&self.app, crate::web_view_door::serve))
-                .with_asynchronous_custom_protocol("media".into(), answers(&self.app, crate::serve_clip));
+                .with_asynchronous_custom_protocol("media".into(), answers(&self.app, crate::serve_clip))
+                .with_asynchronous_custom_protocol("play".into(), answers(&self.app, crate::serve_engine));
         }
         // The process that draws a page can end by itself; the page is loaded again.
         #[cfg(target_os = "macos")]

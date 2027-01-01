@@ -318,10 +318,13 @@ fn chart_xml(chart: &Chart, sheet: &str) -> Option<String> {
         ));
     }
     let axes = "<c:axId val=\"1\"/><c:axId val=\"2\"/>";
+    // Lying bars, the first name at the top as Sheets has it (Excel starts at the bottom), so the names are at the left.
+    let bar = chart.kind == "bar";
+    let (dir, order, names_at, sums_at) = if bar { ("bar", "maxMin", "l", "t") } else { ("col", "minMax", "b", "l") };
     let plot = match chart.kind.as_str() {
         "line" => format!("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{series}<c:marker val=\"1\"/>{axes}</c:lineChart>"),
         "area" => format!("<c:areaChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{series}{axes}</c:areaChart>"),
-        _ => format!("<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{series}<c:gapWidth val=\"80\"/>{axes}</c:barChart>"),
+        _ => format!("<c:barChart><c:barDir val=\"{dir}\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{series}<c:gapWidth val=\"80\"/>{axes}</c:barChart>"),
     };
     let title = match chart.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         Some(t) => format!("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>", esc(t)),
@@ -330,7 +333,7 @@ fn chart_xml(chart: &Chart, sheet: &str) -> Option<String> {
     // One series needs no legend: its name is the title's to say.
     let legend = if c1 - c0 > 1 { "<c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend>" } else { "" };
     Some(format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><c:chartSpace {CHART_NS}><c:chart>{title}<c:plotArea><c:layout/>{plot}<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/><c:crossAx val=\"1\"/></c:valAx></c:plotArea>{legend}<c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><c:chartSpace {CHART_NS}><c:chart>{title}<c:plotArea><c:layout/>{plot}<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"{order}\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{names_at}\"/><c:crossAx val=\"2\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{sums_at}\"/><c:majorGridlines/><c:crossAx val=\"1\"/></c:valAx></c:plotArea>{legend}<c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>"
     ))
 }
 
@@ -1589,6 +1592,12 @@ fn chart_cells(formula: &str, sheet: &str) -> Option<((usize, usize), (usize, us
 /// One chart part as a Sheets chart, when it is one Sheets draws: columns (or bars), lines or an area, whose series
 /// are the columns of one block of this sheet, named along its first row, over the categories down its first column.
 fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
+    // Columns that lie down (`<c:barDir val="bar"/>`, just after the chart's own start) are bars.
+    let lying = |e: &quick_xml::events::BytesStart<'_>, kind: &mut Option<&'static str>| {
+        if *kind == Some("column") && e.attributes().flatten().any(|a| a.key.as_ref() == b"val" && a.value.as_ref() == b"bar") {
+            *kind = Some("bar");
+        }
+    };
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut kind: Option<&'static str> = None;
@@ -1600,6 +1609,7 @@ fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
         match reader.read_event_into(&mut buf) {
             Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
                 "barChart" | "bar3DChart" => { kind.get_or_insert("column"); }
+                "barDir" => lying(&e, &mut kind),
                 "lineChart" | "line3DChart" => { kind.get_or_insert("line"); }
                 "areaChart" | "area3DChart" => { kind.get_or_insert("area"); }
                 // Kinds Sheets does not draw: the chart is left behind whole.
@@ -1616,6 +1626,7 @@ fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
                 "t" if title_depth > 0 => in_t = true,
                 _ => {}
             },
+            Ok(XmlEvent::Empty(e)) if local(e.name()) == "barDir" => lying(&e, &mut kind),
             Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
                 "catAx" | "valAx" | "dateAx" | "serAx" => axis = axis.saturating_sub(1),
                 "title" if axis == 0 => title_depth = title_depth.saturating_sub(1),
@@ -2373,7 +2384,7 @@ mod tests {
     fn charts_go_to_excel_and_back() {
         let cells = rows(&[&["Month", "Rent", "Food"], &["Jan", "1650", "520"], &["Feb", "1650", "498"], &["Mar", "1700", "530"]]);
         let chart = |kind: &str, range: &str, at: &str, title: Option<&str>| Chart { kind: kind.into(), range: range.into(), at: at.into(), title: title.map(str::to_owned) };
-        let charts = vec![chart("column", "A1:C4", "E2", Some("Rent & food")), chart("line", "A1:B4", "E20", None)];
+        let charts = vec![chart("column", "A1:C4", "E2", Some("Rent & food")), chart("line", "A1:B4", "E20", None), chart("bar", "A1:B4", "E38", None)];
         let first = Sheet { name: "Ana's budget".into(), cells: cells.clone(), values: cells.clone(), charts: charts.clone(), ..Sheet::default() };
         let second = Sheet { name: "Plain".into(), cells: cells.clone(), values: cells.clone(), ..Sheet::default() };
         let third = Sheet { name: "Area".into(), cells: cells.clone(), values: cells, charts: vec![chart("area", "A1:C4", "A6", Some("Area"))], ..Sheet::default() };
@@ -2385,11 +2396,13 @@ mod tests {
         assert!(part("xl/worksheets/_rels/sheet1.xml.rels").contains("Target=\"../drawings/drawing1.xml\""));
         let drawing = part("xl/drawings/drawing1.xml");
         assert!(drawing.contains("<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>") && drawing.contains("<xdr:row>19</xdr:row>") && drawing.contains("r:id=\"rId2\""), "{drawing}");
-        assert!(part("xl/drawings/_rels/drawing1.xml.rels").contains("Target=\"../charts/chart2.xml\"") && part("xl/drawings/_rels/drawing3.xml.rels").contains("Target=\"../charts/chart3.xml\""));
+        assert!(part("xl/drawings/_rels/drawing1.xml.rels").contains("Target=\"../charts/chart2.xml\"") && part("xl/drawings/_rels/drawing3.xml.rels").contains("Target=\"../charts/chart4.xml\""));
         let one = part("xl/charts/chart1.xml");
         assert!(one.contains("<a:t>Rent &amp; food</a:t>") && one.contains("<c:barChart><c:barDir val=\"col\"/>"), "{one}");
         assert!(one.contains("<c:ser><c:idx val=\"1\"/><c:order val=\"1\"/><c:tx><c:strRef><c:f>'Ana''s budget'!$C$1</c:f></c:strRef></c:tx><c:cat><c:strRef><c:f>'Ana''s budget'!$A$2:$A$4</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>'Ana''s budget'!$C$2:$C$4</c:f></c:numRef></c:val></c:ser>"), "{one}");
-        assert!(one.contains("<c:legend>") && !part("xl/charts/chart2.xml").contains("<c:legend>") && part("xl/charts/chart2.xml").contains("<c:lineChart>") && part("xl/charts/chart3.xml").contains("<c:areaChart>"));
+        assert!(one.contains("<c:legend>") && !part("xl/charts/chart2.xml").contains("<c:legend>") && part("xl/charts/chart2.xml").contains("<c:lineChart>") && part("xl/charts/chart4.xml").contains("<c:areaChart>"));
+        let bars = part("xl/charts/chart3.xml");
+        assert!(bars.contains("<c:barDir val=\"bar\"/>") && bars.contains("<c:orientation val=\"maxMin\"/>"), "{bars}");
         let types = part("[Content_Types].xml");
         assert!(types.contains("/xl/charts/chart3.xml") && types.contains("/xl/drawings/drawing3.xml") && !types.contains("drawing2.xml"), "{types}");
         let back = xlsx_to_sheets(&xlsx).unwrap();

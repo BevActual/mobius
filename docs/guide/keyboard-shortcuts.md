@@ -7,7 +7,7 @@ see every shortcut it has.
 | Keys | What it does |
 | --- | --- |
 | Ctrl+K | Find apps, pages and commands (the launcher) |
-| Alt+Home | Go to the Desk; press it again to go back to where you were |
+| Alt+Home | Go to the Desk; press it again to go back to where you were. Over a game, or anything else that fills the screen, it lays your Desk on top |
 | Ctrl+Space | The launcher from any app, even when Mobius is in the background |
 | Ctrl+, | Open Settings |
 | Ctrl+Shift+\ | Show two apps side by side, or one |
@@ -39,6 +39,10 @@ something and Mobius comes forward with it open. Ask something and the field gro
 talking, keep it above your other windows, or open it in Mobius. Press Esc and you are back where you were; the field also
 goes when you click elsewhere, and an answer stays until you close it. In Mobius, Ctrl+Space opens the launcher there,
 like Ctrl+K.
+
+While a game, a film or anything else fills the screen, Ctrl+Space is left to that program. **Alt+Home** lays your Desk
+over it instead, and puts it away again. To have Ctrl+Space work there too, turn that off under **Mobius from anywhere** in
+**Settings › Keyboard and shortcuts**.
 
 Words you had selected go with your question (× takes them away), and so does a file you drop on it. **Insert** puts the
 answer in the box you were typing in; you send it yourself. The selected words and Insert need **Let Mobius use this computer** in Settings, and

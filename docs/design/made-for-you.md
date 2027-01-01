@@ -132,4 +132,6 @@ place in a file and are `"by": "person"`: kept from the Desk or inside the app, 
 - A card Mobius offers without being asked.
 - Controls for an app's own settings, starting with Photo's sliders ([app cards](app-cards.md), `controls`), and live parts
   from more apps.
-- Mobius Live's working card, made from the same pieces.
+
+Mobius Live's bar also opens into a card, of the job in hand. It is no form a model fills in, so it is described with
+[Live](mobius-live.md#the-working-card).

@@ -15,7 +15,8 @@
   .app[data-one] > .body:has(> .dock.right:not([data-floating], [hidden])) > .dock.inspector[data-beside] { display: none; }
 }
 .app[data-one] .dock.inspector[data-beside][data-beside]::before { display: none; }
-.dock.inspector[data-beside] .panel-tabs-head { height: 44px; padding: 4px var(--sp-2) 0 var(--sp-4); border-bottom: 0; }
+/* A name of more than one line makes the head taller, and what is under it moves down. */
+.dock.inspector[data-beside] .panel-tabs-head { height: auto; min-height: 44px; padding: 4px var(--sp-2) 0 var(--sp-4); border-bottom: 0; }
 .dock.inspector[data-beside] .panel-tabs-head > :is(h2, h3, strong):first-child { font-size: var(--fs-xl); letter-spacing: -0.012em; }
 .dock.inspector[data-beside] .panel-tab-body { flex: 0 1 auto; }
 /* Its settings the way Photo has them, in every app: the name and its value over a thin track as wide as the card. */
@@ -106,6 +107,8 @@
 .ui-foot-line input, .ui-foot-line input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); }
 .ui-foot-line input::placeholder { color: var(--muted); }
 .ui-foot-field:focus-within { outline: 1.5px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -1px; }
+/* What the window says for a moment (Undo, a reminder, a line of news) stands over whatever is at the foot, never on it. */
+.stage:not(:has(> .dk)):has(:is(.ui-foot-tools, .ui-foot-field)) > :is(.toast, .ui-undo) { bottom: calc(var(--foot-room) - var(--sp-2)); }
 .ui-foot-problem { margin: 0 0 var(--sp-2); color: var(--danger); font-size: var(--fs-sm); }
 .ui-foot-mic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); cursor: default; }
 .ui-foot-mic:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }

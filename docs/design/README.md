@@ -94,12 +94,14 @@ request, or move it to the archive with a line saying what replaced it.
 | [Lists](lists.md) | A database a team changes at once | In |
 | [Knowledge as a wiki](knowledge-wiki.md) | Pages with kinds, facts, links and sources | Partly |
 | [Messages](messages.md) | The look of Messages | In |
+| [A phone line](phone-number.md) | Answering the calls you miss: what is said, kept and shown | Answering is in, tried on a pretend line; texts and calling out are next |
 | [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Page layout (Publish before)](publish.md), [Motion](motion.md), [Recorder](recorder.md) | The plan each app was built from | In |
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing, Try it, the board, a case for it in CAD, and KiCad files |
 | [Lab](lab.md) | Looking inside a small model, then testing and teaching one | Partly: Look; Test and Teach are next |
-| [Play](play.md) | The game engine, and its first game | Partly: the engine and one game; the app is next |
+| [Small helpers](small-helpers.md) | Email sorted as it arrives, and documents and photos found by what they mean, by small models on this computer | In |
+| [Play](play.md) | The game engine, the app over it, and the first game | Partly: making, changing and sharing small games |
 | [New apps](new-apps.md) | Rooms, Notebook, Finance, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |

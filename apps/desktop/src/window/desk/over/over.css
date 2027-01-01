@@ -1,0 +1,18 @@
+/* The Desk over other programs (DeskOver.tsx; docs/design/desk.md). The window is cut to the cards, so each is solid and
+   nothing outside one shows: no shadow, no blur, and nothing written on the ground between them. */
+html.over-window, html.over-window body { overflow: hidden; background: transparent; }
+.dk.over { background: none; --dk-gap: 20px; --dk-card: inset 0 0 0 1px var(--line); --dk-float: inset 0 0 0 1px var(--line); }
+.over-page { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; box-sizing: border-box; width: min(1344px, 100vw); margin: 0 auto; padding: clamp(20px, 6vh, 64px) 24px 124px; container-type: inline-size; }
+/* Two small cards with the program between them: a bar across would hide the most of it and say the least. */
+.over-head { display: flex; justify-content: space-between; margin-bottom: var(--dk-gap); }
+.over-head > div { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px 0 20px; border-radius: 24px; background: var(--raised); box-shadow: var(--dk-card); }
+.over-head > div:first-child { padding-right: 20px; }
+.dk .over-head h1 { font-size: 17px; }
+.over-head time { margin-right: 4px; font-variant-numeric: tabular-nums; }
+.over-back kbd { margin-left: 8px; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.over .dk-overview { align-items: start; }
+.over .dk-widget { min-height: 150px; }
+.over-bar { position: absolute; z-index: 4; left: 24px; right: 24px; bottom: 36px; display: flex; justify-content: center; }
+.over .dk-field { flex: 0 1 560px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.over .ui-undo { box-shadow: inset 0 0 0 1px var(--line); }
+@container (max-width: 900px) { .over .dk-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

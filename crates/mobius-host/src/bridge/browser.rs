@@ -422,9 +422,11 @@ impl Bridge {
                 shown.show_launcher();
             }
         });
-        let mut launcher_key = QuickEntry::new(dialogs.shortcut_registrar(), on_launcher);
-        launcher_key.set(&self.launcher_binding());
-        *lock(&self.launcher_key) = Some(launcher_key);
+        *lock(&self.launcher_key) = Some(QuickEntry::new(dialogs.shortcut_registrar(), on_launcher));
+        let over = Arc::clone(&dialogs);
+        *lock(&self.desk_key) = Some(QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || over.show_desk())));
+        let preferences = lock(&self.preferences).get();
+        self.settle_keys(&preferences);
         // Talk from anywhere: Mobius listens without coming forward, so the person stays in the program it works in.
         let emit = self.emit.clone();
         let mut talk_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("talk"))));
@@ -440,9 +442,28 @@ impl Bridge {
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
     }
 
-    /// The launcher's key from the preferences: its default when the preferences predate it.
-    pub(super) fn launcher_binding(&self) -> String {
-        launcher_binding_in(&lock(&self.preferences).get())
+    /// A program fills the screen in front, or no longer does. While one does, the launcher's keys are the program's own
+    /// (unless the person turned that off), and the Desk's key lays the Desk over it.
+    pub fn set_full_screen(&self, on: bool) {
+        if self.full_screen.swap(on, std::sync::atomic::Ordering::SeqCst) != on {
+            let preferences = lock(&self.preferences).get();
+            self.settle_keys(&preferences);
+        }
+    }
+
+    /// Takes or gives back the keys that depend on whether a program fills the screen.
+    pub(super) fn settle_keys(&self, preferences: &Value) {
+        let full = self.full_screen.load(std::sync::atomic::Ordering::SeqCst);
+        let launcher = if full && preferences["leaveKeysInFullScreen"] != json!(false) { String::new() } else { launcher_binding_in(preferences) };
+        let desk = if full { binding_in(preferences, "desk") } else { String::new() };
+        for (name, key, wanted) in [("launcher", &self.launcher_key, launcher), ("Desk", &self.desk_key, desk)] {
+            if let Some(key) = lock(key).as_mut()
+                && key.requested() != wanted
+            {
+                let taken = key.set(&wanted);
+                eprintln!("[keys] the {name}'s, from anywhere: {}", if wanted.is_empty() { "let go".to_owned() } else { format!("{wanted} {}", if taken { "taken" } else { "refused" }) });
+            }
+        }
     }
 
     pub(super) fn browser_call(&self, method: &str, args: &[Value]) -> Out {

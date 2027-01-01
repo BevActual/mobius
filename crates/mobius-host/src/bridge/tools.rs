@@ -262,8 +262,9 @@ impl Bridge {
         let browser = self.browser.get().ok_or("no window is open")?.clone();
         let prefs = self.preference("agentPrivateUrls");
         let pages = self.pages.clone();
+        let page_asks = self.page_asks.clone();
         let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
-        let deps = BrowserTools { browser: browser.clone(), allow_private: Box::new(move || prefs == Value::Bool(true)), own_file: Box::new(move |url| pages.file_of(url)), draw_over: Box::new(crate::computer_use::computer::page_picture), file_for: self.files_for_a_page(conversation) };
+        let deps = BrowserTools { browser: browser.clone(), allow_private: Box::new(move || prefs == Value::Bool(true)), own_file: Box::new(move |url| pages.file_of(url)), draw_over: Box::new(crate::computer_use::computer::page_picture), file_for: self.files_for_a_page(conversation), page_asks: Box::new(move |tab| lock(&page_asks).of_tab(tab).map(mobius_browser::page_asks::Asked::told)) };
         let result = run_browser_tool(tool, &args, &deps)?;
         self.mark_driver(&browser, tool, &args, &result, conversation);
         Ok(Value::String(match self.sign_in_needed(&browser, tool, conversation) {
@@ -433,6 +434,9 @@ impl Bridge {
         if apps::three_d::scene_tools::is_scene_tool(tool) {
             return Some(apps::three_d::tool(&self.scene, &self.scene_looks, emit, tool, args));
         }
+        if apps::play::is_play_tool(tool) {
+            return Some(self.play_app().tool(tool, args));
+        }
         if apps::circuits::circuit_tools::is_circuit_tool(tool) {
             return Some(self.circuits_app().tool(tool, args));
         }
@@ -468,6 +472,10 @@ impl Bridge {
     pub(super) fn cad_app<T>(&self, work: impl FnOnce(&crate::apps::cad::Cad) -> T) -> T {
         let attach = |part: &str, name: &str, bytes: &[u8]| self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(part), json!(name), json!(mobius_workspace::photos::base64_encode(bytes))]);
         work(&crate::apps::cad::Cad { cad: &self.cad, attach: &attach })
+    }
+
+    pub(super) fn play_app(&self) -> crate::apps::play::Play<'_> {
+        crate::apps::play::Play { games: &self.play, covers: self.data_dir.join("play-covers"), emit: &self.emit }
     }
 
     pub(super) fn circuits_app(&self) -> crate::apps::circuits::Circuits<'_> {

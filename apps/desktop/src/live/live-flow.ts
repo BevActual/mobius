@@ -24,7 +24,7 @@ export function spring(p: number): number {
 
 /** What keeps its place in the hand from one state to the next, by name. */
 const PIECES = '.live-bar-mark, .live-app, .live-bar-icon, .live-bar-word';
-const WORDS = '.live-bar-text, .live-ask-text, .live-ask-preview';
+const WORDS = '.live-bar-text, .live-ask-text, .live-ask-preview, .live-more';
 
 interface Part { box: DOMRect; copy: HTMLElement }
 interface Look { box: DOMRect; pieces: Map<string, Part>; words: Part[] }

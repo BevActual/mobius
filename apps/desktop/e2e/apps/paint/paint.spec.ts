@@ -1838,3 +1838,43 @@ test('nothing of the picture’s lies under the open thread or the layers in a s
     await expect.poll(under, { message: `${width} px, layers in their column, thread ${open ? 'open' : 'closed'}` }).toEqual([]);
   }
 });
+
+test('a picture that repeats: paint over one edge comes in at the other, its copies show around it, and Shift by half brings the edges to the middle', async () => {
+  await start();
+  const { x, y } = await fresh('Ground', 400, 300);
+  const guide = async () => { await shell().getByRole('button', { name: /^Guides: / }).click(); await shell().getByRole('menuitemcheckbox', { name: 'Repeat at the edges' }).click(); };
+  await guide();
+  await expect(shell().getByRole('button', { name: 'Guides: Repeats' })).toBeVisible();
+  const zoom = Number.parseInt((await shell().locator('.paint-zoom').textContent())!, 10) / 100;
+  const screen = shell().getByRole('img', { name: 'Ground, 400 × 300' });
+  /** How dark the picture is at a place in it, as it shows. `fresh` tells the view's middle; the picture's own is a little off it, clear of the tools. */
+  const off = await screen.evaluate((_c, z) => { const b = document.querySelector('.paint-stage')!.getBoundingClientRect(); const w = b.width - 100, h = b.height - 88; return { x: 76 + (w - 400 * z) / 2 + b.left, y: 64 + (h - 300 * z) / 2 + b.top }; }, zoom);
+  const at = (px: number, py: number) => ({ x: off.x + px * zoom, y: off.y + py * zoom });
+  const dark = (px: number, py: number) => screen.evaluate((c: HTMLCanvasElement, p) => { const r = c.getBoundingClientRect(), s = c.width / r.width; return c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data[0]! < 120; }, at(px, py));
+  const stroke = async (from: [number, number], to: [number, number]) => { const a = at(...from), b = at(...to); await shell().mouse.move(a.x, a.y); await shell().mouse.down(); await shell().mouse.move(b.x, b.y, { steps: 12 }); await shell().mouse.up(); await shell().mouse.move(x, y + 5); };
+  expect(await dark(20, 60)).toBe(false);
+  await stroke([370, 60], [430, 60]);
+  await expect.poll(() => dark(20, 60)).toBe(true);
+  expect(await dark(385, 60)).toBe(true);
+  expect(await dark(60, 60)).toBe(false);
+  // The copy under it shows the same.
+  expect(await dark(20, 310)).toBe(false);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'repeats.png') });
+  // Undone as one step, on both sides.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => dark(20, 60)).toBe(false);
+  expect(await dark(385, 60)).toBe(false);
+  await shell().keyboard.press('Control+Shift+z');
+  await expect.poll(() => dark(20, 60)).toBe(true);
+  // Half of 400 × 300 further on: what met at the edge is in the middle now.
+  await runTool(shell(), 'Shift by half');
+  await expect.poll(() => dark(200, 210)).toBe(true);
+  expect(await dark(220, 210)).toBe(true);
+  expect(await dark(20, 60)).toBe(false);
+  // Off again, and paint stays on its own side.
+  await guide();
+  await expect(shell().getByRole('button', { name: 'Guides: Guides' })).toBeVisible();
+  await stroke([370, 30], [430, 30]);
+  await expect.poll(() => dark(385, 30)).toBe(true);
+  expect(await dark(20, 30)).toBe(false);
+});

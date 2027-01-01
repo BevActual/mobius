@@ -1,0 +1,72 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 5,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Latch",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "beam",
+    "decay": 0.07,
+    "material": 0.25,
+    "hardness": 0.7,
+    "position": 0.3,
+    "noise": 0.4,
+    "noiseTone": 0.4,
+    "noiseLength": 0.015,
+    "vary": 0
+   },
+   "volume": 0.9,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Latch",
+     "notes": [
+      {
+       "pitch": 57,
+       "start": 0,
+       "length": 0.03,
+       "velocity": 0.8
+      },
+      {
+       "pitch": 53,
+       "start": 0.09,
+       "length": 0.03,
+       "velocity": 0.75
+      },
+      {
+       "pitch": 57,
+       "start": 0.18,
+       "length": 0.03,
+       "velocity": 0.55
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

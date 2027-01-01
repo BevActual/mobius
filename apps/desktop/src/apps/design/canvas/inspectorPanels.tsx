@@ -10,7 +10,7 @@ import { SitePanel } from '../DesignSite';
 import { CommentList, commentAt } from '../design-comments';
 import { SectionHead, Section, AlignBar, LayoutSection, StretchSection, Field, FillSection, EffectsSection, GridSection, BorderSection, VariantFields, FormatPick, CornerFields, ShapeFields, PropSection, CopySection, TypeFields, ColorField, InspectSection, ADDRESS, AddressField } from './inspector';
 import { Icon, ICON, setShadows, KIND, RichTextFields, findNode } from './parts';
-import { ChosenCard } from './ChosenCard';
+import { ChosenCard, FRAME_SIZES } from './ChosenCard';
 import type { WithAssetsList } from './assetsList';
 
 export function inspectorPanels(w: WithAssetsList) {
@@ -20,10 +20,12 @@ export function inspectorPanels(w: WithAssetsList) {
     ungroupPicked, groupPicked, toggleLayout, boolPicked, createComponent, remove, one, at, setFrame, showGrids,
     setShowGrids, insertCopy, exportScale, setExportScale, exportFormat, setExportFormat, exportPng, exported, setNode,
     goToComponent, detachCopy, designs, textContrast, onAskMobius, rebuildPicture, pointsOf, setPointsOf, setNotice,
-    exportLayerPng, addressFor, setAddressFor, arrange, allSettings, setAllSettings, maskPicked, settled,
+    exportLayerPng, addressFor, setAddressFor, arrange, allSettings, setAllSettings, maskPicked, settled, fitNext, view,
   } = w;
   /** The few settings that matter first, while the Desk is on and not every one was asked for. */
   const few = !allSettings && one !== null && at !== null && at.node?.type !== 'instance';
+  /** One of the ready sizes, with the page fitted again so all of it shows. */
+  const sizeFrame = (width: number, height: number) => { fitNext.current = true; setFrame((f) => { f.w = width; f.h = height; }); };
   const inspector = () => (siteOn ? (
     <div className="design-inspector">
       <SitePanel state={site} doc={doc} urls={pictures} onTry={() => void trySite()}
@@ -141,7 +143,7 @@ export function inspectorPanels(w: WithAssetsList) {
             </>
           )}
           {few && at && (
-            <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
+            <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onSize={sizeFrame} onPicked={() => view.current?.focus()} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
               onAll={() => setAllSettings(true)} onAddress={() => { setAddressFor(one); setAllSettings(true); }} />
           )}
           {!few && one && at && !at.node && (
@@ -157,8 +159,8 @@ export function inspectorPanels(w: WithAssetsList) {
                   <Field label="Radius" value={at.frame.radius} min={0} onChange={(v) => setFrame((f) => { f.radius = v; })} wide />
                 </div>
                 <div className="design-presets" role="group" aria-label="Size">
-                  {[['iPhone', 393, 852], ['iPad', 820, 1180], ['Mac', 1440, 900], ['Square', 1080, 1080]].map(([label, w, h]) => (
-                    <button key={label} type="button" aria-pressed={at.frame.w === w && at.frame.h === h} onClick={() => setFrame((f) => { f.w = w as number; f.h = h as number; })}>{label}</button>
+                  {FRAME_SIZES.map(({ name: label, w, h }) => (
+                    <button key={label} type="button" aria-pressed={at.frame.w === w && at.frame.h === h} onClick={() => sizeFrame(w, h)}>{label}</button>
                   ))}
                 </div>
               </Section>

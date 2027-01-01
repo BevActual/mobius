@@ -32,7 +32,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Notifications** | When Mobius may tell you something while you're in another window, quiet hours, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
 | **Keyboard and shortcuts** | Shortcuts, and the keys that work from any program. Leads to **Launcher** | [Keyboard shortcuts](keyboard-shortcuts.md), [The launcher](launcher.md) |
 | **Models** | A card for each job with the model that does it, how Mobius picks among them, and the models on this computer. Leads to **AI services** and **Usage** | [AI models and services](models-and-gateways.md) |
-| **What Mobius can do** | The permission, where it differs (in an app, or in other programs), what you always allow, and a log of what it did. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md), [Second look](second-look.md) |
+| **What Mobius can do** | The permission, where it differs (in an app, or in other programs), what you always allow, and a log of what it did. Leads to **Foresight**, **Sorting and finding** (email sorted as it arrives, and [finding by meaning](launcher.md#what-you-can-type)) and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md), [Second look](second-look.md) |
 | **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
 | **Instructions and memory** | How you want Mobius to work, for everything or for one app, and the short facts it keeps between threads | [Memory and Knowledge](memory-and-knowledge.md) |
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
@@ -65,7 +65,7 @@ own page.
   part (its mail, events and files stay with the provider). Turning the last one off keeps the account listed.
 - **Add account…** lists the providers: Google, Microsoft, iCloud, Fastmail, Slack and Dropbox, then **Other
   account…** for a mail account, a CalDAV calendar, a calendar subscription, CardDAV contacts, a WebDAV or S3 drive,
-  Matrix or Telegram. Google and Microsoft sign in once, in your browser, for Calendar and Files together, and the
+  Matrix, Telegram or a phone line ([Calls you miss](phone-calls.md)). Google and Microsoft sign in once, in your browser, for Calendar and Files together, and the
   account's page then turns each on or off. The others open the app that adds them. Mail still takes an app password,
   added in **Mail**; Teams keeps its own sign-in in **Messages**.
 - **Remove account…** asks once more, then removes every app's part of the account.

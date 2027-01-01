@@ -7,11 +7,11 @@ pub fn many(pack: &Pack, count: usize, falling: usize) -> Pack {
     let wide = (count as f64).sqrt().ceil() as usize;
     let (apart, low, half) = (2.6, -14.0, pack.game.square / 2.0);
     let ground = Object { name: "Field".into(), kind: Shape::Cube, at: [0.0, 0.0, -0.5], turn: [0.0; 3], scale: [half, half, 0.5], material: Material { colour: "#7a9a5a".into(), rough: 0.95, ..Material::default() }, smooth: false, mesh: None, modifiers: Vec::new(), lit: None };
-    pack.add_kind("field", Kind { version: 1, name: "Field".into(), look: Look { objects: vec![ground], ..Look::default() }, body: Body { does: Does::Stays, ..Body::default() } });
+    pack.add_kind("field", Kind { version: 1, name: "Field".into(), look: Look { objects: vec![ground], ..Look::default() }, body: Body { does: Does::Stays, ..Body::default() }, mind: None });
     let (loose, still): (Vec<String>, Vec<String>) = ["tree", "rock", "bush", "crate"].iter().filter(|k| pack.kind(k).is_some()).map(|k| (*k).to_owned()).partition(|k| pack.kind(k).is_some_and(|k| pack.kinds[k].body.does == Does::Falls));
     let put = |pack: &mut Pack, id: String, kind: &str, at: [f64; 3], turn: f64, size: f64| {
         let square = pack.square_of(at.into());
-        pack.squares.entry(square).or_default().push(Stands { id, kind: kind.into(), at, turn: [0.0, 0.0, turn], size, travels: None });
+        pack.squares.entry(square).or_default().push(Stands { id, kind: kind.into(), at, turn: [0.0, 0.0, turn], size, travels: None, round: Vec::new() });
     };
     let side = wide as f64 * apart / 2.0;
     let edge = (side / pack.game.square).ceil() as i32;

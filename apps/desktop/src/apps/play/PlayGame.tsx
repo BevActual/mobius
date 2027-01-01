@@ -1,0 +1,133 @@
+/**
+ * The game itself, inside the Play app: the engine (crates/mobius-play) drawing in a framed page at an address of its
+ * own, so a game runs in a process apart from Mobius's window and reaches nothing of it but these messages. What is
+ * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Past, Texts, V3 } from './play-format';
+
+/** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
+export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) ? 'http://play.localhost/' : 'play://localhost/');
+
+/** A key pressed in the game that is Mobius's. */
+interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
+export interface PlayGame {
+  frame: ReactNode;
+  /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
+  state: 'waiting' | 'going' | 'stopped';
+  /** Why it stopped: `no-webgpu` where the computer cannot draw games, `graphics` when they were taken away while it ran. */
+  why: string | null;
+  /** What was wrong with the last change, which the game did not take. */
+  refused: string | null;
+  won: boolean;
+  /** Looking back: what there is to go back to, the moment that is shown, and where on the screen one fell. Null while it is played. */
+  back: { past: Past; at: number; spots: readonly (readonly [number, number, number])[] } | null;
+  ask: (what: Record<string, unknown>) => void;
+  /** Gives the keyboard to the game. */
+  focus: () => void;
+  /** Loads it again from the beginning. */
+  restart: () => void;
+  /** What is on the screen, as a JPEG in base64. */
+  picture: (wide: number) => Promise<string | null>;
+}
+
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const words = new TextEncoder();
+
+/** Shows the game `texts` and `data` (models and sounds in base64), and carries every change of them into it while it runs. */
+interface Files { texts: Texts; data: Readonly<Record<string, string>> }
+export function usePlayGame({ name, texts, data, building, resting, covered, hears }: { name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [state, setState] = useState<PlayGame['state']>('waiting');
+  const [why, setWhy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [won, setWon] = useState(false);
+  const [past, setPast] = useState<Past | null>(null), [at, setAt] = useState<number | null>(null), [spots, setSpots] = useState<readonly (readonly [number, number, number])[]>([]);
+  const [run, setRun] = useState(0);
+  /** The page is loaded and has the game: changes go to it from here on. */
+  const [has, setHas] = useState(false);
+  const here = useRef(false);
+  /** The files as the game has them, and those on their way: it answers each change with whether it took it. */
+  const taken = useRef<Files | null>(null);
+  const going = useRef<Files[]>([]);
+  const pictures = useRef(new Map<number, (got: string | null) => void>());
+  const now = useRef({ texts, data, hears });
+  now.current = { texts, data, hears };
+
+  const post = useCallback((message: unknown, move: Transferable[] = []) => frame.current?.contentWindow?.postMessage(message, '*', move), []);
+  const ask = useCallback((what: Record<string, unknown>, files?: Record<string, Uint8Array | null>) => post({ ask: JSON.stringify(what), ...(files ? { files } : {}) }), [post]);
+  const open = useCallback(() => {
+    const { texts: t, data: d } = now.current;
+    if (!here.current || taken.current || !t) return;
+    taken.current = { texts: t, data: d };
+    ask({ do: 'open' }, { ...Object.fromEntries(Object.entries(t).map(([p, text]) => [p, words.encode(text)])), ...Object.fromEntries(Object.entries(d).map(([p, bytes]) => [p, bytesOf(bytes)])) });
+    setHas(true);
+  }, [ask]);
+
+  useEffect(() => {
+    const hear = (e: MessageEvent) => {
+      const el = frame.current;
+      if (!el || e.source !== el.contentWindow || !e.data || typeof e.data !== 'object') return;
+      const said = e.data as Said, h = now.current.hears;
+      if (said.here) { here.current = true; open(); }
+      if (said.ready) setState((was) => (was === 'stopped' ? was : 'going'));
+      if (said.changed) { taken.current = going.current.shift() ?? taken.current; setRefused(null); }
+      if (said.refused) { going.current.shift(); setRefused(said.refused); }
+      if (said.chosen !== undefined) h.chosen(said.chosen);
+      if (said.moved) h.moved(said.moved.id, said.moved.at);
+      if (said.sees) h.sees(said.sees.kind, said.sees.to);
+      if (said.round) h.round(said.round.id, said.round.to);
+      if (said.level) h.level(said.level);
+      if (said.saved) h.saved(said.saved);
+      if (said.won) h.saved(null);
+      if (said.past) setPast(said.past);
+      if (said.looks !== undefined) setAt(said.looks?.at ?? null);
+      if (said.spots) setSpots(said.spots);
+      if (said.won !== undefined) setWon(said.won);
+      if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
+      if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }
+      // The game has the keyboard: what is Mobius's goes on as if it were pressed here.
+      if (said.key) el.dispatchEvent(new KeyboardEvent('keydown', { ...said.key, bubbles: true, cancelable: true }));
+      if (said.pressed) for (const type of ['pointerdown', 'mousedown']) el.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    };
+    window.addEventListener('message', hear);
+    return () => window.removeEventListener('message', hear);
+  }, [open]);
+
+  useEffect(() => { open(); }, [texts, open]);
+  // What is other than the game has it, and only that. One it did not take (half of what is being written) goes along
+  // with the next.
+  useEffect(() => {
+    const had = taken.current, last = going.current.at(-1) ?? had;
+    if (!has || !had || !last || !texts || (last.texts === texts && last.data === data)) return;
+    const files: Record<string, Uint8Array | null> = {};
+    const differ = (was: Texts, is: Texts, bytes: (text: string) => Uint8Array) => { for (const p of new Set([...Object.keys(was), ...Object.keys(is)])) if (was[p] !== is[p]) files[p] = is[p] === undefined ? null : bytes(is[p]); };
+    // Beside what is on its way, too: a file changed and changed back is other than that.
+    for (const f of [had, ...going.current]) { differ(f.texts, texts, (t) => words.encode(t)); differ(f.data, data, bytesOf); }
+    if (!Object.keys(files).length) return;
+    going.current.push({ texts, data });
+    ask({ do: 'change' }, files);
+  }, [has, texts, data, ask]);
+  useEffect(() => { if (has) ask({ do: 'remember', on: true }); }, [has, ask]);
+  useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
+  useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
+  useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
+
+  const restart = useCallback(() => { here.current = false; taken.current = null; going.current = []; setHas(false); setState('waiting'); setWhy(null); setRefused(null); setWon(false); setAt(null); setRun((n) => n + 1); }, []);
+  const focus = useCallback(() => { frame.current?.focus(); frame.current?.contentWindow?.focus(); }, []);
+  const next = useRef(0);
+  const picture = useCallback((wide: number) => new Promise<string | null>((done) => {
+    const id = ++next.current;
+    pictures.current.set(id, done);
+    post({ picture: { wide, id } });
+    window.setTimeout(() => { if (pictures.current.delete(id)) done(null); }, 15_000);
+  }), [post]);
+  const back = useMemo(() => (past && at !== null ? { past, at, spots } : null), [past, at, spots]);
+  return useMemo(() => ({
+    frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,
+    state, why, refused, won, back, ask, focus, restart, picture,
+  }), [run, name, state, why, refused, won, back, ask, focus, restart, picture]);
+}
+

@@ -1,0 +1,390 @@
+import { expect, test, type FrameLocator, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { LOCAL, barShare, barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
+
+/**
+ * The Play app over a stand-in for the engine's page: it takes the same messages (crates/mobius-play/src/live.rs) and
+ * writes down what it is asked, since a test's computer may have no graphics card. The engine itself is tested in
+ * crates/mobius-play, and with MOBIUS_PLAY_PAGE (a folder web/make.mjs made) the last test here plays a real game.
+ */
+const STAND_IN = `<!doctype html><meta charset="utf-8"><title>Play</title><!--game-->
+<style>body { margin: 0; height: 100vh; background: #46559a } </style>
+<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button>
+<script type="module" src="play.js"></script>`;
+const STAND_IN_JS = `
+const tell = (what) => parent.postMessage(what, '*');
+let files = {};
+addEventListener('message', (e) => {
+  if (e.data.picture) { const c = document.querySelector('canvas'); tell({ picture: c.toDataURL('image/jpeg'), id: e.data.picture.id }); return; }
+  const ask = JSON.parse(e.data.ask), came = e.data.files ?? {};
+  for (const [p, b] of Object.entries(came)) if (b) files[p] = new TextDecoder().decode(b); else delete files[p];
+  const li = document.createElement('li');
+  li.textContent = JSON.stringify(ask) + (ask.do === 'change' ? ' ' + Object.keys(came).sort().join(' ') : '');
+  document.querySelector('ol').append(li);
+  if (ask.do === 'open') { tell({ ready: true }); tell({ opened: JSON.parse(files['game.json']).name, changed: false }); }
+  const toward = Object.keys(files).filter((p) => p.startsWith('squares/')).flatMap((p) => JSON.parse(files[p]).things).find((t) => t.kind === 'middle-island');
+  if (ask.do === 'back') {
+    const fell = (at) => ({ at, level: 'first', how: 'fell', from: [toward.at[0] - 4, toward.at[1], toward.at[2]], fell: [0, 0, 0], toward: toward.id });
+    if (ask.to === undefined) tell({ past: { from: 0, now: 40, marks: [fell(10), fell(18), { at: 30, level: 'first', how: 'counted', what: 'lanterns', to: 1 }], on: { [toward.id]: [] } } });
+    tell({ looks: { at: ask.to ?? 15.5, level: 'first' } });
+    tell({ spots: [[0, 700, 400], [1, 712, 420]] });
+  }
+  if (ask.do === 'play_on') tell({ looks: null });
+  if (ask.do === 'level') tell({ level: ask.id });
+  if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
+});
+document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2', at: [1.23456, 2, 0.5] } });
+document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
+document.querySelector('#sees').onclick = () => tell({ sees: { kind: 'shade', to: 9.5 } });
+document.querySelector('#round').onclick = () => tell({ round: { id: 'shade-1', to: [[1, 2, 0], [3.00049, 0, 0]] } });
+addEventListener('pointerdown', () => tell({ pressed: true }), true);
+addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape' || e.key === 'Backspace') tell({ key: { key: e.key, code: e.key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
+tell({ here: true });`;
+
+type Thing = { id: string; kind: string; at: number[]; size?: number };
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+let engine: string;
+const folder = () => path.join(userData, 'workspace', 'play', 'Games');
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-play-'));
+  engine = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-play-engine-'));
+  for (const [name, text] of Object.entries({ 'play.html': STAND_IN, 'play.js': STAND_IN_JS, 'mobius-play.js': 'export default 1', 'mobius-play.wasm.gz': 'zz' })) fs.writeFileSync(path.join(engine, name), text);
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+  removeTestData(engine);
+});
+
+const shell = () => mobius!.shell;
+const read = (name: string) => JSON.parse(fs.readFileSync(path.join(folder(), name), 'utf8')) as { moves: { jump: number }; rules: { do: unknown[] }[]; things: Thing[] };
+const thing = (id: string): Thing | undefined => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).find((t) => t.id === id);
+const inspector = (): Locator => shell().locator('.play-inspector');
+const list = (): Locator => shell().locator('.play-list');
+/** What is in the game, which opens over it. */
+const openList = async () => { await shell().getByRole('button', { name: 'File: Lantern Island' }).click(); await shell().getByRole('menuitem', { name: /^In this game/ }).click(); };
+const game = (): FrameLocator => shell().frameLocator('.play-frame');
+const asked = (): Locator => game().locator('li');
+const mode = (name: string) => barTools(shell()).getByRole('radio', { name });
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(400);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+
+async function start(replies: ModelReply[] = [], from = engine): Promise<void> {
+  model = await startModel(replies);
+  mobius = await launch(`${fixture.origin}/`, { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_PLAY: from } });
+  // Without the shell nothing answers the engine's address: its files are given from the same folder.
+  if (LOCAL) await shell().route('http://play.localhost/**', (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1) || 'play.html';
+    return route.fulfill({ path: path.join(from, name), contentType: name.endsWith('.html') ? 'text/html' : name.endsWith('.js') ? 'text/javascript' : 'application/gzip' });
+  });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Play');
+  await shell().getByRole('option', { name: /^Play/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'What do you want to play?' })).toBeVisible();
+}
+async function island(replies: ModelReply[] = []): Promise<void> {
+  await start(replies);
+  await shot('play-01-empty.png');
+  await shell().getByRole('button', { name: /^Lantern Island/ }).click();
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+}
+
+test('a game starts from one that plays, and its things are picked, moved, sized, added and taken away while it is open', async () => {
+  await island();
+  expect(thing('lantern-1')).toBeTruthy();
+  await expect(asked().filter({ hasText: '"build","on":false' }).first()).toBeAttached();
+  await expect(inspector()).toHaveCount(0);
+
+  // Its keys are the game's once it plays, also after Mobius's panel is closed over it and the game is pressed.
+  const keys = () => game().locator('body').getAttribute('data-keys');
+  await shell().keyboard.press('w');
+  await expect.poll(keys).toBe('w');
+  await shell().locator('button[aria-label*="Mobius"]').last().click();
+  await game().locator('body').click({ position: { x: 300, y: 500 } });
+  await shell().waitForTimeout(600);
+  await shell().keyboard.press('d');
+  await expect.poll(keys).toBe('wd');
+
+  // Escape in the game goes to building, and the list says what there is.
+  await shell().keyboard.press('Escape');
+  await expect(mode('Build')).toBeChecked();
+  await expect(asked().last()).toHaveText('{"do":"build","on":true}');
+  await expect(inspector()).toBeHidden();
+  await shot('play-02-build.png');
+  await openList();
+  await expect(list().getByRole('region', { name: 'To find' })).toContainText('Lanterns8');
+  await list().getByRole('button', { name: 'Explorer' }).click();
+  await expect(inspector()).toContainText('Who you play');
+  await shot('play-02b-how.png');
+
+  // The list goes as the game is pressed, which then says what was pressed. Moved in it, only the file of its square changes.
+  await game().locator('body').click({ position: { x: 420, y: 300 } });
+  await expect(list()).toHaveCount(0);
+  await game().getByRole('button', { name: 'Pick' }).click();
+  await expect(inspector()).toContainText('1 of 8');
+  await game().getByRole('button', { name: 'Move' }).click();
+  await expect.poll(() => thing('lantern-2')?.at).toEqual([1.235, 2, 0.5]);
+  await expect(asked().filter({ hasText: /^\{"do":"change"\} squares\/\S+( squares\/\S+)?$/ }).first()).toBeAttached();
+  await shell().getByRole('button', { name: 'The next one' }).click();
+  await expect(inspector()).toContainText('2 of 8');
+  await shot('play-03-thing.png');
+  await inspector().getByRole('slider', { name: 'Size' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => thing('lantern-2')?.size ?? 1).toBeGreaterThan(1);
+  await inspector().getByRole('button', { name: 'One more' }).click();
+  await expect.poll(() => thing('lantern-9')?.kind).toBe('lantern');
+  await expect(inspector()).toContainText('of 9');
+  await inspector().getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(() => thing('lantern-9')).toBeUndefined();
+
+  // Every change is a step back, the first one too. The card goes back to what was open before.
+  await expect(inspector()).toContainText('Who you play');
+  for (let i = 0; i < 4; i++) await shell().keyboard.press('Control+z');
+  await expect.poll(() => thing('lantern-2')?.size).toBeUndefined();
+  await expect.poll(() => thing('lantern-2')?.at).not.toEqual([1.235, 2, 0.5]);
+
+  // What the game has is at the foot, to add more of.
+  await shell().getByRole('toolbar', { name: 'Add to the game' }).getByRole('button', { name: 'Add: Lantern', exact: true }).click();
+  await expect.poll(() => thing('lantern-9')?.kind).toBe('lantern');
+  await shell().keyboard.press('Control+z');
+
+  // How it is played and lit is in the game's own file.
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await inspector().getByRole('radio', { name: 'Night' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
+  await expect(asked().last()).toHaveText('{"do":"change"} game.json');
+});
+
+test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
+  const scenes = path.join(userData, 'workspace', 'scene', 'Places');
+  fs.mkdirSync(scenes, { recursive: true });
+  fs.writeFileSync(path.join(scenes, 'Old Tower.json'), JSON.stringify({ version: 1, objects: [{ id: 'a', name: 'Tower', kind: 'cube', at: [0, 0, 2], turn: [0, 0, 0], scale: [1, 1, 2] }] }));
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  await shell().getByRole('button', { name: 'From 3D…' }).click();
+  const bring = shell().getByRole('dialog', { name: 'Bring in from 3D' });
+  await expect(bring.getByRole('button', { name: /^Old Tower/ })).toBeVisible();
+  await shot('play-09-from-3d.png');
+  await bring.getByRole('button', { name: /^Old Tower/ }).click();
+  await expect(bring).toBeHidden();
+  await expect(inspector()).toHaveAttribute('aria-label', 'This old tower');
+  await expect.poll(() => thing('old-tower-1')?.kind).toBe('old-tower');
+  const beside = path.join(folder(), 'Lantern Island files');
+  const kind = JSON.parse(fs.readFileSync(path.join(beside, 'kinds/old-tower.json'), 'utf8')) as { look: { model: string }; body: { solid: { mesh: { positions: number[] } }[] } };
+  expect(kind.look.model).toBe('models/old-tower.glb');
+  expect(Math.max(...kind.body.solid[0]!.mesh.positions)).toBe(4);
+  expect(fs.readFileSync(path.join(beside, kind.look.model)).subarray(0, 4).toString()).toBe('glTF');
+  // The model is there before what names it, or the game would refuse the change.
+  await expect(asked().filter({ hasText: 'kinds/old-tower.json' })).toHaveText(/models\/old-tower\.glb/);
+  await shot('play-10-in-the-game.png');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => thing('old-tower-1')).toBeUndefined();
+});
+
+test('a game whose graphics are taken away says so, and is started again', async () => {
+  await island();
+  await game().locator('body').evaluate(() => { parent.postMessage({ stopped: 'graphics' }, '*'); });
+  await expect(shell().getByRole('alert')).toContainText('graphics started again');
+  await shell().getByRole('button', { name: 'Start it again' }).click();
+  await expect(shell().getByRole('alert')).toHaveCount(0);
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+});
+
+test('what happens when is read and changed as sentences, and a page to share is saved', async () => {
+  await island();
+  await mode('Rules').click();
+  const lit = inspector().getByRole('region', { name: 'When the explorer first touches a lantern' });
+  await expect(lit).toContainText('It lights up');
+  await expect(inspector().getByRole('region', { name: 'When all 8 lanterns are lit' })).toContainText('You win');
+  await shot('play-04-rules.png');
+  await lit.getByRole('button', { name: 'Add what happens' }).click();
+  await shell().getByRole('menuitem', { name: 'It disappears' }).click();
+  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).toContainEqual({ vanish: 'it' });
+  await expect(asked().last()).toHaveText('{"do":"change"} rules.json');
+  // Another sound is chosen where it is, and then taken away.
+  await lit.getByRole('combobox', { name: 'Plays' }).click();
+  await shell().getByRole('option', { name: 'Gem' }).click();
+  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).toContainEqual({ play: 'gem' });
+  await lit.getByRole('combobox', { name: 'Plays' }).hover();
+  await lit.getByRole('button', { name: 'Take away “Gem plays”' }).click();
+  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).not.toContainEqual({ play: 'gem' });
+  // Those of one kind of thing.
+  await openList();
+  await list().getByRole('button', { name: /^Lighthouse/ }).first().click();
+  await mode('Rules').click();
+  await expect(inspector().getByRole('region')).toHaveCount(1);
+
+  const said = shell().locator('.play-word');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save as a web page' }).click();
+  await expect(said).toContainText('Saved as Lantern Island.html');
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Lantern Island.html'), 'utf8')).toContain('models/explorer.glb');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: /^Can it be won/ }).click();
+  await expect(said).toContainText(/Yes\. Mobius won it in \d+ (seconds|minutes)/, { timeout: 60_000 });
+  await shot('play-05-share.png');
+  await shot('play-05-share.png');
+});
+
+test('Mobius changes the game while it plays, and what is different is kept or put back', async () => {
+  const higher = fs.readFileSync(path.resolve(import.meta.dirname, '../../../../../crates/mobius-play/world/games/lantern-island/game.json'), 'utf8').replace(/"jump": [\d.]+/, '"jump": 1.8');
+  await island([callsTool('files-write', { path: 'play/Games/Lantern Island.json', content: higher }), says(['Jumps go higher now.'])]);
+
+  // Said over the game, which goes on.
+  await barTools(shell()).getByRole('button', { name: 'Change it' }).click();
+  await shot('play-06-say.png');
+  await shell().getByRole('textbox', { name: 'What should be different?' }).fill('Make the jump higher');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  const said = shell().locator('.play-kept');
+  await expect(said).toContainText('Jump is now 1.8 m, was 1.2 m', { timeout: 15_000 });
+  expect(JSON.stringify(model!.requests[0])).toContain('Make the jump higher');
+  expect(read('Lantern Island.json').moves.jump).toBe(1.8);
+  await expect(asked().filter({ hasText: '{"do":"change"} game.json' })).toHaveCount(1);
+  await shot('play-06-kept.png');
+  await said.getByRole('button', { name: 'Discard' }).click();
+  await expect.poll(() => read('Lantern Island.json').moves.jump).toBe(1.2);
+  await expect(said).toHaveCount(0);
+  await expect(asked().filter({ hasText: '{"do":"change"} game.json' })).toHaveCount(2);
+});
+
+type Mind = { then: string; sees: number; throws?: string };
+const trail = <T,>(name: string) => JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Trail files', name), 'utf8')) as T;
+const rules = () => trail<{ rules: { in?: string; when: Record<string, unknown>; do: unknown[] }[] }>('rules.json').rules;
+async function openTrail(): Promise<void> {
+  await start();
+  await shell().getByRole('button', { name: /^Lantern Trail/ }).click();
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+}
+
+test('one goes back to before a fall, makes the gap smaller, and plays on from there', async () => {
+  await island();
+  const kinds = () => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
+  const was = kinds()[0]!.at;
+  await expect(asked().filter({ hasText: '{"do":"remember","on":true}' })).toBeAttached();
+  await barTools(shell()).getByRole('button', { name: 'Go back' }).click();
+  const back = shell().getByRole('group', { name: 'Go back' }), when = back.getByRole('slider', { name: 'When' });
+  await expect(when).toBeFocused();
+  await expect(when).toHaveAttribute('aria-valuetext', '25 seconds ago. Just before you fell');
+  await shot('play-09-back.png');
+  await shell().keyboard.press('ArrowRight');
+  await expect(asked().last()).toHaveText('{"do":"back","to":15.75}');
+  await expect(shell().locator('.play-spot')).toContainText('Fell here 2 times');
+  await shell().getByRole('button', { name: 'Move it closer' }).click();
+  await expect.poll(() => kinds().find((t) => t.at[0] !== was[0] && Math.abs(t.at[0]! - (was[0]! - 0.5)) < 0.01)?.kind).toBe('middle-island');
+  await back.getByRole('button', { name: 'Play from here' }).click();
+  await expect(back).toBeHidden();
+  await expect(asked().last()).toHaveText('{"do":"play_on","now":false}');
+  // Backspace, in the game, goes back; Escape goes on from now.
+  await game().locator('canvas').press('Backspace');
+  await expect(back).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(back).toBeHidden();
+  await expect(asked().last()).toHaveText('{"do":"play_on","now":true}');
+  await expect(mode('Play')).toBeChecked();
+});
+
+test('one that moves by itself is a sentence whose words are pressed, and is tried from just out of its sight', async () => {
+  await openTrail();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Trail' }).click();
+  await shell().getByRole('menuitem', { name: /^In this game/ }).click();
+  await list().getByRole('region', { name: 'Who lives here' }).getByRole('button', { name: /^Shades/ }).click();
+  await expect(inspector()).toContainText('When it sees you, it chases you.');
+  await expect(inspector()).toContainText('When it catches you, you lose a heart.');
+  await shot('play-07-shade.png');
+  const mind = () => trail<{ mind: Mind }>('kinds/shade.json').mind;
+  const pick = async (words: RegExp, to: string) => { await inspector().getByRole('button', { name: words }).click(); await shell().getByRole('menuitemradio', { name: to }).click(); };
+  await pick(/^When it catches you/, 'You go back');
+  await expect.poll(() => rules().find((r) => JSON.stringify(r.when).includes('"touches":{"what":"shade"'))!.do).toEqual(['back_to_start', { play: 'back' }]);
+  await pick(/^When it sees you/, 'Throws something');
+  await expect.poll(mind).toMatchObject({ then: 'throws', throws: 'snowball' });
+  await expect(inspector()).toContainText('It throws a snowball.');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(mind).toMatchObject({ then: 'chases' });
+
+  // What it sees and where it walks are dragged on the ground, in the game.
+  await game().getByRole('button', { name: 'Sees' }).click();
+  await expect.poll(() => mind().sees).toBe(9.5);
+  await expect(inspector().getByRole('slider', { name: 'Sees' })).toHaveAttribute('aria-valuetext', '9.5 m');
+  await game().getByRole('button', { name: 'Round' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
+  await inspector().getByRole('button', { name: 'All settings' }).click();
+  await expect(inspector().getByRole('slider', { name: 'Size' })).toBeVisible();
+
+  await inspector().getByRole('button', { name: 'Try this one' }).click();
+  await expect(mode('Play')).toBeChecked();
+  await expect(asked().last()).toHaveText('{"do":"near","id":"shade-1"}');
+  await expect(asked().filter({ hasText: '{"do":"build","on":false}' }).last()).toBeAttached();
+});
+
+test('levels are a map with how each went, and one is added, named, joined another way and taken out', async () => {
+  await openTrail();
+  await mode('Build').click();
+  await barTools(shell()).getByRole('button', { name: 'Levels' }).click();
+  const map = shell().getByRole('region', { name: 'Levels of Lantern Trail' }), level = (name: string) => map.getByRole('region', { name, exact: true });
+  await expect(level('Night Watch')).toContainText(/\d+ s/, { timeout: 60_000 });
+  await expect(level('First Light').getByRole('meter')).not.toHaveAttribute('aria-valuenow', '0');
+  await expect(map.getByRole('button', { name: 'Through the gate' })).toBeVisible();
+  // Each is shown in the game behind, for its picture.
+  for (const id of ['snow-harbor', 'night-watch']) await expect(asked().filter({ hasText: `{"do":"level","id":"${id}"}` }).first()).toBeAttached({ timeout: 20_000 });
+  await expect(level('Night Watch').locator('img')).toBeVisible({ timeout: 20_000 });
+  await shot('play-08-levels.png');
+
+  await map.getByRole('button', { name: 'Through the gate' }).click();
+  await shell().getByRole('menuitem', { name: 'All lanterns lit' }).click();
+  await expect(map.getByRole('button', { name: 'All lanterns lit' })).toHaveCount(2);
+
+  await map.getByRole('toolbar', { name: 'Levels' }).getByRole('button', { name: 'New level' }).click();
+  await shell().getByRole('menuitem', { name: 'Only the ground one starts on' }).click();
+  await map.getByRole('textbox', { name: 'What it is called' }).fill('Deep Cave');
+  await shell().keyboard.press('Enter');
+  await expect(level('Deep Cave')).toBeVisible();
+  await expect.poll(() => trail<{ name: string }>('levels/level-4/level.json').name).toBe('Deep Cave');
+  await expect.poll(() => rules().filter((r) => r.do.includes('win')).map((r) => r.in)).toEqual(['level-4']);
+
+  // Pressed once more, it is built in: what is added then is its own.
+  await level('Night Watch').getByRole('button', { name: 'Night Watch', exact: true }).first().click();
+  await level('Night Watch').getByRole('button', { name: 'Night Watch: build in it' }).click();
+  await expect(map).toHaveCount(0);
+  await expect(asked().filter({ hasText: '{"do":"level","id":"night-watch"}' }).last()).toBeAttached();
+  await shell().getByRole('toolbar', { name: 'Add to the game' }).getByRole('button', { name: 'Add: Lantern', exact: true }).click();
+  await expect(asked().last()).toHaveText(/^\{"do":"choose"|levels\/night-watch\/squares/);
+  await expect(asked().filter({ hasText: '{"do":"change"} levels/night-watch/squares/' }).first()).toBeAttached();
+
+  await barTools(shell()).getByRole('button', { name: 'Levels' }).click();
+  await level('Deep Cave').locator('.play-level-name').click();
+  await shell().getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(level('Deep Cave')).toHaveCount(0);
+  await expect.poll(() => rules().filter((r) => r.do.includes('win')).map((r) => r.in)).toEqual(['night-watch']);
+});
+
+test('a game is made from words, and opens as Mobius starts it', async () => {
+  await start([callsTool('play-start', { path: 'play/Games/Acorns.json', from: 'open-ground' }), says(['Collect every acorn before the snow.'])]);
+  await shell().getByRole('textbox', { name: 'What do you want to play?' }).fill('A fox who collects acorns');
+  await shell().getByRole('button', { name: 'Make it' }).click();
+  await shell().getByRole('button', { name: /^Allow/ }).first().click({ timeout: 10_000 }).catch(() => undefined);
+  await expect(asked().first()).toHaveText('{"do":"open"}', { timeout: 15_000 });
+  expect(JSON.stringify(model!.requests[0])).toContain('A fox who collects acorns');
+  expect(fs.existsSync(path.join(folder(), 'Acorns files', 'kinds', 'lantern.json'))).toBe(true);
+  await expect(shell().locator('.play-kept')).toContainText('A new game', { timeout: 15_000 });
+  await shell().locator('.play-kept').getByRole('button', { name: 'Keep' }).click();
+  await expect(shell().locator('.play-kept')).toHaveCount(0);
+});

@@ -4,11 +4,19 @@ import { engineReady } from './music-engine';
 import { parseSong, type Song } from './song-format';
 
 /** The whole song as one sound for another app ("Use in…"). The engine writes it as an MP3 in Exports, as an export does. */
-export async function songSound(path: string, song: Song, title: string): Promise<File> {
+export const songSound = (path: string, song: Song, title: string): Promise<File> => give(path, song, title, 'mp3');
+
+/** The song as a loop for a game: an Ogg of exactly its bars, the last notes' ring laid over its start, so it goes round with no gap. */
+export const songLoop = (path: string, song: Song, title: string): Promise<File> => give(path, song, `${title} loop`, 'ogg', 'loop');
+
+/** The song as one short sound for a game: an Ogg from the first thing heard until it has rung out. */
+export const songOnce = (path: string, song: Song, title: string): Promise<File> => give(path, song, `${title} sound`, 'ogg', 'once');
+
+async function give(path: string, song: Song, title: string, format: 'mp3' | 'ogg', shape?: 'loop' | 'once'): Promise<File> {
   if (!song.tracks.length) throw new Error(`There is nothing in “${title}” to hear yet.`);
   const engine = (await engineReady()) ? window.mobius.music : undefined;
   if (!engine) throw new Error('Making a sound of a song needs the Mobius desktop app.');
-  const got = await engine.render(path, `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.mp3`, song, 'mp3');
+  const got = await engine.render(path, `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.${format}`, song, format, shape);
   if (isNotesFailure(got)) throw new Error(got.message);
   return workspaceFile(got.saved);
 }

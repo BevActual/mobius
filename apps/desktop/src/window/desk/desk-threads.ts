@@ -38,7 +38,8 @@ export function thingsIn(items: readonly Item[], files: readonly string[]): Thre
   const add = (target: HubTarget | null, changed: boolean) => {
     if (!target) return;
     const thing = thingOf({ app: target.app, ref: JSON.stringify(target), label: targetLabel(target) });
-    if (thing.path && !out.has(thing.key)) out.set(thing.key, { thing, changed });
+    // A list of tasks has no file to draw: its card shows the app's icon.
+    if ((thing.path || (target.app === 'tasks' && target.list)) && !out.has(thing.key)) out.set(thing.key, { thing, changed });
   };
   for (const file of files) add(changeTarget(file), true);
   for (const item of [...items].reverse()) if (item.kind === 'tool' && item.status === 'done') add(toolTarget(item.name, item.args), false);

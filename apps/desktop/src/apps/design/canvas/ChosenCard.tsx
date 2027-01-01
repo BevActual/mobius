@@ -3,7 +3,7 @@
  * (docs/design/apps-and-the-desk.md, The tools inside): its color, corners, height, what a press on it does and its
  * shadow, then a word to Mobius. All settings shows everything the inspector has, and is remembered.
  */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Slider } from '../../../ui/Slider';
 import { FONTS, fontStack, resolveColor, shadowsOf, typeOf, type DesignDoc, type DesignFrame, type DesignNode, type Shadow } from '../design-format';
 import { setShadows } from './parts';
@@ -32,6 +32,11 @@ const sameShadow = (a: readonly Shadow[], b: readonly Shadow[]) => a.length === 
 /** Which of the ready shadows an item has; 'own' for any other. */
 export const shadowKind = (list: readonly Shadow[]): string => SHADOWS.find((s) => sameShadow(s.list, list))?.id ?? 'own';
 
+/** The sizes a frame is often made in. */
+export const FRAME_SIZES: readonly { name: string; w: number; h: number }[] = [
+  { name: 'iPhone', w: 393, h: 852 }, { name: 'iPad', w: 820, h: 1180 }, { name: 'Mac', w: 1440, h: 900 }, { name: 'Slide', w: 1920, h: 1080 }, { name: 'Square', w: 1080, h: 1080 },
+];
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return <label className="design-quick-row"><span>{label}</span>{children}</label>;
 }
@@ -59,6 +64,10 @@ export interface ChosenCardProps {
   setNode: (fn: (n: DesignNode) => void, typing?: string) => void;
   setFrame: (fn: (f: DesignFrame) => void, typing?: string) => void;
   onSettled: () => void;
+  /** One of `FRAME_SIZES` for the frame. */
+  onSize: (w: number, h: number) => void;
+  /** One was picked from a list: the keyboard goes back to the canvas, so the next letter picks a tool. */
+  onPicked: () => void;
   onType: (part: Partial<{ font: string; size: number; weight: number }>, typing?: string) => void;
   /** Opens every setting (a gradient's colors, corners one by one). */
   onAll: () => void;
@@ -67,15 +76,18 @@ export interface ChosenCardProps {
 }
 
 /** Keyed by what is chosen, so a slider keeps its range for as long as that is. */
-export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onType, onAll, onAddress }: ChosenCardProps) {
+export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onSize, onPicked, onType, onAll, onAddress }: ChosenCardProps) {
   const item = node ?? frame;
-  const [top] = useState(() => sliderTop(item.h));
+  const [top, setTop] = useState(() => ({ w: sliderTop(item.w), h: sliderTop(item.h) }));
+  // Going through a closed list with the arrow keys keeps the keyboard there.
+  const byKeys = useRef(false);
   const set = (fn: (x: DesignNode | DesignFrame) => void, typing?: string) => (node ? setNode(fn, typing) : setFrame(fn, typing));
   const type = node?.type === 'text' ? typeOf(node, doc) : null;
   const short = Math.min(item.w, item.h), shadow = shadowKind(shadowsOf(item));
   const line = node?.type === 'line', filled = !line && node?.type !== 'image' && node?.type !== 'instance' && !type;
   return (
-    <div className="design-quick">
+    <div className="design-quick" onPointerDown={() => { byKeys.current = false; }} onKeyDown={() => { byKeys.current = true; }}
+      onChange={(e) => { if (e.target instanceof HTMLSelectElement && !byKeys.current) onPicked(); }}>
       {type && node && <ColorRow what="Text" value={node.color} doc={doc} onSettled={onSettled} onChange={(c) => setNode((n) => { n.color = c; }, `color:${node.id}`)} />}
       {line && node && <ColorRow what="Stroke" value={node.stroke} doc={doc} onSettled={onSettled} onChange={(c) => setNode((n) => { n.stroke = c; }, `color:${node.id}`)} />}
       {filled && (item.gradient
@@ -100,7 +112,16 @@ export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onT
         ? <button type="button" className="design-quick-row" onClick={onAll}><span>Corners</span><span className="design-quick-value">Each its own</span></button>
         : <Slider label="Corners" value={Math.min(item.radius, short / 2)} min={0} max={Math.max(1, Math.round(short / 2))} format={(v) => cornerWords(v, short)} onChange={(v) => set((x) => { x.radius = v; }, `radius:${item.id}`)} onCommit={onSettled} />)}
       {line && node && <Slider label="Width" value={node.strokeWidth} min={1} max={Math.max(24, node.strokeWidth)} onChange={(v) => setNode((n) => { n.strokeWidth = v; }, `stroke:${node.id}`)} onCommit={onSettled} />}
-      {!type && !line && <Slider label="Height" value={item.h} min={1} max={Math.max(top, item.h)} onChange={(v) => set((x) => { x.h = v; }, `h:${item.id}`)} onCommit={onSettled} />}
+      {!node && (
+        <Row label="Size">
+          <select aria-label="Size" value={FRAME_SIZES.find((s) => s.w === frame.w && s.h === frame.h)?.name ?? ''} onChange={(e) => { const s = FRAME_SIZES.find((x) => x.name === e.target.value); if (s) { setTop({ w: sliderTop(s.w), h: sliderTop(s.h) }); onSize(s.w, s.h); } }}>
+            {!FRAME_SIZES.some((s) => s.w === frame.w && s.h === frame.h) && <option value="">Its own</option>}
+            {FRAME_SIZES.map((s) => <option key={s.name} value={s.name}>{s.name}, {s.w} × {s.h}</option>)}
+          </select>
+        </Row>
+      )}
+      {!type && !line && <Slider label="Width" value={item.w} min={1} max={Math.max(top.w, item.w)} onChange={(v) => set((x) => { x.w = v; }, `w:${item.id}`)} onCommit={onSettled} />}
+      {!type && !line && <Slider label="Height" value={item.h} min={1} max={Math.max(top.h, item.h)} onChange={(v) => set((x) => { x.h = v; }, `h:${item.id}`)} onCommit={onSettled} />}
       {node && !line && (
         <Row label="When pressed">
           <select aria-label="When pressed" value={node.href !== undefined ? 'address' : node.link ?? ''} onChange={(e) => {

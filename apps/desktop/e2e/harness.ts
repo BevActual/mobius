@@ -439,7 +439,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     heard = lines.pop() ?? '';
     said.push(...lines);
     said.splice(0, said.length - 15);
-    for (const line of lines) if (line.startsWith('[slow]') || line.startsWith('[peek]') || line.startsWith('[terminal]')) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
+    for (const line of lines) if (/^\[(slow|peek|terminal|desk|keys|shortcuts)\]/.test(line)) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
   });
   let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | null = null;
   // How long each phase of starting takes, printed per test, so a slow machine shows where the time goes.
@@ -582,6 +582,11 @@ export const clipboardText = (app: AppHandle): Promise<string> => testHook<strin
 /** The floating Mobius, opened (or put away) as its key does over another program. */
 export const toggleFloatingMobius = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
+};
+
+/** The Desk over other programs, opened (or put away) as its key does over a program that fills the screen. */
+export const toggleDeskOver = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['deskOver']);
 };
 
 /** Lets go of the floating Mobius's hidden window, as happens when it has gone unused for a while. */
@@ -756,7 +761,7 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Browser: 'Apps', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'Models', 'Models on this computer': 'Models', Usage: 'Models', Browser: 'Apps', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps', Messages: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {

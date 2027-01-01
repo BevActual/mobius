@@ -209,7 +209,7 @@
 .code-panel .code-tests-actions { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .code-panel .code-tests-command { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px var(--sp-2); border-radius: var(--radius-small); background: var(--field); font: var(--fs-xs)/var(--lh-body) var(--font-mono); }
 .code-panel .code-tests-form { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); }
-.code-panel .code-tests-form input, .code-panel .code-console-form input { flex: 1; min-width: 160px; height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: inherit; font: var(--fs-sm) var(--font-mono); }
+.code-panel .code-tests-form input, .code-panel .code-console-form input:not([type="checkbox"]) { flex: 1; min-width: 160px; height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: inherit; font: var(--fs-sm) var(--font-mono); }
 .code-panel .code-tests-note { margin: 0; padding: 0 var(--sp-3) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); flex-basis: 100%; }
 .code-panel .code-tests-form .code-tests-note { padding: 0; }
 .code-panel .code-tests-output { margin: 0; flex: 1; min-height: 60px; overflow: auto; padding: var(--sp-1) var(--sp-3) var(--sp-3); font: var(--fs-sm)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -923,3 +923,6 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page[data-foot] .code-compare-head .btn { position: absolute; right: var(--sp-2); }
 .code-diff[data-placed] .change-float { position: sticky; left: 0; z-index: 1; margin: var(--sp-2) 0 var(--sp-3); font-family: var(--font); white-space: normal; }
 .code-diff[data-placed] .code-line[data-kind] { box-shadow: none; }
+
+/* A name asked for in the list: room for the ring around its box. */
+.code-side .notes-name { align-items: center; margin-top: 4px; }

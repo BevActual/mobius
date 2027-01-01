@@ -29,7 +29,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, maps, formsList, decks, faces, pdfs, databases, reading,
+    publish, motion, cad, scenes, homes, circuits, games, nbooks, books, health, lab, maps, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, paint, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
@@ -179,6 +179,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
     else if (target.app === 'scene') { openApp('scene'); void scenes.open(target.path, target.title); }
+    else if (target.app === 'play') { openApp('play'); void games.open(target.path, target.title); }
     else if (target.app === 'circuits') { openApp('circuits'); void circuits.open(target.path, target.title); }
     else if (target.app === 'rooms') { openApp('rooms'); void homes.open(target.path, target.title); }
     else if (target.app === 'notebook') { openApp('notebook'); void nbooks.open(target.path, target.title); }

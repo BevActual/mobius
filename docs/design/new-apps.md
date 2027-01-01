@@ -30,7 +30,8 @@ The same evening also settled what is *not* a new app:
 - **RSS and newsletters** go in the Browser's Reader mode.
 - **Dashboards**: Database's Views mode is now called Dashboards (#1362).
 - **Circuits** was left out here, then taken up on 23 Dec 2026: [circuits.md](circuits.md).
-- **Not now:** Play (games), structural engineering (safety and liability).
+- **Play** (games) was left out here, then taken up on 24 Dec 2026: [play.md](play.md).
+- **Not now:** structural engineering (safety and liability).
 
 ## Rooms: houses and interiors
 

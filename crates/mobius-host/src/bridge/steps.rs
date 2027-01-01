@@ -323,12 +323,15 @@ impl Bridge {
     }
 
     /// What waits for the person's Keep, a file at a time: each conversation's last finished turn that began at or
-    /// after `since`, and what it changed that is neither kept nor put back. Newest first.
+    /// after `since`, and what it changed that is neither kept nor put back. Newest first. A file that a newer
+    /// conversation changed as well is that one's: the older change was built on, and can't be put back by itself.
     fn waiting_for_keep(&self, since: u64) -> Vec<Value> {
-        let mut turns = self.turn_history.waiting(since);
-        turns.sort_by_key(|(_, t)| std::cmp::Reverse(t.when));
+        let turns = self.turn_history.newest(since);
+        // Kept whole, a turn has nothing waiting; it is read only for what older ones may still have.
+        let last = turns.iter().rposition(|(_, t)| t.end.is_some() && !t.all_kept()).map_or(0, |i| i + 1);
         let mut out = Vec::new();
-        for (conversation, turn) in turns.iter().filter(|(_, t)| t.end.is_some()) {
+        let mut newer = std::collections::HashSet::new();
+        for (conversation, turn) in turns[..last].iter().filter(|(_, t)| t.end.is_some()) {
             let files = match hands::changes_of(&self.workspace, turn).and_then(|changes| self.still_changed(turn, &changes)) {
                 Ok((files, _)) => files,
                 Err(e) => {
@@ -336,7 +339,12 @@ impl Bridge {
                     continue;
                 }
             };
-            out.extend(files.iter().filter(|f| !turn.kept(f)).map(|f| json!({ "path": f, "conversation": conversation, "start": turn.start, "when": turn.when })));
+            for file in files {
+                if !newer.contains(&file) && !turn.kept(&file) {
+                    out.push(json!({ "path": file, "conversation": conversation, "start": turn.start, "when": turn.when }));
+                }
+                newer.insert(file);
+            }
         }
         out
     }
@@ -411,6 +419,20 @@ impl Bridge {
             "before" => match arg(1).as_str() {
                 Some(path) => read(self.read_before(&turn, path)),
                 None => failed("Which file?"),
+            },
+            // A database's rows, columns and tables as the turn changed them: its file is not text to compare in the window.
+            "database" => match arg(1).as_str().and_then(|p| Some((mine(p)?, p.strip_prefix("databases/")?))) {
+                Some((w, file)) => {
+                    let bytes = |v: &Option<String>| match v {
+                        None => Ok(None),
+                        Some(v) => self.workspace.version_bytes(v).and_then(|b| b.map(Some).ok_or_else(|| "That version is not kept.".to_owned())),
+                    };
+                    match bytes(&w.was).and_then(|was| bytes(&w.left).and_then(|is| self.databases.changed_between(file, was.as_deref(), is.as_deref()))) {
+                        Ok(out) => out,
+                        Err(e) => failed(e),
+                    }
+                }
+                None => failed("That turn did not change it."),
             },
             // The file as the turn left it, so an app can tell what the person changed since from what the turn did.
             "after" => match (arg(1).as_str(), &turn.end) {

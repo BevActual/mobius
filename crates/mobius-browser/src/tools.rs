@@ -22,6 +22,11 @@ pub trait ToolDeps {
     fn open(&self, url: &str) -> String;
     /// True when the tab finished loading, false if it was still loading after the wait.
     fn wait_for_load(&self, tab: &str, timeout: Duration) -> bool;
+    /// What the page waits for the person to answer in a box of its own (`confirm` and the like). Until they do, the page
+    /// can be neither read nor used, and what was pressed has not happened.
+    fn asks(&self, _tab: &str) -> Option<String> {
+        None
+    }
     /// What the page holds, thing by thing (`page_look.js`), from line `from` and at most `most` characters.
     fn look(&self, tab: &str, from: usize, most: usize) -> Result<Value, String>;
     /// One step on the page (`page_act.js`), once the page has settled after it.
@@ -255,8 +260,21 @@ fn as_said(tab: &str, looked: &Value) -> String {
     said
 }
 
+/// What to do about a page that waits for the person. Its words are the page's, and the answer is the person's.
+fn waits(asks: &str) -> String {
+    format!("{asks}. It waits for the person's answer, which only they can give, and until then it can't be read or used. Say what it asks in its own words, and ask them with the ask tool to answer it on the page; then look again to see what happened.")
+}
+
+/// Refuses a page that waits for the person.
+fn not_waiting(tab: &str, deps: &dyn ToolDeps) -> Res<()> {
+    deps.asks(tab).map_or(Ok(()), |asks| Err(format!("Nothing was done. {}", waits(&asks))))
+}
+
 /// The page once acting is done, so it need not be asked for again.
 fn after(tab: &str, deps: &dyn ToolDeps) -> String {
+    if let Some(asks) = deps.asks(tab) {
+        return format!("Not finished: {}", waits(&asks));
+    }
     match may_use_tab(tab, deps).and_then(|()| deps.look(tab, 0, AFTER_TEXT)) {
         Ok(looked) => format!("The page now:\n{}", as_said(tab, &looked)),
         Err(why) => format!("The page could not be read after that: {why}. Use browser.look."),
@@ -288,6 +306,7 @@ pub fn run_browser_tool(name: &str, args: &Value, deps: &dyn ToolDeps) -> Res<St
         "browser.read" => {
             let id = tab_for(args, deps)?;
             may_use_tab(&id, deps)?;
+            not_waiting(&id, deps)?;
             let (url, title, text) = deps.read(&id).ok_or("that page could not be read")?;
             let truncated = text.chars().count() > MAX_PAGE_TEXT;
             let text: String = if truncated { text.chars().take(MAX_PAGE_TEXT).collect() } else { text };
@@ -296,6 +315,7 @@ pub fn run_browser_tool(name: &str, args: &Value, deps: &dyn ToolDeps) -> Res<St
         "browser.look" => {
             let id = tab_for(args, deps)?;
             may_use_tab(&id, deps)?;
+            not_waiting(&id, deps)?;
             let from = usize::try_from(args.get("from").and_then(Value::as_u64).unwrap_or(0)).unwrap_or(0);
             let looked = deps.look(&id, from, LOOK_TEXT)?;
             let said = as_said(&id, &looked);
@@ -311,6 +331,7 @@ pub fn run_browser_tool(name: &str, args: &Value, deps: &dyn ToolDeps) -> Res<St
             let id = on_site(args, deps)?;
             let steps = args.get("steps").and_then(Value::as_array).filter(|s| !s.is_empty() && s.len() <= MAX_STEPS).ok_or(format!("steps must be a list of 1 to {MAX_STEPS} steps"))?;
             let given = paths(args.get("files"))?;
+            not_waiting(&id, deps)?;
             // Every step is read before the first is taken, so a call that could not finish changes nothing.
             let asks = steps.iter().enumerate().map(|(i, s)| step(s, &given).map_err(|e| format!("Step {}: {e}. Nothing was done.", i + 1))).collect::<Res<Vec<_>>>()?;
             let mut done = Vec::new();
@@ -324,7 +345,12 @@ pub fn run_browser_tool(name: &str, args: &Value, deps: &dyn ToolDeps) -> Res<St
                     deps.act(&id, &ask)
                 });
                 match outcome(taken) {
-                    Ok(what) => done.push(format!("{}. {what}", i + 1)),
+                    Ok(what) => {
+                        done.push(format!("{}. {what}", i + 1));
+                        if deps.asks(&id).is_some() {
+                            break;
+                        }
+                    }
                     Err(why) => {
                         problem = Some(format!("{}. Not done: {why}", i + 1));
                         break;
@@ -349,7 +375,12 @@ pub fn run_browser_tool(name: &str, args: &Value, deps: &dyn ToolDeps) -> Res<St
                 "enter" => (ask["do"], ask["key"]) = (json!("key"), json!("Enter")),
                 _ => return Err("do must be press, tick or enter".into()),
             }
+            not_waiting(&id, deps)?;
             let what = outcome(deps.act(&id, &ask))?;
+            // The site asks once more itself: nothing is sent, paid or deleted before the person answers that too.
+            if let Some(asks) = deps.asks(&id) {
+                return Ok(format!("The person said yes and it was pressed, but it is NOT done yet: nothing was sent, paid or deleted as far as Mobius can tell. {}", waits(&asks)));
+            }
             Ok(format!("The person said yes: {what}.\n\n{}", after(&id, deps)))
         }
         _ => Err("unknown browser tool".into()),
@@ -382,6 +413,8 @@ mod tests {
         /// Where pressing a thing leads.
         leads: Vec<(u64, &'static str)>,
         unreadable: bool,
+        /// Pressing this thing makes the page ask in a box of its own.
+        confirms: Option<u64>,
     }
 
     fn tab(id: &str, url: &str, title: &str, text: &str, active: bool) -> Tab {
@@ -400,6 +433,7 @@ mod tests {
             answers: vec![],
             leads: vec![],
             unreadable: false,
+            confirms: None,
         }
     }
 
@@ -429,6 +463,10 @@ mod tests {
         }
         fn wait_for_load(&self, _: &str, _: Duration) -> bool {
             !self.hung
+        }
+        fn asks(&self, _: &str) -> Option<String> {
+            let asked = self.confirms.is_some_and(|n| self.steps.borrow().iter().any(|(_, s)| s["n"] == n));
+            asked.then(|| "one.example asks in a box of its own, \"Delete your account for good?\", with OK and Cancel".to_owned())
         }
         fn look(&self, tab: &str, from: usize, _most: usize) -> Result<Value, String> {
             let tabs = self.tabs.borrow();
@@ -621,6 +659,21 @@ mod tests {
         assert!(d.steps.borrow().is_empty());
         let gone = said("browser.act", json!({ "site": ONE, "files": ["gone.pdf"], "steps": [{ "do": "attach", "n": 1, "files": ["gone.pdf"] }] }), &d).unwrap_err();
         assert_eq!(gone, "1. Not done: there is no gone.pdf");
+    }
+
+    #[test]
+    fn what_the_site_asks_itself_is_not_called_done_and_nothing_more_is_pressed() {
+        let d = Fake { confirms: Some(4), ..fake() };
+        let s = said("browser.commit", json!({ "site": ONE, "n": 4, "control": "Delete my account", "ask": "Delete your account?" }), &d).unwrap();
+        assert!(s.contains("NOT done yet") && s.contains("Delete your account for good?") && !s.contains("The page now") && !s.contains("yes: "), "{s}");
+        for (tool, args) in [("browser.look", json!({})), ("browser.read", json!({})), ("browser.act", json!({ "site": ONE, "steps": [{ "do": "press", "n": 1 }] })), ("browser.commit", json!({ "site": ONE, "n": 4, "control": "Delete my account", "ask": "Delete it?" }))] {
+            assert!(said(tool, args, &d).unwrap_err().starts_with("Nothing was done. one.example asks"), "{tool}");
+        }
+        assert_eq!(d.steps.borrow().len(), 1);
+        let d = Fake { confirms: Some(2), ..fake() };
+        let s = said("browser.act", json!({ "site": ONE, "steps": [{ "do": "press", "n": 1 }, { "do": "press", "n": 2 }, { "do": "press", "n": 3 }] }), &d).unwrap();
+        assert!(s.contains("2. did press on [2]\n\nNot finished: one.example asks"), "{s}");
+        assert_eq!(d.steps.borrow().len(), 2, "the steps after it wait");
     }
 
     #[test]

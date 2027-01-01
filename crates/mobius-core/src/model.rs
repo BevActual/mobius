@@ -147,6 +147,29 @@ pub fn origin_of(url: &str) -> Result<String, ModelError> {
     })
 }
 
+/// Whether an origin is on this computer or the person's own network, as far as its name says. A name that only leads
+/// there is seen when it is looked up (mobius-browser, net_rules.rs), which the core never does.
+#[must_use]
+pub fn is_near(origin: &str) -> bool {
+    use std::net::IpAddr;
+    let Some((_, rest)) = origin.split_once("://") else { return false };
+    let host = rest.strip_prefix('[').map_or_else(|| rest.split(':').next().unwrap_or(""), |v6| v6.split(']').next().unwrap_or("")).trim_end_matches('.').to_ascii_lowercase();
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified(),
+        Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unspecified() || ip.is_unique_local() || ip.is_unicast_link_local(),
+        Err(_) => !host.contains('.') || [".localhost", ".local", ".lan", ".internal", ".home.arpa"].iter().any(|end| host.ends_with(end)),
+    }
+}
+
+/// Whether an address looks like one of the person's own pages, which Mobius serves on this computer behind a secret
+/// (mobius-browser, pages.rs). Whether it is one is for the Browser to say.
+#[must_use]
+pub fn is_own_page(url: &str) -> bool {
+    let Some((port, rest)) = url.strip_prefix("http://127.0.0.1:").and_then(|r| r.split_once('/')) else { return false };
+    let secret = rest.split('/').next().unwrap_or("");
+    !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && secret.len() == 32 && secret.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]

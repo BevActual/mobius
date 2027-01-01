@@ -70,7 +70,7 @@ Longer documents, with an outline and comments.
 - **The bar** has three tools, all icons; rest the pointer on one for its name and keys. **Add** (+) puts in a picture,
   a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
   **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
-- **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
+- **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. Several lines also have **Use in…**, which puts them in a note, a slide or another app. A picture has
   **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
   columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
   choose **Right, words beside it** in its place to have the text run next to it.
@@ -114,7 +114,11 @@ Longer documents, with an outline and comments.
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
   Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too. Press a citation to see where
   the paper's own PDF comes closest to your sentence ([how it works](../guide/citations-that-show-the-passage.md)).
-- **Numbers that keep up**: a number pasted from a sheet or a notebook, and a notebook's figure, remember where they came
+- **A chart from a workbook** (**Add**): pick it from your workbooks' charts, and it goes in where the cursor is, as a picture.
+- **A checklist becomes tasks**: right-click it and choose **Make 4 tasks** (however many are still open), choose a few of its lines for
+  the same button over them, or use **Make tasks of its checklist** under the document's name. They go to your Inbox in Tasks, each
+  with the day its line says and a link back. Undo takes them out again, and the document stays as it is.
+- **Numbers that keep up**: a number pasted from a sheet or a notebook, a workbook's chart and a notebook's figure remember where they came
   from. When that changes, a card offers the new one, and nothing moves until you keep it
   ([how it works](../guide/numbers-that-keep-up.md)). Before you share, [Second look](../guide/second-look.md) also works
   p values out again and looks the papers you cite up.
@@ -162,7 +166,7 @@ unless it is overdue.
 - **The bar** has **Add**, and with a task picked, or several (Ctrl or Shift click), Done, Date, Flag, Move and Delete.
   Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
   subtasks.
-- **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
+- **The Lists panel** has Search, New list (also in the menu in the page's corner), the views across every list, then **My lists**, each with a dot in its
   color and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
@@ -370,6 +374,8 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+A new database opens on its first table, named after it, with **Name** and **Notes** to begin with.
+
 The page is the table alone:
 
 - **With more than one table**, they stand at the left. The button after the name (or Alt+L) folds them away.
@@ -387,7 +393,7 @@ The rest of this page is the same either way.
 
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
   a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
-  **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
+  **Board** opens grouped by the states, each lane in its color (with no states, by a column whose values come again), and **Calendar** colors each card the same way. Only the
   drawing changes: the database keeps the values as they are. To choose the names and colors yourself, right-click the
   column's heading and choose **Make a pick list**.
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
@@ -396,7 +402,8 @@ The rest of this page is the same either way.
   In a table you can change, double-click a cell to type a new value (Enter keeps it, Escape puts it back), and
   **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
-  the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
+  the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter, F2 or a letter types into a cell, Tab goes on
+  to the next one while typing (Shift+Tab back; from the last cell it starts a new row), Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
 - **Columns…** (in the table's name) lists the columns and what each holds, in plain words: text, a number, a date, a
@@ -438,6 +445,9 @@ one step. How it works: [Lists](../design/lists.md).
 
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
+
+After Mobius changes a database, the bar says what it did and where (*added “Roof rack” to parts*), and the rows and
+cells it changed are marked until you press **Keep** or **Discard**.
 
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyze** mode
 (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a

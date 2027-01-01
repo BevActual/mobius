@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 
-export type WebSelectionAction = 'ask' | 'summarise' | 'explain' | 'task' | 'clip';
+export type WebSelectionAction = 'ask' | 'summarise' | 'explain' | 'task' | 'use' | 'clip';
 const ITEMS: { id: WebSelectionAction; label: string; hint: string }[] = [
   { id: 'ask', label: 'Ask about it', hint: 'Add it to the message box' },
   { id: 'summarise', label: 'Summarize it', hint: 'The agent sums it up' },
   { id: 'explain', label: 'Explain it', hint: 'In plain words' },
   { id: 'task', label: 'Make it a task', hint: 'Added to your first list' },
+  { id: 'use', label: 'Use in…', hint: 'A document, note or deck, with a link back' },
   { id: 'clip', label: 'Save to Notes', hint: 'On your Clippings page, with a link back' },
 ];
+
+/** The ones in a page's right-click menu, beside the words themselves; the rest are in Selected text… */
+export const BESIDE_WORDS: readonly { id: WebSelectionAction; label: string }[] = [{ id: 'use', label: 'Use in…' }, { id: 'clip', label: 'Save to Notes' }, { id: 'task', label: 'Make it a task' }, { id: 'ask', label: 'Ask about it' }];
 
 /** A page clippings can go to. */
 export interface ClipPage { path: string; title: string; notebook: string }

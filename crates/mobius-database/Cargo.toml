@@ -14,7 +14,7 @@ mobius-save = { path = "../mobius-save" }
 mobius-workspace = { path = "../mobius-workspace" }
 serde_json.workspace = true
 base64 = "0.22"
-rusqlite = { workspace = true, features = ["limits", "hooks"] }
+rusqlite = { workspace = true, features = ["limits", "hooks", "serialize"] }
 getrandom = "0.3"
 
 [dev-dependencies]

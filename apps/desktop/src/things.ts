@@ -66,6 +66,7 @@ export function keyOf(ref: string): string {
 export function keyOfFile(path: string): string {
   const clean = path.replace(/\\/g, '/'), t = CARD_THINGS.get(thingOf(clean)?.app ?? '');
   if (t?.isFolder) return clean.split('/').slice(0, 2).join('/').toLowerCase();
+  if (t?.inFiles) return clean.replace(/ files\/.*$/, t.ends[0] ?? '').toLowerCase();
   const end = t?.tells === 'path' ? t.beside?.find((e) => clean.endsWith(e)) : undefined;
   return (end ? clean.slice(0, -end.length) : clean).toLowerCase();
 }

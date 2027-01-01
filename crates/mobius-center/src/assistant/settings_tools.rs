@@ -31,7 +31,7 @@ const fn pref(field: &'static str, label: &'static str, can_be: &'static str) ->
     Safe { field, kept: Kept::Preferences, label, can_be }
 }
 
-pub const SAFE: [Safe; 22] = [
+pub const SAFE: [Safe; 23] = [
     look("theme", "Theme", "system, light, mid, dark or cool"),
     look("zoom", "Interface zoom", "a number from 0.75 to 1.5, 1 is normal; change it 0.1 at a time"),
     look("chatTextScale", "Conversation text size", "a number from 0.85 to 1.4, 1 is normal"),
@@ -50,6 +50,7 @@ pub const SAFE: [Safe; 22] = [
     pref("weekStart", "Week starts on", "auto, monday, sunday or saturday"),
     pref("clock", "Clock", "auto, 12 or 24, as text"),
     pref("minimizeToTray", "Minimise to the tray", "true or false"),
+    pref("leaveKeysInFullScreen", "Leave the keys for Mobius from anywhere to a program that fills the screen", "true or false"),
     pref("stayAwake", "Keep the computer awake while working", "plugged (while plugged in), always or never"),
     pref("speakReplies", "Read replies aloud", "auto, always or never"),
     pref("speakSpeed", "Speaking speed", "a number from 0.5 to 2, 1 is normal"),

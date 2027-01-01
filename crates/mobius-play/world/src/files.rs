@@ -6,6 +6,7 @@
 //! kinds/<kind>.json     one kind of thing: how it looks (3D's own scene objects), what it is to the touch
 //! squares/<x>_<y>.json  what stands in one square of the world
 //! rules.json            what happens when
+//! levels/<level>/       more places to go on to, each with a level.json and squares of its own
 //! models/ sounds/       what it looks and sounds like, made in 3D and Music
 //! ```
 //!
@@ -15,6 +16,7 @@ use crate::physics::{Pose, Rotation, Vector};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// The version of the files this engine writes, and the newest it reads.
 pub const VERSION: u32 = 1;
@@ -23,7 +25,7 @@ const MOST_THINGS: usize = 1_000_000;
 /// Where a game's files are.
 pub trait Files {
     fn read(&self, path: &str) -> Option<Vec<u8>>;
-    /// The names of the files in one folder.
+    /// The names of the files and folders in one folder.
     fn list(&self, folder: &str) -> Vec<String>;
 }
 
@@ -52,8 +54,15 @@ impl Files for Held {
         self.0.get(path).cloned()
     }
     fn list(&self, folder: &str) -> Vec<String> {
-        self.0.keys().filter_map(|p| p.strip_prefix(folder)?.strip_prefix('/')).filter(|n| !n.contains('/')).map(str::to_owned).collect()
+        self.0.keys().filter_map(|p| p.strip_prefix(folder)?.strip_prefix('/')).map(|n| n.split('/').next().unwrap_or(n).to_owned()).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
     }
+}
+
+/// Every file a game has, by its path in the game.
+pub fn names(files: &dyn Files) -> Vec<String> {
+    let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
+    let levels = files.list("levels").into_iter().flat_map(|l| std::iter::once(format!("levels/{l}/level.json")).chain(inside(format!("levels/{l}/squares"))));
+    ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "sounds"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -64,7 +73,7 @@ fn plain(path: &str) -> bool {
 pub type V3 = [f64; 3];
 fn ones() -> V3 { [1.0; 3] }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Game {
     pub version: u32,
@@ -89,19 +98,41 @@ pub struct Game {
     /// A song played round and round, by its name in `sounds/`.
     #[serde(default)]
     pub music: Option<String>,
+    /// How many times you can be hurt before you go back; none, and nothing hurts.
+    #[serde(default)]
+    pub hearts: u32,
+    /// What the place the game starts in is called, when there are more.
+    #[serde(default)]
+    pub level: Option<String>,
 }
+/// What a level has of its own; the rest is the game's.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Level {
+    pub version: u32,
+    pub name: String,
+    pub start: V3,
+    #[serde(default)]
+    pub facing: f64,
+    #[serde(default)]
+    pub sky: Option<Sky>,
+    #[serde(default)]
+    pub music: Option<String>,
+}
+/// The level a game starts in, which is the game's own `start` and `squares/`.
+pub const FIRST: &str = "first";
 fn square() -> f64 { 64.0 }
 fn reach() -> f64 { 200.0 }
 
 /// How the one you play moves: metres a second, and how high a full jump goes in metres.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Moves { pub speed: f64, pub jump: f64 }
 impl Default for Moves {
     fn default() -> Self { Moves { speed: 4.2, jump: 1.2 } }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Camera {
     /// Metres behind, degrees down, and how wide it sees from top to bottom in degrees.
@@ -114,7 +145,7 @@ impl Default for Camera {
 }
 
 /// The light all round: the sky's colours from overhead to under the horizon, and the sun.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sky {
     pub top: String,
@@ -132,7 +163,7 @@ impl Default for Sky {
         Sky { top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
     }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sun { /// Degrees to the left of +x where it stands, and degrees over the horizon.
     pub from: f64, pub height: f64, pub colour: String, pub strength: f64 }
@@ -141,7 +172,7 @@ impl Default for Sun {
 }
 
 /// One kind of thing: every lantern is of the kind `lantern`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     pub version: u32,
@@ -150,21 +181,56 @@ pub struct Kind {
     pub look: Look,
     #[serde(default)]
     pub body: Body,
+    /// It moves by itself: what it does alone, and when it sees you.
+    #[serde(default)]
+    pub mind: Option<Mind>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Mind {
+    /// What it does while it sees nobody.
+    pub alone: Alone,
+    /// How far it sees, in metres, all round but not through what is solid.
+    pub sees: f64,
+    pub then: Then,
+    /// What it does once it has lost you.
+    pub after: After,
+    /// Metres a second when it hurries; on its round it goes at less than half of that.
+    pub speed: f64,
+    /// What it says, one after another, each time it meets you.
+    pub says: Vec<String>,
+    /// The kind it throws.
+    pub throws: Option<String>,
+}
+impl Default for Mind {
+    fn default() -> Self { Mind { alone: Alone::Round, sees: 6.0, then: Then::Chases, after: After::GoesHome, speed: 3.4, says: Vec::new(), throws: None } }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Alone { /** Through the places of its `round`, and about its own place when it has none. */ #[default] Round, Stands, Wanders }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Then { #[default] Chases, Flees, Follows, Talks, Throws, /** The others of its kind come too. */ Calls, Nothing }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum After { #[default] GoesHome, StaysThere }
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Look {
     /// 3D's own scene objects, as its files have them.
     pub objects: Vec<Object>,
     /// A model made in 3D (glTF), with its moves by name.
     pub model: Option<String>,
+    /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.
+    pub moves: BTreeMap<String, f64>,
     /// The light it gives while it is lit.
     pub light: Option<Lamp>,
     /// Small things that grow on it, only to look at.
     pub grows: Vec<Grows>,
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lamp {
     pub at: V3,
@@ -177,7 +243,7 @@ pub struct Lamp {
     pub beam: Option<f64>,
 }
 fn far() -> f64 { 8.0 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grows {
     /// The object it grows on, by name: on the parts of it that face up.
@@ -190,7 +256,7 @@ pub struct Grows {
 }
 
 /// One of 3D's scene objects. What only 3D uses (its id, group and keys) is not kept in a game.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Object {
     #[serde(default)]
@@ -218,19 +284,19 @@ pub struct Object {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shape { Cube, Sphere, Cylinder, Cone, Torus, Plane, Mesh }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Material { pub colour: String, pub metal: f64, pub rough: f64, pub emit: f64 }
 impl Default for Material {
     fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0 } }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LitLook { pub colour: String, pub emit: f64 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mesh { pub positions: Vec<f64>, pub indices: Vec<u32> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Modifier { Bevel { width: f64, #[serde(default = "one")] segments: u32 } }
 fn one() -> u32 { 1 }
@@ -248,7 +314,7 @@ pub fn turned(turn: V3) -> Rotation {
 }
 
 /// What a thing is to the touch.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Body {
     #[serde(rename = "as")]
@@ -260,7 +326,12 @@ pub struct Body {
     pub grip: Option<f64>,
     /// How near its middle counts as touching it, in metres, when that is further than its solid parts.
     pub near: Option<f64>,
+    /// What it is to walk on, for how steps sound.
+    pub ground: Option<Ground>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ground { Grass, Stone, Wood, Snow }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Does {
@@ -272,10 +343,10 @@ pub enum Does {
 }
 
 /// What stands in one square.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Square { pub version: u32, pub things: Vec<Stands> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stands {
     /// Its own name in the game, which no other thing has.
@@ -289,19 +360,32 @@ pub struct Stands {
     /// It goes there and back: how far, and how many seconds there and back take.
     #[serde(default)]
     pub travels: Option<Travels>,
+    /// The places it walks to one after another, from its own and back to it, each from its own in metres.
+    #[serde(default)]
+    pub round: Vec<V3>,
 }
 fn single() -> f64 { 1.0 }
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Travels { pub by: V3, pub seconds: f64 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RulesFile { pub version: u32, pub rules: Vec<Rule> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Rule { pub when: When, #[serde(rename = "do")] pub does: Vec<Do> }
-#[derive(Clone, Debug, Deserialize)]
+pub struct Rule {
+    /// The level it is for; without one, all of them.
+    #[serde(default, rename = "in")]
+    pub level: Option<String>,
+    pub when: When,
+    /// Only when this is so as well: a count, or a kind all lit.
+    #[serde(default, rename = "if")]
+    pub only: Option<When>,
+    #[serde(rename = "do")]
+    pub does: Vec<Do>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum When {
     /// The one you play touches a thing of this kind; with `first_time`, once for each of them.
@@ -312,8 +396,12 @@ pub enum When {
     AllLit(String),
     /// The one you play is lower than this.
     FallsBelow(f64),
+    /// The one you play comes down on top of one of this kind.
+    LandsOn(String),
+    /// One of this kind sees you.
+    Sees(String),
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Do {
     /// `it` is the thing that was touched; any other word is a kind, and means all of them.
@@ -325,6 +413,14 @@ pub enum Do {
     Say(String),
     /// Back to the last firm ground stood on.
     GoBack,
+    /// Back to where the level starts, or to the last place that was kept.
+    BackToStart,
+    /// From here on, this is where one goes back to, and where the game goes on another day.
+    Keep,
+    LoseHeart,
+    GainHeart,
+    /// On to another level.
+    GoTo(String),
     Win,
 }
 
@@ -338,7 +434,14 @@ pub struct Pack {
     pub rules: Vec<Rule>,
     /// The names of the sounds there are, without their endings, and their files.
     pub sounds: BTreeMap<String, String>,
+    /// Which level this is: `game` and `squares` are as they are there.
+    pub level: String,
+    /// Every level by its name, the first one too.
+    pub levels: Arc<BTreeMap<String, Inside>>,
 }
+/// A level as its files have it.
+#[derive(Clone, Debug)]
+pub struct Inside { pub own: Level, squares: Arc<BTreeMap<(i32, i32), Vec<Stands>>> }
 
 fn json<T: DeserializeOwned>(files: &dyn Files, path: &str) -> Result<T, String> {
     #[derive(Deserialize)]
@@ -353,32 +456,72 @@ fn json<T: DeserializeOwned>(files: &dyn Files, path: &str) -> Result<T, String>
     serde_json::from_slice(&bytes).map_err(read)
 }
 
+fn squares(files: &dyn Files, folder: &str) -> Result<BTreeMap<(i32, i32), Vec<Stands>>, String> {
+    let mut all = BTreeMap::new();
+    for name in files.list(folder) {
+        let Some(stem) = name.strip_suffix(".json") else { continue };
+        let at = stem.split_once('_').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))).ok_or_else(|| format!("{folder}/{name}: a square's file is named for its place, such as 0_-1.json."))?;
+        all.insert(at, json::<Square>(files, &format!("{folder}/{name}"))?.things);
+    }
+    Ok(all)
+}
+
 impl Pack {
     pub fn read(files: &dyn Files) -> Result<Pack, String> {
         let game: Game = json(files, "game.json")?;
-        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), rules: Vec::new(), sounds: BTreeMap::new() };
+        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), rules: Vec::new(), sounds: BTreeMap::new(), level: FIRST.to_owned(), levels: Arc::default() };
         for name in files.list("kinds") {
             let Some(stem) = name.strip_suffix(".json") else { continue };
             pack.add_kind(stem, json(files, &format!("kinds/{name}"))?);
         }
-        for name in files.list("squares") {
-            let Some(stem) = name.strip_suffix(".json") else { continue };
-            let at = stem.split_once('_').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))).ok_or_else(|| format!("squares/{name}: a square's file is named for its place, such as 0_-1.json."))?;
-            pack.squares.insert(at, json::<Square>(files, &format!("squares/{name}"))?.things);
+        let models = files.list("models");
+        for (kind, path) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.model.as_ref()?))) {
+            if !models.iter().any(|m| path.strip_prefix("models/") == Some(m.as_str())) { return Err(format!("kinds/{kind}.json: there is no model “{path}” in the game.")) }
         }
+        pack.squares = squares(files, "squares")?;
+        for (name, _) in crate::sounds::LIBRARY { pack.sounds.insert((*name).to_owned(), crate::sounds::path(name)); }
         for name in files.list("sounds") {
             if let Some((stem, _)) = name.rsplit_once('.') { pack.sounds.insert(stem.to_owned(), format!("sounds/{name}")); }
         }
         if files.read("rules.json").is_some() { pack.rules = json::<RulesFile>(files, "rules.json")?.rules }
+        let g = &pack.game;
+        let first = Inside { own: Level { version: g.version, name: g.level.clone().unwrap_or_else(|| g.name.clone()), start: g.start, facing: g.facing, sky: Some(g.sky.clone()), music: g.music.clone() }, squares: Arc::new(pack.squares.clone()) };
+        let mut levels = BTreeMap::from([(FIRST.to_owned(), first)]);
+        for name in files.list("levels") {
+            let at = format!("levels/{name}");
+            // A folder that a level was taken out of is no level.
+            if files.read(&format!("{at}/level.json")).is_none() && files.list(&format!("{at}/squares")).is_empty() { continue }
+            if name == FIRST { return Err(format!("{at}: “{FIRST}” is the level the game starts in, in squares/; give this one another name.")) }
+            levels.insert(name, Inside { own: json(files, &format!("{at}/level.json"))?, squares: Arc::new(squares(files, &format!("{at}/squares"))?) });
+        }
+        pack.levels = Arc::new(levels);
         pack.check()?;
+        for name in pack.levels.keys().filter(|n| *n != FIRST) { pack.at(name).ok_or("A level is missing.")?.check()? }
         Ok(pack)
     }
+
+    /// The same game in another of its levels.
+    pub fn at(&self, level: &str) -> Option<Pack> {
+        let Inside { own, squares } = self.levels.get(level)?;
+        let first = &self.levels.get(FIRST)?.own;
+        let mut pack = Pack { level: level.to_owned(), squares: (**squares).clone(), ..self.clone() };
+        (pack.game.start, pack.game.facing) = (own.start, own.facing);
+        pack.game.sky = own.sky.clone().or_else(|| first.sky.clone()).unwrap_or_default();
+        pack.game.music = own.music.clone().or_else(|| first.music.clone());
+        Some(pack)
+    }
+    /// Where this level's own files are.
+    fn folder(&self) -> String { if self.level == FIRST { String::new() } else { format!("levels/{}/", self.level) } }
 
     pub fn add_kind(&mut self, name: &str, kind: Kind) {
         self.names.insert(name.to_owned(), self.kinds.len());
         self.kinds.push(kind);
     }
     pub fn kind(&self, name: &str) -> Option<usize> { self.names.get(name).copied() }
+    /// The file name of a kind, without its ending: what rules and squares call it.
+    pub fn name_of(&self, kind: usize) -> &str { self.names.iter().find(|(_, k)| **k == kind).map_or("", |(n, _)| n) }
+    /// Everything that stands in the game.
+    pub fn stands(&self) -> impl Iterator<Item = &Stands> { self.squares.values().flatten() }
     /// The square a place is in.
     pub fn square_of(&self, at: Vector) -> (i32, i32) {
         ((at.x / self.game.square).floor() as i32, (at.y / self.game.square).floor() as i32)
@@ -392,7 +535,7 @@ impl Pack {
         if !(1.0..=20_000.0).contains(&g.reach) { return Err("game.json: reach is from 1 to 20000 metres.".into()) }
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
         if self.kind(&g.play).is_none() { return Err(format!("game.json: you play “{}”, and there is no kinds/{}.json.", g.play, g.play)) }
-        if let Some(song) = &g.music && !self.sounds.contains_key(song) { return Err(format!("game.json: there is no song “{song}” in sounds.")) }
+        if let Some(song) = &g.music && !self.sounds.contains_key(song) { return Err(format!("{}: there is no song “{song}” in sounds.", if self.level == FIRST { "game.json".into() } else { format!("{}level.json", self.folder()) })) }
         for (name, &k) in &self.names {
             let kind = &self.kinds[k];
             let grown = kind.look.grows.iter().flat_map(|g| &g.objects);
@@ -405,14 +548,25 @@ impl Pack {
                 if !kind.look.objects.iter().any(|o| o.name == grows.on) { return Err(format!("kinds/{name}.json: something grows on “{}”, which is not one of its objects.", grows.on)) }
             }
         }
+        for (name, &k) in &self.names {
+            let Some(mind) = &self.kinds[k].mind else { continue };
+            let wrong = |why: &str| Err(format!("kinds/{name}.json: {why}"));
+            if !(0.0..=200.0).contains(&mind.sees) || !(0.1..=30.0).contains(&mind.speed) { return wrong("it sees from 0 to 200 metres, and its speed is from 0.1 to 30 metres a second.") }
+            if mind.then == Then::Talks && mind.says.is_empty() { return wrong("it talks, and its mind has nothing in “says”.") }
+            if mind.then == Then::Throws && mind.throws.as_ref().is_none_or(|t| self.kind(t).is_none()) { return wrong("it throws, and “throws” does not name a kind there is.") }
+        }
         let mut seen = std::collections::BTreeSet::new();
         for (&(x, y), things) in &self.squares {
             for t in things {
-                let file = format!("squares/{x}_{y}.json");
+                let file = format!("{}squares/{x}_{y}.json", self.folder());
                 if self.kind(&t.kind).is_none() { return Err(format!("{file}: “{}” is a “{}”, and there is no kinds/{}.json.", t.id, t.kind, t.kind)) }
                 if !seen.insert(t.id.as_str()) { return Err(format!("{file}: two things are called “{}”.", t.id)) }
                 if !fine(&t.at) || !fine(&t.turn) || !(1e-3..=1e4).contains(&t.size) { return Err(format!("{file}: “{}” has a place, turn or size that cannot be.", t.id)) }
                 if t.travels.is_some_and(|t| !fine(&t.by) || !(0.1..=3600.0).contains(&t.seconds)) { return Err(format!("{file}: “{}” travels in a way that cannot be.", t.id)) }
+                let mind = self.kind(&t.kind).is_some_and(|k| self.kinds[k].mind.is_some());
+                if !t.round.is_empty() && !mind { return Err(format!("{file}: “{}” walks a round, and a {} has no “mind” in kinds/{}.json.", t.id, t.kind, t.kind)) }
+                if t.travels.is_some() && mind { return Err(format!("{file}: “{}” goes by its own mind, so it cannot travel as well; give it a round.", t.id)) }
+                if !t.round.iter().all(|p| fine(p)) { return Err(format!("{file}: the round of “{}” has a number that is not one.", t.id)) }
                 let right = self.square_of(Vector::from(t.at));
                 if right != (x, y) { return Err(format!("{file}: “{}” stands in square {}_{}.", t.id, right.0, right.1)) }
             }

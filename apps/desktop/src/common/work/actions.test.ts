@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeAction, previewArguments } from './actions';
+import { rememberTitles } from './titles';
 
 describe('actions in plain words', () => {
   it('says what each tool would do, with what it would touch', () => {
@@ -12,6 +13,9 @@ describe('actions in plain words', () => {
     expect(describeAction('design.edit', { design: 'designs/Charging.design', add: [] })).toBe('change the design “Charging”');
     expect(describeAction('photos.edit', { album: 'Trip', photos: ['a.jpg', 'b.jpg'], adjustment: {} })).toBe('change the look of 2 photos in “Trip”');
     expect(describeAction('files.write', { path: 'notes/Work/Plan.md' })).toBe('write the note “Work › Plan”');
+    rememberTitles('docs', [{ pages: [{ path: 'Work/Untitled.md', title: 'Round 1 plan' }] }]);
+    expect(describeAction('files.edit', { path: 'docs/Work/Untitled.md' })).toBe('change the document “Work › Round 1 plan”');
+    rememberTitles('docs', []);
     expect(describeAction('files.edit', { path: 'tasks/Groceries.md' })).toBe('change the task list “Groceries”');
     expect(describeAction('calendar.free', { with: ['Sam'], minutes: 60 })).toBe('look for a time when you and Sam are free');
     expect(describeAction('files.move', { folder: 'Downloads', moves: [{ from: 'a.pdf', to: 'Documents/a.pdf' }, { from: 'b.jpg', to: 'Pictures/b.jpg' }] })).toBe('move files and folders in “Downloads”');

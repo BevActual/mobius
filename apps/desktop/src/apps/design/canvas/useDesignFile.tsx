@@ -1,12 +1,11 @@
 /** The design as it is kept: its pages, its history, the libraries it uses, and every change to it. */
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { pageKey } from '../../../common/library/useNotes';
-import { changedIds, pagesOf, type DesignFrame, pageOf, parseDesign, type DesignDoc, pinned, typeOf, fontStack, tidyGroups, layoutFrame, writeDesign } from '../design-format';
+import { changedIds, pagesOf, type DesignFrame, pageOf, parseDesign, type DesignDoc, pinned, tidyGroups, layoutFrame, writeDesign } from '../design-format';
 import { onCommand } from '../../../common/basics/commands';
 import { useUndo } from '../../../common/basics/useUndo';
-import { wrapText } from '../design-export';
-import { shiftRuns, fitText } from '../design-text';
-import { useDesignReview, type Library, textMeasure, sameType } from './parts';
+import { shiftRuns } from '../design-text';
+import { useDesignReview, type Library, fitWords, sameType } from './parts';
 import type { WithDesignState } from './useDesignState';
 
 export function useDesignFile(w: WithDesignState) {
@@ -79,7 +78,6 @@ export function useDesignFile(w: WithDesignState) {
     }
     // Text: its parts set apart follow what was typed, and a box that follows its words is fitted to them. Sizing it by
     // hand ends that: a wider auto-width box wraps (auto height), a taller one keeps its size.
-    const measure = textMeasure();
     // Only text that changed is measured again: a big design has thousands of text layers.
     const stylesSame = JSON.stringify(doc.textStyles ?? []) === JSON.stringify(next.textStyles ?? []);
     for (const f of next.frames) {
@@ -89,16 +87,11 @@ export function useDesignFile(w: WithDesignState) {
         if (c.type !== 'text') continue;
         const old = olds.get(c.id);
         if (old && old.text !== c.text && JSON.stringify(old.runs) === JSON.stringify(c.runs)) { const runs = shiftRuns(old.text, c.text, c.runs); if (runs) c.runs = runs; else delete c.runs; }
-        if (old && c.autoSize && old.autoSize === c.autoSize) {
+        if (old && old.text === c.text && c.autoSize && old.autoSize === c.autoSize) {
           if (c.h !== old.h) delete c.autoSize;
           else if (c.w !== old.w && c.autoSize === 'width') c.autoSize = 'height';
         }
-        if (c.autoSize && measure && !(stylesSame && old && sameType(old, c))) {
-          const t = typeOf(c, next);
-          const font = `${t.weight} ${t.size}px ${fontStack(t.font)}`;
-          const m = (x: string) => measure(x, font) + t.letter * x.length;
-          fitText(c, next, m, (x, w) => wrapText(x, w, m));
-        }
+        if (c.autoSize && !(stylesSame && old && sameType(old, c))) fitWords(c, next);
       }
     }
     // Auto layout frames place their layers again after any change.

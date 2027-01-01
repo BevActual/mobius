@@ -924,7 +924,15 @@ impl Bridge {
                 _ => Err("That isn't your team's chat.".to_owned()),
             },
             "markRead" => match (text(0), text(1), text(2)) {
-                (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
+                (Some(a), Some(c), Some(ts)) => {
+                    let waited = accounts.phone_line(a).is_some_and(|line| !accounts.calls.waiting(a, &line).is_empty());
+                    accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })).inspect(|_| {
+                        // Needs you lists a call until it is read. Said only then, as reading is asked for on each change.
+                        if waited && accounts.phone_line(a).is_some_and(|line| accounts.calls.waiting(a, &line).iter().all(|w| w["channel"] != c)) {
+                            changed(a, Some(c));
+                        }
+                    })
+                }
                 _ => Err("a conversation is needed".to_owned()),
             },
             "markUnread" => match (text(0), text(1), text(2)) {
@@ -949,7 +957,13 @@ impl Bridge {
                 (Some(a), Some(c), Some(m), Some(e), Some(on)) => accounts.react(a, c, m, e, on).map(|()| json!({ "ok": true })).inspect(|_| changed(a, Some(c))),
                 _ => Err("a message and a reaction are needed".to_owned()),
             },
-            "removeAccount" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|a| accounts.remove(a)).inspect(|_| changed(text(0).unwrap_or(""), None)),
+            "removeAccount" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|a| {
+                self.close_phone(a);
+                accounts.remove(a)
+            }).inspect(|_| changed(text(0).unwrap_or(""), None)),
+            // A phone line (bridge/phone.rs): signed in to with what the phone service gave the person.
+            "phoneConnect" => self.add_phone(args.first().unwrap_or(&Value::Null)).inspect(|a| changed(a["id"].as_str().unwrap_or(""), None)),
+            "callsWaiting" => Ok(self.calls_waiting()),
             // Slack: a sign-in on Slack's page; the window hears how it ended (`mobius:messages-sign-in`).
             "slackStatus" => Ok(accounts.slack_status()),
             "slackCancel" => {
