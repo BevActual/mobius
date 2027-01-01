@@ -63,6 +63,8 @@ export interface PanelSpec {
    *  away with one button or the dock's key, which the app remembers. In less room it opens over the page as above
    *  (docs/design/apps-and-the-desk.md, The list at the left). */
   stands?: boolean;
+  /** With `over`: there is no room for it here, so it opens over the page even for someone who keeps it at the side. */
+  tight?: boolean;
   /** With `over`: the app draws this list at its own left where there is room (Notes), so only in less room does this one
    *  have the button in the bar. */
   small?: boolean;
@@ -299,7 +301,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const roomy = useRoomy(root);
   const panels = useMemo(() => placedPanels(declared, saved.dock).map((p) => {
     if (p.over !== undefined && p.stands && roomy) { const { over: _over, ...rest } = p; return { ...rest, shown: true }; }
-    if (p.over === undefined || !saved.kept?.[p.id]) return p;
+    if (p.over === undefined || p.tight || !saved.kept?.[p.id]) return p;
     const { over: _over, ...rest } = p;
     return { ...rest, shown: true, onHide: () => letGo.current(p.id) };
   }), [declared, saved.dock, saved.kept, roomy]);
