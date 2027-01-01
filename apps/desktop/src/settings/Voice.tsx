@@ -569,7 +569,7 @@ export function GeneralSection(props: SectionProps) {
   );
 }
 
-export const MemorySection = (props: SectionProps) => <SafetySection {...props} subpage="memory" />;
+export const MemorySection = (props: SectionProps) => <SafetySection {...props} />;
 export const PrivacySection = (props: SectionProps) => <><SafetySection {...props} subpage="privacy" /><RemoveDataRow subpage="privacy" highlight={props.highlight} /></>;
 
 /** Extensions has an app of its own: Settings opens it rather than repeating its pages. */

@@ -45,7 +45,7 @@ export function Instructions({ apps, highlight, preferences, onPreferences }: { 
           <Words label={`Instructions for ${appName(app as AppId)}`} value={kept[app] ?? ''} max={1000} autoFocus={app === adding} placeholder={`How Mobius should work in ${appName(app as AppId)}`} onKeep={(words) => set(app, words)} />
         </section>
       ))}
-      <Row path={settingPath('memory', 'apps', 'app-instructions')} title="Another app" description="A space keeps its own on its page, and a code project in its AGENTS.md." highlight={highlight === 'app-instructions'}>
+      <Row path={settingPath('memory', 'apps', 'app-instructions')} title={shown.length ? 'Another app' : 'Only in one app'} description="A space keeps its own on its page, and a code project in its AGENTS.md." highlight={highlight === 'app-instructions'}>
         {shown.length < MOST_APPS && <Select label="Add instructions for an app" hideLabel value="" onChange={setAdding} choices={[{ value: '', label: 'Choose an app', disabled: true }, ...left.map((a) => ({ value: a.id as string, label: a.name }))]} />}
       </Row>
     </>
