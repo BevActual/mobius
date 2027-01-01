@@ -48,7 +48,9 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you ([while you were away](#while-you-were-away), else the morning brief, and a card Mobius made:
   [Made for you](made-for-you.md)). Three rows show, and the rest on
   asking. What Mobius has got ready before being asked is a row of Needs you: it opens
-  to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
+  to be read and changed, then kept or discarded. Carry on starts with what was used last. The top cards are as tall
+  as what they hold, so none stands half empty. A card shows what is inside: words, a first page, a picture, a song's
+  tracks, a home's plan (an app says how its files are drawn in `src/covers.ts`). Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
   tried again or put away; work that only finished comes after what waits for an answer.
 - **Widgets**: what the person kept, in one row, each space its own and the Desk its own. Keep on a card Mobius made puts

@@ -4,7 +4,7 @@ import { freeFrom, weekOf } from './calendar';
 import { wavOf } from './capture';
 import { whenOf } from './here';
 import { tooOld } from './keep';
-import { phoneName, readCode } from './link';
+import { phoneName, readCode, relaysFor } from './link';
 import { unquoted } from './mail';
 import { columns } from './notes';
 import { NoteWords, plain } from './words';
@@ -15,6 +15,13 @@ describe('the phone page', () => {
     const code = (over: Record<string, string> = {}) => `https://mobiusworkspace.com/phone/#${new URLSearchParams({ c: key, w: '0123456789ab', r: 'https://relay.example/', ...over }).toString()}`;
     expect(readCode(code())).toEqual({ computer: key, code: '0123456789ab', relay: 'https://relay.example/' });
     for (const bad of ['', 'https://example.com', code({ c: 'x' }), code({ w: '' }), code({ r: 'javascript:alert(1)' }), code({ r: 'http://relay.example/' }), code({ r: 'nope' })]) expect(readCode(bad)).toBeNull();
+  });
+
+  it('calls through every relay of ours once one moves, and a person’s own relay alone', () => {
+    const ours = ['https://old.example', 'https://new.example'];
+    expect(relaysFor('https://old.example./', ours)).toEqual(['https://old.example./', 'https://new.example']);
+    expect(relaysFor('https://new.example/', ours)).toEqual(['https://new.example/', 'https://old.example']);
+    expect(relaysFor('https://home.example/', ours)).toEqual(['https://home.example/']);
   });
 
   it('names the phone in words', () => {
