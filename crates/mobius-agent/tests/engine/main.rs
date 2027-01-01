@@ -1155,6 +1155,27 @@ fn when_the_window_gets_tight_the_tools_nobody_needed_go_before_a_summary_is_wri
 }
 
 #[test]
+fn a_tight_window_puts_away_no_more_tools_than_it_takes() {
+    let mut w = world(10);
+    for (name, chars) in [("calendar.list", 9_700), ("files.read", 7_400), ("look.check", 1_900), ("mail.search", 2_800), ("notes.search", 1_000), ("show.card", 4_000), ("tasks.add", 6_000), ("web.search", 3_600)] {
+        w.core.register_tool(ToolSpec::new(name, &"x".repeat(chars), &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!("word ".repeat(1_100))))).unwrap();
+    }
+    w.core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+    w.engine.set_context_window(Some(16_384));
+    let has = |r: &ChatRequest, name: &str| r.tools.iter().any(|t| t.name == name);
+    let setup = TurnSetup { system: Some("s".repeat(6_500)), ..TurnSetup::default() };
+    // Nothing here names the tasks, and ticking the bill off takes them.
+    let (mut turn, _) = w.engine.start_with(&w.core, vec![], "I paid the electricity bill, here is the letter", 1, setup);
+    let mut step = Step::Done;
+    for i in 0..2 {
+        step = w.engine.on_model(&mut turn, &mut w.core, calls("", vec![call(&format!("c{i}"), "files.read", json!({ "part": i }))]));
+    }
+    let r = request_of(&step);
+    assert!(!has(&r, "show.card") && !has(&r, "web.search"), "some had to go");
+    assert!(has(&r, "tasks.add") && has(&r, "calendar.list"));
+}
+
+#[test]
 fn a_window_half_full_of_instructions_still_holds_the_work_of_a_turn() {
     let mut w = world(10);
     w.engine.set_context_window(Some(32_768));

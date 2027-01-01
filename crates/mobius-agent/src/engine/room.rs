@@ -1,7 +1,7 @@
 //! Keeping each request of a turn inside the model's window: old tool output goes first, then a summary takes the place
 //! of what came before, and last what the tools just gave is cut.
 
-use super::{AgentEvent, Engine, Step, Turn};
+use super::{AgentEvent, Engine, FIRST_TO_GO, Step, Turn};
 use crate::compaction::{self, Compaction};
 use crate::message::{Message, ToolCall};
 use crate::provider::{ChatRequest, Completion, ProviderError, StopReason};
@@ -13,6 +13,8 @@ use std::collections::HashMap;
 const WORTH_A_SUMMARY: usize = 1_000;
 /// Up to this many tokens of window, the tools are a good part of it.
 const SMALL_WINDOW: usize = 40_000;
+/// Putting tools away makes at least this much room, in tokens: the model reads everything again each time they change.
+const TO_GO_ON: usize = 1_000;
 /// A tool's result shorter than this many bytes is not cut, and no more than this many cuts are made for one request.
 const LEAST_CUT: usize = 1_600;
 const MOST_CUTS: usize = 24;
@@ -93,7 +95,7 @@ impl Engine {
     fn holds(&self, turn: &Turn) -> usize {
         let window = self.budget.context_tokens;
         // A file of a few thousand tokens is what a long job ends in, and a small window has as much need of it.
-        window - (window / 12).max((window / 6).min(2_700)).clamp(400, 4_000).max(turn.answer_needs.min(window / 3))
+        window - (window / 12).max((window / 8).min(2_700)).clamp(400, 4_000).max(turn.answer_needs.min(window / 3))
     }
 
     /// The window was full before the model had written its call (a whole file, on a small window): the answer is let
@@ -156,13 +158,20 @@ impl Engine {
             return None;
         }
         // On a small window the tools are most of it (13,300 of 16,384 tokens with the instructions, in a job that needed
-        // files and tasks): those nobody named or used go before anything of the work does.
-        if !turn.light && self.budget.context_tokens <= SMALL_WINDOW {
-            turn.light = true;
-            let fewer = self.request(core, turn);
-            let now = compaction::tokens_of(&fewer.system, &fewer.messages, &fewer.tools);
-            if now + WORTH_A_SUMMARY <= size {
-                return if force { None } else { self.shorten(core, turn, false) };
+        // files and tasks): those nobody named or used go before anything of the work does. One kind after the other and
+        // no more than it takes, tasks last: "the bill is paid" names no tool, and is done with one.
+        if self.budget.context_tokens <= SMALL_WINDOW {
+            let had = turn.put_away;
+            while turn.put_away < FIRST_TO_GO.len() {
+                turn.put_away += 1;
+                let fewer = self.request(core, turn);
+                let now = compaction::tokens_of(&fewer.system, &fewer.messages, &fewer.tools);
+                if now + TO_GO_ON <= limit.min(size) && !turn.is_over(&fewer, self.holds(turn).saturating_sub(TO_GO_ON)) {
+                    return None;
+                }
+            }
+            if had < turn.put_away {
+                return self.shorten(core, turn, force);
             }
         }
         let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
