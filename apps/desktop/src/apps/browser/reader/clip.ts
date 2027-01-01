@@ -1,13 +1,27 @@
 import { isNotesFailure, type ContextItem } from '@mobius/shared';
+import { linesOf, plainly, type Parcel } from '../../../common/between/handing';
 import { isoDay } from '../../../common/time/calendar-view';
 
 /** The page web clippings are kept on. */
 export const CLIPPINGS = 'Clippings';
 
+/** The name of the page a selection is from. */
+const pageName = (item: ContextItem): string => item.title.replace(/^Selected on /, '');
+
+/**
+ * A selection for another app ("Use in…"): in a document or a note the words are quoted as they stand, with a link back
+ * under them; on a slide, a whiteboard or in an email they are its lines.
+ */
+export function clipParcel(item: ContextItem): Parcel {
+  const said = item.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean), title = pageName(item);
+  const source = /^https?:\/\//.test(item.source) ? `[${plainly(title)}](${item.source.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)})` : plainly(title);
+  return { from: { title }, words: `${said.map((line) => `> ${plainly(line)}`).join('\n>\n')}\n\nFrom ${source}`, lines: linesOf(item.text) };
+}
+
 /** A selection added to the end of a page: quoted, then a link back to where it came from. */
 export function withClipping(page: string, item: ContextItem, when: Date = new Date()): string {
   const quote = item.text.trim().split(/\r?\n/).map((line) => `> ${line}`.trimEnd()).join('\n');
-  const title = item.title.replace(/^Selected on /, '').replace(/[[\]]/g, '');
+  const title = pageName(item).replace(/[[\]]/g, '');
   const day = isoDay(when);
   const source = /^https?:\/\//.test(item.source) ? `[${title}](${item.source})` : title;
   return `${page.trimEnd()}\n\n${quote}\n\n— ${source}, ${day}\n`;
