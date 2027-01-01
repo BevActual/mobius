@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection, openComposerMenu } from '../harness';
+import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection, openComposerMenu, toDesk } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'The plan and questions are built in the Tauri shell');
@@ -222,9 +222,10 @@ test('profiles: Personal is there, a new one can be made in Settings, and the op
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'profiles.json'), 'utf8')) as { current: string; list: { name: string }[] };
   expect(saved.current).toBe('default');
   expect(saved.list.map((p) => p.name)).toEqual(['Personal', 'Work']);
-  // With two, the switcher at the top of the open-work list shows the open one and offers the other, as browsers do.
+  // With two, the switcher at the top of the Desk shows the open one and offers the other, as browsers do.
   await shell().keyboard.press('Escape');
   await expect(page).toHaveCount(0);
+  await toDesk(shell());
   const switcher = shell().getByRole('button', { name: 'Profile: Personal' });
   await expect(switcher).toBeVisible();
   await expect(switcher).toHaveText('P');

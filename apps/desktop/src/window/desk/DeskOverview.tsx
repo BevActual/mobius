@@ -32,7 +32,7 @@ function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: ()
     <li ref={row} className="dk-need" data-key={need.key}>
       <button type="button" className="dk-need-open" aria-label={`${need.title}: ${need.line}${need.space ? `, in ${need.space}` : ''}`} onClick={need.open}>
         <DeskIcon app={need.app} size={22} />
-        <span className="dk-two"><b>{need.title}</b><span data-late={need.late || undefined}>{need.line}</span></span>
+        <span className="dk-two"><b>{need.title}</b>{' '}<span data-late={need.late || undefined}>{need.line}</span></span>
         {need.space && <span className="dk-from">{need.space}</span>}
       </button>
       {need.more.length > 0 && <Menu label={`More for ${need.title}`} align="end" entries={need.more} trigger={<button type="button" className="dk-dots" aria-label={`More for ${need.title}`}><Dots /></button>} />}
