@@ -28,7 +28,9 @@ export function ProfileButton({ onManage }: { onManage: () => void }) {
   const [switching, setSwitching] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    const read = () => void api?.list().then((s) => { if (live) setState(s); }).catch(() => undefined);
+    // Only the newest asking counts: an older answer that comes late is out of date.
+    let asked = 0;
+    const read = () => { const mine = ++asked; void api?.list().then((s) => { if (live && mine === asked) setState(s); }).catch(() => undefined); };
     read();
     window.addEventListener(PROFILES_CHANGED, read);
     return () => { live = false; window.removeEventListener(PROFILES_CHANGED, read); };

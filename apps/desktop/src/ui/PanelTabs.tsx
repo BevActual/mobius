@@ -123,11 +123,13 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
     setWanted(id);
   }, [openMobius]);
   useEffect(() => {
-    if (!wanted || !tabs.some((t) => t.id === wanted)) return;
-    choose(wanted);
-    setOpen(true);
-    setWanted(null);
-  }, [wanted, tabs, choose, setOpen]);
+    if (!wanted || !tabs.some((t) => t.id === wanted)) return undefined;
+    const bring = () => { choose(wanted); setOpen(true); setWanted(null); };
+    if (!standing) { bring(); return undefined; }
+    // What is chosen may change with the same press (Design's Colors clears it): that lands first.
+    const soon = window.setTimeout(bring);
+    return () => window.clearTimeout(soon);
+  }, [wanted, tabs, choose, setOpen, standing]);
   const api = useMemo(() => ({ tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, floats: standing && !kept, keep: keepBeside }), [tabs, add, remove, hosts, setHost, open, setOpen, active, choose, show, front, standing, kept, keepBeside]);
   return <PanelTabsContext.Provider value={api}>{children}</PanelTabsContext.Provider>;
 }
