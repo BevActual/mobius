@@ -20,7 +20,7 @@ it**. On the card you also choose whether to be told once or each time, and the 
 ## How you are told
 
 It is the first thing under **Needs you** on the Desk, with what was seen and a button to open it. When Mobius is behind
-other windows a notification comes too, if **When it needs you** is on in Settings.
+other windows a notification comes too, if **When it needs you** is on in Settings. A phone you connected shows it too, and is told if you turned that on there.
 
 If Mobius can't see something any more, because a page asks you to sign in or a folder has gone, it says so once.
 
