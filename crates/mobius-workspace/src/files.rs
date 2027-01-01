@@ -941,13 +941,19 @@ impl Workspace {
     /// ("Q3 review" for Reports/Q3 review.txt).
     fn not_there(&self, relative: &str, folder: bool) -> String {
         let stem = |name: &str| -> String { name.rsplit_once('.').map_or(name, |(stem, _)| if stem.is_empty() { name } else { stem }).to_lowercase() };
-        let wanted = relative.trim_matches('/').rsplit('/').next().unwrap_or("").to_lowercase();
+        // "Work › Plan", as the window shows where a document is, asks for Plan.
+        let wanted = relative.trim_matches('/').rsplit(['/', '>', '›']).next().unwrap_or("").trim().to_lowercase();
         let fits = |path: &str| {
             let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
             !wanted.is_empty() && (name == wanted || (!folder && stem(&name) == stem(&wanted)))
         };
-        let all: Vec<String> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder).map(|e| e.0).collect();
-        let mut found: Vec<String> = all.iter().filter(|p| fits(p)).cloned().collect();
+        let walked: Vec<_> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder).collect();
+        let mut found: Vec<String> = walked.iter().filter(|e| fits(&e.0)).map(|e| e.0.clone()).collect();
+        // A document goes by its title, whatever its file is called.
+        if found.is_empty() && !wanted.is_empty() {
+            found = walked.iter().filter(|e| self.titled_json(e)["title"].as_str().is_some_and(|t| t.to_lowercase() == stem(&wanted))).map(|e| e.0.clone()).collect();
+        }
+        let all: Vec<String> = walked.into_iter().map(|e| e.0).collect();
         // None of that name: one whose name has all its words, as "Offsite" for "Offsite plan.md".
         let words_of = |name: &str| -> Vec<String> { stem(name).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect() };
         let words = words_of(&wanted);

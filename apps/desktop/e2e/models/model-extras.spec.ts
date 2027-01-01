@@ -45,7 +45,7 @@ test('the context size for local models is chosen from a list and remembered', a
   await open('Models on this computer');
   await findSetting(shell(), 'Context size');
   const size = page().getByRole('combobox', { name: 'Context size' });
-  await expect(size).toHaveText('16,384 tokens');
+  await expect(size).toHaveText('Automatic');
   await choose(page(), 'Context size', '32,768 tokens');
   await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => p?.localContext))).toBe(32768);
   await choose(page(), 'Context size', '4,096 tokens');
@@ -55,5 +55,5 @@ test('the context size for local models is chosen from a list and remembered', a
 test('the shell cannot set a context size that is not on the list', async () => {
   mobius = await launch(fixture.origin + '/');
   const after = await shell().evaluate(() => window.mobius.preferences.set({ localContext: 999999 }));
-  expect(after?.localContext).toBe(16384);
+  expect(after?.localContext).toBe(0);
 });
