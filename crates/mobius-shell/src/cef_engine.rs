@@ -1339,8 +1339,14 @@ mod chromium {
                 eprintln!("mobius: the private request context could not be made");
                 return;
             }
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, context.as_mut());
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&on_white()), None::<&mut DictionaryValue>, context.as_mut());
         });
+    }
+
+    /// What a web page is drawn on where it says nothing itself: white, as in every browser, whatever the theme. Left
+    /// unset, Chromium's own dark window color shows through, with the page's black words on it.
+    fn on_white() -> BrowserSettings {
+        BrowserSettings { background_color: 0xFFFF_FFFF, ..Default::default() }
     }
 
     /// A tab about to be used (read, pictured, printed): its page is made if it was waiting, and has loaded, within `wait`.
@@ -1497,7 +1503,7 @@ mod chromium {
                 ..info
             };
             let mut client = PopupClient::new(shared.clone(), extension);
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&on_white()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
     }
 
@@ -1641,7 +1647,7 @@ mod chromium {
             let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(std::ptr::null_mut()), "Extension");
             let info = WindowInfo { bounds: Rect { x: px(120), y: px(80), width: px(900), height: px(720) }, ..info };
             let mut client = ManagerClient::new(shared.clone());
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&on_white()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
     }
 
