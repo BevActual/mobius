@@ -95,6 +95,19 @@ test('a price on a page: told when it is under, and the list on the Desk pauses,
   await expect(needs().getByRole('button', { name: /Open/ }).first()).toBeVisible();
 });
 
+test('a number that is there by the time the card is pressed: told at once, and the card says so', async () => {
+  await start([callsTool('watch-add', { kind: 'cell', workbook: 'Budget', cell: 'B2', above: 40, title: 'The total is over 40' }), says(['I can watch it.'])]);
+  const put = (n: number) => { fs.mkdirSync(work('sheets', 'Budget'), { recursive: true }); fs.writeFileSync(work('sheets', 'Budget', 'Costs.csv'), `Item,Cost\nTotal,${n}\n`); };
+  put(10);
+  await ask('Tell me when the total is over 40');
+  const offer = card('The total is over 40');
+  await expect(offer).toContainText('10', { timeout: 15_000 });
+  put(45);
+  await offer.getByRole('button', { name: 'Watch for it' }).click();
+  await expect(offer).toContainText('It is so now: 45. You were told.', { timeout: 15_000 });
+  await expect(offer).not.toContainText('the next time');
+});
+
 test('an email that only reading tells: the model judges it, and what happens next starts on its own', async () => {
   const mail = (uid: number, subject: string, body: string): FakeMessage => ({ uid, flags: '', raw: `From: Veltro <sales@veltro.example>\r\nTo: Ana <ana@example.com>\r\nSubject: ${subject}\r\nMessage-ID: <q${uid}@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\n${body}\r\n` });
   const inbox = [mail(1, 'Hello', 'Nice to meet you.')];
