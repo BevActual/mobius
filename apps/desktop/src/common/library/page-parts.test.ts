@@ -7,6 +7,7 @@ describe('a small look at a page', () => {
     expect(pageParts('![a](<My files/a (1).png> "A")', 700)).toEqual([{ picture: 'My files/a (1).png' }]);
     expect(pageParts('![a](files/a(1).png)', 700)).toEqual([{ picture: 'files/a(1).png' }]);
     expect(pageParts('Words ![Frame 1](Untitled%20fi', 700)).toEqual([{ words: 'Words ' }]);
+    expect(pageParts('A\n<!-- picture: from sheets/Findings/Pivot.csv -->\n![a](a.png)\nB<!-- cut of', 700)).toEqual([{ words: 'A\n' }, { picture: 'a.png' }, { words: '\nB' }]);
     expect(pageParts('0123456789![a](a.png)', 5)).toEqual([{ words: '01234' }]);
   });
   it('finds a picture beside its page, and leaves the web alone', () => {

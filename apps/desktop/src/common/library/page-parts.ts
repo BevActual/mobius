@@ -1,8 +1,10 @@
 /** A picture in a page's Markdown, its words and where it is kept. */
 const PICTURE = /!\[(?:[^\]\n]*)\]\((?:<([^>\n]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"\n]*")?\)/g;
 
-/** The start of a page as its words and its pictures in turn, for a small look at it: `most` letters, and never a picture's code. */
-export function pageParts(markdown: string, most: number): ({ words: string } | { picture: string })[] {
+/** The start of a page as its words and its pictures in turn, for a small look at it: `most` letters, and never a picture's code or a hidden note. */
+export function pageParts(page: string, most: number): ({ words: string } | { picture: string })[] {
+  // What a page keeps hidden (where a chart came from) stays so, also when the part that was read ends inside it.
+  const markdown = page.replace(/<!--[\s\S]*?(?:-->\n?|$)/g, '');
   const out: ({ words: string } | { picture: string })[] = [];
   let left = most, from = 0;
   const words = (text: string) => {

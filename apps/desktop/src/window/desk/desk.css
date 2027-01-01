@@ -159,6 +159,8 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-card .files-recent-look[data-kind="pdf"] > img { width: 60%; }
 .dk-name { display: flex; align-items: center; gap: 8px; height: 28px; margin-top: 8px; }
 .dk-name > span:not(.dk-waits) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+/* The name opens what its card does, for a hand that goes there; the card is the one button the keys stop at. */
+[data-opens] { cursor: pointer; }
 .dk-name .dk-from { margin: 0 0 0 auto; font-style: normal; font-size: var(--fs-sm); max-width: 45%; }
 .dk-name .dk-dots { margin-left: auto; }
 /* Where you stopped in it, under its name and in line with it. */
