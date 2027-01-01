@@ -4,6 +4,8 @@
  * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
  * the first open only) the panel stays plainly empty, with no spinner to flash.
  */
+// Read at the start, where it always was: a stylesheet that arrives with its part comes after the window's and wins.
+import './window/learn/learn.css';
 import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
 
 // `any`: each part keeps its own component's props.
