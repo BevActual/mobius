@@ -862,7 +862,7 @@ test('Accounts lists one row per account, opens its own page, and Add account of
   await shell().keyboard.press('Escape');
   await list.getByRole('button', { name: 'Add account…' }).click();
   await add.getByRole('button', { name: 'Other account…' }).click();
-  await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram']);
+  await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram', 'Phone line']);
   await add.getByRole('button', { name: 'Back' }).click();
   await expect(add.getByRole('list', { name: 'Providers' })).toBeVisible();
   await add.getByRole('button', { name: 'Other account…' }).click();

@@ -94,6 +94,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Lists](lists.md) | A database a team changes at once | In |
 | [Knowledge as a wiki](knowledge-wiki.md) | Pages with kinds, facts, links and sources | Partly |
 | [Messages](messages.md) | The look of Messages | In |
+| [A phone line](phone-number.md) | Answering the calls you miss: what is said, kept and shown | Answering is in, tried on a pretend line; texts and calling out are next |
 | [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Page layout (Publish before)](publish.md), [Motion](motion.md), [Recorder](recorder.md) | The plan each app was built from | In |
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |

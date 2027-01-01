@@ -1,17 +1,17 @@
 /* A call Mobius answered (PhoneCall.tsx): what it was about on a quiet tint, and what was said under it. */
-.messages-call { box-sizing: border-box; flex: 1 1 100%; width: 100%; min-width: 0; margin-top: 4px; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--mobius) 7%, var(--bg)); }
-.messages-call-by { display: flex; align-items: center; gap: 6px; margin-block: 0; color: var(--muted); font-size: var(--fs-sm); }
-.messages-call-by .mobius-mark { color: inherit; }
-.messages-call h3 { margin-block: 4px 0; font-size: var(--fs-lg, 17px); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.messages-call-line { margin-block: 2px 0; overflow-wrap: anywhere; }
-.messages-call-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block: var(--sp-3) 0; }
-.messages-call details { margin: var(--sp-3) 0 0; }
-.messages-call summary { width: max-content; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
-.messages-call summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
-.messages-call dl { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 0; }
-.messages-call dt { color: var(--muted); font-size: var(--fs-sm); }
-.messages-call dd { margin: 0; overflow-wrap: anywhere; }
-.messages-call [data-theirs] dd { font-weight: var(--fw-medium, 500); }
-.messages-call[data-kind='spam'] h3, .messages-call[data-kind='silent'] h3 { font-size: inherit; font-weight: var(--fw-medium, 500); }
+.phone-call { box-sizing: border-box; flex: 1 1 100%; width: 100%; min-width: 0; margin-top: 4px; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--mobius) 7%, var(--bg)); }
+.phone-call-by { display: flex; align-items: center; gap: 6px; margin-block: 0; color: var(--muted); font-size: var(--fs-sm); }
+.phone-call-by .mobius-mark { color: inherit; }
+.phone-call h3 { margin-block: 4px 0; font-size: var(--fs-lg, 17px); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.phone-call-line { margin-block: 2px 0; overflow-wrap: anywhere; }
+.phone-call-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-block: var(--sp-3) 0; }
+.phone-call details { margin: var(--sp-3) 0 0; }
+.phone-call summary { width: max-content; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.phone-call summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.phone-call dl { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 0; }
+.phone-call dt { color: var(--muted); font-size: var(--fs-sm); }
+.phone-call dd { margin: 0; overflow-wrap: anywhere; }
+.phone-call [data-theirs] dd { font-weight: var(--fw-medium, 500); }
+.phone-call[data-kind='spam'] h3, .phone-call[data-kind='silent'] h3 { font-size: inherit; font-weight: var(--fw-medium, 500); }
 .msg-row-call { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .msg-tile[data-round] { border-radius: 50%; }

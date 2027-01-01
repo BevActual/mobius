@@ -42,11 +42,11 @@ export function PhoneCallCard({ m, open, onDone }: { m: ChatMessage; /** What wa
     task && window.mobius.tasks && !added.task && <Button key="task" icon={<Icon>{TICK}</Icon>} disabled={busy} title={task.text} onClick={() => void addTask()}>{task.label}</Button>,
   ].filter(Boolean);
   return (
-    <section className="messages-call" aria-label={`Call from ${m.author.name}`} data-kind={call.kind}>
-      <p className="messages-call-by"><MobiusMark size={14} />{call.kind === 'spam' ? 'Spam' : 'Answered for you'}, {lasted(call.seconds)}</p>
+    <section className="phone-call" aria-label={`Call from ${m.author.name}`} data-kind={call.kind}>
+      <p className="phone-call-by"><MobiusMark size={14} />{call.kind === 'spam' ? 'Spam' : 'Answered for you'}, {lasted(call.seconds)}</p>
       <h3>{call.title}</h3>
-      {call.line && <p className="messages-call-line">{call.line}</p>}
-      {offers.length > 0 && <div className="messages-call-acts">{offers}</div>}
+      {call.line && <p className="phone-call-line">{call.line}</p>}
+      {offers.length > 0 && <div className="phone-call-acts">{offers}</div>}
       {call.said.length > 1 && (
         <details open={open}>
           <summary>What was said</summary>

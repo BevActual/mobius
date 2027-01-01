@@ -112,6 +112,7 @@ const OTHER: Array<{ name: string; go: AddTo }> = [
   { name: 'WebDAV or S3 drive', go: 'files' },
   { name: 'Matrix', go: 'messages' },
   { name: 'Telegram', go: 'messages' },
+  { name: 'Phone line', go: 'messages' },
 ];
 
 /** Add account…: one row per provider, then Other account…. Google and Microsoft sign in here, for Calendar and Files at once. */
