@@ -62,7 +62,7 @@ impl Files for Held {
 pub fn names(files: &dyn Files) -> Vec<String> {
     let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
     let levels = files.list("levels").into_iter().flat_map(|l| std::iter::once(format!("levels/{l}/level.json")).chain(inside(format!("levels/{l}/squares"))));
-    ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
+    ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -449,6 +449,8 @@ pub enum Do {
     RunsAway(String),
     /// The picture shakes.
     Shake,
+    /// A script: `scripts/<name>.js`.
+    Run(String),
     /// What comes after this happens so many seconds later.
     Wait(f64),
     /// One or the other, and then on with what comes after.
@@ -463,6 +465,8 @@ pub struct Pack {
     names: BTreeMap<String, usize>,
     pub squares: BTreeMap<(i32, i32), Vec<Stands>>,
     pub rules: Vec<Rule>,
+    /// What rules run that are written as code, by their names.
+    pub scripts: BTreeMap<String, Arc<crate::code::Script>>,
     /// The names of the sounds there are, without their endings, and their files.
     pub sounds: BTreeMap<String, String>,
     /// Which level this is: `game` and `squares` are as they are there.
@@ -500,7 +504,7 @@ fn squares(files: &dyn Files, folder: &str) -> Result<BTreeMap<(i32, i32), Vec<S
 impl Pack {
     pub fn read(files: &dyn Files) -> Result<Pack, String> {
         let game: Game = json(files, "game.json")?;
-        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), rules: Vec::new(), sounds: BTreeMap::new(), level: FIRST.to_owned(), levels: Arc::default() };
+        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), rules: Vec::new(), scripts: BTreeMap::new(), sounds: BTreeMap::new(), level: FIRST.to_owned(), levels: Arc::default() };
         for name in files.list("kinds") {
             let Some(stem) = name.strip_suffix(".json") else { continue };
             pack.add_kind(stem, json(files, &format!("kinds/{name}"))?);
@@ -512,6 +516,11 @@ impl Pack {
         let pictures = files.list("pictures");
         for (kind, path) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].pictures().map(move |p| (n, p))) {
             if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
+        }
+        for name in files.list("scripts") {
+            let Some(stem) = name.strip_suffix(".js") else { continue };
+            let text = files.read(&format!("scripts/{name}")).and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| format!("scripts/{name} could not be read."))?;
+            pack.scripts.insert(stem.to_owned(), Arc::new(crate::code::read(stem, &text)?));
         }
         pack.squares = squares(files, "squares")?;
         for (name, _) in crate::sounds::LIBRARY { pack.sounds.insert((*name).to_owned(), crate::sounds::path(name)); }
@@ -563,6 +572,8 @@ impl Pack {
     }
 
     /// Everything a game says that cannot be, named so that it can be put right.
+    /// Whether what happens when is the same in both.
+    pub fn same_rules(&self, other: &Pack) -> bool { self.rules == other.rules && self.scripts == other.scripts }
     pub fn check(&self) -> Result<(), String> {
         let g = &self.game;
         let fine = |v: &[f64]| v.iter().all(|x| x.is_finite());

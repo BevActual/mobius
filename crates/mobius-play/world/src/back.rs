@@ -303,6 +303,12 @@ fn as_then(world: &mut World, m: &Moment) {
         if now.same(mind) { *now = mind.clone() }
         if !moved(id) || stood(&pack, id).map(|t| t.at) == stood(&m.pack, id).map(|t| t.at) { puts.push((e, *place, Vector::ZERO, Vector::ZERO)) }
     }
+    // What a script had put somewhere.
+    let put: Vec<(Entity, Place)> = world.query_filtered::<(Entity, &Thing, &Place), (Without<Mind>, Without<Travelling>, Without<Falls>, With<Was>)>().iter(world).filter_map(|(e, t, p)| {
+        let there = changed.get(&t.id).and_then(|c| c.place).or_else(|| stood(&pack, &t.id).map(|s| Place { at: Vector::from(s.at), turn: crate::files::turned(s.turn) }))?;
+        (there != *p).then_some((e, there))
+    }).collect();
+    puts.extend(put.into_iter().map(|(e, p)| (e, p, Vector::ZERO, Vector::ZERO)));
     let travels: Vec<(Entity, Place)> = world.query::<(Entity, &Travelling, &Place)>().iter(world).map(|(e, t, p)| (e, Place { at: t.at(m.tick), turn: p.turn })).collect();
     puts.extend(travels.into_iter().map(|(e, p)| (e, p, Vector::ZERO, Vector::ZERO)));
     for (e, place, along, round) in puts {
@@ -321,7 +327,7 @@ fn as_then(world: &mut World, m: &Moment) {
     world.insert_resource(Touching::again(done, m.held.iter().filter_map(|id| Some((id.clone(), *by.get(id)?)))));
     world.insert_resource(m.state);
     world.insert_resource(m.leaving.clone());
-    world.insert_resource(if pack.rules == m.pack.rules { m.later.clone() } else { Later::default() });
+    world.insert_resource(if pack.same_rules(&m.pack) { m.later.clone() } else { Later::default() });
     world.insert_resource(Elsewhere(m.elsewhere.clone()));
     world.insert_resource(Hearts(if pack.game.hearts == m.pack.game.hearts { m.hearts } else { pack.game.hearts }));
 }

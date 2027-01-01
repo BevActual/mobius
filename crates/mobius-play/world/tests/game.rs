@@ -235,11 +235,11 @@ fn a_rule_chooses_waits_and_says_which_way_it_went() {
     run(&mut w, 0.3, Keys { go: [1.0, 0.0], jump: false });
     let all = heard(&mut w);
     assert_eq!(words(&all), ["Two keys"]);
-    assert!(all.contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], waits: true })), "{all:?}");
+    assert!(all.contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: true })), "{all:?}");
     assert_eq!(lit(&mut w), 0, "not yet");
     run(&mut w, 0.6, Keys::default());
     assert_eq!(lit(&mut w), 1);
-    assert!(heard(&mut w).contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], waits: false })));
+    assert!(heard(&mut w).contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: false })));
     // Away and back again: the second key opens it, and both are used up.
     run(&mut w, 0.35, Keys { go: [-1.0, 0.0], jump: false });
     run(&mut w, 0.9, Keys { go: [1.0, 0.0], jump: false });

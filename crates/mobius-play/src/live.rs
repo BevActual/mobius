@@ -192,8 +192,9 @@ fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<S
                 let now = time.elapsed_secs();
                 if told.get(&ran.rule).is_some_and(|(at, was)| now - at < 0.25 && was == ran) { continue }
                 told.insert(ran.rule, (now, ran.clone()));
-                say(&json!({ "ran": { "rule": ran.rule, "not": ran.not, "chose": ran.chose, "waits": ran.waits } }));
+                say(&json!({ "ran": { "rule": ran.rule, "not": ran.not, "chose": ran.chose, "waits": ran.waits, "lines": ran.lines } }));
             }
+            What::Wrong(why) => say(&json!({ "wrong": &**why })),
             _ => {}
         }
     }

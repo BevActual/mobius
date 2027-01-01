@@ -209,7 +209,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let score = std::mem::take(&mut world.resource_mut::<Score>().0);
     let touching = world.resource::<Touching>().carried(&was.rules, &pack.rules);
     // A rule that is another now does not go on with what it was before.
-    let later = if was.rules == pack.rules { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
+    let later = if was.same_rules(&pack) { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
 
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
@@ -248,6 +248,13 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     Ok(())
 }
 
+/// What is solid of a thing goes where the thing was put.
+pub(crate) fn move_solid(world: &mut World, e: Entity, to: Place) {
+    let Some(Solid(body)) = world.get::<Solid>(e).copied() else { return };
+    let mut still = false;
+    if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(to.at, to.turn), true); still = b.is_fixed() }
+    if still && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
+}
 fn drop_solid(world: &mut World, e: Entity) {
     if let Some(Solid(body)) = world.get::<Solid>(e).copied() { world.resource_mut::<Physics>().0.remove_body(body); }
 }

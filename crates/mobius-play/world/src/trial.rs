@@ -6,6 +6,7 @@ use crate::files::Pack;
 use crate::physics::{Physics, Pose, Vector};
 use crate::player::{self, Keys, Player};
 use crate::minds::Mind;
+use crate::code::Word;
 use crate::rules::{self, Act, Happened, If, Touching, What};
 use crate::things::{self, Known, Leaving, Place, Playing, Rules, State, Thing};
 use crate::{DT, RATE};
@@ -150,7 +151,7 @@ impl Bot {
         let (Playing(pack), Rules(rules)) = (world.resource::<Playing>(), world.resource::<Rules>());
         let (known, touching) = (world.resource::<Known>(), world.resource::<Touching>());
         // What there is to find, and the ways on, once they are open.
-        let kinds: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, first } if rules::allowed(world, r) && (first || r.acts.iter().any(|a| matches!(a, Act::GoTo(_) | Act::Win))) => Some(kind), _ => None }).collect();
+        let kinds: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, first } if rules::allowed(world, r) && (first || r.acts.iter().any(|a| a.may(|a| matches!(a, Act::GoTo(_) | Act::Win), &[Word::GoTo, Word::Win]))) => Some(kind), _ => None }).collect();
         let mut all: Vec<_> = pack.squares.values().flatten().filter_map(|t| {
             let k = pack.kind(&t.kind).filter(|k| kinds.contains(k))?;
             let id: Arc<str> = t.id.as_str().into();
@@ -164,7 +165,7 @@ impl Bot {
     /// Where those are that one should keep away from, and how far they see.
     fn dangers(world: &mut World) -> Vec<(Vector, f64)> {
         let rules = world.resource::<Rules>().0.clone();
-        let bad: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, .. } if r.acts.iter().any(|a| matches!(a, Act::Heart(-1) | Act::GoBack | Act::BackToStart)) => Some(kind), _ => None }).collect();
+        let bad: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, .. } if r.acts.iter().any(|a| a.may(|a| matches!(a, Act::Heart(-1) | Act::GoBack | Act::BackToStart), &[Word::LoseHeart, Word::GoBack, Word::BackToStart])) => Some(kind), _ => None }).collect();
         let pack = world.resource::<Playing>().0.clone();
         world.query::<(&Thing, &Place, Option<&Mind>)>().iter(world).filter(|(t, ..)| bad.contains(&t.kind)).map(|(t, p, m)| (p.at, if m.is_some() { pack.kinds[t.kind].mind.as_ref().map_or(1.0, |m| m.sees.min(12.0)) } else { 1.0 })).collect()
     }
