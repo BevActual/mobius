@@ -3,18 +3,26 @@ use crate::show::{Do, News};
 use bevy::audio::{PlaybackMode, PlaybackSettings, Volume};
 use bevy::prelude::*;
 use play_world::rules::What;
-use play_world::{Moving, Player, Playing, State};
+use play_world::files::Ground;
+use play_world::physics::{Solid, rapier::{QueryFilter, Ray}};
+use play_world::{Moving, Physics, Place, Player, Playing, State, Thing, Vector};
 use std::collections::HashMap;
 
 /// Each time a sound that counts something plays, it is a note further up, in a scale of five.
 const UP: [f32; 8] = [1.0, 1.125, 1.25, 1.5, 1.6667, 2.0, 2.25, 2.5];
 
+/// How loud one step is, beside what is found and hit.
+const STEP: f32 = 0.2;
+
 #[derive(Resource)]
 struct Sounds { all: HashMap<String, Handle<AudioSource>>, song: Option<Handle<AudioSource>>, counted: usize }
 #[derive(Component)]
 struct Song;
+/// One asked for by its name, to hear what it is.
+#[derive(Resource, Default)]
+pub struct Hear(pub Option<String>);
 
-pub fn plugin(app: &mut App) { app.add_systems(crate::show::Renew, fetch).add_systems(Update, (song, hear, feet).in_set(Do::Show)); }
+pub fn plugin(app: &mut App) { app.init_resource::<Hear>().add_systems(crate::show::Renew, fetch).add_systems(Update, (song, hear, feet).in_set(Do::Show)); }
 
 fn fetch(mut commands: Commands, playing: Res<Playing>, renewed: Res<crate::live::Renewed>, had: Option<Res<Sounds>>, played: Query<Entity, With<Song>>, assets: Res<AssetServer>) {
     let all: HashMap<String, Handle<AudioSource>> = playing.0.sounds.iter().map(|(name, path)| (name.clone(), assets.load(format!("game://{path}")))).collect();
@@ -37,13 +45,16 @@ fn once(commands: &mut Commands, sounds: &Sounds, name: &str, loud: f32, speed: 
     if let Some(sound) = sounds.all.get(name) { commands.spawn((AudioPlayer(sound.clone()), PlaybackSettings { mode: PlaybackMode::Despawn, volume: Volume::Linear(loud), speed, ..default() })); }
 }
 
-fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, state: Res<State>) {
+fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, state: Res<State>, mut asked: ResMut<Hear>) {
+    if asked.0.is_some() && let Some(name) = asked.0.take() { once(&mut commands, &sounds, &name, 0.8, 1.0) }
     let counts = news.0.iter().any(|w| matches!(w, What::Counted(_)));
     for what in &news.0 {
         match what {
             What::Sound(name) => once(&mut commands, &sounds, name, 0.8, if counts { UP[sounds.counted % UP.len()] } else { 1.0 }),
             What::Jumped => once(&mut commands, &sounds, "jump", 0.35, 1.0),
             What::Landed(fast) if *fast > 2.0 => once(&mut commands, &sounds, "land", (*fast as f32 / 14.0).min(0.7), 1.0),
+            // A rule that makes a sound of its own for it says enough.
+            What::Hearts(_, true) if !news.0.iter().any(|w| matches!(w, What::Sound(_))) => once(&mut commands, &sounds, "hurt", 0.7, 1.0),
             _ => {}
         }
     }
@@ -51,9 +62,15 @@ fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, sta
     if state.is_changed() && *state == State::Going { sounds.counted = 0 }
 }
 
-fn feet(mut commands: Commands, building: Res<crate::build::Building>, resting: Res<crate::live::Resting>, sounds: Res<Sounds>, time: Res<Time>, mut far: Local<f32>, mut left: Local<bool>, who: Query<&Player>) {
-    let Some(p) = who.iter().next() else { return };
-    if p.moving != Moving::Runs || building.on || resting.0 { *far = 0.5; return }
+fn feet(mut commands: Commands, building: Res<crate::build::Building>, resting: Res<crate::live::Resting>, past: Option<Res<play_world::back::Past>>, sounds: Res<Sounds>, time: Res<Time>, playing: Res<Playing>, physics: Res<Physics>, things: Query<&Thing>, mut far: Local<f32>, mut left: Local<bool>, who: Query<(&Player, &Place, &Solid)>) {
+    let Some((p, at, own)) = who.iter().next() else { return };
+    if p.moving != Moving::Runs || building.on || resting.0 || past.is_some_and(|p| p.stands()) { *far = 0.5; return }
     *far += (p.speed.x as f32).hypot(p.speed.y as f32) * time.delta_secs();
-    if *far > 0.78 { *far = 0.0; *left = !*left; once(&mut commands, &sounds, "step", 0.16, if *left { 0.94 } else { 1.05 }) }
+    if *far <= 0.78 { return }
+    (*far, *left) = (0.0, !*left);
+    let under = physics.0.cast_ray(&Ray::new(at.at + Vector::Z * 0.3, -Vector::Z), 0.8, true, QueryFilter::default().exclude_sensors().exclude_rigid_body(own.0));
+    let ground = under.and_then(|(c, _)| Entity::try_from_bits(physics.0.colliders.get(c)?.user_data as u64)).and_then(|e| things.get(e).ok()).and_then(|t| playing.0.kinds[t.kind].body.ground);
+    let (name, loud, speed) = match ground { None => ("step", 0.16, 1.0), Some(Ground::Grass) => ("step-grass", STEP, 1.0), Some(Ground::Stone) => ("step-stone", STEP, 1.0), Some(Ground::Wood) => ("step-wood", STEP, 1.0), /* Snow gives way like grass, and lower. */ Some(Ground::Snow) => ("step-grass", STEP, 0.72) };
+    // A game that brings a step of its own has it everywhere else.
+    once(&mut commands, &sounds, if sounds.all.contains_key(name) { name } else { "land" }, loud, speed * if *left { 0.94 } else { 1.05 });
 }

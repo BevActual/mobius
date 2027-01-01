@@ -171,6 +171,33 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await expect(asked().last()).toHaveText('{"do":"change"} game.json');
 });
 
+test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
+  const scenes = path.join(userData, 'workspace', 'scene', 'Places');
+  fs.mkdirSync(scenes, { recursive: true });
+  fs.writeFileSync(path.join(scenes, 'Old Tower.json'), JSON.stringify({ version: 1, objects: [{ id: 'a', name: 'Tower', kind: 'cube', at: [0, 0, 2], turn: [0, 0, 0], scale: [1, 1, 2] }] }));
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  await shell().getByRole('button', { name: 'From 3D…' }).click();
+  const bring = shell().getByRole('dialog', { name: 'Bring in from 3D' });
+  await expect(bring.getByRole('button', { name: /^Old Tower/ })).toBeVisible();
+  await shot('play-09-from-3d.png');
+  await bring.getByRole('button', { name: /^Old Tower/ }).click();
+  await expect(bring).toBeHidden();
+  await expect(inspector()).toHaveAttribute('aria-label', 'This old tower');
+  await expect.poll(() => thing('old-tower-1')?.kind).toBe('old-tower');
+  const beside = path.join(folder(), 'Lantern Island files');
+  const kind = JSON.parse(fs.readFileSync(path.join(beside, 'kinds/old-tower.json'), 'utf8')) as { look: { model: string }; body: { solid: { mesh: { positions: number[] } }[] } };
+  expect(kind.look.model).toBe('models/old-tower.glb');
+  expect(Math.max(...kind.body.solid[0]!.mesh.positions)).toBe(4);
+  expect(fs.readFileSync(path.join(beside, kind.look.model)).subarray(0, 4).toString()).toBe('glTF');
+  // The model is there before what names it, or the game would refuse the change.
+  await expect(asked().filter({ hasText: 'kinds/old-tower.json' })).toHaveText(/models\/old-tower\.glb/);
+  await shot('play-10-in-the-game.png');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => thing('old-tower-1')).toBeUndefined();
+});
+
 test('what happens when is read and changed as sentences, and a page to share is saved', async () => {
   await island();
   await mode('Rules').click();
@@ -182,9 +209,13 @@ test('what happens when is read and changed as sentences, and a page to share is
   await shell().getByRole('menuitem', { name: 'It disappears' }).click();
   await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).toContainEqual({ vanish: 'it' });
   await expect(asked().last()).toHaveText('{"do":"change"} rules.json');
-  await lit.getByText('Chime plays').hover();
-  await lit.getByRole('button', { name: 'Take away “Chime plays”' }).click();
-  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).not.toContainEqual({ play: 'chime' });
+  // Another sound is chosen where it is, and then taken away.
+  await lit.getByRole('combobox', { name: 'Plays' }).click();
+  await shell().getByRole('option', { name: 'Gem' }).click();
+  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).toContainEqual({ play: 'gem' });
+  await lit.getByRole('combobox', { name: 'Plays' }).hover();
+  await lit.getByRole('button', { name: 'Take away “Gem plays”' }).click();
+  await expect.poll(() => read('Lantern Island files/rules.json').rules[0]!.do).not.toContainEqual({ play: 'gem' });
   // Those of one kind of thing.
   await openList();
   await list().getByRole('button', { name: /^Lighthouse/ }).first().click();

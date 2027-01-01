@@ -61,13 +61,14 @@ fn keep(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, mut meshes: Res
     commands.insert_resource(Kept { font: fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), disc: meshes.add(Circle::new(1.0).mesh().resolution(96)), see });
 }
 
-fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, mut all: Query<(Entity, &Mind, Option<&mut Gait>)>) {
-    for (e, mind, gait) in &mut all {
+fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, mut all: Query<(Entity, &Mind, &Thing, Option<&mut Gait>)>) {
+    for (e, mind, thing, gait) in &mut all {
         let Some(mut g) = gait else { commands.entity(e).insert(Gait::default()); continue };
         let speed = if building.on { 0.0 } else { mind.speed as f32 };
         // Two steps to about its own height; the quicker it goes the higher it bobs.
         g.along += speed * time.delta_secs() / (mind.tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
-        let much = (speed / 3.0).clamp(0.0, 1.0);
+        // One with moves of its own steps by them.
+        let much = if playing.0.kinds[thing.kind].look.model.is_some() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
         let ease = 1.0 - (-time.delta_secs() * 12.0).exp();
         let (up, lean) = (g.along.sin().abs() * 0.10 * much * mind.tall as f32, (g.along).cos() * 0.09 * much);
         g.up += (up - g.up) * ease;

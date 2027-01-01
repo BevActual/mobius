@@ -14,11 +14,13 @@ import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneToo
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, readGame, removeThing, setMeets, setMind, tidy, undoing, FIRST, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { PlayBack } from './PlayBack';
+import { PlayBring } from './PlayBring';
 import { PlayLevels } from './PlayLevels';
 import { GamePanel, InThisGame, MindPanel, RulesPanel, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
+import type { Brought } from './play-model';
 import './play-app.css';
 
 export const PLAY_WORDS: SidebarWords = {
@@ -180,8 +182,18 @@ function useGameFiles(notes: NotesState) {
     count();
     write(patch);
   }, [write]);
+  /** A model is kept beside the page before anything says it is there. */
+  const keep = useCallback(async (file: string, base64: string): Promise<string | null> => {
+    writes.current++;
+    const got = await window.mobius.play?.put(path ?? '', { [file]: base64 }).catch(() => null), { side: was } = now.current;
+    if (!got || isNotesFailure(got) || !was) return got && isNotesFailure(got) ? got.message : 'The model could not be saved.';
+    const next = { ...was, data: { ...was.data, [file]: base64 } };
+    now.current.side = next;
+    setSide(next);
+    return null;
+  }, [path]);
   const undo = useCallback(() => step('back', 'ahead'), [step]), redo = useCallback(() => step('ahead', 'back'), [step]);
-  return { texts, data: side?.data ?? NO_DATA, problem, change, undo, redo, canUndo: steps.back > 0, canRedo: steps.ahead > 0 };
+  return { texts, data: side?.data ?? NO_DATA, problem, change, keep, undo, redo, canUndo: steps.back > 0, canRedo: steps.ahead > 0 };
 }
 
 /** What Mobius changed in the game in its last turn, until it is kept or put back. */
@@ -268,6 +280,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const [chosen, setChosen] = useState<{ kind: string; id: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [bringing, setBringing] = useState(false);
   /** The map of its levels is over it. */
   const [map, setMap] = useState(false);
   /** Every setting of the chosen one that moves, not only what it does. */
@@ -374,6 +387,17 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     setChosen({ kind, id });
     ask({ do: 'choose', id, see: false });
   };
+  const bring = async (b: Brought, base64: string): Promise<string | null> => {
+    const wrong = await files.keep(b.file, base64);
+    if (wrong || !game) return wrong ?? 'The game is not open any more.';
+    const from = thing?.at ?? game.file.start, way = ((game.file.facing ?? 0) * Math.PI) / 180, far = 1.5 + Math.min(b.reach, 30);
+    const { id, patch } = addThing(game, { kind: b.kind, at: [from[0] + Math.cos(way) * far, from[1] + Math.sin(way) * far, Math.max(0, from[2] - (thing ? 0 : 0.05))] });
+    change({ ...b.patch, ...patch });
+    setBringing(false); setAsking(false); setNote(b.said);
+    chooseMode('build');
+    setChosen({ kind: b.kind, id });
+    return null;
+  };
   const takeAway = () => { if (game && thing) { change(removeThing(game, thing.id)); chooseNothing(); } };
   // The engine marks what is chosen once it has the thing, which for a new one is after the change.
   useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -442,6 +466,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Change it with Mobius…', run: () => setAsking(true) }] : []),
     ...(mode === 'build' ? [{ label: 'How it plays and is lit', run: () => { chooseNothing(); showPanel('inspector'); } }] : []),
+    ...(game ? [{ label: 'Bring in from 3D…', run: () => setBringing(true) }] : []),
     { label: 'New game', run: () => newItemIn(notes, null, PLAY_WORDS.defaultGroup) }, { label: 'All games', run: onAll }, { label: 'Show the list of games', run: aside.show },
     { label: 'Start again', separated: true, run: again }, { label: 'Fill the screen', run: fill },
   ];
@@ -472,13 +497,14 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
           </div>}
           {!waiting && !back && (note || refused) && <p className="play-word" role="status">{note ?? `The game can’t take the last change: ${refused}`}</p>}
         </div>
-        {say && asking ? <ChangeField onAsk={(words) => { setAsking(false); say(words); }} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
+        {say && asking ? <ChangeField onAsk={(words) => { setAsking(false); say(words); }} onBring={() => setBringing(true)} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
           : mode === 'build' && !map && game && state !== 'stopped' && !waiting && <FootTools label="Add to the game" words tools={foot} />}
+        {game && bringing && <PlayBring game={game} files={Object.keys(files.data)} onBring={bring} onClose={() => setBringing(false)} />}
         {game && back && mode === 'play' && !asking && state !== 'stopped' && <PlayBack game={game} past={back.past} at={back.at} spots={back.spots} onLook={(to) => ask({ do: 'back', to })} onPlay={playOn} onChange={change} />}
         {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
         {game && mode !== 'play' && !map && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
           onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>
-          {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} />
+          {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} />
             : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
                 onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
                 <ThingPanel game={game} thing={thing} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
@@ -493,10 +519,11 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
 
 const IDEAS = ['Make the jump higher', 'Three more islands to reach', 'Make it night, with stars', 'A door that opens once every lantern is lit'];
 /** What should be different, said over the game, which goes on while Mobius changes it. */
-function ChangeField({ onAsk, onClose }: { onAsk: (words: string) => void; onClose: () => void }) {
+function ChangeField({ onAsk, onBring, onClose }: { onAsk: (words: string) => void; onBring: () => void; onClose: () => void }) {
   const [words, setWords] = useState('');
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
   return <FootField label="What should be different?" example="A fox who runs away when you come near" value={words} onChange={setWords} inputRef={field} onEscape={onClose} onEnter={() => { if (words.trim()) onAsk(words); }}
+    end={!words && <Button kind="quiet" onClick={onBring}>From 3D…</Button>}
     above={!words && <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setWords(idea); field.current?.focus(); }}>{idea}</button>)}</div>} />;
 }

@@ -97,7 +97,7 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
 | `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below; then light, play, count, say, vanish, hearts, go back, go to a level, win |
 | `levels/<name>/` | Another place of the game: its `level.json` (name, start, sky, music) and its own squares |
-| `models/`, `sounds/` | glTF, Ogg |
+| `models/`, `sounds/` | glTF (`.glb`), Ogg |
 
 Distances are in metres and z is up, as in 3D. A file with a word it doesn't know is refused with the file and the
 word, so that a mistake is seen when it is made.
@@ -133,6 +133,20 @@ cargo run --release -- --film pictures --seconds 10           a picture for each
 slowest one in twenty and one in a hundred, and the longest, with the graphics card's name. `--size` is in the
 screen's own dots, however Windows scales it. What the self-playing player spends thinking is given apart, since a
 person's game has none of it.
+
+## What the other apps make
+
+**3D.** "From 3D…" takes a scene, or any `.glb` file, into the game (`play-model.ts`). The file goes in `models/` as it is, stood on
+the ground, and made ten, a hundred or a thousand times smaller when it came in centimetres or millimetres. Its front
+(glTF's +z) is the game's 0 degrees. What it is solid as is written in its kind: a shape of at most about 600 triangles for each
+part, a box where a shape cannot be made that light, and an upright cylinder for what has bones. So are its moves and how fast
+each goes, which 3D writes in the file; the engine finds them by the words in their names, as most tools name them, and
+matches the walk or run to how fast one goes, so that feet do not slide (`model.rs`). One that can walk can be who you play.
+Files packed with Draco or meshopt are refused with a sentence. 3D's lighter copies for far away are not used yet.
+
+**Music.** Every game has the sounds in `crates/mobius-audio/game-sounds` without carrying them (`sounds.rs`); one of its own with the same
+name comes first. Steps sound as what is under the feet, which the kind says (`ground`), and losing a heart is heard where no rule
+makes a sound of its own.
 
 ## Going back in time
 

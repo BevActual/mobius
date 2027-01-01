@@ -19,7 +19,7 @@ mod input;
 mod live;
 mod look;
 mod measure;
-mod person;
+mod model;
 mod show;
 mod sky;
 mod sound;
@@ -151,7 +151,7 @@ fn start(asked: Asked) -> Result<(), String> {
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
-    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
+    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
     app.run();
     Ok(())
 }

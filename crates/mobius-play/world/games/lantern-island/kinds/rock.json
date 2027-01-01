@@ -30,6 +30,7 @@
   ]
  },
  "body": {
-  "as": "stays"
+  "as": "stays",
+  "ground": "stone"
  }
 }

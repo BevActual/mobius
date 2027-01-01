@@ -207,3 +207,14 @@ fn it_is_changed_while_it_plays() {
 fn every_start_is_a_good_game() {
     for name in play_world::starts::names() { Pack::read(&play_world::starts::start(name).expect(name)).expect(name); }
 }
+
+#[test]
+fn every_game_has_the_same_sounds_and_its_own_come_first() {
+    let mut held = files("");
+    held.0.insert("sounds/coin.ogg".into(), b"OggS".to_vec());
+    let pack = Pack::read(&held).expect("a good game");
+    assert_eq!(pack.sounds["coin"], "sounds/coin.ogg");
+    for (name, _) in play_world::sounds::LIBRARY.iter().filter(|(n, _)| *n != "coin") {
+        assert!(play_world::sounds::bytes(&pack.sounds[*name]).is_some_and(|b| b.starts_with(b"OggS")), "{name}");
+    }
+}

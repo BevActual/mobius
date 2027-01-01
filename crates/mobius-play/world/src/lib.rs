@@ -13,6 +13,7 @@ pub mod player;
 pub mod rules;
 pub mod save;
 pub mod shapes;
+pub mod sounds;
 pub mod squares;
 pub mod starts;
 pub mod things;

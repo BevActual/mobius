@@ -208,7 +208,9 @@ pub fn draw(kind: &Kind, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, mat
     let mut parts: BTreeMap<Finish, Coloured> = BTreeMap::new();
     let mut drawn = Drawn::default();
     let mut whole = Tri::default();
-    for o in &kind.look.objects {
+    // A model is taken hold of by what it is solid as.
+    let held = if kind.look.model.is_some() && kind.look.objects.is_empty() { kind.body.solid.as_deref().unwrap_or_default() } else { &kind.look.objects };
+    for o in held {
         let t = shape(o);
         let n = whole.at.len() as u32;
         whole.at.extend(t.at);

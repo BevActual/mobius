@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
+import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
 
 const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
@@ -16,6 +16,11 @@ describe('a game’s files', () => {
     expect(island.sounds).toContain('chime');
     expect(readGame({ ...TEXTS, 'kinds/lantern.json': '{' })).toEqual({ problem: 'kinds/lantern.json could not be read.' });
     expect(readGame({ 'game.json': '{}' })).toHaveProperty('problem');
+  });
+  it('offer the sounds every game has', () => {
+    const made = readdirSync(fileURLToPath(new URL('../../../../../crates/mobius-audio/game-sounds/', import.meta.url))).filter((f) => f.endsWith('.ogg')).map((f) => f.slice(0, -4));
+    expect(SOUNDS).toEqual(made.filter((s) => !s.startsWith('step')).sort());
+    expect(soundName('pick-up')).toBe('Pick up');
   });
   it('change only where the change is, and go back again', () => {
     const lantern = island.things.find((t) => t.kind === 'lantern')!;

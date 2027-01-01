@@ -44,6 +44,8 @@ pub enum Ask {
     Build { on: bool },
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
+    /// Plays one of the sounds a game has, to hear what it is.
+    Hear { sound: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
@@ -119,6 +121,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             crate::build::turn(world, on);
         }
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
+        Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
@@ -154,7 +157,7 @@ fn another_level(world: &mut World) {
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
     for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
-        let bytes = files.read(&path).ok_or_else(|| format!("{path} is missing."))?;
+        let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }
     Ok(())
