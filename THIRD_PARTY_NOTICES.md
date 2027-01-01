@@ -36,6 +36,13 @@ under the GNU General Public License 3 or later, or Creative Commons Attribution
 part of Mobius and are not in its installer or repository: Mobius fetches them from easylist.to onto the person's own
 computer, unchanged, only once the person turns blocking on.
 
+## Bevy and what Play's engine is built from
+
+Play's games are drawn and run by an engine of Mobius's own made with Bevy (https://bevy.org, MIT OR Apache-2.0,
+Copyright the Bevy contributors) and Rapier (https://rapier.rs, Apache-2.0, Copyright Dimforge). Every package in it, with
+its licence's words, is listed in `play/licences.txt` in the installed folder, which is made from the engine's own
+`Cargo.lock` each time it is built (`crates/mobius-play/web/credits.mjs`), and in every game shared as a page.
+
 ## Chromium Embedded Framework and Chromium (the Browser's engine, Windows)
 
 The Browser's tabs run on the Chromium Embedded Framework (CEF), whose files ship beside the Mobius program on Windows.

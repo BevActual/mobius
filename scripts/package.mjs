@@ -87,20 +87,31 @@ const stageChromium = () => {
 // says STEP is not available; the release workflow always builds it.
 const occtBundle = path.join(root, 'target', 'occt-bundle');
 
+// Play's engine as a page (crates/mobius-play/web/make.mjs makes it in target/play-bundle): installed as a play folder,
+// where crates/mobius-host/src/apps/play looks. Without it games can be changed but not played; the release workflow
+// always builds it.
+const playBundle = path.join(root, 'target', 'play-bundle');
+
+const filesIn = (folder, to = '') =>
+  fs.readdirSync(folder, { withFileTypes: true }).filter((one) => one.isFile()).map(({ name }) => ({ from: path.join(folder, name), to: `${to}${name}` }));
+const playFiles = () => {
+  const play = fs.existsSync(path.join(playBundle, 'play.html')) ? filesIn(playBundle, 'play/') : [];
+  if (!play.length) console.warn("! target/play-bundle is not there: this package's Play can change games but not play them.");
+  return play;
+};
 // Windows: everything the installer puts beside the shell, and where: the core and the programs beside it, the licences
 // (crates/mobius-shell/product.json, as on macOS and Linux), Chromium's files and CAD's kernel.
 const windowsFiles = () => {
   if (!fs.existsSync(path.join(cefBundle, 'libcef.dll'))) throw new Error('target/cef-bundle has no libcef.dll: run the build stage first.');
-  const within = (folder, to = '') =>
-    fs.readdirSync(folder, { withFileTypes: true }).filter((one) => one.isFile()).map(({ name }) => ({ from: path.join(folder, name), to: `${to}${name}` }));
-  const kernel = fs.existsSync(path.join(occtBundle, 'mobius_occt.dll')) ? within(occtBundle, 'occt/') : [];
+  const kernel = fs.existsSync(path.join(occtBundle, 'mobius_occt.dll')) ? filesIn(occtBundle, 'occt/') : [];
   if (!kernel.length) console.warn("! target/occt-bundle is not there: this installer's CAD cannot read or write STEP.");
   return [
     ...beside.map((from) => ({ from, to: path.basename(from) })),
     ...licences(),
-    ...within(cefBundle),
-    ...within(path.join(cefBundle, 'locales'), 'locales/'),
+    ...filesIn(cefBundle),
+    ...filesIn(path.join(cefBundle, 'locales'), 'locales/'),
     ...kernel,
+    ...playFiles(),
   ];
 };
 
@@ -165,7 +176,7 @@ if (stage === 'bundle' || stage === 'all') {
   else {
     const programs = [path.join(release, 'mobius-shell'), ...beside];
     const [pack, folder] = process.platform === 'darwin' ? [packMac, 'macos'] : [packLinux, 'linux'];
-    pack({ version, programs, files: licences(), out: path.join(release, 'bundle', folder) });
+    pack({ version, programs, files: [...licences(), ...playFiles()], out: path.join(release, 'bundle', folder) });
   }
 }
 

@@ -14,7 +14,7 @@ import { MailPage } from '../apps/mail/Mail';
 import { MessagesPage } from '../apps/messages/Messages';
 import { SlidesEditor } from '../apps/slides/Slides';
 import { CodeEditor, CodeGlance } from '../apps/code/Code';
-import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, HealthView, LabView, MapsView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
+import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, PlayView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, HealthView, LabView, MapsView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
 import { ViewPage } from '../apps/database/views/Views';
 import { ResearchPage } from '../apps/docs/research/Research';
 import { researchSteps } from '../apps/docs/research/research-format';
@@ -48,7 +48,7 @@ export function paneContentOf(w: WithRequests) {
     video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
-    cad, settings, coreStatus, shows, openRight, setFocusToken, scenes, homes, circuits, openTarget, nbooks, pw, media, recorder,
+    cad, settings, coreStatus, shows, openRight, setFocusToken, scenes, homes, circuits, games, openTarget, nbooks, pw, media, recorder,
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, health, lab, maps, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
@@ -152,6 +152,13 @@ export function paneContentOf(w: WithRequests) {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !scenes.page) { startWithMobius(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' })]);
+        }} />;
+      case 'play':
+        return <PlayView games={games} listPanels={listFor('play')} review={conversation.state.conversation} busy={conversation.state.busy} onAsk={(prompt, about) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready) { startWithMobius(prompt); return; }
+          void conversation.send(prompt, about && games.page ? [noteContext({ path: games.page.path, title: games.page.title, text: games.text, folder: 'play' })] : []);
         }} />;
       case 'circuits':
         return <CircuitsView circuits={circuits} listPanels={listFor('circuits')} onPart={(path, title) => { openApp('cad'); void cad.open(path, title); }} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {

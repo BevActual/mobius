@@ -11,6 +11,7 @@ pub mod player;
 pub mod rules;
 pub mod shapes;
 pub mod squares;
+pub mod starts;
 pub mod things;
 pub mod trial;
 
@@ -19,7 +20,7 @@ pub use files::{Files, Folder, Game, Held, Pack};
 pub use physics::{Physics, Pose, Rotation, Vector};
 pub use player::{Keys, Moving, Player};
 pub use rules::{Happened, Score};
-pub use things::{Clock, Lit, Place, Playing, Rules, Size, State, Thing, Was, begin, start_again, step};
+pub use things::{Clock, Lit, Place, Playing, Rules, Size, State, Thing, Was, begin, change, start_again, step};
 
 /// Steps a second. Drawing goes at its own speed between them.
 pub const RATE: f64 = 60.0;

@@ -29,6 +29,7 @@ type Cad = typeof import('./apps/cad/CadApp');
 type ThreeD = typeof import('./apps/3d/ThreeDApp');
 type Rooms = typeof import('./apps/rooms/RoomsApp');
 type Circuits = typeof import('./apps/circuits/CircuitsApp');
+type Play = typeof import('./apps/play/PlayApp');
 type Notebooks = typeof import('./apps/code/notebook/NotebookApp');
 type Money = typeof import('./apps/money/MoneyApp');
 type Maps = typeof import('./apps/maps/MapsApp');
@@ -66,6 +67,8 @@ export const ThreeDView = later<ThreeD['ThreeDView']>(() => import('./apps/3d/Th
 export const ThreeDSidebar = later<ThreeD['ThreeDSidebar']>(() => import('./apps/3d/ThreeDApp').then((m) => m.ThreeDSidebar));
 export const CircuitsView = later<Circuits['CircuitsView']>(() => import('./apps/circuits/CircuitsApp').then((m) => m.CircuitsView));
 export const CircuitsSidebar = later<Circuits['CircuitsSidebar']>(() => import('./apps/circuits/CircuitsApp').then((m) => m.CircuitsSidebar));
+export const PlayView = later<Play['PlayView']>(() => import('./apps/play/PlayApp').then((m) => m.PlayView));
+export const PlaySidebar = later<Play['PlaySidebar']>(() => import('./apps/play/PlayApp').then((m) => m.PlaySidebar));
 export const RoomsView = later<Rooms['RoomsView']>(() => import('./apps/rooms/RoomsApp').then((m) => m.RoomsView));
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./apps/rooms/RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./apps/code/notebook/NotebookApp').then((m) => m.NotebookView));

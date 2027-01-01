@@ -23,6 +23,7 @@ import notebook from '../apps/notebook.json' with { type: 'json' };
 import notes from '../apps/notes.json' with { type: 'json' };
 import pdf from '../apps/pdf.json' with { type: 'json' };
 import photo from '../apps/photo.json' with { type: 'json' };
+import play from '../apps/play.json' with { type: 'json' };
 import publish from '../apps/publish.json' with { type: 'json' };
 import reader from '../apps/reader.json' with { type: 'json' };
 import recorder from '../apps/recorder.json' with { type: 'json' };
@@ -93,6 +94,8 @@ export interface AppThing {
   ends: string[];
   /** Files kept beside one, under its name with one of these endings: a change there is a change of it. */
   beside?: string[];
+  /** Much of one is in the `<name> files` folder beside it (a game's kinds and rules): a change there is a change of it. */
+  inFiles?: boolean;
   /** Kept as <folder>/<notebook>/<page>, and opened by that path. */
   page: boolean;
   calls: string;
@@ -105,5 +108,5 @@ export interface AppThing {
 /** Every card there is. The agent, Files, Passwords and the Terminal have none: they keep nothing that is Mobius's to work on. */
 export const APP_CARDS: readonly AppCard[] = [
   board, browser, cad, calendar, canvas, cards, circuits, code, contacts, database, design, docs, forms, health, lab, maps, mail, media, messages, money, motion,
-  notebook, notes, pdf, photo, publish, reader, recorder, research, rooms, scene, sheets, skills, slides, studio, tasks, typefaces, video, views, wiki,
+  notebook, notes, pdf, photo, play, publish, reader, recorder, research, rooms, scene, sheets, skills, slides, studio, tasks, typefaces, video, views, wiki,
 ];

@@ -433,6 +433,9 @@ impl Bridge {
         if apps::three_d::scene_tools::is_scene_tool(tool) {
             return Some(apps::three_d::tool(&self.scene, &self.scene_looks, emit, tool, args));
         }
+        if apps::play::is_play_tool(tool) {
+            return Some(self.play_app().tool(tool, args));
+        }
         if apps::circuits::circuit_tools::is_circuit_tool(tool) {
             return Some(self.circuits_app().tool(tool, args));
         }
@@ -468,6 +471,10 @@ impl Bridge {
     pub(super) fn cad_app<T>(&self, work: impl FnOnce(&crate::apps::cad::Cad) -> T) -> T {
         let attach = |part: &str, name: &str, bytes: &[u8]| self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(part), json!(name), json!(mobius_workspace::photos::base64_encode(bytes))]);
         work(&crate::apps::cad::Cad { cad: &self.cad, attach: &attach })
+    }
+
+    pub(super) fn play_app(&self) -> crate::apps::play::Play<'_> {
+        crate::apps::play::Play { games: &self.play, covers: self.data_dir.join("play-covers"), emit: &self.emit }
     }
 
     pub(super) fn circuits_app(&self) -> crate::apps::circuits::Circuits<'_> {

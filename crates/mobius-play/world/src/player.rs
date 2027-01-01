@@ -140,6 +140,12 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
     }
 }
 
+/// The one that plays now takes over from the one before a change: where it was, how fast, and its last firm ground.
+pub fn take_over(world: &mut World, was: &Player, at: Place) {
+    put(world, |_| at);
+    if let Some(mut p) = world.query::<&mut Player>().iter_mut(world).next() { *p = was.clone(); }
+}
+
 /// Puts it somewhere else, standing still.
 pub fn put(world: &mut World, to: impl Fn(&Player) -> Place) {
     let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid)>();

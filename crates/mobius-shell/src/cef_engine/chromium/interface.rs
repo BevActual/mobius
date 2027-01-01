@@ -3,7 +3,7 @@
 //!
 //! The interface has a Chromium profile of its own, beside the one web pages use, and only that profile knows the
 //! interface's addresses: `http://tauri.localhost` (the built files and, under `/__ipc/`, the door into Rust: `ui_ipc.rs`) and
-//! `http://media.localhost` (Video's clips). A web page asking for them gets nothing. Inside the window, the door opens
+//! `http://media.localhost` (Video's clips), and `http://play.localhost` (the page Play draws a game in, framed). A web page asking for them gets nothing. Inside the window, the door opens
 //! only with the key put in the page itself, so a framed page cannot use it either.
 
 use super::*;
@@ -118,7 +118,7 @@ wrap_request_context_handler! {
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
             let Some(context) = request_context else { return };
-            for host in ["tauri.localhost", "media.localhost"] {
+            for host in ["tauri.localhost", "media.localhost", "play.localhost"] {
                 let mut factory = DoorFactory::new(self.shared.clone());
                 context.register_scheme_handler_factory(Some(&CefString::from("http")), Some(&CefString::from(host)), Some(&mut factory));
             }
@@ -601,8 +601,13 @@ wrap_resource_handler! {
 fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, main_page: bool, give: impl FnOnce(Reply) + Send + 'static) {
     let Some(app) = shared.interface.app.get().cloned() else { return give(Reply::empty(503)) };
     let Ok(url) = url::Url::parse(&asked.url) else { return give(Reply::empty(400)) };
-    if url.host_str() == Some("media.localhost") {
-        std::thread::spawn(move || give(clip(&app, &asked)));
+    let serves: Option<Serves> = match url.host_str() {
+        Some("media.localhost") => Some(crate::clip_response),
+        Some("play.localhost") => Some(|_, request| crate::engine_response(request)),
+        _ => None,
+    };
+    if let Some(serves) = serves {
+        std::thread::spawn(move || give(served(&app, &asked, serves)));
         return;
     }
     if let Some(command) = url.path().strip_prefix(IPC_PREFIX) {
@@ -626,7 +631,10 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, main_page: b
     std::thread::spawn(move || give(asset(&path, script.as_deref())));
 }
 
-fn clip(app: &crate::native::App, asked: &Asked) -> Reply {
+/// What answers an address that is not the interface's own: clips, and Play's engine.
+type Serves = fn(&crate::native::App, &http::Request<Vec<u8>>) -> http::Response<Vec<u8>>;
+
+fn served(app: &crate::native::App, asked: &Asked, serves: Serves) -> Reply {
     let mut request = http::Request::builder().uri(&asked.url);
     for name in ["range", "origin"] {
         if let Some(value) = asked.header(name) {
@@ -634,7 +642,7 @@ fn clip(app: &crate::native::App, asked: &Asked) -> Reply {
         }
     }
     let Ok(request) = request.body(Vec::new()) else { return Reply::empty(400) };
-    let response = crate::clip_response(app, &request);
+    let response = serves(app, &request);
     Reply {
         status: response.status().as_u16(),
         headers: response.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect(),

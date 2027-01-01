@@ -7,7 +7,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Finance: money/<folder>/<book>.json + <book> files/<year>.csv · Media: media/library.json (skills.read app:notebook|money|media).
 - Sheets, Tasks, Calendar, Mail, databases: their own tools.
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
-- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ · Page layout publish/ (mm) · Motion motion/ · CAD cad/ (mm) · 3D scene/, Rooms rooms/ (metres) · Circuits circuits/ · Forms forms/ · Health health/ · Lab lab/ · Maps maps/ · Cards cards/ · Type type/ · Music studio/.
+- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ · Page layout publish/ (mm) · Motion motion/ · CAD cad/ (mm) · 3D scene/, Rooms rooms/ (metres) · Circuits circuits/ · Play play/ · Forms forms/ · Health health/ · Lab lab/ · Maps maps/ · Cards cards/ · Type type/ · Music studio/.
 - Whiteboard: boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id","type":"sticky",x,y,w,h,color,text}, {"type":"shape","shape":"rect|ellipse|diamond|pill|data|database|document",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?,"route":"elbow|curve"?}, {"type":"section",x,y,w,h,color,"text":<title>} (first; sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true pins; "votes":n; colours yellow orange pink green blue purple grey white.
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week; mail: unread|answer),"notebook","database","table","column" (beside),"total" (summed),"sql" (database: a table or SELECT)}]}; tiles are live.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; skills.read app:video first; never change the clips. Films go to <project>/Exports/.
@@ -121,6 +121,7 @@ mod tests {
         assert!(super::app_guide("app:media").is_some_and(|t| t.contains("\"playlists\"")));
         assert!(super::app_guide("app:forms").is_some_and(|t| t.contains("\"questions\"")));
         assert!(super::app_guide("app:money").is_some_and(|t| t.contains("\"categories\"")));
+        assert!(super::app_guide("app:play").is_some_and(|t| t.contains("\"touches\"")));
         assert!(super::app_guide("app:health").is_some_and(|t| t.contains("\"routines\"")));
         assert!(super::app_guide("app:circuits").is_some_and(|t| t.contains("\"wires\"")));
         assert!(super::app_guide("app:rooms").is_some_and(|t| t.contains("\"walls\"")));

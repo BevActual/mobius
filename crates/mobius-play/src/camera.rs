@@ -1,5 +1,7 @@
 //! The camera: behind the one you play, turning with the mouse, the right stick or Q and E, swinging in behind by itself
 //! while you run, and never inside a wall. When the game is won it draws back to look.
+use crate::build::Building;
+use crate::live::Renewed;
 use crate::show::{Between, Do, News, Origin, between};
 use crate::sky::{BRIGHT, SkyPicture, raise, seen};
 use crate::{Asked, colour, gl};
@@ -26,12 +28,15 @@ pub struct Eye { /// Which way it looks along the ground, in radians to the left
     shown: Option<(Vector, f32)> }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)));
+    app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
 }
 
-fn open(mut commands: Commands, playing: Res<Playing>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
+fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Camera3d>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
     let game = &playing.0.game;
-    commands.insert_resource(Eye { way: (game.facing as f32).to_radians(), down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None });
+    if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach)) { return }
+    for e in &old { commands.entity(e).despawn() }
+    // Seen from where it was, unless how it is seen is what changed.
+    if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: (game.facing as f32).to_radians(), down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None }); }
     let far = seen(&game.sky, Vec3::new(0.6, 0.0, 0.8));
     let mut camera = commands.spawn((
         Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,

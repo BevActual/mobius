@@ -100,7 +100,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing, Try it, the board, a case for it in CAD, and KiCad files |
 | [Lab](lab.md) | Looking inside a small model, then testing and teaching one | Partly: Look; Test and Teach are next |
 | [Small helpers](small-helpers.md) | Email sorted as it arrives, and documents and photos found by what they mean, by small models on this computer | In |
-| [Play](play.md) | The game engine, and its first game | Partly: the engine and one game; the app is next |
+| [Play](play.md) | The game engine, the app over it, and the first game | Partly: making, changing and sharing small games |
 | [New apps](new-apps.md) | Rooms, Notebook, Finance, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |

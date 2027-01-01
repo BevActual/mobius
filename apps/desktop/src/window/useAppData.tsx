@@ -86,6 +86,7 @@ export function useAppData() {
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
   const circuits = useNotes('circuits', used('circuits'));
+  const games = useNotes('play', used('play'));
   const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
   const health = useNotes('health', used('health'));
@@ -171,7 +172,7 @@ export function useAppData() {
   return {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
     setAgentView, agentRun, setAgentRun, appearance, downloads, preferences, bookmarks, notes, docs,
-    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, maps, formsList, decks,
+    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, games, nbooks, books, health, lab, maps, formsList, decks,
     cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,

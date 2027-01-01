@@ -239,6 +239,23 @@ pub(crate) fn serve_clip(app: &App, request: http::Request<Vec<u8>>, give: Box<d
     std::thread::spawn(move || give(clip_response(&app, &request)));
 }
 
+/// Answers a request to the `play` address, on another thread.
+#[cfg(not(windows))]
+pub(crate) fn serve_engine(_app: &App, request: http::Request<Vec<u8>>, give: Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) {
+    std::thread::spawn(move || give(engine_response(&request)));
+}
+
+/// What the `play` address answers: a file of the page a game is drawn in (crates/mobius-play/web). It is an address of
+/// its own, so a game runs apart from the interface and reaches nothing of it but the messages the Play app sends.
+pub(crate) fn engine_response(request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    use http::{Response, StatusCode, header};
+    let name = request.uri().path().trim_start_matches('/');
+    match mobius_host::apps::play::engine_file(if name.is_empty() { "play.html" } else { name }) {
+        Some((bytes, kind)) => Response::builder().header(header::CONTENT_TYPE, kind).header(header::CONTENT_LENGTH, bytes.len()).body(bytes).unwrap_or_default(),
+        None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap_or_default(),
+    }
+}
+
 /// What the `media` address answers: a clip of a Video project, or the part of it asked for.
 pub(crate) fn clip_response(app: &App, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     media_response(app.kept::<Shell>().map(|shell| shell.bridge.clone()).as_deref(), request)

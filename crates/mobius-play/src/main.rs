@@ -7,9 +7,12 @@
 //!   --film <folder> [--seconds n] [--fps n] [--from n]   plays it by itself without a window, a picture each frame
 //!   --many <count>                       puts that many more things under it, to measure
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
+//!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
+mod build;
 mod camera;
 mod input;
+mod live;
 mod look;
 mod measure;
 mod person;
@@ -29,10 +32,8 @@ use std::sync::Arc;
 pub fn gl(v: Vec3) -> Vec3 { Vec3::new(v.x, v.z, -v.y) }
 pub fn colour(hex: &str) -> Color { Srgba::hex(hex).map_or(Color::srgb(0.8, 0.8, 0.8), Color::Srgba) }
 
-pub fn built_in() -> Held {
-    const GAME: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/game.rs"));
-    Held(GAME.iter().map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec())).collect())
-}
+/// The game that is played when none is named.
+pub fn built_in() -> Held { play_world::starts::start("lantern-island").unwrap_or_default() }
 
 /// What was asked for when it started.
 #[derive(Resource, Clone, Default)]
@@ -49,7 +50,12 @@ pub struct Asked {
     pub size: (u32, u32),
     /// Without the costlier light: soft shade in corners, glow, and shadows far off.
     pub plain: bool,
+    /// Someone shows it and asks things of it while it runs (live.rs).
+    pub live: bool,
 }
+/// Where the game's models and sounds are read from.
+#[derive(Resource, Clone)]
+pub struct Models(pub Dir);
 
 fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
     let mut a = Asked { fps: 30.0, size: (1280, 720), ..Asked::default() };
@@ -66,6 +72,7 @@ fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
             "--fps" => a.fps = num::<f64>(&next()?)?.clamp(1.0, 240.0),
             "--many" => a.many = num::<usize>(&next()?)?.min(500_000),
             "--plain" => a.plain = true,
+            "--live" => a.live = true,
             "--size" => { let s = next()?; let (w, h) = s.split_once('x').ok_or("A size is written as 1920x1080.")?; a.size = (num::<u32>(w)?.clamp(64, 7680), num::<u32>(h)?.clamp(64, 4320)) }
             other if other.starts_with('-') => return Err(format!("“{other}” is not something this can do.")),
             folder => a.game = Some(folder.into()),
@@ -75,17 +82,17 @@ fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
 }
 
 /// The game, and the files its models and sounds are in.
-fn open(asked: &Asked) -> Result<(Pack, Dir), String> {
-    let files: Box<dyn Files> = match &asked.game { Some(folder) => Box::new(Folder(folder.clone())), None => Box::new(built_in()) };
+fn open(asked: &Asked) -> Result<(Pack, Dir, Held), String> {
+    #[cfg(target_arch = "wasm32")]
+    let now = Held(live::door::first().into_iter().filter_map(|(path, bytes)| Some((path, bytes?))).collect());
+    #[cfg(not(target_arch = "wasm32"))]
+    let now = if asked.live && asked.game.is_none() { built_in() } else { Held::default() };
+    let files: Box<dyn Files> = match &asked.game { Some(folder) => Box::new(Folder(folder.clone())), None if !now.0.is_empty() => Box::new(now.clone()), None => Box::new(built_in()) };
     let mut pack = Pack::read(files.as_ref())?;
     let held = Dir::default();
-    let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
-    for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
-        let bytes = files.read(&path).ok_or_else(|| format!("{path} is missing."))?;
-        held.insert_asset(std::path::Path::new(&path), bytes);
-    }
+    live::hold(&held, &pack, files.as_ref())?;
     if asked.many > 0 { pack = play_world::many::many(&pack, asked.many, 10); pack.check()? }
-    Ok((pack, held))
+    Ok((pack, held, now))
 }
 
 fn main() {
@@ -97,7 +104,9 @@ fn main() {
 }
 
 fn start(asked: Asked) -> Result<(), String> {
-    let (pack, held) = open(&asked)?;
+    #[cfg(target_arch = "wasm32")]
+    let asked = Asked { live: true, ..asked };
+    let (pack, held, now) = open(&asked)?;
     let pack = Arc::new(pack);
     if asked.trial {
         let report = play_world::trial::play(pack, asked.seconds.unwrap_or(600.0))?;
@@ -107,6 +116,7 @@ fn start(asked: Asked) -> Result<(), String> {
     }
 
     let mut app = App::new();
+    app.insert_resource(Models(held.clone())).insert_resource(live::Now(now));
     app.register_asset_source("game", AssetSourceBuilder::new(move || Box::new(MemoryAssetReader { root: held.clone() })));
     let window = Window {
         title: pack.game.name.clone(),
@@ -129,7 +139,7 @@ fn start(asked: Asked) -> Result<(), String> {
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
-    app.add_plugins((show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin));
+    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, person::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin));
     app.run();
     Ok(())
 }

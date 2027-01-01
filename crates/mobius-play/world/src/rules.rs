@@ -1,7 +1,7 @@
 //! What happens when. A game's rules are in plain words (`files::Rule`); `compile` checks them and turns them into small
 //! steps, and `run` does the steps. A step can reach the game and nothing else: no files, no network, no clock but the
 //! game's. Scripts will become the same steps, so a game can start in words and go on in code.
-use crate::files::{Do, Pack, When};
+use crate::files::{Do, Pack, Rule, When};
 use crate::physics::{Physics, Pose, Solid};
 use crate::player::{self, Player};
 use crate::things::{self, Known, Lit, Place, Rules, State, Thing};
@@ -80,6 +80,11 @@ pub struct Touching {
     done: HashSet<(usize, Option<Arc<str>>)>,
 }
 impl Touching {
+    /// What only happens once stays done when the rules change, for the rules that wait for the same thing.
+    pub fn carried(&self, was: &[Rule], now: &[Rule]) -> Touching {
+        let done = self.done.iter().filter_map(|(n, id)| { let when = &was.get(*n)?.when; Some((now.iter().position(|r| r.when == *when)?, id.clone())) }).collect();
+        Touching { done, ..Touching::default() }
+    }
     /// Whether some rule has had its first touch of this thing.
     pub fn had(&self, id: &Arc<str>) -> bool { self.done.iter().any(|(_, t)| t.as_ref() == Some(id)) }
 }

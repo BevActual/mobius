@@ -424,7 +424,7 @@ export function App() {
           <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <WordsKeptToast onOpen={(file) => { closeSettings(); w.openChangedFile(file); }} />
-          <WhichVersion stores={[w.designs, w.boards, w.publish, w.motion, w.cad, w.scenes, w.homes, w.circuits, w.nbooks, w.books, w.formsList, w.decks, w.faces, w.songs]} />
+          <WhichVersion stores={[w.designs, w.boards, w.publish, w.motion, w.cad, w.scenes, w.homes, w.circuits, w.games, w.nbooks, w.books, w.formsList, w.decks, w.faces, w.songs]} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}

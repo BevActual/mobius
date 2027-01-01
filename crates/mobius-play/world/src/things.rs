@@ -7,7 +7,7 @@ use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::{shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
-use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, RigidBodyBuilder, SharedShape};
+use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -88,6 +88,60 @@ pub fn start_again(world: &mut World) {
     squares::all_near(world);
 }
 
+/// Puts changed files in the place of the ones being played, and plays on: the player stays where it is, what was lit
+/// stays lit, and what was counted stays counted. A thing whose place was changed goes to its new one.
+pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
+    let steps = Arc::new(rules::compile(&pack)?);
+    let Playing(was) = world.resource::<Playing>().clone();
+    let who = world.query::<(&Player, &Place)>().iter(world).next().map(|(p, at)| (p.clone(), *at));
+    // Taking what falls out of the world is what remembers where it lies.
+    let falling: Vec<Entity> = world.query_filtered::<Entity, With<Falls>>().iter(world).collect();
+    for e in falling { take(world, e) }
+    let mut changed = std::mem::take(&mut world.resource_mut::<Known>().changed);
+    let (state, tick) = (*world.resource::<State>(), world.resource::<Clock>().tick);
+    let Rules(old) = world.resource::<Rules>().clone();
+    let score = std::mem::take(&mut world.resource_mut::<Score>().0);
+    let touching = world.resource::<Touching>().carried(&was.rules, &pack.rules);
+
+    world.insert_resource(Rules(steps.clone()));
+    world.insert_resource(Playing(pack.clone()));
+    start_again(world);
+
+    let before: HashMap<&str, &Stands> = was.stands().map(|t| (t.id.as_str(), t)).collect();
+    let now: HashMap<&str, &Stands> = pack.stands().map(|t| (t.id.as_str(), t)).collect();
+    changed.retain(|id, c| {
+        let (Some(a), Some(b)) = (before.get(&**id), now.get(&**id)) else { return false };
+        if a.at != b.at || a.turn != b.turn { c.place = None }
+        a.kind == b.kind
+    });
+    let mut known = world.resource_mut::<Known>();
+    for (id, c) in &changed {
+        if c.lit && let Some(k) = now.get(&**id).and_then(|t| pack.kind(&t.kind)) { *known.lit.entry(k).or_default() += 1 }
+    }
+    known.changed = changed;
+    world.insert_resource(Score(steps.counts.iter().map(|name| old.counts.iter().position(|c| c == name).and_then(|i| score.get(i)).copied().unwrap_or(0)).collect()));
+    world.insert_resource(touching);
+    world.insert_resource(state);
+    world.insert_resource(Clock { tick });
+    let who = who.map(|(mut p, at)| {
+        // The ground it last stood on may be gone; then it goes back to where the game starts.
+        let there = |p: &Place| world.resource::<Physics>().0.cast_ray(&Ray::new(p.at + Vector::Z * 0.2, -Vector::Z), 1.0, true, QueryFilter::only_fixed().exclude_sensors()).is_some();
+        if !there(&p.firm) { p.firm = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(pack.game.facing.to_radians()) } }
+        (p, at)
+    });
+    if let Some((p, at)) = who { player::take_over(world, &p, at) }
+    // What stands near was put in before what had changed was known, and from where the game starts.
+    let old: Vec<Entity> = world.query_filtered::<Entity, With<Thing>>().iter(world).collect();
+    for e in old { drop_solid(world, e); world.despawn(e); }
+    world.insert_resource(squares::Squares::default());
+    squares::all_near(world);
+    Ok(())
+}
+
+fn drop_solid(world: &mut World, e: Entity) {
+    if let Some(Solid(body)) = world.get::<Solid>(e).copied() { world.resource_mut::<Physics>().0.remove_body(body); }
+}
+
 /// Moves the game on by one step.
 pub fn step(world: &mut World) { world.run_schedule(Step) }
 
@@ -130,9 +184,8 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
 /// Takes a thing out of the world. When only its square has gone, it is remembered where it is.
 pub fn take(world: &mut World, e: Entity) {
     let Ok(entity) = world.get_entity(e) else { return };
-    let solid = entity.get::<Solid>().copied();
     let fell = entity.contains::<Falls>().then(|| entity.get::<Place>().copied()).flatten();
     if let (Some(place), Some(id)) = (fell, entity.get::<Thing>().map(|t| t.id.clone())) { world.resource_mut::<Known>().changed.entry(id).or_default().place = Some(place) }
-    if let Some(Solid(body)) = solid { world.resource_mut::<Physics>().0.remove_body(body); }
+    drop_solid(world, e);
     world.despawn(e);
 }

@@ -167,6 +167,9 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'ways.compare': return 'compare the two ways';
     case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
+    case 'play.start': return s('path') ? `start the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'start a game';
+    case 'play.check': return s('path') ? `check the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a game';
+    case 'play.try': return s('path') ? `play the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))} to see that it can be won` : 'play a game to see that it can be won';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
     case 'circuit.run': return s('path') ? `try out the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'try out a circuit';
     case 'circuit.case': return s('path') ? `make a case for ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'make a case for a board';
@@ -336,6 +339,8 @@ export function changeTarget(path: string): HubTarget | null {
   if (p.startsWith('boards/')) return { app: 'board', ...titled('boards/', /\.json$/i) };
   if (p.startsWith('publish/')) return { app: 'publish', ...titled('publish/', /\.json$/i) };
   if (p.startsWith('motion/')) return { app: 'motion', ...titled('motion/', /\.json$/i) };
+  const game = /^play\/([^/]+\/[^/]+?)(?:\.json$| files\/)/i.exec(p);
+  if (game) return { app: 'play', path: `${game[1]}.json`, title: game[1]!.split('/')[1]! };
   if (p.startsWith('research/')) return { app: 'research', ...titled('research/', /\.md$/i) };
   if (p.startsWith('reading/')) return { app: 'reader', ...titled('reading/', /\.md$/i) };
   if (p.startsWith('studio/')) return { app: 'studio', ...titled('studio/', /\.json$/i) };

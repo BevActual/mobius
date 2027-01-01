@@ -8,6 +8,7 @@ mod browser;
 mod cad;
 mod cards;
 mod circuits;
+mod play;
 mod computer;
 mod design;
 mod files;

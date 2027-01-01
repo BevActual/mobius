@@ -80,7 +80,7 @@ export const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 2
 export const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Threads', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', circuits: 'Circuits', notebook: 'Explorer', money: 'Books', health: 'Records', lab: 'Pages', maps: 'Maps', type: 'Designs', media: 'Shelves', recorder: 'Recordings', passwords: 'Vaults',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', circuits: 'Circuits', play: 'Games', notebook: 'Explorer', money: 'Books', health: 'Records', lab: 'Pages', maps: 'Maps', type: 'Designs', media: 'Shelves', recorder: 'Recordings', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Lists of places, accounts or people rather than of the app's own things: they keep their name with the Desk on. */
@@ -90,7 +90,7 @@ export const deskList = (id: AppId, name: string): string => (id === 'contacts' 
 /** What a thing kept in another app's list is, said after its folder in the bar. */
 export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page', notebook: 'Notebook', type: 'Typeface', motion: 'Animation' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
-export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad', 'circuits'];
+export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad', 'circuits', 'play'];
 
 /** A menu's rows as the one-row bar lists them (the file name's menu, and Ctrl+K). */
 export const moreEntries = (items: readonly MenuItem[]): MenuEntry[] => {
