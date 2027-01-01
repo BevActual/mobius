@@ -1,4 +1,5 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
+import { openToldNotice } from '../common/watch/open-told';
 import { useToldToast } from '../common/watch/watches';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { conversationIdFor, isNotesFailure, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
@@ -10,6 +11,8 @@ import type { WritingTool } from '../apps/docs/Docs';
 import type { SlidesTool } from '../apps/slides/Slides';
 import { hiddenCalendars as calendarHidden } from '../common/time/calendar-view';
 import type { AskOffer } from '../mobius/AskBox';
+import { eventTarget } from '../common/work/projects-view';
+import type { HubTarget } from '../common/work/search-hub';
 import { calendarDay, meetingStarting, meetingKey, OFFER_SHOWN_MS } from '../common/time/meeting-start';
 import { alertDue, alertSaid } from '../apps/calendar/calendar-alerts';
 import { BIRTHDAYS, birthdayEvents, birthdayAlert } from '../apps/calendar/birthday-events';
@@ -199,7 +202,7 @@ export function useRequests(w: WithMenus) {
         const said = alertSaid(due, now);
         setAlerting({ event: due, said });
         // In the background, the system says it too (the pill is for when the window is in front).
-        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar').catch(() => undefined);
+        void window.mobius.notices?.remind(said, due.location?.trim() || 'Calendar', 'calendar', eventTarget(due)).catch(() => undefined);
       }
     };
     void look();
@@ -236,7 +239,7 @@ export function useRequests(w: WithMenus) {
       reminded.current.add(due.key);
       setReminding(due);
       const said = reminderSaid(due);
-      void window.mobius.notices?.remind(said.title, said.body).catch(() => undefined);
+      void window.mobius.notices?.remind(said.title, said.body, 'tasks', { app: 'tasks', list: due.list, task: due.task.text } satisfies HubTarget).catch(() => undefined);
     };
     void look();
     const timer = window.setInterval(() => void look(), 30_000);
@@ -254,6 +257,11 @@ export function useRequests(w: WithMenus) {
   }, [alerting]);
   // What Mobius was asked to watch for happened while the window is in front: said here, and kept under Needs you.
   useToldToast(setToast, !WORK_WINDOW);
+  const toldWays = useRef(w);
+  toldWays.current = w;
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => {
+    if ('told' in open) void openToldNotice(String(open.told), toldWays.current, () => toldWays.current.openTarget({ app: 'open', id: 'agent' }));
+  })), []);
   useNoteTicks(notes, tasks, !WORK_WINDOW);
   const onNoteSelection = (action: SelectionAction, text: string) => {
     const page = notes.page;

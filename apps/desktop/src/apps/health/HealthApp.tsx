@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNod
 import type { HealthFood } from '@mobius/shared';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { useUndoKeys } from '../../common/basics/undo-keys';
+import { useTurn } from '../../common/basics/motion';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import type { NotesState } from '../../common/library/useNotes';
@@ -64,7 +65,7 @@ function useToday(): string {
 export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk?: (prompt: string, images?: string[]) => void }) {
   const { path, record, problem, happened, change, undo, redo, canUndo, canRedo, note, setNote, now } = useHealth(notes);
   const today = useToday();
-  const [view, setView] = useState<View>('today'), [day, setDay] = useState<string | null>(null), [inNutrients, setInNutrients] = useState(false), [range, setRange] = useState<Range>('week');
+  const [view, setView] = useState<View>('today'), page = useRef<HTMLDivElement>(null), [day, setDay] = useState<string | null>(null), [inNutrients, setInNutrients] = useState(false), [range, setRange] = useState<Range>('week');
   const [meal, setMeal] = useState<string | null>(null), [nutrient, setNutrient] = useState<NutrientId | null>(null), [exercise, setExercise] = useState<number | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null), [text, setText] = useState(''), [understood, setUnderstood] = useState<Understood | null>(null), [focus, setFocus] = useState(0), [dropping, setDropping] = useState(false);
   const [bringing, setBringing] = useState<{ file: string; read: Read | null; progress: number } | null>(null);
@@ -73,6 +74,7 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
   useUndoKeys('.health-view', undo, redo);
   const roomy = useWideWindow(900);
   const nutrients = view === 'today' && inNutrients;
+  useTurn(page, nutrients ? 'nutrients' : view);
   useStepBack('health', nutrients ? { label: 'Today', run: () => setInNutrients(false) } : null);
   useEffect(() => { setMeal(null); setNutrient(null); setExercise(null); setDay(null); setText(''); setAsked(null); }, [path]);
   useEffect(() => { setText(''); }, [view]);
@@ -226,7 +228,7 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
       <OneBarTools app="health" add={add} fixed={[{ label: 'Find', name: 'Find a food', title: 'Find a food', icon: BAR_ICONS.find, run: () => setAsked({ is: 'find' }) }]} name={menu} />
       {roomy && <ToolbarControls label="Show"><div className="one-bar-field health-bar-views">{views}</div></ToolbarControls>}
-      <div className="health-scroll">
+      <div ref={page} className="health-scroll">
         {!roomy && <OverViews>{views}</OverViews>}
         {nutrients ? <><HealthNutrients record={record} happened={happened} date={date} range={range} chosen={nutrient} onChoose={setNutrient} /></>
           : view === 'today' ? <HealthToday record={record} happened={happened} date={date} today={today} onDate={(d) => { setDay(d >= today ? null : d); setMeal(null); }} onMeal={(k) => setMeal(k === meal ? null : k)} onKeep={keep} onSameAgain={() => addRows(again(happened.food.filter((r) => r.date === addDays(date, -1)), date), false)} onGoals={() => setAsked({ is: 'goals' })} onNumber={(id) => setAsked({ is: 'number', id })} onNutrients={() => setInNutrients(true)} onStart={startRoutine} onWorkout={(key) => setAsked({ is: 'workout', key })} onWorkouts={() => setView('workouts')} />

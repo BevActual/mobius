@@ -20,7 +20,8 @@ import { going, useWatches } from '../../common/watch/watches';
 import { useGlide } from './desk-glide';
 import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
-import { WATCHING, type DeskNeeds, type Need } from './useDeskNeeds';
+import { WATCHING } from '../../common/watch/open-told';
+import type { DeskNeeds, Need } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
 
 function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: () => void }) {
@@ -179,7 +180,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
       </section>
   );
   return (
-    <div className="dk-overview" ref={page} data-close={line || undefined}>
+    <div className="dk-overview" ref={page}>
       <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you" onKeyDown={upAndDown}>
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}

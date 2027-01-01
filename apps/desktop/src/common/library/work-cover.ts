@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The apps whose files are drawn as pictures by work-cover-draw.ts. */
 export type CoverKind = 'designs' | 'boards' | 'cad' | 'scene' | 'circuits';
-/** The files drawn as pictures wherever they are, by file-cover.ts, with their whole path. */
-export type FileCover = 'picture' | 'pdf' | 'video';
+/** The files drawn as pictures wherever they are, by file-cover.ts, and those an app draws itself (app-covers.ts), with their whole path. */
+export type FileCover = 'picture' | 'pdf' | 'video' | 'own';
 
 interface Cover { modified: number; way?: string; url: string | null }
 /** Pictures drawn this session, the least lately used first. `url` null: nothing in the file to show. */
@@ -49,6 +49,7 @@ export function useCover(kind: CoverKind | FileCover, path: string, modified: nu
         if (!live || (now?.modified === modified && now.way === way)) return;
         const draw = kind === 'picture' || kind === 'pdf' || kind === 'video'
           ? import('./file-cover').then((m) => m.drawFile(kind, path))
+          : kind === 'own' ? import('./app-covers').then((m) => m.drawOwn(path))
           : import('./work-cover-draw').then((m) => m.drawCover(kind, path));
         keep(key, { modified, way, url: await draw.catch(() => null) });
       }).then(() => { if (live) again((n) => n + 1); });

@@ -33,7 +33,7 @@
 .rooms-length { fill: var(--muted); font-size: var(--fs-floor); font-variant-numeric: tabular-nums; pointer-events: none; }
 /* An edge of the page's own color, so a name reads over a rug or a table as well as over the floor. */
 .rooms-label { pointer-events: none; }
-.rooms-plan .rooms-label text { paint-order: stroke; stroke: color-mix(in srgb, var(--bg) 72%, transparent); stroke-width: 3px; stroke-linejoin: round; }
+.rooms-plan .rooms-label text { paint-order: stroke; stroke: color-mix(in srgb, var(--bg) 90%, transparent); stroke-width: 5px; stroke-linejoin: round; }
 .rooms-name { fill: var(--ink); font-size: 13px; font-weight: 600; }
 .rooms-label:not([data-named]) .rooms-name { fill: var(--muted); font-weight: 400; font-style: italic; }
 .rooms-area { fill: color-mix(in srgb, var(--ink) 80%, var(--bg)); font-size: 11px; font-variant-numeric: tabular-nums; }

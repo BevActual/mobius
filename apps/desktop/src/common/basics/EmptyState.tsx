@@ -38,7 +38,7 @@ export function EmptyState({ app, icon, title, line, action, label, also, starts
   return (
     <section className="empty-state" data-starts={starts?.length ? true : undefined} aria-label={label ?? title} data-app={app}>
       {glyph && (
-        <span className="empty-state-icon" aria-hidden="true" style={app ? { background: `var(--app-${app})` } : undefined}>
+        <span className="empty-state-icon" aria-hidden="true">
           <svg viewBox="0 0 20 20">{glyph}</svg>
         </span>
       )}

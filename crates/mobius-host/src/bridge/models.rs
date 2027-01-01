@@ -184,10 +184,11 @@ impl Bridge {
         }
     }
 
-    /// With only this computer to answer and a chat model that is elsewhere, the model here that was run last is started,
+    /// With only this computer to answer, or the month's limit reached, and a chat model that may not be asked, the model here that was run last is started,
     /// so there is one to ask. The chat keeps the model that was chosen for it.
     pub(super) fn start_model_for_here(&self) {
-        if !self.only_here.is_on() || self.agent.settings()["chatHere"] == true {
+        let chat = self.agent.settings();
+        if !(self.only_here.is_on() && chat["chatHere"] != true || chat["monthUsed"] == true) {
             return;
         }
         let last = self.quick_here().map(Value::String).or_else(|| self.local_model().get("modelId").filter(|v| v.is_string()).cloned());
@@ -205,7 +206,7 @@ impl Bridge {
         let saved = self.local_model();
         if saved.get("startWithMobius") != Some(&Value::Bool(true)) {
             self.start_quick_model_again();
-            if self.quick_here().is_none() {
+            if self.quick_here().is_none() && self.live_here().is_none() {
                 self.start_model_for_here();
             }
             return;
@@ -226,6 +227,34 @@ impl Bridge {
         prefs["quickModel"].as_str().and_then(|q| q.strip_prefix("local|")).map(str::to_owned)
     }
 
+    /// The model on this computer chosen for Live, if that is what was chosen.
+    pub(super) fn live_here(&self) -> Option<String> {
+        lock(&self.preferences).get()["liveModel"].as_str().and_then(|q| q.strip_prefix("local|")).map(str::to_owned)
+    }
+
+    /// Only one model runs here at a time, so one that another job keeps is not put aside for this one.
+    fn only_one_runs(&self, other: Option<String>, model: &str, whose: &str) -> Result<(), String> {
+        match other {
+            Some(id) if id != model => Err(format!("{whose} uses another model on this computer, and only one runs at a time. Choose that one here, or change {whose} first.")),
+            _ => Ok(()),
+        }
+    }
+
+    fn use_live_here(&self, id: &str) -> Result<(), String> {
+        self.only_one_runs(self.quick_here(), id, "Quick jobs").and_then(|()| self.use_quick_here(id))
+    }
+
+    /// The model that answers what is said to Live; none for the chat's own. One on this computer that is not running is
+    /// started, and the chat's answers until it is ready.
+    pub(super) fn model_for_live(&self) -> Option<QuickModel> {
+        let choice = lock(&self.preferences).get()["liveModel"].as_str().unwrap_or("").to_owned();
+        let found = self.model_chosen(&choice);
+        if found.is_none() && let Some(id) = choice.strip_prefix("local|") {
+            let _ = self.use_live_here(id);
+        }
+        found
+    }
+
     /// The window a model gets when it runs for quick jobs. The tools alone take about 14,000 tokens.
     pub(super) fn quick_context(&self) -> Value {
         json!(lock(&self.preferences).get()["localContext"].as_u64().unwrap_or(0).max(32_768))
@@ -233,7 +262,7 @@ impl Bridge {
 
     /// Run the quick model again when Mobius opens. The chat model does the quick jobs until it has loaded.
     pub(super) fn start_quick_model_again(&self) {
-        let (Some(models), Some(id)) = (self.models.get().cloned(), self.quick_here()) else { return };
+        let (Some(models), Some(id)) = (self.models.get().cloned(), self.quick_here().or_else(|| self.live_here())) else { return };
         let context = self.quick_context();
         std::thread::spawn(move || {
             if models.status()["runtime"].is_null() {
@@ -314,9 +343,9 @@ impl Bridge {
             }
             "start" => {
                 // Run from the list of models here (not chosen as the chat's) with only this computer to answer: it stands in
-                // for the online model the chat has, which is there again when the rule is off.
+                // for the online model the chat has, which is there again when the rule is off or the month is not used up.
                 let chat = self.agent.settings();
-                let stands_in = arg(2) == &json!(true) && self.only_here.is_on() && chat["baseUrl"] != "" && chat["chatHere"] == false;
+                let stands_in = arg(2) == &json!(true) && (self.only_here.is_on() || chat["monthUsed"] == true) && chat["baseUrl"] != "" && chat["chatHere"] == false;
                 let result = if stands_in { models.start_for_quick(arg(0), arg(1)) } else { models.start(arg(0), arg(1)) };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     self.save_local_model(&[("modelId", arg(0).clone()), ("context", arg(1).clone())]);
@@ -554,10 +583,10 @@ impl Bridge {
         Ok(format!("{} is making a {seconds} second shot for {project}, about ${:.2}. It takes a minute or more, and then its clip is in the project's footage: video.clips shows it.", take["label"].as_str().unwrap_or("The model"), take["about"].as_f64().unwrap_or(0.0)))
     }
 
-    /// The image model chosen in Settings, AI model, Pictures: its gateway's address and key, and its name there now.
+    /// The image model chosen in Settings, Models, Pictures: its gateway's address and key, and its name there now.
     pub(super) fn image_model(&self) -> Result<crate::making::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
-        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
+        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, Models, Pictures.")?;
         if id == crate::making::on_card::HERE {
             return self.on_card(false, model);
         }
@@ -615,6 +644,22 @@ impl Bridge {
         if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
             self.providers.redirect_for_tests(id, url);
         }
+    }
+
+    /// A model of a plan signed in to or of a service with a key, as the preferences keep it, or why it cannot be used.
+    fn model_elsewhere(&self, id: &str, model: &str) -> Result<String, String> {
+        if crate::model::providers::find_subscription(id).is_some() {
+            let plan = crate::model::providers::find_subscription(id).map_or(&[][..], crate::model::providers::subscription_models);
+            return if plan.iter().any(|(m, _)| *m == model) { Ok(format!("{id}|{model}")) } else { Err("That model isn't offered on that plan.".to_owned()) };
+        }
+        let provider = crate::model::providers::find(id).ok_or("That gateway is not known.")?;
+        if provider.voice_only {
+            return Err(format!("{} is for voice only.", provider.name));
+        }
+        if provider.needs_key && self.providers.key(id).is_none() {
+            return Err(format!("Add a key for {} first.", provider.name));
+        }
+        Ok(format!("{id}|{model}"))
     }
 
     /// A model kept in the preferences as `gateway|model`, with its gateway's address and key. None when there is none,
@@ -698,7 +743,7 @@ impl Bridge {
                     })
                 })
                 .collect();
-            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_ask(address, name) {
+            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_reach(address, name) {
                 Ok(()) => AgentService::models_at(address, key),
                 Err(_) => failed("Only this computer is on, so this one is not asked."),
             }))).collect();
@@ -762,7 +807,7 @@ impl Bridge {
         let p = &self.providers;
         let changed = || (self.emit)("mobius:providers-changed", Value::Null);
         // Subscriptions (sign in, no key) go first, but the quick model is chosen the same way for plans and gateways.
-        if let Some(sub) = text(0).and_then(crate::model::providers::find_subscription).filter(|_| method != "useQuick") {
+        if let Some(sub) = text(0).and_then(crate::model::providers::find_subscription).filter(|_| method != "useQuick" && method != "useLive") {
             if sub.address == crate::model::providers::CHATGPT_ADDRESS {
                 return self.chatgpt_call(method, sub, text(1));
             }
@@ -854,41 +899,54 @@ impl Bridge {
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
                     (Some("local"), Some(model)) if agent::is_model_name(model) => {
-                        if let Err(e) = self.use_quick_here(model) {
+                        if let Err(e) = self.only_one_runs(self.live_here(), model, "Live").and_then(|()| self.use_quick_here(model)) {
                             return failed(e);
                         }
                         format!("local|{model}")
                     }
-                    (Some(id), Some(model)) if !model.is_empty() && crate::model::providers::find_subscription(id).is_some() => {
-                        let plan = crate::model::providers::find_subscription(id).map_or(&[][..], crate::model::providers::subscription_models);
-                        if !plan.iter().any(|(m, _)| *m == model) {
-                            return failed("That model isn't offered on that plan.");
-                        }
-                        format!("{id}|{model}")
-                    }
-                    (Some(id), Some(model)) if !model.is_empty() => {
-                        let Some(provider) = crate::model::providers::find(id) else { return failed("That gateway is not known.") };
-                        if provider.voice_only {
-                            return failed(format!("{} is for voice only.", provider.name));
-                        }
-                        if provider.needs_key && p.key(id).is_none() {
-                            return failed(format!("Add a key for {} first.", provider.name));
-                        }
-                        format!("{id}|{model}")
-                    }
+                    (Some(id), Some(model)) if !model.is_empty() => match self.model_elsewhere(id, model) {
+                        Ok(choice) => choice,
+                        Err(e) => return failed(e),
+                    },
                     _ => return failed("Choose a model."),
                 };
                 if !lock(&self.preferences).set(&json!({ "quickModel": choice.as_str() })) {
                     return failed("That model cannot be used.");
                 }
-                if let Some(id) = before.filter(|id| choice != format!("local|{id}")) {
+                if let Some(id) = before.filter(|id| choice != format!("local|{id}") && self.live_here().as_ref() != Some(id)) {
                     self.stop_quick_here(&id);
                 }
                 let result = self.restore_quick();
                 (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 result
             }
-            // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
+            // The model for Live, while it listens: the same choices, or 'none' for the chat's own.
+            "useLive" => {
+                let before = self.live_here();
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some("local"), Some(model)) if agent::is_model_name(model) => {
+                        if let Err(e) = self.use_live_here(model) {
+                            return failed(e);
+                        }
+                        format!("local|{model}")
+                    }
+                    (Some(id), Some(model)) if !model.is_empty() => match self.model_elsewhere(id, model) {
+                        Ok(choice) => choice,
+                        Err(e) => return failed(e),
+                    },
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "liveModel": choice.as_str() })) {
+                    return failed("That model cannot be used.");
+                }
+                if let Some(id) = before.filter(|id| choice != format!("local|{id}") && self.quick_here().as_ref() != Some(id)) {
+                    self.stop_quick_here(&id);
+                }
+                (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
+            // Settings, Models, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
                 let here = self.device_pictures.makes().then_some((&crate::making::images::HERE, crate::making::on_card::HERE_NAME));
                 let choices: Vec<Value> = here
@@ -901,7 +959,7 @@ impl Bridge {
                 let chosen = chosen.split_once('|').map(|(id, model)| format!("{id}|{}", crate::making::images::current(id, model))).unwrap_or_default();
                 json!({ "choices": choices, "chosen": chosen })
             }
-            // Settings, AI model, Video, and Make a shot: the models that make shots on gateways with a key.
+            // Settings, Models, Video, and Make a shot: the models that make shots on gateways with a key.
             "videoModels" => {
                 let here = self.device_clips.makes().then_some((&crate::making::shots::HERE, crate::making::on_card::HERE_NAME));
                 let choices: Vec<Value> = here
@@ -960,7 +1018,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, AI model, Hearing: the listening models on gateways with a key, those of a gateway that says which
+            // Settings, Models, Hearing: the listening models on gateways with a key, those of a gateway that says which
             // of its models take sound (OpenRouter, a llama.cpp server running here), and choosing one, another or none.
             "hearingModels" => {
                 use crate::sound::hearing::{HERE, MODELS, OWN, models_at};

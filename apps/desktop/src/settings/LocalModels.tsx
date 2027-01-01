@@ -241,7 +241,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
 
 /**
  * First run: a free model on this computer, one press from the welcome. Shown only where Mobius can run one (an engine
- * for this system, and a graphics card a model fits on); the rest is under Settings › AI model › Models on this computer.
+ * for this system, and a graphics card a model fits on); the rest is under Settings › Models › Models on this computer.
  */
 export function LocalQuickSetup() {
   const models = useModels();

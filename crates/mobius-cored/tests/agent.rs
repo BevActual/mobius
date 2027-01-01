@@ -823,6 +823,39 @@ fn best_fit_sends_a_short_question_to_the_quick_model_and_the_rest_to_the_chat_m
 }
 
 #[test]
+fn a_model_chosen_for_a_turn_has_all_of_it_and_the_chat_model_steps_in_when_it_refuses() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let live = fake(vec![calls("demo-echo", "{\"text\":\"1\"}"), calls("demo-echo", "{\"text\":\"2\"}"), calls("demo-echo", "{\"text\":\"3\"}"), calls("demo-echo", "{\"text\":\"4\"}"), says(&["Echoed."], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(5, "permissions.set_mode", json!({ "mode": "off" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "echo four times", "with": { "base_url": live.url(), "model": "live-model" } }));
+    d.until_event("done");
+    let asked = live.bodies.lock().unwrap().clone();
+    assert_eq!(asked.len(), 5, "every round is its own");
+    assert!(asked.iter().all(|b| b["model"] == "live-model"));
+    assert!(chat.bodies.lock().unwrap().is_empty());
+    // The next message without it is the chat model's, with what was said.
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "and now" }));
+    d.until_event("done");
+    let chatted = chat.bodies.lock().unwrap().clone();
+    assert_eq!((chatted.len(), chatted[0]["model"].as_str()), (1, Some("chat-model")));
+    assert!(chatted[0]["messages"].to_string().contains("Echoed."));
+    assert!(d.call(4, "agent.send", json!({ "conversation": "c1", "text": "x", "with": { "base_url": live.url(), "model": " " } }))["error"].is_object());
+}
+
+#[test]
+fn the_chat_model_answers_a_turn_whose_own_model_cannot() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello", "with": { "base_url": "http://127.0.0.1:9/v1", "model": "live-model" } }));
+    let (seen, _) = d.until_event("done");
+    assert_eq!(chat.bodies.lock().unwrap()[0]["model"], "chat-model");
+    assert!(seen.iter().any(|n| n.to_string().contains("fallback")), "the person is told: {seen:?}");
+}
+
+#[test]
 fn the_chat_model_takes_over_when_a_quick_turn_goes_on_or_fails() {
     // Four rounds wanted: the quick model has three, and the chat model finishes.
     let chat = fake(vec![says(&["All echoed."], 0), says(&["No such tool."], 0)]);
@@ -961,7 +994,7 @@ fn a_conversation_can_be_sent_with_its_own_instructions_and_model_and_bad_ones_a
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("\n\nToday is ") && system.contains("where the person is"), "{system}");
     }
-    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(16_001) })] {
+    for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(30_001) })] {
         let mut params = json!({ "conversation": "z", "text": "hi" });
         params.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert!(d.call(4, "agent.send", params).get("error").is_some(), "{bad}");
@@ -1097,6 +1130,32 @@ fn with_only_this_computer_on_a_model_here_answers_checks_and_sorts_in_the_chat_
     }
     assert!(here.bodies.lock().unwrap().iter().all(|b| b["model"] == "small"));
     assert!(away.bodies.lock().unwrap().is_empty());
+}
+
+#[test]
+fn once_the_month_is_used_a_model_that_costs_nothing_more_answers_until_it_is_not() {
+    let paid = fake(vec![says(&["paid"], 0)]);
+    let here = fake(vec![says(&["free"], 0)]);
+    let mut d = Daemon::start(&[]);
+    // No address in a test costs anything, so a name that leads nowhere stands for the service that does.
+    d.call(1, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big", "fallback": { "base_url": here.url(), "model": "small" }, "month_used": true }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hello" }));
+    let (seen, _) = d.until_event("done");
+    let told: Vec<_> = seen.iter().filter(|n| n["method"] == "agent.notice").collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!((&told[0]["params"]["model"], &told[0]["params"]["why"]), (&json!("small"), &json!("this month's spending limit is reached")));
+    assert_eq!(here.bodies.lock().unwrap().len(), 1);
+    // With nothing else to ask, it says what to do and sends nothing.
+    d.call(3, "agent.configure", json!({ "base_url": "http://paid.example.invalid/v1", "model": "big" }));
+    d.call(4, "agent.send", json!({ "conversation": "c1", "text": "again" }));
+    let why = failed_with(&mut d);
+    assert!(why.contains("spending limit is reached") && why.contains("Raise the limit"), "{why}");
+    // One on this computer is asked as ever.
+    d.call(5, "agent.configure", json!({ "base_url": paid.url(), "model": "here" }));
+    d.call(6, "agent.send", json!({ "conversation": "c1", "text": "once more" }));
+    d.until_event("done");
+    assert_eq!(paid.bodies.lock().unwrap().len(), 1);
+    assert_eq!(d.call(7, "agent.month_used", json!({ "on": false }))["result"], json!({ "on": false }));
 }
 
 #[test]

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { goToPlace, launch, removeTestData, toDesk, type Launched } from '../harness';
+import { clickNotice, goToPlace, launch, removeTestData, toDesk, type Launched } from '../harness';
 import { startMailServers, type FakeMessage, type MailFixture } from '../mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
@@ -92,6 +92,7 @@ test('a price on a page: told when it is under, and the list on the Desk pauses,
   await shell().keyboard.press('Escape');
   await expect(needs().getByText('The chair is $189.00')).toBeVisible({ timeout: 15_000 });
   await expect(needs()).toContainText('It was $249.00');
+  await expect(needs().getByRole('button', { name: /Open/ }).first()).toBeVisible();
 });
 
 test('an email that only reading tells: the model judges it, and what happens next starts on its own', async () => {
@@ -206,7 +207,7 @@ test('an agent starts when something happens, says so on its page, and its run i
   expect(JSON.stringify(model!.requests.at(-1))).toContain('File each scan where it belongs.');
 });
 
-test('no reply by the time given: told once, and Write begins a message to them', async () => {
+test('no reply by the time given: told once, and its notification begins a message to them', async () => {
   servers = await startMailServers('app-pass', []);
   await start([]);
   await shell().evaluate(async ({ imap, smtp }) => { await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp }); }, { imap: servers.imapPort, smtp: servers.smtpPort });
@@ -214,6 +215,22 @@ test('no reply by the time given: told once, and Write begins a message to them'
   expect(await shell().evaluate((at) => window.mobius.watches!.add({ kind: 'no_reply', from: 'priya@example.com', by: at, title: 'A reply from Priya', said: 'No reply from Priya yet' }), by)).toMatchObject({ ok: true });
   await toDesk(shell());
   await expect(needs()).toContainText('No reply from Priya yet', { timeout: 75_000 });
-  await needs().getByRole('listitem').filter({ hasText: 'No reply from Priya yet' }).getByRole('button', { name: /Write/ }).click();
+  // Its notification opens the same as its row does, and takes it away as read.
+  await clickNotice(mobius!.app);
   await expect(shell().getByText('priya@example.com').or(shell().locator('input[value="priya@example.com"]')).first()).toBeVisible();
+});
+
+test('a notification of an email opens that email', async () => {
+  const inbox: FakeMessage[] = [];
+  servers = await startMailServers('app-pass', inbox);
+  await start([]);
+  await shell().evaluate(async ({ imap, smtp }) => { await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp }); }, { imap: servers.imapPort, smtp: servers.smtpPort });
+  expect(await shell().evaluate(() => window.mobius.watches!.add({ kind: 'mail', from: 'veltro', title: 'Veltro writes', said: 'Veltro wrote' }))).toMatchObject({ ok: true });
+  await toDesk(shell());
+  inbox.push({ uid: 1, flags: '', raw: `From: Veltro <sales@veltro.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Your quote\r\nMessage-ID: <v1@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nForty packs come to $4,180.\r\n` });
+  await shell().evaluate(() => window.mobius.mail!.sync(null));
+  await expect(needs()).toContainText('Veltro wrote', { timeout: 20_000 });
+  await clickNotice(mobius!.app);
+  await expect(shell().getByText('Forty packs come to $4,180.').first()).toBeVisible();
+  expect(await shell().evaluate(async () => (await window.mobius.watches!.list()).told)).toEqual([]);
 });

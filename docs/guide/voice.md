@@ -3,6 +3,12 @@
 You can talk to Mobius instead of typing, and have replies and pages read aloud. Both are set up in
 **Settings › Voice**: **Listening** is how Mobius hears you, and **Speaking** is how it sounds.
 
+## Microphone and speaker
+
+**Settings › Voice › Microphone** is what Mobius hears you with: talking, dictation, meetings and recordings (Recorder can
+still use another one). **Speaker** is where Mobius's voice comes from; music, films and web pages use the one Windows has
+chosen. Both start as the one Windows uses, and go back to it while the one you chose isn't connected.
+
 ## Dictating
 
 Hold **Ctrl+Shift+Space** in the message box and speak; let go to stop. A quick tap starts listening instead, and another tap stops it. You can also use the **Dictate** button beside the message box. In Notes, **+ › Record a meeting** listens to a whole

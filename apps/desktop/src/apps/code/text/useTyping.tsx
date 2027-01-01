@@ -22,7 +22,7 @@ export function useTyping(w: WithSuggestions, later: Later) {
     starts, primary, breaks, lines, TAB, hintCells, cw, complete, state, text, nextEdit, focused, inline, ghost,
     caretAt, selfEdit, doc, history, setNextEdit, input, composing, scroller, geo, LINE, hintsRef, folds, openAround,
     goals, code, redraw, setHover, completes, completeAsk, setComplete, completeTimer, smart, sig, setGhost, UNIT,
-    setNote, lsp, keyMap, note, setWrapOn, wrapOn, setFontSize, fontSize, hover, sigAsk, setSig, takeGhost, suggestAsk,
+    setNote, lsp, keyMap, note, setWrapOn, wrapOn, setFontSize, fontSize, hover, sigAsk, sigTimer, setSig, takeGhost, suggestAsk,
     defPeek, setDefPeek, canEdit, debug, peek, setPeek, onFix, fileProblems, setBar, setSymbols, setProjectSymbols,
     foldAt, lang, extras, emmetMode, emmetOn, moveUpDown, pasteFitRef,
   } = w;
@@ -233,7 +233,7 @@ export function useTyping(w: WithSuggestions, later: Later) {
     // Signature help: Esc puts it away, the arrows step through a call's overloads, and other keys that move the
     // caret ask again. Ctrl+Shift+Space brings it back, as in VS Code.
     if (sig && !complete) {
-      if (key === 'Escape') { handled(); sigAsk.current += 1; setSig(null); return; }
+      if (key === 'Escape') { handled(); window.clearTimeout(sigTimer.current); sigAsk.current += 1; setSig(null); return; }
       if ((key === 'ArrowDown' || key === 'ArrowUp') && sig.signatures.length > 1 && !mod && !e.altKey && !e.shiftKey) { handled(); setSig({ ...sig, index: (sig.index + (key === 'ArrowDown' ? 1 : -1) + sig.signatures.length) % sig.signatures.length }); return; }
     }
     if (sig && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End' || key === 'Backspace' || key === 'Delete' || key === 'Enter')) laterSignature();

@@ -9,6 +9,7 @@ import { withSteps } from '@mobius/shared';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
+import { useTurn } from '../../common/basics/motion';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
@@ -76,7 +77,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const parsed = useMemo(() => parseBook(notes.text), [notes.text]);
   const book = 'book' in parsed ? parsed.book : null;
   const [txns, setTxns] = useState<Txn[] | null>(null);
-  const [view, setView] = useState<View>('month');
+  const [view, setView] = useState<View>('month'), main = useRef<HTMLDivElement>(null);
+  useTurn(main, view);
   const [look, setLook] = useState<Look>({});
   const [month, setMonth] = useState(() => todayText().slice(0, 7));
   const [account, setAccount] = useState<string | null>(null);
@@ -332,7 +334,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
       {side}
-      <div className="money-main">
+      <div ref={main} className="money-main">
         {!roomy && <OverViews>{views}</OverViews>}
         {at !== 'month' && at !== 'investing' && !beside && accounts}
         {txns === null ? null

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { meetingRecording } from '../../mobius/speak-when';
+import { heardFrom } from '../../common/media/sound-devices';
 
 export type MeetingState = 'idle' | 'recording' | 'finishing';
 
@@ -190,7 +191,7 @@ export function useMeeting(onDone: (parts: string[], seconds: number, started: D
     }
     native.current = false;
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = await navigator.mediaDevices.getUserMedia({ audio: heardFrom() });
       stream.current = media;
       running.current = true;
       listen(media);

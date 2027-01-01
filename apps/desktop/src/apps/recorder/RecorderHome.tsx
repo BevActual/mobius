@@ -7,10 +7,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Recording } from '@mobius/shared';
 import { BAR_ICONS, Busy, Button, OneBarTools, Popover, type MenuEntry, type ToolList } from '../../ui';
 import { pictureOfSource } from './recorder-capture';
-import { CameraLook, DevicePick, useDevices, useWhat, WhatList } from './recorder-choose';
+import { CameraLook, DevicePick, useWhat, WhatList } from './recorder-choose';
 import { Cover } from './RecorderCover';
 import { KIND_ICONS, PART, SPEAKER, WINDOW } from './recorder-icons';
 import type { RecorderState } from './recorder-state';
+import { heardFrom, useDevices } from '../../common/media/sound-devices';
 
 /** How many of the newest are in the strip; the rest are one press further. */
 const STRIP = 12;
@@ -52,7 +53,7 @@ export function Level({ track, mic, bars = 7, still }: { track?: MediaStreamTrac
     let live = true, frame = 0, audio: AudioContext | null = null, own: MediaStream | null = null;
     const box = el.current;
     void (async () => {
-      const stream = track ? new MediaStream([track]) : own = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic } } : true });
+      const stream = track ? new MediaStream([track]) : own = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { exact: mic } } : heardFrom() });
       if (!live) { own?.getTracks().forEach((t) => t.stop()); return; }
       audio = new AudioContext();
       const ears = audio.createAnalyser();

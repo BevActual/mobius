@@ -246,6 +246,12 @@ impl Bridge {
                 let told = crate::apps::money::runs::look(&keys, &data_dir);
                 if !told.is_empty() {
                     emit("mobius:money-rules", json!({ "told": told }));
+                    // Only that one has: what it is about stays in Finance.
+                    if let Some(bridge) = rules.upgrade()
+                        && !bridge.focused()
+                    {
+                        bridge.tell_for("money", "Finance".into(), "Something you asked to be told about has happened.".into(), Some(json!({ "app": "open", "id": "money" })));
+                    }
                 }
                 std::thread::sleep(crate::apps::money::runs::every());
             }

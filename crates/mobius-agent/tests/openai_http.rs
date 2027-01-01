@@ -245,7 +245,7 @@ fn a_server_that_is_not_there_is_named_with_what_to_do() {
     let error = run(&provider).0.unwrap_err();
     assert!(matches!(&error, ProviderError::NotThere { here: true, address, .. } if *address == addr.to_string()), "{error:?}");
     let said = error.to_string();
-    assert!(said.contains(&format!("nothing is running at {addr} on this computer")) && said.contains("Settings, AI model"), "{said}");
+    assert!(said.contains(&format!("nothing is running at {addr} on this computer")) && said.contains("Settings, Models"), "{said}");
     assert!(!said.contains("os error") && !said.contains("provider"), "{said}");
 }
 

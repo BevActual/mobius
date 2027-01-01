@@ -1,4 +1,4 @@
-//! "Only this computer" (Settings, AI model): while it is on, nothing Mobius does asks a model somewhere else. The core
+//! "Only this computer" (Settings, Models): while it is on, nothing Mobius does asks a model somewhere else. The core
 //! holds the same rule around its own providers (mobius_agent::only_here); this is where it is kept, and what the host
 //! asks before it sends words, sound or pictures to a service itself.
 //!
@@ -8,12 +8,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mobius_agent::only_here::{is_here, refusal};
+use mobius_agent::only_here::{is_here, is_paid, month_used, refusal};
 use serde_json::{Value, json};
 
 pub struct OnlyHere {
     file: PathBuf,
     on: Arc<AtomicBool>,
+    /// The person's limit for the month is reached (Settings, Models, Usage): what is paid for is not asked either.
+    used: Arc<AtomicBool>,
 }
 
 impl OnlyHere {
@@ -23,7 +25,7 @@ impl OnlyHere {
             Ok(text) => serde_json::from_slice::<Value>(&text).ok().and_then(|v| v["on"].as_bool()).unwrap_or(true),
             Err(e) => e.kind() != std::io::ErrorKind::NotFound,
         };
-        OnlyHere { file, on: Arc::new(AtomicBool::new(on)) }
+        OnlyHere { file, on: Arc::new(AtomicBool::new(on)), used: Arc::default() }
     }
 
     pub fn is_on(&self) -> bool {
@@ -33,6 +35,11 @@ impl OnlyHere {
     /// The same rule, for whoever follows it.
     pub fn shared(&self) -> Arc<AtomicBool> {
         self.on.clone()
+    }
+
+    /// Whether the month's limit is reached, for whoever follows it.
+    pub fn month(&self) -> Arc<AtomicBool> {
+        self.used.clone()
     }
 
     /// Says so when it could not be kept: nothing has changed then.
@@ -46,6 +53,12 @@ impl OnlyHere {
 
     /// Whether `who`, answering at `address`, may be sent something. No address yet is for the caller to explain.
     pub fn may_ask(&self, address: &str, who: &str) -> Result<(), String> {
+        self.may_reach(address, who)?;
+        if self.used.load(Ordering::SeqCst) && is_paid(address) { Err(month_used(who)) } else { Ok(()) }
+    }
+
+    /// The same for what costs nothing, such as asking a service which models it has.
+    pub fn may_reach(&self, address: &str, who: &str) -> Result<(), String> {
         if self.is_on() && !address.is_empty() && !is_here(address) { Err(refusal(who)) } else { Ok(()) }
     }
 }
@@ -77,6 +90,16 @@ mod tests {
         let nowhere = OnlyHere::open(dir.path().join("only-here.json").join("x"));
         let was = nowhere.is_on();
         assert!(nowhere.set(!was).is_err() && nowhere.is_on() == was);
+    }
+
+    #[test]
+    fn with_the_month_used_only_what_is_paid_for_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let rule = OnlyHere::open(dir.path().join("only-here.json"));
+        rule.month().store(true, Ordering::SeqCst);
+        assert_eq!(rule.may_ask("https://api.example.com/v1", "Example").unwrap_err(), "This month's spending limit is reached, so Example was not asked and nothing was sent.");
+        assert!(rule.may_reach("https://api.example.com/v1", "Example").is_ok());
+        assert!(rule.may_ask("http://127.0.0.1:1/v1", "it").is_ok() && rule.may_ask("chatgpt://subscription", "it").is_ok() && rule.may_ask("", "it").is_ok());
     }
 
     /// Files that send something to a model. Each asks the rule first, or is only ever given an address that was asked

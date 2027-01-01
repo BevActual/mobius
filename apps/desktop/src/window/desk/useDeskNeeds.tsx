@@ -12,8 +12,9 @@ import { useFirstApprovals, useInboxKept } from '../../apps/home/home-state';
 import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../apps/home/inbox';
 import { undoSendMs } from '../../apps/mail/mail-prefs';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
-import { targetOfTold, useWatches } from '../../common/watch/watches';
-import { appForFile, openFile } from '../../common/between/open-file';
+import { useWatches } from '../../common/watch/watches';
+import { openTold, WATCHING } from '../../common/watch/open-told';
+import { appForFile } from '../../common/between/open-file';
 import { doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
 import { smartView } from '../../common/time/tasks-view';
@@ -62,9 +63,6 @@ const failedKey = (c: ConversationInfo) => `failed:${c.id}:${c.updated_ms}`;
 
 /** Taken back for a while after it is discarded or kept. */
 export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void; /** How long it can be. */ ms?: number }
-
-/** Opens the list of what Mobius watches for, over the Desk. */
-export const WATCHING = 'mobius:watching';
 
 const UNDO_MS = 10_000;
 
@@ -220,20 +218,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const toldNeed = (t: typeof told[number]): Need => {
     const api = window.mobius.watches, page = t.open?.url, file = t.open?.file;
     const read = () => api?.read(t.id).catch(() => undefined);
-    const show = async () => {
-      if (t.blind) { window.dispatchEvent(new Event(WATCHING)); return; }
-      // No answer came: a new message to them is begun.
-      if (t.open?.from) { w.composeTo(t.open.from); return; }
-      const target = targetOfTold(t);
-      if (target) openTarget(target);
-      else if (file?.startsWith('files/')) w.openChangedFile(file);
-      else if (file && appForFile(file)) {
-        const got = await api?.file(t.id).catch(() => null);
-        if (!got?.ok) { setToast(got?.error ?? 'That file could not be opened.'); return; }
-        openFile({ name: got.name, base64: got.base64, from: `watch:${file}:${got.base64.length}`, into: 'From Files', first: 'This is a copy. The file that came stays as it is.' });
-      } else if (file) { const r = await api?.show(t.id).catch(() => null); if (r && !r.ok) setToast(r.error); }
-    };
-    const open = () => void show().then(read);
+    const open = () => void openTold(t, w);
     return { key: `told:${t.id}`, at: t.at, app: t.app as AppId, title: t.title, line: t.line || whenLabel(new Date(t.at), now), verb: t.blind ? 'Look' : t.open?.from ? 'Write' : file && !file.startsWith('files/') && !appForFile(file) ? 'Show' : 'Open', open, act: open,
       more: [...(file && !file.startsWith('files/') ? [{ label: 'Show in its folder', run: () => void api?.show(t.id) }] : []), ...(page || !t.blind ? [{ label: 'What Mobius watches for', run: () => { window.dispatchEvent(new Event(WATCHING)); } }] : []), { label: 'Put away', separated: true, run: () => void read() }] };
   };

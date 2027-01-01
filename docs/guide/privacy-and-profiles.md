@@ -23,6 +23,20 @@ your requests were answered.
 **Key storage** says whether your keys are stored encrypted by Windows or, where that isn't possible, kept only until
 you quit.
 
+## Lock Mobius when you are away
+
+**Settings › Privacy › Lock Mobius when I am away** covers Mobius after 5, 15, 30 or 60 minutes without anyone at the
+keyboard or mouse. **Lock now** covers it at once. Press **Open** and say who you are to Windows Hello, with your PIN, face or
+finger, and everything is as you left it.
+
+- What Mobius is working on goes on while it is locked. If it needs an answer from you, it waits.
+- Notices say only that there is something new, not who wrote or what.
+- It does not lock while a film or a call keeps the screen on.
+- Closing Mobius and opening it again leaves it locked.
+- It keeps people from looking. It does not encrypt your files: someone who can use your Windows account can still find them in
+  its folders, so lock Windows too when you leave.
+- It needs Windows Hello. If you turn Windows Hello off while Mobius is locked, Mobius opens without asking.
+
 ## The activity log
 
 **Settings › What Mobius can do › Activity** is a record of what was asked, allowed and run. It never contains what
@@ -33,10 +47,10 @@ was typed or read. The [Activity app](../apps/assistant.md#activity) shows the s
 The rules that decide what Mobius may do are enforced by its core, not by the window, so a bug or a hostile page in the
 interface cannot get around them. See [Working with Mobius](working-with-mobius.md) for Mode and Permission, and these settings:
 
-- **Settings › Browser › Sites**: sites the agent may open without asking.
-- **Settings › Browser › Network › Local addresses**: off by default, so a web page cannot steer Mobius at your router
+- **Settings › Apps › Browser › Sites**: sites the agent may open without asking.
+- **Settings › Apps › Browser › Network › Local addresses**: off by default, so a web page cannot steer Mobius at your router
   or a service on your network.
-- **Settings › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
+- **Settings › Apps › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
 - **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, or when you press **Look them up**
   before sharing or **Check it's a real paper** on a citation (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
@@ -69,7 +83,23 @@ conversations, notes, tasks, memory, schedules and settings. Downloaded local mo
 ## Notifications
 
 **Settings › Notifications** chooses when Mobius may tell you something while you are in another window: when it needs
-you, when a request finishes, and when a download finishes. **Quiet hours** holds them back between times you choose. **Keep the computer awake while working** (Settings ›
+you, and when a request finishes. **Quiet hours** holds all of them back between times you choose.
+
+**By app** sets each app to **With sound**, **Without sound** or **Off**:
+
+| App | When |
+| --- | --- |
+| **Calendar** | An event's alert comes |
+| **Mail** | New mail comes, from people in your contacts or from everyone |
+| **Messages** | A message comes, in every conversation that isn't muted or only to you. Services are asked once a minute while Mobius is in the background |
+| **Tasks** | A task with a time is due |
+| **Browser** | A download finishes |
+| **Finance** | Something you asked to be told about happens |
+
+A notice names who wrote, never what they wrote. On Windows, clicking one opens what it is about: the email, the
+conversation, the task or the event.
+
+**Keep the computer awake while working** (Settings ›
 General) stops the computer sleeping while Mobius is working on a request: while it is plugged in, always, or never. It
 starts as while plugged in.
 

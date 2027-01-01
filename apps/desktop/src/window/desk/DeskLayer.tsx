@@ -5,7 +5,7 @@ import { targetOfRef } from '../../common/work/search-hub';
 import { madeTitle, memoryPage, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
 import { useAnyMenuOpen, Menu, PointMenu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
-import { NoCopyNotice, UpdateNotice } from '../../settings/UpdateNotice';
+import { MonthNotice, NoBackupNotice, NoCopyNotice, UpdateNotice } from '../../settings/UpdateNotice';
 import type { MailMessage, ProjectInfo, MadeCard } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
@@ -33,7 +33,8 @@ import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
 import { useMadeSpot } from '../../common/made/useMadeSpot';
 import { usePinnedView } from '../../apps/database/views/Views';
-import { useDeskNeeds, WATCHING } from './useDeskNeeds';
+import { WATCHING } from '../../common/watch/open-told';
+import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
 
@@ -223,7 +224,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     <div ref={desk} className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
         {shape === 'page' && <ThreadBar w={w} thread={thread} back={back} />}
-        <UpdateNotice /><NoCopyNotice />
+        <UpdateNotice /><NoCopyNotice /><NoBackupNotice /><MonthNotice onOpen={() => w.openSettingsAt('usage')} />
         {coreStatus !== 'ready' && <span className="dk-core" role="status">{CORE_LABEL[coreStatus]}</span>}
         <WindowButtons />
       </div>

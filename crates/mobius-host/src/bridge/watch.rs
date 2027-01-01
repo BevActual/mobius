@@ -330,8 +330,8 @@ impl Bridge {
         let Some(happened) = self.watches.looked(&watch, got, now) else { return };
         let w = &happened.watch;
         if let Some(t) = &happened.blind {
-            self.watches.tell(w, format!("Can’t watch for this now: {}", w.title), t.said.clone(), json!({ "watch": w.id }), true);
-            self.watch_notice("Mobius can’t see something you asked about", &w.title);
+            let told = self.watches.tell(w, format!("Can’t watch for this now: {}", w.title), t.said.clone(), json!({ "watch": w.id }), true);
+            self.watch_notice("Mobius can’t see something you asked about", &w.title, Some(json!({ "told": told.id })));
         }
         let mut runs = 0;
         for hit in &happened.hits {
@@ -341,8 +341,8 @@ impl Bridge {
                 runs += 1;
                 continue;
             }
-            self.watches.tell(w, title.clone(), hit.line.clone(), hit.open.clone(), false);
-            self.watch_notice(&title, &hit.line);
+            let told = self.watches.tell(w, title.clone(), hit.line.clone(), hit.open.clone(), false);
+            self.watch_notice(&title, &hit.line, Some(json!({ "told": told.id })));
         }
         if !happened.hits.is_empty() || saw != (w.saw.clone(), w.state, w.trouble.clone()) {
             self.watches_changed();
@@ -380,12 +380,12 @@ impl Bridge {
         self.workspace.add_file("files/Arrived", &file.file_name()?.to_string_lossy(), &bytes).ok()
     }
 
-    fn watch_notice(&self, title: &str, line: &str) {
+    fn watch_notice(&self, title: &str, line: &str, open: Option<Value>) {
         let prefs = lock(&self.preferences).get();
         if self.focused() || prefs["notifyNeedsYou"] != json!(true) {
             return;
         }
-        let notice = Notice { kind: "reminder", title: title.chars().take(120).collect(), body: line.chars().take(200).collect(), conversation: None, silent: prefs["muteSounds"] == json!(true) };
+        let notice = Notice { kind: "reminder", title: title.chars().take(120).collect(), body: line.chars().take(200).collect(), conversation: None, open, silent: prefs["muteSounds"] == json!(true) };
         if let Some(n) = notify::hush(notice, notify::quiet_now(&prefs)) {
             self.tell(&n);
         }

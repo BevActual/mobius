@@ -723,7 +723,7 @@ function HistoryList({ tabs, plain, onClose }: { tabs: readonly BrowserTabState[
         <input ref={field} type="search" aria-label="Search history" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>}
       <div className="tab-lists">
-        {!history.enabled && history.entries.length === 0 && <p className="tabs-empty">History is off. Turn it on in Settings › Browser.</p>}
+        {!history.enabled && history.entries.length === 0 && <p className="tabs-empty">History is off. Turn it on in Settings › Apps › Browser.</p>}
         {closed.length > 0 && (
           <section className="ui-side-section">
             <div className="side-head"><span className="side-title">Recently closed</span></div>
@@ -1102,7 +1102,7 @@ function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, a
 const ADS_LOOK = 3000;
 
 /**
- * The shield beside the address, while ads and trackers are blocked (Settings › Browser › Privacy). One press lets
+ * The shield beside the address, while ads and trackers are blocked (Settings › Apps › Browser › Privacy). One press lets
  * them load on this site and loads the page again; the next press blocks them again.
  */
 function AdsButton({ active, say }: { active: BrowserChromeProps['active']; say: (notice: string) => void }) {

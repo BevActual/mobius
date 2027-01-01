@@ -23,7 +23,7 @@ reviewer can apply to a screenshot.
 | # | Principle | What it means in Mobius | The test |
 | --- | --- | --- | --- |
 | 1 | **The work comes first.** | Controls sit around the content and stay quiet. One bar. Calm panels. No help text in the frame. | Squint. Is the content the first thing you see? |
-| 2 | **Same place in every app.** | The way back, the page icon, Undo, Comments and Ask never move. | Flip between two apps. Does anything in the frame jump? |
+| 2 | **Same place in every app.** | The way back, the app icon, Undo, Comments and Ask never move. | Flip between two apps. Does anything in the frame jump? |
 | 3 | **One obvious way.** | Each action has one home. Mobius has one icon. No second bar, no duplicate New. | Can you find two controls that do the same thing? |
 | 4 | **Familiar first. Spend the novelty on Mobius.** | Each app works the way its best rival does: Mail like Superhuman, Music like Ableton Live, Browser like Arc. New ideas go into what only Mobius does. | Could a user of the rival work here in the first minute? |
 | 5 | **The app shapes the tools. The frame holds.** | Apps differ in their tools, panels and views. Nothing else. | Is the difference inside a panel, or did the app redraw the frame? |
@@ -136,7 +136,7 @@ the app's and what is the Desk's.
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
 **Essentials** (Tasks, Notes, Files, Browser, Passwords, Media, Health, Maps), **Business** (Docs, Sheets, Slides, Whiteboard, Finance),
-**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
+**Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database, Lab), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
 engineers, architects, developers, scientists, business owners, designers, film makers and musicians, or teachers and
@@ -207,7 +207,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### The top bar
 
-- **One row** (`OneBarTools`). At the left: the way back and the page icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
+- **One row** (`OneBarTools`). At the left: the way back and the app icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
   button that folds the app's list. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
   the right, what is for the whole thing: Comments, Ask, Share, all icons of one size, no pills and no filled button.
 - **Icons alone.** A tool's name and its keys show when the pointer rests on it, and it is read aloud by name. An icon
@@ -478,7 +478,7 @@ and the person can change it.
 - **A chart says what its lines are above it.** `Chart` makes its own legend from two series up. Give it `legend` only when
   the names also choose what is drawn (a notebook's chart), with the `ui-chart-key` marks, so there is one list and not two.
 - **On or off:** a switch at the trailing edge of its row, with no "On" or "Off" next to it.
-- **Settings rows:** grouped cards. Name and one gray line on the left, the control on the right, controls sharing one
+- **Settings rows:** on the page's own ground with no box, a hairline between them, under a 17px heading. Name and one gray line on the left, the control on the right, controls sharing one
   width.
 - **Saving:** changes in Settings, a popover or an inspector are kept as made. Esc puts back what was there. A sheet
   that creates something can have Cancel and an action button.
@@ -585,8 +585,9 @@ moves.
   keep their full size while the dock's own size grows, and the app beside it gives up its room smoothly
   (`dockIn`, `dockOut`). Switching app does not slide docks: the whole app settles in instead. Opening or closing
   Settings settles in the same way.
-- A new page in the same place (a Settings section, another conversation in the Mobius panel) rises 4px out of a light
-  fade in 150ms, as System Settings turns a page (`pageIn`).
+- A new page in the same place (a Settings section, another conversation in the Mobius panel, another folder in Files,
+  another view of Finance, Health or Rooms) rises 4px out of a light fade in 150ms, as System Settings turns a page
+  (`pageIn`, `useTurn`).
 - The launcher grows in, and fades out in 120ms as it closes (`popOut`). The focus is back in the app at once, so the
   next keys never wait for it, and it takes no clicks on its way out.
 - **What Mobius has just made is seen arriving** (`arrive.ts`), in every app the same way. It grows from where it belongs:
@@ -671,6 +672,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 1 Jan 2027 | Settings stands on the page's own ground with no boxes; Models is a card for each job; Apps is a page of icons; What Mobius can do starts with the permission, then where it differs (Andrew said yes to the drawings) | Gray column, boxed rows of small text, one list for every model | The old page no longer matched the apps, and there was no clear place for a new model, app or website rule |
 | 24 Dec 2026 | One [floating Mobius](floating-mobius.md) over other programs: a field that grows into the answer | Little Mobius, the launcher's own window and the Live bar's card, each with its own look and place | Andrew: "our old little mobius seemed a bit out dated", and "Yes, as drawn" to one in their place |
 | 24 Dec 2026 | Home shows three rows in a group and Foresight's offer as one short card; the Store's rows say what an app is in a few words and show Open under the pointer; What Mobius can do lists only the apps that differ from the permission (Andrew: "Yes, all three") | Five rows, a tall offer, 27 Open buttons beside lines cut off with "…", and a switch for each of 32 apps | Nothing is taken away, and the screens stay calm with every app added |
 | 24 Dec 2026 | Undo and Redo are dimmed in every app while there is nothing to take back; + on a new Home opens the launcher; Changes lists each request with space round it and no card | Undo looked ready in an empty app; + did nothing you could see; a box round each request | A button that looks ready does something |

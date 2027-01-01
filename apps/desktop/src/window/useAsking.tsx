@@ -34,7 +34,7 @@ export function useAsking(w: WithSidePanels) {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook,
-    inMoney, inHealth, inMaps, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
+    inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, docs, openTarget, databases,
     terminal,
   } = w;
@@ -220,7 +220,7 @@ export function useAsking(w: WithSidePanels) {
     // A field whose words are in that history says so (data-own-undo), as a slide's do.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inMaps || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -250,8 +250,8 @@ export function useAsking(w: WithSidePanels) {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'context-size') => {
-    if (section === 'context-size') return openSettingHit({ section: 'local', subpage: 'local', row: 'context-size', label: 'Context size', description: '', where: 'AI model › Models on this computer' });
+  const openSettingsAt = (section: 'usage' | 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'local' | 'context-size') => {
+    if (section === 'context-size') return openSettingHit({ section: 'local', subpage: 'local', row: 'context-size', label: 'Context size', description: '', where: 'Models › Models on this computer' });
     setSettingHit(null); setSettingsSection(section); setSettingsOpen(true);
   };
   // What Mobius remembers about the person: the facts to keep, change or forget.

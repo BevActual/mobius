@@ -11,17 +11,33 @@ pub struct Notice {
     pub body: String,
     /// The conversation to open when the notice is clicked.
     pub conversation: Option<String>,
+    /// What an app's own notice is about, as the window gave it: the window opens it when the notice is clicked.
+    pub open: Option<Value>,
     pub silent: bool,
 }
 
 impl Notice {
     pub fn to_json(&self) -> Value {
-        json!({ "kind": self.kind, "title": self.title, "body": self.body, "conversation": self.conversation, "silent": self.silent })
+        json!({ "kind": self.kind, "title": self.title, "body": self.body, "conversation": self.conversation, "open": self.open, "silent": self.silent })
     }
 }
 
 fn flag(prefs: &Value, name: &str) -> bool {
     prefs.get(name).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// How an app tells the person something (Settings, Notifications, By app): None when it does not, else whether it is
+/// silent. What was never chosen is as it is set here.
+pub fn of_app(prefs: &Value, app: &str) -> Option<bool> {
+    // The older switch for downloads still turns them off.
+    if app == "browser" && !flag(prefs, "notifyDownloads") {
+        return None;
+    }
+    let usual = if matches!(app, "mail" | "money") { "silent" } else { "sound" };
+    match prefs.pointer(&format!("/appNotices/{app}")).and_then(Value::as_str).unwrap_or(usual) {
+        "off" => None,
+        how => Some(how == "silent" || flag(prefs, "muteSounds")),
+    }
 }
 
 /// `notification` is a checked agent notification (`{method, params}`); `focused` says whether a Mobius window has the focus.
@@ -39,23 +55,23 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
             let tool = event.get("tool").and_then(Value::as_str)?;
             // Auto counting down before it sends or deletes: it goes ahead on its own unless stopped.
             if event.get("countdown_ms").is_some_and(Value::is_u64) {
-                return Some(Notice { kind: "needs-you", title: AHEAD.into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, silent });
+                return Some(Notice { kind: "needs-you", title: AHEAD.into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, open: None, silent });
             }
-            Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, silent })
+            Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, open: None, silent })
         }
         // A question waits for you as an approval does. Only that there is one is said, never the question itself.
-        "question" if flag(prefs, "notifyNeedsYou") => Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: "It has a question for you.".into(), conversation, silent }),
+        "question" if flag(prefs, "notifyNeedsYou") => Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: "It has a question for you.".into(), conversation, open: None, silent }),
         // A scheduled request ran on its own, maybe with the window closed and Mobius in the tray: its result waits
         // to be looked at, and any changes to be kept or discarded.
         "done" if flag(prefs, "notifyFinished") && scheduled => {
-            Some(Notice { kind: "finished", title: "A scheduled request is ready".into(), body: "Open Mobius to review what it did.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "A scheduled request is ready".into(), body: "Open Mobius to review what it did.".into(), conversation, open: None, silent })
         }
         "failed" if flag(prefs, "notifyFinished") && scheduled => {
-            Some(Notice { kind: "finished", title: "A scheduled request stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "A scheduled request stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, open: None, silent })
         }
-        "done" if flag(prefs, "notifyFinished") => Some(Notice { kind: "finished", title: "Mobius finished".into(), body: "Your request is done.".into(), conversation, silent }),
+        "done" if flag(prefs, "notifyFinished") => Some(Notice { kind: "finished", title: "Mobius finished".into(), body: "Your request is done.".into(), conversation, open: None, silent }),
         "failed" if flag(prefs, "notifyFinished") => {
-            Some(Notice { kind: "finished", title: "Mobius stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, silent })
+            Some(Notice { kind: "finished", title: "Mobius stopped".into(), body: "Something went wrong. Open Mobius to see what.".into(), conversation, open: None, silent })
         }
         _ => None,
     }
@@ -100,16 +116,14 @@ const MAX_BODY: usize = 80;
 
 /// A download that has just finished: `before` and `after` are the list entries (`{name, state, ...}`) either side of the change.
 pub fn decide_download_notice(before: Option<&Value>, after: &Value, prefs: &Value, focused: bool) -> Option<Notice> {
-    if focused || !flag(prefs, "notifyDownloads") {
-        return None;
-    }
+    let silent = of_app(prefs, "browser").filter(|_| !focused)?;
     let state = |v: &Value| v.get("state").and_then(Value::as_str).map(str::to_owned);
     if before.and_then(state).as_deref() != Some("downloading") || state(after).as_deref() != Some("done") {
         return None;
     }
     let name = after.get("name").and_then(Value::as_str)?;
     let body: String = if name.chars().count() > MAX_BODY { format!("{}…", name.chars().take(MAX_BODY - 1).collect::<String>()) } else { name.to_owned() };
-    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, silent: flag(prefs, "muteSounds") })
+    Some(Notice { kind: "download", title: "Download finished".into(), body, conversation: None, open: None, silent })
 }
 
 /// Entries of a download list by id, for comparing one list with the next.
@@ -128,6 +142,18 @@ mod tests {
         let mut e = json!({ "kind": kind });
         e.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         json!({ "method": "agent.event", "params": { "conversation": "c-main-abc", "turn": 1, "event": e } })
+    }
+
+    #[test]
+    fn each_app_tells_with_a_sound_without_one_or_not_at_all() {
+        let mut p = prefs();
+        assert_eq!([of_app(&p, "calendar"), of_app(&p, "messages"), of_app(&p, "mail"), of_app(&p, "money")], [Some(false), Some(false), Some(true), Some(true)]);
+        p["appNotices"] = json!({ "calendar": "off", "mail": "sound", "browser": "silent" });
+        assert_eq!([of_app(&p, "calendar"), of_app(&p, "mail"), of_app(&p, "browser")], [None, Some(false), Some(true)]);
+        p["muteSounds"] = json!(true);
+        assert_eq!(of_app(&p, "mail"), Some(true), "muted for all of Mobius");
+        p["notifyDownloads"] = json!(false);
+        assert_eq!(of_app(&p, "browser"), None);
     }
 
     #[test]
