@@ -36,6 +36,13 @@ interface Clock { from: number; to: number; start: number; end: number | null; e
 const plus = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const valid = (y: number, m: number, d: number) => { const at = new Date(y, m, d); return at.getMonth() === m && at.getDate() === d ? at : null; };
 
+/** Where in `days`, in the order of the text and never over each other, the first one from `at` on stands. */
+function firstFrom(days: readonly Day[], at: number): number {
+  let low = 0, high = days.length;
+  while (low < high) { const mid = (low + high) >> 1; if (days[mid]!.from < at) low = mid + 1; else high = mid; }
+  return low;
+}
+
 function daysIn(text: string, said: Date): Day[] {
   const out: Day[] = [];
   for (const find of DAY) {
@@ -103,7 +110,8 @@ function clocksIn(text: string, days: readonly Day[]): Clock[] {
   for (let hit = TIME.exec(text); hit; hit = TIME.exec(text)) {
     const g = hit.groups ?? {};
     const from = hit.index, to = from + hit[0].trimEnd().length;
-    if (days.some((d) => from < d.to && to > d.from)) continue;
+    // The last day that begins before it ends is the only one it could stand in.
+    if ((days[firstFrom(days, to) - 1]?.to ?? 0) > from) continue;
     const between = /^between$/i.test(g.lead ?? '');
     const joined = /\band\b/i.test(hit[0]) && !between;
     const h2 = joined ? undefined : g.h2;
@@ -157,8 +165,9 @@ export function saidTimes(text: string, said: Date, now: Date = new Date()): Sai
       c.endZone = over.zone;
       ends.add(over);
     }
-    const next = days.find((d) => d.from >= c.to && /^\s*(?:,|on)?\s*$/i.test(text.slice(c.to, d.from)));
-    const last = days.filter((d) => d.to <= c.from).at(-1);
+    // Only the day just after and the one just before can stand beside it, and a statement names thousands.
+    const after = days[firstFrom(days, c.to)], next = after && /^\s*(?:,|on)?\s*$/i.test(text.slice(c.to, after.from)) ? after : undefined;
+    const last = days[firstFrom(days, c.from) - 1];
     const gap = last ? text.slice(last.to, c.from) : '';
     const beside = last && /^['’]?s?\s*(?:,|\(|-|–|·)?\s*$/.test(gap);
     const shortly = last && c.clear && gap.length <= 60 && !/\n\s*\n/.test(gap);
