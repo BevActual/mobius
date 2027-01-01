@@ -736,6 +736,8 @@ test('a design shared as a library offers its components to another, which takes
     { id: 'b1', name: 'Button', x: 0, y: 0, w: 120, h: 40, fill: 'style:Brand', radius, component: true, children: [{ id: 't1', type: 'text', name: 'Label', x: 12, y: 10, w: 96, h: 20, text: 'Go' }] },
   ] });
   fs.writeFileSync(lib, kit(8));
+  // Changed before Home, so Design opens on Home.
+  fs.utimesSync(lib, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
   await start();
   await openAssets();
   // Kit is a library, so its Button is offered here; placing it brings the component in on a Library page.
@@ -747,7 +749,7 @@ test('a design shared as a library offers its components to another, which takes
   fs.writeFileSync(lib, kit(20));
   await shell().keyboard.press('Escape');
   const list = shell().getByRole('dialog', { name: 'All designs' });
-  for (const name of [/^Kit/, /^Home/]) { await shell().keyboard.press('Control+\\'); await list.getByRole('button', { name }).click(); }
+  for (const name of ['Kit', 'Home']) { await shell().keyboard.press('Control+\\'); await list.getByRole('button', { name: new RegExp(`^${name}`) }).click(); await expect(list).toBeHidden(); await expect(shell().getByRole('button', { name: `File: ${name}` })).toBeVisible(); }
   await openAssets();
   await assets().getByRole('button', { name: 'Take 1 update' }).click();
   await expect.poll(() => saved().frames[1]!.radius).toBe(20);
