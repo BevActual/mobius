@@ -32,8 +32,13 @@ server.
    The relay sees which keys talk, from what addresses, when and how much. It can't read any of it.
 
 The link is [iroh](https://github.com/n0-computer/iroh) (MIT or Apache-2.0). Its makers run free relays that are limited and
-meant for development and hobby use. A wide release needs a relay of our own, or one each person chooses; the address is in
-the code, so either works.
+meant for development and hobby use. Andrew chose on 1 January 2027 to stay on it for now and to have a small relay of our
+own before other people connect phones. Direct connections wait for an app from a store, or for large files: a phone sends
+so little that they would save almost nothing, and iroh in a browser only works through a relay.
+
+To move to another relay: add it to `OURS` in `apps/phone/src/link.ts`, publish the page, then release a Mobius with the
+new address in `RELAY` (`crates/mobius-host/src/sync/phone.rs`). A connected phone calls through every relay in `OURS`, so
+it finds both older and newer computers and nobody scans again. A relay a person chose is called alone.
 
 Whoever serves the page could change what it does. That is the weak point of a web page beside an app from a store.
 
