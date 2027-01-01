@@ -23,7 +23,7 @@ export interface Card { key: string; of: 'when' | 'only' | 'if' | 'do' | 'none';
 /** A line from card to card, and what had to be so for the rule to go along it. */
 export interface Line { from: string; to: string; when: readonly (readonly [number, boolean])[] }
 /** What a rule last did, as the engine says it. */
-export interface Ran { rule: number; not: boolean; chose: [number, boolean][]; waits: boolean }
+export interface Ran { rule: number; not: boolean; chose: [number, boolean][]; waits: boolean; /** The lines of its code that had their turn. */ lines?: number[] }
 
 /** Every card of a rule and how they hang together, left to right; the sides of a choice lie over each other. */
 export function laid(g: Game, rule: Rule): { cards: Card[]; lines: Line[]; wide: number; high: number } {
@@ -74,6 +74,7 @@ export function ranWords(g: Game, rule: Rule, ran: Ran, fresh: boolean): string 
   const when = fresh ? 'Happened just now' : 'The last time';
   if (ran.not) return `${when}, nothing came of it: it waits until ${ifWords(g, rule.if ?? rule.when)}`;
   const all = laid(g, rule).cards.filter((c) => c.of === 'if');
+  if (ran.lines?.length) return `${when}${ran.waits ? '. It goes on in a moment' : ''}`;
   const said = ran.chose.map(([n, yes]) => { const c = all.find((x) => x.choice === n); return c && `${c.words.charAt(0).toLowerCase()}${c.words.slice(1)} (${yes ? 'yes' : 'no'})`; }).filter(Boolean);
   return `${when}${said.length ? `: ${said.join(', ')}` : fresh ? '' : ', all of it happened'}${ran.waits ? '. It goes on in a moment' : ''}`;
 }

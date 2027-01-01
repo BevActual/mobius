@@ -39,7 +39,7 @@ const APP_USES: Record<string, string> = {
   notes: 'docs mail money music',
   paint: 'photo video',
   recorder: 'slides video',
-  play: '3d',
+  play: '3d code',
   rooms: '3d cad',
   sheets: 'database',
   store: 'code',

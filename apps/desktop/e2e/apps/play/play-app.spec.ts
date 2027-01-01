@@ -258,6 +258,26 @@ test('a rule is read as steps, asks something, and shows which way it went', asy
   await steps.getByRole('radio', { name: 'Words' }).click();
   await expect(steps.getByRole('listitem').filter({ hasText: 'Otherwise' })).toHaveCount(1);
   await shot('play-14-words.png');
+  // As code, which is steps again until it says more than they can; then it is a script of its own.
+  await steps.getByRole('radio', { name: 'Code' }).click();
+  const code = steps.getByRole('textbox', { name: 'Code' });
+  await expect(code).toHaveValue(/light\(it\);[\s\S]*if \(random\(\) < 0.5\) \{\n\} else \{\n {2}shake\(\);\n\}\n$/);
+  await code.fill('light(it)\nwait(2)\n');
+  await expect.poll(() => rules()[0]!.do).toEqual([{ light: 'it' }, { wait: 2 }]);
+  await code.press('Control+End');
+  await code.pressSequentially("for (let i = 0; i < 3; i++) {\nsay('Light ' + i);", { delay: 5 });
+  await expect(code).toHaveValue("light(it)\nwait(2)\nfor (let i = 0; i < 3; i++) {\n  say('Light ' + i);\n}");
+  await expect.poll(() => rules()[0]!.do).toEqual([{ run: expect.stringMatching(/^when-the-explorer-first-touches/) }]);
+  const scripts = path.join(folder(), 'Lantern Island files', 'scripts');
+  await expect.poll(() => fs.readdirSync(scripts).map((f) => fs.readFileSync(path.join(scripts, f), 'utf8'))).toEqual([await code.inputValue()]);
+  await expect(asked().filter({ hasText: 'scripts/when-the-explorer' }).first()).toBeAttached();
+  await shot('play-15-code.png');
+  await steps.getByRole('radio', { name: 'Steps' }).click();
+  await steps.getByRole('button', { name: 'Then: Runs its code' }).click();
+  await shell().getByRole('button', { name: 'Show the code' }).click();
+  await code.fill('shake()');
+  await expect.poll(() => rules()[0]!.do).toEqual(['shake']);
+  await expect.poll(() => fs.readdirSync(scripts)).toEqual([]);
   await steps.getByRole('button', { name: 'Close' }).click();
   await expect(steps).toHaveCount(0);
 });

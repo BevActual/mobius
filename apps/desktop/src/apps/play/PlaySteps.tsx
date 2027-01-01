@@ -4,14 +4,15 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, IconButton, Menu, Popover, Segmented, Select, Slider, Switch, TextField, ValueRow, type MenuEntry } from '../../ui';
+import { PlayCode } from './PlayCode';
 import { ifWords, ruleWords, type Do, type Game, type Rule, type When } from './play-format';
 import { asksFor, changed, isChoice, laid, ranWords, saidOf, stepsFor, went, type Card, type Offer, type Ran, type Way } from './play-rules';
 
 const WIDE = 196, GAP = 46, HIGH = 62, ROW = 88;
 const CLOSE = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.500 4.500 7 7M11.500 4.500l-7 7" /></svg>;
 const PLUS = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.500v9M3.500 8h9" /></svg>;
-export type Depth = 'words' | 'steps';
-const DEPTHS = [{ value: 'words' as const, label: 'Words' }, { value: 'steps' as const, label: 'Steps' }];
+export type Depth = 'words' | 'steps' | 'code';
+const DEPTHS = [{ value: 'words' as const, label: 'Words' }, { value: 'steps' as const, label: 'Steps' }, { value: 'code' as const, label: 'Code' }];
 
 /** Two that say the same but for the number or the words in them. */
 const alike = (a: unknown, b: unknown): boolean => {
@@ -48,10 +49,14 @@ function Lucky({ value, onSet }: { value: number; onSet: (v: number) => void }) 
   return <Slider label="How often" value={moving ?? value} min={0.05} max={0.95} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setMoving} onCommit={(v) => { setMoving(null); onSet(Math.round(v * 100) / 100); }} />;
 }
 
-export function PlaySteps({ game, rule, ran, depth, onDepth, onRule, onHear, onSay, onClose }: {
+export function PlaySteps({ game, rule, ran, depth, code, problem, onCode, onDepth, onRule, onHear, onSay, onClose }: {
   game: Game; rule: Rule;
   /** What it did the last time it had its turn. */
   ran: Ran | null;
+  /** What it does as code. */
+  code: string; onCode: (text: string) => void;
+  /** What the game says is wrong with it. */
+  problem: string | null;
   depth: Depth; onDepth: (d: Depth) => void;
   onRule: (rule: Rule) => void;
   onHear: (sound: string) => void;
@@ -94,6 +99,7 @@ export function PlaySteps({ game, rule, ran, depth, onDepth, onRule, onHear, onS
       </div>
     );
     if (!d) return null;
+    if (typeof d === 'object' && 'run' in d) return <div className="play-step-form"><p className="muted">This says more than steps can, so it is written as code.</p><div className="play-buttons"><Button onClick={() => { setOpen(null); onDepth('code'); }}>Show the code</Button></div></div>;
     return (
       <div className="play-step-form">
         {isChoice(d) ? <Asked game={game} rule={rule} value={d.choose.if} onSet={(v) => set(way, n, { choose: { ...d.choose, if: v } })} /> : <>
@@ -143,12 +149,12 @@ export function PlaySteps({ game, rule, ran, depth, onDepth, onRule, onHear, onS
             {!rule.do.length && <Menu label="What happens" entries={add([], 0)} trigger={<button type="button" className="play-step-add" aria-label="Add what happens" style={{ left: left(all.wide - 1) + WIDE + 8, top: mid(0) - 12 }}>{PLUS}</button>} />}
           </div>
         </div>
-      ) : (
+      ) : depth === 'code' ? <PlayCode text={code} lines={ran?.lines ?? []} problem={problem} onText={onCode} /> : (
         <ol className="play-steps-words">{saidOf(game, rule).map((l, i) => (
           <li key={i} style={{ marginInlineStart: l.deep * 22 }} data-of={l.of}>{l.of === 'none' ? <span>{l.words}</span> : pop(`w${i}`, l.of, l.way, l.n, <button type="button">{l.words}</button>, l.words)}</li>
         ))}<li><Menu label="What else happens" entries={add([], rule.do.length)} trigger={<button type="button" className="play-more">Add what happens</button>} /></li></ol>
       )}
-      {ran && <p className="play-steps-ran" role="status">{ranWords(game, rule, ran, fresh)}</p>}
+      {problem ? <p className="play-steps-ran" role="alert">{problem.replace(/^scripts\/.*?\.js, l/, 'L')}</p> : ran && <p className="play-steps-ran" role="status">{ranWords(game, rule, ran, fresh)}</p>}
       {onSay && <form className="play-steps-say" onSubmit={(e) => { e.preventDefault(); if (words.trim()) { onSay(words); setWords(''); } }}>
         <input aria-label="Say what should be different" placeholder="Say what should be different" value={words} onChange={(e) => setWords(e.target.value)} />
         {words.trim() && <Button type="submit" kind="primary">Change it</Button>}

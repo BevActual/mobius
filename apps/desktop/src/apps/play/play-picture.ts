@@ -1,6 +1,6 @@
 /** A picture made ready to lie on a game's surfaces: a PNG or JPEG the engine reads, no larger than it shows. */
 import { fileAsBase64 } from '../../common/between/file-out';
-import { freeName } from './play-model';
+import { freeName } from './play-format';
 
 /** Dots along its longer side; the engine shows no more (look.rs). */
 const MOST_DOTS = 2048;

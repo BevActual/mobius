@@ -6,7 +6,7 @@
 import { apply, geometryOf, matrixOf, type Geometry, type SceneObject, type Vec3 } from '../3d/scene-format';
 import { fromGltf, readGltfFile } from '../3d/scene-gltf';
 import { lighterShape } from '../3d/scene-lighter';
-import { written, type Game, type Patch } from './play-format';
+import { freeName, written, type Game, type Patch } from './play-format';
 
 export interface Brought { kind: string; /** The model's file in the game, and what is in it. */ file: string; bytes: Uint8Array; patch: Patch; /** How far it reaches from its middle, in metres. */ reach: number; /** What was done to it on the way in, for the person to know. */ said: string | null }
 
@@ -54,12 +54,6 @@ function unread(bytes: Uint8Array): string | null {
   const needs = (readGltfFile(bytes).json as { extensionsRequired?: string[] }).extensionsRequired ?? [];
   if (needs.some((n) => /draco|meshopt/i.test(n))) return 'Its shapes are packed in a way games here do not read. Export it again without compression.';
   return null;
-}
-
-/** A name for a file that no other in the game has: "Old Tower" is `old-tower`, then `old-tower-2`. */
-export function freeName(title: string, taken: (name: string) => boolean): string {
-  const plain = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'model';
-  for (let n = 1; ; n++) { const name = n === 1 ? plain : `${plain}-${n}`; if (!taken(name)) return name; }
 }
 
 /** The model as a new kind in the game. Throws an Error whose message can be shown when it cannot be one. */

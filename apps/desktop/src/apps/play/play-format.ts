@@ -14,7 +14,7 @@ export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: num
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
 export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { lit: string } | { hearts_left: number } | { chance: number };
-export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
+export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number }; camera?: { back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
@@ -180,6 +180,7 @@ export function doWords(g: Game, does: Do): string {
   if (does === 'shake') return 'The screen shakes';
   if ('choose' in does) return `It depends on whether ${ifWords(g, does.choose.if)}`;
   if ('take' in does) return `Takes ${does.take.how_many} from ${does.take.what}`;
+  if ('run' in does) return 'Runs its code';
   if ('wait' in does) return `Waits ${does.wait === 1 ? 'a second' : `${does.wait} seconds`}`;
   if ('go_to' in does) return `On to ${g.levels.find((l) => l.id === does.go_to)?.name ?? does.go_to}`;
   const [what, of] = Object.entries(does)[0] as [string, string];
@@ -475,4 +476,10 @@ export function paper(texts: Texts, kind: string, part: string, to: { picture?: 
       if (to.picture === null) { delete m.picture; delete m.across; } else if (to.picture) m.picture = to.picture;
     }
   });
+}
+
+/** A name for a file that no other in the game has: "Old Tower" is `old-tower`, then `old-tower-2`. */
+export function freeName(title: string, taken: (name: string) => boolean): string {
+  const plain = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'model';
+  for (let n = 1; ; n++) { const name = n === 1 ? plain : `${plain}-${n}`; if (!taken(name)) return name; }
 }
