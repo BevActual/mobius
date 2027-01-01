@@ -5,6 +5,8 @@
  */
 const ROWS = '.ui-segmented, .ui-views, .one-modes';
 const CHOSEN = '[role="radio"][aria-checked="true"]';
+/** A duration token in milliseconds: a built sheet writes 200ms as .2s. */
+const ms = (v: string) => (v.trim().endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || 200;
 const still = () => document.visibilityState === 'hidden' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Slides the ground from `was` (where the last choice stood in the row) to the one chosen now. */
@@ -12,7 +14,7 @@ function slide(row: HTMLElement, was: { left: number; top: number; width: number
   const now = row.querySelector<HTMLElement>(CHOSEN);
   if (!now || now === old || !row.isConnected || now.offsetTop !== was.top || !now.offsetWidth || typeof now.animate !== 'function') return;
   const look = getComputedStyle(now), css = getComputedStyle(document.documentElement);
-  const time = { duration: parseFloat(css.getPropertyValue('--dur-med')) || 200, easing: css.getPropertyValue('--ease').trim() || 'ease' };
+  const time = { duration: ms(css.getPropertyValue('--dur-med')), easing: css.getPropertyValue('--ease').trim() || 'ease' };
   row.querySelector('.ui-choice-ground')?.remove();
   const ground = document.createElement('span');
   ground.className = 'ui-choice-ground';

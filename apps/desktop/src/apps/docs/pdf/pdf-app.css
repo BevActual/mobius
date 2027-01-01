@@ -79,7 +79,7 @@
 
 /* Where you are and how large, over the foot of the pages. That all is kept is said to screen readers only; what is not
    kept yet is shown. */
-.pdf-status.pdf-status { gap: var(--sp-2); padding-inline: var(--sp-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-status.pdf-status { background: color-mix(in srgb, var(--raised) 90%, transparent); gap: var(--sp-2); padding-inline: var(--sp-4); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pdf-status .pdf-fill { padding: 0 14px; background: var(--ink); color: var(--on-ink); font-weight: var(--fw-medium); }
 .pdf-status .pdf-fill:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
 .pdf-saved[data-kept] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
