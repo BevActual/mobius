@@ -181,6 +181,8 @@ lines), in the browser on Linux, where the figures compare before with after onl
 | Opening Tasks | 2,090 ms | 210 ms |
 | Opening Contacts | 1,550 ms | no wait |
 | Opening a document of 3,000 paragraphs | 1,700 ms | 570 ms |
+| Opening a song of 41,000 notes | 5,720 ms | 860 ms |
+| Opening the list of 2,000 notes in 20 notebooks | 770 ms | no wait |
 
 What was behind them, to look for first in something new:
 
@@ -190,10 +192,16 @@ What was behind them, to look for first in something new:
   answer can be.
 - **Every row drawn.** A list that can grow goes through `common/library/LongRows.tsx`: up to 150 rows it draws as
   before, past that only what is near the view.
+- **An element for each small mark.** A clip's notes in Music were 41,000 elements, laid out three times before the song
+  showed. They are one SVG path a clip now (`ClipNotes`).
 - **A hidden field with the whole file.** The browser lays out all a text field holds at each change, seen or not. Code's
   field holds the lines round the cursor in a file of over 1,000 lines (`fieldPart`).
 - **Measuring at every key.** Reading a size makes the browser lay out the page there and then: return first when there is
   nothing to place.
+
+`e2e/window/big-files.spec.ts` keeps watch: it types in such a sheet and code file, and counts what long lists draw. Quick
+already, so left alone: a database table of 100,000 rows, a film of 200 shots, a deck of 200 slides, 14,400 entries in
+Finance, a folder of 4,000 files. Memory levels off after going round eight apps again and again.
 
 ## How long a file of code may be
 

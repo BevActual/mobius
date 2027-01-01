@@ -10,6 +10,14 @@ export const CLIP_TIP_UNTIL = 3;
 export const clipTipWanted = (): boolean => { try { return Number(window.localStorage.getItem(CLIP_TIP_KEY) ?? 0) < CLIP_TIP_UNTIL; } catch { return true; } };
 export const clipEdited = () => { try { window.localStorage.setItem(CLIP_TIP_KEY, String(Number(window.localStorage.getItem(CLIP_TIP_KEY) ?? 0) + 1)); } catch { /* not kept */ } };
 
+/** A clip's notes drawn small, all as one line with a dash for each: a song has tens of thousands, and as elements of
+ *  their own they held the window for seconds each time it was laid out. Their thickness is the style's. */
+function ClipNotes({ notes, bw, width, lo, span }: { notes: readonly { pitch: number; start: number; length: number }[]; bw: number; width: number; lo: number; span: number }) {
+  const at = (v: number) => Math.round(v * 100) / 100;
+  const d = notes.map((n) => `M${at(n.start * bw)} ${at((1 - (n.pitch - lo) / span) * 85)}h${at(Math.max(1, n.length * bw - 1))}`).join('');
+  return <span className="studio-clip-notes" aria-hidden="true"><svg viewBox={`0 0 ${at(width)} 100`} preserveAspectRatio="none" style={{ width }}><path d={d} vectorEffect="non-scaling-stroke" /></svg></span>;
+}
+
 /**
  * A take lane under its track in Arrange (Live 12's take lanes): the pass's clips, drawn as the main lane's are but
  * not moved, with the stretches the main lane plays from it marked. Dragging across it comps that stretch into the
@@ -63,9 +71,7 @@ export function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onH
               style={{ left: c.start * bw + 1, width: c.length * bw - 3 }}
               aria-label={`${name(c)}, from beat ${Math.round(c.start * 100) / 100 + 1}: Enter to use it in the track`}
               onClick={(e) => { if (e.detail === 0) onComp(c.start, c.start + c.length); }}>
-              {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(c.length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={c.length * bw - 8} warped={c.loop ? undefined : { audio: c.audio, from: c.offset ?? 0, beats: c.length, tempo }} /> : <span className="studio-clip-notes" aria-hidden="true">
-                {heard.map((n, i) => <span key={i} style={{ left: n.start * bw, width: Math.max(1, n.length * bw - 1), top: `${(1 - (n.pitch - lo) / span) * 85}%` }} />)}
-              </span>}
+              {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(c.length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={c.length * bw - 8} warped={c.loop ? undefined : { audio: c.audio, from: c.offset ?? 0, beats: c.length, tempo }} /> : <ClipNotes notes={heard} bw={bw} width={c.length * bw} lo={lo} span={span} />}
               <span className="studio-clip-name">{name(c)}</span>
             </button>
           );
@@ -187,11 +193,7 @@ export function Clips({ track, proposed, lit = false, bw, onOpen, actions, songP
             }}
           >
             {/* An audio clip: its sound as a band (the file's waveform comes with the engine's peaks); a MIDI clip: its notes. */}
-            {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={length * bw - 8} /> : <span className="studio-clip-notes" aria-hidden="true">
-              {heard.map((n, i) => (
-                <span key={i} style={{ left: n.start * bw, width: Math.max(1, n.length * bw - 1), top: `${(1 - (n.pitch - lo) / span) * 85}%` }} />
-              ))}
-            </span>}
+            {c.audio ? <ClipWave songPath={songPath} file={c.audio.file} offset={c.audio.offset ?? 0} seconds={(length * 60) / (c.audio.warp && c.audio.bpm ? c.audio.bpm : tempo)} width={length * bw - 8} /> : <ClipNotes notes={heard} bw={bw} width={length * bw} lo={lo} span={span} />}
             {turns.map((at) => <span key={at} className="studio-clip-turn" aria-hidden="true" style={{ left: at * bw }} />)}
             <span className="studio-clip-name">{c.name ?? (c.audio ? fileName(c.audio.file) : track.name)}</span>
             {c.take && (track.takes?.length ?? 0) > 1 && <span className="studio-clip-take">{track.takes?.find((k) => k.id === c.take)?.name}</span>}
