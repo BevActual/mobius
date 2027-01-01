@@ -10,7 +10,9 @@
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import type { Baked } from './scene-bake';
-import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, rigOf, type Character } from './scene-character';
+import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, skeleton, rigOf, type Character } from './scene-character';
+import { gameMoves, type ForGame } from './scene-game';
+import { lighterShape } from './scene-lighter';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
 import { corners as corners3, DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshGroup, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
@@ -115,6 +117,20 @@ const rotationOf = (o: Pick<SceneObject, 'kind' | 'turn'>): Quat => {
   const r = mul(mul(C, turnMatrix(o.turn)), CT);
   return m3ToQuat(o.kind === 'light' || o.kind === 'camera' ? mul(r, LOOK) : r);
 };
+/** An animation being written: its values at these seconds, for nodes one by one or all of a character's bones. */
+function writing(w: Writer, seconds: readonly number[]) {
+  const times = addData(w, Float32Array.from(seconds), 'SCALAR', null, true), samplers: unknown[] = [], channels: unknown[] = [];
+  const add = (node: number, path: string, data: number[], type: 'VEC3' | 'VEC4') => {
+    samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node, path } });
+  };
+  const addBones = (first: number, all: readonly InGl[][]) => BONE_ON.forEach((on, b) => {
+    if (on < 0) add(first + b, 'translation', all.flatMap((k) => k[b]!.t), 'VEC3');
+    let last: Quat | null = null;
+    add(first + b, 'rotation', all.flatMap((k) => { let q = k[b]!.r; if (last && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3] < 0) q = q.map((v) => -v) as Quat; last = q; return q; }), 'VEC4');
+  });
+  return { add, addBones, samplers, channels };
+}
 /**
  * One glTF animation for the animated objects: their place, turn and scale sampled at every frame of the scene's run,
  * played back in straight lines between them (so Blender's eases come through as they look here).
@@ -124,20 +140,8 @@ function animationOf(w: Writer, doc: SceneDoc, animated: readonly { o: SceneObje
   const frames: number[] = [];
   const step = Math.max(1, Math.ceil((anim.end - anim.start + 1) / MAX_SAMPLES));
   for (let f = anim.start; f <= anim.end; f += step) frames.push(f);
-  const times = addData(w, Float32Array.from(frames, (f) => (f - anim.start) / anim.fps), 'SCALAR', null, true);
-  const samplers: unknown[] = [], channels: unknown[] = [];
-  const add = (node: number, path: string, data: number[], type: 'VEC3' | 'VEC4') => {
-    samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
-    channels.push({ sampler: samplers.length - 1, target: { node, path } });
-  };
-  for (const { c, first } of people) {
-    const all = frames.map((f) => bonesInGl(doc, c, f));
-    BONE_ON.forEach((on, b) => {
-      if (on < 0) add(first + b, 'translation', all.flatMap((k) => k[b]!.t), 'VEC3');
-      let last: Quat | null = null;
-      add(first + b, 'rotation', all.flatMap((k) => { let q = k[b]!.r; if (last && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3] < 0) q = q.map((v) => -v) as Quat; last = q; return q; }), 'VEC4');
-    });
-  }
+  const { add, addBones, samplers, channels } = writing(w, frames.map((f) => (f - anim.start) / anim.fps));
+  for (const { c, first } of people) addBones(first, frames.map((f) => bonesInGl(doc, c, f)));
   for (const { o, node } of animated) {
     const t: number[] = [], r: number[] = [], s: number[] = [];
     let last: Quat | null = null;
@@ -159,19 +163,23 @@ function animationOf(w: Writer, doc: SceneDoc, animated: readonly { o: SceneObje
 }
 
 /** A character's bones at a frame, each as it stands from the one it hangs from; null for one that stands as it was built. */
-function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): { t: Vec3; r: Quat }[] {
+function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): InGl[] {
   const still = frame === null || !(c.moves.length || c.poses.length || c.watch);
   const bones = characterAt(doc, c, frame ?? 0, doc.animation ?? DEFAULT_ANIMATION).bones.map((b) => (still ? { p: b.from, turn: [1, 0, 0, 0, 1, 0, 0, 0, 1] } : { p: b.p, turn: b.turn as M3 }));
+  return hungInGl(bones);
+}
+type InGl = { t: Vec3; r: Quat };
+function hungInGl(bones: readonly { p: Vec3; turn: readonly number[] }[]): InGl[] {
   return bones.map((b, i) => {
     const on = bones[BONE_ON[i]!], back: M3 | null = on ? [0, 3, 6, 1, 4, 7, 2, 5, 8].map((k) => on.turn[k]!) : null;
-    const d: Vec3 = on ? [b.p[0] - on.p[0], b.p[1] - on.p[1], b.p[2] - on.p[2]] : b.p, turn = back ? mul(back, b.turn) : b.turn;
+    const d: Vec3 = on ? [b.p[0] - on.p[0], b.p[1] - on.p[1], b.p[2] - on.p[2]] : b.p, turn = back ? mul(back, b.turn as M3) : b.turn as M3;
     const t: Vec3 = back ? [0, 1, 2].map((r) => back[r * 3]! * d[0] + back[r * 3 + 1]! * d[1] + back[r * 3 + 2]! * d[2]) as Vec3 : d;
     return { t: toGl(t), r: m3ToQuat(mul(mul(C, turn), CT)) };
   });
 }
 
 /** The scene as one binary glTF file. Characters stand in it as they were built. Hidden objects are left out. */
-export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null, /** Surfaces painted into pictures (scene-bake.ts), by the object's id. */ baked: ReadonlyMap<string, Baked> = new Map()): Uint8Array {
+export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene', pictures: (ref: string) => PictureBytes | null = () => null, /** Surfaces painted into pictures (scene-bake.ts), by the object's id. */ baked: ReadonlyMap<string, Baked> = new Map(), game: ForGame | null = null): Uint8Array {
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   // Pictures on materials go inside the file, each once.
   const images: unknown[] = [], textures: unknown[] = [];
@@ -247,22 +255,35 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         materialOf.set(key, material);
       }
       if (mesh === undefined || (meshes[mesh] as { primitives: { material: number }[] }).primitives[0]!.material !== material) {
-        const p = new Float32Array(g.positions.length), n = new Float32Array(g.normals.length);
-        for (let i = 0; i < p.length; i += 3) {
-          p.set(toGl([g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]), i);
-          n.set(toGl([g.normals[i]!, g.normals[i + 1]!, g.normals[i + 2]!]), i);
-        }
-        const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
-        const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
-        if (texture !== null || paint) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
-        if (rig && 'holds' in rig) {
-          const js: number[] = [], ws: number[] = [];
-          for (let i = 0; i < g.positions.length; i += 3) { const h = rig.holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!); js.push(...h.bones); ws.push(...h.holds); }
-          attributes.JOINTS_0 = addJoints(w, js);
-          attributes.WEIGHTS_0 = addData(w, new Float32Array(ws), 'VEC4', 34962);
-        }
-        meshes.push({ name: KIND_NAMES[o.kind], primitives: [{ attributes, indices: idx, material }] });
-        mesh = meshes.length - 1;
+        const holds = rig && 'holds' in rig ? rig.holds : null, uvs = texture !== null || !!paint;
+        const write = (g: Geometry, more: object) => {
+          const p = new Float32Array(g.positions.length), n = new Float32Array(g.normals.length);
+          for (let i = 0; i < p.length; i += 3) {
+            p.set(toGl([g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]), i);
+            n.set(toGl([g.normals[i]!, g.normals[i + 1]!, g.normals[i + 2]!]), i);
+          }
+          const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, Uint32Array.from(g.indices), 'SCALAR', 34963);
+          const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
+          if (uvs) attributes.TEXCOORD_0 = addUvs(w, withUvs(g).uvs!);
+          if (holds) {
+            const js: number[] = [], ws: number[] = [];
+            for (let i = 0; i < g.positions.length; i += 3) {
+              // A person's fingers hang on the hand here: a bone holds a corner once, with all that they hold of it.
+              const h = holds(g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!), each = new Map<number, number>();
+              h.bones.forEach((b, k) => { if (h.holds[k]) each.set(b, (each.get(b) ?? 0) + h.holds[k]!); });
+              const had = [...each];
+              for (let k = 0; k < 4; k++) { js.push(had[k]?.[0] ?? 0); ws.push(had[k]?.[1] ?? 0); }
+            }
+            attributes.JOINTS_0 = addJoints(w, js);
+            attributes.WEIGHTS_0 = addData(w, new Float32Array(ws), 'VEC4', 34962);
+          }
+          meshes.push({ name: KIND_NAMES[o.kind], primitives: [{ attributes, indices: idx, material }], ...more });
+        };
+        // A copy for far away is a mesh no node shows; the one it stands in for says which (`extras.lighter`).
+        const light = game?.lighter ? lighterShape(uvs ? withUvs(g) : g, game.lighter, uvs) : null;
+        write(g, light ? { extras: { lighter: meshes.length + 1 } } : {});
+        if (light) write(light, {});
+        mesh = meshes.length - (light ? 2 : 1);
         meshOf.set(g, mesh);
       }
       if (o.copies) {
@@ -281,8 +302,14 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     if (beside) beside.push(nodes.length - 1); else groups.set(o.group!, [nodes.length - 1]);
   }
   for (const [group, children] of groups) { nodes.push({ name: group, children }); top.push(nodes.length - 1); }
-  const moving = people.filter(({ c }) => c.moves.length || c.poses.length || c.watch);
+  const moving = game ? [] : people.filter(({ c }) => c.moves.length || c.poses.length || c.watch);
   const animations = animated.length || moving.length ? [animationOf(w, doc, animated, moving)] : [];
+  // For a game, each move is an animation of its own, by its name.
+  if (game) for (const { c, first } of people) for (const m of gameMoves(c, game)) {
+    const { addBones, samplers, channels } = writing(w, m.seconds);
+    addBones(first, m.seconds.map((t) => { const { pose, at } = m.at(t); return hungInGl(skeleton(c, pose, { at, turn: 0 }).bones); }));
+    animations.push({ name: people.length > 1 ? `${c.name}: ${m.name}` : m.name, samplers, channels, extras: { loop: m.loop, ...(m.pace ? { pace: m.pace } : {}) } });
+  }
   const used = lights.length ? ['KHR_lights_punctual'] : [];
   used.push(...new Set(materials.flatMap((m) => Object.keys((m as { extensions?: object }).extensions ?? {}))));
   const json = {
