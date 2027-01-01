@@ -5,6 +5,15 @@ import { keepStop, stopIn } from './where-stopped';
 
 const REST_MS = 400;
 
+/** Runs `write` once `place` in `thing` has rested, and when the thing is left: for a place kept over a restart. */
+export function useAtRest(thing: string | null, place: string, write: () => void): void {
+  const last = useRef(write);
+  // After the render, so that leaving still writes for what was left.
+  useEffect(() => { last.current = write; });
+  useEffect(() => { if (!thing) return undefined; const t = window.setTimeout(() => last.current(), REST_MS); return () => window.clearTimeout(t); }, [thing, place]);
+  useEffect(() => (thing ? () => last.current() : undefined), [thing]);
+}
+
 /**
  * Keeps where you are in a page as you move and write, so it opens there again, after a restart too (doc-places.ts), and
  * its card on the Desk says it (where-stopped.ts). `kind` is the page's folder ("docs"); `here` says whether the page in

@@ -624,7 +624,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   };
   // Back in Notes with the page already there: the editor is made with its text, so this is where it is put back.
   useEffect(() => { if (editor && scroller && placed.current === pageNow) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
-  useKeptPlace({ editor: source ? null : editor, scroller, kind: 'notes', path, here: () => placed.current === pageNow, quiet: lockedHere });
+  useKeptPlace({ editor: source ? null : editor, scroller, kind: 'notes', path: path ?? null, here: () => placed.current === pageNow, quiet: lockedHere });
   // Opened from a fact Mobius took from this note: the lines it came from are tinted and brought into view.
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || !path || placed.current !== pageNow || !notes.text) return;
