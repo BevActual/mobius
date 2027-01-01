@@ -159,11 +159,12 @@ export function Surfaces({ game: g, kind, files, onPaper, onPicture }: { game: G
         return (
           <div key={p.name} className="play-surface">
             <span>{name}</span>
-            <Menu label={`Picture on ${name.toLowerCase()}`} entries={[
+            {/* In a place of its own: an open menu puts more beside its button, which would push it to the next row. */}
+            <div><Menu label={`Picture on ${name.toLowerCase()}`} entries={[
               ...files.filter((f) => f !== p.picture).map((f) => ({ label: named(f), run: () => onPaper(p.name, { picture: f }) })),
               { label: 'A picture from Mobius…', run: () => onPicture(p.name, 'mobius'), separated: files.length > 0 }, { label: 'From this computer…', run: () => onPicture(p.name, 'computer') },
               ...(p.picture ? [{ label: 'Plain color', run: () => onPaper(p.name, { picture: null }), separated: true }] : []),
-            ]} trigger={<button type="button" className="play-pick" aria-label={`Picture on ${name.toLowerCase()}: ${p.picture ? named(p.picture) : 'plain color'}`}>{p.picture ? named(p.picture) : 'Plain color'}</button>} />
+            ]} trigger={<button type="button" className="play-pick" aria-label={`Picture on ${name.toLowerCase()}: ${p.picture ? named(p.picture) : 'plain color'}`}>{p.picture ? named(p.picture) : 'Plain color'}</button>} /></div>
             {p.picture && <Amount label="One is" value={p.across} min={0.1} max={20} step={0.1} scale="log" format={(v) => `${rounded(v)} m`} onSet={(v) => onPaper(p.name, { across: rounded(v) })} />}
           </div>
         );
