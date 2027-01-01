@@ -19,7 +19,10 @@ a picture too. These are made only once the person has said where: the dialog sa
 in a new scene takes the place of the cube the scene starts with. A song's MP3 stays in Exports, and a Paint animation with
 sounds gives no film, as its film would be silent. Paint's film over Video's shots, Recorder's draft in Mail and "Send to Video" in 3D and Paint stay
 as they are: each does something a copy at the end does not.
-**Not yet:** a drag from card to card, and remembering where a copy came from.
+**Remembers where it came from:** a number copied from Sheets or a notebook's output, and a figure a notebook's code drew, into Docs (`number-source.ts`, `notebook-figure.ts`, `doc-from.ts`).
+The document offers the new one when the source changes, and changes nothing by itself. Every copy that leaves is without the links. Andrew picked this on 31 December 2026.
+
+**Not yet:** a drag from card to card, and the same for whole tables and Mobius's own charts.
 
 ## What there is today
 Each pair of apps has its own code. Recorder writes a draft in Mail, 3D and Paint write into Video, Rooms makes a 3D scene, the
@@ -66,8 +69,8 @@ things open beside you first, then a new one in each app that fits. Three at mos
 or card to another, and a paste.
 
 ## Rules
-1. It is a copy. It remembers where it came from (`with`, as events do now), so "Goes with this" works both ways. A live link to the source is
-   a later step and a choice for Andrew.
+1. It is a copy. It remembers where it came from (`with`, as events do now), so "Goes with this" works both ways. Nothing changes by itself: a number or
+   figure whose source changed is offered, and the person keeps it or not.
 2. Nothing leaves the computer by it: Mail and Messages take it into a draft, and the person sends.
 3. One undo takes the whole of it back, and the app it went to says where it is, with Open.
 4. Only the person's own hand does this. Mobius goes on with the tools it has, and its rules about apps and spaces hold as they do. No new tool.

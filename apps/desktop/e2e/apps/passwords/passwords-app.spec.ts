@@ -283,8 +283,7 @@ test('a vault locked with a key file as well opens only with both', async () => 
   // The settings name where the key file is; it is never in the workspace.
   expect(fs.readFileSync(path.join(userData, 'passwords.json'), 'utf8')).toContain('Home.keyx');
 
-  await expect(barTools(shell()).getByRole('button', { name: 'Lock the vault' })).toBeVisible();
-  await runTool(shell(), 'Lock the vault');
+  await shell().getByRole('button', { name: 'Lock the vault' }).click();
   const unlock = view().getByRole('form', { name: 'Unlock' });
   const keyGroup = unlock.getByRole('group', { name: 'Key file' });
   await expect(keyGroup).toContainText('Key file: Home.keyx');

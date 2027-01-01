@@ -26,7 +26,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[] = []): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
@@ -101,9 +101,10 @@ test('pages survive a restart, search finds them, and a deleted page is gone fro
   await side().getByRole('button', { name: 'Garden', exact: true }).click();
   await expect(text().locator('h1')).toHaveText('Garden');
   await expect(text().locator('li')).toHaveText(['tomatoes']);
-  // Coming back to Notes opens the same page again: that does not rewrite it either (checked at the end).
+  // Coming back to Notes shows them all; opening the page again does not rewrite it either (checked at the end).
   await goTo(shell(), 'Tasks');
   await goTo(shell(), 'Notes');
+  await side().getByRole('button', { name: 'Garden', exact: true }).click();
   await expect(text().locator('li')).toHaveText(['tomatoes']);
   await side().getByRole('searchbox', { name: 'Search notes' }).fill('oat');
   const results = side().getByRole('region', { name: 'Results' });
@@ -119,7 +120,7 @@ test('pages survive a restart, search finds them, and a deleted page is gone fro
   // Opening a page does not rewrite it: the file stays as it was written.
   expect(onDisk('Home', 'Garden.md')).toBe('# Garden\n- tomatoes\n');
   expect(onDisk('Home', 'Suppliers.md')).toBe(SUPPLIERS);
-  await expect(shell().getByRole('region', { name: 'No note open' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'All notes' })).toBeVisible();
 });
 
 test('Ctrl+Z takes back what was typed and stops there: never the page as it was before it opened', async () => {
@@ -416,7 +417,7 @@ test('the bar makes a checklist you tick, and clips a web page where the cursor 
   await retitle('Offsite');
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
-  await tools().getByRole('button', { name: 'Checklist' }).click();
+  await runTool(shell(), 'Checklist');
   await shell().keyboard.type('Book flights');
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Pack');
@@ -810,7 +811,7 @@ test('a notebook is renamed and a note moved with links following them, and a de
   await side().getByRole('button', { name: 'Groceries', exact: true }).click({ button: 'right' });
   await shell().getByRole('menu', { name: 'Groceries' }).getByRole('menuitem', { name: 'Move to Trash' }).click();
   await expect.poll(() => fs.existsSync(file('Work', 'Groceries.md'))).toBe(false);
-  await expect(shell().getByRole('region', { name: 'No note open' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'All notes' })).toBeVisible();
   await expect(shell().getByRole('status').filter({ hasText: 'Moved “Groceries” to the Trash' })).toBeVisible();
   const trash = side().getByRole('region', { name: 'Trash' });
   await trash.getByRole('button', { name: 'Trash', exact: true }).click();
@@ -889,9 +890,8 @@ test('[[ links another note, the link opens it, and that note lists where it is 
   await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nShopping: [Groceries](../Home/Groceries.md)\n');
   await text().getByRole('link', { name: 'Groceries' }).click();
   await expect(text().locator('h1')).toHaveText('Groceries');
-  // Linked from is one quiet line at the end of the page, opened to list the notes.
+  // Linked from is one quiet line at the end of the page.
   const linked = shell().getByRole('region', { name: 'Linked from' });
-  await linked.getByRole('button', { name: 'Linked from 1' }).click();
   await linked.getByRole('button', { name: /Plan/ }).click();
   await expect(text().locator('h1')).toHaveText('Plan');
 });
@@ -1131,7 +1131,7 @@ test('Add puts a table in the note, and its rows and columns are changed from th
   await expect(tools().getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
 });
 
-test('with nothing open, the latest notes are small pictures to carry on with; a click opens one', async () => {
+test('with nothing open, the notes are cards on a wall; a click opens one', async () => {
   fs.mkdirSync(file('Home'), { recursive: true });
   const old = new Date(Date.now() - 3 * 86_400_000);
   fs.writeFileSync(file('Home', 'Garden.md'), '# Garden\n- tomatoes\n');
@@ -1140,8 +1140,8 @@ test('with nothing open, the latest notes are small pictures to carry on with; a
   await start();
   await side().getByRole('button', { name: 'Draft', exact: true }).click({ button: 'right' });
   await shell().getByRole('menu', { name: 'Draft' }).getByRole('menuitem', { name: 'Move to Trash' }).click();
-  const carry = shell().getByRole('region', { name: 'No note open' }).getByRole('group', { name: 'Carry on' });
-  await expect(carry.getByRole('button', { name: /^Garden, / })).toContainText('tomatoes');
+  const carry = shell().getByRole('region', { name: 'All notes' });
+  await expect(carry.getByRole('article').filter({ has: shell().getByRole('button', { name: /^Garden, / }) })).toContainText('tomatoes');
   await expect(carry.getByRole('button', { name: /^Draft/ })).toHaveCount(0);
   await carry.getByRole('button', { name: /^Garden, / }).click();
   await expect(text().locator('h1')).toHaveText('Garden');

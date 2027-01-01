@@ -56,10 +56,10 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await price.click();
   await expect(grid.getByRole('columnheader', { name: 'Price' })).toHaveAttribute('aria-sort', 'descending');
   await expect(grid.getByRole('row').nth(1)).toContainText('Memmo');
-  const filter = shell.getByRole('searchbox', { name: 'Filter rows' });
+  const filter = page.getByRole('textbox', { name: 'Find rows' });
   await filter.fill('alfama');
   await expect(grid.getByRole('row')).toHaveCount(2);
-  await expect(page.getByRole('status')).toHaveText('1 row matches');
+  await expect(page.getByRole('status').first()).toHaveText('1 row');
   await filter.fill('');
   await expect(grid.getByRole('row')).toHaveCount(4);
 
@@ -97,20 +97,19 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await cell.fill('180.5');
   await cell.press('Enter');
   await expect(casaPrice()).toContainText('180.5');
-  // Record, the right panel, shows the active row one column to a line; a change there changes the cell.
-  await runTool(shell, 'Record');
-  const record = shell.getByRole('region', { name: 'Record' });
-  await expect(record.getByRole('textbox', { name: 'Rooms' })).toHaveValue('9');
-  await record.getByRole('textbox', { name: 'Rooms' }).fill('10');
-  await record.getByRole('textbox', { name: 'Rooms' }).press('Enter');
+  // A press on a row's name brings its card beside the table, one column to a line; a change there changes the cell.
+  const record = shell.getByRole('complementary', { name: 'Inspector' });
+  await grid.getByRole('row', { name: /Casa Amora/ }).getByRole('gridcell').first().click();
+  await record.getByRole('button', { name: 'Change Rooms: 9' }).click();
+  await record.getByRole('textbox', { name: 'Cell value' }).fill('10');
+  await record.getByRole('textbox', { name: 'Cell value' }).press('Enter');
   await expect(casaRooms()).toHaveText('10');
-  await shell.getByRole('button', { name: 'Hide Record' }).click();
-  // Columns opens from the table's name and says what each holds in plain words; Done goes back to the view it came from.
+  // Columns opens from the table's name and says what each holds in plain words; the button at the top left goes back to the view it came from.
   await runTool(shell, 'Columns…');
   await expect(page.getByRole('list', { name: 'Columns' }).getByRole('listitem').filter({ hasText: 'Rooms' })).toContainText('Number');
-  await expect(shell.getByRole('radio', { name: 'Data' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(shell.getByRole('radio', { name: 'Data' })).toBeChecked();
+  await expect(shell.getByRole('radio', { name: 'Table' })).toHaveCount(0);
+  await shell.getByRole('button', { name: 'Back to hotels' }).click();
+  await expect(shell.getByRole('radio', { name: 'Table' })).toBeChecked();
   await runTool(shell, 'Columns…');
   // Query, the bottom panel, runs a statement under the table's columns.
   await runTool(shell, 'Query');
@@ -299,16 +298,16 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price']);
 
   // Conditions: only rows that meet them show, and a column's summary counts every row they keep.
-  await shell.getByRole('button', { name: 'Conditions' }).click();
-  const conds = shell.getByRole('dialog', { name: 'Conditions' });
+  await runTool(shell, 'Conditions…');
+  const conds = shell.getByRole('dialog', { name: 'Show rows where' });
   await conds.getByRole('button', { name: 'Add condition' }).click();
   await conds.getByRole('combobox', { name: 'Column' }).selectOption('Rooms');
   await conds.getByRole('combobox', { name: 'Test' }).selectOption('gt');
   await conds.getByRole('textbox', { name: 'Value' }).fill('30');
+  await conds.getByRole('button', { name: 'Done' }).click();
   await expect(grid.getByRole('row')).toHaveCount(4);
-  await expect(shell.getByRole('button', { name: 'Conditions, 1 on' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Showing rows where' }).getByRole('listitem')).toHaveText(['Rooms is more than 30']);
   await shot('conditions');
-  await shell.keyboard.press('Escape');
   await grid.getByRole('columnheader', { name: 'Price' }).click({ button: 'right' });
   await shell.getByRole('menuitem', { name: 'Summarize…' }).click();
   await shell.getByRole('menuitem', { name: 'Sum' }).click();
@@ -327,7 +326,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   // Booked keeps its lane though the condition hides its other card.
   await expect(board.getByRole('region', { name: 'Booked, 0' })).toBeVisible();
   await shot('board');
-  await shell.getByRole('radio', { name: 'Data' }).click();
+  await shell.getByRole('radio', { name: 'Table' }).click();
   await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('Maybe');
 
   // Export: the whole table (not only the rows shown) to Exports, as CSV or Excel.
@@ -341,13 +340,13 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await shell.getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
   await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'Exports', 'hotels.xlsx'))).toBe(true);
 
-  // A new table without code: a key, a Name and Notes, ready for rows.
+  // A new table without code: a Name and Notes, ready for rows.
   await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'More for Data' }).click();
   await shell.getByRole('menuitem', { name: 'New table…' }).click();
   const naming = shell.getByRole('textbox', { name: 'New table name' });
   await naming.fill('Trips');
   await naming.press('Enter');
-  await expect(grid.getByRole('columnheader')).toHaveText(['id', 'Name', 'Notes']);
+  await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Notes']);
   await page.locator('.db-empty').getByRole('button', { name: 'Add row' }).click();
   const cell = grid.getByRole('textbox', { name: 'Cell value' });
   await cell.fill('Lisbon');
@@ -458,7 +457,9 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await shell.getByRole('radio', { name: 'Calendar' }).click();
   const cal = page.getByRole('grid', { name: 'January 2027' });
   await expect(cal).toBeVisible();
-  await expect(shell.getByRole('combobox', { name: 'Dates from' })).toHaveValue('Day');
+  await shell.getByRole('button', { name: /^File: trips/ }).click();
+  await expect(shell.getByRole('menuitem', { name: /^Dates from…/ })).toContainText('Day');
+  await shell.keyboard.press('Escape');
   await expect(cal.getByRole('gridcell', { name: '2027-01-05, 2 rows' })).toContainText('Lisbon');
   await expect(cal.getByRole('gridcell', { name: '2027-01-05, 2 rows' })).toContainText('Porto');
   await expect(page.getByText('1 row has no date in Day')).toBeVisible();
@@ -483,8 +484,8 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(form.getByText('Added 1 row.')).toBeVisible();
   await expect(form.getByRole('status').filter({ hasText: 'Added a row' })).toBeVisible();
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('');
-  await page.getByRole('button', { name: 'Done' }).click();
-  await shell.getByRole('radio', { name: 'Data' }).click();
+  await shell.getByRole('button', { name: 'Back to trips' }).click();
+  await shell.getByRole('radio', { name: 'Table' }).click();
   await expect(grid.getByRole('row')).toHaveCount(6);
   await expect(grid.getByRole('row', { name: /Porto/ })).toContainText(/Jan 7, (2027, )?9:30/); // This year's dates go without the year.
   await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
@@ -509,9 +510,11 @@ test('Gallery shows a card to a row with its picture, from picture files named i
   await expect(page.getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(5);
 
   // The gallery finds the column of pictures; a path outside the workspace gives no picture.
-  await shell.getByRole('radio', { name: 'Gallery' }).click();
+  await shell.getByRole('radio', { name: 'Pictures' }).click();
   const gallery = page.getByLabel('Gallery', { exact: true });
-  await expect(shell.getByRole('combobox', { name: 'Pictures from' })).toHaveValue('Photo');
+  await shell.getByRole('button', { name: /^File: places/ }).click();
+  await expect(shell.getByRole('menuitem', { name: /^Pictures from…/ })).toContainText('Photo');
+  await shell.keyboard.press('Escape');
   await expect(gallery.getByRole('button', { name: 'Lisbon' }).locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await expect(gallery.getByRole('button', { name: 'Porto' }).locator('img')).toHaveCount(1);
   await expect(gallery.getByRole('button', { name: 'Faro' }).locator('img')).toHaveCount(0);
@@ -521,17 +524,16 @@ test('Gallery shows a card to a row with its picture, from picture files named i
 
   // A card opens its row; a field changed there is saved, and the card shows it.
   await gallery.getByRole('button', { name: 'Porto' }).click();
-  const dialog = shell.getByRole('dialog', { name: 'Porto' });
-  await expect(dialog.locator('img')).toHaveCount(1);
-  const nights = dialog.getByRole('textbox').nth(3);
-  await nights.fill('5');
-  await nights.press('Enter');
+  const card = shell.getByRole('complementary', { name: 'Inspector' });
+  await card.getByRole('button', { name: 'Change Nights: 2' }).click();
+  await card.getByRole('textbox', { name: 'Cell value' }).fill('5');
+  await card.getByRole('textbox', { name: 'Cell value' }).press('Enter');
   if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(400); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-gallery-card.png') }); }
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(gallery.getByRole('button', { name: 'Porto' })).toContainText('5');
+  await expect(card.getByRole('button', { name: 'Change Nights: 5' })).toBeVisible();
 
   // No pictures: the cards lose their picture space.
-  await shell.getByRole('combobox', { name: 'Pictures from' }).selectOption('');
+  await runTool(shell, /^Pictures from…/);
+  await shell.getByRole('dialog', { name: 'Pictures from' }).getByRole('button', { name: 'None' }).click();
   await expect(gallery.locator('.db-gallery-cover')).toHaveCount(0);
 });
 
@@ -584,14 +586,12 @@ test('a column links to another table’s rows: picked by name, shown as chips, 
   await expect(grid.locator('.db-link')).toHaveText(['Memmo', 'LX Hotel', 'Memmo']);
   await shot('links-grid');
 
-  // The Record panel shows the link by name; on Memmo's row it lists the two trips that link to it.
-  await runTool(shell, 'Record');
-  const record = shell.getByRole('region', { name: 'Record' });
+  // The row's own card shows the link by name; on Memmo's row it lists the two trips that link to it.
+  const record = shell.getByRole('complementary', { name: 'Inspector' });
   await grid.getByRole('row', { name: /Porto weekend/ }).getByRole('gridcell').first().click();
-  await expect(record.locator('.db-link')).toHaveText('LX Hotel');
+  await expect(record.getByRole('button', { name: 'Change Hotel: LX Hotel' })).toBeVisible();
   await tables.getByRole('button', { name: /^hotels/ }).click();
   await expect(tables.getByRole('button', { name: /^hotels/ })).toHaveAttribute('aria-current', 'page');
-  await expect(record.getByRole('textbox', { name: 'Name' })).toHaveValue('Casa Amora');
   await grid.getByRole('row', { name: /Memmo/ }).getByRole('gridcell').first().click();
   const linked = record.getByRole('region', { name: 'Linked from' });
   await expect(linked.getByRole('button', { name: /trips · Hotel/ })).toBeVisible();
@@ -815,28 +815,28 @@ test('a list’s views are saved in its file for the team, and Share… moves it
   await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
 
   // Narrow the rows and sort them, then save that as a view: it is in the list's file, where the team gets it.
-  const filter = shell.getByRole('searchbox', { name: 'Filter rows' });
+  const filter = page.getByRole('textbox', { name: 'Find rows' });
   await filter.fill('m');
   await expect(grid.getByRole('row')).toHaveCount(3);
   const price = grid.getByRole('columnheader', { name: 'Price' }).getByRole('button');
   await price.click();
   await price.click();
-  await shell.getByRole('button', { name: 'Saved views' }).click();
+  await runTool(shell, 'Saved views…');
   await expect(shell.getByText('Views your team shares')).toBeVisible();
   await shell.getByRole('textbox', { name: 'Name for this view' }).fill('M, dearest first');
   await shell.getByRole('button', { name: 'Save', exact: true }).click();
   const folder = path.join(userData, 'workspace', 'databases');
   type Kept = { views?: { name: string; filter: string; sort: { column: string; desc: boolean } | null }[] };
   await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(folder, 'Data.list.json'), 'utf8')) as Kept).views).toMatchObject([{ name: 'M, dearest first', filter: 'm', sort: { column: 'Price', desc: true } }]);
-  await expect(shell.getByRole('button', { name: 'Saved views, showing M, dearest first' })).toBeVisible();
+  await shell.keyboard.press('Escape');
 
   // Every row again; the view brings the filter and the sort back.
   await filter.fill('');
   await expect(grid.getByRole('row')).toHaveCount(4);
-  await shell.getByRole('button', { name: 'Saved views', exact: true }).click();
-  await shell.getByRole('list', { name: 'Saved views' }).getByRole('button', { name: /^M, dearest first/ }).click();
+  await shell.getByRole('button', { name: /^File: hotels/ }).click();
+  await shell.getByRole('menuitemcheckbox', { name: 'M, dearest first' }).click();
   await expect(grid.getByRole('row')).toHaveCount(3);
-  await expect(filter).toHaveValue('m');
+  await expect(page.getByRole('list', { name: 'Showing rows where' }).getByRole('listitem')).toHaveText(['“m”']);
   await expect(grid.getByRole('row').nth(1)).toContainText('Memmo');
 
   // Share…: the list moves into a folder of its own name, and that folder is what is shared.

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../harness';
+import { launch, openNamed, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../harness';
 import { says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 // Asking from an app while Mobius can't take it (here: it is still answering something else) keeps the question in the
@@ -61,7 +61,7 @@ test('a question asked from an app while Mobius is busy waits in the message box
   await expect(composer()).toHaveValue(/Make the lamp fade in/);
 
   // Words chosen in a note: what to do with them is kept, not only the words.
-  await openApp('Notes');
+  await openNamed(shell(), 'Plan');
   const note = shell().getByRole('textbox', { name: 'Note text' });
   await expect(note).toContainText('It has been a while');
   await note.click();
@@ -76,7 +76,7 @@ test('slides from a document start in the message box, for the person to say whi
   fs.mkdirSync(path.join(userData, 'workspace', 'slides', 'Work'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'slides', 'Work', 'Pitch.md'), '## Why now\n\n- It is time\n');
   await start([]);
-  await openApp('Slides');
+  await openNamed(shell(), 'Pitch');
   await expect(shell().getByRole('button', { name: 'File: Pitch' })).toBeVisible();
   await runTool(shell(), 'Make slides from a document…');
   await expect(composer()).toHaveValue(/^Add slides to the deck "Pitch" .* made from my document $/);

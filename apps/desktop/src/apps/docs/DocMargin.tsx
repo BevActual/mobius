@@ -4,7 +4,6 @@ import { MobiusMark } from '../../common/basics/MobiusMark';
 import { markChosen } from '../../common/pages/chosen-words';
 import { quoteAt, type NoteCommentsState } from '../../common/pages/NoteComments';
 import { Face } from '../../common/people/Face';
-import { useNoSide } from '../../ui';
 import { relativeTime } from '../../common/time/relative-time';
 import { stackCards } from './doc-stack';
 
@@ -42,6 +41,8 @@ export function DocMargin({ state, text, page, composing, active, onActive, onCl
     const el = margin.current;
     const sheet = el?.parentElement;
     if (!el || !sheet) return;
+    // Run at every key: with nothing to place, a long page is not measured.
+    if (!el.querySelector('[data-at]')) { el.setAttribute('data-placed', ''); return; }
     el.toggleAttribute('data-narrow', (sheet.parentElement?.clientWidth ?? 0) < NARROW);
     const top = sheet.getBoundingClientRect().top;
     const marks = new Map([...sheet.querySelectorAll<HTMLElement>('.note-commented[data-quote]')].reverse().map((m) => [m.dataset.quote!, m] as const));
@@ -129,11 +130,9 @@ function Card({ c, replies, gone, now, active, onActive, onDone, onReply, onAsk 
     // Mobius is in this thread: a reply is said to it, and it answers here.
     if (withMobius) onAsk?.({ ...c, text: `${c.text}\nReply: ${text}` });
   };
-  // Who wrote it has their face, on the Desk (docs/design/desk.md).
-  const faces = useNoSide();
   const line = (m: NoteComment) => (
     <div key={m.id} className="doc-card-line">
-      <span className="doc-card-by">{isMobius(m.by) ? <MobiusMark size={16} /> : faces && m.by !== 'you' && <Face name={m.by} size={22} />}<b>{m.by === 'you' ? 'You' : m.by}</b><time>{relativeTime(m.whenMs, Math.max(now, m.whenMs))}</time></span>
+      <span className="doc-card-by">{isMobius(m.by) ? <MobiusMark size={16} /> : m.by !== 'you' && <Face name={m.by} size={22} />}<b>{m.by === 'you' ? 'You' : m.by}</b><time>{relativeTime(m.whenMs, Math.max(now, m.whenMs))}</time></span>
       <span className="doc-card-text">{m.text}</span>
     </div>
   );

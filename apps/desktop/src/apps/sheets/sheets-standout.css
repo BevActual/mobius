@@ -1,0 +1,33 @@
+/* What stands out in a table (SheetStandOut.tsx), and the small picture of a find (StandOutPicture.tsx). */
+.ui-dialog.stand-out { width: min(820px, calc(100vw - 2 * var(--sp-6))); }
+.stand-out p { margin: 0; }
+.stand-out-finds { list-style: none; margin: 0; padding: 0; border-bottom: var(--hairline-w) solid var(--hairline); }
+.stand-out-finds > li { border-top: var(--hairline-w) solid var(--hairline); }
+.stand-out-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); width: 100%; padding: var(--sp-3) 0; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.stand-out-mark { display: grid; place-items: center; font-weight: var(--fw-semibold); }
+.stand-out-mark svg { width: 16px; height: 16px; fill: none; stroke: var(--success); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.stand-out-finds [data-state='gone'] .stand-out-mark { color: var(--danger); }
+.stand-out-finds [data-state='unsure'] .stand-out-mark, .stand-out-state, .stand-out-left { color: var(--muted); }
+.stand-out-state, .stand-out-left { font-size: var(--fs-sm); }
+.stand-out .stand-out-left { margin-top: var(--sp-3); }
+.stand-out-find { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--sp-4) var(--sp-6); padding: var(--sp-2) 0 var(--sp-5); }
+.stand-out-find > div > p { margin-bottom: var(--sp-2); color: var(--muted); }
+.stand-out-find > div > .stand-out-says { color: var(--ink); font-size: var(--fs-lg); line-height: 1.4; }
+.stand-out-find > div > .stand-out-but { color: var(--ink); }
+.stand-out-do { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.stand-out-picture { margin: 0; }
+.stand-out-picture svg { stroke: none; display: block; width: 100%; height: auto; }
+.stand-out-picture text[data-on] { fill: var(--ink); }
+.stand-out-dot { fill: color-mix(in oklab, var(--chart-blue) 32%, var(--raised)); stroke: var(--raised); stroke-width: 1; }
+.stand-out-dot[data-kept] { fill: var(--chart-blue); }
+.stand-out-bar { fill: color-mix(in oklab, var(--chart-blue) 32%, var(--raised)); }
+.stand-out-bar[data-on] { fill: var(--chart-blue); }
+.stand-out-picture figcaption { display: flex; gap: var(--sp-4); margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
+.stand-out-picture i { display: inline-block; width: 8px; height: 8px; margin-right: var(--sp-1); border-radius: 50%; background: color-mix(in oklab, var(--chart-blue) 32%, var(--raised)); }
+.stand-out-picture i[data-kept] { background: var(--chart-blue); }
+.stand-out-find > .stand-out-rows { grid-column: 1 / -1; max-height: 240px; overflow: auto; }
+.stand-out-rows table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.stand-out-rows th { position: sticky; top: 0; background: var(--raised); color: var(--muted); font-weight: var(--fw-medium); text-align: left; }
+.stand-out-rows th, .stand-out-rows td { padding: var(--sp-1) var(--sp-3) var(--sp-1) 0; border-bottom: var(--hairline-w) solid var(--hairline); }
+.stand-out-rows button { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+@media (max-width: 760px) { .stand-out-find { grid-template-columns: minmax(0, 1fr); } }

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from '../harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow, findBy, goTo, toDesk } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
@@ -30,57 +30,36 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
 }
-const work = (): Locator => shell().getByRole('complementary', { name: 'Open work' });
-const overview = (name: string): Locator => shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name });
+const desk = (): Locator => shell().getByRole('region', { name: 'The Desk' });
 const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as Array<Record<string, any>>; } catch { return []; } };
-/** The two-row look, whose list of open work has the space switcher before there is a space (the window starts in the
- * Browser, on the one-row bar). */
-async function twoRows(): Promise<void> {
-  if (await shell().locator('.one-bar').isVisible()) await runTool(shell(), 'New look');
-}
-/** Spaces are chosen in the list of open work at the left, so these tests put the tabs there. */
-async function tabsLeft(): Promise<void> {
-  await twoRows();
-  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
-  const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Tabs on the left', exact: true });
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Home', exact: true }).click();
-}
-/** Home in the space the window is in: a new tab, unless a new Home shows already (the + opens the launcher there). */
-async function home(): Promise<void> {
-  if (!(await shell().getByRole('region', { name: 'Desk' }).isVisible())) await work().getByRole('button', { name: 'New tab' }).click();
-  await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();
-}
-/** A new space from the switcher (there is no Projects app): the window goes to it, and Home shows it. */
+const space = (name: string): Locator => desk().getByRole('button', { name: `Space: ${name}` });
+/** The Desk, in the space the window is in. */
+const home = () => toDesk(shell());
+/** A new space, found by its name in Ctrl+K before there is any: the window goes to it. */
 async function newSpace(name: string): Promise<void> {
-  await twoRows();
-  if (await work().count() === 0) await tabsLeft();
-  const switcher = work().getByRole('button', { name: /^Space: / });
-  if (await switcher.count()) {
-    await switcher.click();
-    await shell().getByRole('menu', { name: 'Spaces' }).getByText('New space…').click();
-  } else {
-    // The new look has no switcher before the first space: an open app's own menu makes it.
-    await work().getByRole('tab').last().click({ button: 'right' });
-    await shell().getByRole('menuitem', { name: 'New space…' }).click();
-  }
+  const launcher = await findBy(shell(), 'New space');
+  await launcher.getByRole('option', { name: /^New space/ }).first().click();
   const dialog = shell().getByRole('dialog', { name: 'New space' });
   await dialog.getByRole('textbox', { name: 'Space name' }).fill(name);
   await dialog.getByRole('button', { name: 'Create' }).click();
-  await expect(work().getByRole('button', { name: `Space: ${name}` })).toBeVisible();
-  await home();
-  await expect(overview(name)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await chooseSpace(name);
 }
+/** Goes to a space from the list under the Desk's name. */
 async function chooseSpace(name: string): Promise<void> {
-  await work().getByRole('button', { name: /^Space: / }).click();
-  await shell().getByRole('menu', { name: 'Spaces' }).getByText(name, { exact: true }).click();
   await home();
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText(name, { exact: true }).click();
+  await expect(space(name)).toBeVisible();
 }
-/** The overview's ⋯: Space settings, the folder in Files, the memory page, and pieces kept with the space. */
+/** What a space can do is in the same list: its settings, its folder in Files, its memory page, and pieces kept with it. */
 async function more(name: string, entry: string): Promise<void> {
-  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: `More for ${name}` }).click();
-  await shell().getByRole('menu', { name: `More for ${name}` }).getByText(entry).click();
+  await home();
+  // A thread open on the Desk lies over the rest of it: put away first, as a person does.
+  const thread = desk().locator('.dk-under');
+  if (await thread.isVisible()) { await shell().keyboard.press('Escape'); await expect(thread).toHaveCount(0); }
+  await space(name).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText(entry).click();
 }
 async function settings(name: string): Promise<Locator> {
   await more(name, 'Space settings…');
@@ -93,7 +72,11 @@ async function setRule(name: string, app: string, level: string): Promise<void> 
   await sheet.getByRole('combobox', { name: `${app} in ${name}` }).selectOption(level);
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 }
-const newThread = () => shell().getByRole('button', { name: 'New thread', exact: true }).first().click();
+/** Opens a thread as a page, by its first words. */
+async function chooseThread(words: string): Promise<void> {
+  const launcher = await findBy(shell(), words);
+  await launcher.getByRole('option', { name: new RegExp(`^${words}`) }).first().click();
+}
 /** The space's newest thread is the conversation open. */
 async function inThread(): Promise<void> {
   await expect.poll(async () => {
@@ -101,6 +84,12 @@ async function inThread(): Promise<void> {
     const open = await shell().evaluate(() => window.localStorage.getItem('mobius.conversation'));
     return threads.length > 0 && threads.at(-1) === open;
   }).toBe(true);
+}
+/** What is asked on the Desk of a space is a thread of the space's. */
+async function askHere(text: string): Promise<void> {
+  await home();
+  await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(text);
+  await shell().keyboard.press('Enter');
 }
 async function say(text: string): Promise<void> {
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
@@ -125,10 +114,9 @@ test('a space is a place: its rules in Space settings, its memory page in Knowle
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toBeVisible();
   await home();
   await more('Kestrel', 'Show the folder in Files');
-  await expect(shell().getByRole('region', { name: 'Files' }).getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › projects › Kestrel');
+  await expect(shell().getByRole('region', { name: 'Files' }).getByRole('navigation', { name: 'Folder' })).toHaveText('All files › projects › Kestrel');
   await home();
-  await newThread();
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible();
+  await askHere('What is this space for?');
   await expect.poll(() => saved()[0]?.threads.length).toBe(1);
 });
 
@@ -151,11 +139,8 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   await setRule('Kestrel', 'Docs', 'act');
   await setRule('Kestrel', 'Browser', 'act');
   await expect.poll(() => saved()[0]?.rules).toEqual({ browser: 'act', docs: 'act' });
-  await newThread();
-  // A space's front page is headed by its name.
-  await expect(log().getByRole('heading', { name: 'Kestrel', exact: true })).toBeVisible();
   // In the project, Act: the same change, and opening a page, go ahead without asking.
-  await say('write the plan here');
+  await askHere('write the plan here');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it in the project.');
   await say('open the second page');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Opened it in the project.');
@@ -166,7 +151,7 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   // Ask first in the project: the person, every time, and only Allow once answers.
   await home();
   await setRule('Kestrel', 'Docs', 'ask');
-  await overview('Kestrel').getByRole('list', { name: 'Threads' }).getByRole('button').first().click();
+  await chooseThread('write the plan here');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Opened it in the project.');
   await say('write it again');
   const card = log().getByRole('group', { name: 'Approval needed: files.write' });
@@ -176,16 +161,14 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it again.');
 });
 
-test('what Mobius learns in a space’s thread waits dashed on its memory, Keep adds it, Discard drops it', async () => {
+test('what Mobius learns in a space’s thread waits on its Desk, Keep adds it to its memory, Discard drops it', async () => {
   await start([
     callsTool('memory-remember', { text: 'Builds start on Mondays', category: 'work', source: 'a conversation' }), says(['Noted for the project.']),
     callsTool('memory-remember', { text: 'The venue is in Lisbon', category: 'work', source: 'a conversation' }), says(['Noted that too.']),
   ]);
   await newSpace('Kestrel');
-  await newThread();
-  await inThread();
   for (const [ask, reply] of [['remember that builds start on Mondays', 'Noted for the project.'], ['and that the venue is in Lisbon', 'Noted that too.']] as const) {
-    await say(ask);
+    if (reply === 'Noted for the project.') { await askHere(ask); await inThread(); } else await say(ask);
     const card = log().getByRole('group', { name: 'Approval needed: memory.remember' });
     // In Ask first (as these tests start), remembering is asked about each time.
     await card.getByRole('button', { name: 'Allow once' }).click();
@@ -194,19 +177,18 @@ test('what Mobius learns in a space’s thread waits dashed on its memory, Keep 
   // Not personal memory: it is the space's.
   expect(fs.existsSync(path.join(userData, 'memory.md')) ? fs.readFileSync(path.join(userData, 'memory.md'), 'utf8') : '').not.toContain('Mondays');
   await home();
-  const memory = overview('Kestrel').getByRole('region', { name: 'Space memory' });
-  const mondays = memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' });
-  await expect(mondays).toHaveAttribute('data-proposed');
-  // Edit first: the line is kept as you leave it.
-  await mondays.getByRole('button', { name: 'Edit' }).click();
-  await memory.getByRole('textbox', { name: 'Edit the line' }).fill('Builds start on Mondays at 9');
-  await mondays.getByRole('button', { name: 'Keep' }).click();
-  await expect(memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' })).toHaveCount(0);
-  await expect(memory.getByRole('list', { name: 'What this space knows' })).toContainText('Builds start on Mondays');
-  await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('- Builds start on Mondays at 9');
-  await memory.getByRole('listitem', { name: 'The venue is in Lisbon, proposed by Mobius' }).getByRole('button', { name: 'Discard' }).click();
-  await expect(memory.getByRole('listitem', { name: /Lisbon/ })).toHaveCount(0);
-  expect(fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).not.toContain('Lisbon');
+  // Each waits on the space's Desk: Keep puts it on the space's memory page, Discard drops it.
+  await desk().getByRole('button', { name: 'Close', exact: true }).last().click();
+  await desk().getByRole('radio', { name: 'Overview' }).click({ force: true });
+  const needs = desk().getByRole('region', { name: 'Needs you' });
+  await needs.getByRole('button', { name: 'Keep: Builds start on Mondays' }).click();
+  await expect(needs.getByRole('button', { name: /Mondays/ })).toHaveCount(0);
+  const page = () => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8');
+  await expect.poll(page).toContain('- Builds start on Mondays');
+  await needs.getByRole('button', { name: 'More for The venue is in Lisbon' }).click();
+  await shell().getByRole('menuitem', { name: 'Discard' }).click();
+  await expect(needs.getByRole('button', { name: /Lisbon/ })).toHaveCount(0);
+  expect(page()).not.toContain('Lisbon');
 });
 
 test('a conversation started outside can be moved into a space, and from then on the space’s rules count in it', async () => {
@@ -216,24 +198,20 @@ test('a conversation started outside can be moved into a space, and from then on
   await expect(log().locator('.msg.assistant').last()).toHaveText('Hello.');
   await newSpace('Kestrel');
   await setRule('Kestrel', 'Docs', 'act');
-  const page = overview('Kestrel');
-  const move = page.getByRole('combobox', { name: 'Move a thread into Kestrel' });
-  await move.selectOption({ label: 'hello' });
-  await expect(page.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveText([/hello/]);
-  await expect(move).toHaveCount(0);
-  await page.getByRole('list', { name: 'Threads' }).getByRole('button').click();
+  await chooseThread('hello');
+  const menu = () => shell().getByRole('button', { name: 'More for this thread' }).click();
+  await menu();
+  await shell().getByRole('menuitem', { name: 'Put in Kestrel' }).click();
+  await expect.poll(() => saved()[0]?.threads.length).toBe(1);
   await expect(log().locator('.msg.assistant').last()).toHaveText('Hello.');
   await say('write the plan');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it in the project.');
   await expect(log().getByRole('group', { name: /Approval needed/ })).toHaveCount(0);
-  // And out again: the thread's right-click menu takes it out of the space, and the conversation is kept.
-  await home();
-  const again = overview('Kestrel');
-  await again.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /hello/ }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Remove from space' }).click();
-  await expect(again.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(0);
-  await expect(again.getByRole('combobox', { name: 'Move a thread into Kestrel' })).toBeVisible();
-  expect(JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0].threads).toEqual([]);
+  // And out again from the same menu, and the thread is kept.
+  await menu();
+  await shell().getByRole('menuitem', { name: 'Take out of Kestrel' }).click();
+  await expect.poll(() => saved()[0]?.threads).toEqual([]);
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it in the project.');
 });
 
 test('a space can be renamed in its settings, and its folder and its memory page follow the name', async () => {
@@ -247,20 +225,18 @@ test('a space can be renamed in its settings, and its folder and its memory page
   await sheet.getByRole('textbox', { name: 'Space name' }).press('Enter');
   await expect.poll(() => saved()[0]?.name).toBe('Kestrel P3');
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(work().getByRole('button', { name: 'Space: Kestrel P3' })).toBeVisible();
+  await expect(space('Kestrel P3')).toBeVisible();
   await expect.poll(() => fs.existsSync(workspace('projects', 'Kestrel P3', 'brief.md'))).toBe(true);
   expect(fs.existsSync(workspace('projects', 'Kestrel'))).toBe(false);
   expect(fs.readFileSync(workspace('wiki', 'Projects', 'Kestrel P3.md'), 'utf8')).toContain('Builds start on Mondays');
-  await expect(overview('Kestrel P3').getByRole('list', { name: 'What this space knows' })).toContainText('Builds start on Mondays');
 });
 
 test('a bot asked from a space’s thread works in a side thread of its own and reports back into the thread', async () => {
   await start([says(['Hi.']), says(['Three venues: Casa A, Quinta B and Palácio C.'])]);
   await shell().evaluate(() => (window as unknown as { mobius: { bots: { create(d: { name: string; instructions: string; model: string }): Promise<unknown> } } }).mobius.bots.create({ name: 'Research', instructions: 'Find things out.', model: '' }));
   await newSpace('Kestrel');
-  await newThread();
+  await askHere('hi');
   await inThread();
-  await say('hi');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Hi.');
   const sides = shell().getByRole('region', { name: 'Side threads' }).first();
   await sides.getByRole('combobox', { name: 'Agent' }).selectOption({ label: 'Research' });
@@ -273,8 +249,6 @@ test('a bot asked from a space’s thread works in a side thread of its own and 
   const project = JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0];
   expect(project.sides).toHaveLength(1);
   expect(project.sides[0].parent).toBe(project.threads[0]);
-  await home();
-  await expect(overview('Kestrel').getByRole('list', { name: 'Threads' })).toContainText('ResearchReported back · Find three venues in Lisbon');
 });
 
 test('deleting a space keeps its threads, its folder and its memory page', async () => {
@@ -296,13 +270,13 @@ test('deleting a space keeps its threads, its folder and its memory page', async
   sheet = await settings('Kestrel');
   await sheet.getByRole('button', { name: 'Delete space…' }).click();
   await shell().getByRole('alertdialog', { name: 'Delete Kestrel?' }).getByRole('button', { name: 'Delete space' }).click();
-  await expect(work().getByRole('button', { name: 'Space: Kestrel' })).toHaveCount(0);
+  await expect(space('Kestrel')).toHaveCount(0);
   await expect.poll(saved).toEqual([]);
   expect(fs.readFileSync(workspace('projects', 'Kestrel', 'brief.md'), 'utf8')).toBe('brief');
   expect(fs.readFileSync(workspace('wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('Builds start on Mondays');
 });
 
-test('a space keeps the pieces beside it, and its Home brings them back', async () => {
+test('a space keeps the pieces beside it, and brings them back', async () => {
   await start();
   // A list beside the work.
   await shell().keyboard.press('Control+k');
@@ -314,20 +288,22 @@ test('a space keeps the pieces beside it, and its Home brings them back', async 
   await expect(piece).toBeVisible();
   await newSpace('Harbour');
   await more('Harbour', 'Keep what’s beside with this space');
-  // Put away, it comes back when the space's Home shows again.
+  // Put away, it comes back when the space does.
+  await goTo(shell(), 'Calendar');
   await piece.getByRole('button', { name: 'Put away Inbox' }).click();
   await expect(piece).toHaveCount(0);
   await newSpace('Quay');
+  await goTo(shell(), 'Calendar');
   await expect(piece).toHaveCount(0);
   await chooseSpace('Harbour');
-  await expect(overview('Harbour')).toBeVisible();
+  await goTo(shell(), 'Calendar');
   await expect(piece).toBeVisible();
   // Forgotten, it stays away.
   await piece.getByRole('button', { name: 'Put away Inbox' }).click();
   await more('Harbour', 'Forget its piece');
   await chooseSpace('Quay');
   await chooseSpace('Harbour');
-  await expect(overview('Harbour')).toBeVisible();
+  await goTo(shell(), 'Calendar');
   await expect(piece).toHaveCount(0);
 });
 
@@ -343,7 +319,7 @@ test('asked to, Mobius reads the projects and changes one: its status, its targe
   await shell().evaluate((space) => window.mobius.projects!.addMilestone!(space, 'Venue booked'), id);
   await expect.poll(() => saved()[0]?.milestones?.[0]?.name).toBe('Venue booked');
 
-  await say('The venue is booked and we have started on the offsite. Agenda goes out in two weeks, done in a month.');
+  await askHere('The venue is booked and we have started on the offsite. Agenda goes out in two weeks, done in a month.');
   // Reading and changing projects ask as reading and changing tasks do.
   await expect(shell().getByRole('group', { name: 'Approval needed: projects.list' })).toContainText('Mobius wants to read your projects.');
   await shell().getByRole('button', { name: 'Allow once' }).click();
@@ -371,7 +347,8 @@ test('a space’s goal is at the head of its Tasks list: status, day, progress a
   await expect.poll(() => saved()[0]?.list).toBe('Offsite');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'space-settings-tasks-list.png') }); }
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: /^Tasks: Offsite/ }).click();
+  await goTo(shell(), 'Tasks');
+  await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Offsite/ }).click();
   // In Tasks, the list has its space's goal at its head.
   const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
   await expect(goal.getByRole('meter', { name: 'Tasks done' })).toHaveAttribute('aria-valuetext', '1 of 3 done');
@@ -415,7 +392,8 @@ test('the rest of a space’s tracking is in Tasks too: priority, start day, an 
   await sheet.getByRole('combobox', { name: 'Tasks list' }).selectOption('Offsite');
   await expect.poll(() => saved()[0]?.list).toBe('Offsite');
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: /^Tasks: Offsite/ }).click();
+  await goTo(shell(), 'Tasks');
+  await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Offsite/ }).click();
   const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
   // The head stays one line; the rest opens under Details.
   await expect(goal.getByRole('combobox', { name: 'Priority' })).toHaveCount(0);
@@ -470,33 +448,4 @@ test('the rest of a space’s tracking is in Tasks too: priority, start day, an 
   const left = (l: Locator) => l.evaluate((el) => Math.round(el.getBoundingClientRect().left));
   expect(Math.abs((await left(goal)) - (await left(shell().locator('.tasks-title'))))).toBeLessThanOrEqual(1);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal-narrow.png') });
-});
-
-test('someone who had projects is told once, on Home, that they are spaces now and where their parts went', async () => {
-  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'p1', name: 'Offsite', rules: {}, threads: [] }, { id: 'p2', name: 'Garden', rules: {}, threads: [] }]));
-  await start();
-  await tabsLeft();
-  await home();
-  const note = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Projects are spaces now' });
-  await expect(note).toContainText('Your 2 projects are spaces');
-  await expect(note).toContainText('Space settings');
-  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'projects-moved-note.png') }); }
-  // Show goes to the first of them; the note is not on that space's Home.
-  await note.getByRole('button', { name: 'Show' }).click();
-  await expect(work().getByRole('button', { name: 'Space: Offsite' })).toBeVisible();
-  await expect(note).toHaveCount(0);
-  await overview('Offsite').waitFor();
-  // Back in Everything it is there until Got it, and then for good.
-  await shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Offsite' }).getByRole('button', { name: 'Show everything' }).click();
-  await note.getByRole('button', { name: 'Got it' }).click();
-  await expect(note).toHaveCount(0);
-  await shell().reload();
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
-  await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();
-  await expect(note).toHaveCount(0);
-  // And Projects is no app any more: the launcher does not offer it.
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Projects');
-  await expect(shell().getByRole('option', { name: /^Projects$/ })).toHaveCount(0);
-  await shell().keyboard.press('Escape');
 });

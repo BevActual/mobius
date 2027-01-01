@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarEvent, LookFound } from '@mobius/shared';
-import { addressesIn, busyTimes, checkOf, lookAt, namesIn, writeClock } from './second-look';
+import { addressesIn, busyTimes, checkOf, heldChecks, lookAt, namesIn, writeClock } from './second-look';
 
 const NOW = new Date(2027, 0, 6, 9, 0);
 const event = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({ id: 'e1', calendar: 'Work', title: 'Motor call', start: '2027-01-08T10:00', end: '2027-01-08T10:30', allDay: false, location: '', notes: '', repeats: false, ...over });
@@ -74,5 +74,20 @@ describe('looking', () => {
   it('lets a message go when the search fails', async () => {
     vi.stubGlobal('window', { mobius: { follow: { look: () => Promise.reject(new Error('gone')) } }, localStorage: { getItem: () => null } });
     expect(await lookAt({ text: 'ten packs', subject: '' })).toEqual([]);
+  });
+});
+
+describe('what can be worked out again', () => {
+  const chance = (over = {}): LookFound => ({ kind: 'chance', words: '= .012', to: '= .025', test: 't(22) = 2.41', half: true, crosses: false, swap: true, math: false, line: 2, text: 't(22) = 2.41, p = .012', ...over });
+  it('says what the test gives, and offers it where it can be written over', () => {
+    expect(checkOf(chance(), true)).toMatchObject({ title: 't(22) = 2.41 gives p = .025', detail: 'This document says p = .012. It’s right only if you expected one side before you looked.', fix: { do: 'swap', to: '= .025', label: 'Change to .025' } });
+    expect(checkOf(chance({ words: '< .05', to: '= .230', half: false, crosses: true }), false)).toMatchObject({ detail: 'This message says p < .05. That is on the other side of .05.', fix: { label: 'Change to .230' } });
+    expect(checkOf(chance({ swap: false }), true).fix?.do).toBe('show');
+    expect(checkOf(chance({ swap: false, math: true }), true).fix).toBeNull();
+  });
+  it('asks before papers are looked up, and says which are not as they should be', () => {
+    expect(checkOf({ kind: 'papers', ids: ['a', 'b'], words: 'a', line: 0, text: '' }, true)).toMatchObject({ title: '2 papers haven’t been looked up', fix: { do: 'papers', ids: ['a', 'b'] } });
+    const held = heldChecks([{ id: 'a', title: 'One', state: 'right' }, { id: 'b', title: 'Two', state: 'withdrawn' }, { id: 'c', title: 'Three', state: 'other', is: 'Four' }], 'As shown [@a].\nAnd [@b; @c].');
+    expect(held.map((h) => [h.title, h.paper, h.text])).toEqual([['This paper was withdrawn', 'b', 'And [@b; @c].'], ['This DOI is another paper’s', 'c', 'And [@b; @c].']]);
   });
 });

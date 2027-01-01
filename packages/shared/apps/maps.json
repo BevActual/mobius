@@ -1,0 +1,15 @@
+{
+  "id": "maps",
+  "name": "Maps",
+  "group": "Essentials",
+  "also": "Map Atlas Globe Earth Streets Directions Walking Route Location Places GPS Planets Solar system Space Stars Sky Astronomy Constellations Planetarium Moon Google Maps Google Earth Apple Maps OpenStreetMap Stellarium GIS QGIS",
+  "things": [
+    { "kind": "map", "label": "Map", "one": "map", "many": "maps", "folder": "maps", "ends": [".json"], "page": true, "calls": "maps", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "maps/*" }],
+    "change": [{ "can": "files.write", "in": "maps/*" }],
+    "tools": { "own": ["maps"], "with": [] },
+    "checksNone": "A place's position comes from maps.find, which looks it up; what a map shows waits for Keep like any file"
+  }
+}

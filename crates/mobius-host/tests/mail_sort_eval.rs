@@ -152,6 +152,7 @@ fn message(k: usize, (from, subject, text, list, _, _): &Sample) -> store::Messa
         date_ms: 0,
         seen: false,
         flagged: false,
+        older: false,
         preview: text.to_string(),
         attachments: Vec::new(),
         message_id: String::new(),

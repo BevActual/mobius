@@ -89,11 +89,13 @@ export function MoveArrows({ at, reach, toScreen, onGrab, onSized }: { /** The v
         const [a, b] = toScreen(at.map((v, i) => v + (i === axis ? reach : 0)) as Vec3), long = Math.hypot(a - x, b - y);
         // Seen end on there is nothing to drag along.
         if (!Number.isFinite(long) || long < 14) return null;
+        // It begins outside the middle: a press there moves the thing over the floor, not along whichever arrow lies on top.
+        const from = Math.min(0.6, 14 / long), [c, d] = [x + (a - x) * from, y + (b - y) * from];
         const turned = (Math.atan2(b - y, a - x) * 180) / Math.PI;
         return (
           <g key={axis} data-axis={axis} onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.stopPropagation(); onGrab(axis, e); } }}>
-            <line className="scene-arrow-reach" x1={x} y1={y} x2={a} y2={b} />
-            <line x1={x} y1={y} x2={a} y2={b} />
+            <line className="scene-arrow-reach" x1={c} y1={d} x2={a} y2={b} />
+            <line x1={x} y1={y} x2={a} y2={b} pointerEvents="none" />
             <path d="M-9-6 0 0-9 6" transform={`translate(${a} ${b}) rotate(${turned})`} />
           </g>
         );

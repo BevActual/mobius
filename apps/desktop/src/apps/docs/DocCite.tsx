@@ -5,7 +5,9 @@ import type { Editor } from '@tiptap/react';
 import { AnchoredPopover, Button, Confirm, Dialog, PointMenu, PopoverTitle, Select, TextField } from '../../ui';
 import { citeHere, citeParts, citeSource, keepStyle, namesOnePaper, paperLine, paperLink, papersMatching, paperTitle, placeShown, placeWritten, styleToStart, yearOf, type CiteBook, type CitePart } from './doc-cite';
 import { readFile } from '../../common/library/note-files';
-import { OPEN_PDF_EVENT, type OpenPdf } from '../../common/pages/save-pdf';
+import { openPdf } from '../../common/pages/save-pdf';
+import { CitePassage } from './CitePassage';
+import { CITE_HOLE, citedSentence, pagesCited } from './doc-passage';
 import { useWhenPaused } from '../../common/basics/use-when-paused';
 import { openWebLink } from '../../common/between/web-link';
 import './doc-cite.css';
@@ -20,10 +22,10 @@ const NOTHING = { pages: [], pdfs: [] };
 const said = (message: string) => `${message.charAt(0).toUpperCase()}${message.slice(1)}${/[.!?]$/.test(message) ? '' : '.'}`;
 
 /** Opens a paper: its own PDF in PDFs, or its page in the Browser. */
-function openPaper(p: Paper): void {
+function openPaper(p: Paper, page?: number): void {
   const file = p.custom?.file;
   const link = paperLink(p);
-  if (file?.startsWith('pdf/')) window.dispatchEvent(new CustomEvent<OpenPdf>(OPEN_PDF_EVENT, { detail: { path: file.slice(4), title: file.split('/').pop()!.replace(/\.pdf$/i, '') } }));
+  if (file?.startsWith('pdf/')) openPdf({ path: file.slice(4), title: file.split('/').pop()!.replace(/\.pdf$/i, ''), ...(page ? { page } : {}) });
   else if (link) openWebLink(link);
 }
 const canOpen = (p: Paper): boolean => Boolean(p.custom?.file?.startsWith('pdf/') || paperLink(p));
@@ -162,13 +164,15 @@ function hostOf(url: string): string { try { return new URL(url).hostname.replac
 const folderOf = (path: string): string => path.split('/').slice(path.startsWith('pdf/') ? 1 : 0, -1).join(' › ');
 
 /** One paper of a citation, on its card: what it is, the page cited, and what can be done. */
-function CitedPaper({ part, paper, viewing, onPart, onEdit, onRemove }: { part: CitePart; paper: Paper | undefined; viewing: boolean; onPart: (part: CitePart) => void; onEdit: () => void; onRemove: () => void }) {
+function CitedPaper({ part, paper, claim, viewing, onPart, onEdit, onRemove }: { part: CitePart; paper: Paper | undefined; /** The sentence it is cited for. */ claim: string; viewing: boolean; onPart: (part: CitePart) => void; onEdit: () => void; onRemove: () => void }) {
   const [place, setPlace] = useState(placeShown(part.rest));
+  const [page, setPage] = useState<number>();
   const put = () => { const rest = placeWritten(place); if (rest !== part.rest) onPart({ ...part, rest }); };
   return (
     <section className="doc-cited" aria-label={paper ? paperTitle(paper) : part.key}>
       <h3>{paper ? paperTitle(paper) : 'This paper is not in your library'}</h3>
       <p>{paper ? paperLine(paper) : `It is cited here as “${part.key}”. Add it to your papers, or take it out.`}</p>
+      {paper && <CitePassage paper={paper} claim={claim} pages={pagesCited(part.rest, paper.page as string | undefined)} onPage={setPage} />}
       {!viewing && (
         <div className="doc-cited-place">
           <label>Page <input value={place} placeholder="None" onChange={(e) => setPlace(e.target.value)} onBlur={put} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put(); } }} /></label>
@@ -176,7 +180,7 @@ function CitedPaper({ part, paper, viewing, onPart, onEdit, onRemove }: { part: 
         </div>
       )}
       <div className="doc-cited-acts">
-        {paper && canOpen(paper) && <button type="button" onClick={() => openPaper(paper)}>Open paper</button>}
+        {paper && canOpen(paper) && <button type="button" onClick={() => openPaper(paper, page)}>Open paper</button>}
         {!viewing && <button type="button" onClick={onEdit}>{paper ? 'Edit details…' : 'Add it…'}</button>}
         {!viewing && <button type="button" className="doc-cited-remove" onClick={onRemove}>Remove</button>}
       </div>
@@ -276,6 +280,11 @@ export function DocCiting({ editor, book, viewing }: { editor: Editor; book: Cit
     if (!next.length) { setCite(null); editor.commands.focus(); } else setCite(cite);
     setDrawn((d) => d + 1);
   };
+  /** The sentence the citation at a place stands in. */
+  const claimAt = (pos: number) => {
+    const at = editor.state.doc.resolve(pos), words = (a: number, b: number) => at.parent.textBetween(a, b, ' ', CITE_HOLE);
+    return citedSentence(words(0, at.parent.content.size), words(0, at.parentOffset).length);
+  };
   const [, setDrawn] = useState(0);
   const citeKey = (key: string, typed: boolean) => {
     if (typed) {
@@ -302,7 +311,7 @@ export function DocCiting({ editor, book, viewing }: { editor: Editor; book: Cit
         where={() => { const el = editor.view.nodeDOM(cite); return el instanceof HTMLElement ? (el.getClientRects()[0] ?? el.getBoundingClientRect()) : cursor(); }}>
         {parts.map((part, i) => {
           const paper = papers.find((p) => p.id === part.key);
-          return <CitedPaper key={part.key} part={part} paper={paper} viewing={viewing} onPart={(p) => setParts(parts.map((q, j) => (j === i ? p : q)))}
+          return <CitedPaper key={part.key} part={part} paper={paper} claim={claimAt(cite)} viewing={viewing} onPart={(p) => setParts(parts.map((q, j) => (j === i ? p : q)))}
             onRemove={() => setParts(parts.filter((_, j) => j !== i))}
             onEdit={() => { setCite(null); if (paper) setDetails({ paper, isNew: false }); else setDetails({ paper: { type: 'article-journal' }, isNew: true, key: part.key }); }} />;
         })}

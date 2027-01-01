@@ -110,16 +110,6 @@
 .mail-file-look-table td { max-width: 320px; height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-file-look-table td[data-number] { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* The toolbar's message actions: two groups of 18px line icons. */
-.mail-tools { display: flex; align-items: center; gap: var(--sp-2); }
-.mail-tools .strip-btn { border-radius: var(--radius-control); color: var(--body); }
-.mail-tools .strip-btn:hover { background: var(--soft); color: var(--ink); }
-.mail-tools .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
-.mail-tools .strip-btn[aria-pressed="true"] { background: none; color: var(--ink); }
-.mail-tools .strip-btn[aria-pressed="true"] svg { fill: currentColor; }
-.mail-tools .strip-btn svg [data-dot] { fill: var(--ink); stroke: none; }
-.mail-tools .strip-btn svg[data-filled="true"] path { fill: currentColor; }
-
 /* Mobius's draft: one dashed Mobius block, its text as the person would send it. */
 .mail-suggested { display: flex; flex-direction: column; gap: var(--sp-3); }
 .mail-suggested { gap: var(--sp-2); }
@@ -158,14 +148,12 @@
 @container (max-width: 760px) { .mail-list-pane { flex-basis: 280px; } }
 /* The reader never goes under 420px: when the list and a readable message don't both fit, the open message takes the
    list's place, with Back to the list at its top. */
-.mail-back { display: none; }
 .mail-reading-pane { min-width: 420px; }
 @container (max-width: 700px) {
   .mail-reading-pane { min-width: 0; }
   .mail-page[data-open] .mail-list-pane { display: none; }
   .mail-page:not([data-open]) .mail-reading-pane { display: none; }
   .mail-page:not([data-open]) .mail-list-pane { flex: 1; border-right: 0; }
-  .mail-page[data-open] .mail-back { display: inline-flex; align-self: flex-start; margin-bottom: var(--sp-4); }
 }
 
 /* Empty places in Mail: a plain line icon, not a coloured tile. */
@@ -219,8 +207,6 @@
 .mail-compose-ask { font-size: var(--fs-sm); color: var(--ink); }
 /* The reading pane stacks its message and its keys: the key bar sits at the pane's foot. */
 .mail-reading-pane { display: flex; flex-direction: column; }
-.mail-reading-pane > .ui-key-hints { margin: auto 0 0; align-self: flex-start; position: sticky; bottom: var(--sp-3); }
-.context-strip:has(.mail-tools) .ui-toolbar-slot { flex: 1 1 auto; justify-content: flex-start; }
 .mail-suggested .doc-change-bar { gap: var(--sp-1); }
 .mail-suggested .doc-change-bar .review-btn { padding: 0 8px; }
 
@@ -262,7 +248,6 @@
 .mail-reader { gap: var(--sp-5); }
 .mail-reader-head { align-items: flex-start; }
 .mail-text { font-size: var(--fs-reading); }
-.mail-reading-pane > .ui-key-hints { align-self: center; }
 /* What Mail knows around the sender: small pills under the name. */
 .mail-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
 .mail-fact { display: inline-flex; align-items: center; height: 22px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-pill); background: none; color: var(--body); font: inherit; font-size: var(--fs-sm); white-space: nowrap; }
@@ -282,9 +267,6 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-compose[data-inline]:focus-within { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); }
 .mail-compose[data-inline] textarea { min-height: 140px; }
 .mail-compose[data-inline] .mail-compose-bar { position: static; padding: var(--sp-2) 0 0; border-top: 0; background: none; }
-/* The tool row: the shared icon groups; a pressed flag is filled ink. */
-.mail-tools { gap: var(--sp-2); }
-.mail-tools .ui-icon-button[aria-pressed="true"] svg path { fill: currentColor; }
 /* Later: the quick choices with their times, and a field for a time in words. */
 .mail-later-picker { position: absolute; z-index: 6; top: var(--sp-3); left: 50%; transform: translateX(-50%); width: 280px; display: grid; gap: 2px; padding: var(--sp-2); border: var(--hairline-w) solid var(--panel-edge, var(--line)); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-2, var(--shadow-1)); }
 .mail-reading-pane { position: relative; }
@@ -301,8 +283,6 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-reader.mail-piece { height: 100%; box-sizing: border-box; max-width: none; margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-6); overflow: auto; }
 .mail-piece .mail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mail-piece-gone { margin: var(--sp-6) var(--sp-3) 0; color: var(--muted); text-align: center; }
-/* Organise with no message open: a quiet line saying what the tab is for. */
-.mail-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 
 /* Files attached to a draft: one chip each, with its size and a Remove; the form takes files dropped on it. */
 .mail-attached { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
@@ -319,7 +299,6 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-row[data-chosen] .mail-row-check { display: grid; background: var(--ink); color: var(--paper); }
 .mail-row-check svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mail-row[data-chosen], .mail-row[data-chosen]:hover { background: color-mix(in srgb, var(--sel) 70%, transparent); }
-.mail-chosen-count { padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mail-unsubscribe { flex: none; }
 .mail-unsubscribed, .mail-unsubscribe-problem { flex: none; align-self: center; color: var(--muted); font-size: var(--fs-sm); }
 .mail-attach { width: 32px; min-width: 32px; padding: 0; display: inline-grid; place-items: center; }
@@ -437,7 +416,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-day-name { font-weight: var(--fw-medium); }
 .mail-day-text, .mail-day-when { color: var(--muted); font-size: var(--fs-sm); }
 .mail-day-when { flex: none; font-variant-numeric: tabular-nums; }
-.mail-replies, .mail-kept-words { display: contents; }
+.mail-kept-words { display: contents; }
 
 /* ---- With no side bar (the Desk): one list, what needs an answer first, and the reply at the foot of the email. ---------- */
 .mail-group-name { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 14px 20px 6px; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
@@ -498,3 +477,10 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-put-away { margin-right: var(--sp-2); }
 /* With little room who wrote it stands on a line of its own, over the buttons. */
 @container (max-width: 760px) { .mail-foot .mail-suggested-actions { flex-wrap: wrap-reverse; } .mail-foot .mail-kept-by { flex: 1 0 100%; } }
+
+/* Mail that is only on its server, under the list (MailOlder.tsx). */
+.mail-older { flex: none; display: flex; flex-direction: column; }
+.mail-older-ask { align-self: flex-start; margin: var(--sp-3) 20px 0; }
+.mail-older-says { margin: 0; padding: var(--sp-3) 20px; font-size: var(--fs-sm); color: var(--muted); }
+.mail-older-says:empty { padding: 0; }
+.mail-older-end { height: 1px; }

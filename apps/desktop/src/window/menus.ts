@@ -30,8 +30,6 @@ export interface MenuContext {
     todayBeside: boolean;
     /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
     trefoil: boolean;
-    /** The one-row bar and the look that comes with it, in the apps that have it (new-look.ts). */
-    newLook: boolean;
     /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
     glow: boolean;
     zoom: number;
@@ -60,7 +58,6 @@ export interface MenuContext {
     toggleMini: () => void;
     toggleTodayBeside: () => void;
     toggleTrefoil: () => void;
-    toggleNewLook: () => void;
     toggleGlow: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
@@ -134,7 +131,6 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-out', 'Zoom out', () => d.zoom(nextZoom(s.zoom, -1)), { disabled: s.zoom <= ZOOM_STEPS[0] }),
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
     separator,
-    item('new-look', 'New look', d.toggleNewLook, { checked: s.newLook }),
     item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
     item('glow', 'Glow and shimmer (preview)', d.toggleGlow, { checked: s.glow }),
   ] };
@@ -195,10 +191,9 @@ export function buildFileMenu(c: MenuContext): Menu {
 }
 
 /**
- * The app's own menu, in its Home tab until the app's round gives it tabs of its own: what was the app's menu in the
- * title row, with the Notes sort order (once in View) and the Browser's Find.
+ * The app's own menu, under its name at the top left: the app's menu, with the Notes sort order (once in View) and the Browser's Find.
  */
-export function buildHomeMenu(c: MenuContext): Menu | null {
+export function buildOwnMenu(c: MenuContext): Menu | null {
   if (c.place) return null;
   const own = appMenu(c);
   if (!own) return null;

@@ -72,8 +72,6 @@
 .studio-preset-trigger:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
 
 /* The editor's bar: the track's own mark, and in Sound its devices in the order the sound goes through them. */
-.studio-roll-mark { display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); border-radius: var(--radius-control); background: var(--tc); color: var(--on-content); }
-.studio-roll-mark .studio-mark { width: 14px; height: 14px; }
 .studio-roll-chips { flex: 1; min-width: 0; }
 .studio-roll-chips .studio-dev-overview { padding: 0; border: 0; background: transparent; }
 
@@ -130,7 +128,7 @@
 
 /* Music's first page (MusicStart.tsx; docs/design/looks 96-music, 1-start): grooves as discs of their own notes. */
 .stage .studio-page.studio-first-page { display: block; overflow: auto; }
-.studio-first { position: relative; width: min(100%, 1120px); margin: 0 auto; padding: calc(var(--row-h) + var(--sp-8) + var(--sp-2)) var(--sp-6) var(--sp-6); }
+.studio-first { position: relative; width: min(100%, 1120px); margin: 0 auto; padding: calc(var(--bar-h) + var(--sp-6)) var(--sp-6) var(--sp-6); }
 .studio-first > header { margin-bottom: var(--sp-5); }
 .studio-first h2 { margin: 0; font-size: 27px; font-weight: var(--fw-semibold); letter-spacing: -0.022em; line-height: 1.2; color: var(--ink); }
 .studio-first header p { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-lg); }

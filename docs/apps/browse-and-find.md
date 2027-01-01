@@ -25,7 +25,8 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
 - **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
-  asks first, and clicking or typing on a page asks every time. When a page needs a sign-in, you sign in yourself.
+  asks first. Mobius can also [use a site for you](../guide/websites.md): it asks once for the site and the task, and
+  again before anything is sent, paid or agreed to. When a page needs a sign-in, you sign in yourself.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
 - **Your main browser**: **Settings › Browser › Default browser** makes links from other programs open in Mobius. **Bring
   over from another browser**, under Bookmarks there, copies bookmarks and history from Chrome, Edge or Brave.
@@ -68,6 +69,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **New mail shows as it comes.** Mobius keeps a quiet connection open to each account's server, which says when a message arrives. A server that can't is read every five minutes, and **Check for mail** reads it now. What you send is put in the account's own Sent mailbox, so it is there on your phone too.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
+- **Older email:** Mobius keeps about the last 45 days on this computer. For more, press **Show older email** at the end of the Inbox, Sent, Flagged or Done and go on scrolling. A search looks on your mail server too, through every word of each email, and shows what it finds under **Also on your mail server**. An older email can be read, answered and forwarded; it stays on the server as it is, unread ones too. Mobius can look there as well when you ask it to find an old email.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
 - **Conversations:** opening one shows its latest message, with the earlier ones folded above it; click one to read it. Done and Later act on the whole conversation. A conversation of three or more messages starts with one line from Mobius on what it is about and where it stands; it is made once by the quick model and kept, and stays away when no model is set up.
 - **Invitations:** a calendar invitation shows at the top of its message with what, when, where and who sent it, and **Accept**, **Maybe** and **Decline**. Your answer goes to the organizer (an iCalendar reply, from the account it came to) and the event goes in your Calendar, or comes out of it on Decline. You can change your answer later. An invitation that was called off says so.
@@ -179,6 +181,8 @@ keep.
 - **Each fact from the web** has a small number after it, the same as its place in Sources. Hover the number for the
   page's title and site, or click it to open the page.
 - **Ask next** under the report suggests three follow-up questions. Choose one, or type your own below it.
+- **What has been studied**, beside **A report** when you start, sorts the papers about a subject into a grid, so that you see
+  which parts nobody has covered ([how it works](../guide/what-is-covered.md)).
 
 **Kept in:** `workspace/research/`, each report a Markdown file.
 
@@ -308,6 +312,29 @@ Your whole workspace as a drive.
   the folder on it. From then on changes go both ways. When both sides changed a file, both are kept: yours as a
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
   delete more than 10 files asks first. Right-click the folder for **Sync now** and **Stop syncing…**.
+
+## Maps
+
+One app that goes from your street to the stars. Choose **Street**, **Earth**, **Planets** or **Sky** at the foot, or go on zooming out.
+
+- **Search** finds your own places, a position, a city, people in Contacts who have an address, what the map shows near you ("cafe") and
+  planets, stars and constellations. Mobius knows 7,300 cities itself. For an address or a shop, choose **Look up** or press Enter,
+  and OpenStreetMap is asked.
+- **Press the map** to see what is there. **Keep** makes it a place of yours, with a name, a note and a color; drag its pin to move it.
+- **Where you are** is what you say it is. Maps never looks it up by itself.
+- **Your day**: the next thing in Calendar that is somewhere, with when to leave, how far it is on foot and the way there.
+- **On foot**: a way to anywhere within about five miles, worked out on this computer. It knows no hills and no closed gates, so its time is a guess.
+  There are no ways by car, bike or bus yet.
+- **Measure** a line or a field, or how far apart two planets are. **Keep the line** puts it on your map.
+- **Layers › A sheet's places…** shows the rows of a sheet as points, colored by a column of numbers. It follows the sheet.
+  **Day and night** shows where it is dark.
+- **Planets** has each where it is at the hour you choose. Press one for how far it is now; **Let the days run** sets them going.
+- **Sky** shows the stars, planets and constellations over where you are, at any hour. Drag to look round.
+
+The Earth, the planets and the sky need no internet. Streets are fetched for what you look at and kept, so they are there again without it.
+See [how it works](../guide/maps.md).
+
+**Kept in:** `workspace/maps/<folder>/<map>.json`, one plain file a map. See the agent guide, [docs/agent/maps.md](../agent/maps.md).
 
 ## Media
 

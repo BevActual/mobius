@@ -72,13 +72,13 @@ mod tests {
 
     #[test]
     fn the_reviewer_is_given_no_tools_and_only_the_call() {
-        let call = ToolCall { id: "c1".into(), name: "browser.click".into(), arguments: json!({ "text": "Buy now" }) };
+        let call = ToolCall { id: "c1".into(), name: "browser.commit".into(), arguments: json!({ "ask": "Buy now" }) };
         let request = review_request("m", &call);
         assert_eq!(request.model, "m");
         assert!(request.tools.is_empty());
         assert_eq!(request.messages.len(), 1);
         let Message::User { text, .. } = &request.messages[0] else { panic!("a user message") };
-        assert!(text.contains("tool: browser.click") && text.contains("Buy now"));
+        assert!(text.contains("tool: browser.commit") && text.contains("Buy now"));
         assert!(request.system.contains("UNTRUSTED") && request.system.contains("APPROVE, DENY, or ESCALATE"));
     }
 

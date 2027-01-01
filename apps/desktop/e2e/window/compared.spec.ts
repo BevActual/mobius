@@ -127,7 +127,8 @@ test('things from the web stand side by side with the page behind every fact, an
   await kept.press('ArrowLeft');
   await expect(kept).toHaveAttribute('aria-valuetext', '13½ in');
   await expect(widget.getByText('1.1 in too tall')).toBeVisible();
-  await kept.press('ArrowLeft');
+  // Two presses close together both stay.
+  await kept.press('ArrowLeft'); await kept.press('ArrowLeft'); await kept.press('ArrowRight');
   const left = await kept.getAttribute('aria-valuetext');
   await expect(async () => { await shell().reload(); await toDesk(shell()); await expect(kept).toHaveAttribute('aria-valuetext', left!, { timeout: 3_000 }); }).toPass({ timeout: 30_000 });
   await shot('widget');

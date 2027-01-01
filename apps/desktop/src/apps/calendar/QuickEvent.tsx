@@ -1,11 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import type { CalendarDraft, CalendarEvent } from '@mobius/shared';
-import { growFrom } from '../../common/basics/motion';
+import type { CalendarDraft } from '@mobius/shared';
 import { clock, localDate, repeatLabel } from '../../common/time/calendar-view';
 import { formatWith } from '../../common/time/dates';
-import { readEvent, type Said } from '../../common/time/said-event';
+import { type Said } from '../../common/time/said-event';
 import { Menu } from '../../ui';
-import type { CalendarState } from './useCalendar';
 
 /** What a said event is as the calendar takes it. */
 export const draftOf = (said: Said): CalendarDraft => ({ title: said.title, start: said.start, end: said.end, ...(said.location ? { location: said.location } : {}), ...(said.repeat ? { repeat: said.repeat } : {}) });
@@ -29,61 +26,4 @@ export function SaidEvent({ said, into, choices, onInto }: { said: Said; into: s
           trigger={<button type="button" className="cal-pill" data-kind="calendar" aria-label={`Calendar: ${into}`} title="Choose the calendar">{into}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5" /></svg></button>} />
       : <span className="cal-pill" data-kind="calendar">{into}</span>}
   </>;
-}
-
-/**
- * Quick event: an event said in words ("Lunch fri 1pm"), typed in a field that opens under the toolbar, from Q or
- * Calendar › Quick event. A press elsewhere closes it.
- */
-export function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (made: CalendarEvent) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: (said: { title: string; into: string }) => void }) {
-  const self = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = self.current;
-    if (!node || !onDetails) return;
-    const from = document.querySelector('[aria-label="Add an event"]')?.getBoundingClientRect();
-    const over = node.offsetParent?.getBoundingClientRect();
-    if (from && over) node.style.left = `${Math.max(8, Math.min(from.left - over.left, over.width - node.offsetWidth - 8))}px`;
-    growFrom(node, 'left');
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    // The calendar pill's menu opens in a layer of its own: a press there is still inside.
-    const away = (e: PointerEvent) => { if (!self.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('.ui-menu-positioner')) onClose(); };
-    window.addEventListener('pointerdown', away, true);
-    return () => window.removeEventListener('pointerdown', away, true);
-  }, [onClose]);
-  return <div ref={self} className={onDetails ? 'cal-quick-at ui-popover glass' : 'cal-quick-at'}><QuickAdd calendar={calendar} into={into} choices={choices} onAdded={onAdded} onClose={onClose} {...(onDetails ? { onDetails } : {})} /></div>;
-}
-
-function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: (said: { title: string; into: string }) => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (made: CalendarEvent) => void; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const [into, setInto] = useState(first);
-  const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const parsed = text.trim() ? readEvent(text) : null;
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!parsed || busy) return;
-    setBusy(true);
-    const made = await calendar.add(into, draftOf(parsed));
-    setBusy(false);
-    if (made) { setText(''); onAdded(made); }
-  };
-  return (
-    <form className="cal-quick" role="search" aria-label="Quick add" onSubmit={(e) => void submit(e)}>
-      <input ref={field} autoFocus aria-label="Quick add an event" aria-describedby="cal-quick-hint" placeholder="Lunch fri 1pm at Dock 2" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setText(''); onClose(); } }} />
-      {(text.trim() || onDetails) && (
-        <p id="cal-quick-hint" className="cal-quick-hint" role="status" data-ok={parsed ? true : undefined}>
-          {parsed
-            ? <><SaidEvent said={parsed} into={into} choices={choices} onInto={(c) => { setInto(c); field.current?.focus(); }} />{!onDetails && <kbd>↵</kbd>}</>
-            : text.trim() || !onDetails ? 'Add a day or a time, such as “tomorrow 9am” or “fri 2-3pm”.' : 'Say what and when.'}
-        </p>
-      )}
-      {onDetails && (
-        <div className="cal-quick-foot">
-          <button type="button" className="btn" onClick={() => onDetails({ title: text.trim(), into })}>Details…</button>
-          <button type="submit" className="btn primary" disabled={!parsed || busy}>Add</button>
-        </div>
-      )}
-    </form>
-  );
 }

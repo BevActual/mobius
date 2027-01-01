@@ -66,7 +66,8 @@ test('a shortcut can be changed, the old keys stop working, and it can be put ba
   await shell().keyboard.press('Control+Shift+O');
   await expect(launcher()).toBeVisible();
   await shell().keyboard.press('Escape');
-  await openKeyboard();
+  await shell().keyboard.press('Control+,');
+  await goToSection(shell(), 'Keyboard and shortcuts');
   await page().getByRole('button', { name: 'Reset Find apps, pages and commands' }).click();
   await expect(keys('launcher')).toHaveText('Ctrl+K');
   expect((await prefs()).keybindings.launcher).toBe('mod+k');
@@ -161,7 +162,7 @@ test('the launcher opens from the message box too, and starts new things in any 
   await shell().keyboard.press('Control+k');
   await expect(launcher()).toBeFocused();
   await launcher().fill('new document');
-  await expect(shell().getByRole('option', { name: /New document/ })).toBeVisible();
+  await expect(shell().getByRole('option', { name: /^New document/ }).first()).toBeVisible();
   await shell().keyboard.press('Enter');
   await expect(launcher()).toHaveCount(0);
   await expect(shell().locator('.app')).toHaveAttribute('data-app', 'docs');

@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { MAX_SNAPSHOTS, takeSnapshot, plainGeometry, type Band, type Channel } from '../photo-edit';
 import type { AspectId } from '../photo-view';
-import { useHold, useNoSide, useOneBar, useShowPanelTab } from '../../../ui';
+import { useHold, useShowPanelTab } from '../../../ui';
 import { placedFor } from '../photo-file';
 import { HOLD_ALSO, type Tab, ALL_KEY, GROUPS_KEY } from './parts';
 import type { PhotoViewGiven } from './later';
@@ -23,13 +23,9 @@ export function usePhotoState(w: PhotoViewGiven) {
   const [split, setSplit] = useState(0.5);
   const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState('');
-  // The toolbar's Adjust, Filters and Crop bring the right panel's Adjust tab forward, opening the panel if it is shut.
-  const one = useOneBar();
-  // With no side bar the panel is a card over the photo's surround, with the settings used most; the rest is one press away.
-  const noSide = useNoSide();
   const [allSettings, setAll] = useState(() => { try { return window.localStorage.getItem(ALL_KEY) === '1'; } catch { return false; } });
   const setAllSettings = (on: boolean) => { setAll(on); try { window.localStorage.setItem(ALL_KEY, on ? '1' : '0'); } catch { /* Not kept. */ } };
-  const few = noSide && !allSettings;
+  const few = !allSettings;
   const [exportOpen, setExportOpen] = useState(false);
   const [choosingCopy, setChoosingCopy] = useState(false);
   const showPanel = useShowPanelTab();
@@ -56,7 +52,7 @@ export function usePhotoState(w: PhotoViewGiven) {
   // The snapshot whose name is being typed in Snapshots (a new one at once, as Lightroom asks for its name).
   const [naming, setNaming] = useState<number | null>(null);
   useEffect(() => setNaming(null), [open?.path]);
-  const snapshot = () => { if ((edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS) return; photos.change(takeSnapshot(edits, '', Date.now())); setNaming(edits.snapshots?.length ?? 0); if (noSide) { setTab('snapshots'); showPanel('adjust'); } else showPanel('snapshots'); };
+  const snapshot = () => { if ((edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS) return; photos.change(takeSnapshot(edits, '', Date.now())); setNaming(edits.snapshots?.length ?? 0); setTab('snapshots'); showPanel('adjust'); };
   const geometry = edits.geometry ?? plainGeometry();
   const albumName = open?.path.split('/')[0] ?? '';
   // The pictures placed over this photo, read from its album as they are added.
@@ -80,7 +76,7 @@ export function usePhotoState(w: PhotoViewGiven) {
   const [channel, setChannel] = useState<Channel>('rgb');
   return {
     shown, frame, img, setImg, placed, hold, before, comparing, setComparing, split, setSplit, beforeCanvas, busy,
-    setBusy, one, noSide, few, setAllSettings, exportOpen, setExportOpen, choosingCopy, setChoosingCopy, showPanel, tab, setTab, aspect, setAspect,
+    setBusy, few, setAllSettings, exportOpen, setExportOpen, choosingCopy, setChoosingCopy, showPanel, tab, setTab, aspect, setAspect,
     zoomed, setZoomed, bins, setBins, clip, setClip, clipped, setClipped, clipCanvas, picking, setPicking, tiles,
     setTiles, closed, toggleSection, open, edits, naming, setNaming, snapshot, geometry, albumName, cropping,
     retouching, brush, setBrush, paint, setPaint, band, setBand, channel, setChannel,

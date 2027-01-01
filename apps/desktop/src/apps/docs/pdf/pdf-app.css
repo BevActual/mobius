@@ -7,7 +7,6 @@
 .pdf-hint { color: var(--ink); }
 .pdf-note { color: var(--ink); max-width: 50ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-problem { margin: var(--sp-2) var(--sp-3) 0; color: var(--danger, #b3261e); font-size: var(--fs-sm); }
-.pdf-zoom { min-width: 44px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .pdf-find { position: absolute; top: 36px; right: var(--sp-4); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); }
 .pdf-find input { width: 220px; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
 .pdf-found { min-width: 64px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }

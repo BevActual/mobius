@@ -24,7 +24,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[]): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_DOWNLOADS_DIR: downloads, MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_DOWNLOADS_DIR: downloads, MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -54,7 +54,7 @@ const closeSettings = async () => {
 };
 
 test('a notice appears when the agent needs you, and again when it finishes, without saying what was asked', async () => {
-  await start([callsTool('browser-tabs'), says(['Done now.'])]);
+  await start([callsTool('browser-tabs', {}), says(['Done now.'])]);
   await say('please list my tabs');
   await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('Done now.');
@@ -65,7 +65,7 @@ test('a notice appears when the agent needs you, and again when it finishes, wit
 });
 
 test('each kind of alert can be turned off, and sounds can be muted', async () => {
-  await start([callsTool('browser-tabs'), says(['One.']), says(['Two.'])]);
+  await start([callsTool('browser-tabs', {}), says(['One.']), says(['Two.'])]);
   await openPage('Notifications', 'Alerts');
   await page().getByRole('switch', { name: 'When it needs you' }).uncheck();
   await openPage('Notifications', 'Sounds');
@@ -94,7 +94,7 @@ test('a finished download is announced ', { tag: '@shell', annotation: { type: '
 });
 
 test('keeping the computer awake follows the setting and the work', { tag: '@shell', annotation: { type: 'needs the shell', description: "keeping the computer awake is the shell's" } }, async () => {
-  await start([callsTool('browser-tabs'), says(['Done ', 'slowly ', 'now.'], 700)]);
+  await start([callsTool('browser-tabs', {}), says(['Done ', 'slowly ', 'now.'], 700)]);
   expect(await awake()).toBe(false);
   await openPage('General');
   await choose(page(), 'Keep the computer awake while working', 'Always');

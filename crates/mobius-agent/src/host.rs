@@ -83,6 +83,10 @@ pub struct Waiting {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub earlier: bool,
+    /// One yes lets Mobius use this site until the task ends, not for this one step alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub for_job: bool,
 }
 
 /// A question the model put to the person, still open.
@@ -740,7 +744,7 @@ impl Host {
                     return None;
                 }
                 let (request_id, call) = (a.turn.parked_request()?, a.turn.parked_call()?);
-                Some(Waiting { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only: a.turn.parked_once_only(), origin: a.turn.parked_origin().map(str::to_owned), earlier: a.turn.parked_earlier() })
+                Some(Waiting { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only: a.turn.parked_once_only(), origin: a.turn.parked_origin().map(str::to_owned), earlier: a.turn.parked_earlier(), for_job: a.turn.parked_for_job() })
             })
             .collect()
     }

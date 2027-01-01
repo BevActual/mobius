@@ -57,7 +57,6 @@ export function useOpenComments(app: string) {
   return open;
 }
 
-const BUBBLE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z" /></svg>;
 
 /*
  * Mobius's open suggestions on the page an app shows (Docs, Notes: the changes of its last turn still to answer). They
@@ -83,20 +82,7 @@ export function usePublishSuggestions(app: string | null, count: number): void {
   useEffect(() => () => { if (app) publishSuggestions(app, 0); }, [app]);
 }
 
-/** The toolbar's comment button: pressed in comment mode, with the count of open threads and Mobius's open
- *  suggestions in this app. */
-export function CommentButton({ on, count, suggestions = 0, onToggle }: { on: boolean; count: number; suggestions?: number; onToggle: () => void }) {
-  const all = count + suggestions;
-  const said = [count > 0 && (count === 1 ? '1 comment' : `${count} comments`), suggestions > 0 && (suggestions === 1 ? '1 suggestion' : `${suggestions} suggestions`)].filter(Boolean).join(' and ');
-  return (
-    <button type="button" className="strip-btn comment-toggle" data-comment-toggle data-priority="low" data-keys="C" aria-pressed={on} aria-label="Comments" title={on ? 'Leave comment mode (C)' : said ? `Comments: ${said} open (C)` : 'Comment on anything here (C)'} onClick={onToggle}>
-      {BUBBLE}
-      {all > 0 && <span className="comment-badge" aria-label={`${said} open`}>{all}</span>}
-    </button>
-  );
-}
-
-const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .context-strip, .app-side, [role="tablist"], dialog';
+const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .app-side, [role="tablist"], dialog';
 
 /** What a click or the pointer is on: the nearest object with an id of its own, else the element itself. */
 function objectAt(target: Element, stage: Element): { element: Element; anchor: CommentAnchor; context: string } | null {

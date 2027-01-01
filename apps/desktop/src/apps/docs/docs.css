@@ -18,25 +18,7 @@
 .doc-meta-count[data-goal="met"] { color: var(--ink); }
 
 /* The toolbar on the frame: the style as a small menu button, then flat groups split by a hairline, as Mail's. */
-.doc-bar { gap: var(--sp-2); }
-.doc-bar-group { display: inline-flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
-.doc-bar > :not(.doc-bar-group) { flex-shrink: 0; }
-.doc-bar-group:not(:has(> :not([data-dropped]))) { display: none; }
-.doc-bar-group + .doc-bar-group { padding-left: var(--sp-2); border-left: 1px solid var(--line); }
-.doc-bar .strip-btn { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
-.doc-bar .strip-btn:hover { background: var(--soft); color: var(--ink); }
-.doc-bar .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.doc-bar .strip-btn :is(b, i, u) { font-size: var(--fs-md); font-family: inherit; }
-.doc-bar-style { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); margin-right: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: var(--fs-sm); }
-.doc-bar-style:hover { background: var(--hover); }
-.doc-bar-style[aria-expanded="true"] { background: var(--sel); }
-.doc-bar-font span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-bar-size { min-width: 3.4em; }
-.doc-bar-colour { position: relative; flex-direction: column; gap: 1px; }
-.doc-colour-a { font-weight: var(--fw-semibold); line-height: 1; }
-.doc-colour-bar { width: 14px; height: 3px; border-radius: 1px; }
 .doc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-small); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
-.doc-bar-style svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; opacity: 0.7; }
 
 /* The canvas and the paper (the wiki's page, off the frame). */
 .doc-editor .doc-body { background: color-mix(in srgb, var(--panel) 80%, var(--bg)); }
@@ -172,7 +154,6 @@
 .doc-editor .doc-count-btn { margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: default; }
 .doc-editor .doc-count-btn:hover { background: var(--soft); }
 
-
 /* The typeface: the app's sans-serif by default, as Notes and Pages' blank document; serif when chosen in the Docs menu, headings
    and body both, so the two are paired on purpose. Tables and code keep their own. Both at the reading size. */
 .doc-editor .doc-page, .doc-editor .doc-page :is(h1, h2, h3) { font-family: var(--font, system-ui), sans-serif; }
@@ -220,9 +201,6 @@
    words are ink, underlined, on a faint fill; removed words stay, struck through in grey. */
 .doc-page ins.doc-suggest-add { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 2px; color: var(--ink); }
 .doc-page del.doc-suggest-del { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
-/* The mode's name in the tool row: muted while Editing, ink when it changes how the page behaves. */
-.doc-bar .doc-bar-mode { color: var(--muted); }
-.doc-bar .doc-bar-mode[data-mode="suggesting"], .doc-bar .doc-bar-mode[data-mode="viewing"] { color: var(--ink); }
 /* Page setup: a name over each choice. */
 .doc-setup { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .doc-setup-name { font-size: var(--fs-sm); color: var(--muted); }
@@ -272,10 +250,6 @@
 .doc-symbol { height: 36px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: 18px; line-height: 1; }
 .doc-symbol:hover, .doc-symbol:focus-visible { background: var(--soft); }
 .doc-symbols-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-
-/* The Picture tab: what the chosen picture shows, as its description (alt text). */
-.doc-bar-alt { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
-.doc-bar-alt input { width: 18rem; height: calc(var(--hit-min) - 4px); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--field, transparent); color: var(--ink); font: inherit; }
 
 /* Footnotes: the number raised in the text; the notes at the end under a short rule, each after its number. Knowledge's
    sources draw their own way (knowledge.css). */

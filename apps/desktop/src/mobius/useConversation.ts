@@ -40,7 +40,7 @@ export interface Conversation {
   edit(): Promise<{ text: string } | { error: string }>;
   /** What a tool call returned, read from the saved conversation. */
   toolDetails(callId: string): Promise<{ result: ReturnType<typeof findToolResult>; arguments: unknown }>;
-  /** A new, empty conversation, for the bot you are talking to or the one named. */
+  /** A new, empty conversation, with Mobius or the agent named. */
   newConversation(bot?: string): void;
   /** Switch to a new, empty conversation even before the open one has loaded. For start-up. */
   startFresh(bot?: string): void;
@@ -287,14 +287,14 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   const isSending = useCallback(() => sending.current !== null && sending.current === active.current, []);
 
   const newConversation = useCallback((forBot?: string) => {
-    const target = typeof forBot === 'string' ? forBot : botRef.current;
+    const target = typeof forBot === 'string' ? forBot : MAIN_BOT_ID;
     // An empty conversation of the same bot is already a fresh start.
     if (state.items.length === 0 && !state.busy && target === botRef.current) return;
     open(newId(target));
   }, [state.items.length, state.busy, open]);
 
   const startFresh = useCallback((forBot?: string) => {
-    open(newId(forBot ?? botRef.current));
+    open(newId(forBot ?? MAIN_BOT_ID));
   }, [open]);
 
   const assign = useCallback(async (text: string, context: ContextItem[], app: string, { bot, ...options }: { ask?: boolean; tools?: readonly string[]; bot?: string } = {}): Promise<{ id: string } | { error: string }> => {

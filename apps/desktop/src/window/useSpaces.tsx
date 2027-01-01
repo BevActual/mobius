@@ -7,9 +7,7 @@ import { followed as spaceFollowed, moved as spaceMoved } from './spaces/space-f
 import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
 import { type WorkProject, followed as workFollowed, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
 import { useWays } from './spaces/useWays';
-import { loadBar } from '../ui/toolbarTabs';
-import { MOVED_KEY, SPACE_KEY, WORK_WINDOW } from './parts';
-import { deskOn, useDeskOn } from './desk/desk-on';
+import { SPACE_KEY, WORK_WINDOW } from './parts';
 import { thingOf as deskThing } from './desk/desk-view';
 import type { WithHandedWork } from './useHandedWork';
 
@@ -20,7 +18,7 @@ export function useSpaces(w: WithHandedWork) {
   } = w;
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
-  // Projects, as the list of open work at the left groups its tabs.
+  // Projects, as the Desk groups what is open.
   const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}), ...(p.items ? { items: p.items } : {}) })), [projects.list]);
   // A space that has gone (its project deleted) is Everything again.
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
@@ -28,10 +26,10 @@ export function useSpaces(w: WithHandedWork) {
   // So is a new thing in a tab that only held what the app had opened by itself, or nothing.
   const knownWork = useRef<Map<string, { key: string; loose: boolean }> | null>(null);
   useEffect(() => {
-    const were = knownWork.current, bar = loadBar();
+    const were = knownWork.current;
     knownWork.current = new Map(work.tabs.map((t) => [t.id, { key: deskThing(t).key, loose: !t.ref || !!t.passing }]));
-    if (!were || !space || (!deskOn() && (!bar.work || bar.workAt !== 'left'))) return;
-    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(deskOn() && t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
+    if (!were || !space) return;
+    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
     const next = workJoined(work, known, space, workProjects);
     if (next !== work) setWork(next);
   }, [work, space, workProjects]);
@@ -41,9 +39,6 @@ export function useSpaces(w: WithHandedWork) {
     const tab = work.tabs.find((t) => t.id === work.active);
     if (tab && space && workProjectOf(tab, workProjects) === space) lastInSpace.current[space] = tab.id;
   }, [work, space, workProjects]);
-  // The Projects app is retired (its projects are spaces): Home says once where its parts went, until Got it.
-  const [movedSeen, setMovedSeen] = useState(() => { try { return localStorage.getItem(MOVED_KEY) === '1'; } catch { return true; } });
-  const seeMoved = () => { setMovedSeen(true); try { localStorage.setItem(MOVED_KEY, '1'); } catch { /* shown again next start */ } };
   const chooseSpace = (id: string) => {
     setSpaceChosen(id);
     try { localStorage.setItem(SPACE_KEY, id); } catch { /* kept while Mobius is open */ }
@@ -52,7 +47,7 @@ export function useSpaces(w: WithHandedWork) {
   };
   // With the Desk on, the space goes with the thing: one opened or chosen that another space holds is that space's, so the
   // way back leads to where it is kept.
-  const deskNow = useDeskOn() && !WORK_WINDOW;
+  const deskNow = !WORK_WINDOW;
   const followed = useRef(work.active);
   useEffect(() => {
     if (followed.current === work.active) return;
@@ -90,8 +85,6 @@ export function useSpaces(w: WithHandedWork) {
     if (made) { spaceWanted.current = null; chooseSpace(made.id); }
   }, [projects.list]); // eslint-disable-line react-hooks/exhaustive-deps
   const makeSpace = async (name: string) => {
-    // Someone making spaces knows them: the note about where Projects went is not for them.
-    seeMoved();
     spaceWanted.current = { name, had: new Set(projects.list.map((p) => p.id)) };
     const ok = await projects.create(name);
     if (!ok) spaceWanted.current = null;
@@ -167,13 +160,13 @@ export function useSpaces(w: WithHandedWork) {
   // An event made from a message or a note while a space shows is the space's too, whichever calendar it went in.
   useEffect(() => {
     const event = (e: Event) => (e as CustomEvent<CalendarEvent>).detail;
-    const made = (e: Event) => { if (space && deskOn()) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
+    const made = (e: Event) => { if (space) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
     const gone = (e: Event) => { for (const p of projects.list) for (const i of p.items ?? []) if (i.app === 'calendar' && i.ref === JSON.stringify(eventTarget(event(e)))) void projects.removeItem(p.id, i.id); };
     window.addEventListener(EVENT_MADE, made);
     window.addEventListener(EVENT_GONE, gone);
     return () => { window.removeEventListener(EVENT_MADE, made); window.removeEventListener(EVENT_GONE, gone); };
   }, [space, projects]);
-  // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
+  // A chat with Mobius not begun yet, on the Desk or beside the space's work: its first message makes it the space's
   // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
   const shownWork = work.tabs.find((t) => t.id === work.active);
   const spaceWork = app === 'agent' || !shownWork || workInSpace([shownWork], workProjects, space, null).length > 0;
@@ -182,7 +175,7 @@ export function useSpaces(w: WithHandedWork) {
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   return {
-    pageIcons, workProjects, space, movedSeen, seeMoved, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
+    pageIcons, workProjects, space, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
     setWorkGroup, spaceNow, spaceInfo, ways, listSpace, spaceChat, spaceKept, workListed, workMarks,
   };
 }

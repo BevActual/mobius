@@ -20,7 +20,7 @@ export const MODES: readonly ModeInfo[] = [
   {
     id: 'manual', name: 'Ask me first', hint: 'Mobius asks before every step',
     greeting: 'Mobius asks before it uses a tool.',
-    help: 'Mobius asks before it uses each tool, and you can choose to always allow one. Running commands, deleting files, reading secrets and clicking or typing on a web page are asked about every time.',
+    help: 'Mobius asks before it uses each tool, and you can choose to always allow one. Running commands, deleting files, reading secrets and what a website sends, pays or agrees to are asked about every time; filling in a website, once for the site and the task.',
   },
   {
     id: 'propose', name: 'Show me first', hint: 'You see each change, then keep it or not',

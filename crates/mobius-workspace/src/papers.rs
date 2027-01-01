@@ -9,9 +9,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use chrono::NaiveDate;
 use citationberg::json::Item;
 use citationberg::taxonomy::Locator;
 use citationberg::{FontStyle, FontVariant, FontWeight, IndependentStyle, Locale, LocaleFile, TextDecoration, VerticalAlign};
+mod bibtex;
+
 use hayagriva::{BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Formatting, LocatorPayload, SpecificLocator};
 use serde_json::{Map, Value, json};
 
@@ -23,6 +26,8 @@ const FILE: &str = "library.json";
 /// The most papers one library holds, and the largest file read into it.
 const MAX_PAPERS: usize = 20_000;
 pub const MAX_IMPORT: usize = 16 << 20;
+/// How long a paper that was looked up is not asked about again. A paper can be withdrawn years later.
+const SEEN_DAYS: i64 = 90;
 
 /// The styles offered, first the one a new document starts with: its word in the file, its name, and its file at the
 /// Citation Style Language project. Styles that cite in footnotes are not offered: a citation here stands in the text.
@@ -427,6 +432,52 @@ impl Papers {
         })
     }
 
+    /// What a document cites that is not in the library, and what is in it and was not looked up lately, by key, each once
+    /// and in the document's order. A web page has no record to look up.
+    pub fn to_look_up(&self, markdown: &str, today: NaiveDate) -> Res<(Vec<String>, Vec<String>)> {
+        let mut keys: Vec<String> = vec![];
+        for key in cites_in(markdown).iter().flat_map(|r| parts(&markdown[r.start + 1..r.end - 1])).map(|p| p.key) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        if keys.is_empty() {
+            return Ok((vec![], vec![]));
+        }
+        let all = self.read()?;
+        let (mut missing, mut unseen) = (vec![], vec![]);
+        for key in keys {
+            let Some(paper) = all.iter().find(|p| p.get("id").and_then(Value::as_str) == Some(&key)) else {
+                missing.push(key);
+                continue;
+            };
+            let seen = paper.get("custom").and_then(|c| c["seen"].as_str()?.parse::<NaiveDate>().ok()).is_some_and(|d| (today - d).num_days() < SEEN_DAYS);
+            let page = paper.get("type").and_then(Value::as_str) == Some("webpage") && !paper.contains_key("DOI");
+            if !seen && !page {
+                unseen.push(key);
+            }
+        }
+        Ok((missing, unseen))
+    }
+
+    /// These papers were looked up on `day`, or the person said to leave them: not asked about again for a while. What
+    /// they say changes nothing else, and an edit to a paper's details clears it. `found`: they were found to be right,
+    /// which a citation's card then says.
+    pub fn looked(&self, ids: &[String], day: NaiveDate, found: bool) -> Res<Value> {
+        self.change(|all| {
+            for paper in all.iter_mut().filter(|p| p.get("id").and_then(Value::as_str).is_some_and(|id| ids.iter().any(|i| i == id))) {
+                let own = paper.entry("custom").or_insert_with(|| json!({}));
+                if own.is_object() {
+                    own["seen"] = json!(day.to_string());
+                    if found {
+                        own["found"] = json!(true);
+                    }
+                }
+            }
+            Ok(json!({ "ok": true }))
+        })
+    }
+
     pub fn remove(&self, id: &str) -> Res<Value> {
         self.change(|all| {
             let before = all.len();
@@ -499,7 +550,12 @@ fn put(all: &mut Vec<Map<String, Value>>, mut paper: Map<String, Value>, key: Op
     };
     if let Some(at) = all.iter().position(same) {
         if let Some(file) = paper.remove("custom") {
-            all[at].insert("custom".into(), file);
+            let had = all[at].insert("custom".into(), file);
+            for key in ["seen", "found"] {
+                if let Some(kept) = had.as_ref().and_then(|c| c.get(key)) {
+                    all[at]["custom"][key] = kept.clone();
+                }
+            }
         }
         return Ok((Value::Object(all[at].clone()), false));
     }

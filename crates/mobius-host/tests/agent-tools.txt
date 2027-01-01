@@ -3,8 +3,9 @@
 browser.tabs
 browser.open
 browser.read
-browser.click
-browser.type
+browser.look
+browser.act
+browser.commit
 files.list
 files.read
 files.search
@@ -25,6 +26,7 @@ contacts.save
 health.foods
 health.log
 health.days
+maps.find
 photos.edit
 canvas.read
 canvas.add_layers

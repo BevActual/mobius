@@ -110,6 +110,13 @@ describe('the region around a cell', () => {
     expect(regionAround(v, 1, 1)).toEqual({ r0: 0, c0: 0, r1: 2, c1: 3 });
     expect(regionAround(v, 4, 0)).toEqual({ r0: 4, c0: 0, r1: 4, c1: 0 });
     expect(regionAround(v, 3, 3)).toBeNull();
+    // Reached only round a corner, by way of a column further out.
+    expect(regionAround([['a', '', ''], ['', 'b', ''], ['', '', 'c'], ['', 'd', ''], ['e', '', '']], 0, 0)).toEqual({ r0: 0, c0: 0, r1: 4, c1: 2 });
+    // A table of 50,000 rows, each row of which once looked down the whole of it again.
+    const long = Array.from({ length: 50_000 }, (_, i) => [String(i), 'x', '']);
+    const from = performance.now();
+    expect(regionAround(long, 10, 0)).toEqual({ r0: 0, c0: 0, r1: 49_999, c1: 1 });
+    expect(performance.now() - from).toBeLessThan(1000);
   });
 });
 

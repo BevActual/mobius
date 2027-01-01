@@ -69,7 +69,7 @@ test('a card shows its address and photo, and an edit changes only its own lines
   await expect.poll(() => cardView.locator('img.ct-avatar').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(96);
   await shot('contacts-card.png');
 
-  await bar().getByRole('button', { name: 'Edit' }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Edit' }).click();
   const form = app().getByRole('form', { name: 'Edit Priya Raman' });
   await form.getByRole('textbox', { name: 'Job title' }).fill('Head of parts');
   await form.getByRole('button', { name: 'Add phone' }).click();
@@ -183,7 +183,7 @@ test('a nickname, an anniversary and related people are kept, and people you wri
 
   // Nickname, anniversary and a related person, written as a phone's vCard reads them.
   await people().getByRole('option', { name: /Priya Raman/ }).click();
-  await bar().getByRole('button', { name: 'Edit' }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Edit' }).click();
   const form = app().getByRole('form', { name: 'Edit Priya Raman' });
   await form.getByRole('textbox', { name: 'Nickname' }).fill('Pri');
   await form.getByRole('combobox', { name: 'Anniversary month' }).selectOption({ label: new Date(2000, 5, 1).toLocaleDateString(undefined, { month: 'long' }) });
@@ -290,13 +290,9 @@ test('Call hands the number to the computer’s own app for calls, from a card a
 test('Mobius can be asked about the person whose card is open, and is told of the card but not the phone number', async () => {
   await start();
   await people().getByRole('option', { name: /Priya Raman/ }).click();
-  // The window's buttons are white over the picture, never over Mobius's panel, where they could not be seen.
-  const white = () => shell().getByRole('button', { name: 'Minimize' }).evaluate((b) => getComputedStyle(b).color === 'rgb(255, 255, 255)');
-  expect(await white()).toBe(false);
   // The panel is open at first: Ask closes it, then opens its own box.
   await shell().locator('.one-ask').click();
   await expect(shell().locator('.one-ask')).toHaveAccessibleName('Ask Mobius');
-  await expect.poll(white).toBe(true);
   await shell().locator('.one-ask').click();
   await expect(shell().getByRole('button', { name: 'Catch me up on Priya Raman' }).first()).toBeVisible();
   await shot('contacts-ask.png');

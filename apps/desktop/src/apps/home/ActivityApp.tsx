@@ -11,7 +11,7 @@ import { Turns, turnOfLine } from '../../review/Rewind';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { relativeTime } from '../../common/time/relative-time';
 import { dateTimeLabel, longDateLabel, timeLabel } from '../../common/time/dates';
-import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from '../../ui';
+import { AppSidebar, SidebarRow, SidebarSection, type ViewChoice } from '../../ui';
 import './activity.css';
 
 /** How many log entries the page reads: about a week of ordinary use. */
@@ -228,7 +228,6 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const { place, who } = feed;
   const picked: Picked = feed.picked ?? (active && conversations.some((c) => c.id === active) ? { kind: 'conversation', id: active } : null);
   const needs = place === 'needs';
-  const one = useOneBar();
   const lead = place === 'today' || needs;
   const shown = needs ? [] : feed.items.filter((i) => inPlace(i, place, now) && byWho(i, who));
   const days = byDay(shown, now);
@@ -247,7 +246,6 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const [title, line] = PLACE_EMPTY[place] ?? [`Nothing in ${appName(place.slice(4) as AppId)}`, 'Nothing has happened here yet.'];
   return (
     <section className="act-page" aria-label="Activity">
-      {!needs && !one && <ToolbarControls label="Who"><ViewSwitch label="Who did it" views={WHO_VIEWS} value={who} onChange={feed.setWho} /></ToolbarControls>}
       <div className="act-scroll">
         {lead && convo('Needs you', board.needsYou)}
         {lead && convo('Running', board.running)}

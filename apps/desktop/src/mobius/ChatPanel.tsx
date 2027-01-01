@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { pageIn } from '../common/basics/motion';
 import { TRY_ANOTHER_ASK } from '../review/ReviewBar';
-import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from '../common/work/actions';
+import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, siteAsk, toolTarget } from '../common/work/actions';
 import type { HubTarget } from '../common/work/search-hub';
 import { APPS } from '../apps';
 import { stepTag } from './step-access';
@@ -13,7 +13,6 @@ import { answerTitle, goesInto, useIn } from '../common/between/handing';
 import { unsureClaims, withoutMarks, withoutToolTags } from '../common/pages/markdown';
 import { ReviewStrip, TurnHistory } from '../review/ReviewStrip';
 import { splitContext, splitSteps, type AgentConfigureRequest, type AgentResult, type AgentSettings, type ContextItem, type ConversationInfo, type AnswerFor, type EffortChoice, FOR_THIS_QUESTION, type TodoItem } from '@mobius/shared';
-import { useOneBar } from '../ui';
 import { Composer, type SendOptions } from '../composer/Composer';
 import { MailSources } from '../apps/mail/MailPlan';
 import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
@@ -30,7 +29,7 @@ import { ComparedAnswer } from '../common/made/MadeCompared';
 import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
+import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
 import { useShownOnce } from './shown-once';
@@ -41,6 +40,7 @@ import { useListeningSlow } from '../common/basics/hearing-here';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from '../settings/ProviderKeys';
 import { SignInForTask } from './SignIn';
+import { SiteCard } from './SiteCard';
 import { FilmPlanCard } from '../apps/video/FilmPlan';
 import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
@@ -363,6 +363,7 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
     }
   };
   const shownArgs = describeArguments(item.args);
+  const site = siteAsk(item.name, item.args, item.forJob === true);
   // What a screen reader says for the step: the words shown, never the tool's own name.
   const spoken = (item.status === 'done' ? pastAction(item.name, item.args) : null) ?? plainAction(item.name, item.args);
   const respond = async (approve: boolean, duration: AnswerFor) => {
@@ -417,7 +418,10 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
         <Countdown until={item.countdownUntil} what={plainUse(item.name, item.args)} sending={sending} onStop={() => void respond(false, 'once')} onGo={() => void respond(true, 'once')} />
       )}
       {problem && item.countdownUntil !== undefined && <p className="field-error" role="alert">{problem}</p>}
-      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && (
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && site && (
+        <SiteCard ask={site} tool={item.name} forJob={item.forJob === true} args={shownArgs} first={previewArguments(item.name, item.args)?.text ?? ''} sending={sending} problem={problem} onAnswer={(yes) => void respond(yes, 'once')} />
+      )}
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && !site && (
         <div className="approval" role="group" aria-label={`Approval needed: ${item.name}`} data-final={finalNote(item.name) ? 'true' : undefined}>
           <p className="approval-head">Needs you</p>
           {item.origin && (item.earlier
@@ -443,14 +447,14 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             );
           })()}
           {finalNote(item.name) && <p className="approval-final">{finalNote(item.name)}</p>}
-          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Clicking, typing or signing in on a site still asks.</p>}
+          {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <p className="approval-scope">Allow for this question lets Mobius search and read web pages until it has answered this message. Filling in or signing in on a site still asks.</p>}
           {/* Quiet choices on the left, the one that goes ahead in ink on the right (Instrument, the Asking state). */}
           <div className="approval-actions">
             <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(false, 'once')}>Decline</button>
             {item.onceOnly || finalVerb(item.name) ? null : <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'always')}>Always allow</button>}
             {/* Reading the web: one yes covers the rest of this question, so Research asks once, not at every search. */}
             {!item.onceOnly && FOR_THIS_QUESTION.includes(item.name) && <button type="button" className="btn approval-quiet" disabled={sending} onClick={() => void respond(true, 'turn')}
-              title="Mobius may search and read web pages without asking until it has answered this message. Clicking, typing or signing in on a site still asks.">Allow for this question</button>}
+              title="Mobius may search and read web pages without asking until it has answered this message. Filling in or signing in on a site still asks.">Allow for this question</button>}
             {/* Named by what it does when that can't be undone ("Send"); its full name still says it allows it once. */}
             <button type="button" className="btn primary approval-go" disabled={sending} onClick={() => void respond(true, 'once')}>{finalVerb(item.name) ? <><span className="sr-only">Allow once: </span>{finalVerb(item.name)}</> : 'Allow once'}</button>
           </div>
@@ -478,8 +482,6 @@ export interface ChatPanelProps {
   onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
-  /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
-  take?: { label: string; n: number } | null;
   /** Opens what a finished tool made or changed (a task list, a note, a sheet). */
   onOpenItem?: (target: HubTarget) => void;
   state: ConversationState;
@@ -529,14 +531,10 @@ export interface ChatPanelProps {
   beside?: { path: string; label: string } | null;
   /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
   mark?: ReactNode;
-  /** Home: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
-  home?: (starters: ReactNode) => ReactNode;
   /** The open app's own card above the conversation (Get to zero in Mail). */
   appCard?: ReactNode;
   /** Open one email in Mail, from the rows under an answer about the mail. */
   onOpenMail?: (id: string) => void;
-  /** The app the panel sits beside, for the line under its title ("In Notes"). */
-  place?: string;
   /** Put the panel away. */
   onHide?: () => void;
   /** The floating Mobius: the chat in a small window of its own. */
@@ -552,8 +550,6 @@ export interface ChatPanelProps {
   spaceRules?: { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> } | null;
   /** Before the title: the app switcher, when the panel takes the sidebar. */
   lead?: ReactNode;
-  /** In the sidebar: "In Notes" opens the app switcher. */
-  onPlace?: () => void;
   /** More for the All chats menu (Float Mobius). */
   menuItems?: Array<{ label: string; onSelect: () => void }>;
   /** Under the head: the page's controls, when the panel takes the sidebar. */
@@ -641,7 +637,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, onHide, onPopOut, lead, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
   const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
   const shownThread = useRef({ id: state.conversation, begun: true });
@@ -652,7 +648,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [state.conversation, state.items.length, conversations]);
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const preferences = usePreferences();
-  const one = useOneBar();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
@@ -784,13 +779,20 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     const problem = await onRetry();
     if (problem) setActionProblem(problem);
   };
+  /** Words put in the box for the person to finish: an app's steps with them stay behind, and go along when they are sent. */
+  const [stepsFor, setStepsFor] = useState<{ box: string; steps: string } | null>(null);
+  const putWords = (text: string) => {
+    const { shown, steps } = splitSteps(text);
+    setDraft(shown);
+    setStepsFor(steps ? { box: shown, steps } : null);
+  };
   const edit = async () => {
     setActionProblem(null);
     const back = await onEdit();
     if ('error' in back) setActionProblem(back.error);
     else {
       const parts = splitContext(back.text);
-      setDraft(parts.text);
+      putWords(parts.text);
       setContext(parts.items);
       queueMicrotask(() => field.current?.focus());
     }
@@ -801,9 +803,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const configured = settings?.configured ?? false;
   // No model yet, or the saved one could not be set up: the model choice, never "Connecting…" that does not end.
   const needsSetup = settings !== null && !configured && (!settings.baseUrl || settings.setupFailed === true);
-  // Home keeps its day and its apps with no model: they work without one, and its Get started card offers the choice.
-  const homeWithout = needsSetup && variant === 'full' && !!home && state.items.length === 0;
-  const showSettings = settings !== null && needsSetup && !homeWithout;
+  const showSettings = settings !== null && needsSetup;
   const canType = configured && coreReady;
   // A time above the first message, and above any sent more than fifteen minutes after the one before.
   const stamps = new Set<string>();
@@ -824,16 +824,17 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const here = hereOf(surface);
   // The Asking state: a question waits, so what you type in the message box answers it.
   const openQuestion = state.items.find((item): item is Extract<Item, { kind: 'question' }> => item.kind === 'question' && item.status === 'open');
+  const [signInAsked, setSignInAsked] = useState(false);
   // The resting panel's Actions list: an app's own actions go in first (Mail's Get to zero), then the ideas.
   const [appSlot, setAppSlot] = useState<HTMLDivElement | null>(null);
-  const resting = state.items.length === 0 && configured && !home && variant === 'panel';
+  const resting = state.items.length === 0 && configured && variant === 'panel';
   // The Glance and Result slots: Glance at the top of the resting panel and after a result; Result under the last
   // reply once the turn is done. One host element each, placed where the panel is now (null when there is no place).
   const [glanceSlot, setGlanceSlot] = useState<HTMLDivElement | null>(null);
   const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
   // A turn that finished on its changes (Plan my day) has its calls after its reply: it is done too, so Mail's Triage
   // still follows it.
-  const done = variant === 'panel' && !home && settled && endedWithReply(state.items);
+  const done = variant === 'panel' && settled && endedWithReply(state.items);
   // Once a turn is done the app's own actions follow its reply too, so another app's work waiting for Keep never hides
   // them (Plan my day, then Mail's Triage).
   const actionsHere = resting || done ? appSlot : null;
@@ -893,11 +894,11 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    // Once each: a panel made again later (back on the Desk) is not handed what the last one already took.
     if (!incoming || incoming.token === taken) return;
     taken = incoming.token;
     const { item, text } = incoming;
-    if (text !== undefined) setDraft(text);
+    if (text !== undefined) putWords(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
     queueMicrotask(() => field.current?.focus());
   }, [incoming]);
@@ -914,7 +915,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   return (
     <TurnStepsContext.Provider value={turnSteps}>
     <Shell variant={variant} empty={state.items.length === 0}>
-      <div className="chat-head" data-lead={lead || onPlace ? true : undefined}>
+      <div className="chat-head" data-lead={lead || variant === 'panel' ? true : undefined}>
         {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
@@ -986,8 +987,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             }}
           >
             {state.items.length === 0 && (
-              (configured || homeWithout) && home ? (
-                <div className="empty" data-desk>{home(null)}</div>
+              configured && variant === 'full' ? (
+                <div className="empty" data-desk />
               ) : configured && variant === 'panel' ? (
                 // Beside an app, never empty: what waits for you, ideas for what is open, then earlier chats.
                 <RestingPanel conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onOpenItem={onOpenItem}
@@ -1067,7 +1068,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ) : item.kind === 'plan' ? (
                 <PlanCard key={item.id} item={item} busy={state.busy} proposal={index === proposalAt} onStart={(text) => onSend(text, [])} onDrive={onDrive} onStop={stopHere} />
-              ) : item.kind === 'question' ? (
+              ) : item.kind === 'question' && item.status === 'open' && asksToSignIn(item) && signInAsked ? null : item.kind === 'question' ? (
                 <QuestionCard key={item.id} item={item} onReply={onReply} />
               ) : item.kind === 'notice' ? (
                 <Fragment key={item.id}>
@@ -1105,7 +1106,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               <WorkingIndicator state={state} onStop={stopHere} />
             )}
           </div>
-          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])} />
+          <SignInForTask conversation={state.conversation} onShowPage={(tab) => (onShowTab ? onShowTab(tab) : window.mobius.browser.activate(tab))} onSay={(text) => onSend(text, [])}
+            working={state.busy && !openQuestion} onAsked={setSignInAsked} waiting={openQuestion && asksToSignIn(openQuestion) ? { question: openQuestion.question, onReply: (text) => void onReply(openQuestion.callId, text) } : null} />
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}
@@ -1126,7 +1128,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!home && configured && state.items.length === 0} atRest={resting} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={variant === 'full' && configured && state.items.length === 0} atRest={resting} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}
@@ -1136,11 +1138,10 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               onSendNext={sendNextQueued}
             />
           )}
-          {/* On Home the quick starts sit just above the message box, where the hand already is. */}
-          {state.items.length === 0 && configured && home && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
-          {!homeWithout && <Composer
+          {/* In a new thread on the Desk the quick starts sit just above the message box, where the hand already is. */}
+          {state.items.length === 0 && configured && variant === 'full' && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
+          <Composer
             dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
-            tidy={one || variant === 'panel'}
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}
@@ -1155,6 +1156,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             startersIn={state.items.length === 0 ? starterSlot : null}
             startersAs={resting ? 'rows' : 'chips'}
             started={state.items.length > 0 && !(done && reviewed)}
+            stepsFor={stepsFor}
             draft={draft}
             onDraft={setDraft}
             context={context}
@@ -1183,12 +1185,11 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onOpenAbilities={onOpenAbilities}
             fieldRef={field}
             surface={surface}
-            take={take}
             here={hereShown}
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}
             onAnswer={openQuestion ? (text) => { void onReply(openQuestion.callId, text).then((p) => { if (!p) setDraft(''); }); } : undefined}
-          />}
+          />
         </>
       )}
     </Shell>

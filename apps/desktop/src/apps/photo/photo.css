@@ -10,42 +10,11 @@
 .photo-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
 .photo-page svg:where(:not(.empty-state-icon *)) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .photo-page .spacer { flex: 1; }
-
-/* Toolbar: where the photo sits (back to the album and "2 of 5"), Adjust · Filters · Crop as a segmented control, then
-   Show original, Revert and Export. Buttons take the shell's toolbar size; Photo only sets what is its own. */
-.context-strip .photo-tb { white-space: nowrap; }
-.context-strip .photo-tb svg, .context-strip .photo-export svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.context-strip .photo-tb:hover:not(:disabled) { background: var(--sel); }
-.context-strip .photo-tb[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.context-strip .photo-tb:disabled { opacity: 0.4; }
-.context-strip .photo-tb[data-danger] { color: var(--red); background: var(--red-wash); }
-.context-strip .photo-back { flex: none; gap: var(--sp-1); font-weight: var(--fw-medium); }
-.context-strip .photo-back span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.context-strip .photo-meta { flex: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Export is the view's one secondary button: paper, a hairline, ink text. */
-.context-strip .photo-export { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--control-h); padding: 0 var(--sp-3); margin-left: var(--sp-1); border-radius: var(--radius-control); border: var(--hairline-w) solid var(--line); background: var(--paper); color: var(--ink); font-size: var(--fs-md); }
-.context-strip .photo-export:hover:not(:disabled) { background: var(--sel); }
-.context-strip .photo-export:disabled { opacity: 0.4; }
-/* Adjust, Filters and Crop follow the album and count, as Notes' tools follow its title; Revert and Export stay at the end. */
-.ui-toolbar-slot:has(.photo-tabs) { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
-/* Back to the album comes right after the title, as Back does in Mail, not in the middle of the bar. */
-.ui-toolbar-group:has(> .photo-tb-spacer) { flex: 1; }
-.photo-tb-spacer { flex: 1; min-width: 0; }
 /* Controls keep their size, so a short toolbar moves the least used into the ⋯ menu instead of squeezing them. */
-.ui-toolbar-slot:has(.photo-tabs) .ui-toolbar-item > * { flex-shrink: 0; }
-.context-strip .photo-tabs { margin-left: var(--sp-2); display: inline-flex; flex: none; align-items: center; padding: calc(var(--sp-1) / 2); border-radius: var(--radius-control); background: var(--soft); }
-.context-strip .photo-tab { height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-3); border-radius: var(--radius-small); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
-.context-strip .photo-tab:hover { color: var(--ink); background: transparent; }
-.context-strip .photo-tab[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
-.context-strip .photo-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-:is(.context-strip, .photo-over) .photo-zoom { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
-:is(.context-strip, .photo-over) .photo-zoom svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-:is(.context-strip, .photo-over) .photo-zoom svg:last-of-type { width: 16px; height: 16px; }
-:is(.context-strip, .photo-over) .photo-zoom input { width: 96px; }
-
-/* Photo's toolbar controls are separate items, so the shell's toolbar fit moves the least used into the ⋯ menu when
-   room is short. Revert and Export are words; the edit switch never leaves. */
-.context-strip .photo-export svg, .context-strip .photo-revert svg { display: none; }
+:is(.photo-over) .photo-zoom { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
+:is(.photo-over) .photo-zoom svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+:is(.photo-over) .photo-zoom svg:last-of-type { width: 16px; height: 16px; }
+:is(.photo-over) .photo-zoom input { width: 96px; }
 
 /* An album: square pictures on the content surface. While a picture loads its tile is a placeholder, never a spinner. */
 .photo-page .photo-grid { flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: var(--sp-4) var(--sp-4) var(--sp-6); display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 160px), 1fr)); gap: var(--sp-1); align-content: start; }
@@ -232,16 +201,16 @@
 /* The Adjust sliders are the shared Slider (ui/Slider.tsx), held to one row. The toolbar's zoom keeps the same tick on a
    plain track, since it has no origin to fill from. */
 .photo-page .photo-slider { height: var(--row-h); min-height: 0; }
-:is(.context-strip, .photo-over) .photo-zoom input { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: default; }
-:is(.context-strip, .photo-over) .photo-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
+:is(.photo-over) .photo-zoom input { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: default; }
+:is(.photo-over) .photo-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
 /* The thumb is a slim ink tick, like a fader, inside a 24px square that takes the pointer (a transparent border); keyboard
    focus rings that square. */
-:is(.context-strip, .photo-over) .photo-zoom input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 24px; height: 24px; margin-top: -9px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
-:is(.context-strip, .photo-over) .photo-zoom input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ink); }
-:is(.context-strip, .photo-over) .photo-zoom input:focus-visible { outline: none; }
-:is(.context-strip, .photo-over) .photo-zoom input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
-:is(.context-strip, .photo-over) .photo-zoom input::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
-:is(.context-strip, .photo-over) .photo-zoom input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--ink); }
+:is(.photo-over) .photo-zoom input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 24px; height: 24px; margin-top: -9px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
+:is(.photo-over) .photo-zoom input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ink); }
+:is(.photo-over) .photo-zoom input:focus-visible { outline: none; }
+:is(.photo-over) .photo-zoom input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
+:is(.photo-over) .photo-zoom input::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
+:is(.photo-over) .photo-zoom input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--ink); }
 
 /* Buttons in the panel: Auto, the aspect choices, Rotate left, Flip and Reset are secondary buttons; a chosen one has
    the grey fill with ink text. Done is the panel's one primary button. */
@@ -315,15 +284,10 @@
 .photo-keyword-add .ui-field { flex: 1; min-width: 0; }
 
 /* Copy edits: the parts to take, then Copy. */
-.photo-copy { width: calc(var(--sp-4) * 16); }
 .photo-copy-parts { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-2); }
-.photo-copy-note { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 
 /* Export settings, beside Export: format, size, quality. */
-.photo-page .photo-export-more { width: 24px; padding: 0; justify-content: center; }
-.photo-export-options { width: calc(var(--sp-4) * 15); }
 .photo-export-fields { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); }
-.photo-export-options .ui-button { width: 100%; justify-content: center; }
 
 /* The colour mixer's bands (Lightroom's Color Mixer): a row of swatches, the one being changed ringed in ink, a band
    already moved marked with a dot under it. The swatches show the colours themselves, so they are not theme tokens. */
@@ -518,9 +482,6 @@
 .photo-over { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
 .photo-over .photo-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .photo-over > :last-child:not(:first-child) { margin-left: auto; }
-.photo-over-back { display: inline-flex; align-items: center; gap: var(--sp-1); height: 30px; margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-3) 0 var(--sp-1); border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); }
-.photo-over-back:hover { background: var(--sel); }
-.photo-over-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .app[data-one] .photo-page .photo-grid { padding-top: var(--sp-1); }
 .photo-over-end { display: inline-flex; align-items: center; gap: var(--sp-1); }
 /* The page runs up under the bar, so what stands over the photos starts below it. */
@@ -606,7 +567,6 @@
 .photo-card-foot button { height: 26px; margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: 13px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); cursor: default; }
 .photo-card-foot button:hover { background: var(--sel); }
 .photo-card-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 
 /* Its stars, flag, facts, keywords and people stand over the photo's foot when it is pointed at, as the arrows do. */
 .app[data-one] .stage .photo-page .photo-info[data-floats] { left: var(--sp-6); right: var(--sp-6); bottom: var(--sp-6); height: 38px; padding: 0; opacity: 0; pointer-events: none; transition: opacity var(--dur-med) var(--ease); }

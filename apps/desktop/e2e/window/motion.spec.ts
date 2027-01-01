@@ -1,19 +1,26 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch, openSettings, startFixture, type Fixture, type Launched, goToSection } from '../harness';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, openNamed, openSettings, removeTestData, startFixture, type Fixture, type Launched, goToSection } from '../harness';
 import { startModel, type ModelFixture } from '../model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture;
 let mobius: Launched | undefined;
+let userData: string;
 test.beforeEach(async () => {
   fixture = await startFixture();
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-motion-'));
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
   await expect(mobius.shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // The test window is hidden, where nothing animates; this one is watched, so motion runs as it does on screen.
   await mobius.shell.evaluate(() => document.documentElement.setAttribute('data-motion-always', ''));
 });
-test.afterEach(async () => { await mobius?.close(); mobius = undefined; await model.close(); await fixture.close(); });
+test.afterEach(async () => { await mobius?.close(); mobius = undefined; await model.close(); await fixture.close(); removeTestData(userData); });
 
 /** The animations running on the message box's + menu: their keyframes' properties and length. */
 const menuMotion = (shell: Page) => shell.evaluate(() => document.querySelector('.popmenu-list')?.getAnimations().map((a) => {
@@ -83,29 +90,30 @@ const dockMotion = (shell: Page) => shell.evaluate(() => document.querySelector(
   return { props: Object.keys(effect.getKeyframes()[0] ?? {}).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort(), duration: effect.getTiming().duration };
 }) ?? null);
 
-test('a dock of panels slides back into its edge as it closes and out again as it opens', async () => {
+test('a dock of panels slides back into its edge as it closes, and is kept at the side again', async () => {
   const shell = mobius!.shell;
-  // With the open work shown, it shares the left dock and stays still; hidden, the app's own panel has the dock to itself.
-  await shell.getByRole('button', { name: 'Hide open work' }).click();
-  await shell.keyboard.press('Control+k');
-  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
-  await shell.keyboard.press('Enter');
+  await openNamed(shell, 'Ledger');
   const dock = shell.locator('.ui-dock[data-dock="left"]');
+  // All workbooks, by its key, unless it stands there already.
+  await expect(shell.getByRole('grid')).toBeVisible();
+  if (!(await dock.isVisible())) await shell.keyboard.press('Control+\\');
   await expect(dock).toBeVisible();
+  await expect.poll(() => dockMotion(shell)).toEqual([]);
   await shell.keyboard.press('Control+\\');
   // Still drawn for a moment, narrowing to nothing (its gap to the page too) and out of reach meanwhile.
   expect(await dockMotion(shell)).toEqual([{ props: ['marginRight', 'opacity', 'width'], duration: 150 }]);
   await expect(dock).toHaveCount(0);
+  // Called again it lies over the page, and can be kept at the side.
   await shell.keyboard.press('Control+\\');
-  expect(await dockMotion(shell)).toEqual([{ props: ['marginRight', 'opacity', 'width'], duration: 200 }]);
-  // Going to Settings and back changes place: the dock goes and comes back with Notes, without sliding.
+  await shell.getByRole('button', { name: 'Keep it open at the side' }).click();
+  // Going to Settings and back changes place: the dock goes and comes back with Sheets, without sliding.
   await expect.poll(() => dockMotion(shell)).toEqual([]);
-  const notesDock = '.ui-panels[data-app="notes"] .ui-dock[data-dock="left"]';
+  const sheetsDock = '.ui-panels[data-app="sheets"] .ui-dock[data-dock="left"]';
   await openSettings(shell);
-  await expect(shell.locator(notesDock)).toHaveCount(0);
+  await expect(shell.locator(sheetsDock)).toHaveCount(0);
   await shell.keyboard.press('Escape');
-  await expect(shell.locator(notesDock)).toBeVisible();
-  expect(await motionOn(shell, notesDock)).toEqual([]);
+  await expect(shell.locator(sheetsDock)).toBeVisible();
+  expect(await motionOn(shell, sheetsDock)).toEqual([]);
 });
 
 /** The animations on an element: their keyframes' properties and length. */

@@ -92,9 +92,9 @@ function toolsOf({ shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrit
   return { split, starts, ends, pauses, words, make, card, caption, write, plainLook, mute, own, chosen };
 }
 
-export function VideoBar({ foot, name, ...film }: VideoTools & { /** Without a side bar: the tools stand elsewhere. */ foot: boolean; /** What the film's name offers there. */ name: readonly MenuEntry[] }) {
+export function VideoBar({ name, ...film }: VideoTools & { /** What the film's name offers there. */ name: readonly MenuEntry[] }) {
   const { part, onPart, shot, onAddClips, onMake, onTitleCard, onCaption, footage, more, onExport, exportTitle, exporting } = film;
-  const { split, starts, ends, pauses, words, make, write, plainLook, mute, own, chosen } = toolsOf(film);
+  const { split, starts, ends, pauses, words, make, write, plainLook, mute, chosen } = toolsOf(film);
   const add: MenuEntry[] = [
     { label: 'Clips from this computer…', icon: ICONS.clips, run: onAddClips },
     { label: 'Make a shot…', icon: ICONS.make, run: onMake },
@@ -102,9 +102,9 @@ export function VideoBar({ foot, name, ...film }: VideoTools & { /** Without a s
     ...footage.map((f, i) => ({ ...f, separated: i === 0 })),
   ];
   return <>
-    <OneBarTools app="video" {...(foot ? { name } : { add, modes: { label: 'Edit', now: part, items: PARTS, choose: (id: string) => onPart(id as VideoPart) }, groups: [part === 'quick' ? [] : own[part], chosen] })}
+    <OneBarTools app="video" name={name}
       tools={[
-        ...(foot ? [{ label: 'Add', entries: add }] : []),
+        { label: 'Add', entries: add },
         { label: 'Shot', entries: [split, starts, ends, pauses, words, make, plainLook, mute, ...chosen].map(row).concat(shot ? [
           { label: 'Edit title', run: shot.title }, { label: 'Move earlier', disabled: !shot.earlier, run: shot.earlier ?? nothing }, { label: 'Move later', disabled: !shot.later, run: shot.later ?? nothing }] : []) },
         { label: 'Edit', entries: PARTS.map((p) => ({ label: p.label, checked: p.id === part, run: () => onPart(p.id) })) },

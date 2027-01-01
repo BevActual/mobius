@@ -185,7 +185,9 @@ const { browser, page } = await mobiusPage();
 try {
   if (job === 'make') {
     const count = async () => (await openWork(page)).tabs.length;
-    const start = await count();
+    // From 0.1.55 Mobius opens to the Desk, which has no row of tabs to count: there, the note is what must be open.
+    const onDesk = await hasDesk(page);
+    const start = onDesk ? 0 : await count();
     await page.evaluate(async ({ title, words }) => {
       const api = window.mobius.notes, ok = (r) => { if (!r || r.ok === false) throw new Error(`the note could not be written: ${r?.message}`); return r; };
       const made = ok(await api.createPage(ok(await api.createNotebook('Kept')).name, title));
@@ -199,10 +201,12 @@ try {
     // Not Notes or another app of documents: from 0.1.46, one of those with nothing open in it is not open work, and its
     // tab goes when another is shown.
     for (const app of ['Files', 'Tasks', 'Calendar']) await go(page, app);
-    await page.keyboard.press('Control+t');
-    await page.waitForTimeout(1500);
-    const made = await count();
-    if (made < start + 4) throw new Error(`Only ${made - start} tabs opened (started with ${start}); expected at least 4`);
+    if (!onDesk) {
+      await page.keyboard.press('Control+t');
+      await page.waitForTimeout(1500);
+      const made = await count();
+      if (made < start + 4) throw new Error(`Only ${made - start} tabs opened (started with ${start}); expected at least 4`);
+    }
     const now = await shown(page);
     if (opts.shot) await page.screenshot({ path: opts.shot });
     fs.writeFileSync(opts.out, JSON.stringify(now, null, 2));

@@ -26,7 +26,6 @@ export const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'recorded', 'pad'
 
 /** The narrowest a beat is drawn in the arrangement; it otherwise fits the song to the window. */
 export const BEAT_MIN = 2;
-export const HEAD_W = 196;
 export const ROLL_BEAT_W = 40;
 export const KEYS_W = 64;
 export const ROW_H = 14;
@@ -102,7 +101,6 @@ export function transformEntries(drums: boolean, apply: (fn: (n: SongNote[], pic
   ];
 }
 
-export const DETAIL_VIEWS = [{ value: 'device', label: 'Sound' }, { value: 'notes', label: 'Notes' }] as const;
 export const LENGTH_CHOICES = CLIP_BARS.map((b) => ({ value: String(b), label: `${b} ${b === 1 ? 'bar' : 'bars'}` }));
 /** The octaves a melody's steps can start from, named by the two octaves they show. */
 export const OCTAVE_CHOICES = [1, 2, 3, 4, 5, 6].map((o) => ({ value: String(o), label: `C${o}–C${o + 2}` }));
