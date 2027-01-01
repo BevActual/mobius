@@ -215,7 +215,7 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
             copy_all(&entry, &at)?;
         } else {
             // Written, not copied with its date, as in `hold`.
-            fs::write(&at, fs::read(&entry)?)?;
+            mobius_save::whole(&at, fs::read(&entry)?)?;
         }
     }
     Ok(())

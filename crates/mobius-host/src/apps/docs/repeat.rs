@@ -85,7 +85,7 @@ impl Folder {
             let file = into.join(to);
             std::fs::create_dir_all(file.parent().unwrap_or(into)).map_err(|e| e.to_string())?;
             match from {
-                From::Made(bytes) => std::fs::write(&file, bytes),
+                From::Made(bytes) => mobius_save::whole(&file, bytes),
                 From::Copy(at) => std::fs::copy(at, &file).map(|_| ()),
             }
             .map_err(|e| format!("{to}: {e}"))?;
@@ -419,8 +419,7 @@ impl Repeat<'_> {
             // Each notebook starts with nothing of the one before.
             self.kernels.stop(key);
             let to = after.path().join(&book.path);
-            std::fs::create_dir_all(to.parent().unwrap_or(after.path())).map_err(|e| e.to_string())?;
-            std::fs::write(&to, now.to_string()).map_err(|e| e.to_string())?;
+            mobius_save::whole(&to, now.to_string()).map_err(|e| e.to_string())?;
             ran.push((&book.path, now));
         }
         let (mut same, mut differ) = (0, vec![]);

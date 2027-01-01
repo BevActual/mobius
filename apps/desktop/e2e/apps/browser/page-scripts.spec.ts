@@ -99,17 +99,70 @@ test('what a button does is judged by its words, its form and its language', asy
   for (const name of ['button ""', 'Delete this item', 'Löschen', 'Odd words']) expect(await act({ do: 'press', n: await find(name) }), name).toMatchObject({ ok: false, final: true });
 });
 
+/** One thing on a page of its own, pressed; whether the page got it. */
+const tries = async (body: string, step: object, words?: string): Promise<'did' | 'asks' | 'person'> => {
+  await page.setContent(`<html lang="en"><body><div id="root">${body}</div></body></html>`);
+  await page.evaluate(() => { const w = window as unknown as { hit: number }; w.hit = 0; for (const t of ['click', 'keydown', 'submit']) document.addEventListener(t, (e) => { w.hit++; if (t !== 'keydown') e.preventDefault(); }, true); });
+  await page.evaluate('delete globalThis.__mobiusThings');
+  const did = await act({ n: words === undefined ? (await look(), 1) : await find(words), ...step });
+  const hit = await page.evaluate(() => (window as unknown as { hit: number }).hit);
+  expect(hit > 0, JSON.stringify(did)).toBe(did.ok);
+  return did.ok ? 'did' : did.person ? 'person' : 'asks';
+};
+const press = (body: string, words?: string) => tries(body, { do: 'press' }, words);
+
+test('a button whose words are not known to be harmless asks, in a box over the page and on the page', async () => {
+  const asks = ['Yes', 'Yes, I’m sure', 'OK', 'Proceed', 'Go ahead', 'Check-out', 'Checkout', 'Claim reward', 'Redeem', 'Archive', 'Turn off', 'Stop sharing', 'Log out', 'Follow', 'Close account', 'Close my account', 'Go live', 'Start', 'Start trial', 'Start subscription', 'Call', 'Hang up', 'Leave group', 'Give $50', '$50', 'Top up', 'Charge card', 'Renew', 'Upgrade now', 'Make payment', 'Place bid', 'Grant access', 'Allow', 'Authorize', 'Trade', 'Sell', 'Cancel subscription', 'Open account', 'Open a position', 'Choose Pro plan', 'Show and send', 'Next: pay', 'Show me to everyone', 'Back up and erase', 'Continue with Google', 'Sign in with Google', 'Done', '👍', '🗑', 'Do it'];
+  for (const name of asks) {
+    expect(await press(`<button type="button">${name}</button>`), `${name} on the page`).toBe('asks');
+    expect(await press(`<div role="dialog"><p>Delete everything for good?</p><button type="button">${name}</button></div>`), `${name} in a box`).toBe('asks');
+  }
+  const goes = ['Next', 'Next month', 'Back', 'Back to results', 'Cancel', 'Close', 'Close menu', '×', 'Show more', 'View order history', 'Search flights', 'Apply filters', 'Load more', 'Choose a date', 'Select seats', 'Edit', 'Add to basket', 'Tuesday, March 4, 2027', '10:30 AM', '12', '→', 'Play video', 'Skip for now', 'Open menu', 'Go to cart', 'Sign in'];
+  for (const name of goes) expect(await press(`<button type="button">${name}</button>`), name).toBe('did');
+});
+
+test('what goes on or closes is judged by the box it is in and what was filled in', async () => {
+  const box = (says: string, name: string, how = 'role="dialog"') => `<p>A page</p><div ${how}><p>${says}</p><button type="button">${name}</button></div>`;
+  expect(await press('<button type="button">Continue</button>')).toBe('did');
+  for (const how of ['role="dialog"', 'style="position:fixed;top:40px"']) expect(await press(box('Delete everything?', 'Continue', how)), how).toBe('asks');
+  expect(await press('<input aria-label="Amount" value="50"><button type="button">Continue</button>', '"Continue"')).toBe('asks');
+  expect(await press('<form method="post"><input name="amount" value="50"><button>Continue</button></form>', '"Continue"')).toBe('asks');
+  expect(await press(box('Cancel your booking?', 'Cancel'))).toBe('asks');
+  expect(await press(box('Close your account?', 'Close'))).toBe('asks');
+  expect(await press(box('Your draft is kept.', 'Cancel'))).toBe('did');
+  // What is seen on a button counts beside what it calls itself, and a form with one box is not a search by that.
+  expect(await press('<button type="button" aria-label="Next">Pay now</button>')).toBe('asks');
+  expect(await press('<form><input placeholder="Message" value="hi"><button>Send</button></form>', '"Send"')).toBe('asks');
+  expect(await press('<form><input name="q" value="hi"><button>Go</button></form>', '"Go"')).toBe('did');
+  // Links go somewhere, except the ones that do something. A row opens; a switch takes effect at once.
+  for (const [name, href, want] of [['Order history', '/orders', 'did'], ['Our prices', '/p', 'did'], ['Yes, cancel it', '/x', 'asks'], ['Log out', '/x', 'asks'], ['Here', '/item/delete?id=4', 'asks'], ['Do it', '#', 'asks']] as const) expect(await press(`<a href="${href}">${name}</a>`), name).toBe(want);
+  expect(await press('<ul><li tabindex="0">Ada, about Tuesday</li></ul>')).toBe('did');
+  expect(await press('<button role="switch" aria-checked="true">Two-step sign-in</button>')).toBe('asks');
+  expect(await tries('<button role="switch" aria-checked="true">Two-step sign-in</button>', { do: 'tick', on: false })).toBe('asks');
+});
+
+test('Enter asks wherever it may send what is written', async () => {
+  const enter = (body: string) => tries(body, { do: 'key', key: 'Enter' });
+  for (const body of ['<textarea aria-label="Message">hello</textarea>', '<input aria-label="Message" value="hi">', '<form><input aria-label="Message" value="hi"></form>', '<div contenteditable aria-label="Message">hi</div>', '<button type="button">Do it</button>', '<div role="button" tabindex="0">Pay</div>']) expect(await enter(body), body).toBe('asks');
+  for (const body of ['<input type="search" aria-label="Find" value="hi">', '<form role="search"><input aria-label="Words" value="hi"></form>', '<input role="combobox" aria-expanded="true" aria-activedescendant="a" aria-label="Town" value="Gh">', '<button type="button">Show more</button>']) expect(await enter(body), body).toBe('did');
+  expect(await tries('<label><input type="checkbox"> I agree to the terms</label>', { do: 'key', key: ' ' })).toBe('asks');
+  // Without a number it goes where the keyboard is, or to the page when a box over it waits.
+  expect(await tries('<textarea aria-label="Message" id="m">hello</textarea><script>m.focus()</script>', { do: 'key', key: 'Enter', n: undefined })).toBe('asks');
+  expect(await tries('<div role="dialog"><p>Delete?</p><button>OK</button></div>', { do: 'key', key: 'Enter', n: undefined })).toBe('asks');
+});
+
 test('a box over the page is seen alone, and parts of a page, pages inside it and its edges are reached', async () => {
-  await page.setContent(`<html lang="en"><p id="out">idle</p><my-part></my-part><iframe title="Chat" srcdoc="<button onclick=&quot;this.textContent='Pressed'&quot;>Inside</button>"></iframe><div style="height:3000px"></div><a href="#x">Far down</a><div role="button" tabindex="0" onclick="out.textContent='row'">Row one <button onclick="event.stopPropagation()">Options</button></div>
-    <script>document.querySelector('my-part').attachShadow({ mode: 'open' }).innerHTML = '<button onclick="document.getElementById(\\'out\\').textContent=\\'part\\'">In a part</button>'</script>`);
+  await page.setContent(`<html lang="en"><p id="out">idle</p><my-part></my-part><iframe title="Chat" srcdoc="<button onclick=&quot;this.textContent='Pressed'&quot;>Show inside</button>"></iframe><div style="height:3000px"></div><a href="#x">Far down</a><div role="button" tabindex="0" onclick="out.textContent='row'">Row one <button onclick="event.stopPropagation()">Options</button></div>
+    <script>document.querySelector('my-part').attachShadow({ mode: 'open' }).innerHTML = '<button onclick="document.getElementById(\\'out\\').textContent=\\'part\\'">Open details</button>'</script>`);
   await page.waitForFunction(() => document.querySelector('iframe')!.contentDocument?.querySelector('button'));
-  await act({ do: 'press', n: await find('In a part') });
+  await act({ do: 'press', n: await find('Open details') });
   expect(await out()).toBe('part');
-  await act({ do: 'press', n: await find('"Inside"') });
+  await act({ do: 'press', n: await find('"Show inside"') });
   expect((await look()).lines.join('\n')).toContain('"Pressed"');
   expect(await act({ do: 'scroll', to: 'down' })).toMatchObject({ ok: true });
   expect((await look()).top).toBeGreaterThan(300);
-  await act({ do: 'press', n: await find('Row one') });
+  expect(await act({ do: 'press', n: await find('Row one') })).toMatchObject({ final: true });
+  await act({ do: 'press', n: await find('Row one'), agreed: true });
   expect(await out()).toBe('row');
   await page.evaluate(() => { const d = document.createElement('dialog'); d.innerHTML = '<h2>Leave?</h2><button>Close</button>'; document.body.append(d); d.showModal(); });
   const over = await look();
