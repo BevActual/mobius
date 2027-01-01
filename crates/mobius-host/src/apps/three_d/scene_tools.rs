@@ -283,6 +283,15 @@ pub fn report(text: &str) -> Result<Value, String> {
     Ok(json!({ "objects": shown, "picture": picture, "notes": notes }))
 }
 
+/// What a change to a scene left wrong, for the answer of the tool that changed it.
+pub fn after_change(c: &crate::apps::Changed) -> Option<String> {
+    crate::apps::looked::notes(c, "a scene", report, |note| match note {
+        n if n.contains("its size is before its modifiers") => None,
+        n if n.starts_with("There is no ") || n.starts_with("The camera's picture") || n.contains("wholly under the floor") => Some(false),
+        _ => Some(true),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -351,5 +360,16 @@ mod tests {
         s["objects"][2]["camera"]["lens"] = json!(400);
         let r = super::report(&s.to_string()).unwrap();
         assert_eq!(r["picture"]["partly"], json!(["Cube"]));
+    }
+
+    #[test]
+    fn a_change_says_only_what_it_left_wrong() {
+        use crate::apps::looked::tests::changed;
+        let (good, mut odd) = (start(), start());
+        assert_eq!(super::after_change(&changed("scene/A/B.json", None, &good.to_string())), None);
+        odd["objects"][0]["modifiers"] = json!([{ "kind": "bevel", "size": 0.02 }]);
+        odd["objects"][0]["at"] = json!([0, 0, -4]);
+        let said = super::after_change(&changed("scene/A/B.json", Some(&good.to_string()), &odd.to_string())).unwrap();
+        assert!(said.contains("look at this, and leave it if it is meant") && said.contains("under the floor") && !said.contains("before its modifiers"), "{said}");
     }
 }

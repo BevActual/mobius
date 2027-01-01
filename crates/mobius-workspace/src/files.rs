@@ -44,7 +44,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         crate::index::tool_description(),
         crate::similar::tool_description(),
         json!({ "name": "files.write", "description": "Create a text file in the workspace, or replace one completely. A checkpoint is taken first so the person can undo it. Prefer files.edit for small changes to an existing file.", "capability": "files.write", "resource_arg": "path",
-            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." }, "replace": { "type": "boolean", "description": "Only when told that most of a file would go, and the person wants that." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there. To add a line, give the line before it as old, and that line and the new one here." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence that stands on its own: \"3 March\" leaves \"13 March\" as it is, and `left` in the answer names what was left. Defaults to false." } }, "required": ["path", "old", "new"] } }),
         json!({ "name": "files.rename", "description": "Rename many files of one folder by a pattern, such as photos to Lisbon 01, Lisbon 02. The files are found and numbered here, in name order (IMG_9 before IMG_10), so there is no need to list them first or write out each name. Endings are kept; nothing is ever replaced. A checkpoint is taken first, so the person can undo it all. Answers every old and new name.", "capability": "files.write", "resource_arg": "folder",
@@ -92,6 +92,9 @@ pub fn is_file_tool(name: &str) -> bool {
 mod along;
 pub use along::{belongs, has_gone, same_thing, only_moved, pictures_of};
 mod closed;
+mod kept;
+mod loose_json;
+use kept::{mostly_kept, say_gone, would_gut};
 mod spelling;
 pub use closed::Closed;
 
@@ -1186,11 +1189,36 @@ impl Workspace {
     /// # Errors
     /// When that folder has a page of that name, which the model has not seen and must not replace unknowingly.
     pub fn in_a_folder(&self, relative: &str) -> Res<String> {
+        if let Some(named) = along::after_its_folder(relative) && !self.inside(relative)?.exists() {
+            if self.inside(&named)?.exists() {
+                return Err(format!("there is already one at {named}: to change it, read it and write to that path; for another, give the file the name the person gave it"));
+            }
+            return Ok(named);
+        }
         let folder = match relative.split_once('/') {
             Some((app, page)) if !page.contains('/') && page.len() > 3 && page.to_lowercase().ends_with(".md") => match app {
                 "notes" => crate::notes::LOOSE_GO_TO,
                 "docs" => "Documents",
                 "slides" => "Presentations",
+                _ => return Ok(relative.to_owned()),
+            },
+            // The apps that keep one JSON file a thing list only what is in a folder as well: where each app's own new one
+            // goes. Finance and Health keep books and logs in ways of their own.
+            Some((app, page)) if !page.contains('/') && page.len() > 6 && page.to_lowercase().ends_with(if app == "notebooks" { ".ipynb" } else { ".json" }) => match app {
+                "boards" => "Boards",
+                "cad" => "Parts",
+                "cards" => "Cards",
+                "circuits" => "Circuits",
+                "designs" => "Designs",
+                "forms" => "Forms",
+                "maps" => "Maps",
+                "motion" => "Animations",
+                "notebooks" => "Notebooks",
+                "publish" => "Publications",
+                "rooms" => "Homes",
+                "scene" => "Scenes",
+                "studio" => "Songs",
+                "type" => "Fonts",
                 _ => return Ok(relative.to_owned()),
             },
             _ => return Ok(relative.to_owned()),
@@ -1354,7 +1382,15 @@ impl Workspace {
                 let relative = &self.in_a_folder(relative)?;
                 // What was there, when it can be read as text: a file written again to change one line can lose another.
                 let before = self.inside(relative).ok().filter(|f| f.is_file()).and_then(|f| Self::read_text(&f).ok()).unwrap_or_default();
+                if args.get("replace") != Some(&Value::Bool(true)) && let Some(why) = would_gut(relative, &before, content) {
+                    return Err(why);
+                }
+                let mended = loose_json::mended(relative, content);
+                let content = mended.as_deref().unwrap_or(content);
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
+                if mended.is_some() {
+                    saved["mended"] = json!("It was not proper JSON (names and text go in double quotes), and was saved as the JSON it stands for.");
+                }
                 if mostly_kept(&before, content) {
                     say_gone(&mut saved, &before, content);
                 }
@@ -1429,7 +1465,7 @@ impl Workspace {
                     (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or use files.rename")?,
                 };
                 let by_name = self.moves_by_name(folder, moves)?;
-                let moves = by_name.as_ref().unwrap_or(moves);
+                let moves = &along::into_folders(&self.inside(folder)?, by_name.as_ref().unwrap_or(moves));
                 if moves.len() > MAX_MOVES {
                     return Err(format!("at most {MAX_MOVES} moves at once"));
                 }
@@ -1459,7 +1495,7 @@ impl Workspace {
                     if planned.iter().any(|(f, _, _, _)| *f == from_rel || from_rel.starts_with(&format!("{f}/"))) {
                         return Err(format!("{from} is moved twice"));
                     }
-                    if let Some(why) = along::out_of_reach(&source, &from_rel, &to_rel) {
+                    if let Some(why) = along::out_of_reach(&source, &from_rel, &to_rel).or_else(|| along::leaves_its_app(folder, to, &from_rel, &to_rel)) {
                         return Err(why);
                     }
                     planned.push((from_rel, to_rel, source, target));
@@ -1820,41 +1856,6 @@ fn around(text: &str, places: &[(usize, usize)]) -> Vec<String> {
         }
     }
     found
-}
-
-/// Whether `new` is `old` with a few lines changed, not a new text: at least two in three of its lines are still there
-/// word for word. Someone who asked for a rewrite need not hear which lines went.
-fn mostly_kept(old: &str, new: &str) -> bool {
-    let there: std::collections::HashSet<&str> = new.lines().map(str::trim).collect();
-    let lines: Vec<&str> = old.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    !lines.is_empty() && lines.iter().filter(|l| there.contains(*l)).count() * 3 >= lines.len() * 2
-}
-
-/// Adds to a tool's answer the lines this change took out, if any, and what to do about them.
-fn say_gone(answer: &mut Value, old: &str, new: &str) {
-    let gone = lines_gone(old, new);
-    if !gone.is_empty() {
-        answer["gone"] = json!(gone);
-        answer["why_gone"] = json!("these lines were taken out and nothing like them put in; if the person did not ask for that, put them back now");
-    }
-}
-
-/// The lines of `old` that `new` holds nothing of, not one word: "- Bread" when it becomes "- Oat milk", which a model
-/// does when it means to add a line. Not when `new` is empty: that takes them out on purpose. At most five.
-fn lines_gone(old: &str, new: &str) -> Vec<String> {
-    let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).map(str::to_owned).collect::<Vec<_>>();
-    let there = words(new);
-    if there.is_empty() {
-        return Vec::new();
-    }
-    old.lines()
-        .filter(|line| {
-            let line = words(line);
-            !line.is_empty() && !line.iter().any(|w| there.contains(w))
-        })
-        .take(5)
-        .map(|line| line.trim().chars().take(140).collect())
-        .collect()
 }
 
 /// `text` with each of these places (in order, none over another) replaced by `new`.

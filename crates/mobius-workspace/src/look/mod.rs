@@ -20,6 +20,7 @@ pub mod picture;
 mod sources;
 pub mod text;
 
+pub use sources::slide_count;
 pub use text::{Fonts, Measure};
 
 /// A colour, 0..=255 each, alpha included.

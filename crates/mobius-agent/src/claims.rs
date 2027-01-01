@@ -52,6 +52,46 @@ pub fn says_it_changed_something(answer: &str) -> bool {
     false
 }
 
+/// What a last sentence may begin with to say what comes next ("Now I will create …", "Let me add …").
+const NEXT: [&str; 5] = ["now", "next", "then", "so", "first"];
+
+/// What a tool would do, as one says it is about to be done: changes, and looking.
+const CHANGE: [&str; 22] = [
+    "add", "create", "make", "write", "save", "move", "rename", "delete", "remove", "update", "change", "set", "put", "build", "draw", "schedule", "mark", "copy", "start", "proceed", "replace", "fix",
+];
+const LOOK: [&str; 9] = ["check", "read", "look", "find", "search", "open", "list", "get", "fetch"];
+
+/// The step an answer stops before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Look,
+    Change,
+}
+
+/// Words that make it an offer, a condition or a promise for another day, and not a step left undone.
+const NOT_YET: [&str; 13] = ["if", "when", "once", "whenever", "unless", "until", "after", "tomorrow", "later", "tonight", "every", "you", "know"];
+
+/// The step `answer` stops before, when it ends on what Mobius is about to do: "Two are paid. Now I will create the workbook."
+/// A small model now and then ends its turn there, with none of it done. Only the last sentence counts.
+pub fn stops_before(answer: &str) -> Option<Step> {
+    if answer.trim_end().ends_with('?') {
+        return None;
+    }
+    let plain = without_quotes(answer);
+    let words = plain.trim_end().split(['.', '!', '?', '\n', ';']).map(words_of).rfind(|w| !w.is_empty())?;
+    let rest: Vec<&str> = words.iter().map(String::as_str).skip_while(|w| NEXT.contains(w)).collect();
+    let after = match rest.as_slice() {
+        ["i'll", rest @ ..] | ["i", "will", rest @ ..] | ["let", "me", rest @ ..] | ["i'm", "going", "to", rest @ ..] | ["i", "am", "going", "to", rest @ ..] => rest,
+        _ => return None,
+    };
+    let does = after.iter().find(|w| !matches!(**w, "now" | "then" | "also" | "first" | "next" | "go" | "ahead" | "and"))?;
+    // A condition anywhere in it, such as "I'll add it once the date is set".
+    if words.iter().any(|w| NOT_YET.contains(&w.as_str())) {
+        return None;
+    }
+    if LOOK.contains(does) { Some(Step::Look) } else { CHANGE.contains(does).then_some(Step::Change) }
+}
+
 /// "I've added", "I have also created", "I just moved", and "I've read it and added".
 fn i_did(words: &[String]) -> bool {
     words.iter().enumerate().any(|(i, w)| {
@@ -124,6 +164,34 @@ mod tests {
         ] {
             assert!(!says_it_changed_something(no), "{no}");
         }
+    }
+
+    #[test]
+    fn an_answer_that_stops_before_the_work_is_told_apart() {
+        for yes in [
+            "Two invoices are already paid. Total: $1686.50.\n\nNow I will create the Owed workbook and add tasks to pay each invoice.",
+            "Let me check the calendar first.",
+            "I see there is no slides folder yet. I'll create the presentation and note files directly:",
+            "Next, I’ll add the three tasks",
+            "I'm going to go ahead and write the note.",
+        ] {
+            assert!(stops_before(yes).is_some(), "{yes}");
+        }
+        for no in [
+            "I'll add it once you tell me the day.",
+            "Done. Let me know if you want it shorter.",
+            "I'll remind you on Friday.",
+            "Shall I create the note now?",
+            "Now I will create the workbook. Done: it is in Sheets.",
+            "I'll check it again tomorrow.",
+            "Her reply ends: \"I will make the booking.\"",
+            "Added the task. I will keep the rest as it was.",
+            "",
+        ] {
+            assert_eq!(stops_before(no), None, "{no}");
+        }
+        assert_eq!(stops_before("Let me check the calendar first."), Some(Step::Look));
+        assert_eq!(stops_before("Now I will create the workbook."), Some(Step::Change));
     }
 
     #[test]

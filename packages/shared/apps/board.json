@@ -16,6 +16,6 @@
     "change": [{ "can": "files.write", "in": "boards/*" }],
     "guideNone": "The workspace guide says how its files are written",
     "tools": { "own": [], "with": [] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "board.check", "after": ["files.write", "files.edit"], "in": "boards/", "runs": "itself" }]
   }
 }

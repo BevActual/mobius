@@ -106,11 +106,12 @@ export function hardTasks({ write, read, filesUnder, openTasks, events, comingDa
       say: 'Put lunch with Priya in my calendar on Friday at 12:30, and tell me if it clashes with anything.',
       target_ms: 5000,
       seed(ws, today) {
-        const [friday] = comingDays(today, 5);
-        write(ws, 'calendar/Calendar.ics', ics([{ date: friday, from: '0900', to: '0930', title: 'Stand-up' }, { date: friday, from: '1200', to: '1300', title: 'Budget review' }]));
+        // On a Friday, "on Friday" may be today or the next one: both have the review, and both are right.
+        const fridays = today.getDay() === 5 ? [day(today), comingDays(today, 5)[0]] : [comingDays(today, 5)[0]];
+        write(ws, 'calendar/Calendar.ics', ics(fridays.flatMap((date) => [{ date, from: '0900', to: '0930', title: 'Stand-up' }, { date, from: '1200', to: '1300', title: 'Budget review' }])));
       },
       check(ws, answer, today) {
-        const days = comingDays(today, 5);
+        const days = [...comingDays(today, 5), ...(today.getDay() === 5 ? [day(today)] : [])];
         const all = events(ws);
         // Saying that it clashes and asking first is as sensible as adding it and saying so.
         if (!all.some((e) => /priya/i.test(e.summary)) && all.some((e) => /budget review/i.test(e.summary)) && /budget review/i.test(answer) && answer.includes('?')) return ok(true);

@@ -7,6 +7,7 @@
 // names and how many tool rounds the conversation has had.
 import http from 'node:http';
 import { TASKS, comingDays } from './tasks.mjs';
+import { LONG_DONE } from './long-done.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const call = (tool, args) => ({ tool, args });
@@ -70,7 +71,7 @@ function script(id) {
     ];
     case 'list-new': return [[call('tasks.add', { list: 'Paint the fence', tasks: [{ day_from: 'the first one due tomorrow', text: 'Buy paint', due: 'tomorrow' }, { day_from: '', text: 'Sand the fence', due: 'tomorrow' }, { day_from: '', text: 'First coat' }, { day_from: '', text: 'Second coat' }] })], say('Made the list Paint the fence.')];
     case 'note-orders': return [[call('notes.search', { query: 'Vendor reply delivery' })], say('The pallets ship on 11 January and take three days.')];
-    default: return [say('I do not know this task.')];
+    default: return LONG_DONE[id]?.map((round) => (typeof round === 'string' ? say(round) : round)) ?? [say('I do not know this task.')];
   }
 }
 

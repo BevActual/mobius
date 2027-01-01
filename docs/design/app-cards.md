@@ -107,7 +107,7 @@ answers three questions, in the same way for every app. The thread that looks af
 | --- | --- | --- |
 | `sees` | What does Mobius know of the app without asking: what is open, what is selected, a picture of it? | A field per app, written by hand, in `SurfaceState` (`surface.ts`) |
 | `tools` | Which kinds of tools are the app's `own`, and which of others does it need `with` them (Mail needs `calendar` and `tasks`)? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
-| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. Since step 1 in Circuits too. In CAD, 3D, Motion and Page layout the model has to ask for it |
+| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Every app whose files Mobius writes has one that runs by itself, and dates and sums are checked in written pages. Paint, Dashboards and Knowledge say on their card why they have none |
 
 An app whose work is all in its files (Slides) has no tools of its own and gets the ones Home gets. An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
 back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where
@@ -130,8 +130,37 @@ What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other 
 - **A check runs by itself.** The model ignored a check it was asked to make, and did better when the tool did the
   checking. A check names what is wrong and the right value, and says nothing when it is not sure.
 
-In Circuits, CAD, 3D, Motion and Page layout the check starts to run by itself when the app gets its card (Andrew, 25 December
-2026: "Yes, as each app gets its card"). Writing checks for apps that have none is new work and waits for Andrew's yes.
+In Circuits, CAD, 3D, Motion and Page layout the check used to be a tool the model had to ask for; it now runs by itself as well
+(Andrew, 25 December 2026: "Yes, as each app gets its card"), and the tool stays for the whole report. The apps that had none
+got one in January 2027 (Andrew, 1 January 2027: "Go ahead", to Mobius checking its own work in every app).
+
+A `tool` such as `rooms.check` or `video.check` is only the check's name on the card (`check_of` in
+`crates/mobius-host/src/apps/mod.rs`): no model is offered it, so the list of tools is as long as it was. What the checks share is in
+`apps/looked.rs`. A new check is a function from the file as it was and as it is to a few sentences, and needs three things: its app's
+own guide passes, what the app starts a new one with passes (`a_new_one_and_older_work_pass_every_check`), and where
+the window keeps its kinds in one list, a test holds the check's against it, as the window leaves out what it does not know.
+
+What they look for, in this order: a file the app can't open; what the app would leave out, rename or cut short without a word (a kind
+it does not know, a second thing with one id, a number past its end, a name of something that is not there); and the mistakes of the
+app's own work (walls that do not meet, stickies on top of each other, two lines of code run together, the bank's own figures changed).
+
+A new file's answer also says how much is in it ("It has 4 slides."), from `crates/mobius-host/src/apps/made.rs`: a small model said
+"with 5 slides" of the four it had written. An app whose files are made of things people count adds its words there.
+
+A file the person would not find is said too: one outside any folder of its app, or named "board" after what it is.
+
+## The guide that goes with a message
+
+A card's `asked` holds what people call the app's things when they ask for one ("flashcard", "circuit"). When a message asks
+for something to be made and has one of them, or "in Rooms", the app's guide goes with it before the model is asked
+(`workspace_guide.rs`, two apps at most, the first 7,000 characters of a long guide), once in a conversation. Before this a local
+model on the PC wrote a page for a form and slides for flashcards: 12 of 18 runs of six jobs made no file the app could open, and
+it read no guide in any of them, as `skills.read` was not among its tools. Words that other apps have too are joined with one
+more ("notebook+csv"). A check that finds something also says where the guide is.
+
+The guide is said to be Mobius's own and its example nobody's: the model once took the circuit in it for the person's. When the turn
+ends and no tool has worked on that app's files, the model is told once that there is no circuit to open (`asked_for_and_not_made` in
+the agent's `engine.rs`); not in Ask or a plan, after a question, or when the answer asks the person something.
 
 How a check that runs by itself behaves:
 
@@ -139,7 +168,11 @@ How a check that runs by itself behaves:
   model is not sent to repair it.
 - Its answer is short: the worst first, about five things.
 - Something unfinished is a note, not an error. A half-built circuit or part is normal.
-- Before the other four apps get theirs, one real build in Circuits is tried on Qwen3.5 9B with and without the check.
+- It speaks at most twice about one file in a turn. After a third try the model is told to leave the file, do the rest and tell the
+  person what is still not right (`apps/again.rs`). Without that, one floor plan was written eleven times in ten minutes.
+- It names one place or value that puts all of it right, so mending one thing does not bring the next.
+- What the checks are worth is measured with the longer jobs of the task suite, run with and without them (`run.mjs --long`,
+  `--no-checks`; [task-speed-suite.md](task-speed-suite.md)).
 
 ### Controls
 
