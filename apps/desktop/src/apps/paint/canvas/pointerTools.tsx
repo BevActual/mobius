@@ -17,7 +17,7 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
     playing, shownTool, paint, pan, viewRef, toPicture, lift, grabAt, grab, betweenDot, bending, persp, open, vpDrag,
     pick, draft, shape, wandAt, bucketAt, typingRef, commitTyping, textAt, setTyping, textStyle, brush, layer, selRef,
     usable, textDrag, redraw, beginLift, onMask, grad, cloneFrom, cloneOffset, size, liquifyMode, stroke, stamp,
-    symmetry, quick, strokeSeed, pointer, unturn, setView, setPerspState, place, hintFor, grabHint, setGrabHint,
+    symmetry, repeats, quick, strokeSeed, pointer, unturn, setView, setPerspState, place, hintFor, grabHint, setGrabHint,
     fillGradient, lineTo, drawShape, holding, stopHolding, setPersp, commitLift, finishDraft, setBrush, commitOver,
     boxArea, whole, painted, cloned, linesOf,
   } = w;
@@ -144,16 +144,17 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
       }
     }
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
+    if ((shownTool === 'brush' || shownTool === 'eraser') && repeats) Object.assign(s, { repeats });
     if ((shownTool === 'brush' || shownTool === 'eraser') && quick && !(persp.kind !== 'off' && persp.snap)) Object.assign(s, { path: [{ x: p.x, y: p.y }] });
     if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off' && persp.snap) Object.assign(s, { persp: { from: { x: p.x, y: p.y }, guides: guidesOf(persp, open.width, open.height), guide: null } });
     if (!smudging && !clone && !heal) {
       // Real paint picks up the layer's own colors as it goes; on a mask there are none.
       const under = settings.media?.medium === 'oil' && settings.media.mix > 0 && !masking ? on.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
-      const media = beginMedia(settings, masking ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current);
+      const media = beginMedia(settings, masking ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current, repeats);
       if (media) Object.assign(s, { media });
     }
-    // The line as it goes, for a drawing's own record of what it is made of; inside a selection it is cut, so not then.
-    if (!smudging && !clone && !heal && !masking && !selRef.current) Object.assign(s, { trail: [[first.x, first.y, first.width, pressure]] });
+    // The line as it goes, for a drawing's own record of what it is made of; inside a selection or over the edges it is cut, so not then.
+    if (!smudging && !clone && !heal && !masking && !selRef.current && !repeats) Object.assign(s, { trail: [[first.x, first.y, first.width, pressure]] });
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);

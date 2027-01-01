@@ -10,6 +10,7 @@ import type { SelectShape, Selection, SelectMode, Placement } from '../paint-sel
 import type { Carried } from '../paint-smudge';
 import { type LiquifyMode, LIQUIFY_MODES } from '../paint-liquify';
 import type { QuickShape } from '../paint-quickshape';
+import { isRepeating, keepRepeating } from '../paint-repeat';
 import { type Symmetry, SYMMETRIES, SYMMETRY_WORDS } from '../paint-symmetry';
 import { type Perspective, readPerspective, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PERSPECTIVES, withKind, type Guide } from '../paint-perspective';
 import { readyMedium } from '../paint-media';
@@ -36,14 +37,20 @@ export function usePaintState(w: PaintCanvasGiven) {
   const [liquifyMode, setLiquifyModeState] = useState<LiquifyMode>(() => { try { const v = window.localStorage.getItem(LIQUIFY_KEY); return LIQUIFY_MODES.some((x) => x.id === v) ? (v as LiquifyMode) : 'push'; } catch { return 'push'; } });
   const setLiquifyMode = (v: LiquifyMode) => { setLiquifyModeState(v); try { window.localStorage.setItem(LIQUIFY_KEY, v); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
+  // The picture repeats: paint goes over its edges, and copies of it show around it. Remembered for each picture.
+  const [repeating, setRepeating] = useState(() => ({ name: open.name, on: isRepeating(open.name) }));
+  if (repeating.name !== open.name) setRepeating({ name: open.name, on: isRepeating(open.name) });
+  const repeats = repeating.on;
+  const setRepeats = (on: boolean) => { setRepeating({ name: open.name, on }); keepRepeating(open.name, on); };
   // Perspective guides for the brush and eraser: their points and whether strokes snap, remembered between pictures.
   const [persp, setPerspState] = useState<Perspective>(() => { try { return readPerspective(JSON.parse(window.localStorage.getItem(PERSP_KEY) ?? 'null')); } catch { return PERSPECTIVE_OFF; } });
   const setPersp = (v: Perspective) => { setPerspState(v); try { window.localStorage.setItem(PERSP_KEY, JSON.stringify(v)); } catch { /* Not kept. */ } };
   // Symmetry and perspective, in one menu: the toolbar says which are on.
-  const guideWords = [symmetry !== 'off' ? SYMMETRY_WORDS[symmetry] : '', persp.kind !== 'off' ? PERSPECTIVE_WORDS[persp.kind] : ''].filter(Boolean).join(', ') || 'Guides';
+  const guideWords = [repeats ? 'Repeats' : '', symmetry !== 'off' ? SYMMETRY_WORDS[symmetry] : '', persp.kind !== 'off' ? PERSPECTIVE_WORDS[persp.kind] : ''].filter(Boolean).join(', ') || 'Guides';
   const guideRows: MenuEntry[] = [
     ...SYMMETRIES.map((x) => ({ label: x.label, checked: symmetry === x.value, run: () => setSymmetry(x.value) })),
     ...PERSPECTIVES.map((x, i) => ({ label: x.label, separated: i === 0, checked: persp.kind === x.value, run: () => setPersp(withKind(persp, x.value)) })),
+    { label: 'Repeat at the edges', separated: true, checked: repeats, run: () => setRepeats(!repeats) },
     { label: 'Snap strokes to perspective', separated: true, disabled: persp.kind === 'off', checked: persp.snap, run: () => setPersp({ ...persp, snap: !persp.snap }) },
     { label: 'QuickShape: hold at a stroke’s end', separated: true, checked: quick, run: () => setQuick(!quick) },
   ];
@@ -63,7 +70,7 @@ export function usePaintState(w: PaintCanvasGiven) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; media?: MediaRun; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape; /** Where it has gone, for what the drawing is made of. */ trail?: MarkPoint[] } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; media?: MediaRun; sym?: Symmetry; /** It goes over the picture's edges. */ repeats?: boolean; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape; /** Where it has gone, for what the drawing is made of. */ trail?: MarkPoint[] } | null>(null);
   /** The painting being made of the picture, and what stops it. */
   const painting = useRef<{ canvas: HTMLCanvasElement; stop: () => void } | null>(null);
   // Each stroke's hairs are its own.
@@ -145,7 +152,7 @@ export function usePaintState(w: PaintCanvasGiven) {
     return () => ro.disconnect();
   }, []);
   return {
-    part, setPart, holdRef, open, brush, setBrush, symmetry, grid, setGrid, quick, liquifyMode, setLiquifyMode,
+    part, setPart, holdRef, open, brush, setBrush, symmetry, repeats, grid, setGrid, quick, liquifyMode, setLiquifyMode,
     persp, setPerspState, setPersp, guideWords, guideRows, vpDrag, tool, setTool, view, setView, angle, angleRef,
     turnView, viewRef, host, screen, box, flat, stroke, painting, strokeSeed, holding, stopHolding, pointer, pan,
     setSpace, setAlt, shownTool, layer, size, pixelBrush, shape, setShape, tolerance, setTolerance, bucketAll,

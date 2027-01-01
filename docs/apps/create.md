@@ -428,6 +428,10 @@ library and for adjusting photos.
   from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
   right, top and bottom, four ways, or turned round the center 6 or 8 ways. Faint dashed lines show the axes.
+- **A picture that repeats**, for the ground in a game, wallpaper or cloth: **Repeat at the edges**, in **Guides**, makes
+  paint that goes off one edge come in at the other, and shows copies of the picture around it. **Shift by half**, in
+  **Image**, brings the edges to the middle, so you can mend a seam there with the healing brush or the clone stamp. Use it
+  again to put them back.
 - **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in **Guides**. Faint lines fan out
   of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
   lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)

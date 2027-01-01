@@ -11,7 +11,7 @@ export function toolSettings(w: WithPaintKeys) {
   const {
     setTool, setPart, holdRef, fit, fill, zoomTo, turnView, angle, view, part, brush, setBrush, tool, setTyping, shape,
     setShape, typing, textStyle, setTextStyle, tolerance, setTolerance, bucketGap, setBucketGap, referenceNote,
-    bucketAll, setBucketAll, contiguous, setContiguous, guideRows, guideWords, symmetry, persp, liquifyMode,
+    bucketAll, setBucketAll, contiguous, setContiguous, guideRows, guideWords, symmetry, repeats, persp, liquifyMode,
     setLiquifyMode, size,
   } = w;
   // Picking up a tool goes to the group it is in.
@@ -65,7 +65,7 @@ export function toolSettings(w: WithPaintKeys) {
     </Item>
     {own}
     {(tool === 'brush' || tool === 'eraser') && <Item priority="normal" menu={guideRows}>
-      <Menu label="Guides" entries={guideRows} trigger={<button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry and perspective guides" data-on={symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>} />
+      <Menu label="Guides" entries={guideRows} trigger={<button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry, perspective and repeating" data-on={repeats || symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>} />
     </Item>}
     {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal') && <Item priority="normal">
       <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}

@@ -13,7 +13,7 @@ const CLEAR = { left: 76, top: 64, right: 24, bottom: 24 } as const;
 
 export function usePaintView(w: WithPaintState) {
   const {
-    box, open, setView, view, paint, layer, flat, angle,
+    box, open, setView, view, paint, layer, flat, angle, repeats,
   } = w;
   /** The whole picture in sight. With the Desk on the tools lie over the view, so it stands clear of them. */
   const whole = useCallback(() => {
@@ -30,18 +30,21 @@ export function usePaintView(w: WithPaintState) {
   /** The picture to the window's edges, as it opens with the Desk on; the whole of it where that would hide much. */
   const fill = useCallback(() => {
     filling.current = true;
-    const z = box.w && box.h ? fillZoom(open.width, open.height, box.w, box.h) : null;
+    const z = box.w && box.h && !repeats ? fillZoom(open.width, open.height, box.w, box.h) : null;
     if (z === null) { whole(); return; }
     const v = { zoom: z, x: (box.w - open.width * z) / 2, y: (box.h - open.height * z) / 2 };
     fitView.current = v;
     setView(v);
-  }, [box.w, box.h, open.width, open.height, whole]);
+  }, [box.w, box.h, open.width, open.height, whole, repeats]);
   /** The picture is behind the bar and everything over the view, so what lies on it is told so. */
-  const covers = angle === 0 && view.x <= 0 && view.y <= 0 && view.x + open.width * view.zoom >= box.w - 1 && view.y + open.height * view.zoom >= box.h * 0.5;
+  const covers = angle === 0 && (repeats || view.x <= 0 && view.y <= 0 && view.x + open.width * view.zoom >= box.w - 1 && view.y + open.height * view.zoom >= box.h * 0.5);
   // While the view is still as fitted (not zoomed or moved since), it fits again when the view's size changes: a
   // picture opened while Paint was out of sight (Edit in Paint from Photo) is fitted to the room it then gets.
   const fitView = useRef<typeof view | null>(null);
   useEffect(() => { if (box.w && view === fitView.current) { if (filling.current) fill(); else fit(); } }, [box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A picture that begins to repeat is shown whole, with its copies around it.
+  const repeated = useRef(repeats);
+  useEffect(() => { if (repeated.current !== repeats) { repeated.current = repeats; if (repeats) fit(); } }, [repeats, fit]);
   const fitted = useRef<string | null>(null);
   // Fitted again when another picture opens or this one changes size (crop, canvas size).
   const fitKey = `${open.name}:${open.width}x${open.height}`;
