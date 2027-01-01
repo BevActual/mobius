@@ -587,15 +587,18 @@ test('the editor has many cursors, moves lines, places the cursor with the point
   await shell().getByRole('combobox', { name: 'File to open' }).fill('long.js');
   await shell().keyboard.press('Enter');
   const big = shell().getByRole('textbox', { name: 'Contents of src/long.js' });
-  await expect(big).toHaveValue(`${long}\n`);
+  // The field under it holds the lines round the cursor, not all 20,000: the browser lays out all it holds at each key.
+  await expect(big).toHaveValue(`${long.split('\n').slice(0, 200).join('\n')}\n`);
   expect(await shell().locator('.ed-line').count()).toBeLessThan(200);
   await big.focus();
   await shell().keyboard.press('Control+End');
   const started = Date.now();
   await shell().keyboard.type('done');
-  await expect(big).toHaveValue(`${long}\ndone`);
+  await expect(big).toHaveValue(/(^|\n)done$/);
   expect(Date.now() - started).toBeLessThan(3_000);
   await expect(shell().getByText('Ln 20001, Col 5')).toBeVisible();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(project, 'src', 'long.js'), 'utf8') === `${long}\ndone`).toBe(true);
 });
 
 const servePreview = async (): Promise<string> => {
@@ -2030,7 +2033,7 @@ test('inline blame shows who last changed the cursor\'s line, and a click opens 
   git('commit', '-q', '-m', 'Another file');
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
-  await expect(editor).toContainText('// in cents');
+  await expect(editor).toHaveValue(/\/\/ in cents/);
   await editor.focus();
   await shell().keyboard.press('Control+Home');
   await shell().keyboard.press('ArrowDown');

@@ -26,7 +26,7 @@ import { TasksGlance } from './apps/tasks/Tasks';
 import { CalendarGlance } from './apps/calendar/Calendar';
 import { SheetsGlance } from './apps/sheets/Sheets';
 import { CodeGlance } from './apps/code/Code';
-import { MakingOf, MusicSub } from './lazy-apps';
+import { Guide, MakingOf, MusicSub } from './lazy-apps';
 import { saveToReader, readerSub } from './apps/browser/reader/Reader';
 import { parseArticle } from './apps/browser/reader/reader-format';
 import { databaseSub } from './apps/database/Database';
