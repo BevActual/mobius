@@ -410,10 +410,12 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["setting", "settings", "theme", "font", "zoom", "bigger", "smaller", "notifications", "notification", "sounds", "clock"], "settings"),
 ];
 
-/// The same for what takes several words to say: to be told when something happens, a page on a site to do something on.
+/// The same for what takes several words to say: to be told when something happens, something tried another
+/// way, a page on a site to do something on.
 /// A model on this computer does not think of adding these itself, and answers that it can't.
 const NAMED_BY: &[(&[&str], &str)] = &[
     (&["tell me when", "let me know when", "let me know if", "let me know as soon as", "tell me as soon as", "keep an eye on", "keep watching", "watch for", "watch my", "watch the", "watch this", "notify me", "alert me", "warn me"], "watch"),
+    (&["what if", "another way", "both ways", "other way"], "ways"),
     (&["website", "web page", "webpage", "web site", "http", "https", "browser", "browse"], "browser"),
 ];
 

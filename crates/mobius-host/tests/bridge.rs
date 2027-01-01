@@ -21,6 +21,8 @@ mod models_for_jobs;
 mod sorts_mail;
 #[path = "bridge/together.rs"]
 mod together;
+#[path = "bridge/ways.rs"]
+mod ways;
 
 type Events = Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
 

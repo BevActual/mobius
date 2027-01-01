@@ -350,6 +350,16 @@ impl Bridge {
                         {
                             return Ok(failed(&format!("Antigravity can't work in {}. Choose another model, or switch to {} at the left.", way.name, way.other)));
                         }
+                        // { way: true }: sent from "Try it another way…". The copy is made before the model is asked, so
+                        // nothing real can change, whatever it does. In Ask and Plan nothing changes anyway.
+                        let another = arg(3)["way"] == json!(true) && arg(3)["ask"] != json!(true) && arg(3)["plan"] != json!(true);
+                        if another && self.goes_to_antigravity(&r.conversation, own_model) {
+                            return Ok(failed("Antigravity can't try another way. Choose another model."));
+                        }
+                        let given = match another.then(|| self.give_way(&r.conversation, &r.text)).transpose() {
+                            Ok(given) => given,
+                            Err(problem) => return Ok(failed(&problem)),
+                        };
                         // Saved before the turn changes anything, so everything it changes can be reviewed and undone at
                         // once. Taken beside the model's first answer rather than before asking it (a checkpoint is a few
                         // runs of git, slow on some computers); the turn's tools wait for it (`host_request`).
@@ -397,7 +407,12 @@ impl Bridge {
                         if let Some(earlier) = self.antigravity.hand_over(&r.conversation) {
                             r.context.insert(0, crate::assistant::context::Item { kind: "chat".into(), title: "Earlier in this thread, with Antigravity".into(), source: "antigravity".into(), text: earlier });
                         }
-                        self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
+                        let sent = self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r));
+                        // Not taken: no way is left behind for a message that went nowhere.
+                        if let Some(way) = given.filter(|_| sent["ok"] != json!(true)) {
+                            self.take_way_back(&r.conversation, &way);
+                        }
+                        sent
                     }
                     None => failed("That message cannot be sent."),
                 }

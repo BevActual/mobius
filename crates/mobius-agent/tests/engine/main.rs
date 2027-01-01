@@ -1248,6 +1248,9 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     for ask in ["Tell me when the budget total in B3 goes over 60", "Let me know when my list gets a new row", "Keep an eye on the plan"] {
         assert!(mobius_agent::engine::kinds_named(ask).contains(&"watch"), "{ask}");
     }
+    for ask in ["What if the dinner moves a week later?", "Try it another way: in March"] {
+        assert!(mobius_agent::engine::kinds_named(ask).contains(&"ways"), "{ask}");
+    }
     assert_eq!(mobius_agent::engine::kinds_named("On the website http://127.0.0.1:8094/ pick the blue one"), ["web", "browser"]);
     assert_eq!(mobius_agent::engine::kinds_named("tell me what 18% of 2,450 is"), Vec::<&str>::new());
     assert_eq!(mobius_agent::engine::kinds_named("make me a picture of a harbor"), ["photos", "images"]);
