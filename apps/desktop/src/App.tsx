@@ -87,6 +87,7 @@ import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
+import { OverFeed } from './window/desk/over/OverFeed';
 import { DeskBack, deskPlaces } from './window/desk/DeskBack';
 import { DeskIcon } from './window/desk/DeskParts';
 import { useDeskThread } from './window/desk/useDeskThread';
@@ -298,6 +299,7 @@ export function App() {
       data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed', 'data-desk': desk || undefined }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
+        ...(settingsOpen ? {} : { listApp: homeApp(app) }),
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         one: {
             ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} chat={conversation.state.conversation} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
@@ -416,6 +418,7 @@ export function App() {
               : [pane];
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
+          {deskHere && <OverFeed w={w} keys={keysReady ? bindings.desk : ''} say={madeWorld.say} />}
           {toast && <div className="toast" role="status">{toast}</div>}
           {kept.said}
           <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
@@ -496,6 +499,7 @@ export function App() {
         taskWhere={launcherOpen && taskInCode() ? `In a worktree of ${code.project}` : undefined}
         about={launcherAbout}
         onOpenUrl={showPage}
+        onOpenFile={launch.openFile}
         clipboard={clipboardHistory}
         system={systemSearch}
         recent={launcherOpen ? recentItems() : []}

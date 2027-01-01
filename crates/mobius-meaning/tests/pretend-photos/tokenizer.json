@@ -1,0 +1,1 @@
+{"version": "1.0", "truncation": null, "padding": null, "added_tokens": [], "normalizer": {"type": "Lowercase"}, "pre_tokenizer": {"type": "BertPreTokenizer"}, "post_processor": null, "decoder": null, "model": {"type": "WordLevel", "vocab": {"[UNK]": 0, "red": 1, "sunset": 2, "green": 3, "garden": 4, "blue": 5, "sea": 6}, "unk_token": "[UNK]"}}

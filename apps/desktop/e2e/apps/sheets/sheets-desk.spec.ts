@@ -48,7 +48,7 @@ async function start(replies: ModelReply[] = [], [w, h] = [1440, 900]): Promise<
   await expect(cell('A2')).toHaveText('Battery packs');
 }
 const totals: ModelReply[] = [
-  callsTool('sheets-write', { workbook: 'P2 budget', sheet: 'Costs', cells: { A11: 'Total', B11: '=SUM(B2:B10)', C11: '=SUM(C2:C10)' }, charts: [{ at: 'H4', range: 'A1:B10', kind: 'column' }] }),
+  callsTool('sheets-write', { workbook: 'P2 budget', sheet: 'Costs', cells: { A11: 'Total', B11: '=SUM(B2:B10)', C11: '=SUM(C2:C10)' }, charts: [{ at: 'H4', range: 'A1:B10', kind: 'bar' }] }),
   says(['Added the total row and a chart.']),
 ];
 async function ask(): Promise<void> {
@@ -240,4 +240,62 @@ test('Undo takes a PivotTable\'s sheet out again, back to the table it was made 
   await shell().keyboard.press('Control+z');
   await expect(tab('Pivot')).toHaveCount(0);
   expect(fs.existsSync(pivot())).toBe(false);
+});
+
+test('a pivot starts from the chosen column and counts when the only numbers are an id; a chart of it is one press away, lying or standing as asked', async () => {
+  fs.writeFileSync(path.join(book(), 'Work.csv'), 'id,Name,App\n1,Fix the list,Tasks\n2,Move a page,Docs\n3,Sort by day,Tasks\n4,Name a table,Database\n5,Repeat weekly,Tasks\n');
+  await start();
+  await shell().getByRole('tab', { name: 'Work', exact: true }).click();
+  await cell('C3').click();
+  const add = async (what: string) => { await expect(shell().getByRole('menu')).toHaveCount(0); await shell().getByRole('button', { name: 'Add', exact: true }).click(); await shell().getByRole('menuitem', { name: what }).click(); };
+  await add('PivotTable…');
+  const dialog = shell().getByRole('dialog', { name: 'PivotTable' });
+  await expect(dialog.getByRole('combobox', { name: 'Rows' })).toContainText('App');
+  await expect(dialog.getByRole('combobox', { name: 'Values' })).toContainText('None (count rows)');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(cell('A1')).toHaveText('Count by App');
+  await expect(cell('B4')).toHaveAttribute('aria-selected', 'true');
+  await add('Bar chart');
+  const card = cards().locator('.sheet-chart');
+  await expect(card.getByRole('listitem')).toHaveText(['Database1', 'Docs1', 'Tasks3']);
+  await shot('pivot-bar');
+  await shell().getByRole('button', { name: 'Chart type' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Column' }).click();
+  await expect(card.getByRole('listitem')).toHaveCount(0);
+  await expect(card.locator('.ui-chart')).toBeVisible();
+  await shot('pivot-column');
+});
+
+test('a chosen chart goes into a document, by “Use in…” and by Ctrl+C and Ctrl+V, and its menu opens where it is pressed', async () => {
+  const doc = path.join(userData, 'workspace', 'docs', 'Work', 'Review.md'), read = () => fs.readFileSync(doc, 'utf8');
+  fs.mkdirSync(path.dirname(doc), { recursive: true });
+  fs.writeFileSync(doc, '# Review\n\nWhere the money went.\n');
+  await start();
+  await shell().getByRole('tab', { name: 'Timeline', exact: true }).click();
+  const chart = () => cards().getByRole('figure').first();
+  const pictures = () => shell().getByRole('textbox', { name: 'Document text' }).locator('img');
+  await chart().click({ button: 'right' });
+  const menu = shell().getByRole('menu', { name: 'Chart' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Copy/, 'Use in…', 'Remove chart']);
+  await shot('chart-menu');
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use / }).getByRole('button', { name: /^Review/ }).click();
+  await expect(pictures()).toHaveCount(1);
+  await expect.poll(read).toContain('sheets/P2%20budget/Timeline.csv');
+  await shot('chart-in-document');
+
+  // By the keys, drawn lying down.
+  fs.writeFileSync(path.join(book(), '.charts.json'), JSON.stringify([{ sheet: 'Costs', kind: 'bar', range: 'A1:B5', at: 'H4' }]));
+  await find('P2 budget');
+  await shell().getByRole('tab', { name: 'Costs', exact: true }).click();
+  await chart().click();
+  await shell().keyboard.press('Control+c');
+  await expect(shell().getByText('Chart copied')).toBeVisible();
+  await find('Review');
+  await shell().getByRole('textbox', { name: 'Document text' }).getByText('Review', { exact: true }).click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Control+v');
+  await expect(pictures()).toHaveCount(2);
+  await expect.poll(read).toContain('sheets/P2%20budget/Costs.csv');
+  await shot('bar-in-document');
 });

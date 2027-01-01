@@ -24,7 +24,8 @@ import { DebugBar, DebugConsole, DebugPanel } from './CodeDebug';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { FIX_TRIES, failureLine, fixPrompt, reviewRequest, testFixPrompt } from './code-mobius';
 import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './code-coverage';
-import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
+import { focusFile, useOpenedFocus } from './code-focus';
+import { fileTask, linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, branchWaits, takeBranchName } from './code-branch';
 import { EXTENSIONS_CHANGED } from './code-grammar';
 import { withSteps, isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
@@ -79,7 +80,7 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = naming === 'project' ? (await code.createProject(name.trim() || 'Project')) !== null : await code.createFile(name.trim());
-    if (ok) { setNaming(null); setName(''); }
+    if (ok) { setNaming(null); setName(''); if (naming === 'file') focusFile(); }
   };
   const [remoteForm, setRemoteForm] = useState(false);
   const [cloneForm, setCloneForm] = useState(false);
@@ -747,7 +748,13 @@ function useProjectTasks(code: CodeState): CodeTask[] | null {
 function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task: CodeTask) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [lit, setLit] = useState(0);
-  const tasks = useProjectTasks(code);
+  const named = useProjectTasks(code);
+  // The open file on its own comes after what the project names, so it is first where the project names nothing.
+  const path = code.open?.path;
+  const tasks = useMemo(() => {
+    const own = path ? fileTask(path, /Win/.test(navigator.platform)) : null;
+    return named && own && !named.some((t) => t.command === own.command) ? [...named, own] : named;
+  }, [named, path]);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q) || (t.label ?? '').toLowerCase().includes(q));
@@ -1150,7 +1157,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     if (!project) return;
     try { window.localStorage.setItem(LAST_TASK_KEY, JSON.stringify({ ...lastTasks(), [project]: task.command })); window.localStorage.setItem(LAST_RUN_KEY, JSON.stringify({ ...lastRuns(), [project]: task })); } catch { /* Not kept. */ }
     setShowConsole((n) => n + 1);
-    void (task.keep ? code.startProcess(task.command) : code.runCommand(task.command));
+    const go = () => void (task.keep ? code.startProcess(task.command) : code.runCommand(task.command));
+    // A file run on its own is run as it reads now, so what is typed is saved first; not saved (it changed on disk), it doesn't run.
+    if (task.from === 'the open file' && code.dirty && code.open && fileTask(code.open.path, /Win/.test(navigator.platform))?.command === task.command) void code.save().then((ok) => { if (ok) go(); });
+    else go();
   };
   runTaskRef.current = runTask;
   // Ctrl+P opens a file by name from anywhere in the app.
@@ -1197,6 +1207,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
   useEffect(() => { setBar(null); }, [code.open?.path]);
+  useOpenedFocus(code.open?.path);
   // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
   const [compare, setCompare] = useState(false);
   // Markdown preview (Ctrl+Shift+V, or Preview on the file's bar): the file as it reads, until Edit.

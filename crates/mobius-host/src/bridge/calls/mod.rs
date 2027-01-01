@@ -14,6 +14,7 @@ mod design;
 mod files;
 mod forms;
 mod health;
+pub(super) mod helpers;
 pub(super) mod lab;
 mod maps;
 mod money;

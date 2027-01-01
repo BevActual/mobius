@@ -25,6 +25,7 @@ pub mod letters;
 pub mod look;
 pub mod health;
 pub mod index;
+pub mod meaning;
 pub mod making;
 pub mod notes;
 pub mod paint;

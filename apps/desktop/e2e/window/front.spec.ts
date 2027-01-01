@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { expectVisibleView, launch, letFloatGo, moveWindow, otherWindows, runInPage, startFixture, toggleFloatingMobius, windowAt, windowsOnScreen } from '../harness';
+import { expectVisibleView, launch, letFloatGo, moveWindow, otherWindows, runInPage, startFixture, toggleDeskOver, toggleFloatingMobius, windowAt, windowsOnScreen } from '../harness';
 import { startModel } from '../model-fixture';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
@@ -85,12 +85,13 @@ public static class Mouse{
 // window is moved until the place to press is on the screen, clear of the other program's window.
 const LEFT = -460, TOP = 60;
 
-/** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
-function anotherProgram(): { press: () => void; typed: () => string; close: () => void } {
+/** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. `fills`: as a game does, over the whole screen without a border. */
+function anotherProgram(fills = false): { press: () => void; typed: () => string; close: () => void } {
   const kept = path.join(os.tmpdir(), `mobius-another-program-${process.pid}-${Date.now()}.txt`);
   const program = spawn('powershell', ['-NoProfile', '-Sta', '-Command', `
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Another program'; TopMost = $true; StartPosition = 'Manual'; Left = 0; Top = 0; Width = 180; Height = 120 }
+${fills ? "$form.FormBorderStyle = 'None'; $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds" : ''}
 $field = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }
 $field.Add_TextChanged({ [IO.File]::WriteAllText('${kept}', $field.Text) })
 $field.Add_KeyDown({ if ($_.KeyCode -eq 'F2') { $field.SelectAll() } })
@@ -130,6 +131,68 @@ test('Escape in the floating Mobius gives the keyboard back to the program it wa
     await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toBeUndefined();
     await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(0);
     await openAndLeave('anew');
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('the Desk comes over the program you are in, and Escape or a press beside its cards gives the keyboard back', async () => {
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const other = anotherProgram();
+  const over = async () => (await windowsOnScreen(mobius.app))['desk-over'];
+  try {
+    await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    let typed = other.typed();
+    const openAndLeave = async (word: string, leave: () => void) => {
+      await toggleDeskOver(mobius.app);
+      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
+      const page = (await otherWindows(mobius.app))[0]!;
+      await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible();
+      await expect(page.getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeFocused();
+      await expect.poll(over).toEqual({ visible: true, front: true });
+      expect((await windowsOnScreen(mobius.app))['desk-over-dim']?.visible).toBe(true);
+      // A press in the first half second was meant for the program.
+      await new Promise((next) => setTimeout(next, 700));
+      leave();
+      await expect.poll(async () => (await over())!.visible).toBe(false);
+      expect((await windowsOnScreen(mobius.app))['desk-over-dim']?.visible).toBe(false);
+      type(word);
+      typed += word;
+      await expect.poll(other.typed).toBe(typed);
+    };
+    await openAndLeave('first', () => type('{ESC}'));
+    // The screen's very corner is no card: the press is on what is dimmed, never on the program.
+    await openAndLeave('again', () => press({ x: 3, y: 3 }));
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('a program that fills the screen keeps Ctrl+Space, and Alt+Home lays the Desk over it and takes it away', async () => {
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const shown = async (name: string) => (await windowsOnScreen(mobius.app))[name]?.visible ?? false;
+  const other = anotherProgram(true);
+  try {
+    await expect.poll(() => { other.press(); type('a'); return other.typed(); }, { timeout: 20_000 }).toContain('a');
+    // Mobius sees it within two seconds.
+    await expect.poll(async () => { if (!(await shown('desk-over'))) type('%{HOME}'); await new Promise((next) => setTimeout(next, 700)); return shown('desk-over'); }, { timeout: 15_000 }).toBe(true);
+    type('%{HOME}');
+    await expect.poll(() => shown('desk-over')).toBe(false);
+    const typed = other.typed();
+    type('^ ');
+    type('b');
+    await expect.poll(other.typed, 'the program has the keyboard, and the keys').toMatch(/b$/);
+    expect(other.typed().length).toBeGreaterThan(typed.length);
+    expect(await shown('float')).toBe(false);
+    // Gone again, the keys are Mobius's from anywhere.
+    other.close();
+    await expect.poll(async () => { if (!(await shown('float'))) type('^ '); await new Promise((next) => setTimeout(next, 700)); return shown('float'); }, { timeout: 15_000 }).toBe(true);
   } finally {
     other.close();
     await mobius.close();

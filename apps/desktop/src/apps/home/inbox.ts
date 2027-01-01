@@ -66,7 +66,7 @@ export function inboxItems(s: InboxSources, now: Date): InboxItem[] {
   }
   for (const m of s.mail) {
     if (!m.needsReply || m.archived || m.box !== 'inbox') continue;
-    out.push({ key: `reply:${m.id}`, kind: 'reply', app: 'mail', name: m.subject || '(no subject)', text: `Needs a reply to ${m.from.name || m.from.email}`, go: 'Reply', target: { app: 'mail', id: m.id }, at: m.dateMs });
+    out.push({ key: `reply:${m.id}`, kind: 'reply', app: 'mail', name: m.subject || '(no subject)', text: m.sorted?.why ? `${m.from.name || m.from.email} · ${m.sorted.why}` : `Needs a reply to ${m.from.name || m.from.email}`, go: m.sorted && m.category === 'transactions' ? 'Open' : 'Reply', target: { app: 'mail', id: m.id }, at: m.dateMs });
   }
   for (const p of s.projects) {
     if (!updateDue(p, now.getTime())) continue;

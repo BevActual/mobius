@@ -2,7 +2,7 @@
 
 Step 3 of the plan in [app-cards.md](app-cards.md). Andrew agreed to the step on 30 December 2026; the choices are the builder's, with the Desk's.
 
-**Built:** `words` (formatted, in Markdown), into Docs and Notes; `useIn(parcels, { into })` puts them straight into a thing that is open. Under an answer from Mobius the button says where: **Add to Report** with that document open beside it, **Use in…** otherwise. `lines`, picked in a note, on a whiteboard, in an email (right-click) or as a message, into Docs, Slides, Notes and Whiteboard. Lines become tasks
+**Built:** `words` (formatted, in Markdown), into Docs and Notes; `useIn(parcels, { into })` puts them straight into a thing that is open. Under an answer from Mobius the button says where: **Add to Report** with that document open beside it, **Use in…** otherwise. Words selected on a web page (right-click, or Selected text… in the page's menu) go quoted with a link back, and as their `lines` where an app takes those. `lines`, picked in a note, on a whiteboard, in an email (right-click) or as a message, into Docs, Slides, Notes and Whiteboard. Lines become tasks
 with the "Make a task" those apps have. `picture`, from Photo, CAD, Circuits, Design, 3D, Paint and Whiteboard into Docs, Slides, Notes and Whiteboard, in a list or from a card on the
 Desk. Pictures and lines go into a new email too: a draft with the picture attached or the lines as a list, which the person sends.
 Mail takes no `words` yet, as its message box has no tables, and Messages nothing, as it sends a file the moment it is attached. `table`, from cells picked in Sheets, a whole sheet or a table of a database, into Docs, Notes, Slides and Sheets: with its
@@ -19,10 +19,10 @@ a picture too. These are made only once the person has said where: the dialog sa
 in a new scene takes the place of the cube the scene starts with. A song's MP3 stays in Exports, and a Paint animation with
 sounds gives no film, as its film would be silent. Paint's film over Video's shots, Recorder's draft in Mail and "Send to Video" in 3D and Paint stay
 as they are: each does something a copy at the end does not.
-**Remembers where it came from:** a number copied from Sheets or a notebook's output, and a figure a notebook's code drew, into Docs (`number-source.ts`, `notebook-figure.ts`, `doc-from.ts`).
+**Remembers where it came from:** a number copied from Sheets or a notebook's output, a figure a notebook's code drew, and a workbook's chart, into Docs (`number-source.ts`, `notebook-figure.ts`, `sheet-chart.ts`, `doc-from.ts`).
 The document offers the new one when the source changes, and changes nothing by itself. Every copy that leaves is without the links. Andrew picked this on 31 December 2026.
 
-**Not yet:** a drag from card to card, and the same for whole tables and Mobius's own charts.
+**Not yet:** a drag from card to card, and the same for whole tables and the charts Mobius draws from a notebook's table.
 
 ## What there is today
 Each pair of apps has its own code. Recorder writes a draft in Mail, 3D and Paint write into Video, Rooms makes a 3D scene, the

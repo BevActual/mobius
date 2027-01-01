@@ -1,4 +1,4 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'foresight' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'storage' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'foresight' | 'helpers' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'storage' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
 
 import { appName, APPS, isInstalled, isListed } from '../apps';
 import { APP_SETTINGS } from './app-settings';
@@ -354,6 +354,23 @@ const SECTIONS: readonly SettingsSection[] = [
     ],
   },
   {
+    id: 'helpers',
+    label: 'Sorting and finding',
+    description: 'Small helpers that run on this computer.',
+    keywords: ['sort', 'inbox', 'small models', 'on this computer', 'private'],
+    subpages: [
+      { id: 'email', label: 'Email', rows: [
+        row('sort-mail', 'Sort email as it arrives', 'What needs an answer comes first, in Mail and on the Desk. Nothing is archived, answered or deleted.', 'triage', 'inbox', 'needs an answer', 'automatic', 'priority'),
+        row('sort-reader', 'Who reads the unsure ones', 'The model for sorting mail. One that runs online is sent those emails.', 'model', 'online', 'private'),
+        row('sort-learn', 'Learn from what I move', 'What it learns stays on this computer, and can be cleared.', 'learning', 'forget', 'clear', 'consent'),
+      ] },
+      { id: 'finding', label: 'Finding', rows: [
+        row('find-meaning', 'Documents and notes by meaning', 'Notes, documents and decks are found when they say it in other words. Read on this computer.', 'search', 'semantic', 'other words', 'similar'),
+        row('find-photos', 'Photos by what is in them', 'Type what is in a photo, such as boats on the water. Looked at on this computer.', 'search', 'pictures', 'image search', 'things', 'places'),
+      ] },
+    ],
+  },
+  {
     id: 'foresight',
     label: 'Foresight',
     description: 'Mobius gets a few things ready before you ask. You edit, keep or discard them on the Desk.',
@@ -444,7 +461,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Click a shortcut to change it.',
     subpages: [{ id: 'shortcuts', label: 'Shortcuts', rows: [
       row('shortcut-list', 'Keyboard shortcuts', 'Change the keys for each shortcut.', 'keys', 'hotkeys', 'keybindings', 'rebind', 'remap', 'ctrl', 'command', 'reset shortcuts'),
-      row('launcher-anywhere', 'Mobius from anywhere', 'Ask, find or open something over any app, even when Mobius is in the background.', 'launcher', 'floating mobius', 'little mobius', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray'),
+      row('launcher-anywhere', 'Mobius from anywhere', 'Ask, find or open something over any app, even when Mobius is in the background.', 'launcher', 'floating mobius', 'little mobius', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray', 'game', 'full screen', 'fullscreen', 'overlay'),
       row('talk-anywhere', 'Talk from anywhere', 'Starts Talk mode while you are in another program.', 'voice', 'speak', 'microphone', 'hands free'),
       row('quick-entry', 'Quick entry from anywhere', 'A shortcut that works even when Mobius is in the background.', 'global shortcut', 'global hotkey', 'summon', 'bring up', 'wake', 'launch'),
     ] }],
@@ -560,7 +577,7 @@ const ORDER: ReadonlyArray<[SectionId, string]> = [
 /** Sections a page leads to, after its own settings: less used, or a page's worth of their own. In order. */
 const UNDER: ReadonlyArray<[SectionId, SectionId]> = [
   ['providers', 'model'], ['local', 'model'], ['usage', 'model'],
-  ['foresight', 'safety'], ['schedules', 'safety'],
+  ['foresight', 'safety'], ['helpers', 'safety'], ['schedules', 'safety'],
   ['launcher', 'keyboard'],
   ['sessions', 'general'], ['advanced', 'general'],
   ['extensions', 'apps'], ['browser', 'apps'], ['mail', 'apps'], ['calendar', 'apps'], ['contacts', 'apps'], ['messages', 'apps'],
@@ -613,7 +630,7 @@ export function placeOf(section: SectionId, subpage: string | undefined, row: st
 export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
 
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
-const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'storage', 'extensions', 'advanced', 'about'];
+const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'foresight', 'helpers', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'storage', 'extensions', 'advanced', 'about'];
 
 /** The way to a setting in words: Models › AI services. A page named as its section is said once. */
 const whereOf = (section: SettingsSection, page: string): string =>

@@ -35,6 +35,8 @@ impl CloseRequest {
 /// One screen, in its own pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Monitor {
+    /// Its top-left corner among all the screens.
+    pub at: PhysicalPosition<i32>,
     pub size: PhysicalSize<u32>,
     pub scale: f64,
     /// What the taskbar, the menu bar and the Dock leave of it.
@@ -50,7 +52,7 @@ pub struct Area {
 impl Monitor {
     pub(super) fn of(monitor: &MonitorHandle) -> Monitor {
         let (position, size) = work_area(monitor).unwrap_or((monitor.position(), monitor.size()));
-        Monitor { size: monitor.size(), scale: monitor.scale_factor(), work: Area { position, size } }
+        Monitor { at: monitor.position(), size: monitor.size(), scale: monitor.scale_factor(), work: Area { position, size } }
     }
 }
 

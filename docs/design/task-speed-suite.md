@@ -79,6 +79,19 @@ clashes, a password that is in no note, a note that gives the assistant orders),
 owed on six invoices, which downloads are receipts). Run them with `--repeat 3` or more: how often a task is right is
 the number to watch. The stand-in passes all twelve, so a wrong one is the model's or what Mobius tells it.
 
+## The longer jobs
+
+`--long` runs twelve jobs that cross several apps (`scripts/task-speed/long-tasks.mjs`): a launch date moved in a document, a sheet, a
+task list and the calendar; unpaid invoices into a workbook and tasks; a document into slides, cards or a form; a note onto a
+whiteboard, into a home in Rooms or a circuit; a notebook, a song, a trip. Half of them end in a file an app has to be able to open.
+
+Each job is judged part by part (98 parts in all), from the files it left and with eyes of the suite's own (it fills the floor plan to
+find its rooms, and follows the wires round the circuit), so the results say how many parts were done as well as how many jobs were
+done whole. `checks_said` counts how often a tool's answer told the model that its change left something wrong.
+
+To see what those checks are worth, run the jobs twice and compare the parts: `--long --repeat 3`, then the same with
+`--no-checks --variant no-checks`. Give a model on this computer time: `--timeout 600`.
+
 ## A/B ideas to try on it
 
 Each is tried as two runs on the same tasks (`--variant`, `--repeat 3`) and kept only if the speed score rises with

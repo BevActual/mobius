@@ -11,7 +11,7 @@ import type { SheetsState } from './useSheets';
 export type Making = 'pivot' | 'compare' | 'stands' | 'units';
 
 /** The dialog for it. */
-export function SheetMaking({ what, sheets, data, at, show, freshName, onGo, onHeading, onClose }: {
+export function SheetMaking({ what, sheets, data, at, show, freshName, onLand, onGo, onHeading, onClose }: {
   what: Making;
   sheets: SheetsState;
   data: NonNullable<SheetsState['data']>;
@@ -21,6 +21,8 @@ export function SheetMaking({ what, sheets, data, at, show, freshName, onGo, onH
   show: (r: number, c: number) => string;
   /** A sheet name not taken yet. */
   freshName: (base: string) => string;
+  /** The cells to choose on a sheet about to be made, when it opens; null when it wasn't made. */
+  onLand: (sheet: string | null, range: string) => void;
   onGo: (r: number, c: number) => void;
   /** A column's heading, written again with its unit. */
   onHeading: (col: number, text: string) => void;
@@ -31,5 +33,13 @@ export function SheetMaking({ what, sheets, data, at, show, freshName, onGo, onH
   if (what === 'compare') return <SheetCompareDialog {...all} table={withoutTotal(data.cells, around)} onCreate={(made) => sheets.addSheet(freshName('Comparison'), made)} />;
   if (what === 'stands') return <SheetStandOutDialog {...all} cells={data.cells} table={tableFor(data.cells, at.r, at.c)} show={show} onGo={onGo} onPlan={(name, made) => sheets.addSheet(freshName(name), made)} />;
   // A pivot's first row is a title and its headings are in the third, so the sheet is told not to take the title for them.
-  return <SheetPivotDialog {...all} table={around} onCreate={(_title, cells) => sheets.addSheet(freshName('Pivot'), { cells, styles: pivotStyles(cells), view: { header: false } })} />;
+  // Its first number is the chosen cell, so a chart of it is one press away.
+  const makePivot = async (_title: string, cells: string[][]) => {
+    const name = freshName('Pivot');
+    onLand(name, 'B4:B4');
+    const made = await sheets.addSheet(name, { cells, styles: pivotStyles(cells), view: { header: false } });
+    if (!made) onLand(null, '');
+    return made;
+  };
+  return <SheetPivotDialog {...all} table={withoutTotal(data.cells, around)} at={at.c} onCreate={makePivot} />;
 }

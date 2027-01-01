@@ -6,9 +6,11 @@ pub use mobius_center::{assistant, computer_use, making, model, process, protoco
 
 pub mod apps;
 pub mod data;
+pub mod helpers;
 pub mod sign_in;
 pub mod sync;
 pub mod updates;
+pub mod watching;
 pub mod awake;
 pub mod bridge;
 pub mod notify;

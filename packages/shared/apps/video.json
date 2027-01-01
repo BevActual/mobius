@@ -14,6 +14,6 @@
     "read": [{ "can": "files.read", "in": "video/*" }],
     "change": [{ "can": "files.write", "in": "video/*" }],
     "tools": { "own": ["video"], "with": ["audio"] },
-    "checksNone": "Nothing looks over it yet"
+    "checks": [{ "tool": "video.check", "after": ["files.write", "files.edit"], "in": "video/", "runs": "itself" }]
   }
 }

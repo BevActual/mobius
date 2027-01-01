@@ -9,6 +9,7 @@ import { EmptyState as AppEmptyState } from '../../common/basics/EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from '../../common/work/search-hub';
+import { MailLaid, useFacts } from './MailLaid';
 import { firstTime, timeInMail, TimedText, TimeGlance, underlineTimes, type PickedDay, type PickedTime } from './MailTimes';
 import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
@@ -50,6 +51,7 @@ import { printMessage } from './mail-print';
 import { useLinesMenu } from './useLinesMenu';
 import { onPrintKey } from '../../ui/find-box';
 import { MailFiles } from './MailFiles';
+import { NothingToDo, SortOffer, SortedAs } from './MailSorting';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
 
@@ -895,7 +897,9 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
   const [picked, setPicked] = useState<PickedTime & { choose?: boolean } | null>(null);
   // A deadline in it, or the message itself, offered as a task.
   const [task, setTask] = useState<Omit<PickedDay, 'due'> & { due: string | null } | null>(null);
-  useEffect(() => { setPicked(null); setTask(null); }, [content.id]);
+  // The email at a glance: open, or on its way back into its words.
+  const facts = useFacts(content), [laid, setLaid] = useState<'open' | 'closing' | null>(null);
+  useEffect(() => { setPicked(null); setTask(null); setLaid(null); }, [content.id]);
   const lines = useLinesMenu(content);
   const askedBefore = useRef(taskAsked);
   const head = useRef<HTMLElement>(null);
@@ -922,6 +926,10 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
   const pictures = always || asked === content.id;
   const held = Boolean(content.html) && showHtml && !pictures && hasWebPictures(content.html ?? '');
   const alwaysFor = (key: string) => void setPreferences({ mailImagesFrom: [...(preferences.mailImagesFrom ?? []).filter((k) => k !== key), key].slice(-500) });
+  // Where it stands in the sorted inbox: with its conversation, as the list shows it.
+  const listed = mail.whole ? mail.messages.find((m) => m.id === content.id && m.box === 'inbox' && !m.archived && !m.trashed && !m.older) : undefined;
+  const among = (rows: readonly Thread[]) => rows.some((t) => t.messages.some((m) => m.id === content.id));
+  const stands = among(mail.rows.slice(0, mail.asks)) ? 'reply' : among(mail.nothing) ? 'archive' : 'later';
   // The keyboard follows the message opened: E, R and H act on it straight away, whatever was clicked to open it.
   const reader = useRef<HTMLElement>(null);
   // Each read (a click on a row, even the one already open) gives the message the keyboard again.
@@ -938,10 +946,13 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
           <Facts mail={mail} content={content} />
         </div>
         {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
+        {facts && <button type="button" className="btn mail-format" aria-pressed={laid === 'open'} title="Its days, costs and places, lifted out of the words" onClick={() => setLaid((was) => (was === 'open' ? 'closing' : 'open'))}>At a glance</button>}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
         <EmailMore />
       </header>
+      {listed && preferences.sortMail === 'on' && <SortedAs mail={mail} m={listed} group={stands} />}
       {content.invite && <Invite mail={mail} content={content} invite={content.invite} />}
+      {facts && laid && <MailLaid key={`laid ${content.id}`} facts={facts} text={content.text} reader={() => reader.current} closing={laid === 'closing'} onClose={() => setLaid('closing')} onClosed={() => setLaid(null)} onPick={setPicked} />}
       {held && (
         <div className="mail-pictures" role="note">
           <span>Pictures are hidden, so {shownName(content.from)} can't tell you opened this.</span>
@@ -1031,7 +1042,7 @@ function Row({ t, on, ready, grouped = false, onOpen, onMenu, onDone, onLater, c
       <Face name={face?.name || face?.email || '?'} size={40} className="mail-row-face" />
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
-      <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && !grouped && <span className="mail-needs-reply"> · Reply</span>}{ready ? <span className="mail-row-preview mail-row-ready">{ready.by === 'mobius' ? <><MobiusMark size={13} />Reply ready</> : 'Your reply, not sent'}</span> : <span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span>}</span>
+      <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && !grouped && <span className="mail-needs-reply"> · Reply</span>}{ready ? <span className="mail-row-preview mail-row-ready">{ready.by === 'mobius' ? <><MobiusMark size={13} />Reply ready</> : 'Your reply, not sent'}</span> : m.reading ? <span className="mail-row-preview mail-row-ready"><MobiusMark size={13} turning />Reading it</span> : <span className="mail-row-preview">{(m.needsReply && m.sorted?.why) || previewFor(m.subject, m.preview)}</span>}</span>
       <span className="mail-row-end">
         {t.flagged && <span className="mail-row-flag" role="img" aria-label="Flagged"><Glyph name="flag" filled /></span>}
         <span className="mail-when">{(m.laterMs ?? 0) > Date.now() ? `Back ${backAt(m.laterMs!)}` : when(m.dateMs)}</span>
@@ -1201,9 +1212,9 @@ function ListHead({ mail, waiting, setEditing }: { mail: MailState; waiting: num
 }
 
 /** The one list's last rows: a split of your own, a label, and what waits for a reply, each as one row that opens it. */
-function TheRest({ mail, waiting, setEditing }: { mail: MailState; waiting: readonly MailFollowUp[]; setEditing: (split: SplitAsked) => void }) {
+function TheRest({ mail, waiting, setEditing, nothing }: { /** The rows that hold nothing to do. */ nothing: ReactNode; mail: MailState; waiting: readonly MailFollowUp[]; setEditing: (split: SplitAsked) => void }) {
   const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null);
-  if (mail.folded.length === 0 && waiting.length === 0) return null;
+  if (mail.folded.length === 0 && waiting.length === 0 && mail.nothing.length === 0) return null;
   const go = (to: MailView) => { mail.setOpen(null); mail.setView(to); };
   const nameOf = (f: Folded) => f.split ?? CATEGORIES.find((c) => c.id === f.label)!.label;
   const row = (key: string, name: string, faces: readonly string[], end: ReactNode, to: MailView, split?: string) => (
@@ -1215,6 +1226,7 @@ function TheRest({ mail, waiting, setEditing }: { mail: MailState; waiting: read
   return (
     <nav className="mail-rest" aria-label="The rest">
       <h3 className="mail-group-name">The rest</h3>
+      <NothingToDo mail={mail} rows={nothing} />
       <ul>
         {waiting.length > 0 && row('waiting', 'Waiting for a reply', [...new Set(waiting.map((f) => waitingOn(f.to.slice(0, 1))))].slice(0, 3), <span className="mail-fold-count">{waiting.length}</span>, { kind: 'waiting' })}
         {mail.folded.map((f) => row(`${f.split ?? ''}|${f.label ?? ''}`, nameOf(f), f.faces.map(shownName), f.unread > 0 && <span className="mail-fold-count">{f.unread}<span className="sr-only"> unread</span></span>,
@@ -1430,13 +1442,16 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
   const searching = Boolean(mail.query.trim());
   // A list is not said to be at its end while there may be more of it on the server.
   const ended = !mail.older.offered || (searching ? mail.older.state === 'all' && mail.older.messages.length === 0 : mail.rows.length === 0 && mail.older.messages.length === 0);
-  const count = v.kind === 'drafts' ? drafts.length : v.kind === 'waiting' ? waiting.length : mail.rows.length;
+  // What holds nothing to do stands among the rest, under the list.
+  const first = mail.rows.length - (mail.nothingOpen ? mail.nothing.length : 0);
+  const count = v.kind === 'drafts' ? drafts.length : v.kind === 'waiting' ? waiting.length : first;
   const pickLater = (at: number) => { const id = laterFor; setLaterFor(null); if (id) void outOfList(id, () => mail.later(id, at)); };
   return (
     <>
     <section ref={page} className="mail-page" aria-label="Mail" data-open={mail.open || mail.editing ? true : undefined} data-list-folded={listFolded || undefined}>
       <div className="mail-list-pane">
         <ListHead mail={mail} waiting={waiting.length} setEditing={setSplitAsked} />
+        {mail.loaded && mail.whole && mail.accounts.length > 0 && <SortOffer />}
         {v.kind === 'drafts' ? (
           <div role="listbox" aria-label={mailPlace(v)} className="mail-list">
             {drafts.map((d) => (
@@ -1453,12 +1468,12 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
           <div role="listbox" aria-label="Messages" className="mail-list" aria-keyshortcuts="E R Shift+R F U H">
             {mail.asks > 0 ? <>
               <div role="group" aria-label={`Needs an answer, ${mail.asks}`}><h3 className="mail-group-name" aria-hidden="true">Needs an answer<span>{mail.asks}</span></h3>{rows(mail.rows.slice(0, mail.asks), 0)}</div>
-              {mail.rows.length > mail.asks && <div role="group" aria-label="Other mail"><h3 className="mail-group-name" aria-hidden="true">Other mail</h3>{rows(mail.rows.slice(mail.asks), mail.asks)}</div>}
-            </> : rows(mail.rows, 0)}
+              {first > mail.asks && <div role="group" aria-label="Other mail"><h3 className="mail-group-name" aria-hidden="true">Other mail</h3>{rows(mail.rows.slice(mail.asks, first), mail.asks)}</div>}
+            </> : rows(mail.rows.slice(0, first), 0)}
           </div>
         )}
         {!mail.loaded ? <ListLoading /> : !(mail.whole && count > 0) && ended && <ListEnd mail={mail} count={count} />}
-        {mail.loaded && mail.whole && <TheRest mail={mail} waiting={waiting} setEditing={setSplitAsked} />}
+        {mail.loaded && mail.whole && <TheRest mail={mail} waiting={waiting} setEditing={setSplitAsked} nothing={rows(mail.nothing, first)} />}
         {mail.loaded && v.kind === 'box' && <MailOlder older={mail.older} searching={searching} above={mail.rows.length} open={openId ?? null} row={olderRow} />}
       </div>
       <div className="mail-reading-pane">

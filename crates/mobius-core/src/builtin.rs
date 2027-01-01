@@ -37,10 +37,13 @@ fn now_json(unix_seconds: u64, local: chrono::DateTime<chrono::FixedOffset>) -> 
 /// round on it. Only the day, so the instructions stay the same all day and the provider's prompt cache holds.
 #[must_use]
 pub fn today_line(local: chrono::DateTime<chrono::FixedOffset>) -> String {
+    // The week ahead is written out: on the last day of a year a small model put "Friday" a year back.
+    let week: Vec<String> = (1..=7).map(|n| (local + chrono::Duration::days(n)).format("%A %Y-%m-%d").to_string()).collect();
     format!(
-        "Today is {} where the person is (UTC{}). Work out days the person names (\"Friday\", \"next Tuesday\", \"tomorrow\") from it; use clock.now when the time of day matters.",
+        "Today is {} where the person is (UTC{}). Tomorrow is {}. Work out days the person names (\"Friday\", \"next Tuesday\") from these; use clock.now when the time of day matters.",
         local.format("%A %Y-%m-%d"),
-        local.format("%:z")
+        local.format("%:z"),
+        week.join(", then ")
     )
 }
 
@@ -73,7 +76,8 @@ mod tests {
         let pacific = chrono::FixedOffset::west_opt(8 * 3600).unwrap();
         let at = chrono::DateTime::from_timestamp(1_797_811_200, 0).unwrap().with_timezone(&pacific);
         let line = today_line(at);
-        assert!(line.starts_with("Today is Sunday 2026-12-20 where the person is (UTC-08:00)."), "{line}");
+        assert!(line.starts_with("Today is Sunday 2026-12-20 where the person is (UTC-08:00). Tomorrow is Monday 2026-12-21, then Tuesday 2026-12-22, then"), "{line}");
+        assert!(line.contains("then Sunday 2026-12-27. Work out"), "{line}");
     }
 
     #[test]

@@ -9,6 +9,9 @@ import { AnnotationEditorType, AnnotationMode, GlobalWorkerOptions, getDocument,
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { pagesToPrint, printDoc } from '../../../common/pages/print-doc';
+import { keepView, keptView } from '../../../common/pages/doc-places';
+import { keepStop } from '../../../common/pages/where-stopped';
+import { folderOf } from '../../../things';
 import { OPEN_PDF_EVENT, takeLanding } from '../../../common/pages/save-pdf';
 import { onPrintKey } from '../../../ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -104,6 +107,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   const [view, setView] = useState<'read' | 'pages'>('read');
   const [tool, setTool] = useState<Tool>('select');
   const [page, setPage] = useState(1);
+  const settled = useRef(false);
   const [scale, setScale] = useState(1);
   const [saving, setSaving] = useState<'kept' | 'waiting' | 'keeping'>('kept');
   const [signing, setSigning] = useState(false);
@@ -165,7 +169,8 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
 
   /** Opens bytes as the document shown, keeping the page and zoom when it is the same file again. */
   const show = useCallback(async (data: Uint8Array, keepPlace: boolean) => {
-    const at = keepPlace ? viewer.current?.currentPageNumber : (takeLanding(pathNow.current ?? '') ?? undefined);
+    const at = keepPlace ? viewer.current?.currentPageNumber : (takeLanding(pathNow.current ?? '') ?? keptView<number>(`pdf:${pathNow.current}`) ?? undefined);
+    settled.current = false;
     const zoom = keepPlace ? viewer.current?.currentScaleValue : undefined;
     // pdf.js takes the buffer it is given to its worker: it gets a copy, so ours stays whole for pdf-lib and saving.
     const task = getDocument({ data: data.slice(), enableXfa: false });
@@ -189,10 +194,11 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       viewer.current.setDocument(opened);
       find.current?.setDocument(opened);
       (viewer.current as unknown as { linkService: PDFLinkService }).linkService.setDocument(opened, null);
-      if (at || zoom) bus.current?.on('pagesinit', function again() {
+      bus.current?.on('pagesinit', function again() {
         bus.current?.off('pagesinit', again);
         if (zoom) viewer.current!.currentScaleValue = zoom;
         if (at) viewer.current!.currentPageNumber = Math.min(at, opened.numPages);
+        settled.current = true;
       });
     }
     if (old && old !== opened) void (old as unknown as { loadingTask: { destroy(): Promise<void> } }).loadingTask.destroy();
@@ -215,7 +221,14 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     find.current = findController;
     viewer.current = v;
     eventBus.on('pagesinit', () => { v.currentScaleValue = 'page-width'; });
-    eventBus.on('pagechanging', (e: { pageNumber: number }) => setPage(e.pageNumber));
+    eventBus.on('pagechanging', (e: { pageNumber: number }) => {
+      setPage(e.pageNumber);
+      // Where a document is left, kept for when it is opened again; not while one is being put back at its page.
+      const file = pathNow.current, pages = docNow.current?.numPages ?? 0;
+      if (!settled.current || !file) return;
+      keepView(`pdf:${file}`, e.pageNumber);
+      keepStop(`${folderOf('pdf')}/${file}`, e.pageNumber > 1 ? { words: `Page ${e.pageNumber} of ${pages}`, part: String(e.pageNumber) } : null);
+    });
     eventBus.on('annotationlayerrendered', () => {
       for (const img of container.current?.querySelectorAll<HTMLImageElement>('.annotationLayer img[src^="annotation-"]') ?? []) {
         const url = NOTE_ICONS[img.getAttribute('src') ?? ''];

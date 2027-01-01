@@ -1,8 +1,9 @@
-import { listOf } from '../../common/between/handing';
+import { linesOf, listOf, useIn } from '../../common/between/handing';
 import { givePicked } from '../../common/between/from-page';
 import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
-import { notePlace, placeOf } from '../../common/pages/doc-places';
+import { placeOf } from '../../common/pages/doc-places';
+import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from '../../common/between/web-link';
 import { createPortal } from 'react-dom';
@@ -79,6 +80,9 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
+import { copiedChart } from '../../common/between/sheet-chart';
+import { DocChart } from './DocChart';
+import { addTasks, linesAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
 import { DocFroms, figureChecks } from './DocFrom';
 import { DocRepeat } from './DocRepeat';
 import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
@@ -319,7 +323,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** Whether it can be shared as a folder others can repeat (DocRepeat.tsx). */ canRepeat?: boolean; /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** Whether it can be shared as a folder others can repeat (DocRepeat.tsx). */ canRepeat?: boolean; /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** A workbook's chart, picked and put in (DocChart.tsx). */ onChart?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -383,6 +387,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
       { label: state.link ? 'Remove the link' : 'Add a link…', run: () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink()), separated: true },
       { label: 'Insert a table', icon: tableIcon, run: run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
       ...(extras.onFile ? [{ label: 'Insert a picture or file…', run: extras.onFile }] : []),
+      ...(extras.onChart ? [{ label: 'Insert a chart from a workbook…', run: extras.onChart }] : []),
       { label: 'Insert a divider', run: run((c) => c.setHorizontalRule()) },
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
       { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor.state.doc).length < 2 },
@@ -400,8 +405,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
     // The one-row bar: Add, Style and Review; what is for the whole document is under its name (DocsBar.tsx).
     if (one) {
       const modes: MenuEntry[] = extras.mode && extras.onMode ? DOC_MODES.map((m) => ({ label: m.id === 'editing' ? 'Edit the document' : m.id === 'suggesting' ? 'Suggest changes' : 'Just read', checked: m.id === extras.mode, run: () => extras.onMode!(m.id) })) : [];
-      const addable = new Map([['Insert a picture or file…', 'Picture or file…'], ['Insert a table', 'Table'], ['Insert a divider', 'Line across the page'], ['Insert a code block', 'Code block'], ['Insert a table of contents', 'Table of contents'], ['Insert a page break', 'Page break'], ['Insert a citation…', 'Citation…'], ['Insert a footnote', 'Footnote'], ['Insert an equation', 'Equation'], ['Insert a symbol…', 'Symbol…'], ['Insert today’s date', 'Today’s date']]);
-      const pictures: Record<string, ReactNode> = { 'Picture or file…': BAR_ICONS.picture, Table: BAR_ICONS.table, 'Code block': BAR_ICONS.code };
+      const addable = new Map([['Insert a picture or file…', 'Picture or file…'], ['Insert a table', 'Table'], ['Insert a chart from a workbook…', 'Chart from a workbook…'], ['Insert a divider', 'Line across the page'], ['Insert a code block', 'Code block'], ['Insert a table of contents', 'Table of contents'], ['Insert a page break', 'Page break'], ['Insert a citation…', 'Citation…'], ['Insert a footnote', 'Footnote'], ['Insert an equation', 'Equation'], ['Insert a symbol…', 'Symbol…'], ['Insert today’s date', 'Today’s date']]);
+      const pictures: Record<string, ReactNode> = { 'Picture or file…': BAR_ICONS.picture, Table: BAR_ICONS.table, 'Chart from a workbook…': BAR_ICONS.chart, 'Code block': BAR_ICONS.code };
       const order = [...addable.values()];
       const insert = [
         ...formats.filter((e) => e.label.startsWith('Insert ')).map(({ separated: _line, ...e }) => {
@@ -602,7 +607,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   pathNow.current = path;
   // The Markdown the editor last gave or was given, so a change from elsewhere is told from the person's typing.
   const known = useRef<string | null>(null);
-  const filesIn = useRef<(files: File[]) => void>(() => undefined);
+  const filesIn = useRef<(files: File[], from?: string) => void>(() => undefined);
+  const [charting, setCharting] = useState(false);
   const openPage = useRef<(page: string) => void>(() => undefined);
   // Knowledge: links to pages not written yet show red, and `[[Name]]` becomes a link (wiki-links.ts).
   const isWiki = docs.kind === 'wiki';
@@ -720,7 +726,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
           return true;
         }
         if (!files.length) return false;
-        filesIn.current(files);
+        // A chart copied in Sheets comes with where it is from, as a number does.
+        if (files.length === 1 && !isWiki) void copiedChart(files[0]!).then((chart) => filesIn.current(chart ? [chart.file] : files, chart?.from.figure));
+        else filesIn.current(files);
         return true;
       },
       handleDrop: (view, event) => {
@@ -902,16 +910,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     return () => scroller.removeEventListener('scroll', look);
   }, [scroller, editor, outline]);
   // Where you are in the document is kept as you move (doc-places.ts), once the document is the one in the editor.
-  useEffect(() => {
-    if (!scroller || !editor || !path) return undefined;
-    const keep = () => {
-      if (editor.isDestroyed || placed.current !== key) return;
-      notePlace(`docs:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
-    };
-    scroller.addEventListener('scroll', keep, { passive: true });
-    editor.on('selectionUpdate', keep);
-    return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
-  }, [scroller, editor, path, key]);
+  useKeptPlace({ editor, scroller, kind: 'docs', path, here: () => placed.current === key });
   // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
   const counted = useWhenPaused(withoutFrom(docs.text), docs.page?.path);
   const stats = useMemo(() => docStats(counted), [counted]);
@@ -1023,7 +1022,12 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
     const at = editMenu ? editor.view.posAtCoords({ left: editMenu.x, top: editMenu.y })?.pos : undefined;
     const out = path ? givePicked(editor.state, { title: docTitle(), path: `docs/${path}` }, at) : null;
-    if (out) items.push({ label: 'Use in…', separated: items.length === 3, run: out });
+    // With nothing chosen, the checklist that was right-clicked is what is meant.
+    const source = { title: docTitle(), path: `docs/${path}` };
+    const toDo = own && path && window.mobius.tasks ? toDoIn(editor.state, at) : [], listed = empty && path ? linesOf(linesAt(editor.state, at)) : [];
+    if (toDo.length) items.push({ label: tasksLabel(toDo.length), separated: items.length === 3, run: () => addTasks(toDo, { path: path!, title: docTitle() }) });
+    const gives = out ?? (listed.length ? () => useIn([{ from: source, lines: listed }]) : null);
+    if (gives) items.push({ label: 'Use in…', separated: items.length === 3, run: gives });
     // A suggestion where the page was right-clicked: accept or reject it there.
     const suggestion = at === undefined ? null : suggestionAt(editor.state, at);
     if (suggestion && at !== undefined && mode !== 'viewing') {
@@ -1126,7 +1130,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     }
     if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
-  filesIn.current = (files) => void addFiles(files);
+  filesIn.current = (files, from) => void addFiles(files, false, from);
   useHanded('docs', own ? path : null, !!editor, ({ files, lines, words, from }) => {
     if (files.length) void addFiles([...files], true, files.length === 1 ? from?.figure : undefined);
     if ((lines.length || words) && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(words || listOf(lines), { contentType: 'markdown' }).run();
@@ -1338,6 +1342,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
     ...(keepOnDesk && docChecks(docs.text).length > 0 ? [{ label: 'Keep its checklist on the Desk', icon: BAR_ICONS.task, run: () => keepOnDesk({ title: title.slice(0, 60), shows: { from: 'docs/list', of: `docs/${path}` } }) }] : []),
+    ...(own && window.mobius.tasks && docChecks(docs.text).some((c) => !c.done) ? [{ label: 'Make tasks of its checklist', icon: BAR_ICONS.task, run: () => addTasks(toDoInAll(editor.state), { path, title: docTitle() }) }] : []),
     ...moveRows.map((row, i) => ({ ...row, ...(i === 0 ? { separated: true } : {}) })),
     ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
   ];
@@ -1379,6 +1384,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
           onLink: () => setLinking(''),
           ...(window.mobius.papers && !isWiki ? { onCite: () => { book.onFind(false); } } : {}),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
+          ...(own?.attach && window.mobius.sheets ? { onChart: () => setCharting(true) } : {}),
           ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
           ...(own ? { onShare: (how: ShareHow) => void share(how), canEmail, canRepeat: !isWiki && Boolean(window.mobius.follow?.repeatPlan) } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
@@ -1388,6 +1394,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
           ...(own && commentState.available ? { onComments: () => setCommentsOpen(!commentsOpen) } : {}),
         }} />
       )}
+      {charting && <DocChart onClose={() => { setCharting(false); editor?.commands.focus(undefined, { scrollIntoView: false }); }} onPick={(file, figure) => { setCharting(false); void addFiles([file], false, figure); }} />}
       <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />
       {linking !== null && (
         <form className="doc-linkbar" onSubmit={addLink}>
@@ -1453,7 +1460,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
               {!history && besidePage}
               {oneBar && editor && !history && <DocBeside editor={editor} viewing={mode === 'viewing'} busy={!!composing || linking !== null} mod={docMod}
                 onLink={() => { if (editor.isActive('link')) editor.chain().focus().extendMarkRange('link').unsetLink().run(); else setLinking(''); }}
-                onComment={beside ? compose : undefined} onAsk={onAsk ? () => window.dispatchEvent(new Event(ASK_HERE)) : undefined} onFile={own?.attach ? () => picker.current?.click() : undefined} />}
+                onComment={beside ? compose : undefined} onAsk={onAsk ? () => window.dispatchEvent(new Event(ASK_HERE)) : undefined} onFile={own?.attach ? () => picker.current?.click() : undefined}
+                from={own && path ? { path, title: docTitle } : undefined} />}
               {beside && !history && (
                 <DocMargin state={commentState} text={editor?.state.doc.textContent ?? ''} page={editor && !editor.isDestroyed ? editor.view.dom : null} composing={composing} active={activeComment}
                   onActive={setActiveComment} onClose={() => { setComposing(null); editor?.commands.focus(); }} onShow={revealQuote} {...(askAbout ? { onAsk: askAbout } : {})} />

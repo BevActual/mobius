@@ -324,6 +324,7 @@ impl Bridge {
                         // A project's conversation: its rules count for this turn, in the core.
                         r.project = self.projects.project_of(&r.conversation);
                         self.turn_way_now(&r.conversation);
+                        self.again.start(&r.conversation);
                         let bot = self.bot_for(&r.conversation);
                         // An agent's own model stays its own.
                         if r.live && bot.as_ref().is_none_or(|b| b.model.is_empty()) {

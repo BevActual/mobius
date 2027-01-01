@@ -178,6 +178,26 @@ fn compress_packs_into_a_zip_and_extract_unpacks_beside_it() {
 }
 
 #[test]
+fn most_of_a_note_is_not_written_over_unless_it_is_meant() {
+    let (_dir, ws) = setup();
+    let note = "# Flat\n\nThe living room is 5 by 4 metres.\nThe bedroom is 3 by 4 metres.\nThe front door is in the south wall.\n\nTo do:\n- Measure the windows\n- Ask for a quote\n";
+    let write = |content: &str, more: Value| {
+        let mut args = json!({ "path": "notes/Home/Flat.md", "content": content });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call(&ws, "files.write", args)
+    };
+    write(note, json!({})).unwrap();
+    let said = write("- Measure the windows\n- Ask for a quote\n", json!({})).unwrap_err();
+    assert!(said.starts_with("Nothing was written") && said.contains("The living room is 5 by 4") && said.contains("\"replace\": true"), "{said}");
+    assert!(call(&ws, "files.read", json!({ "path": "notes/Home/Flat.md" })).unwrap().to_string().contains("3 by 4"));
+    // A change, a rewrite of about its length, and one that is meant go through.
+    write(&note.replace("5 by 4", "5 by 5"), json!({})).unwrap();
+    write("# Flat\n\nA living room of 5 by 4 metres, and beside it a bedroom of 3 by 4. One comes in from the south.\nWindows and a quote are to do.\n", json!({})).unwrap();
+    write(note, json!({})).unwrap();
+    write("# Flat\n", json!({ "replace": true })).unwrap();
+}
+
+#[test]
 fn a_deck_slide_with_more_than_four_bullets_is_written_and_named_to_fix() {
     let (_d, ws) = setup();
     let deck = "### Kestrel\n## Build brief\n\n---\n## What happens next\n- one\n- two\n- three\n- four\n- five\n\nNotes: - not a bullet\n- nor this\n\n---\n## Fine\n- a\n- b\n";
@@ -502,6 +522,65 @@ fn an_edit_says_which_lines_it_took_out() {
 }
 
 #[test]
+fn a_file_an_app_shows_is_not_moved_to_where_none_would() {
+    let (_dir, ws) = setup();
+    for path in ["cards/Spanish/Lesson 4.json", "music/Porch/song.json", "cards/loose.json"] {
+        let full = ws.root().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, "{}").unwrap();
+    }
+    let go = |folder: &str, from: &str, to: &str| call(&ws, "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] }));
+    // Written from the workspace, inside another folder: it went one folder deeper at every try.
+    let why = go("music", "Porch/song.json", "studio/Porch/song.json").unwrap_err();
+    assert!(why.contains("would go to music/studio/Porch/song.json") && why.contains(r#"{"folder": "", "moves": [{"from": "music/Porch/song.json", "to": "studio/Porch/song.json"}]}"#), "{why}");
+    assert!(go("", "music/Porch/song.json", "studio/Porch/song.json").is_ok());
+    for (folder, from, to) in [("cards", "Spanish/Lesson 4.json", "Spanish/Cards/Lesson 4.json"), ("cards", "Spanish/Lesson 4.json", "Lesson 4.json"), ("", "cards/Spanish/Lesson 4.json", "docs/Spanish/Lesson 4.json"), ("", "cards/Spanish/Lesson 4.json", "forms/Spanish/Lesson 4.json")] {
+        let why = go(folder, from, to).unwrap_err();
+        assert!(why.contains("cards/Spanish/Lesson 4.json is where its app shows it"), "{why}");
+    }
+    // Renamed, put where it is shown, or taken out of the apps' folders.
+    assert!(go("cards", "loose.json", "Spanish/Lesson 3.json").is_ok());
+    assert!(go("cards", "Spanish/Lesson 4.json", "Spanish 1/Four.json").is_ok());
+    assert!(go("", "cards/Spanish 1/Four.json", "Downloads/Four.json").is_ok());
+}
+
+#[test]
+fn a_file_named_after_its_kind_takes_its_folders_name() {
+    let (_d, ws) = setup();
+    let write = |path: &str, text: &str| call(&ws, "files.write", json!({ "path": path, "content": text }));
+    let made = write("boards/Retro/whiteboard.json", "{version:1,items:[]}").unwrap();
+    assert_eq!(made["path"], "boards/Retro/Retro.json");
+    assert!(made["mended"].as_str().unwrap().contains("double quotes"));
+    assert_eq!(fs::read_to_string(ws.root().join("boards/Retro/Retro.json")).unwrap(), "{\"version\":1,\"items\":[]}");
+    // Written again under the first name, it is told where it is, and nothing is written over unseen.
+    assert!(write("boards/Retro/board.json", "{}").unwrap_err().contains("there is already one at boards/Retro/Retro.json"));
+    for (path, goes) in [("boards/Boards/board.json", "boards/Boards/board.json"), ("boards/Work/Retro.json", "boards/Work/Retro.json"), ("cards/Lesson 4/cards.json", "cards/Lesson 4/Lesson 4.json"), ("money/Home/book.json", "money/Home/book.json"), ("code/app/form.json", "code/app/form.json"), ("docs/Work/document.md", "docs/Work/document.md")] {
+        assert_eq!(ws.in_a_folder(path).unwrap(), goes);
+    }
+    // One that is there keeps its name.
+    fs::create_dir_all(ws.root().join("forms/Club")).unwrap();
+    fs::write(ws.root().join("forms/Club/form.json"), "{}").unwrap();
+    assert_eq!(ws.in_a_folder("forms/Club/form.json").unwrap(), "forms/Club/form.json");
+}
+
+#[test]
+fn files_go_into_the_folder_that_is_named_alone() {
+    let (_d, ws) = setup();
+    fs::create_dir_all(ws.root().join("Downloads/Old")).unwrap();
+    for f in ["a.pdf", "b.pdf", "c.pdf", "LICENSE.txt"] {
+        fs::write(ws.root().join("Downloads").join(f), f).unwrap();
+    }
+    let go = |moves: Value| call(&ws, "files.move", json!({ "folder": "Downloads", "moves": moves }));
+    go(json!([{ "from": "a.pdf", "to": "Receipts" }, { "from": "b.pdf", "to": "Receipts" }])).unwrap();
+    go(json!([{ "from": "c.pdf", "to": "Receipts/" }])).unwrap();
+    go(json!([{ "from": "Old", "to": "Receipts" }])).unwrap();
+    go(json!([{ "from": "LICENSE.txt", "to": "LICENSE" }])).unwrap();
+    for f in ["Receipts/a.pdf", "Receipts/b.pdf", "Receipts/c.pdf", "Receipts/Old", "LICENSE"] {
+        assert!(ws.root().join("Downloads").join(f).exists(), "{f}");
+    }
+}
+
+#[test]
 fn files_move_by_a_word_in_their_names() {
     let (_d, ws) = setup();
     for f in ["Receipt Acme.pdf", "hotel receipt.pdf", "Boarding pass.pdf"] {
@@ -652,7 +731,7 @@ fn a_numbered_rename_is_planned_here_in_the_order_a_person_reads_the_names() {
 fn a_new_page_given_no_folder_goes_where_its_app_shows_it() {
     let (_dir, ws) = setup();
     let write = |path: &str, content: &str| ws.run("files.write", &json!({ "path": path, "content": content }));
-    for (asked, placed) in [("notes/Q3 summary.md", "notes/Notes/Q3 summary.md"), ("docs/Plan.md", "docs/Documents/Plan.md"), ("slides/Pitch.md", "slides/Presentations/Pitch.md"), ("notes/Work/Plan.md", "notes/Work/Plan.md"), ("notes/data.csv", "notes/data.csv"), ("todo.md", "todo.md")] {
+    for (asked, placed) in [("notes/Q3 summary.md", "notes/Notes/Q3 summary.md"), ("docs/Plan.md", "docs/Documents/Plan.md"), ("slides/Pitch.md", "slides/Presentations/Pitch.md"), ("notes/Work/Plan.md", "notes/Work/Plan.md"), ("notes/data.csv", "notes/data.csv"), ("todo.md", "todo.md"), ("forms/Club.json", "forms/Forms/Club.json"), ("circuits/Porch light.json", "circuits/Circuits/Porch light.json"), ("notebooks/Sales.ipynb", "notebooks/Notebooks/Sales.ipynb"), ("forms/A/Club 2.json", "forms/A/Club 2.json"), ("money/Home.json", "money/Home.json")] {
         let said: Value = serde_json::from_str(&write(asked, "# One\n").unwrap()).unwrap();
         assert_eq!(said["path"], placed);
         assert!(ws.root().join(placed).is_file(), "{placed}");

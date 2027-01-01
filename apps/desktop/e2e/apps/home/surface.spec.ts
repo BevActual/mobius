@@ -300,7 +300,8 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   await more('Fix the tap', 'Save as Ability');
   const ability = needs().getByRole('button', { name: 'Ability from Fix the tap: Finished in the background · 1 change to keep' });
   await ability.click({ timeout: 15_000 });
-  // Its thread, where the Ability waits for Keep too.
+  // It opens where it is; its thread, where the Ability waits for Keep too, is one press on.
+  await needs().getByRole('button', { name: 'Open: Ability from Fix the tap' }).click();
   await expect(shell().getByRole('region', { name: 'Agent thread' })).toContainText('as an Ability');
   // Back on the Desk, the job it came from still offers nothing.
   await toDesk();
@@ -565,6 +566,37 @@ test('an invitation on the Desk opens in Calendar, where Going? answers it, as G
     await shell().keyboard.press('Escape');
     await toDesk();
     await expect(needs().getByRole('button', { name: /^Lunch with Rui/ })).toHaveCount(0);
+  } finally {
+    await servers.close();
+  }
+});
+
+test('an email that needs a reply is read in its row, answered in Mail or put away with Done', async () => {
+  const raw = `From: Sam Okafor <sam@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: The brackets\r\nMessage-ID: <b1@example.com>\r\nDate: ${new Date().toUTCString()}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHi Ana,\r\n\r\nCan you take twelve by Friday?\r\n\r\nSam\r\n`;
+  const servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw }]);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await openApp('Mail');
+    await expect(shell().getByRole('option', { name: /The brackets/ })).toBeVisible({ timeout: 15_000 });
+    await shell().evaluate(async () => {
+      const id = (await window.mobius.mail!.list('inbox', 'all', '') as { id: string }[])[0]!.id;
+      await window.mobius.mail!.keepPlan!({ archive: [], reply: [{ id, from: 'Sam Okafor', subject: 'The brackets' }], todos: [], later: [] });
+    });
+    await toDesk();
+    const row = needs().getByRole('button', { name: 'The brackets: Needs a reply to Sam Okafor' }), words = needs().getByText('Can you take twelve by Friday?');
+    await row.click();
+    await expect(words).toBeVisible();
+    await needs().getByRole('button', { name: 'Reply: The brackets' }).last().click();
+    await expect(shell().getByRole('article')).toContainText('Can you take twelve by Friday?');
+    // Back on the Desk it is a row again.
+    await toDesk();
+    await expect(words).toHaveCount(0);
+    await row.click();
+    await needs().getByRole('button', { name: 'Done: The brackets' }).click();
+    await expect(row).toHaveCount(0);
   } finally {
     await servers.close();
   }

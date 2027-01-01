@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { MadeCard } from '@mobius/shared';
 import { useSchedules } from '../../apps/home/home-state';
 import { landOnCells } from '../../apps/sheets/sheets-landing';
 import { TILES_EVENT, setWidgetsPath, useTileTables } from '../../apps/database/views/Views';
-import { countText, tileContent, tileSummary, type ViewSources } from '../../apps/database/views/views-data';
+import { countText, tileContent, tileSummary, type TileContent, type ViewSources } from '../../apps/database/views/views-data';
 import { changeTile, moveTile, parseView, removeTile, showsOf, tileTitle, writeView, type Tile, type View } from '../../apps/database/views/views-format';
 import { appName } from '../../apps';
 import { MadeBody, useLead } from '../../common/made/MadeParts';
-import { partApp, placeOf, ticked } from '../../common/made/made-format';
+import { madeItem, partApp, placeOf, ticked } from '../../common/made/made-format';
 import { Menu, type MenuEntry } from '../../ui';
-import { DeskIcon, Dots } from './DeskParts';
+import { AskAbout, DeskIcon, Dots } from './DeskParts';
+import { TakenContext } from './about';
+import type { AboutCard } from './DeskAbout';
 import type { DeskNeeds } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
 
@@ -84,8 +86,45 @@ function CardName({ card, name }: { card: MadeCard; name: string }) {
   return to && !gone ? <button type="button" title={`Open in ${appName(to.app)}`} onClick={() => { if (card.shows?.from === 'sheets/cells') landOnCells(card.shows.of); go(); }}>{name}</button> : <span>{name}</span>;
 }
 
+type Change = (to: (view: View) => View) => Promise<boolean>;
+/** What a widget holds under its title, live. `as`: another version of its card, looked at before it is taken. */
+export function WidgetBody({ tile, content, open, onSay, change, as, onTick }: { tile: Tile; content: TileContent; open: (target: TileContent['target']) => void; onSay: (words: string, card: MadeCard) => void; change: Change; as?: MadeCard | undefined; onTick?: ((row: number, done: boolean) => void) | undefined }) {
+  const { card } = tile;
+  if (as) return <MadeBody card={as} onSay={onSay} onTick={onTick} />;
+  if (card) return <MadeBody card={card} onSay={onSay} onTick={onTick ?? ((row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) })))} onCompared={(compared) => void change((v) => changeTile(v, tile.id, { card: { ...card, compared } }))} />;
+  return (
+    <div className="made">
+      {content.count && <p className="made-until"><b>{countText(content.count)}</b>{content.count.label}</p>}
+      {content.rows.length > 0 ? (
+        <ul className="made-rows">
+          {content.rows.slice(0, content.count ? 3 : 4).map((row) => (
+            <li key={row.key}><button type="button" className="made-row" data-late={row.tone === 'late' || undefined} onClick={() => open(row.target)}>
+              {row.color && <i aria-hidden="true" style={{ background: row.color }} />}<b>{row.text}</b>{row.detail && <span className="made-note">{row.detail}</span>}
+            </button></li>
+          ))}
+        </ul>
+      ) : content.empty && <p className="made-line">{content.empty}</p>}
+    </div>
+  );
+}
+
+/** The space's widgets as cards to ask about. */
+export function useAskable(w: DeskWindow, widgets: Widgets, onSay: (words: string, card: MadeCard) => void, now: Date): AboutCard[] {
+  const sources: ViewSources = { ...w.viewApps, schedules: useSchedules(), tables: useTileTables(widgets.tiles) };
+  const change: Change = async (to) => { const ok = await widgets.change(to); if (!ok) w.setToast('The widgets changed meanwhile. Try again.'); return ok; };
+  return widgets.tiles.map((tile): AboutCard => {
+    const { card } = tile, title = tileTitle(tile), content = tileContent(tile, sources, now);
+    return {
+      key: `widget:${tile.id}`, title, ...(card ? { card, put: (next) => change((v) => changeTile(v, tile.id, { card: { ...next, title: card.title } })) } : {}),
+      item: card ? madeItem(card) : { kind: 'note', title, source: 'Widgets', text: [tileSummary(title, content), ...content.rows.map((r) => `- ${r.text}${r.detail ? `: ${r.detail}` : ''}`)].join('\n') },
+      body: (as, onTick) => <WidgetBody tile={tile} content={content} open={w.openViewTarget} onSay={onSay} change={change} as={as} onTick={onTick} />,
+    };
+  });
+}
+
 /** What the person kept, side by side in the Overview: live, and in the order they gave it. `room` is how many fit in the row. */
-export function DeskWidgets({ w, space, widgets, room, needs, onSay, now, add }: { w: DeskWindow; space: string; /** What can be added. */ add: readonly MenuEntry[]; widgets: Widgets; room: number; needs: DeskNeeds; onSay: (words: string, card: MadeCard) => void; now: Date }) {
+export function DeskWidgets({ w, space, widgets, room, needs, onSay, onAbout, now, add }: { w: DeskWindow; space: string; /** What can be added. */ add: readonly MenuEntry[]; widgets: Widgets; room: number; needs: DeskNeeds; onSay: (words: string, card: MadeCard) => void; /** Asks about one of them. */ onAbout: (key: string) => void; now: Date }) {
+  const grown = useContext(TakenContext);
   const { tiles, path } = widgets;
   const sources: ViewSources = { ...w.viewApps, schedules: useSchedules(), tables: useTileTables(tiles) };
   const [all, setAll] = useState(false);
@@ -121,26 +160,14 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now, add }:
         {shown.map((tile, i) => {
           const { card } = tile, name = tileTitle(tile), content = tileContent(tile, sources, now);
           return (
-            <li key={tile.id} className="dk-panel dk-widget" data-glide={`widget:${tile.id}`} data-size={tile.size} aria-label={tileSummary(name, content)}>
+            <li key={tile.id} className="dk-panel dk-widget" data-glide={`widget:${tile.id}`} data-size={tile.size} data-taken={grown === `widget:${tile.id}` || undefined} aria-label={tileSummary(name, content)}>
               <h3>
                 {card ? <CardName card={card} name={name} /> : <button type="button" onClick={() => open(content.target)}>{name}</button>}
+                <AskAbout name={name} onPress={() => onAbout(`widget:${tile.id}`)} />
                 <Menu label={`More for ${name}`} align="end" entries={more(tile, i)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${name}`}><Dots /></button>} />
                 <DeskIcon app={card?.shows ? partApp(card.shows.from) : content.app} size={20} />
               </h3>
-              {card ? <MadeBody card={card} onSay={onSay} onTick={(row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) }))} onCompared={(compared) => void change((v) => changeTile(v, tile.id, { card: { ...card, compared } }))} /> : (
-                <div className="made">
-                  {content.count && <p className="made-until"><b>{countText(content.count)}</b>{content.count.label}</p>}
-                  {content.rows.length > 0 ? (
-                    <ul className="made-rows">
-                      {content.rows.slice(0, content.count ? 3 : 4).map((row) => (
-                        <li key={row.key}><button type="button" className="made-row" data-late={row.tone === 'late' || undefined} onClick={() => open(row.target)}>
-                          {row.color && <i aria-hidden="true" style={{ background: row.color }} />}<b>{row.text}</b>{row.detail && <span className="made-note">{row.detail}</span>}
-                        </button></li>
-                      ))}
-                    </ul>
-                  ) : content.empty && <p className="made-line">{content.empty}</p>}
-                </div>
-              )}
+              <WidgetBody tile={tile} content={content} open={open} onSay={onSay} change={change} />
             </li>
           );
         })}

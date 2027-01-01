@@ -140,6 +140,9 @@ const LABELS: Record<string, string> = {
   'comments.resolve': 'Resolving a comment',
   'memory.remember': 'Remembering that',
   'memory.forget': 'Forgetting that',
+  'watch.add': 'Seeing if it can watch for that',
+  'watch.page': 'Looking at the page',
+  'watch.list': 'Looking at what it watches for',
   'schedules.list': 'Looking at what is scheduled',
   'schedules.add': 'Scheduling a request',
   'settings.read': 'Looking at your settings',
@@ -227,7 +230,9 @@ export const asksToSignIn = (q: { choices: readonly string[] }): boolean => q.ch
 /** Null when the agent is idle. Otherwise the newest thing it is doing, and the plan's progress. */
 export function activityOf(state: ConversationState): Activity | null {
   if (!state.busy) return null;
-  const plan = [...state.items].reverse().find((i): i is Extract<Item, { kind: 'plan' }> => i.kind === 'plan');
+  // This turn's plan: one left from the turn before says nothing about how far this one is.
+  const began = state.items.findLastIndex((i) => i.kind === 'user' && !i.steered);
+  const plan = state.items.slice(began + 1).findLast((i): i is Extract<Item, { kind: 'plan' }> => i.kind === 'plan');
   const step = plan && plan.items.length > 0 ? { done: plan.items.filter((t) => t.status === 'done').length, total: plan.items.length } : undefined;
   const withStep = (a: Omit<Activity, 'step'>): Activity => (step ? { ...a, step } : a);
   if (state.control) return withStep({ label: 'Paused', app: null, needsYou: false, paused: state.control });

@@ -31,6 +31,10 @@ pub struct Card {
     /// Other words the app is found by.
     #[serde(default)]
     pub also: Option<String>,
+    /// What people call its things when they ask for one ("flashcard"): its guide then goes with their message. Two
+    /// words joined by + must both be said, for a word that other apps have too ("notebook+csv").
+    #[serde(default)]
+    pub asked: Vec<String>,
     pub things: Vec<Thing>,
     /// What it can keep current inside a card Mobius makes (docs/design/made-for-you.md).
     #[serde(default)]

@@ -354,6 +354,11 @@ fn chunks(markdown: &str) -> Vec<String> {
     out.into_iter().map(|c| c.trim().to_owned()).filter(|c| !c.is_empty() && !(c.starts_with("<!--") && c.contains("theme:") && c.lines().count() == 1)).collect()
 }
 
+/// How many slides a deck has.
+pub fn slide_count(markdown: &str) -> usize {
+    chunks(markdown).len()
+}
+
 /// Each slide of a deck as a page, 1600 by 900.
 pub fn deck(markdown: &str, exists: &dyn Fn(&str) -> bool, m: &dyn Measure) -> Vec<Page> {
     let (pal, accent) = theme(markdown);

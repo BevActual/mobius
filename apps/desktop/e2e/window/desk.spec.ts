@@ -150,6 +150,38 @@ test('what is asked before an AI is chosen stays in the field through setup, and
   await expect(field()).toHaveValue('');
 });
 
+test('Carry on says where you stopped in a document and a deck, and opens there, after a restart too', async () => {
+  put('docs/Work/Offer.md', `# Offer\n\nA short start.\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of what we do.\n\n`).join('')}## Pricing\n\nWe charge a flat fee for the first ten people.\n`);
+  put('slides/Work/Harbour.md', '# One\n\n---\n\n# Two\n\n---\n\n# Three\n');
+  await start();
+  const openOne = async (name: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name); await shell().getByRole('option', { name: new RegExp(`^${name}`) }).first().click(); };
+  await openOne('Offer');
+  const page = shell().locator('.doc-scroll'), words = page.locator('.ProseMirror p').filter({ hasText: 'We charge' });
+  await words.click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' The next ten pay');
+  await toDesk(shell());
+  const card = (name: string) => desk().getByRole('region', { name: 'Carry on' }).locator('.dk-thing').filter({ hasText: name });
+  await expect(card('Offer').locator('.dk-stop')).toHaveText('Pricing: … first ten people. The next ten pay');
+  await openOne('Harbour');
+  await shell().getByRole('option', { name: /Three/ }).or(shell().getByRole('button', { name: /^Slide 3/ })).first().click();
+  await toDesk(shell());
+  await expect(card('Harbour').locator('.dk-stop')).toHaveText('Slide 3 of 3');
+  // The picture is of that place too.
+  await expect(card('Harbour').locator('.dk-card')).toContainText('Three');
+  await expect(card('Offer').locator('.dk-card')).toContainText('We charge a flat fee');
+  await shot('carry-on-stops');
+  await shell().reload();
+  await toDesk(shell());
+  await expect(card('Offer').locator('.dk-stop')).toHaveText(/^Pricing: .*The next ten pay$/);
+  await card('Offer').locator('.dk-card').click();
+  await expect(words).toBeInViewport();
+  // The cursor is where it was: what is typed goes on from there.
+  await expect(page.locator('.ProseMirror')).toBeFocused();
+  await shell().keyboard.type(' less.');
+  await expect(words).toHaveText('We charge a flat fee for the first ten people. The next ten pay less.');
+});
+
 test('a document opened from All apps is on Open and under Carry on, and closes from its card', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await start();
@@ -598,13 +630,13 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('photo');
 });
 
-// Notes, Tasks, Files and Code keep their list beside the page, and the keys fold it: notes-wall, tasks-desk, files-desk and code-desk.
+// Notes, Tasks, Files, Code and the Browser keep their list beside the page, and the keys fold it: notes-wall, tasks-desk, files-desk, code-desk and browser-row.
 test('No other app has a side bar, and each one’s list opens from the keys and goes on Esc', async () => {
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
     ['Contacts', 'contacts', 'Address books'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Lab', 'lab', 'All pages'], ['Maps', 'maps', 'All maps'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
-    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
+    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });
   for (const [app, id, name] of lists) {

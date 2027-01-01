@@ -62,6 +62,30 @@ export function pivotLabels(values: readonly (readonly string[])[], table: Range
   });
 }
 
+/** Whether a column of numbers only tells rows apart (an id, or 1, 2, 3 down the side), so a sum of it says nothing. */
+function onlyNames(field: string, filled: readonly string[]): boolean {
+  if (/^(#|no\.?|nr\.?|row)$|(^|[\s_-])id$/i.test(field) || /[a-z]I[Dd]$/.test(field)) return true;
+  const n = filled.map(numberIn);
+  return n.length > 2 && n.every((v, i) => v !== null && Number.isInteger(v) && (i === 0 || v === n[i - 1]! + 1));
+}
+
+/**
+ * What to begin with. Down the side: the chosen column when its values repeat, else the first column of words that
+ * repeat, else one of words. Summed: the chosen column when it is a column of amounts, else the last of those; with
+ * none, the rows are counted. `at` is the chosen column of the table.
+ */
+export function pivotGuess(values: readonly (readonly string[])[], table: Range, at: number): PivotSpec {
+  const fields = pivotFields(values, table), all = fields.map((_, c) => c);
+  const filled = all.map((c) => values.slice(table.r0 + 1, table.r1 + 1).map((row) => (row[table.c0 + c] ?? '').trim()).filter(Boolean));
+  const numbers = (c: number) => filled[c]!.length > 0 && filled[c]!.filter((v) => numberIn(v) !== null).length > filled[c]!.length / 2;
+  const words = all.filter((c) => filled[c]!.length > 0 && !numbers(c));
+  const amounts = all.filter((c) => numbers(c) && !onlyNames(fields[c]!, filled[c]!));
+  const repeats = (c: number) => pivotLabels(values, table, c).length < filled[c]!.length;
+  const rows = (words.includes(at) && repeats(at) ? at : undefined) ?? words.find(repeats) ?? (words.includes(at) ? at : undefined) ?? words[0] ?? Math.max(0, all.findIndex((c) => !amounts.includes(c)));
+  const value = (amounts.includes(at) ? at : amounts.at(-1)) ?? null;
+  return { rows, columns: null, value: value === rows ? null : value, summary: value === null || value === rows ? 'count' : 'sum' };
+}
+
 /** A whole column of the table's data (below its header) as an absolute reference on `sheet`. */
 export function dataRef(sheet: string, table: Range, col: number): string {
   const letters = columnName(table.c0 + col);

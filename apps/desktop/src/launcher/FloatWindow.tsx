@@ -6,6 +6,7 @@ import { Launcher, type FoundItem } from './Launcher';
 import { LiveBarFace } from '../live/LiveBar';
 import { findApp, type AppId } from '../apps';
 import { useDictation } from '../composer/useDictation';
+import { FloatFree } from './FloatFree';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
@@ -78,7 +79,7 @@ const close = () => void window.mobius.float?.close();
  * window, which comes forward and opens it; a question is answered here. What it finds in your apps, and the commands,
  * come from the main window, which holds them: it asks as you type, and what is chosen goes back by id.
  */
-function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) => void; chips: ReactNode }) {
+export function Field({ shown, onAsk, chips, desk }: { shown: boolean; onAsk: (text: string) => void; chips: ReactNode; /** Lays the Desk over the program. */ desk?: () => void }) {
   const appearance = useAppearance();
   const [tabs, setTabs] = useState<BrowserTabState[]>([]);
   const clipboard = useClipboardHistory();
@@ -120,6 +121,9 @@ function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) 
           mark: <LivingTrefoil className="float-mark" mode={listening ? 'listening' : 'rest'} />,
           actions: (typed) => (
             <span className="float-actions">
+              {desk && !typed.trim() && <button type="button" className="float-icon" aria-label="Show your Desk here" title="Show your Desk here" onClick={desk}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="2.5" /><path d="M3.500 9.500h13M10 9.500V16" /></svg>
+              </button>}
               <button type="button" className="float-icon" aria-label={listening ? 'Stop and ask' : 'Say it instead'} title={listening ? 'Stop and ask' : 'Say it instead'} aria-pressed={listening} disabled={dictation.state === 'transcribing'} onClick={dictation.toggle}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.5 9.500a5.5 5.5 0 0 0 11 0M10 15v2.5" /></svg>
               </button>
@@ -187,6 +191,7 @@ export function FloatWindow() {
   useFollowMain(conversation.select, conversation.id);
   useFit(frame);
 
+  const askNow = useRef<(text: string) => void>(() => undefined);
   useEffect(() => {
     const show = (shown: FloatShown) => {
       setShows(shown.shows);
@@ -194,6 +199,7 @@ export function FloatWindow() {
       if (shown.keys) setFocusToken((n) => n + 1);
       // Opened with its key, it knows afresh what is under it; opened from Live's bar, nothing was looked at.
       setHere(shown.here ?? null);
+      if (shown.ask) askNow.current(shown.ask);
       if (shown.shows === 'field') { setSelected(selectedItem(shown.here ?? null)); setThings([]); setProblem(null); }
     };
     const stop = window.mobius.float?.onShown(show);
@@ -217,6 +223,7 @@ export function FloatWindow() {
     setProblem(null);
     setFocusToken((n) => n + 1);
   }, [startFresh, id, selected, things]);
+  askNow.current = ask;
   useEffect(() => {
     if (asking === null || id === from.current) return;
     setAsking(null);
@@ -305,7 +312,9 @@ export function FloatWindow() {
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(event) => { if (!hasFiles(event)) return; event.preventDefault(); setOver(false); void take([...event.dataTransfer.files]); }}>
       {over && <div className="float-drop" role="status"><strong>Drop it here</strong><span>Then say what to do with it</span></div>}
-      {shows === 'field' && <Field key={opened} shown onAsk={ask} chips={chips} />}
+      {shows === 'field' && <Field key={opened} shown onAsk={ask} chips={chips} {...(window.mobius.platform === 'win32' && window.mobius.deskOver ? { desk: () => void window.mobius.deskOver?.open() } : {})} />}
+      {shows === 'field' && selected && <FloatFree key={`free ${opened}`} words={selected.text} onPut={here?.writes ? insert : undefined}
+        onShow={(e) => run({ kind: 'open', target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } })} />}
       {problem && <p className="float-problem" role="alert">{problem}</p>}
       {shows === 'chat' && <>
         {/* The empty strip at the top moves the window, as a title bar does. */}

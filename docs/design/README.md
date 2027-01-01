@@ -88,6 +88,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Docs](docs.md), [Notes](notes.md), [Tasks](tasks.md), [Calendar](calendar.md), [Mail](mail.md), [Files](files.md) | The look of each app's November round | In |
 | [Browser](browser.md) | History in the tabs panel | In |
 | [Websites](websites.md) | How Mobius uses any website: what it asks once, and what it asks every time | In; tried on made-up sites |
+| [Tell me when](tell-me-when.md) | Watching for what the person names: what is looked at, when it tells, what starts after | In; tried on made-up mail, pages and files |
 | [Main browser](main-browser.md) | What it takes to replace Chrome | Partly |
 | [Sheets and Excel](sheets-excel.md), [Slides and PowerPoint](slides-powerpoint.md) | What survives the trip in and out, item by item | Partly |
 | [Lists](lists.md) | A database a team changes at once | In |
@@ -98,6 +99,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [Circuits](circuits.md) | A circuit drawn, checked and tried out | In: drawing, Try it, the board, a case for it in CAD, and KiCad files |
 | [Lab](lab.md) | Looking inside a small model, then testing and teaching one | Partly: Look; Test and Teach are next |
+| [Small helpers](small-helpers.md) | Email sorted as it arrives, and documents and photos found by what they mean, by small models on this computer | In |
 | [Play](play.md) | The game engine, the app over it, and the first game | Partly: making, changing and sharing small games |
 | [New apps](new-apps.md) | Rooms, Notebook, Finance, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
@@ -124,6 +126,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
 | [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
 | [App cards](app-cards.md) | Each app says once what it is, and the rest of Mobius reads it | Plan |
+| [Looking at what another model made](checking-what-a-model-made.md) | How Mobius looks at a picture, shot, song or voice before it says it is done | Plan, not built |
 | [Maps](maps.md) | One app from the street to the stars, and where its streets come from | Built; ways by car, bike and bus are not |
 | [Handing work over](handing-over.md) | One menu, "Use in…", for every two apps that fit | Partly built: pictures, lines, formatted words |
 | [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Built |

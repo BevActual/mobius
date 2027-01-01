@@ -36,6 +36,7 @@ mod system;
 mod autostart;
 mod away;
 mod default_browser;
+mod desk_over;
 mod float;
 mod float_here;
 mod front;
@@ -168,6 +169,11 @@ impl Dialogs for SystemDialogs {
     fn show_launcher(&self) {
         if !self.keep_hidden {
             float::toggle(&self.handle);
+        }
+    }
+    fn show_desk(&self) {
+        if !self.keep_hidden {
+            desk_over::toggle(&self.handle);
         }
     }
     fn bring_forward(&self) {
@@ -494,7 +500,10 @@ pub(crate) async fn bridge_call(app: App, window: Window, label: String, namespa
         return tray::set(&app, &mut before, &args);
     }
     if namespace == "float" {
-        return float::call(&app, &method, &args);
+        return float::call(&app, &label, &method, &args);
+    }
+    if namespace == "deskOver" {
+        return desk_over::call(&app, &label, &method, &args);
     }
     if namespace == "liveBar" {
         return live_float::call(&app, &method, &args);
@@ -913,6 +922,9 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         bridge.set_downloads_dir(dir);
     }
     bridge.attach(browser.clone(), Arc::new(SystemDialogs { keep_hidden: hidden, engine: engine_slot, handle: handle.clone(), window: window.clone() }));
+    if !hidden {
+        desk_over::watch(&handle, bridge.clone());
+    }
     // Tests start on empty data: the runner's own Desktop, Documents and Downloads are left out.
     if !test_mode {
         bridge.seed_places();
@@ -954,6 +966,9 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         // behind it.
         if let WindowEvent::Destroyed = event && let Some(floating) = window_handle.window(float::LABEL) {
             let _ = floating.destroy();
+        }
+        if let WindowEvent::Destroyed = event {
+            desk_over::over(&window_handle);
         }
         // And so are work windows.
         if let WindowEvent::Destroyed = event {
@@ -1034,6 +1049,12 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             "launcher" => {
                 let app = probe_window.app().clone();
                 let _ = app.clone().run_on_main_thread(move || float::toggle(&app));
+                serde_json::Value::Null
+            }
+            // The Desk over the screen, as its key opens it over a program that fills it.
+            "deskOver" => {
+                let app = probe_window.app().clone();
+                let _ = app.clone().run_on_main_thread(move || desk_over::toggle(&app));
                 serde_json::Value::Null
             }
             // What happens to its window once it has gone unused for a while.

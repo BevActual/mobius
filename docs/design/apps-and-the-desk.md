@@ -77,7 +77,7 @@ Shared by every app (`src/ui`), so none makes its own:
 - **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The arrow at the top left
   then goes there and says so when pointed at; the keys for the Desk still go to the Desk, which is also a row in the app icon's menu.
 - **A name the app draws itself** (`OneBarName`): the Browser's address opens the menu of the page, and the app icon has only what else is open.
-  The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
+  A list that opens over the page can ask for its own width (`overWidth`).
 
 - **The open thread** stands beside the app. From 861 to 1100 px the app ends where the thread begins (`foot.css`), so nothing
   in it has to know; in a smaller window the thread slides over it, and what floats at the foot keeps to `--covered`.
@@ -120,6 +120,9 @@ Andrew, 31 December 2026: "should we identify other apps we need this in", "We c
   Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two, Music's sounds and
   loops. Where one stays in one thing (a document, a picture) it only takes room, and the Desk already finds the next thing.
   Mail, Messages, Contacts and Passwords have theirs as before.
+- **The Browser's tabs too** (Andrew, 1 January 2027: "the side tabs should feel like the other apps"). While the list stands, the bar
+  has the open page's address alone; folded, the other pages come back beside it (`PageRow.tsx`). Beside another app the tabs open over
+  the page, so it keeps the pane's room.
 - **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
 - **It folds away in one way**: the button after the name in the bar, Alt+L or Ctrl+\ (in Code Ctrl+\ splits an open
   file; in Mail, Contacts and Passwords it opens the places over the page, as before). The
@@ -165,7 +168,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
 | Finance | On the month | As before | A sentence at the foot adds what was spent |
 | Page layout | On its last pages | As before | Pages in a strip at the foot, settings beside what is chosen |
-| Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
+| Browser | On its open pages | As before | The tabs stand at the left and fold away; folded, the pages stand in the bar, the open one as its address |
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
 | Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks at the left, beside the wall and the open note (Andrew, December 31), under the name in a small window |

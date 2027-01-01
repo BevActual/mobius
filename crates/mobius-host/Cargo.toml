@@ -30,6 +30,7 @@ play-world = { path = "../mobius-play/world", default-features = false }
 mobius-audio = { path = "../mobius-audio" }
 # Photo's People: running the built-in face model (the same version mobius-audio uses).
 tract-onnx = "0.23"
+mobius-meaning = { path = "../mobius-meaning" }
 # The same library tract-onnx uses, with its work on several cores allowed (only where asked for: subject.rs).
 tract-linalg = { version = "0.23", features = ["multithread-mm"] }
 mobius-plugin-link = { path = "../mobius-plugin-link" }
@@ -81,6 +82,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 dev-bridge = []
 
 [dev-dependencies]
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
 
 [[bin]]

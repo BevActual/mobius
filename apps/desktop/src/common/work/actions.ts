@@ -212,6 +212,8 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'schedules.add': return s('title') ? `schedule ${quote(s('title'))} at ${s('time') || 'a time'}` : 'schedule a request';
     case 'settings.read': return 'look at your settings';
     case 'settings.change': return `change ${Object.keys((a.changes as object | undefined) ?? {}).length > 1 ? 'some settings' : 'a setting'}`;
+    case 'watch.add': case 'watch.page': return s('title') ? `offer to watch for ${quote(s('title'))}` : 'offer to watch for something';
+    case 'watch.list': return 'see what it is watching for';
     case 'schedules.list': return 'see what is scheduled';
     case 'sessions.search': return s('query') ? `search your past conversations for ${quote(s('query'), 40)}` : 'search your past conversations';
     case 'web.search': return s('query') ? `search the web for ${quote(s('query'), 60)}` : 'search the web';

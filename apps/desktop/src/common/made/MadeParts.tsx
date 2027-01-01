@@ -1,10 +1,10 @@
-import { useRef, type ReactNode } from 'react';
+import { useContext, useRef, type ReactNode } from 'react';
 import type { ComparedTable, MadeButton, MadeCard, MadeRow } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
-import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
+import { ShownAbove, dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
 import { dueWords, listNamed, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
 import { slidTo } from './compared-format';
@@ -152,5 +152,6 @@ export function MadeBody({ card, onSay, onTick, onCompared }: { card: MadeCard; 
 
 /** A card with nothing around it but its title: as an answer in a thread has it. */
 export function MadeAnswer({ card, onSay }: { card: MadeCard; onSay: (words: string) => void }) {
+  if (useContext(ShownAbove)?.trim().toLowerCase() === card.title.trim().toLowerCase()) return null;
   return <section className="made-answer" aria-label={card.title}><h3>{card.title}</h3><MadeBody card={card} onSay={onSay} /></section>;
 }

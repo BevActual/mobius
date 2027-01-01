@@ -9,10 +9,15 @@ const CHOSEN = '[role="radio"][aria-checked="true"]';
 const ms = (v: string) => (v.trim().endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || 200;
 const still = () => document.visibilityState === 'hidden' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Where a choice stands in its row, which is only what places are measured from while the ground moves (controls.css). */
+const inRow = (el: HTMLElement, row: HTMLElement) => (el.offsetParent === row ? { left: el.offsetLeft, top: el.offsetTop } : { left: el.offsetLeft - row.offsetLeft - row.clientLeft, top: el.offsetTop - row.offsetTop - row.clientTop });
+
 /** Slides the ground from `was` (where the last choice stood in the row) to the one chosen now. */
 function slide(row: HTMLElement, was: { left: number; top: number; width: number }, old: Element): void {
   const now = row.querySelector<HTMLElement>(CHOSEN);
-  if (!now || now === old || !row.isConnected || now.offsetTop !== was.top || !now.offsetWidth || typeof now.animate !== 'function') return;
+  if (!now || now === old || !row.isConnected || !now.offsetWidth || typeof now.animate !== 'function') return;
+  const to = inRow(now, row);
+  if (to.top !== was.top) return;
   row.querySelector('.ui-choice-ground')?.remove();
   delete row.dataset.sliding;
   const look = getComputedStyle(now), css = getComputedStyle(document.documentElement);
@@ -20,18 +25,18 @@ function slide(row: HTMLElement, was: { left: number; top: number; width: number
   const ground = document.createElement('span');
   ground.className = 'ui-choice-ground';
   ground.setAttribute('aria-hidden', 'true');
-  Object.assign(ground.style, { top: `${now.offsetTop}px`, height: `${now.offsetHeight}px`, background: look.backgroundColor, boxShadow: look.boxShadow, borderRadius: look.borderRadius });
+  Object.assign(ground.style, { top: `${to.top}px`, height: `${now.offsetHeight}px`, background: look.backgroundColor, boxShadow: look.boxShadow, borderRadius: look.borderRadius });
   // The ground is drawn once, by the one that moves: controls.css takes it from under the chosen one meanwhile.
   row.dataset.sliding = '';
   row.append(ground);
-  const run = ground.animate([{ left: `${was.left}px`, width: `${was.width}px` }, { left: `${now.offsetLeft}px`, width: `${now.offsetWidth}px` }], time);
+  const run = ground.animate([{ left: `${was.left}px`, width: `${was.width}px` }, { left: `${to.left}px`, width: `${now.offsetWidth}px` }], time);
   run.onfinish = run.oncancel = () => { ground.remove(); if (!row.querySelector('.ui-choice-ground')) delete row.dataset.sliding; };
 }
 
 function watch(event: Event): void {
   const row = event.target instanceof Element ? event.target.closest<HTMLElement>(ROWS) : null, old = row?.querySelector<HTMLElement>(CHOSEN);
   if (!row || !old || still()) return;
-  const was = { left: old.offsetLeft, top: old.offsetTop, width: old.offsetWidth };
+  const was = { ...inRow(old, row), width: old.offsetWidth };
   requestAnimationFrame(() => slide(row, was, old));
 }
 

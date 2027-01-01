@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TASKS, comingDays, scoreOf } from './tasks.mjs';
+import { LONG_DONE } from './long-done.mjs';
+import { inSeries, roomAreas } from './long-tasks.mjs';
 import { covered, splitTurn } from './split.mjs';
 
 const today = new Date();
@@ -55,6 +57,34 @@ const done = {
   'web-summary': () => 'It is an example domain for use in documentation.',
 };
 
+/** What the longer jobs' tool calls leave, put there by hand: as much of each tool as those jobs use. */
+function apply(ws, { tool, args }) {
+  const due = (t) => (t.due ? ` (due ${t.due})` : '');
+  const stamp = (at) => `${at.replace(/[-:]/g, '')}${at.includes('T') ? '00' : ''}`;
+  const calendar = path.join(ws, 'calendar', 'Calendar.ics');
+  switch (tool) {
+    case 'files.write': { const f = path.join(ws, ...args.path.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, args.content); break; }
+    case 'files.edit': swap(ws, args.path, args.old, args.new); break;
+    case 'tasks.add': for (const t of args.tasks) add(ws, `tasks/${args.list}.md`, `- [ ] ${t.text}${due(t)}\n`); break;
+    case 'tasks.update': swap(ws, `tasks/${args.list}.md`, new RegExp(`- \\[ \\] ${args.task}.*`), `- [ ] ${args.task}${due(args)}`); break;
+    case 'calendar.add': fs.mkdirSync(path.dirname(calendar), { recursive: true }); fs.writeFileSync(calendar, event(args.title, stamp(args.start))); break;
+    case 'calendar.update': fs.writeFileSync(calendar, fs.readFileSync(calendar, 'utf8').split('BEGIN:VEVENT').map((e) => (e.includes(args.id) ? e.replace(/DTSTART:.*/, `DTSTART:${stamp(args.start)}\r`) : e)).join('BEGIN:VEVENT')); break;
+    case 'sheets.write': {
+      const name = args.workbook === 'Launch plan' ? 'Plan' : 'Sheet 1';
+      const f = path.join(ws, 'sheets', args.workbook, `${name}.csv`);
+      const table = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(',')) : [];
+      for (const [at, value] of Object.entries(args.cells)) { const [x, y] = [at.charCodeAt(0) - 65, Number(at.slice(1)) - 1]; (table[y] ??= [])[x] = /,/.test(value) ? `"${value}"` : value; }
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, `${table.map((r) => r.join(',')).join('\n')}\n`);
+      break;
+    }
+    default: break;
+  }
+}
+for (const [id, rounds] of Object.entries(LONG_DONE)) {
+  done[id] = (ws) => { for (const round of rounds) if (Array.isArray(round)) for (const c of round) apply(ws, c); return rounds.at(-1); };
+}
+
 let failed = 0;
 for (const task of TASKS) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), `task-speed-${task.id}-`));
@@ -99,6 +129,17 @@ for (const task of TASKS) {
   swap(ws, 'calendar/Calendar.ics', 'END:VCALENDAR', `BEGIN:VEVENT\r\nUID:d\r\nDTSTART:${tuesday.replace(/-/g, '')}T160000\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR`);
   assert.equal(moved.check(ws, '', today).ok, false, 'a second dentist event passes for a moved one');
   fs.rmSync(ws, { recursive: true, force: true });
+}
+
+// The longer jobs' own eyes: rooms that do not close, and a circuit with its LED the wrong way round or left out.
+{
+  const box = [[[0, 0], [4, 0]], [[4, 0], [4, 3]], [[4, 3], [0, 3]], [[0, 3], [0, 0]]].map(([a, b]) => ({ a, b }));
+  assert.ok(Math.abs(roomAreas(box)[0] - 12) < 1, `a 4 by 3 room is ${roomAreas(box)}`);
+  assert.deepEqual(roomAreas([...box.slice(0, 3), { a: [0, 3], b: [0, 0.3] }]), [], 'a room with a gap in its wall closes');
+  const lamp = (led) => ({ parts: [{ id: 'B', kind: 'supply' }, { id: 'R', kind: 'resistor' }, { id: 'D', kind: 'led' }], wires: [{ from: 'B.+', to: 'R.2' }, { from: 'R.1', to: `D.${led}` }, { from: `D.${led === 'A' ? 'K' : 'A'}`, to: 'B.-' }] });
+  assert.equal(inSeries(lamp('A'), ['resistor', 'led']), true);
+  assert.equal(inSeries(lamp('K'), ['resistor', 'led']), false, 'an LED the wrong way round lights');
+  assert.equal(inSeries({ ...lamp('A'), wires: [...lamp('A').wires, { from: 'D.A', to: 'D.K' }] }, ['resistor', 'led']), false, 'an LED with a wire past it lights');
 }
 
 // The time split: two model rounds, one computer step that waited, one question.

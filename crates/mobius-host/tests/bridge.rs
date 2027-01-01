@@ -7,12 +7,16 @@ use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
 // Beside this file, not test programs of their own.
+#[path = "bridge/checked.rs"]
+mod checked;
 #[path = "bridge/drives.rs"]
 mod drives;
 #[path = "bridge/made.rs"]
 mod made;
 #[path = "bridge/models_for_jobs.rs"]
 mod models_for_jobs;
+#[path = "bridge/sorts_mail.rs"]
+mod sorts_mail;
 #[path = "bridge/together.rs"]
 mod together;
 
@@ -866,6 +870,7 @@ mod browser {
         keys: Arc<std::sync::Mutex<Vec<String>>>,
         forwarded: std::sync::atomic::AtomicUsize,
         launched: std::sync::atomic::AtomicUsize,
+        desks: std::sync::atomic::AtomicUsize,
     }
     struct SpyKeys(Arc<std::sync::Mutex<Vec<String>>>);
     impl mobius_host::quick_entry::Registrar for SpyKeys {
@@ -917,6 +922,9 @@ mod browser {
         }
         fn show_launcher(&self) {
             self.0.launched.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn show_desk(&self) {
+            self.0.desks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -1041,6 +1049,30 @@ mod browser {
         keys["launcherAnywhere"] = json!("");
         call(&b, "preferences", "set", json!([{ "keybindings": keys }]));
         assert_eq!(call(&b, "window", "launcherKeyActive", json!([])), json!(false), "turned off");
+    }
+
+    #[test]
+    fn a_program_that_fills_the_screen_keeps_ctrl_space_and_the_desk_s_key_comes_over_it() {
+        let (b, spy, _d) = with_spy();
+        b.enable_test_hooks();
+        let held = || spy.keys.lock().unwrap().clone();
+        let (space, home) = ("CommandOrControl+Space".to_owned(), "Alt+Home".to_owned());
+        assert!(held().contains(&space) && !held().contains(&home), "a browser keeps its own Alt+Home");
+        b.set_full_screen(true);
+        assert!(!held().contains(&space) && held().contains(&home), "{:?}", held());
+        call(&b, "test", "deskKeyPress", json!([]));
+        assert_eq!(spy.desks.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Turned off while the program is there: the keys are Mobius's everywhere again.
+        call(&b, "preferences", "set", json!([{ "leaveKeysInFullScreen": false }]));
+        assert!(held().contains(&space) && held().contains(&home), "{:?}", held());
+        call(&b, "preferences", "set", json!([{ "leaveKeysInFullScreen": true }]));
+        let mut keys = defaults_keys();
+        keys["launcherAnywhere"] = json!("mod+alt+l");
+        keys["desk"] = json!("alt+d");
+        call(&b, "preferences", "set", json!([{ "keybindings": keys }]));
+        assert!(held().contains(&"Alt+D".to_owned()) && !held().contains(&"CommandOrControl+Alt+L".to_owned()), "{:?}", held());
+        b.set_full_screen(false);
+        assert!(held().contains(&"CommandOrControl+Alt+L".to_owned()) && !held().contains(&"Alt+D".to_owned()), "{:?}", held());
     }
 
     #[test]
@@ -3125,15 +3157,15 @@ fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
     let picked = Arc::new(Mutex::new(Vec::new()));
     let p = picked.clone();
     let item = |command, label: &str, enabled| Item { command, label: label.into(), enabled, checked: false, separated: false };
-    b.page_menu(Menu { tab: "tab-1".into(), x: 5.0, y: 6.0, items: vec![item(100, "Back", true), item(101, "Print…", false)] }, Box::new(move |c| p.lock().unwrap().push(c)));
+    b.page_menu(Menu { tab: "tab-1".into(), x: 5.0, y: 6.0, selected: true, items: vec![item(100, "Back", true), item(101, "Print…", false)] }, Box::new(move |c| p.lock().unwrap().push(c)));
     let open = call(&b, "sitePermissions", "pageMenu", json!([]));
-    assert_eq!((open["tabId"].clone(), open["items"][0]["label"].clone()), (json!("tab-1"), json!("Back")));
+    assert_eq!((open["tabId"].clone(), open["items"][0]["label"].clone(), open["selected"].clone()), (json!("tab-1"), json!("Back"), json!(true)));
     assert!(events.lock().unwrap().iter().any(|(n, v)| n == "mobius:page-menu" && v["id"] == open["id"]));
     assert_eq!(call(&b, "sitePermissions", "answerMenu", json!([open["id"], 100])), json!(true));
     assert_eq!(call(&b, "sitePermissions", "answerMenu", json!([open["id"], 100])), json!(false), "answered once");
     assert_eq!(call(&b, "sitePermissions", "pageMenu", json!([])), json!(null));
     let p = picked.clone();
-    b.page_menu(Menu { tab: "tab-1".into(), x: 0.0, y: 0.0, items: vec![item(100, "Back", true)] }, Box::new(move |c| p.lock().unwrap().push(c)));
+    b.page_menu(Menu { tab: "tab-1".into(), x: 0.0, y: 0.0, selected: false, items: vec![item(100, "Back", true)] }, Box::new(move |c| p.lock().unwrap().push(c)));
     b.site_permission_tab_moved("tab-1", Some("https://elsewhere.example/"));
     assert_eq!(*picked.lock().unwrap(), [Some(100), None], "the page moved on: closed unpicked");
     assert!(matches!(b.call("sitePermissions", "answerMenu", &[json!("x")]), Err(_)));
@@ -3251,7 +3283,10 @@ fn a_spaces_deck_design_board_and_tasks_are_tried_another_way_too() {
         assert!(started.contains(held), "{held}: {started}");
     }
     tool("files.edit", json!({ "path": "slides/Work/Pitch.md", "old": "January", "new": "March" })).unwrap();
-    tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap();
+    assert!(!tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "January", "new": "March" })).unwrap().contains("Check ("));
+    // What a change left wrong comes back here too.
+    let on_top = tool("files.edit", json!({ "path": "boards/Work/Ideas.json", "old": "March\"}", "new": "March\"},{\"id\":\"s2\",\"type\":\"sticky\",\"x\":20,\"y\":0,\"w\":160,\"h\":160,\"color\":\"yellow\",\"text\":\"Boats\"}" })).unwrap();
+    assert!(on_top.contains("lies on top of"), "{on_top}");
     tool("design.edit", json!({ "design": "Work/App", "update": [{ "id": "n1", "set": { "text": "Open in March" } }] })).unwrap();
     tool("tasks.update", json!({ "list": "Build", "task": "Order the packs", "due": "2026-03-11" })).unwrap();
     // A list the space does not hold is copied when it is first changed; one that is not there stays an error.

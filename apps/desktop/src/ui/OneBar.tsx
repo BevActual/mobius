@@ -81,8 +81,7 @@ export function OneBarAct({ label, title, icon, disabled, run, menu }: { label: 
 
 /**
  * The open thing's name where the app draws it in a place of its own (the Browser's address): `trigger` opens the menu
- * the name opens elsewhere, and while this is drawn the bar leaves its own name out, for the eye only. Mark what the
- * app's list should open under with `data-list-from`.
+ * the name opens elsewhere, and while this is drawn the bar leaves its own name out, for the eye only.
  */
 export function OneBarName({ app, trigger }: { app: string; trigger: ReactElement }) {
   useOwnName(app);

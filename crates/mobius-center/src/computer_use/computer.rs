@@ -389,6 +389,31 @@ fn replaced(before: Option<&str>, now: Option<&str>) -> String {
     format!(" This replaced what was there: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
 }
 
+/// Whether keys can take words out of a field: rubbing out, cutting, and pasting over what is selected.
+fn takes_words_out(keys: &[String]) -> bool {
+    match keys.last().map(String::as_str) {
+        Some("backspace" | "delete") => true,
+        Some("x" | "v") => keys.len() == 2 && keys[0] == "ctrl",
+        _ => false,
+    }
+}
+
+/// What keys took out of a field, when it was more than a letter, so it can be said and put back.
+fn removed(before: &str, now: &str) -> String {
+    const MOST: usize = 1000;
+    let (was, is): (Vec<char>, Vec<char>) = (before.chars().collect(), now.chars().collect());
+    let start = was.iter().zip(&is).take_while(|(a, b)| a == b).count();
+    let end = was[start..].iter().rev().zip(is[start..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let gone: String = was[start..was.len() - end].iter().collect();
+    let gone = gone.trim();
+    if gone.chars().count() < 2 {
+        return String::new();
+    }
+    let kept: String = gone.chars().take(MOST).collect();
+    let more = if kept.len() < gone.len() { "… (its start)" } else { "" };
+    format!(" This took out: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
+}
+
 /// Whether text may be typed at the control that has the keyboard, asked before a key is sent. Anywhere but in a field
 /// the keys do something: a space presses a button or ticks a box, a letter picks from a list or is a button's
 /// shortcut. Figures and signs alone may go to a button, as on a calculator. What draws itself (a canvas, a game, a
@@ -452,8 +477,9 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "label": { "type": "string", "description": "A few words shown beside it, such as \"Export is here\"." } })), "required": ["app", "window", "label"] } }),
         json!({ "name": OPEN, "capability": "computer.open", "resource_arg": "app",
-            "description": "Start a program on this computer, or bring it forward if it is already running.",
-            "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." } }, "required": ["app"] } }),
+            "description": "Start a program on this computer, or bring it forward if it is already running. With behind, one that is running is left where it is, and you are told its window to work in.",
+            "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." },
+                "behind": { "type": "boolean", "description": "true when the person wants to keep what they have in front, or asked for this to happen behind it." } }, "required": ["app"] } }),
         json!({ "name": FOCUS, "capability": "computer.focus", "resource_arg": "app",
             "description": "Bring one window of another program to the front.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
@@ -498,6 +524,13 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         WINDOWS => Ok(windows_text(&computer.windows()?)),
         OPEN => {
             let app = text_arg(args, "app")?;
+            if args.get("behind").and_then(Value::as_bool).unwrap_or(false) {
+                if let Some(w) = computer.windows()?.into_iter().find(|w| same_app(&w.app, app)) {
+                    return Ok(format!("{} is already running, and was left where it is: window {} \"{}\"{}.", w.app, w.id, cut(&w.title), if w.minimized { ", minimized" } else { "" }));
+                }
+                computer.open(app)?;
+                return Ok(format!("Opened {app}. It was not running, and a program that starts comes to the front. Use computer.windows to find its window."));
+            }
             computer.open(app)?;
             Ok(format!("Opened {app}. Use computer.windows to find its window."))
         }
@@ -1290,12 +1323,19 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
         let asked = tool == COMMIT;
-        if !asked && let Some(on) = computer.keyboard(window.id) {
-            takes_keys(&on, &keys)?;
+        let on = computer.keyboard(window.id);
+        if !asked && let Some(on) = &on {
+            takes_keys(on, &keys)?;
         }
         computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) , ..Mark::default() }));
         let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone(), asked })?;
-        return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
+        let settled = settle(computer, &window, &before);
+        // A field that had words is looked at again after keys that can take them out.
+        let gone = on.filter(|c| takes_words_out(&keys) && !c.password).and_then(|c| {
+            let now = computer.keyboard(window.id).filter(|n| n.role == c.role && n.name == c.name && !n.password)?;
+            Some(removed(c.value.as_deref()?, now.value.as_deref().unwrap_or_default()))
+        });
+        return Ok(format!("Pressed {} {in_app}.{}{settled}", keys.join("+"), gone.unwrap_or_default()));
     }
     let control = match &target {
         Some(t) if tool == TYPE => Some(computer.find_field(window.id, t)?),
@@ -2482,6 +2522,17 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_runs_stays_behind_when_asked_to() {
+        let f = fake();
+        let said = run(&f, OPEN, &json!({ "app": "notepad", "behind": true })).unwrap();
+        assert!(said.starts_with("notepad is already running, and was left where it is: window 22 "), "{said}");
+        assert!(f.did.lock().unwrap().is_empty(), "nothing came forward");
+        // One that doesn't run is started, and Mobius is told that it comes to the front.
+        assert!(run(&f, OPEN, &json!({ "app": "word", "behind": true })).unwrap().contains("comes to the front"));
+        assert_eq!(*f.did.lock().unwrap(), ["open word"]);
+    }
+
+    #[test]
     fn a_long_window_is_cut_short_and_says_so() {
         let mut f = fake();
         f.controls = (0..MAX_CONTROLS + 5).map(|i| Control { depth: 1, role: "text".into(), name: format!("line {i}"), enabled: true, ..Control::default() }).collect();
@@ -2570,6 +2621,23 @@ mod tests {
             assert_eq!(replaced(before, now), "");
         }
         assert!(replaced(Some(&"a".repeat(1200)), Some("")).contains("(its start)"));
+    }
+
+    #[test]
+    fn keys_that_take_words_out_say_which() {
+        assert_eq!(removed("Moss and fern", ""), " This took out: \"Moss and fern\". Tell the person if they didn't ask for that.");
+        assert_eq!(removed("Moss and fern", "Moss"), " This took out: \"and fern\". Tell the person if they didn't ask for that.");
+        assert_eq!(removed("Moss and fern", "Pasted"), " This took out: \"Moss and fern\". Tell the person if they didn't ask for that.");
+        // One letter, or nothing, is not worth saying.
+        assert_eq!(removed("Moss", "Mos"), "");
+        assert_eq!(removed("Moss", "Moss and more"), "");
+        let keys = |k: &str| k.split('+').map(str::to_owned).collect::<Vec<_>>();
+        for (pressed, takes) in [("ctrl+x", true), ("backspace", true), ("ctrl+delete", true), ("ctrl+v", true), ("ctrl+a", false), ("x", false), ("right", false)] {
+            assert_eq!(takes_words_out(&keys(pressed)), takes, "{pressed}");
+        }
+        // The field is the one with the keyboard; the fake changes nothing, so nothing is said to be gone.
+        let f = fake();
+        assert!(!run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "backspace" })).unwrap().contains("took out"));
     }
 
     #[test]

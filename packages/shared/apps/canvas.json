@@ -12,6 +12,6 @@
     "change": [{ "can": "files.write", "in": "canvas/*" }],
     "guideNone": "Its tools say how a picture is changed, and its file is never written as text",
     "tools": { "own": ["canvas"], "with": ["images"] },
-    "checksNone": "Nothing looks over it yet"
+    "checksNone": "Its tools refuse what Paint can't draw before the picture is touched, and name what is wrong"
   }
 }

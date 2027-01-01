@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { hardTasks } from './hard-tasks.mjs';
+import { longTasks } from './long-tasks.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -77,7 +78,7 @@ const SPEND = [1840, 1720, 1910, 1655, 2040, 1980, 2210, 3125, 1890, 1760, 1830,
 /**
  * Each task: `id`, `kind` (what it mostly tests), `say` (what the person types), `target_ms` (how long until it is
  * done for it to feel quick, from the message being sent to the turn being over), `seed(ws, today)` and
- * `check(ws, answer, today)`. `apps` are the apps whose tools the task needs (for runs with --only-needed-tools). `extra: true` tasks run only when asked for (they need the network or Code's tools), and `hard: true` ones with --hard.
+ * `check(ws, answer, today)`. `apps` are the apps whose tools the task needs (for runs with --only-needed-tools). `extra: true` tasks run only when asked for (they need the network or Code's tools), `hard: true` ones with --hard and `long: true` ones with --long.
  */
 export const TASKS = [
   {
@@ -114,7 +115,7 @@ export const TASKS = [
     target_ms: 1500,
     seed(ws) { write(ws, 'tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n- [x] Book the terrace\n'); },
     check(ws, answer, today) {
-      const days = comingDays(today, 5);
+      const days = [...comingDays(today, 5), ...(today.getDay() === 5 ? [day(today)] : [])];
       const line = openTasks(ws).find((l) => /bank/i.test(l));
       if (!line) return ok(false, 'no open task about the bank');
       return ok(days.some((d) => line.includes(d)), `the bank task is not due on Friday (${days[0]}): ${line.trim()}`);
@@ -234,6 +235,7 @@ export const TASKS = [
     check: (ws, answer) => ok(/example|illustrat|documentation|domain/i.test(answer), 'the answer does not say the page is an example domain'),
   },
   ...hardTasks({ write, read, filesUnder, openTasks, events, comingDays, day, ok, notesTitled, digits, MONTHS, SPEND }),
+  ...longTasks({ write, read, filesUnder, openTasks, events, notesTitled }),
 ];
 
 /** A task's score: right or not, times how close it came to its target time (0 to 100), like the game bench. */

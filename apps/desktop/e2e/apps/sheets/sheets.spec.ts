@@ -164,7 +164,7 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
 
 test('what Mobius writes comes in row by row while its chart grows, once, and typing moves nothing', async () => {
   await start([
-    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { A6: 'Coffee', B6: '3', A7: 'Taxi', B7: '5' }, charts: [{ at: 'F2', range: 'A1:B7', kind: 'column', title: 'How many' }] }),
+    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { A6: 'Coffee', B6: '3', A7: 'Taxi', B7: '5' }, charts: [{ at: 'F2', range: 'A1:B7', kind: 'bar', title: 'How many' }] }),
     says(['Added two and a chart.']),
     callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { B7: '10' } }),
     says(['Doubled the taxis.']),
@@ -975,10 +975,10 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   await start();
   const sheetsTabs = shell().getByRole('tablist', { name: 'Sheets' });
   await sheetsTabs.getByRole('tab', { name: 'Sales' }).click();
-  await cell('B3').click();
+  await cell('A3').click();
   await runTool(shell(), 'PivotTable…');
   const dialog = shell().getByRole('dialog', { name: 'PivotTable' });
-  // The table around the chosen cell, words down the side and the numbers summed, to begin with.
+  // The table around the chosen cell, its column down the side and the numbers summed, to begin with.
   await expect(dialog.getByRole('textbox', { name: 'Table' })).toHaveValue('A1:C5');
   await expect(dialog.getByRole('combobox', { name: 'Rows' })).toContainText('Region');
   await expect(dialog.getByRole('combobox', { name: 'Values' })).toContainText('Sold');

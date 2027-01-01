@@ -9,7 +9,7 @@ import { FindBar } from './FindBar';
 import { pageAskLine, siteName, usePageAsksWaiting, useSitePermissionsWaiting, wants } from './site-permissions';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { quick } from '../../common/basics/motion';
-import { SelectionMenu, type ClipPage, type WebSelectionAction } from '../../common/between/SelectionMenu';
+import { BESIDE_WORDS, SelectionMenu, type ClipPage, type WebSelectionAction } from '../../common/between/SelectionMenu';
 import { StartPage } from './StartPage';
 import { addressParts, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
 import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
@@ -327,15 +327,15 @@ function usePagesKept(tabs: readonly BrowserTabState[], split: { first: string; 
 let historyAsked = false;
 
 /**
- * Where the list of pages opens over the page, it is only there while it is open. What it does beside drawing (above) and
+ * The list of pages is only there while it stands open at the left, or is opened over the page. What it does beside drawing (above) and
  * its keys go on here meanwhile: Ctrl+Shift+A finds a page, Ctrl+H opens History, Ctrl+Alt+Left and Right change the space.
  */
-function ListAway({ tabs, split, onList, onNewTab }: { tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; onList: () => void; onNewTab: () => void }) {
+function ListAway({ tabs, split, onList, onFind, onNewTab }: { tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; onList: () => void; /** The list, with the keyboard in its search. */ onFind: () => void; onNewTab: () => void }) {
   usePagesKept(tabs, split);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || !(e.ctrlKey || e.metaKey)) return;
-      if (e.shiftKey && !e.altKey && e.code === 'KeyA') { e.preventDefault(); onList(); }
+      if (e.shiftKey && !e.altKey && e.code === 'KeyA') { e.preventDefault(); onFind(); }
       else if (!e.shiftKey && !e.altKey && e.code === 'KeyH') { e.preventDefault(); historyAsked = true; onList(); }
       else if (e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
@@ -553,8 +553,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
           </ul>
         )}
         <div className="tab-lists" onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.end(); }}>
-          {/* Two halves, side by side where the list opens under the address: the pages, then what is kept. */}
-          <div className="tab-half">
           {(pinned.length > 0 || folders.length > 0) && (
             <section className="ui-side-section">
               <div className="side-head"><span className="side-title">Pinned</span></div>
@@ -587,8 +585,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
             </ul>
             {searching && open.length === 0 && pinned.length === 0 && saved.length === 0 && pastPages.length === 0 && <p className="tabs-empty">Nothing matches.</p>}
           </section>
-          </div>
-          <div className="tab-half">
           {onRead && (later.length > 0 || reading !== null) && (
             // Read later, as Safari's Reading List: an article opens in reader mode, in place of the page.
             <section className="ui-side-section read-later">
@@ -640,7 +636,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
               </button>
             </section>
           )}
-          </div>
         </div>
         <div className="tabs-foot">
           <div className="spaces-bar">
@@ -1023,7 +1018,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
   <OneBarTools app={one.app} name={[...pageEntries(active, one, reading, onRead), ...share.map((e, i) => (i === 0 ? { ...e, separated: true } : e)), ...(active && !reading ? [{ label: 'Close tab', keys: 'Ctrl+W', separated: true, run: () => window.mobius.browser.close(active.id) }] : [])]} omit={SPACE_ROWS} />
   <OneBarEnd><OneTool tool={{ label: 'Bookmark', name: saved ? 'Remove bookmark' : 'Bookmark this page', title: saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)', icon: STAR, pressed: saved, disabled: !canStar, run: () => void window.mobius.bookmarks.toggle() }} /></OneBarEnd>
   <ToolbarControls label="Browser">
-  <PageMenuLayer />
+  <PageMenuLayer onSelection={onSelection} />
   <div className="strip-middle browser-chrome" data-pages data-tauri-drag-region>
         <div className="cap-group">
           <button type="button" className="strip-btn" aria-label="Back" title="Back (Alt+Left)" disabled={!active?.canGoBack} onClick={() => active && window.mobius.browser.back(active.id)}>
@@ -1042,6 +1037,10 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         )}
         <BrowserPages app={one.app} url={shownUrl ?? active?.url ?? ''} active={active} tabs={one.tabs} split={one.split} reading={reading} onRead={onRead} alone={asked !== null} address={address} say={setNotice}>
             {asked ?? (finder || <AddressBar {...bar} inRow star={<span className="address-end"><AdsButton active={active} say={setNotice} />{reader}{reload}</span>} />)}
+            {/* Selected text… is in the page icon's menu, so its own opens there too. */}
+            <div className="selection-menu-wrap">
+              {selectionMenu && selectionReady && <SelectionMenu onClose={() => setSelectionMenu(false)} onChoose={onSelection} clipTo={clipTo} pages={clipPages} onClipTo={onClipTo} />}
+            </div>
           </BrowserPages>
         {!one && <div className="cap-group" role="group" aria-label="This page">
           {/* Read, before the star, on pages that look like an article (a page down a site, not its home page). */}
@@ -1050,12 +1049,6 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         <SignInButton active={active} onMenu={onSuggesting} say={setNotice} />
         <CodeButton active={active} say={setNotice} />
         <ExtensionButtons active={active} onMenu={onSuggesting} />
-        {/* Selected text… is in ⋯ (the Browser menu); its menu drops from the end of the address. */}
-        <div className="selection-menu-wrap">
-          {selectionMenu && selectionReady && (
-            <SelectionMenu onClose={() => setSelectionMenu(false)} onChoose={onSelection} clipTo={clipTo} pages={clipPages} onClipTo={onClipTo} />
-          )}
-        </div>
         {notice && <span className="notice" role="status">{notice}</span>}
       </div>
   </ToolbarControls>
@@ -1076,6 +1069,9 @@ function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, a
   const pages = pagesHere(sp, tabs);
   const list = panels?.panels.find((p) => p.id === 'list');
   const openList = () => { if (list) panels?.toggle(list.id); };
+  const findPage = () => { if (list && panels) (panels.seek ?? panels.toggle)(list.id); };
+  // Standing at the left, the list has every page and New tab, so the bar has the open one's address alone.
+  const beside = list?.stands === true && list.shown;
   const show = (t: BrowserTabState) => { window.mobius.browser.activate(t.id); if (reading) onRead?.(); };
   const newTab = () => {
     void window.mobius.browser.open().then((id) => {
@@ -1088,8 +1084,8 @@ function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, a
   const title = url !== (active?.url ?? '') ? hostOf(url) : active?.title || (url ? hostOf(url) : 'New tab');
   return (
     <>
-      {!list?.shown && <ListAway tabs={tabs} split={split} onList={openList} onNewTab={newTab} />}
-      <PageRow pages={pages} active={active} alone={alone} onShow={show} onMenu={(t, x, y) => setMenu({ id: t.id, x, y })} onNewTab={newTab} onList={openList} listKeys={list?.keys ? describeCombo(list.keys, window.mobius.platform) : 'Alt+L'}
+      {!list?.shown && <ListAway tabs={tabs} split={split} onList={openList} onFind={findPage} onNewTab={newTab} />}
+      <PageRow pages={beside ? [] : pages} active={active} alone={alone} beside={beside} onShow={show} onMenu={(t, x, y) => setMenu({ id: t.id, x, y })} onNewTab={newTab} onList={openList} listKeys={list?.keys ? describeCombo(list.keys, window.mobius.platform) : 'Alt+L'}
         icon={<PageIcon app={app} tab={active} url={url} title={title} onMenu={(x, y) => { if (active) setMenu({ id: active.id, x, y }); }} />}>
         {children}
       </PageRow>
@@ -1176,9 +1172,9 @@ const PAGE_ASK_SHORT = 90;
 /**
  * A web page's right-click menu, as Mobius's own (Chromium hands over its menu: what fits what was clicked). It opens
  * where the page was clicked; like every menu, the page steps aside under it. A pick runs in the page as Chromium's own
- * menu would; Escape or a click elsewhere closes it unpicked.
+ * menu would; Escape or a click elsewhere closes it unpicked. With words selected it also has what Mobius does with them.
  */
-function PageMenuLayer() {
+function PageMenuLayer({ onSelection }: { onSelection: (action: WebSelectionAction) => void }) {
   const api = window.mobius.sitePermissions;
   const [menu, setMenu] = useState<PageMenu | null>(null);
   useEffect(() => {
@@ -1199,6 +1195,9 @@ function PageMenuLayer() {
     void api?.answerMenu?.(menu.id, command);
   };
   const items: ContextMenuItem[] = menu.items.map((item) => ({ label: item.label, disabled: !item.enabled, separated: item.separated, ...(item.checked ? { checked: true } : {}), run: () => answer(item.command) }));
+  // After Copy and what stands with it, before what is about the whole page.
+  const then = items.findIndex((item, i) => i > 0 && item.separated);
+  if (menu.selected) items.splice(then < 0 ? items.length : then, 0, ...BESIDE_WORDS.map((w, i): ContextMenuItem => ({ label: w.label, separated: i === 0, run: () => { answer(null); onSelection(w.id); } })));
   return <ContextMenu key={menu.id} x={(slot?.left ?? 0) + menu.x} y={(slot?.top ?? 0) + menu.y} label="Page" items={items} onClose={() => queueMicrotask(() => answer(null))} />;
 }
 

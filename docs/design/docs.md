@@ -38,6 +38,11 @@ As Notes' Notebooks panel, on the same shared list (`NotesSidebar`), so the two 
   the margin, and the change's answers start where the words do.
 - **A comment stands in the margin and the page keeps the middle** where there is room for both; with less, the page gives
   way by as much as the comment needs.
+- **What goes on from here is offered where it is** (`doc-tasks.ts`, `DocBeside.tsx`): a checklist's lines have **Make 4 tasks** over them
+  when they are chosen, and several lines have **Use in…**. A word or a sentence has neither, so the bar stays short. A right-click on a
+  checklist means the whole of it. What is ticked is left out.
+- **A chart is a picture that keeps up** (`DocChart.tsx`, `sheet-chart.ts`): it is drawn as the sheet has it, and the document offers a new
+  drawing when its numbers change. It is a picture so that Word, PDF and other Markdown readers show the same.
 
 ## Editing, Suggesting and Viewing
 

@@ -9,7 +9,8 @@ back to where you were.
 - **Today**: your events and what to do, and what Mobius is working on.
 - **Widgets**: cards you kept from your apps, such as a checklist or a few cells of a workbook. They stay live. Only you
   move them.
-- **Carry on**: what you used last.
+- **Carry on**: what you used last, with the place you stopped. It opens right there: the line in a document, the slide,
+  the cell, the page, the second in a film.
 - **Made for you**: the one place Mobius fills by itself. A card in it goes again unless you press **Keep**.
 
 **Overview** and **Open**, at the top right, are two views of it: what matters now, or everything that is open.
@@ -19,6 +20,13 @@ back to where you were.
 Type anywhere on the Desk to find something, open an app, or ask Mobius. The answer comes above the field; the arrows
 open it as a page. Open something under the answer and the thread comes along beside it. **All apps**, beside the field,
 has every app, and what a new document, workbook or deck can start from.
+
+## Over a game or another program
+
+On Windows, press **Alt+Home** while a game, a film or anything else fills the screen: your Desk comes over it, with what
+needs you, today, your widgets and the field. Tick things off or answer them there, or ask something. Alt+Home, Esc, or a
+press beside the cards takes you back. In other programs, press **Ctrl+Space** and then the Desk button in the field.
+Anything you open goes on in Mobius.
 
 ## Spaces
 

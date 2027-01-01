@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useEditorState, type Editor } from '@tiptap/react';
 import { DOC_COLOURS } from './doc-look';
 import { chosenPicture, croppingNow, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from '../../common/pages/doc-picture';
+import { givePicked } from '../../common/between/from-page';
+import { addTasks, linesChosen, onChecklist, tasksLabel, toDoIn } from './doc-tasks';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from '../../ui';
 
@@ -13,7 +15,7 @@ import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from '../../ui';
 type On = 'words' | 'picture' | 'table';
 const GAP = 8;
 
-export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk, onFile }: {
+export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk, onFile, from }: {
   editor: Editor;
   /** Just reading: only Comment and Ask. */
   viewing: boolean;
@@ -24,6 +26,8 @@ export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk
   onComment?: (() => void) | undefined;
   onAsk?: (() => void) | undefined;
   onFile?: (() => void) | undefined;
+  /** The document, when its lines can go on to Tasks and other apps. */
+  from?: { path: string; title: () => string } | undefined;
 }) {
   const s = useEditorState({ editor, selector: ({ editor: e }) => {
     const { from, to, empty } = e.state.selection;
@@ -32,6 +36,8 @@ export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk
     // A new document's title stands chosen to be typed over: nothing to do to it yet.
     const words = chosen.length >= 2 && !(chosen === 'Untitled' && from <= 1);
     return {
+      // Lines of a checklist can become tasks, and several lines go on to another app; a word or two is left alone.
+      toDo: words && from && window.mobius.tasks && onChecklist(e.state) ? toDoIn(e.state).length : 0, several: Boolean(words && from) && linesChosen(e.state) > 1,
       on: (image ? (viewing ? null : 'picture') : words ? 'words' : !viewing && e.isActive('table') ? 'table' : null) as On | null, from, to,
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'), link: e.isActive('link'),
       color: (e.getAttributes('wordsLook').color as string | null) ?? null, alt: image ? String(e.getAttributes('image').alt ?? '') : '',
@@ -118,6 +124,8 @@ export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk
           <button type="button" aria-pressed={s.link} title={s.link ? 'Remove the link' : 'Link to a web page or another document'} onPointerDown={keep} onClick={onLink}>Link</button>
         </>}
         {onComment && <button type="button" title="Comment on these words" onPointerDown={keep} onClick={onComment}>Comment</button>}
+        {s.toDo > 0 && <button type="button" title="Add them to Tasks, with their days" onPointerDown={keep} onClick={() => addTasks(toDoIn(editor.state), { path: from!.path, title: from!.title() })}>{tasksLabel(s.toDo)}</button>}
+        {s.several && <button type="button" title="Put these lines in another document, a slide, a note or a whiteboard" onPointerDown={keep} onClick={() => givePicked(editor.state, { title: from!.title(), path: `docs/${from!.path}` })?.()}>Use in…</button>}
         {onAsk && <>{line}<button type="button" title="Ask Mobius about these words" onPointerDown={keep} onClick={onAsk}><MobiusMark size={16} />Ask</button></>}
       </>}
       {on === 'picture' && s.cropping && <>

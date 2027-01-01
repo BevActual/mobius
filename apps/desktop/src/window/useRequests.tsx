@@ -1,4 +1,6 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
+import { openToldNotice } from '../common/watch/open-told';
+import { useToldToast } from '../common/watch/watches';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { conversationIdFor, isNotesFailure, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
 import { meetingNote, MEETINGS_NOTEBOOK } from '../apps/notes/note-insert';
@@ -18,10 +20,11 @@ import { type TaskReminder, reminderDue, reminderSaid } from '../apps/tasks/task
 import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../apps/notes/NoteEditor';
 import { liveTitle } from '../common/library/notes-state';
+import { useIn } from '../common/between/handing';
 import type { ClipPage, WebSelectionAction } from '../common/between/SelectionMenu';
 import { taskSaid } from '../common/time/days-said';
 import { makeTasks, offerUndo } from '../common/time/make-tasks';
-import { clipToNotes } from '../apps/browser/reader/clip';
+import { clipParcel, clipToNotes } from '../apps/browser/reader/clip';
 import { tasksSaid } from '../common/time/said-tasks';
 import { useNoteTicks } from './useNoteTicks';
 import { WORK_WINDOW } from './parts';
@@ -56,6 +59,7 @@ export function useRequests(w: WithMenus) {
     const result = await window.mobius.context.selection().catch(() => ({ ok: false as const, error: 'The selection could not be read.' }));
     if (!result.ok) { setNotice(result.error); return; }
     const { item } = result;
+    if (action === 'use') { useIn([clipParcel(item)]); return; }
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }
@@ -253,6 +257,13 @@ export function useRequests(w: WithMenus) {
     const timer = window.setTimeout(() => setAlerting(null), OFFER_SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [alerting]);
+  // What Mobius was asked to watch for happened while the window is in front: said here, and kept under Needs you.
+  useToldToast(setToast, !WORK_WINDOW);
+  const toldWays = useRef(w);
+  toldWays.current = w;
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => {
+    if ('told' in open) void openToldNotice(String(open.told), toldWays.current, () => toldWays.current.openTarget({ app: 'open', id: 'agent' }));
+  })), []);
   useNoteTicks(notes, tasks, !WORK_WINDOW);
   const onNoteSelection = (action: SelectionAction, text: string) => {
     const page = notes.page;

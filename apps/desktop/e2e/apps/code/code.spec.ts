@@ -1985,7 +1985,7 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
     pretest: 'echo never',
   } }, null, 2));
   fs.writeFileSync(path.join(project, 'Makefile'), 'all:\n\techo made\n');
-  // A project's VS Code tasks come first, by their own names.
+  // A project's VS Code tasks come first, by their own names; the open file on its own comes last.
   fs.mkdirSync(path.join(project, '.vscode'), { recursive: true });
   fs.writeFileSync(path.join(project, '.vscode', 'tasks.json'), '{\n  // made in VS Code\n  "version": "2.0.0",\n  "tasks": [{ "label": "Say hello", "type": "shell", "command": "echo", "args": ["hello from tasks.json"] },],\n}\n');
   await start();
@@ -1994,7 +1994,7 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
   await editor.focus();
   await shell().keyboard.press('Control+Shift+B');
   const picker = shell().getByRole('dialog', { name: 'Run a task' });
-  await expect(picker.getByRole('option')).toHaveText([/Say hello\s*echo "hello from tasks.json" · \.vscode\/tasks\.json$/, /npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
+  await expect(picker.getByRole('option')).toHaveText([/Say hello\s*echo "hello from tasks.json" · \.vscode\/tasks\.json$/, /npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/, /node src\/budget\.js\s*the open file$/]);
   await picker.getByRole('option', { name: /npm run where/ }).click();
   const consoleOut = shell().getByRole('log', { name: 'Console output' });
   // npm prints the script too, so the place shows twice: the output's own is the last.

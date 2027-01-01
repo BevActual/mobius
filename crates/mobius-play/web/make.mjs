@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { credits } from './credits.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -31,5 +32,6 @@ run(bindgen, ['--target', 'web', '--no-typescript', '--out-dir', out, built]);
 const program = path.join(out, 'mobius-play_bg.wasm');
 fs.writeFileSync(path.join(out, 'mobius-play.wasm.gz'), gzipSync(fs.readFileSync(program), { level: 9 }));
 fs.rmSync(program);
+fs.writeFileSync(path.join(out, 'licences.txt'), credits(root));
 for (const file of ['play.html', 'play.js']) fs.copyFileSync(path.join(here, file), path.join(out, file));
 for (const file of fs.readdirSync(out)) console.log(`${file}  ${(fs.statSync(path.join(out, file)).size / 1e6).toFixed(2)} MB`);

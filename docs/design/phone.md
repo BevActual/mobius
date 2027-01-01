@@ -67,7 +67,7 @@ app looked at, a chat read, a question asked, a photo or a voice note, and the p
 
 The person turns it on with a press on the phone. When something new waits and Mobius isn't in front on the computer, the
 computer sends an empty message through the service of the phone's own maker (Apple, Google, Mozilla or Microsoft, and no
-other address), at most once a minute. The page shows the same words each time: "Something needs your answer". The service
+other address), at most once a minute. The page shows the same words each time: "Something is waiting for you". The service
 learns that Mobius sent something and when, never what (`crates/mobius-host/src/sync/phone_push.rs`).
 
 ## Limits of a web page on an iPhone

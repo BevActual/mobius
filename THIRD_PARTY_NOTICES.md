@@ -36,6 +36,13 @@ under the GNU General Public License 3 or later, or Creative Commons Attribution
 part of Mobius and are not in its installer or repository: Mobius fetches them from easylist.to onto the person's own
 computer, unchanged, only once the person turns blocking on.
 
+## Bevy and what Play's engine is built from
+
+Play's games are drawn and run by an engine of Mobius's own made with Bevy (https://bevy.org, MIT OR Apache-2.0,
+Copyright the Bevy contributors) and Rapier (https://rapier.rs, Apache-2.0, Copyright Dimforge). Every package in it, with
+its licence's words, is listed in `play/licences.txt` in the installed folder, which is made from the engine's own
+`Cargo.lock` each time it is built (`crates/mobius-play/web/credits.mjs`), and in every game shared as a page.
+
 ## Chromium Embedded Framework and Chromium (the Browser's engine, Windows)
 
 The Browser's tabs run on the Chromium Embedded Framework (CEF), whose files ship beside the Mobius program on Windows.
@@ -177,7 +184,7 @@ pbf (BSD 3-Clause). Where the planets are is worked out with Astronomy Engine (h
 
 ## The Earth, the cities and the stars (Maps)
 
-`apps/desktop/src/apps/maps/data/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
+`apps/desktop/src/common/earth/earth.json` and `crates/mobius-host/src/apps/maps/cities.tsv` are made from Natural Earth
 (https://www.naturalearthdata.com), which is in the public domain; the first by way of world-atlas, Copyright 2013-2019 Michael Bostock
 (ISC). `data/sky.json` is made from d3-celestial's stars, constellations and Milky Way (https://github.com/ofrohn/d3-celestial),
 Copyright (c) 2015 Olaf Frohn, licensed under the BSD 3-Clause License; the text is beside it, in `data/LICENSE-d3-celestial`.

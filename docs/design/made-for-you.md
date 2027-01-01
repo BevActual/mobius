@@ -66,6 +66,12 @@ looked up when it is drawn and again before it opens (`made.places`), by what ha
 is nowhere says "No longer there", opens nothing and leaves the space alone. A task list another program saves is read again
 at once (`mobius:tasks-on-disk`).
 
+## Asked about
+
+A card on the Desk can be asked about, and grows into the answer ([Threads](desk.md#threads)). It goes along as it is now, and
+Mobius is told to show all of it again with `show.card`, under the same title, when its answer would change it. That version
+stands in the card itself until the person takes it: nothing on the Desk is changed by an answer alone.
+
 ## Choices and what-ifs
 
 - **A price is one that is written down.** A choice with a price needs `open`, and that number must stand in the thing it
@@ -126,4 +132,6 @@ place in a file and are `"by": "person"`: kept from the Desk or inside the app, 
 - A card Mobius offers without being asked.
 - Controls for an app's own settings, starting with Photo's sliders ([app cards](app-cards.md), `controls`), and live parts
   from more apps.
-- Mobius Live's working card, made from the same pieces.
+
+Mobius Live's bar also opens into a card, of the job in hand. It is no form a model fills in, so it is described with
+[Live](mobius-live.md#the-working-card).

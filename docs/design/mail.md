@@ -21,7 +21,7 @@ As Gmail's conversation view groups them
 
 With no side bar (`useNoSide()`) the inbox is one list, in this order. With the Desk off Mail stays as it was, with its tabs.
 
-- **Needs an answer.** Only what is known, never a guess from the words of a mail (`mail-needs.ts`): what a kept Get to zero
+- **Needs an answer.** Until sorting is turned on (below), only what is known, never a guess from the words of a mail (`mail-needs.ts`): what a kept Get to zero
   plan said needs a reply, until one is sent, and what has a reply written and not sent. With none there is no heading.
 - **Other mail**, the rest of Primary.
 - **The rest**, a row each: the person's own splits, then Transactions and Updates while they hold mail, and what waits for a
@@ -41,6 +41,19 @@ says **Reply ready**.
 Rules… and Away reply… are in the name's menu. Done, Later and Delete stand at the bar's end while an email is open; Reply is
 at its foot, on R and in Ctrl+K. With no room for the list and an email side by side (700 pixels), the email takes the list's
 place and the bar's button leads back to it.
+
+## Sorted as it arrives
+
+Off until the person presses **Turn on** in the offer over the list, or in Settings › What Mobius can do › Sorting and finding.
+How it sorts and what it was tested on: [Small helpers](small-helpers.md).
+
+- Each email that is in the inbox goes to **Needs an answer**, **Other mail** or **Nothing to do**, a folded row at the end
+  of the list. Nothing is archived, answered or deleted: turned off, the inbox is as it was.
+- The Desk's **Needs you** has the same ones first, each with a few words on why where a model read it.
+- Over an open email it says where it was sorted and by what. Pressing the group's name puts the email somewhere else; what
+  the person chose is never sorted again.
+- After the first move Mobius asks once whether to learn from moves. It learns nothing before a yes.
+- A payment that failed, or anything else about money, is always read by the model for sorting mail, never by the small sorter alone.
 
 ## What is being written
 
@@ -94,6 +107,24 @@ after its subject.
 **Make an event…** stands beside it, and in the list's right-click menu. It opens the form a time in the email opens, on the
 first time still to come, with a day and time to change. One that names only a day, or days ("January 4 to 6"), gives them
 as an all-day event; without **All day**, it is at nine. An email that names none gets no guess: a day is chosen first.
+
+## At a glance
+
+Andrew, 1 January 2027, on making Mobius "seamless and magic": "Lets see it animated first", then "Go ahead".
+
+An email that says enough for it has **At a glance** beside its date: its days, costs and cities lift out of its words into one
+card over them (`MailLaid.tsx`), and go back into them when it closes.
+
+- **Found by rule, on this computer** (`mail-facts.ts`). No model is asked and nothing is sent: what stands there is the
+  email's own words. Quoted mail and signatures are left out, and so is a day that is only asked about ("if Monday suits you").
+- **Nothing is added up.** A total is there when the email gives one, last. "About €120" keeps its "about".
+- **A city counts only where the words say it is one**: after "to", "from", "in", or with its country or state. "Nice to meet
+  you" is no place.
+- **The map is Mobius's own Earth**, the one Maps has, so looking at it asks nothing of the web. It shows cities, not streets.
+  A line goes between two only where the email says so ("Porto to Lisbon").
+- **Each thing is a press from where it came from.** A cost or a city shows its words in the email; a day opens that day, where it
+  can be put in Calendar.
+- It is offered with three things of more than one kind, or a way between two cities, and never opens by itself.
 
 ## Done and Later on hover
 

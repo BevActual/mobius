@@ -8,23 +8,26 @@ A full web browser, with Mobius able to read and work on pages for you.
 
 - **The toolbar** has back (Alt+Left), forward (Alt+Right) and reload (Ctrl+R), the address (Ctrl+L; the site in full
   ink, the rest of the address in gray) and the star. Everything else about the page (Save to Read later, selected text,
-  pin to the Tabs panel) is in **⋯**. The address suggests open tabs, bookmarks and history as you type.
-- **The Tabs panel** holds New tab (Ctrl+T), a search for your tabs and bookmarks, then **Tabs**, **Pinned**, **Read
-  later** and **From Mobius**. Tabs live in this panel, as in Safari and Arc: each is a plain row whose buttons (pin, duplicate, close)
+  pin to the Tabs list) is in **⋯**. The address suggests open tabs, bookmarks and history as you type.
+- **The Tabs list**, at the left, holds New tab (Ctrl+T), a search for your tabs and bookmarks, then **Tabs**, **Pinned**, **Read
+  later** and **From Mobius**. Each tab is a plain row whose buttons (pin, duplicate, close)
   show when the pointer is on it, and right-clicking a tab gives the rest. Drag a tab to reorder it or across the line
   to pin it. The Mobius mark shows only on tabs Mobius opened or is using; **From Mobius › Opened for research** shows
   just those.
-- There is no side bar: your pages stand in the bar. The open one is the address, with the site and
+- **The list folds away** as in Notes, Tasks and Files: the button after the app's icon, or **Alt+L**, hides it and brings it
+  back, and Mobius remembers which. While it is folded your pages stand in the bar. The open one is the address, with the site and
   the page's title; the others are small tabs beside it, and pinned ones are their icon alone. Click one to show it,
   middle-click to close it, right-click for the rest, and drag to reorder or pin. When they do not all fit, a number says
-  how many pages there are and opens the list of all of them, which **Alt+L** does too. The icon at the start of the address
+  how many pages there are and opens the list of all of them. In a small window the list opens over the page. The icon at the start of the address
   opens what you can do with the page: Reader, Find, zoom, split view, Copy link, Save as PDF, Print and more. The shield and
   Reader show in the address when the pointer is on it. A page that is not encrypted says **Not secure**.
 - **A new tab** opens Mobius's start page: your favorites, other sites you visit most, and your reading list. It is drawn
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
-- **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
+- **Mobius on the page.** Ask about the page, or select text and act on it. Right-click the words you selected: **Use
+  in…** puts them in a new document, note or deck or one you have, quoted with a link back to the page, and **Save to Notes**,
+  **Make it a task** and **Ask about it** are there too. Opening a site the agent hasn't been allowed
   asks first. Mobius can also [use a site for you](../guide/websites.md): it asks once for the site and the task, and
   again before anything is sent, paid or agreed to. When a page needs a sign-in, you sign in yourself.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.

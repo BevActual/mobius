@@ -12,6 +12,7 @@ use mobius_core::model::{Duration, Principal, PrincipalKind};
 use mobius_core::permissions::ApprovalMode;
 use serde_json::{Value, json};
 
+mod answers;
 mod reviews;
 
 fn agent() -> Principal {
@@ -197,52 +198,6 @@ fn said(turn: &mut Turn) -> Vec<String> {
 
 fn checks(request: &mobius_agent::provider::ChatRequest) -> Vec<usize> {
     request.messages.iter().enumerate().filter(|(_, m)| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))).map(|(i, _)| i).collect()
-}
-
-#[test]
-fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
-    let claim = "I've created a note called Q3 summary with 3 bullet points.";
-    let mut w = world(10);
-    allow_always(&mut w, "demo.echo");
-    w.core.register_tool(ToolSpec::new("demo.list", "Lists things.", "demo.read").unwrap(), Box::new(|_| Ok(json!(["a"])))).unwrap();
-    allow_always(&mut w, "demo.list");
-    // It only read, said it was done, and does it when told that nothing was.
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.list", json!({}))]), text(claim), calls("", vec![call("c2", "demo.echo", json!({ "text": "x" }))]), text("Created the note.")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![Message::user("hi"), Message::Assistant { text: "Hello.".into(), tool_calls: vec![] }], "Summarise it into a new note", 1);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    let requests = provider.requests();
-    assert_eq!(requests.len(), 4);
-    assert!(checks(&requests[1]).is_empty());
-    let last = requests[2].messages.len() - 1;
-    assert_eq!(checks(&requests[2]), [last], "told at the end of the request");
-    assert_eq!(checks(&requests[3]), [last], "and it stays where it was, so a local model does not read everything again");
-    assert_eq!(requests[1].system, requests[2].system);
-    assert!(!turn.messages().iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))), "the conversation does not keep it");
-
-    // Told once a turn, even when it says the same again.
-    let provider = ScriptedProvider::new(vec![text(claim), text(claim)]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 2);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 2);
-
-    // A turn whose change worked is left alone; one whose only change failed is not.
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c3", "demo.echo", json!({}))]), text(claim)]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 3);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 2);
-    allow_always(&mut w, "demo.fail");
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c4", "demo.fail", json!({}))]), text(claim), text("I could not make the note.")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 4);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 3);
-
-    // Nor a question about earlier work, or Ask, which changes nothing.
-    for (said, read_only) in [("What did you do?", false), ("Summarise it into a new note", true)] {
-        let provider = ScriptedProvider::new(vec![text(claim)]);
-        let (mut turn, step) = w.engine.start_with(&w.core, vec![], said, 5, TurnSetup { read_only, ..TurnSetup::default() });
-        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-        assert_eq!(provider.requests().len(), 1, "{said}");
-    }
 }
 
 #[test]
@@ -671,6 +626,32 @@ fn pictures_a_tool_gives_back_go_to_the_model_as_pictures_after_the_results_not_
 }
 
 #[test]
+fn a_model_that_cannot_see_goes_on_with_words_when_a_tool_gives_a_picture() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.remote");
+    let picture = "data:image/png;base64,iVBORw0KGgo=";
+    let refused = || Err(ProviderError::Http { status: 500, message: "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj".into() });
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("r1", "demo.remote", json!({}))]), refused(), calls("", vec![call("r2", "demo.remote", json!({}))]), text("The chart is made.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "chart the sales", 1);
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let gave = json!({ "text": "a chart", "pictures": [picture] }).to_string();
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r1", Ok(gave.clone()));
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r2", Ok(gave));
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 4, "asked again once, and the next picture is not tried");
+    for (i, sent) in [(1, 1), (2, 0), (3, 0)] {
+        assert_eq!(requests[i].messages.iter().map(|m| if let Message::User { images, .. } = m { images.len() } else { 0 }).sum::<usize>(), sent, "request {i}");
+    }
+    assert!(matches!(requests[2].messages.last(), Some(Message::User { text, .. }) if text.contains("you can't see pictures")));
+    // A server that refuses even the words ends the turn, as any other error does.
+    let provider = ScriptedProvider::new(vec![refused(), refused(), refused()]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "hello", 2);
+    assert_ne!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+}
+
+#[test]
 fn looking_again_at_something_that_changed_is_not_going_in_circles_but_the_same_picture_is() {
     // A game looked at after each move: the same call and the same words, but a new picture each time.
     let mut w = world(50);
@@ -975,6 +956,21 @@ fn a_turns_first_reads_are_done_before_the_model_is_asked_and_go_with_the_messag
 }
 
 #[test]
+fn a_guide_handed_over_once_is_not_handed_over_again_while_the_model_still_has_it() {
+    let mut w = world(10);
+    w.core.register_tool(ToolSpec::new("skills.read", "Reads a guide.", "demo.read").unwrap(), Box::new(|_| Ok(json!("how a form is written")))).unwrap();
+    allow_always(&mut w, "skills.read");
+    let guide = json!({ "name": "app:forms", "handed": true });
+    let setup = || TurnSetup { reads: vec![("skills.read".into(), guide.clone())], ..TurnSetup::default() };
+    let provider = ScriptedProvider::new(vec![text("Made."), text("Changed.")]);
+    let (mut turn, _) = w.engine.start_with(&w.core, vec![], "make a form", 1, setup());
+    let step = w.engine.read_first(&mut turn, &mut w.core);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let (turn, step) = w.engine.start_with(&w.core, turn.messages().to_vec(), "add a question to the form", 2, setup());
+    assert!(!turn.has_reads() && matches!(step, Step::CallModel(_)), "the first message still holds it");
+}
+
+#[test]
 fn a_first_read_that_would_ask_or_does_not_only_read_is_left_for_the_model() {
     let mut w = reading_world();
     allow_always(&mut w, "demo.echo");
@@ -1135,6 +1131,20 @@ fn on_a_small_window_the_tools_leave_the_conversation_room() {
     w.engine.set_context_window(Some(32_768));
     let (_, step) = w.engine.start_with(&w.core, vec![], "In my Expenses sheet, April should be 1,695.", 4, system);
     assert!(has(&request_of(&step), "show.card"));
+}
+
+#[test]
+fn a_window_half_full_of_instructions_still_holds_the_work_of_a_turn() {
+    let mut w = world(10);
+    w.engine.set_context_window(Some(32_768));
+    let setup = TurnSetup { system: Some("s".repeat(64_000)), ..TurnSetup::default() };
+    let asked_for_a_summary = |tokens: usize| {
+        let history = vec![Message::user("Draw the flat."), Message::Assistant { text: "w".repeat(tokens * 4), tool_calls: Vec::new() }];
+        let (_, step) = w.engine.start_with(&w.core, history, "Add the door.", 1, setup.clone());
+        request_of(&step).tools.is_empty()
+    };
+    assert!(!asked_for_a_summary(5_000), "a guide and a plan are no reason to sum up");
+    assert!(asked_for_a_summary(10_000), "a quarter of the window stays free for the answer");
 }
 
 #[test]

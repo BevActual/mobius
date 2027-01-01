@@ -1270,6 +1270,8 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
           <ShortcutRow action="launcherAnywhere" bindings={bindings} onChange={change} />
         </ul>
         {bindings.launcherAnywhere !== '' && launcherWorking === false ? <p role="status" className="srow-text" data-testid="launcher-key-taken">Another program is already using these keys, so this one is not working yet. Choose different keys.</p> : null}
+        {window.mobius.platform === 'win32' ? <Toggle label={`Leave ${bindings.launcherAnywhere ? describeCombo(bindings.launcherAnywhere, window.mobius.platform) : 'these keys'} to games and anything else that fills the screen`} checked={preferences.leaveKeysInFullScreen} onChange={(leaveKeysInFullScreen) => void onPreferences({ leaveKeysInFullScreen })} /> : null}
+        {window.mobius.platform === 'win32' && bindings.desk ? <p className="srow-text">{describeCombo(bindings.desk, window.mobius.platform)} lays your Desk over them, and puts it away again.</p> : null}
       </Row>
       <Row path={path('talk-anywhere')} title="Talk from anywhere" description="Starts Talk mode while you are in another program, without bringing Mobius forward: talk, and each pause sends what you said, even while Mobius works. Press again to stop." highlight={highlight === 'talk-anywhere'}>
         <ul className="shortcut-list" aria-label="Talk from anywhere">

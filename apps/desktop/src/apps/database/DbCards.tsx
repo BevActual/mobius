@@ -77,7 +77,9 @@ export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to:
   const laneChoices = group ? types.find((t) => t.name === group)?.choices : undefined;
   const lanes = g >= 0 ? boardLanes(rows, g, [...(laneChoices ?? []).map((c) => c.name), ...(known?.group === group ? known.values : [])], (laneChoices ?? looks[g]?.states)?.map((c) => c.name)) : [];
   // A card's title is its first text column (not the key, not the grouping); a few more fields go under it.
-  const titleCol = titleColumn(columns, types, [g]);
+  const named = titleColumn(columns, types, [g]);
+  // Grouped by the only name there is, a card still says it.
+  const titleCol = named < 0 ? g : named;
   const extra = columns.map((_, j) => j).filter((j) => j !== g && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 4);
   const toneOf = (v: DbCell) => { const c = choiceOf(looks[g]?.states ?? laneChoices, v); return c ? ({ '--choice': choiceColour(c.colour) } as CSSProperties) : undefined; };
   const laneName = (v: DbCell) => (v === null ? 'Empty' : links[g] ? linkWords(links[g]!, v) : showCell(v));

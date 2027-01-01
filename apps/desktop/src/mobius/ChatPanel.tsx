@@ -26,12 +26,15 @@ import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
 import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
 import { ComparedAnswer } from '../common/made/MadeCompared';
-import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
+import { comparedIn, comparedNow, madeIn, offered, offeredIn, shownCard } from './made-in';
+import { WatchOffer } from '../common/watch/WatchOffer';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
+import { livePlan } from '../live/live-plan';
+import { runsEverything } from './chat-mode';
 import { useShownOnce } from './shown-once';
 import { setLive, useLiveStatus } from '../live/live-state';
 import { createPortal } from 'react-dom';
@@ -1031,6 +1034,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                     <div className="msg assistant" data-streaming={item.streaming}><RichText text={withoutToolTags(item.text)} /></div>
                   </ClaimChecks.Provider>
                   {!item.streaming && madeIn(state.items, index).map((card, i) => <MadeAnswer key={i} card={card} onSay={(words) => onSend(words, [])} />)}
+                  {!item.streaming && state.conversation && offeredIn(state.items, index).map((asked, i) => <WatchOffer key={i} conversation={state.conversation!} asked={asked} />)}
                   {!(state.busy && index > lastUser) && state.conversation && comparedIn(state.items, index).map((call, i) => <ComparedAnswer key={i} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
@@ -1091,7 +1095,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ) : runs.has(index) ? (
                 <ToolGroup key={item.id} items={state.items.slice(index, index + runs.get(index)!) as Extract<Item, { kind: 'tool' }>[]} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
-              ) : inRun.has(index) || shownCard(item) ? null : (
+              ) : inRun.has(index) || shownCard(item) || offered(item) ? null : (
                 <Fragment key={item.id}>
                   <ToolRow item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
                   {films.has(index) && <FilmPlanCard project={films.get(index)!} onOpenItem={onOpenItem} />}
@@ -1118,7 +1122,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              ask={askOf(state.items, onAnswer) ?? shownOnce}
+              ask={askOf(state.items, onAnswer, onReply) ?? shownOnce}
+              plan={livePlan(state.items, state.busy, { mode: preferences.value.approvalMode, everything: runsEverything(state.conversation) })}
+              onOpenItem={onOpenItem}
               silent={liveSilent}
               onVoice={() => void preferences.set({ speakReplies: liveSilent ? (speakReplies === 'never' ? 'auto' : 'always') : 'never' })}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}

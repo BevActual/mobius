@@ -1,3 +1,6 @@
+import { keepView } from '../../common/pages/doc-places';
+import { useAtRest } from '../../common/pages/useKeptPlace';
+import { keepStop } from '../../common/pages/where-stopped';
 import { CodeMinimap } from './CodeMinimap';
 import { type MutableRefObject, useState, useRef, useEffect, useMemo } from 'react';
 import { langName, type FindOptions, findAll, findPattern, IS_MAC, fileScore } from './code-edit';
@@ -296,6 +299,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     TAB, foundLines, rulerClick, rulerMarks, picked, multi, state, vimPending, note, nextEdit, nextPlace, starts,
     nextCount, grammar, extras, openOptions, putBack, history, doc,
   } = w;
+  // Where this file is left, for when it is opened again; the first editor's is said on the project's card on the Desk.
+  useAtRest(path ? `${code.project}/${path}` : null, `${caretLine}:${caretCol}`, () => {
+    keepView(`code:${code.project}/${path}`, [caretLine, caretCol]);
+    if (first) keepStop(`code/${code.project}`, `${path.slice(path.lastIndexOf('/') + 1)}${caretLine > 0 ? `, line ${caretLine + 1}` : ''}`);
+  });
   return (
     <div className="code-editor">
       <EditorUndo first={first} focused={focused} undo={() => putBack(history.current.undo(doc.current))} redo={() => putBack(history.current.redo(doc.current))} canUndo={history.current.canUndo} canRedo={history.current.canRedo} />

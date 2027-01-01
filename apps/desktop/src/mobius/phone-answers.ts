@@ -12,7 +12,7 @@ import { fileMarkdown } from '../common/library/note-files';
 import { keepWork } from '../apps/home/foresight-keep';
 import { aboutOf, doInApp, look, refuse, Refused, textOf, type AppsApi, type Moved } from './phone-apps';
 
-type Api = AppsApi & Partial<Pick<MobiusBridge, 'docs' | 'files'>>;
+type Api = AppsApi & Partial<Pick<MobiusBridge, 'docs' | 'files' | 'watches'>>;
 /** Where a phone's photos are kept, in Files; and its voice notes, in Notes. */
 export const PHOTOS = 'Phone photos', NOTES = 'Phone';
 const MOST_TEXT = 20_000, MOST_CHATS = 20, MOST_MESSAGES = 40, REMEMBERED = 60;
@@ -64,8 +64,10 @@ async function waiting(api: Api, foresight: boolean): Promise<{ items: PhoneItem
     const w = (await api.agent!.waiting(c.id).catch(() => []))[0];
     return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
   }));
+  // What the person asked to be told of, newest first. An email opens as itself; the rest is said whole in its row.
+  const told = ((await api.watches?.list().catch(() => null))?.told ?? []).map((t): PhoneItem => ({ key: t.open?.mail ? `mail:${t.open.mail}` : `told:${t.id}`, app: t.app, title: t.title, text: t.line })).reverse();
   return {
-    items: [...ready.map((r) => ({ key: `ready:${r.id}`, app: readyApp(r), title: r.title, text: r.why })), ...asking],
+    items: [...told, ...ready.map((r) => ({ key: `ready:${r.id}`, app: readyApp(r), title: r.title, text: r.why })), ...asking],
     chats: [...chats].sort((a, b) => b.updated_ms - a.updated_ms).slice(0, MOST_CHATS).map((c) => ({ conversation: c.id, title: c.title.trim() || 'New thread', at: c.updated_ms })),
   };
 }
