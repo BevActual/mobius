@@ -205,3 +205,15 @@ test('an agent starts when something happens, says so on its page, and its run i
   await expect.poll(() => shell().evaluate(async () => (await window.mobius.agent.conversations()).map((c) => c.title).join('|')), { timeout: 20_000 }).toContain('A file arrives in Scans');
   expect(JSON.stringify(model!.requests.at(-1))).toContain('File each scan where it belongs.');
 });
+
+test('no reply by the time given: told once, and Write begins a message to them', async () => {
+  servers = await startMailServers('app-pass', []);
+  await start([]);
+  await shell().evaluate(async ({ imap, smtp }) => { await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp }); }, { imap: servers.imapPort, smtp: servers.smtpPort });
+  const by = await shell().evaluate(() => { const d = new Date(Date.now() + 60_000), p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; });
+  expect(await shell().evaluate((at) => window.mobius.watches!.add({ kind: 'no_reply', from: 'priya@example.com', by: at, title: 'A reply from Priya', said: 'No reply from Priya yet' }), by)).toMatchObject({ ok: true });
+  await toDesk(shell());
+  await expect(needs()).toContainText('No reply from Priya yet', { timeout: 75_000 });
+  await needs().getByRole('listitem').filter({ hasText: 'No reply from Priya yet' }).getByRole('button', { name: /Write/ }).click();
+  await expect(shell().getByText('priya@example.com').or(shell().locator('input[value="priya@example.com"]')).first()).toBeVisible();
+});

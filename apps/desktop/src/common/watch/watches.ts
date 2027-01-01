@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { WatchInfo, WatchTold } from '@mobius/shared';
-import type { AppId } from '../../apps';
 import type { HubTarget } from '../work/search-hub';
 import { dayLabel, timeLabel } from '../time/dates';
 
@@ -77,7 +76,6 @@ export function targetOfTold(t: WatchTold): HubTarget | null {
   if (o.database) return { app: 'database', name: o.database };
   if (o.event) return { app: 'calendar', event: o.event, ...(o.day ? { date: o.day } : {}) };
   if (o.book) return { app: 'money', path: o.book.replace(/^money\//, ''), title: named(o.book) };
-  if (o.from) return { app: 'open', id: 'mail' as AppId };
   return null;
 }
 

@@ -222,6 +222,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     const read = () => api?.read(t.id).catch(() => undefined);
     const show = async () => {
       if (t.blind) { window.dispatchEvent(new Event(WATCHING)); return; }
+      // No answer came: a new message to them is begun.
+      if (t.open?.from) { w.composeTo(t.open.from); return; }
       const target = targetOfTold(t);
       if (target) openTarget(target);
       else if (file?.startsWith('files/')) w.openChangedFile(file);
@@ -232,7 +234,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       } else if (file) { const r = await api?.show(t.id).catch(() => null); if (r && !r.ok) setToast(r.error); }
     };
     const open = () => void show().then(read);
-    return { key: `told:${t.id}`, at: t.at, app: t.app as AppId, title: t.title, line: t.line || whenLabel(new Date(t.at), now), verb: t.blind ? 'Look' : file && !file.startsWith('files/') && !appForFile(file) ? 'Show' : 'Open', open, act: open,
+    return { key: `told:${t.id}`, at: t.at, app: t.app as AppId, title: t.title, line: t.line || whenLabel(new Date(t.at), now), verb: t.blind ? 'Look' : t.open?.from ? 'Write' : file && !file.startsWith('files/') && !appForFile(file) ? 'Show' : 'Open', open, act: open,
       more: [...(file && !file.startsWith('files/') ? [{ label: 'Show in its folder', run: () => void api?.show(t.id) }] : []), ...(page || !t.blind ? [{ label: 'What Mobius watches for', run: () => { window.dispatchEvent(new Event(WATCHING)); } }] : []), { label: 'Put away', separated: true, run: () => void read() }] };
   };
 
