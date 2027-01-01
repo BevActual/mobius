@@ -12,8 +12,19 @@ globalThis.playAsks = [];
 globalThis.playSays = (text) => {
   const what = JSON.parse(text);
   if (what.ready) status('');
+  if (own) keep(what);
   tell(what);
 };
+/** A page of its own keeps how far one has come in the browser, where there is a place for it. */
+const place = `play-saved:${location.pathname}`;
+let saved = null;
+function keep(what) {
+  try {
+    if (what.ready && saved) { globalThis.playAsks.push({ ask: JSON.stringify({ do: 'go_on', saved }) }); saved = null; }
+    if (what.saved) localStorage.setItem(place, what.saved);
+    if (what.won) localStorage.removeItem(place);
+  } catch { /* Not kept. */ }
+}
 /** What stops a game is said once; it is started again by loading the page again. */
 let stopped = false;
 function stop(why, words_) {
@@ -60,6 +71,7 @@ globalThis.playDrew = () => {
 if (own) {
   const game = JSON.parse(own.textContent);
   document.title = game.name;
+  try { saved = localStorage.getItem(place); } catch { /* None. */ }
   await start(Object.fromEntries(Object.entries(game.files).map(([path, text]) => [path, bytesOf(text)])));
 } else {
   addEventListener('message', (e) => {

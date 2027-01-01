@@ -11,8 +11,8 @@ export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) 
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
-export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void }
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; level?: string; saved?: string; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
@@ -74,6 +74,11 @@ export function usePlayGame({ name, texts, data, building, resting, covered, hea
       if (said.refused) { going.current.shift(); setRefused(said.refused); }
       if (said.chosen !== undefined) h.chosen(said.chosen);
       if (said.moved) h.moved(said.moved.id, said.moved.at);
+      if (said.sees) h.sees(said.sees.kind, said.sees.to);
+      if (said.round) h.round(said.round.id, said.round.to);
+      if (said.level) h.level(said.level);
+      if (said.saved) h.saved(said.saved);
+      if (said.won) h.saved(null);
       if (said.won !== undefined) setWon(said.won);
       if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
       if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }

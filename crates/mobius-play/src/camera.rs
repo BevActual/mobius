@@ -31,6 +31,11 @@ pub fn plugin(app: &mut App) {
     app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
 }
 
+impl Eye {
+    /// Behind the one you play, as when a level begins.
+    pub fn behind(&mut self, facing: f64) { (self.way, self.at, self.by_hand, self.won, self.shown) = (facing as f32, None, 9.0, 0.0, None) }
+}
+
 fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Camera3d>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
     let game = &playing.0.game;
     if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach)) { return }

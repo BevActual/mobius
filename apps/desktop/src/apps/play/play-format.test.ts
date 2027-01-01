@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { addThing, apply, between, changeFile, changeRules, changeThing, differences, doWords, listed, readGame, removeThing, several, undoing, whenWords, written, type Game, type Texts } from './play-format';
+import { FIRST, addLevel, addThing, apply, changeKind, connect, hardness, mapOf, meets, removeLevel, renameLevel, ruleWords, setMeets, setMind, speedWords, ways, waysOn, wentWords, between, changeFile, changeRules, changeThing, differences, doWords, listed, readGame, removeThing, several, undoing, whenWords, written, type Game, type Texts } from './play-format';
 
 const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
@@ -59,5 +59,96 @@ describe('in words', () => {
     const more = game(apply(TEXTS, { ...addThing(island, { kind: 'tree', at: [0, 1, 0] }).patch, ...changeRules(island.rules.slice(0, 2)) }));
     expect(differences(island, more)).toEqual(['1 tree added', 'One rule is different']);
     expect(differences(island, island)).toEqual([]);
+  });
+});
+
+/** Lantern Trail is laid over Lantern Island's kinds (crates/mobius-play/world/src/starts.rs). */
+const OVER = FOLDER.replace('lantern-island', 'lantern-trail');
+const walk = (at: string): string[] => readdirSync(OVER + at, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(`${at}${f.name}/`) : [`${at}${f.name}`]));
+const TRAIL: Texts = { ...Object.fromEntries(Object.entries(TEXTS).filter(([p]) => p.startsWith('kinds/'))), ...Object.fromEntries(walk('').filter((p) => p.endsWith('.json')).map((p) => [p, readFileSync(OVER + p, 'utf8')])) };
+const trailAt = (texts: Texts, level = FIRST): Game => { const g = readGame(texts, files('sounds'), level); if ('problem' in g) throw new Error(g.problem); return g; };
+const trail = trailAt(TRAIL);
+
+describe('levels', () => {
+  it('are read, each with its own things and light', () => {
+    expect(trail.levels.map((l) => l.name)).toEqual(['First Light', 'Night Watch', 'Snow Harbor']);
+    const snow = trailAt(TRAIL, 'snow-harbor');
+    expect(snow.things.every((t) => t.in.startsWith('levels/snow-harbor/squares/'))).toBe(true);
+    expect(snow.file.sky).not.toEqual(trail.file.sky);
+    expect(Object.keys(addThing(snow, { kind: 'lantern', at: [1, 1, 0] }).patch)).toEqual(['levels/snow-harbor/squares/0_0.json']);
+  });
+  it('are joined by the rules that lead on', () => {
+    expect(ways(trail).map(({ from, to, words }) => [from, to, words])).toEqual([['first', 'snow-harbor', 'All lanterns lit'], ['snow-harbor', 'night-watch', 'Through the gate']]);
+    expect([...mapOf(trail)].sort((a, b) => a[1].across - b[1].across).map(([id]) => id)).toEqual(['first', 'snow-harbor', 'night-watch']);
+    expect(waysOn(trail, 'snow-harbor').map((w) => w.words)).toContain('Through the gate');
+  });
+  it('a new one comes after the last, which then leads on to it', () => {
+    const { id, patch } = addLevel(TRAIL, trail, 'Deep Cave', 'night-watch', false), next = trailAt(apply(TRAIL, patch), id);
+    expect(id).toBe('deep-cave');
+    expect(next.things).toHaveLength(trail.all.get('night-watch')!.length);
+    expect(ways(next).at(-1)).toMatchObject({ from: 'night-watch', to: 'deep-cave' });
+    expect(next.rules.filter((r) => r.do.includes('win')).map((r) => r.in)).toEqual(['deep-cave']);
+    expect(differences(trail, trailAt(apply(TRAIL, patch)))[0]).toBe('A new level, Deep Cave');
+    const bare = addLevel(TRAIL, trail, 'Deep Cave', FIRST, true), only = trailAt(apply(TRAIL, bare.patch), bare.id);
+    expect(only.things).toHaveLength(1);
+    expect(Object.keys(bare.patch).filter((p) => p.includes('squares'))).toHaveLength(1);
+  });
+  it('a game of one place gets a second', () => {
+    const { id, patch } = addLevel(TEXTS, island, 'Night', FIRST, false), next = game(apply(TEXTS, patch));
+    expect(ways(next)).toMatchObject([{ from: FIRST, to: id }]);
+    expect(next.rules.filter((r) => r.do.includes('win'))).toHaveLength(1);
+  });
+  it('one taken out is passed by', () => {
+    const next = trailAt(apply(TRAIL, removeLevel(TRAIL, trail, 'snow-harbor')));
+    expect(next.levels.map((l) => l.id)).toEqual(['first', 'night-watch']);
+    expect(ways(next)).toMatchObject([{ from: 'first', to: 'night-watch' }]);
+  });
+  it('a way is changed, and taken out', () => {
+    const gate = waysOn(trail, 'snow-harbor').find((w) => w.words === 'All lanterns lit')!;
+    const next = trailAt(apply(TRAIL, connect(trail, 'snow-harbor', 'night-watch', gate.when)));
+    expect(ways(next)[1]!.words).toBe('All lanterns lit');
+    expect(ways(trailAt(apply(TRAIL, connect(trail, 'snow-harbor', 'night-watch', null))))).toHaveLength(1);
+  });
+  it('is renamed and lit in its own file', () => {
+    expect(Object.keys(renameLevel(TRAIL, 'night-watch', 'Dark'))).toEqual(['levels/night-watch/level.json']);
+    expect(trailAt(apply(TRAIL, renameLevel(TRAIL, FIRST, 'Dawn'))).levels[0]!.name).toBe('Dawn');
+    const lit = changeFile(TRAIL, (f) => { f.sky = { ...f.sky, clear: 50 }; f.moves = { ...f.moves, jump: 2 }; }, 'night-watch');
+    expect(Object.keys(lit).sort()).toEqual(['game.json', 'levels/night-watch/level.json']);
+    expect(trailAt(apply(TRAIL, lit)).file).toMatchObject({ sky: trail.file.sky!, moves: { jump: 2 } });
+  });
+  it('says how it went', () => {
+    const went = { won: true, seconds: 20, falls: 1, caught: 2, stuck: null, near: 'shade-2' };
+    expect(wentWords(trail, went)).toBe('Fell once, caught twice, near the shade');
+    expect(wentWords(trail, { ...went, falls: 0, caught: 0 })).toBe('Never fell');
+    expect(hardness({ ...went, falls: 6 })).toBeGreaterThan(0.75);
+    expect(hardness({ ...went, falls: 0, caught: 0 })).toBeLessThan(0.3);
+  });
+});
+
+describe('one that moves by itself', () => {
+  it('is somebody, and does what its card says', () => {
+    expect(listed(trail).who.sort()).toEqual(['keeper', 'shade']);
+    expect(meets(trail, 'shade')).toBe('heart');
+    const back = trailAt(apply(TRAIL, setMeets(TRAIL, trail, 'shade', 'back')));
+    expect(meets(back, 'shade')).toBe('back');
+    // Its sound stays, and nothing else is changed.
+    expect(back.rules.find((r) => 'touches' in r.when && r.when.touches.what === 'shade')!.do).toEqual(['back_to_start', { play: 'back' }]);
+    expect(ruleWords(trail, trail.rules.find((r) => 'touches' in r.when && r.when.touches.what === 'shade')!)).toBe('When a shade catches the explorer');
+  });
+  it('has what it needs for what it is to do', () => {
+    const at = (to: Parameters<typeof setMind>[3], kind = 'shade') => trailAt(apply(TRAIL, setMind(TRAIL, trail, kind, to)));
+    expect(at({ then: 'throws' }).kinds.get('shade')!.mind).toMatchObject({ then: 'throws', throws: 'snowball' });
+    expect(at({ then: 'talks' }).kinds.get('shade')!.mind!.says).toEqual(['Hello']);
+    const rounds = at({ alone: 'round' }, 'keeper');
+    expect(rounds.things.find((t) => t.kind === 'keeper')!.round).toHaveLength(2);
+    expect(at(null).kinds.get('shade')!.mind).toBeUndefined();
+    expect(speedWords(trail, 3.4)).toBe('A little slower than you');
+  });
+  it('a rock that comes alive, and hearts for a game that has none', () => {
+    const alive = game(apply(TEXTS, setMind(TEXTS, island, 'rock', {})));
+    expect(alive.kinds.get('rock')!.mind).toMatchObject({ then: 'chases' });
+    const hurt = game(apply(TEXTS, setMeets(TEXTS, alive, 'rock', 'heart')));
+    expect(hurt.file.hearts).toBe(3);
+    expect(Object.keys(changeKind(TEXTS, 'rock', (k) => { k.name = 'Stone'; }))).toEqual(['kinds/rock.json']);
   });
 });

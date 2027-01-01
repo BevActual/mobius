@@ -69,3 +69,41 @@
 .play-start strong { font-weight: var(--fw-semibold); }
 .play-start span { color: var(--muted); font-size: var(--fs-sm); }
 .wall-cover.play-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+/* What one that moves by itself does, as sentences whose words are pressed (docs/design/play.md). */
+.play-says { display: grid; gap: 8px; font-size: var(--fs-md); }
+.play-says p { line-height: 30px; }
+.play-pick { display: inline; padding: 4px 9px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--app-play) 15%, transparent); color: color-mix(in srgb, var(--app-play) 72%, var(--ink)); font: inherit; font-weight: var(--fw-medium); }
+.play-pick:hover { background: color-mix(in srgb, var(--app-play) 24%, transparent); }
+.play-pick[data-popup-open] { background: var(--app-play); color: #fff; }
+.play-pick:focus-visible { outline: 2px solid var(--app-play); outline-offset: 1px; }
+.play-talk { display: grid; gap: 8px; }
+.play-rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+/* The map of levels, over the game as a blur of its own colors. */
+.play-levels { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr); padding-top: calc(var(--one-bar-h, 48px) + 22px); background: rgb(24 20 58 / 0.42); color: #fff; backdrop-filter: blur(46px) saturate(1.25); animation: play-levels-in 220ms ease-out; }
+@keyframes play-levels-in { from { opacity: 0; } }
+.play-levels h2 { margin: 0; font-size: 22px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; text-align: center; }
+.play-map { min-height: 0; overflow: auto; padding-bottom: var(--foot-room); scrollbar-width: none; }
+.play-map > div { position: relative; }
+.play-map > div > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.1 9; }
+.play-level { position: absolute; display: grid; gap: 8px; }
+.play-level-look { display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 16px; box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.55); }
+.play-level-look[aria-pressed="true"] { outline: 3px solid #fff; outline-offset: -1px; }
+.play-level-look:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.play-level-look img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.play-level header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.play-level-name, .play-level header input { min-width: 0; margin: -3px -7px; padding: 3px 7px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); text-align: left; }
+.play-level-name:is(:hover, [data-popup-open]), .play-level header input { background: rgb(255 255 255 / 0.14); }
+.play-hard { height: 5px; overflow: hidden; border-radius: 3px; background: rgb(255 255 255 / 0.24); }
+.play-hard i { display: block; height: 100%; border-radius: 3px; background: #8fe0b0; transition: width 400ms ease-out; }
+.play-hard[data-hard] i { background: #ff9a5c; }
+.play-hard[data-playing] i { width: 30% !important; background: rgb(255 255 255 / 0.7); animation: play-goes 1.4s ease-in-out infinite alternate; }
+@keyframes play-goes { to { transform: translateX(233%); } }
+.play-level p { min-height: 1.5em; margin: 0; color: rgb(255 255 255 / 0.76); font-size: var(--fs-sm); }
+.play-way { position: absolute; display: grid; transform: translate(-50%, -50%); }
+.play-way button { padding: 6px 12px; border: 0; border-radius: 15px; background: rgb(28 24 44 / 0.86); color: #fff; font: inherit; font-size: var(--fs-sm); line-height: 1.25; }
+.play-way button:is(:hover, [data-popup-open]) { background: rgb(28 24 44); }
+.play-joining { gap: 8px; padding: 0 8px 0 18px; }
+.play-joining.play-joining button.play-chip { padding: 0 14px; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: var(--fs-sm); }
+@media (prefers-reduced-motion: reduce) { .play-levels, .play-hard[data-playing] i { animation: none; } }

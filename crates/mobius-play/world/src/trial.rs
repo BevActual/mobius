@@ -5,11 +5,13 @@
 use crate::files::Pack;
 use crate::physics::{Physics, Pose, Vector};
 use crate::player::{self, Keys, Player};
-use crate::rules::{Happened, If, Touching, What};
-use crate::things::{self, Known, Place, Playing, Rules, State};
+use crate::minds::Mind;
+use crate::rules::{self, Act, Happened, If, Touching, What};
+use crate::things::{self, Known, Leaving, Place, Playing, Rules, State, Thing};
 use crate::{DT, RATE};
 use bevy_ecs::prelude::*;
 use rapier3d_f64::prelude::{QueryFilter, Ray};
+use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::Arc;
@@ -18,6 +20,9 @@ use std::sync::Arc;
 const CELL: f64 = 0.35;
 const LOOKS: f64 = 40.0;
 const LAYERS: usize = 6;
+/// How near a danger it thinks again all the time, and how often, in metres and seconds.
+const WARY: f64 = 8.0;
+const AGAIN: f64 = 0.6;
 /// How long without getting nearer before it thinks again, and how often it does before it gives up on a thing.
 const PATIENCE: f64 = 3.0;
 const TRIES: usize = 8;
@@ -84,7 +89,7 @@ impl Ground {
 struct Leg { to: Vector, jump: bool }
 
 /// The quickest way from one spot to the nearest of `goals`.
-fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usize, goals: &[bool]) -> Option<Vec<Leg>> {
+fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usize, goals: &[bool], danger: &[f64]) -> Option<Vec<Leg>> {
     #[derive(PartialEq)]
     struct Far(f64);
     impl Eq for Far {}
@@ -105,7 +110,7 @@ fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usi
             return Some(legs);
         }
         let here = ground.spots[i];
-        let mut next: Vec<(usize, f64, bool)> = ground.beside(i).map(|j| { let to = ground.spots[j]; (j, to.at.distance(here.at) + if to.edge { 0.6 } else { 0.0 }, false) }).collect();
+        let mut next: Vec<(usize, f64, bool)> = ground.beside(i).map(|j| { let to = ground.spots[j]; (j, to.at.distance(here.at) + if to.edge { 0.6 } else { 0.0 } + danger[j], false) }).collect();
         // Off an edge, it may jump.
         let (x, y) = cell(here.at);
         let most = if here.edge && moves.jump > 0.0 { (moves.speed * (rise + (2.0 * (moves.jump + 1.5) / player::DROPPING).sqrt()) / CELL).ceil() as i32 } else { 0 };
@@ -116,7 +121,7 @@ fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usi
                 if across < 0.6 || up > moves.jump * 0.8 || up < -1.5 { continue }
                 // How long the jump lasts by the time it is down to there, and a fair part of how far that goes.
                 let lasts = rise + (2.0 * (moves.jump - up) / player::DROPPING).sqrt();
-                let cost = across + 2.5 + if to.edge { 1.0 } else { 0.0 };
+                let cost = across + 2.5 + if to.edge { 1.0 } else { 0.0 } + danger[j];
                 // It starts from standing, so some of it goes on getting up to speed.
                 if across > moves.speed * (lasts - moves.speed / player::QUICK_IN_AIR / 2.0) * 0.96 || far + cost >= best[j] { continue }
                 let clear = (1..8).all(|k| {
@@ -137,32 +142,71 @@ fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usi
 
 /// Plays a game: `keys` says what to hold down for the next step.
 #[derive(Default)]
-pub struct Bot { ground: Option<Ground>, legs: Vec<Leg>, next: usize, goal: Option<(Arc<str>, Vector)>, waited: f64, nearest: f64, tries: usize, flying: bool, pub stuck: Option<String> }
+pub struct Bot { ground: Option<Ground>, legs: Vec<Leg>, next: usize, goal: Option<(Arc<str>, Vector)>, waited: f64, nearest: f64, tries: usize, flying: bool, /** Seconds since it last thought. */ thought: f64, /** The one it jumps on. */ onto: Option<Arc<str>>, level: String, pub stuck: Option<String> }
 
 impl Bot {
     /// What is left to touch: each thing of a kind some rule waits for, not yet touched, nearest first.
-    fn wanted(world: &World, from: Vector) -> Vec<(Arc<str>, Vector, f64)> {
+    fn wanted(world: &World, from: Vector, moving: &[(Arc<str>, Vector)]) -> Vec<(Arc<str>, Vector, f64)> {
         let (Playing(pack), Rules(rules)) = (world.resource::<Playing>(), world.resource::<Rules>());
         let (known, touching) = (world.resource::<Known>(), world.resource::<Touching>());
-        let kinds: Vec<usize> = rules.rules.iter().filter_map(|(when, _)| match when { If::Touches { kind, first: true } => Some(*kind), _ => None }).collect();
+        // What there is to find, and the ways on, once they are open.
+        let kinds: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, first } if rules::allowed(world, r) && (first || r.acts.iter().any(|a| matches!(a, Act::GoTo(_) | Act::Win))) => Some(kind), _ => None }).collect();
         let mut all: Vec<_> = pack.squares.values().flatten().filter_map(|t| {
             let k = pack.kind(&t.kind).filter(|k| kinds.contains(k))?;
             let id: Arc<str> = t.id.as_str().into();
-            (!touching.had(&id) && !known.changed.get(&id).is_some_and(|c| c.gone)).then(|| (id, Vector::from(t.at), pack.kinds[k].body.near.unwrap_or(0.3) * t.size))
+            let at = moving.iter().find(|(m, _)| *m == id).map_or(Vector::from(t.at), |(_, at)| *at);
+            (!touching.had(&id) && !known.changed.get(&id).is_some_and(|c| c.gone)).then(|| (id, at, pack.kinds[k].body.near.unwrap_or(0.3) * t.size))
         }).collect();
         all.sort_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)).then_with(|| a.0.cmp(&b.0)));
         all
     }
 
-    fn think(&mut self, world: &World, from: Vector) {
+    /// Where those are that one should keep away from, and how far they see.
+    fn dangers(world: &mut World) -> Vec<(Vector, f64)> {
+        let rules = world.resource::<Rules>().0.clone();
+        let bad: Vec<usize> = rules.rules.iter().filter_map(|r| match r.when { If::Touches { kind, .. } if r.acts.iter().any(|a| matches!(a, Act::Heart(-1) | Act::GoBack | Act::BackToStart)) => Some(kind), _ => None }).collect();
+        let pack = world.resource::<Playing>().0.clone();
+        world.query::<(&Thing, &Place, Option<&Mind>)>().iter(world).filter(|(t, ..)| bad.contains(&t.kind)).map(|(t, p, m)| (p.at, if m.is_some() { pack.kinds[t.kind].mind.as_ref().map_or(1.0, |m| m.sees.min(12.0)) } else { 1.0 })).collect()
+    }
+
+    /// One that is in the way and can be jumped on is jumped on, as anyone would.
+    fn jump_on(&mut self, world: &mut World, at: Vector, p: &Player) -> Option<Keys> {
+        let rules = world.resource::<Rules>().0.clone();
+        let can = |kind: usize| rules.rules.iter().any(|r| r.when == If::LandsOn(kind));
+        if self.flying && self.onto.is_none() { return None }
+        let moving: Vec<(Arc<str>, Vector)> = world.query::<(&Thing, &Place, &Mind)>().iter(world).filter(|(t, ..)| can(t.kind)).map(|(t, p, _)| (t.id.clone(), p.at)).collect();
+        if let Some(id) = self.onto.clone() {
+            let to = moving.iter().find(|(m, _)| *m == id).map(|(_, to)| *to - at);
+            let Some(to) = to.filter(|to| !p.grounded && flat(*to) < 4.0) else { self.onto = None; self.waited = PATIENCE + 1.0; self.tries = self.tries.saturating_sub(1); return None };
+            let far = flat(to);
+            // Over its middle, and no faster than gets it there.
+            let go = if far > 1e-6 { let pace = (far * 2.5).min(1.0); [to.x / far * pace, to.y / far * pace] } else { [0.0; 2] };
+            return Some(Keys { go, jump: p.speed.z > 0.0 });
+        }
+        if !p.grounded || p.safe > 0.3 { return None }
+        let (id, to) = moving.into_iter().map(|(id, m)| (id, m - at)).filter(|(_, to)| to.z.abs() < 0.5 && (0.9..2.1).contains(&flat(*to))).min_by(|a, b| flat(a.1).total_cmp(&flat(b.1)))?;
+        self.onto = Some(id);
+        let far = flat(to);
+        Some(Keys { go: [to.x / far, to.y / far], jump: true })
+    }
+
+    fn think(&mut self, world: &World, from: Vector, moving: &[(Arc<str>, Vector)], dangers: &[(Vector, f64)]) {
+        self.thought = 0.0;
         let physics = world.resource::<Physics>();
         let ground = self.ground.get_or_insert_with(|| Ground::look(physics, from));
-        let Some(start) = ground.nearest(from) else { self.stuck = Some(format!("there is no ground to stand on at {:.1}, {:.1}, {:.1}", from.x, from.y, from.z)); return };
-        let wanted = Self::wanted(world, from);
+        let Some(start) = ground.nearest(from) else {
+            // On top of someone, perhaps: a moment later it may be elsewhere.
+            (self.tries, self.waited, self.legs, self.goal) = (self.tries + 1, 0.0, Vec::new(), Some(("".into(), from)));
+            if self.tries > TRIES { self.stuck = Some(format!("there is no ground to stand on at {:.1}, {:.1}, {:.1}", from.x, from.y, from.z)) }
+            return;
+        };
+        let wanted = Self::wanted(world, from, moving);
         let moves = world.resource::<Playing>().0.game.moves;
         let mut goals = vec![false; ground.spots.len()];
         for (_, at, near) in &wanted { for (i, s) in ground.spots.iter().enumerate() { goals[i] |= (s.at.z - at.z).abs() < 1.2 && flat(s.at - *at) < near + 0.45 } }
-        match way(ground, physics, moves, start, &goals) {
+        // Round what is dangerous when there is a way round, and through its sight as short as can be.
+        let danger: Vec<f64> = ground.spots.iter().map(|s| dangers.iter().map(|(at, sees)| { let far = s.at.distance(*at); if far > *sees { 0.0 } else { 0.5 * (1.0 - far / sees) + if far < 1.3 { 8.0 } else { 0.0 } } }).sum()).collect();
+        match way(ground, physics, moves, start, &goals, &danger) {
             Some(legs) => {
                 let end = legs.last().map_or(from, |l| l.to);
                 self.goal = wanted.into_iter().min_by(|a, b| a.1.distance(end).total_cmp(&b.1.distance(end))).map(|(id, at, _)| (id, at));
@@ -176,15 +220,26 @@ impl Bot {
         let still = Keys::default();
         if self.stuck.is_some() || *world.resource::<State>() == State::Won { return still }
         let Some((at, p)) = world.query::<(&Place, &Player)>().iter(world).next().map(|(a, p)| (a.at, p.clone())) else { return still };
+        if world.resource::<Leaving>().0.is_some() { return still }
+        let level = world.resource::<Playing>().0.level.clone();
+        if self.level != level { *self = Bot { level, ..Bot::default() } }
+        self.thought += DT;
+        let moving: Vec<(Arc<str>, Vector)> = world.query_filtered::<(&Thing, &Place), With<Mind>>().iter(world).map(|(t, p)| (t.id.clone(), p.at)).collect();
+        let dangers = Self::dangers(world);
+        // What it goes to, or keeps away from, moves: think again before long.
+        let moved = self.goal.as_ref().is_some_and(|(id, at)| moving.iter().any(|(m, now)| m == id && now.distance(*at) > 1.0));
+        let wary = self.thought > AGAIN && p.grounded && !self.flying && (moved || dangers.iter().any(|(d, _)| d.distance(at) < WARY));
+        if let Some(keys) = self.jump_on(world, at, &p) { return keys }
         let done = self.goal.as_ref().is_some_and(|(id, _)| world.resource::<Touching>().had(id));
         if done { (self.goal, self.tries) = (None, 0) }
         if self.goal.is_none() || self.waited > PATIENCE {
             if !p.grounded { return still }
             if self.goal.is_some() { self.tries += 1 }
             if self.tries > TRIES { self.stuck = Some(format!("it could not get to “{}” from {:.1}, {:.1}, {:.1}", self.goal.as_ref().map_or("", |g| &g.0), at.x, at.y, at.z)); return still }
-            self.think(world, at);
+            self.think(world, at, &moving, &dangers);
             if self.stuck.is_some() { return still }
         }
+        else if wary { let waited = self.waited; self.think(world, at, &moving, &dangers); self.waited = waited; if self.stuck.is_some() { return still } }
         self.waited += DT;
         // There, to within half a step: the next leg.
         while let Some(leg) = self.legs.get(self.next) {
@@ -208,41 +263,78 @@ impl Bot {
     }
 }
 
-#[derive(Clone, Debug)]
+/// Where something went wrong, and how.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Trouble { pub level: String, pub at: [f64; 3], pub seconds: f64, pub how: How }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum How { Fell, Caught }
+/// One level of a game, as it went.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Went { pub level: String, pub seconds: f64, pub falls: usize, pub caught: usize }
+
+#[derive(Clone, Debug, Serialize)]
 pub struct Report {
     pub won: bool,
     /// Seconds of the game.
     pub seconds: f64,
     /// What was lit or taken, and when.
     pub story: Vec<(f64, String)>,
-    /// Times it fell and went back.
+    /// Times it fell and went back, in all.
     pub falls: usize,
+    pub levels: Vec<Went>,
+    pub troubles: Vec<Trouble>,
     pub stuck: Option<String>,
 }
 
 /// Plays a whole game as fast as this computer can, without a window.
-pub fn play(pack: Arc<Pack>, longest: f64) -> Result<Report, String> {
+pub fn play(pack: Arc<Pack>, longest: f64) -> Result<Report, String> { plays(pack, longest, false) }
+/// Plays the level `pack` is at, and no further.
+pub fn play_level(pack: Arc<Pack>, longest: f64) -> Result<Report, String> { plays(pack, longest, true) }
+
+fn plays(pack: Arc<Pack>, longest: f64, only: bool) -> Result<Report, String> {
     let mut world = World::new();
+    let mut level = pack.level.clone();
     things::begin(&mut world, pack)?;
     let mut bot = Bot::default();
-    let mut report = Report { won: false, seconds: 0.0, story: Vec::new(), falls: 0, stuck: None };
+    let mut report = Report { won: false, seconds: 0.0, story: Vec::new(), falls: 0, levels: vec![Went { level: level.clone(), seconds: 0.0, falls: 0, caught: 0 }], troubles: Vec::new(), stuck: None };
+    let (mut stood, mut done) = (Vector::ZERO, false);
     for tick in 0..(longest * RATE) as u64 {
         report.seconds = tick as f64 * DT;
         let keys = bot.keys(&mut world);
         *world.resource_mut::<Keys>() = keys;
+        // Where it last stood is where it fell from.
+        if let Some((at, _)) = world.query::<(&Place, &Player)>().iter(&world).next().filter(|(_, p)| p.grounded) { stood = at.at }
         things::step(&mut world);
-        for what in std::mem::take(&mut world.resource_mut::<Happened>().0) {
+        let happened = std::mem::take(&mut world.resource_mut::<Happened>().0);
+        let hurt = happened.iter().any(|w| matches!(w, What::Hearts(_, true)));
+        if let Some(went) = report.levels.last_mut() { went.seconds += DT }
+        for what in happened {
             match what {
                 What::Lit(id) => report.story.push((report.seconds, format!("{id} is lit"))),
                 What::Vanished(id) => report.story.push((report.seconds, format!("{id} is taken"))),
-                What::Said(words) => report.story.push((report.seconds, words.to_string())),
-                What::WentBack => report.falls += 1,
+                What::Said(words) | What::Spoke(_, words) => report.story.push((report.seconds, words.to_string())),
+                What::Hearts(_, true) => trouble(&mut report, &level, stood, How::Caught),
+                What::WentBack if !hurt => {
+                    // Still up where it stood: it did not fall, something took it.
+                    let how = if world.resource::<Touching>().met_someone() { How::Caught } else { How::Fell };
+                    trouble(&mut report, &level, stood, how);
+                }
+                What::Leaves => done |= only,
+                What::Came(to) => { level = to.to_string(); report.levels.push(Went { level: level.clone(), seconds: 0.0, falls: 0, caught: 0 }) }
                 What::Won => report.won = true,
                 _ => {}
             }
         }
-        if report.won || bot.stuck.is_some() { break }
+        if report.won || done || bot.stuck.is_some() { break }
     }
+    report.won |= done;
     report.stuck = bot.stuck.or_else(|| (!report.won).then(|| format!("not won in {longest} seconds")));
     Ok(report)
+}
+fn trouble(report: &mut Report, level: &str, at: Vector, how: How) {
+    let round = |v: f64| (v * 10.0).round() / 10.0;
+    report.troubles.push(Trouble { level: level.to_owned(), at: [round(at.x), round(at.y), round(at.z)], seconds: report.seconds, how });
+    let Some(went) = report.levels.last_mut() else { return };
+    match how { How::Fell => { went.falls += 1; report.falls += 1 } How::Caught => went.caught += 1 }
 }

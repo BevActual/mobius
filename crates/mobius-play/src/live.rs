@@ -25,12 +25,20 @@ pub enum Ask {
     Change,
     /// From its beginning.
     Again,
+    /// One of its levels from its beginning, as if nothing had been done before.
+    Level { id: String },
+    /// Starts beside a thing, just out of its sight, to try that one.
+    Near { id: String },
+    /// From where it was kept another day.
+    GoOn { saved: String },
     /// Nothing moves until it is told to go on.
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
     Build { on: bool },
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
+    /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
+    Over,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
     Choose { id: Option<String>, #[serde(default)] see: bool },
 }
@@ -51,6 +59,7 @@ impl Renewed {
 pub fn plugin(app: &mut App) {
     app.init_resource::<Resting>().init_resource::<Renewed>();
     app.add_systems(First, hear.run_if(|a: Res<Asked>| a.live)).add_systems(Update, tell.in_set(Do::Show).run_if(|a: Res<Asked>| a.live));
+    app.add_systems(Update, another_level.after(Do::Step).before(Do::Show));
     // A page can only take a picture of what was drawn before the browser shows it, so it is told each time.
     #[cfg(target_arch = "wasm32")]
     if let Some(drawing) = app.get_sub_app_mut(bevy::render::RenderApp) {
@@ -80,24 +89,52 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             hold(&world.resource::<Models>().0, &pack, &files)?;
             let building = world.resource::<Building>().on;
             if another { play_world::begin(world, pack.clone())? } else { play_world::change(world, pack.clone())? }
-            if another { crate::build::forget(world) } else if building { play_world::start_again(world) }
+            if another { crate::build::forget(world) } else if building { play_world::start_level(world) }
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
-            *world.resource_mut::<Renewed>() = Renewed { was: Some(was), another };
-            world.run_schedule(crate::show::Renew);
+            renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
         }
         Ask::Again => play_world::start_again(world),
+        Ask::Level { id } => if !play_world::start_at(world, &id) { return Err(format!("there is no level called “{id}”.")) },
+        Ask::Near { id } => { play_world::start_near(world, &id); face(world) }
+        Ask::GoOn { saved } => { play_world::save::go_on(world, &saved)?; face(world) }
         Ask::Rest { on } => world.resource_mut::<Resting>().0 = on,
         Ask::Build { on } => {
-            if world.resource::<Building>().on != on { play_world::start_again(world) }
+            if world.resource::<Building>().on != on { play_world::start_level(world) }
             crate::build::turn(world, on);
         }
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
+        Ask::Over => crate::build::over(world),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
     Ok(())
+}
+
+/// What is made from the game's files is made again where it is other.
+fn renew(world: &mut World, was: Arc<Pack>, another: bool) {
+    *world.resource_mut::<Renewed>() = Renewed { was: Some(was), another };
+    let now = world.resource::<Playing>().0.clone();
+    world.insert_resource(Laid(now));
+    world.run_schedule(crate::show::Renew);
+}
+/// The camera stands behind the one you play, whichever way that faces.
+fn face(world: &mut World) {
+    let Some(facing) = world.query::<&play_world::Player>().iter(world).next().map(|p| p.facing) else { return };
+    if let Some(mut eye) = world.get_resource_mut::<crate::camera::Eye>() { eye.behind(facing) }
+}
+/// The game as what is drawn was made from it: another level of it has a sky, a song and counts of its own.
+#[derive(Resource)]
+struct Laid(Arc<Pack>);
+fn another_level(world: &mut World) {
+    let now = world.resource::<Playing>().0.clone();
+    let was = world.get_resource::<Laid>().map(|l| l.0.clone());
+    match was {
+        None => world.insert_resource(Laid(now)),
+        Some(was) if was.level != now.level => { renew(world, was, false); face(world); crate::build::go_to_start(world); say(&json!({ "level": now.level })) }
+        _ => {}
+    }
 }
 
 /// Puts the models and sounds a game names where they are drawn and played from.
@@ -111,16 +148,21 @@ pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_wor
 }
 
 /// What whoever shows it may want to know: what was won, said and counted.
-fn tell(news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>) {
+fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>) {
     if !*begun { *begun = true; say(&json!({ "ready": true })) }
+    let mut keeps = false;
     for what in &news.0 {
         match what {
-            What::Said(words) => say(&json!({ "said": &**words })),
+            What::Said(words) | What::Spoke(_, words) => say(&json!({ "said": &**words })),
             What::Counted(n) => say(&json!({ "counted": rules.0.counts[*n], "to": score.0.get(*n) })),
             What::Won => say(&json!({ "won": true })),
+            What::Hearts(left, lost) => say(&json!({ "hearts": left, "lost": lost })),
+            What::Kept | What::Came(_) => keeps = true,
             _ => {}
         }
     }
+    // Where one has come to, for whoever shows it to keep and give back another day.
+    if keeps { commands.queue(|world: &mut World| { let saved = play_world::save::save(world); say(&json!({ "saved": saved })) }) }
     if state.is_changed() && *state == State::Going { say(&json!({ "won": false })) }
 }
 
@@ -161,8 +203,7 @@ pub mod door {
 
     fn files(folder: &str) -> Came {
         let from = Folder(folder.into());
-        let list = |inside: &'static str| from.list(inside).into_iter().map(move |n| format!("{inside}/{n}"));
-        ["game.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "sounds"].into_iter().flat_map(list)).filter_map(|p| { let bytes = from.read(&p)?; Some((p, Some(bytes))) }).collect()
+        play_world::files::names(&from).into_iter().filter_map(|p| { let bytes = from.read(&p)?; Some((p, Some(bytes))) }).collect()
     }
     pub fn asked() -> Vec<(String, Came)> {
         static LINES: OnceLock<Mutex<mpsc::Receiver<String>>> = OnceLock::new();

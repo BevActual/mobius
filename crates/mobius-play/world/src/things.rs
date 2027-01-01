@@ -4,11 +4,12 @@ use crate::files::{Does, Pack, Stands, turned};
 use crate::physics::{self, Falls, Physics, Pose, Rotation, Solid, Travelling, Vector};
 use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
-use crate::{shapes, squares};
+use crate::minds::{self, Mind};
+use crate::{DT, files, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -46,10 +47,21 @@ pub struct Known {
 #[derive(Resource, Default)]
 pub struct Shapes(HashMap<(usize, u64, bool), Arc<[(Pose, SharedShape)]>>);
 
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hearts(pub u32);
+/// On the way to another level: which, and in how many seconds.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct Leaving(pub Option<(Arc<str>, f64)>);
+/// What was done in the levels that were left.
+#[derive(Resource, Default, Clone)]
+pub struct Elsewhere(pub BTreeMap<String, Done>);
+#[derive(Default, Clone)]
+pub struct Done { pub changed: HashMap<Arc<str>, Changed>, pub done: HashSet<(usize, Option<Arc<str>>)> }
+
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Step;
 
-/// Starts a game in `world`, which may already hold other things.
+/// Starts a game in `world`, in the level `pack` is at, which may already hold other things.
 pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let steps = rules::compile(&pack)?;
     // Working through many things on every core needs somewhere to do it; the window has made it already.
@@ -61,14 +73,63 @@ pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let mut schedule = Schedule::new(Step);
     // One after another, in this order, every time: the order is part of what a game is.
     schedule.set_executor(SingleThreadedExecutor::new());
-    schedule.add_systems((physics::remember, physics::travel, player::go, physics::fall, squares::near, rules::touch, rules::run, tick).chain());
+    schedule.add_systems((physics::remember, physics::travel, minds::go, player::go, minds::fly, physics::fall, squares::near, rules::touch, rules::run, leave, tick).chain());
     world.add_schedule(schedule);
-    start_again(world);
+    start_level(world);
     Ok(())
 }
 
-/// The game from its beginning.
+/// The game from its beginning, in its first level.
 pub fn start_again(world: &mut World) {
+    let Playing(pack) = world.resource::<Playing>().clone();
+    if pack.level != files::FIRST && let Some(first) = pack.at(files::FIRST) { lay(world, Arc::new(first)) }
+    start_level(world);
+}
+/// The level that is played, from its beginning, as if nothing had been done before it.
+pub fn start_level(world: &mut World) {
+    world.insert_resource(Score::default());
+    world.insert_resource(Elsewhere::default());
+    world.insert_resource(State::Going);
+    let hearts = world.resource::<Playing>().0.game.hearts;
+    world.insert_resource(Hearts(hearts));
+    enter(world);
+}
+/// One of its levels from its beginning, as if nothing had been done before it.
+pub fn start_at(world: &mut World, level: &str) -> bool {
+    let Playing(pack) = world.resource::<Playing>().clone();
+    if pack.level != level { let Some(there) = pack.at(level) else { return false }; lay(world, Arc::new(there)) }
+    start_level(world);
+    true
+}
+/// Puts the one you play on firm ground just out of sight of a thing, facing it, to try that one.
+pub fn start_near(world: &mut World, id: &str) -> bool {
+    let Playing(pack) = world.resource::<Playing>().clone();
+    let Some(thing) = pack.stands().find(|t| t.id == id) else { return false };
+    let (at, sees) = (Vector::from(thing.at), pack.kind(&thing.kind).and_then(|k| pack.kinds[k].mind.as_ref()).map_or(3.0, |m| m.sees));
+    // What stands there is known once what touches has gone a step.
+    step(world);
+    let physics = world.resource::<Physics>();
+    let (still, shape) = (physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_sensors()), player::shape(0.0));
+    let found = [1.5, 0.5, -1.0, -2.5].into_iter().map(|more| (sees + more).max(1.6)).flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::TAU / 16.0))).find_map(|(far, way)| {
+        let top = at + Vector::new(libm::cos(way) * far, libm::sin(way) * far, 2.0);
+        let (_, hit) = still.cast_ray_and_get_normal(&Ray::new(top, -Vector::Z), 4.0, true)?;
+        let foot = top - Vector::Z * (hit.time_of_impact - 0.05);
+        let free = hit.normal.z > 0.8 && still.intersect_shape(Pose::from_translation(foot + Vector::Z * 0.1), &shape).next().is_none();
+        free.then(|| Place { at: foot, turn: Rotation::from_rotation_z(way + std::f64::consts::PI) })
+    });
+    let Some(place) = found else { return false };
+    player::put(world, |_| place);
+    for mut p in world.query::<&mut Player>().iter_mut(world) { (p.start, p.firm) = (place, place); let a = place.turn * Vector::X; p.facing = libm::atan2(a.y, a.x) }
+    true
+}
+/// A level of the game is the one that is played, with its rules; what stands there comes with `enter`.
+fn lay(world: &mut World, pack: Arc<Pack>) {
+    // A game that was read has rules that can be used, in each of its levels.
+    if let Ok(steps) = rules::compile(&pack) { world.insert_resource(Rules(Arc::new(steps))) }
+    world.insert_resource(Playing(pack));
+}
+
+fn enter(world: &mut World) {
     let old: Vec<Entity> = world.query_filtered::<Entity, Or<(With<Thing>, With<Player>)>>().iter(world).collect();
     for e in old { world.despawn(e); }
     let Playing(pack) = world.resource::<Playing>().clone();
@@ -79,20 +140,64 @@ pub fn start_again(world: &mut World) {
     world.insert_resource(known);
     world.insert_resource(Physics::default());
     world.insert_resource(Shapes::default());
+    world.insert_resource(minds::Ways::default());
     world.insert_resource(Clock::default());
-    world.insert_resource(State::Going);
-    world.insert_resource(Score::default());
     world.insert_resource(Touching::default());
+    world.insert_resource(Leaving::default());
     world.insert_resource(squares::Squares::default());
     player::enter(world, &pack);
     squares::all_near(world);
 }
 
+/// What has been done in the level that is played.
+pub fn done_here(world: &World) -> Done { Done { changed: world.resource::<Known>().changed.clone(), done: world.resource::<Touching>().done.clone() } }
+
+/// On to another level, which is as it was left when one has been there before.
+pub fn go_to(world: &mut World, level: &str) -> bool {
+    let Playing(was) = world.resource::<Playing>().clone();
+    let Some(pack) = was.at(level) else { return false };
+    let here = done_here(world);
+    world.resource_mut::<Elsewhere>().0.insert(was.level.clone(), here);
+    let there = world.resource_mut::<Elsewhere>().0.remove(level).unwrap_or_default();
+    lay(world, Arc::new(pack));
+    enter(world);
+    as_it_was(world, there);
+    true
+}
+/// What was done in a level before is so again.
+pub fn as_it_was(world: &mut World, done: Done) {
+    if done.changed.is_empty() && done.done.is_empty() { return }
+    let Playing(pack) = world.resource::<Playing>().clone();
+    let mut known = world.resource_mut::<Known>();
+    for t in pack.stands().filter(|t| done.changed.get(t.id.as_str()).is_some_and(|c| c.lit)) {
+        if let Some(k) = pack.kind(&t.kind) { *known.lit.entry(k).or_default() += 1 }
+    }
+    known.changed = done.changed;
+    world.resource_mut::<Touching>().done = done.done;
+    stand_anew(world);
+}
+/// What stands near is put in once more, now that what changed about it is known.
+fn stand_anew(world: &mut World) {
+    let old: Vec<Entity> = world.query_filtered::<Entity, With<Thing>>().iter(world).collect();
+    for e in old { drop_solid(world, e); world.despawn(e); }
+    world.insert_resource(squares::Squares::default());
+    squares::all_near(world);
+}
+
+fn leave(world: &mut World) {
+    let Some((level, left)) = world.resource::<Leaving>().0.clone() else { return };
+    if left > 0.0 { world.resource_mut::<Leaving>().0 = Some((level, left - DT)); return }
+    world.resource_mut::<Leaving>().0 = None;
+    if go_to(world, &level) { world.resource_mut::<Happened>().0.push(rules::What::Came(level)) }
+}
+
 /// Puts changed files in the place of the ones being played, and plays on: the player stays where it is, what was lit
 /// stays lit, and what was counted stays counted. A thing whose place was changed goes to its new one.
 pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
-    let steps = Arc::new(rules::compile(&pack)?);
     let Playing(was) = world.resource::<Playing>().clone();
+    // In the level one is in, if the game still has it.
+    let pack = if was.level == pack.level { pack } else { pack.at(&was.level).map_or(pack, Arc::new) };
+    let steps = Arc::new(rules::compile(&pack)?);
     let who = world.query::<(&Player, &Place)>().iter(world).next().map(|(p, at)| (p.clone(), *at));
     // Taking what falls out of the world is what remembers where it lies.
     let falling: Vec<Entity> = world.query_filtered::<Entity, With<Falls>>().iter(world).collect();
@@ -105,7 +210,9 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
 
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
-    start_again(world);
+    enter(world);
+    // Hearts that are new in the game are there at once.
+    if was.game.hearts != pack.game.hearts { world.insert_resource(Hearts(pack.game.hearts)) }
 
     let before: HashMap<&str, &Stands> = was.stands().map(|t| (t.id.as_str(), t)).collect();
     let now: HashMap<&str, &Stands> = pack.stands().map(|t| (t.id.as_str(), t)).collect();
@@ -126,15 +233,14 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let who = who.map(|(mut p, at)| {
         // The ground it last stood on may be gone; then it goes back to where the game starts.
         let there = |p: &Place| world.resource::<Physics>().0.cast_ray(&Ray::new(p.at + Vector::Z * 0.2, -Vector::Z), 1.0, true, QueryFilter::only_fixed().exclude_sensors()).is_some();
-        if !there(&p.firm) { p.firm = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(pack.game.facing.to_radians()) } }
+        let start = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(pack.game.facing.to_radians()) };
+        if was.game.start != pack.game.start || !there(&p.start) { p.start = start }
+        if !there(&p.firm) { p.firm = start }
         (p, at)
     });
     if let Some((p, at)) = who { player::take_over(world, &p, at) }
     // What stands near was put in before what had changed was known, and from where the game starts.
-    let old: Vec<Entity> = world.query_filtered::<Entity, With<Thing>>().iter(world).collect();
-    for e in old { drop_solid(world, e); world.despawn(e); }
-    world.insert_resource(squares::Squares::default());
-    squares::all_near(world);
+    stand_anew(world);
     Ok(())
 }
 
@@ -156,27 +262,32 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     let changed = world.resource::<Known>().changed.get(&id).copied().unwrap_or_default();
     if changed.gone { return None }
     let place = changed.place.unwrap_or(Place { at: Vector::from(stands.at), turn: turned(stands.turn) });
-    let falls = kind.body.does == Does::Falls && stands.travels.is_none();
+    let falls = kind.body.does == Does::Falls && stands.travels.is_none() && kind.mind.is_none();
     let mut e = world.spawn((place, Size(stands.size), Thing { id, kind: k }));
     if falls { e.insert((Falls, Was(place))); }
     let travelling = stands.travels.map(|t| Travelling { from: place.at, by: Vector::from(t.by), seconds: t.seconds });
     if let Some(t) = travelling { e.insert((t, Was(place))); }
+    if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place), Was(place))); }
     if changed.lit { e.insert(Lit); }
     let e = e.id();
-    if kind.body.does == Does::Nothing && kind.body.near.is_none() { return Some(e) }
+    // One that moves by itself can always be met.
+    let near = kind.body.near.or((kind.body.does == Does::Nothing && kind.mind.is_some()).then_some(0.8));
+    if kind.body.does == Does::Nothing && near.is_none() { return Some(e) }
 
     let parts = world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone();
     let tag = u128::from(e.to_bits());
     let pose = Pose::from_parts(place.at, place.turn);
     let mut physics = world.resource_mut::<Physics>();
-    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05) } else if travelling.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
+    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
+    let body_stays = !falls && travelling.is_none() && kind.mind.is_none();
     let handle = physics.0.insert_body(body.pose(pose));
     let kg = kind.body.kg.unwrap_or(10.0).clamp(1e-3, 1e9) * stands.size.powi(3) / parts.len().max(1) as f64;
     for (at, shape) in parts.iter() {
         let made = ColliderBuilder::new(shape.clone()).position(*at).user_data(tag).friction(kind.body.grip.unwrap_or(0.7).clamp(0.0, 2.0)).restitution(kind.body.bounce.unwrap_or(0.1).clamp(0.0, 1.0)).restitution_combine_rule(CoefficientCombineRule::Max);
         physics.0.insert_collider(if falls { made.mass(kg) } else { made }, Some(handle));
     }
-    if let Some(near) = kind.body.near { physics.0.insert_collider(ColliderBuilder::ball(near.clamp(0.01, 1e3) * stands.size).sensor(true).user_data(tag), Some(handle)); }
+    if let Some(near) = near { physics.0.insert_collider(ColliderBuilder::ball(near.clamp(0.01, 1e3) * stands.size).sensor(true).user_data(tag), Some(handle)); }
+    if body_stays && !parts.is_empty() && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
     world.entity_mut(e).insert(Solid(handle));
     Some(e)
 }
@@ -186,6 +297,8 @@ pub fn take(world: &mut World, e: Entity) {
     let Ok(entity) = world.get_entity(e) else { return };
     let fell = entity.contains::<Falls>().then(|| entity.get::<Place>().copied()).flatten();
     if let (Some(place), Some(id)) = (fell, entity.get::<Thing>().map(|t| t.id.clone())) { world.resource_mut::<Known>().changed.entry(id).or_default().place = Some(place) }
+    let stood = world.get::<Solid>(e).is_some_and(|s| { let p = &world.resource::<Physics>().0; p.bodies.get(s.0).is_some_and(|b| b.is_fixed() && b.colliders().iter().any(|c| p.colliders.get(*c).is_some_and(|c| !c.is_sensor()))) });
     drop_solid(world, e);
+    if stood && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
     world.despawn(e);
 }

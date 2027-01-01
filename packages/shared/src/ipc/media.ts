@@ -616,18 +616,18 @@ export interface MediaBridge {
   play?: NonNullable<MobiusBridge['notes']> & {
     /** Every file of a game: text as it is, models and sounds in base64. The game's own page is `game.json`. */
     files(path: string): Promise<{ ok: true; texts: Record<string, string>; data: Record<string, string> } | NotesFailure>;
-    /** Writes kinds, squares and rules beside the page; null takes one away. */
+    /** Writes kinds, squares, levels and rules beside the page; null takes one away. */
     put(path: string, files: Record<string, string | null>): Promise<{ ok: true } | NotesFailure>;
     /** The game read as the engine reads it: what is wrong with it, if anything. */
     check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;
-    /** The game played by itself, to see whether it can be won. */
-    try(path: string): Promise<{ ok: true; won: boolean; seconds: number; falls: number; stuck: string | null } | NotesFailure>;
-    /** A new game from a finished one (`lantern-island`, `open-ground`). */
+    /** The game played by itself, to see whether it can be won: all of it, or one of its levels. `near` is the thing that stands nearest to where it fell or was caught. */
+    try(path: string, level?: string): Promise<{ ok: true; won: boolean; seconds: number; falls: number; stuck: string | null; levels?: { level: string; seconds: number; falls: number; caught: number }[]; troubles?: { level: string; how: 'fell' | 'caught'; at: [number, number, number]; near: string | null }[] } | NotesFailure>;
+    /** A new game from a finished one (`lantern-island`, `lantern-trail`, `open-ground`). */
     start(folder: string, title: string, from: string): Promise<{ ok: true; path: string; content: string; modified: number } | NotesFailure>;
     /** The game as one web page, saved in exports; gives where. */
     sharePage(path: string): Promise<{ ok: true; saved: string; name: string } | NotesFailure>;
-    /** The game's picture as it was last seen (JPEG), or a new one to keep. */
-    cover(path: string, base64?: string): Promise<{ ok: true; base64: string | null } | NotesFailure>;
+    /** The game's picture as it was last seen (JPEG), or one of its level's, or a new one to keep. */
+    cover(path: string, base64?: string | null, level?: string): Promise<{ ok: true; base64: string | null } | NotesFailure>;
   };
   /** The Circuits app: circuits kept like notes, as JSON in `circuits/<folder>/<name>.json` (parts, and the wires between their pins); what is joined and what it does is worked out by the host (crates/mobius-circuit). Only the Tauri shell has it. */
   circuits?: NonNullable<MobiusBridge['notes']> & {

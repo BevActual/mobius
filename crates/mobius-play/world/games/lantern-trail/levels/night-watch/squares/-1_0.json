@@ -1,0 +1,6 @@
+{"version":1,"things":[
+ {"id":"tree-1","kind":"tree","at":[-2.05,1.5,0],"size":1.15,"turn":[0,0,0]},
+ {"id":"cloud-1","kind":"cloud","at":[-1.622,39.285,3.725],"size":1.894,"turn":[0,0,54.998]},
+ {"id":"cloud-7","kind":"cloud","at":[-13.955,45.741,4.633],"size":1.927,"turn":[0,0,101.213]},
+ {"id":"far-island-3","kind":"far-island","at":[-42.149,43.023,0.586],"size":2.464,"turn":[0,0,103.997]}
+]}

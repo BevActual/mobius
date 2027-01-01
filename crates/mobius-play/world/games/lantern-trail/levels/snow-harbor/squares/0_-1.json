@@ -1,0 +1,7 @@
+{"version":1,"things":[
+ {"id":"snow-tree-2","kind":"snow-tree","at":[1.2,-2.2,0],"size":0.85,"turn":[0,0,50]},
+ {"id":"snow-tree-3","kind":"snow-tree","at":[7.2,-0.6,0.6],"size":0.8,"turn":[0,0,80]},
+ {"id":"cloud-13","kind":"cloud","at":[32.811,-37.64,-15.23],"size":2.255,"turn":[0,0,218.344]},
+ {"id":"cloud-21","kind":"cloud","at":[41.175,-0.788,-12.886],"size":1.696,"turn":[0,0,114.151]},
+ {"id":"cloud-22","kind":"cloud","at":[35.941,-8.198,3.687],"size":1.454,"turn":[0,0,245.98]}
+]}
