@@ -54,8 +54,8 @@ export function diffSpan(before: string, after: string): { from: number; to: num
 
 /**
  * The Code editor: it draws its own text, cursors and selections, so it can have many cursors at once and stays quick
- * in long files (only the lines in view are drawn). Keys go to a hidden text field that holds the whole text, so
- * input methods, screen readers and the clipboard work as in any text field; every change is made by the editor
+ * in long files (only the lines in view are drawn). Keys go to a hidden text field that holds the text (of a
+ * long file, the lines round the cursor: `fieldPart`), so input methods, screen readers and the clipboard work as in any text field; every change is made by the editor
  * itself, at every cursor, and kept for its own undo. Keys follow VS Code: Ctrl+D adds the next match, Alt+click
  * and Ctrl+Alt+Up or Down add cursors, Alt+Up or Down move lines, Shift+Alt+Up or Down copy them, Ctrl+Shift+K
  * deletes them, Ctrl+L selects a line, Esc goes back to one cursor.

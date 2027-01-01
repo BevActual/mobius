@@ -392,7 +392,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
               autoCorrect="off"
               autoComplete="off"
               wrap="off"
-              defaultValue={text}
+              defaultValue=""
               onKeyDown={onKey}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}

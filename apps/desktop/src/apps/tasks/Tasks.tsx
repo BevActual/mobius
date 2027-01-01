@@ -2,7 +2,7 @@ import { PagePreview, Starts } from '../../common/library/StartChoices';
 import { TASK_STARTS } from '../../common/library/starts';
 import { assignEntries, taskAssignment } from '../../common/people/assign';
 import { startBranch } from '../code/code-branch';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
 import type { ProjectMilestone, TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
 import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from '../../common/time/tasks-view';
@@ -13,6 +13,7 @@ import { keepTurn, turnId } from '../../review/ReviewStrip';
 import { useTurnFileChanged } from '../../common/work/liveMarks';
 import { tasksIn } from '../../common/time/tasks-view';
 import type { HubTarget } from '../../common/work/search-hub';
+import { LongRows, drawAllRows } from '../../common/library/LongRows';
 import { NewTask, NewTaskFoot } from './NewTask';
 import { TasksNext, TasksToday, useEventsToday, useMinute } from './TasksToday';
 import { doneToday } from './tasks-day';
@@ -40,6 +41,8 @@ export function TasksGlance({ tasks }: { tasks: TasksState }) {
   return <AppGlance slot={slot} title="Your day" facts={tasksGlance(tasks.all, new Date())} />;
 }
 
+/** About how tall a task's row is. */
+const ROW_PX = 56;
 /** A task being dragged: which list it is in and where. */
 const DRAG = 'application/x-mobius-task';
 interface Dragged { list: string; line: number; text: string }
@@ -72,6 +75,7 @@ function choiceOf(row: HTMLElement): Chosen | null {
 function rowsBetween(to: HTMLElement, anchor: Chosen | undefined): Chosen[] {
   const page = to.closest('.tasks-main');
   if (!page || !anchor) return [];
+  drawAllRows();
   const rows = [...page.querySelectorAll<HTMLElement>('.task-line[data-choose]')];
   const end = rows.indexOf(to);
   const start = rows.findIndex((r) => { const c = choiceOf(r); return c?.list === anchor.list && c.line === anchor.line; });
@@ -664,10 +668,27 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       proposed={review !== null && view.kind === 'list' && proposal.isNew(task.text)} />
   );
 
+  // The page may hold thousands of rows, in one list or several: those out of sight are drawn as they come near.
+  let above = 0;
+  const long = <T,>(items: readonly T[], onPage: number, at: (item: T) => Located, draw: (item: T) => ReactNode) => {
+    const before = above;
+    above += items.length;
+    const keep = picked && onPage > 0 ? items.findIndex((x) => { const { list, task } = at(x); return list === picked.list && task.line === picked.task.line; }) : -1;
+    return <LongRows items={items} row={draw} height={ROW_PX} keep={keep} before={before} total={onPage} />;
+  };
+
   // In a view across lists, a subtask whose task is there too sits under it.
-  const withSubtasks = (rows: Located[]) => rows
-    .filter((r) => r.task.parent == null || !rows.some((p) => p.list === r.list && p.task.line === r.task.parent))
-    .map((at) => ({ at, subtasks: rows.filter((r) => r.list === at.list && r.task.parent === at.task.line).map((r) => r.task) }));
+  const withSubtasks = (rows: Located[]) => {
+    const here = new Set(rows.map((r) => `${r.task.line} ${r.list}`));
+    const under = new Map<string, TaskItem[]>();
+    const tops: Located[] = [];
+    for (const r of rows) {
+      const parent = `${r.task.parent} ${r.list}`;
+      if (r.task.parent == null || !here.has(parent)) tops.push(r);
+      if (r.task.parent != null) under.set(parent, [...(under.get(parent) ?? []), r.task]);
+    }
+    return tops.map((at) => ({ at, subtasks: under.get(`${at.task.line} ${at.list}`) ?? [] }));
+  };
 
   const timeline = view.kind === 'list' && !query && as === 'timeline';
   let body: ReactNode;
@@ -683,7 +704,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     body = byList(found).sort((a, b) => order.indexOf(a.list) - order.indexOf(b.list)).map((g) => (
       <section key={g.list} className="tasks-group" data-color={listColor(g.list)} aria-label={g.list}>
         <h2 className="tasks-group-head"><span className="list-dot" data-color={listColor(g.list)} aria-hidden="true" />{g.list}<span className="tasks-group-count">{g.rows.length}</span></h2>
-        <ul className="task-items" role="list" aria-label="To do">{g.rows.map((r) => row(r, { showList: false }))}</ul>
+        <ul className="task-items" role="list" aria-label="To do">{long(g.rows, found.length, (r) => r, (r) => row(r, { showList: false }))}</ul>
       </section>
     ));
     if (found.length === 0) empty = `Nothing matches “${query}”.`;
@@ -700,16 +721,16 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     changeShown = lastNew !== undefined && !timeline;
     const listName = view.name;
     const heads = tasks.headings[listName] ?? [];
-    const rowsOf = (items: TaskItem[]) => items.map((task) => [
-      row({ list: listName, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) }),
-      task === lastNew && review && !working && (
+    const rowsOf = (items: TaskItem[]) => long(items, open.length, (task) => ({ list: listName, task }), (task) => <Fragment key={`${task.line}:${task.text}`}>
+      {row({ list: listName, task }, { showList: false, reorder: sort === 'manual' && filter === 'all', subtasks: subsOf(task) })}
+      {task === lastNew && review && !working && (
         <li key="mobius-change" className="task-change">
           <ChangeBar floating who={changed.length > 1 ? `Mobius changed ${changed.length} tasks` : 'Mobius changed this'} why={<WhyThis conversation={review.conversation} />}
             onKeep={proposal.keep} onDiscard={proposal.discard} problem={proposal.problem}
             discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
         </li>
-      ),
-    ]);
+      )}
+    </Fragment>);
     const dropInto = (h: TaskHeading, at: number) => ({
       onDragOver: (e: DragEvent) => { if (isTaskDrag(e)) { e.preventDefault(); setDropOnHeading(at); } },
       onDragLeave: () => setDropOnHeading((d) => (d === at ? null : d)),
@@ -781,7 +802,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
             </div>
             {showDone && (
               <ul className="task-items" role="list" aria-label="Completed">
-                {done.map((task) => row({ list: view.name, task }, { showList: false, subtasks: subsOf(task) }))}
+                {long(done, done.length, (task) => ({ list: view.name, task }), (task) => row({ list: view.name, task }, { showList: false, subtasks: subsOf(task) }))}
               </ul>
             )}
           </div>
@@ -800,7 +821,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     const dayRow = ({ at, subtasks }: (typeof shown)[number]) => row(at, { showList: true, subtasks, hideDue: at.task.due === today });
     body = (
       <>
-        <TasksToday rows={shown} events={events} calendars={calendars} now={now} row={dayRow} onEvent={onOpen && ((e) => onOpen({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }))} />
+        <TasksToday rows={shown} events={events} calendars={calendars} now={now} long={(part, of) => long(part, of, (r) => r.at, dayRow)} onEvent={onOpen && ((e) => onOpen({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }))} />
         {rows.length === 0 && <p className="tasks-empty">{done.length > 0 ? 'All done for today.' : 'Nothing planned or due today.'}</p>}
         {rows.length > 0 && shown.length === 0 && <p className="tasks-empty">No tasks match this filter.</p>}
         {done.length > 0 && (
@@ -817,7 +838,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       body = byList(rows).map((g) => (
         <section key={g.list} className="tasks-group" data-color={listColor(g.list)} aria-label={g.list}>
           <h2 className="tasks-group-head"><span className="list-dot" data-color={listColor(g.list)} aria-hidden="true" /><button type="button" onClick={() => tasks.setView({ kind: 'list', name: g.list })}>{g.list}</button><span className="tasks-group-count">{g.rows.length}</span>{groupAdd({ list: g.list, label: `to ${g.list}` })}</h2>
-          <ul className="task-items" role="list" aria-label="To do">{withSubtasks(g.rows).map(({ at, subtasks }) => row(at, { showList: false, subtasks }))}</ul>
+          <ul className="task-items" role="list" aria-label="To do">{long(withSubtasks(g.rows), rows.length, (r) => r.at, ({ at, subtasks }) => row(at, { showList: false, subtasks }))}</ul>
         </section>
       ));
     } else if (view.id === 'completed') {
@@ -825,7 +846,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       body = byDone(rows, now).map((g) => (
         <section key={g.key} className="tasks-group tasks-day" aria-label={g.label}>
           <h2 className="tasks-group-head">{g.label}<span className="tasks-group-count">{g.rows.length}</span></h2>
-          <ul className="task-items" role="list" aria-label="Completed">{g.rows.map((r) => row(r, { showList: true }))}</ul>
+          <ul className="task-items" role="list" aria-label="Completed">{long(g.rows, rows.length, (r) => r, (r) => row(r, { showList: true }))}</ul>
         </section>
       ));
     } else if (view.id === 'scheduled') {
@@ -834,11 +855,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       body = byDay(rows, now, (t) => upcomingDay(t, today)).map((g) => (
         <section key={g.key} className="tasks-group tasks-day" aria-label={g.label}>
           <h2 className="tasks-group-head">{g.label}<span className="tasks-group-count">{g.rows.length}</span>{g.exact && groupAdd({ when: g.key, label: `for ${g.label.toLowerCase().startsWith('to') ? g.label.toLowerCase() : g.label}` })}</h2>
-          <ul className="task-items" role="list" aria-label="To do">{g.rows.map((r) => row(r, { showList: true, hideDue: g.exact && r.task.due === g.key }))}</ul>
+          <ul className="task-items" role="list" aria-label="To do">{long(g.rows, rows.length, (r) => r, (r) => row(r, { showList: true, hideDue: g.exact && r.task.due === g.key }))}</ul>
         </section>
       ));
     } else {
-      body = <ul className="task-items" role="list" aria-label="To do">{arrange(rows, sort, filter, now).map((r) => row(r, { showList: true }))}</ul>;
+      body = <ul className="task-items" role="list" aria-label="To do">{long(arrange(rows, sort, filter, now), rows.length, (r) => r, (r) => row(r, { showList: true }))}</ul>;
     }
     if (rows.length === 0) empty = { today: 'Nothing planned or due today.', scheduled: 'Nothing is planned or due after today.', all: 'No open tasks.', someday: 'Nothing put off to Someday.', flagged: 'No flagged tasks. Flag one to keep it in sight.', completed: 'Nothing is done yet.' }[view.id];
   }

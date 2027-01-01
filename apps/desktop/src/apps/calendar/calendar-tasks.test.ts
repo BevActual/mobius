@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskItem } from '@mobius/shared';
-import { sameThing, tasksOn } from './calendar-tasks';
+import { sameThing, taskOn, tasksOn } from './calendar-tasks';
 
 const task = (text: string, more: Partial<TaskItem>) => ({ list: 'Work', task: { line: 1, text, done: false, due: null, ...more } });
 const day = (d: number) => new Date(2026, 11, d);
@@ -32,5 +32,13 @@ describe('tasks on their days', () => {
     expect(on([t], 28, [set])).toEqual([]);
     expect(on([t], 28, [{ title: 'Send the invoice!' }])).toEqual([]);
     expect(on([t], 30, [set])).toHaveLength(1);
+  });
+  it('finds an event\'s task by its words or by name, the first in the lists, on the event\'s days only', () => {
+    const tasks = [task('Send the invoice', { due: '2026-12-20' }), task('Send the invoice', { due: '2026-12-28' }), task('Call Sam', { when: '2026-12-28' })];
+    expect(taskOn(tasks, { title: 'Send the invoice!' }, '2026-12-28', '2026-12-28')).toBe(tasks[1]);
+    expect(taskOn(tasks, { title: 'Send the invoice' }, '2026-12-19', '2026-12-29')).toBe(tasks[0]);
+    expect(taskOn(tasks, { title: 'Hour for calls', with: [{ kind: 'task', id: 'Work/Call Sam', title: '' }] }, '2026-12-28', '2026-12-28')).toBe(tasks[2]);
+    expect(taskOn(tasks, { title: 'Send the invoice' }, '2026-12-29', '2026-12-29')).toBeUndefined();
+    expect(taskOn([], { title: 'Send the invoice' }, '2026-12-28', '2026-12-28')).toBeUndefined();
   });
 });

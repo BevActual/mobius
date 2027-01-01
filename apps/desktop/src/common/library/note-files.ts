@@ -52,7 +52,21 @@ export function readFile(file: File): Promise<string> {
  * the module's function, whose other parts the editor doesn't use).
  */
 export function ownMarked(): typeof marked {
-  return Object.assign(new Marked(), { getDefaults: marked.getDefaults }) as unknown as typeof marked;
+  const own = new Marked();
+  const use = own.use.bind(own);
+  own.use = (...added) => use(...added.map((one) => ({ ...one, extensions: one.extensions?.map(startsInParagraph) ?? null })));
+  return Object.assign(own, { getDefaults: marked.getDefaults }) as unknown as typeof marked;
+}
+
+/**
+ * Before each paragraph, `marked` asks every block where it next starts, to end the paragraph there. Most answer by
+ * searching all the rest of the page, so a page twice as long took four times as long to open. A paragraph ends at the
+ * first blank line whatever they say, so they are only shown the page up to it.
+ */
+function startsInParagraph<T extends object>(block: T): T {
+  const { level, start } = block as { level?: string; start?: (this: unknown, src: string) => number | void };
+  if (level !== 'block' || !start) return block;
+  return { ...block, start(this: unknown, src: string) { const end = src.indexOf('\n\n'); return start.call(this, end < 0 ? src : src.slice(0, end + 1)); } };
 }
 
 /** Pictures in a page: kept in Markdown with the link as written (beside the page), shown from the page's files. */

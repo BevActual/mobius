@@ -13,6 +13,8 @@ import { OrderedList, TaskList } from '@tiptap/extension-list';
 
 /** A checklist item: its indent, its mark and its words. */
 const ITEM = /^([ \t]*)[-+*][ \t]+\[([ xX])\]\s+(.*)$/;
+/** A text whose first line with words on it is such an item. */
+const FIRST_ITEM = /^(?:[^\S\n]*\n)*[ \t]*[-+*][ \t]+\[[ xX]\]/;
 /** How far under an item its own lines stand: `- `. */
 const INSIDE = 2;
 const TAB = 4;
@@ -36,6 +38,8 @@ function outdented(line: string, columns: number): string {
 
 /** The checklist `src` starts with, and how much of `src` it is; null when it starts with something else. */
 function readTasks(src: string, lexer: MarkdownLexerConfiguration): MarkdownToken | null {
+  // Asked at every block of a page: the rest of the page is only taken apart where a checklist stands.
+  if (!FIRST_ITEM.test(src)) return null;
   const lines = src.split('\n');
   const items: MarkdownToken[] = [];
   let at = 0;
