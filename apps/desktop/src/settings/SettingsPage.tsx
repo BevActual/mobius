@@ -12,6 +12,7 @@ import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
+import { afterPaint } from '../ui/frame';
 import { AppSidebar, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../common/library/file-icons';
@@ -143,7 +144,10 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   );
 
   useEffect(() => {
-    (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
+    const search = (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]');
+    search?.focus();
+    // Ctrl+K gives the keyboard back to where it was as it closes: here it was asked for Settings.
+    return afterPaint(() => { if (![sidebar, root.current].some((el) => el?.contains(document.activeElement))) search?.focus(); });
   }, [sidebar]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

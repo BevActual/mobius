@@ -163,6 +163,13 @@ fn a_name_a_letter_off_is_still_its_page_and_is_shown_as_the_page_has_it() {
     }
     assert_eq!(table.things[0].cells[1][0].value, "max 80 W");
     assert!(table.told().contains("- FLOTTILJ: Price: €24.99"));
+    for (words, most) in [("Max 80 W", true), ("Maximum bulb wattage: 80 W", true), ("Bulb E27, 80 W max.", true), ("up to 80 W", true), ("Max load 5 kg. Bulb 80 W", false), ("80 W bulb included", false)] {
+        assert_eq!(is_the_most(words, "80 W"), most, "{words}");
+    }
+    // Written as in the page's address, it is named as in its title.
+    let p = Page { url: "https://shop.example/p/sjoemakt-desk-lamp-123/".into(), ..page(1, "SJÖMAKT desk lamp", "SJÖMAKT\nDesk lamp\n€29.99", vec![]) };
+    let (asked, _) = spelled(&p, &read(&json!({ "things": ["sjoemakt desk lamp", "tertial work lamp"], "facts": ["Price"], "urls": ["https://a.example"] })).unwrap());
+    assert_eq!(asked.things[0], "SJÖMAKT desk lamp");
 }
 
 #[test]

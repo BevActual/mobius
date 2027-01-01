@@ -275,8 +275,9 @@ fn a_slip_apart(a: &str, b: &str) -> bool {
 /// the page would then seem to be about something else: where a page doesn't have a name at all, one in its title, or that
 /// it repeats, a letter away from it is taken for it. Numbers have to be right, and short words: X100 is not X200.
 pub fn spelled(page: &Page, asked: &Asked) -> (Asked, Vec<Written>) {
-    let text = format!("{}\n{}\n{}", page.title, page.url, page.text);
-    let there = named(&text, &asked.things);
+    let there = named(&format!("{}\n{}", page.title, page.text), &asked.things);
+    // An address has its own spelling ("sjoemakt" for SJÖMAKT): enough to know the page by, not to name the thing by.
+    let addressed = named(&page.url, &asked.things);
     let names: Vec<Vec<String>> = asked.things.iter().map(|t| tokens(t)).collect();
     let on_page: Vec<(&str, String)> = written(&page.title).chain(written(&page.text)).map(|w| (w, plain(w))).collect();
     let titled: Vec<String> = tokens(&page.title);
@@ -295,7 +296,7 @@ pub fn spelled(page: &Page, asked: &Asked) -> (Asked, Vec<Written>) {
     let mut out = asked.clone();
     let mut all = Vec::new();
     for i in 0..names.len() {
-        let slip = if there[i] { None } else if let Some(slip) = near(i) { Some(slip) } else { continue };
+        let slip = if there[i] { None } else if let Some(slip) = near(i) { Some(slip) } else if addressed[i] { None } else { continue };
         let mut name = String::new();
         let mut rest = asked.things[i].as_str();
         for (at, raw) in written(&asked.things[i]).enumerate() {
@@ -425,10 +426,15 @@ fn signed(page: &Page, value: &str) -> Option<String> {
 
 /// Whether the page gives an amount as the most there may be: "Max 80 W" of a lamp is no bulb of 80 W.
 fn is_the_most(words: &str, value: &str) -> bool {
-    let words = words.to_lowercase();
-    let Some(at) = words.find(&value.to_lowercase()) else { return false };
-    let before: Vec<&str> = words[..at].split_whitespace().rev().take(2).map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
-    matches!(before[..], ["max" | "maximum" | "maks" | "enintään", ..] | ["to", "up"])
+    // Both in lower case before anything is measured: a few signs change their length with it.
+    let (words, value) = (words.to_lowercase(), value.to_lowercase());
+    let Some(at) = words.find(&value) else { return false };
+    let most = |w: &&str| matches!(*w, "max" | "maximum" | "maks" | "enintään");
+    let bare = |w: &'_ str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
+    // "Max 80 W", "Maximum bulb wattage: 80 W", "80 W max": not past another number, which the word would belong to.
+    let before: Vec<String> = words[..at].split_whitespace().rev().take(4).take_while(|w| !w.contains(|c: char| c.is_ascii_digit())).map(bare).collect();
+    let after = words[at + value.len()..].split_whitespace().next().map(bare).unwrap_or_default();
+    before.iter().any(|w| most(&w.as_str())) || most(&after.as_str()) || matches!(&before[..], [to, up, ..] if to == "to" && up == "up")
 }
 
 /// Where on the page a value stands for a thing: the words around it, or none when it doesn't stand there or stands
