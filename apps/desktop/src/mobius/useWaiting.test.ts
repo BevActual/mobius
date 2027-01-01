@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { marksOf } from './useTurnChanges';
+import { waitsOf } from './useWaiting';
+
+describe('changes that wait, whichever thread made them', () => {
+  const others = [
+    { path: 'tasks/Round 1.md', conversation: 'b' },
+    { path: 'databases/Findings.sqlite', conversation: 'b' },
+    { path: 'tasks/Round 1.md', conversation: 'a' },
+    { path: '.comments/docs/Plan.json', conversation: 'a' },
+    { path: 'docs/Work/Plan.md', conversation: 'now' },
+  ];
+  it('are marked, and answered in the newest thread that changed each', () => {
+    const w = waitsOf('now', marksOf([]), others);
+    expect(w.reviewOf('lists', 'Round 1')).toEqual({ conversation: 'b' });
+    expect(w.reviewOf('databases', 'Findings')).toEqual({ conversation: 'b' });
+    expect(w.reviewOf('docs', 'Work/Plan.md')).toBeNull();
+    expect(w.reviewOf('docs', undefined)).toBeNull();
+    expect(w.reviewOfFile('tasks/Round 1.md')).toEqual({ conversation: 'b' });
+    expect(w.calendars).toBeNull();
+    expect([w.elsewhere('tasks'), w.elsewhere('docs')]).toEqual([true, false]);
+    expect(w.marks.files).toEqual(['tasks/Round 1.md', 'databases/Findings.sqlite']);
+  });
+  it('are the thread in hand’s first', () => {
+    const live = marksOf(['tasks/Round 1.md']);
+    const w = waitsOf('now', live, others);
+    expect(w.reviewOf('lists', 'Round 1')).toEqual({ conversation: 'now' });
+    expect(w.elsewhere('tasks')).toBe(false);
+    expect(w.marks.lists.size).toBe(1);
+    expect(waitsOf('now', live, []).marks).toBe(live);
+  });
+  it('keep the calendars of one thread together', () => {
+    const inCalendar = [{ path: 'calendar/Work.ics', conversation: 'b' }, { path: 'calendar/Home.ics', conversation: 'a' }];
+    expect(waitsOf('now', marksOf([]), inCalendar).calendars).toEqual({ conversation: 'b', calendars: ['Work'] });
+    expect(waitsOf('now', marksOf(['calendar/Team.ics']), inCalendar).calendars).toEqual({ conversation: 'now', calendars: ['Team'] });
+  });
+});

@@ -116,7 +116,7 @@ export function App() {
   const w = { ...w15, ...paneContentOf(w15) };
   later.current = w;
   const {
-    setLiveOn, rightOpen, openRight, setFocusToken, rightFloating, peeked, surface, openTarget, conversation,
+    setLiveOn, rightOpen, openRight, setFocusToken, rightFloating, peeked, surface, openTarget, conversation, waits,
     settings, coreStatus, sendAsked, driveTasks, pieceCards, app, tasks, calendar, code, debugTest, inMail, mail,
     triageMail, projects, bots, openApp, handBack, saveSettings, setSetup, focusToken, talkToken, incoming,
     openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, appearance,
@@ -407,7 +407,7 @@ export function App() {
                 <PanelsListed on={!split || focused === index}>
                   {/* Pieces sit at the window's right: in split view, in the right pane only, so each shows once. */}
                   <ShellPanelsContext.Provider value={!split || index === 1 ? shownPieces : NO_PANELS}>
-                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'The Desk' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
+                    <TryAnotherContext.Provider value={waits.elsewhere(id) ? null : tryAnother}><TurnRunningContext.Provider value={conversation.state.busy && !waits.elsewhere(id)}><AppBoundary name={id === 'agent' ? 'The Desk' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider></TryAnotherContext.Provider>
                   </ShellPanelsContext.Provider>
                 </PanelsListed>
               </Pane>

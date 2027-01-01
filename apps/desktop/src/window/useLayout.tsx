@@ -8,6 +8,7 @@ import type { PanelSpec } from '../ui';
 import { nest, smartView } from '../common/time/tasks-view';
 import { appOfTurn, appOfTool } from '../mobius/activity';
 import { asksForSheet } from './shortcut-sheet';
+import { hearTyping, inAWord } from '../common/basics/typed-just-now';
 import { useWorkingLook } from '../mobius/working-look';
 import { useWideWindow } from '../common/basics/wide-window';
 import { deskList, OWN_LIST, useWindowWidth, ALONE, WORK_WINDOW } from './parts';
@@ -74,12 +75,13 @@ export function useLayout(w: WithWorkTabs) {
     const onKey = (event: KeyboardEvent) => {
       const el = event.target instanceof HTMLElement ? event.target : null;
       const typing = !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
-      if (event.defaultPrevented || !asksForSheet(event, typing)) return;
+      if (event.defaultPrevented || !asksForSheet(event, typing) || inAWord()) return;
       event.preventDefault();
       setSheetOpen(true);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const unheard = hearTyping();
+    return () => { unheard(); window.removeEventListener('keydown', onKey); };
   }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);

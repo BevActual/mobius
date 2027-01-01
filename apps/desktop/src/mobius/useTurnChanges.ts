@@ -53,6 +53,27 @@ export function marksOf(files: readonly string[]): TurnMarks {
 export const TURN_FILES_EVENT = 'mobius:turn-files';
 export interface TurnFiles { conversation: string; files: readonly string[] }
 
+/** Calls `then` when the person, or an Undo, changes something in any app that keeps files. */
+export function onPutRight(then: () => void): () => void {
+  const again = (change: { by: string }) => { if (change.by === 'person' || change.by === 'undo') then(); };
+  const offNotes = window.mobius.notes?.onChanged(again);
+  const offTasks = window.mobius.tasks?.onChanged(again);
+  const offDocs = window.mobius.docs?.onChanged(again);
+  const offSheets = window.mobius.sheets?.onChanged(again);
+  const offSlides = window.mobius.slides?.onChanged(again);
+  const offCode = window.mobius.code?.onChanged(again);
+  const offDesigns = window.mobius.designs?.onChanged(again);
+  const offBoards = window.mobius.boards?.onChanged(again);
+  const offResearch = window.mobius.research?.onChanged(again);
+  const offReading = window.mobius.reading?.onChanged(again);
+  const offDatabases = window.mobius.databases?.onChanged(again);
+  const offPhotos = window.mobius.photos?.onChanged(again);
+  const offSongs = window.mobius.songs?.onChanged(again);
+  const offVideo = window.mobius.video?.onChanged(again);
+  const offSkills = window.mobius.skills?.onChanged(again);
+  return () => { offSkills?.(); offVideo?.(); offSongs?.(); offPhotos?.(); offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offCode?.(); offDesigns?.(); offBoards?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+}
+
 /** Read when a turn ends, when another conversation is shown, and after anything is put back. While the turn runs,
  * `progress` (how many calls it has finished) changing reads what it changed so far, for `TURN_FILES_EVENT`. `reading`
  * is set while a read is out (on a busy computer one takes most of a second), so what it may find is not yet known. */
@@ -115,24 +136,6 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     window.addEventListener(KEPT_EVENT, kept);
     return () => window.removeEventListener(KEPT_EVENT, kept);
   }, [load]);
-  useEffect(() => {
-    const again = (change: { by: string }) => { if (change.by === 'person' || change.by === 'undo') void load(); };
-    const offNotes = window.mobius.notes?.onChanged(again);
-    const offTasks = window.mobius.tasks?.onChanged(again);
-    const offDocs = window.mobius.docs?.onChanged(again);
-    const offSheets = window.mobius.sheets?.onChanged(again);
-    const offSlides = window.mobius.slides?.onChanged(again);
-    const offCode = window.mobius.code?.onChanged(again);
-    const offDesigns = window.mobius.designs?.onChanged(again);
-    const offBoards = window.mobius.boards?.onChanged(again);
-    const offResearch = window.mobius.research?.onChanged(again);
-    const offReading = window.mobius.reading?.onChanged(again);
-    const offDatabases = window.mobius.databases?.onChanged(again);
-    const offPhotos = window.mobius.photos?.onChanged(again);
-    const offSongs = window.mobius.songs?.onChanged(again);
-    const offVideo = window.mobius.video?.onChanged(again);
-    const offSkills = window.mobius.skills?.onChanged(again);
-    return () => { offSkills?.(); offVideo?.(); offSongs?.(); offPhotos?.(); offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offCode?.(); offDesigns?.(); offBoards?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
-  }, [load]);
+  useEffect(() => onPutRight(() => void load()), [load]);
   return marks;
 }

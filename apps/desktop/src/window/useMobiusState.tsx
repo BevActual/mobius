@@ -17,6 +17,7 @@ import { saveViewStateNow } from './view-state-carry';
 import { channelLabel, chatItem, catchUpAsk } from '../apps/messages/messages-view';
 import { activityOf } from '../mobius/activity';
 import { mobiusWorks } from '../common/basics/arrive';
+import { useWaiting } from '../mobius/useWaiting';
 import { useLiveMarks } from '../common/work/liveMarks';
 import { useTurnChanges } from '../mobius/useTurnChanges';
 import { cardWords, keyOf } from '../common/people/contacts-logic';
@@ -135,6 +136,7 @@ export function useMobiusState(w: WithOpenApp) {
     return pair ? <SyncGlyph line={files.sync.line(pair)} drive={files.sync.driveName(pair.drive)} /> : null;
   };
   const liveMarks = useLiveMarks(conversation.state.conversation, conversation.state.busy, turnMarks);
+  const waits = useWaiting(conversation.state.conversation, liveMarks, conversation.list);
   /** The views Mobius changed in its last turn and that wait for Keep. */
   const viewMarks = useMemo(() => new Set(turnMarks.files.filter((f) => f.startsWith('views/')).map((f) => f.slice('views/'.length))), [turnMarks.files]);
   // An app Mobius changed things in loads, so its changes show there when the turn ends, even if it was never opened.
@@ -148,7 +150,7 @@ export function useMobiusState(w: WithOpenApp) {
   }, [turnMarks, viewMarks]);
   return {
     needsYou, settings, saveSettings, reloadSettings, active, onStartPage, saved, onDocComments, surface, driveTasks,
-    quitAsk, setQuitAsk, workingTitles, activity, marksReading, turnMarks, syncedIn, liveMarks, viewMarks,
+    quitAsk, setQuitAsk, workingTitles, activity, marksReading, turnMarks, syncedIn, liveMarks, waits, viewMarks,
   };
 }
 

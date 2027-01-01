@@ -318,6 +318,29 @@ fn what_waits_for_keep_is_known_by_file_in_every_window() {
     assert_eq!(t.changes("kept", json!(["waits00001", start("waits00001"), "../x"]))["ok"], false);
 }
 
+/// Two chats changed one list: the newer one's change is what waits, and once it is kept the older one isn't offered again.
+#[test]
+fn a_newer_chats_change_takes_the_place_of_an_older_ones() {
+    let t = Together::new();
+    for (chat, text) in [("older00001", "- [ ] Milk\n"), ("newer00001", "- [ ] Milk\n- [ ] Bread\n")] {
+        t.ask(chat);
+        t.write(chat, "w1", "tasks/Home.md", text);
+        if chat == "older00001" {
+            t.write(chat, "w2", "notes/Work/A.md", "one\n");
+        }
+        t.done(chat);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let waiting = || {
+        let got = t.changes("waiting", json!([0]));
+        got["waiting"].as_array().unwrap().iter().map(|w| format!("{} {}", w["conversation"].as_str().unwrap(), w["path"].as_str().unwrap())).collect::<Vec<_>>()
+    };
+    assert_eq!(waiting(), ["newer00001 tasks/Home.md", "older00001 notes/Work/A.md"]);
+    let start = t.turns("newer00001")[0]["start"].as_str().unwrap().to_owned();
+    assert_eq!(t.changes("kept", json!(["newer00001", start, ""]))["ok"], true);
+    assert_eq!(waiting(), ["older00001 notes/Work/A.md"]);
+}
+
 /// Whatever is renamed or moved is told once, with both paths, whichever app or tool did it: tabs, spaces and recent work follow.
 #[test]
 fn what_moves_is_told_with_both_paths() {

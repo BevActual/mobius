@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
 import type { TaskItem } from '@mobius/shared';
-import { canWaitFor, freedBy, isWaiting, waitsWords, arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
+import { canWaitFor, listChangeSaid, tasksWere, freedBy, isWaiting, waitsWords, arrange, byDay, byDone, byList, upcomingDay, whenLabel, dueLabel, LIST_COLORS, listColor, nest, parseWhen, parseWhenAndTime, searchTasks, smartView, splitDone, tasksGlance, tasksIn, timeWords, tagSearched, tasksTagged, withTags } from './tasks-view';
 
 const t = (text: string, due: string | null = null, done = false, line = 0): TaskItem => ({ line, text, done, due });
 const today = new Date(2026, 10, 6, 15, 0); // 6 November 2026, afternoon
@@ -92,6 +92,16 @@ describe('tasks that wait for others', () => {
   it('ticking one off frees what waited for it alone', () => {
     expect(freedBy(hall, list)).toEqual(['Send invites']);
     expect(freedBy(hall, [...list, w(9, 'Book the hall')])).toEqual([]);
+  });
+});
+
+describe('what Mobius did to a list, in words', () => {
+  const was = tasksWere('- [ ] Call Sam (due 2026-11-10)\n- [x] Pay\n- [ ] Milk\n- [ ] Bread\n');
+  const now = (...rows: [string, boolean][]) => rows.map(([text, done]) => ({ text, done }));
+  it('names the one task, and counts more', () => {
+    expect(listChangeSaid(was, now(['Call Sam', true], ['Pay', true], ['Milk', false], ['Bread', false]))).toBe('ticked off “Call Sam”');
+    expect(listChangeSaid(was, now(['Call Sam', true], ['Pay', false], ['Milk', true]))).toBe('ticked off 2 tasks, unticked “Pay” and took out “Bread”');
+    expect(listChangeSaid(was, now(['Call Sam', false], ['Pay', true], ['Milk', false], ['Bread', false], ['New', false]))).toBeNull();
   });
 });
 

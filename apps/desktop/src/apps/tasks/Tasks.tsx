@@ -11,7 +11,7 @@ import { useArrivals } from '../../common/basics/arrive';
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { keepTurn, turnId } from '../../review/ReviewStrip';
 import { useTurnFileChanged } from '../../common/work/liveMarks';
-import { tasksIn } from '../../common/time/tasks-view';
+import { listChangeSaid, tasksWere } from '../../common/time/tasks-view';
 import type { HubTarget } from '../../common/work/search-hub';
 import { LongRows, drawAllRows } from '../../common/library/LongRows';
 import { NewTask, NewTaskFoot } from './NewTask';
@@ -534,7 +534,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
  */
 function useListReview(conversation: string | null, list: string | null) {
   // The tasks the list had before the turn; null until read. A list the turn made had none.
-  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
+  const [before, setBefore] = useState<ReadonlyMap<string, boolean> | null>(null);
   const [turn, setTurn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Read again as the running turn changes the list, so a later turn never reads the earlier one's before.
@@ -549,13 +549,15 @@ function useListReview(conversation: string | null, list: string | null) {
       const before = await window.mobius.changes?.before(conversation, `tasks/${list}.md`).catch(() => null);
       if (!live) return;
       setTurn(last && 'checkpoint' in last ? turnId(conversation, last.checkpoint) : null);
-      setBefore(before && before.ok ? tasksIn(before.text ?? '') : null);
+      setBefore(before && before.ok ? tasksWere(before.text ?? '') : null);
     })();
     return () => { live = false; };
   }, [conversation, list, asked]);
   return {
     /** A task Mobius added in that turn. */
     isNew: (text: string) => before !== null && !before.has(text),
+    /** What it did to the tasks that were there, in words. */
+    said: (now: readonly TaskItem[]) => (before ? listChangeSaid(before, now) : null),
     problem,
     keep: () => { if (turn) keepTurn(turn, 'tasks'); },
     discard: async () => {
@@ -925,7 +927,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       {review && !working && view.kind === 'list' && !changeShown && (
         <div className="note-review" role="status">
           <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">Mobius changed this list in its last turn.<WhyThis conversation={review.conversation} /></span>
+          <span className="note-review-text">{`Mobius ${proposal.said(tasks.all[view.name] ?? []) ?? 'changed this list'} in its last turn.`}<WhyThis conversation={review.conversation} /></span>
           <ReviewActions onKeep={proposal.keep} onDiscard={proposal.discard} discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
           {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
         </div>

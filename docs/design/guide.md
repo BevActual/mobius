@@ -613,6 +613,10 @@ tiles are the one exception: white on the app's color, at least 3:1.
 ## Accessibility
 
 - Everything works from the keyboard and shows the focus ring.
+- **What was just made has the keyboard.** A new row, task, file or page takes it at once, in the place where its first
+  words go, and so does what comes next after Enter or Tab. The keyboard is never left on nothing: what is typed next
+  would press shortcuts. A shortcut that is a key alone stands aside in the middle of a word (`inAWord`,
+  common/basics/typed-just-now.ts), and never deletes or undoes without a way back.
 - Text keeps 4.5:1 contrast and icons 3:1 in every theme.
 - Click targets are 28px; small marks inside a row (a tab's ×, a layer's eye) are never under 20px.
 - The interface grows to 200% (Settings › Appearance) and still works.
