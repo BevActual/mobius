@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView } from '@mobius/shared';
+import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView, LivePlan } from '@mobius/shared';
 import type { Activity } from '../mobius/activity';
+import type { HubTarget } from '../common/work/search-hub';
+import { Icon } from '../common/made/MadeParts';
+import { choiceParts, type LivePlanHandle } from './live-plan';
 import { useFlow } from './live-flow';
 import { endLive, endWatching, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { useWatching, type Watching } from './live-watch';
@@ -12,8 +15,8 @@ import type { AppId } from '../apps';
 /** A step that goes ahead by itself unless stopped (Auto's countdown before send or delete). */
 export interface LiveCountdown { until: number; what: string; onStop: () => void; onGo: () => void }
 
-/** What Mobius waits on you for, and how to answer it: a step's OK, or a question (answered in the conversation). */
-export interface LiveAskHandle { view: LiveAsk; answer?: (approve: boolean, duration: AnswerFor) => void }
+/** What Mobius waits on you for, and how to answer it: a step's OK, or a question (by one of its choices, or in the conversation). */
+export interface LiveAskHandle { view: LiveAsk; answer?: (approve: boolean, duration: AnswerFor) => void; choose?: (pick: number) => void }
 
 interface Props {
   activity: Activity | null;
@@ -23,6 +26,10 @@ interface Props {
   control: { step: number; of?: number } | null;
   countdown: LiveCountdown | null;
   ask?: LiveAskHandle | null;
+  /** The running job's steps, which the bar opens to. */
+  plan?: LivePlanHandle | null;
+  /** Opens what a step is using. */
+  onOpenItem?: ((target: HubTarget) => void) | undefined;
   /** Mobius answers in writing only (the speaker is off, or a meeting is being recorded). */
   silent?: boolean;
   onVoice?: () => void;
@@ -44,12 +51,13 @@ const WATCHING_MOBIUS = 'Watching you in Mobius';
 const isWatching = (view: LiveBarView) => view.state === WATCHING || view.state === WATCHING_MOBIUS;
 
 /** What the bar says, from Live, the turn and the voice: plain data, so its own window over other programs can draw it too. */
-export function liveBarView(live: LiveState, { activity, speaking, control, countdown, canTakeOver, canHandBack, borrow = null, ask = null, silent = false, watching = null }: {
+export function liveBarView(live: LiveState, { activity, speaking, control, countdown, canTakeOver, canHandBack, borrow = null, ask = null, silent = false, watching = null, plan = null }: {
   activity: Activity | null; speaking: boolean; control: { step: number; of?: number } | null; countdown: { what: string; until: number } | null; canTakeOver: boolean; canHandBack: boolean;
   borrow?: BorrowNotice | null;
   ask?: LiveAsk | null;
   silent?: boolean;
   watching?: Watching | null;
+  plan?: LivePlan | null;
 }): LiveBarView {
   const working = !!activity && !control;
   // Asking for or using your mouse or keyboard comes first: you should never be surprised by your own pointer moving.
@@ -85,6 +93,7 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     app: working && !activity.needsYou ? activity.app : null,
     // The share of the plan that is done, counting the step it is on: how far the light has come along the bar.
     reach: working && !activity.needsYou && activity.step && activity.step.total > 1 ? Math.min(1, (activity.step.done + 1) / activity.step.total) : null,
+    plan: activity ? plan : null,
   };
 }
 
@@ -164,7 +173,7 @@ function useNew(words: string | null): boolean {
 
 /** The bar itself, drawn from its view; every button says what it does through `act`. */
 export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title: 'Show the conversation' } }: {
-  view: LiveBarView; act: (action: LiveBarAction, ask?: number) => void;
+  view: LiveBarView; act: (action: LiveBarAction, ask?: number, pick?: number) => void;
   /** What pressing the mark does: here, the conversation in Mobius; over other programs, the card; on the card, back to the bar. */
   mark?: { action: LiveBarAction; title: string };
   /** The bar's size as drawn, for the window around it over other programs. */
@@ -178,7 +187,18 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
   }, [view.countdown]);
   const justHeard = useNew(view.line?.who === 'You' ? view.line.text : null);
   const justSaid = useNew(view.line?.who === 'Mobius' ? view.line.text : null);
-  const says = liveSaying(view, justHeard, justSaid);
+  // Opened by a press on its words, the bar is the job: its steps, with what was asked for in the row.
+  const [opened, setOpened] = useState(false);
+  const plan = view.plan ?? null;
+  const ended = !plan;
+  useEffect(() => { if (ended) setOpened(false); }, [ended]);
+  const now = liveSaying(view, justHeard, justSaid);
+  // A question with choices is answered here. What is said answers it too, unless nothing is heard.
+  const choices = view.ask?.choices?.length ? view.ask.choices : null;
+  const showsPlan = opened && !!plan && !view.ask;
+  const says: LiveSaying = choices ? { text: view.muted ? 'Choose one' : 'Choose one, or say it' }
+    : showsPlan && view.state === 'Working' && !now.words && !view.countdown && !view.borrow ? { text: plan.asked, ...(now.count ? { count: now.count } : {}) }
+    : now;
   const root = useRef<HTMLDivElement>(null);
   // The bar is as wide as what it says. With the pointer on it, it only grows, so a button never moves in under a press.
   const [held, setHeld] = useState<number | null>(null);
@@ -195,7 +215,7 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
   }, []);
   // More: Always allow and the buttons an ask pushes aside. Closed again for each new ask.
   const [more, setMore] = useState<number | null>(null);
-  const ask = view.ask;
+  const ask = choices ? null : view.ask;
   const open = !!ask && more === ask.id;
   const logo = (
     <button type="button" className="live-bar-mark" onClick={() => act(mark.action)} title={mark.title} aria-label={mark.title}>
@@ -224,10 +244,11 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
   );
   const reach = lightReach(view);
   // What the bar shows and offers. The count and the seconds left change in place, with no movement.
-  useFlow(root, [ask ? `ask ${ask.id} ${open}` : says.text, ask ? '' : view.app ?? '', view.borrow?.state === 'asking', !!view.countdown, view.canStop, view.canTakeOver, view.canHandBack, isWatching(view)].join('|'));
+  useFlow(root, [ask ? `ask ${ask.id} ${open}` : says.text, ask ? '' : view.app ?? '', view.borrow?.state === 'asking', !!view.countdown, view.canStop, view.canTakeOver, view.canHandBack, isWatching(view), showsPlan, choices ? `choose ${view.ask?.id}` : ''].join('|'));
   return (
-    <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined}
-      style={held && !ask ? { minWidth: held } : undefined}
+    <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined} data-open={showsPlan || choices ? 'true' : undefined}
+      onKeyDown={(event) => { if (event.key === 'Escape' && showsPlan) { event.stopPropagation(); setOpened(false); } }}
+      style={held && !ask && !showsPlan && !choices ? { minWidth: held } : undefined}
       onPointerEnter={() => setHeld(root.current?.offsetWidth ?? null)} onPointerLeave={() => setHeld(null)}>
       <span className="live-glass" aria-hidden="true"><span className="live-light" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties}><span className="live-light-reach"><span className="live-light-colors" /></span></span></span>
       {logo}
@@ -263,11 +284,12 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
         </>
       ) : (
         <>
-          {view.app && view.app in APP_ICONS && <svg viewBox="0 0 20 20" className="live-app" data-app={view.app} aria-hidden="true">{APP_ICONS[view.app as AppId]}</svg>}
+          {!showsPlan && !choices && view.app && view.app in APP_ICONS && <svg viewBox="0 0 20 20" className="live-app" data-app={view.app} aria-hidden="true">{APP_ICONS[view.app as AppId]}</svg>}
           <div className="live-bar-text" aria-live="polite">
             <p className="live-bar-says" data-words={says.words || undefined} title={says.text}>{says.text}</p>
             {says.count && <span className="live-bar-count">{says.count}</span>}
             {says.hint && <p className="live-bar-hint">{says.hint}</p>}
+            {plan && !choices && <button type="button" className="live-bar-opens" aria-expanded={showsPlan} aria-label="Steps" title={showsPlan ? 'Close the steps' : 'Show the steps'} onClick={() => setOpened(!showsPlan)} />}
           </div>
           <div className="live-bar-actions">
             {view.borrow?.state === 'asking' && <><button type="button" className="live-bar-word" onClick={() => act('borrowLater')} title="Keep using it; Mobius waits">Not now</button><button type="button" className="live-bar-word" onClick={() => act('borrowSkip')} title="Mobius leaves this step out">Skip this step</button></>}
@@ -277,9 +299,42 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
             {!view.countdown && view.canTakeOver && <button type="button" className="live-bar-word" onClick={() => act('takeOver')} title="Pause Mobius where it is and do it yourself">Take over</button>}
             <span className="live-bar-icons">{!view.countdown && stop}{always}</span>
           </div>
+          {showsPlan && <PlanSteps plan={plan} onUsing={() => act('using')} />}
+          {choices && (
+            <div className="live-more live-choose" role="group" aria-label={view.ask!.text}>
+              <p className="live-choose-what">{view.ask!.text}</p>
+              {choices.map((choice, i) => {
+                const { name, note } = choiceParts(choice);
+                return <button key={i} type="button" onClick={() => act('askChoose', view.ask!.id, i)}><b>{name}</b>{note && <span>{note}</span>}</button>;
+              })}
+            </div>
+          )}
         </>
       )}
     </div>
+  );
+}
+
+const STEP_SAYS = { done: 'Done', now: 'Now', failed: 'Did not work', next: 'Next' } as const;
+
+/** The job in the open bar: what is done, the step it is on with the thing in hand, and what comes next. */
+function PlanSteps({ plan, onUsing }: { plan: LivePlan; onUsing: () => void }) {
+  return (
+    <ol className="live-more live-steps" aria-label="Steps">
+      {plan.before > 0 && <li data-state="more">{plan.before === 1 ? '1 step before' : `${plan.before} steps before`}</li>}
+      {plan.steps.map((step, i) => {
+        const using = step.using && <>{step.using.app && step.using.app in APP_ICONS && <Icon app={step.using.app as AppId} />}<span>{step.using.name}</span></>;
+        return (
+          <li key={plan.before + i} data-state={step.state} aria-current={step.state === 'now' ? 'step' : undefined}>
+            <svg viewBox="0 0 20 20" role="img" aria-label={STEP_SAYS[step.state]}>{step.state === 'done' ? <path d="m4.5 10.5 3.5 3.5 7.5-8" /> : step.state === 'failed' ? <path d="m6 6 8 8m0-8-8 8" /> : <circle cx="10" cy="10" r={step.state === 'now' ? 4.5 : 3.5} />}</svg>
+            <p title={step.text}>{step.text}</p>
+            {using && (step.using!.opens ? <button type="button" className="live-using" title={`Open ${step.using!.name}`} onClick={onUsing}>{using}</button> : <span className="live-using">{using}</span>)}
+            {step.asks && <em>Asks you first</em>}
+          </li>
+        );
+      })}
+      {plan.after > 0 && <li data-state="more">{plan.after === 1 ? '1 more step' : `${plan.after} more steps`}</li>}
+    </ol>
   );
 }
 
@@ -337,22 +392,27 @@ function useInFront(): boolean {
  * the app while its panel is closed; over other programs, in a window of its own, while Mobius is not in front. Nothing
  * on it is new state: the composer listens, the panel speaks, the turn works.
  */
-export function LiveBar({ activity, speaking, control, countdown, ask = null, silent = false, onVoice, onOpen, onStop, onTakeOver, onHandBack, inApp = true }: Props) {
+export function LiveBar({ activity, speaking, control, countdown, ask = null, plan = null, onOpenItem, silent = false, onVoice, onOpen, onStop, onTakeOver, onHandBack, inApp = true }: Props) {
   const live = useLive();
   const inFront = useInFront();
   const borrow = useBorrow();
   const watching = useWatching();
   // A borrow shows the bar even with Live off: Mobius always says before it uses your mouse or keyboard.
-  const view = live.status === 'off' && !borrow ? null : liveBarView(live, { activity, speaking, control, countdown, canTakeOver: !!onTakeOver, canHandBack: !!onHandBack, borrow, ask: ask?.view ?? null, silent, watching });
+  const view = live.status === 'off' && !borrow ? null : liveBarView(live, { activity, speaking, control, countdown, canTakeOver: !!onTakeOver, canHandBack: !!onHandBack, borrow, ask: ask?.view ?? null, plan: plan?.view ?? null, silent, watching });
   const [rest, wake] = useRest(!!view && quietBar(view));
-  const act = (action: LiveBarAction, asked?: number) => {
+  const act = (action: LiveBarAction, asked?: number, pick?: number) => {
     if (action === 'wake') { wake(); return; }
     // An answer counts only for the ask it was pressed on: one drawn a moment ago never answers a newer one.
     if (action === 'askAllow' || action === 'askAlways' || action === 'askDecline') {
       if (ask?.answer && view?.ask && asked === ask.view.id) ask.answer(action !== 'askDecline', action === 'askAlways' ? 'always' : 'once');
       return;
     }
-    if (action === 'open') onOpen();
+    if (action === 'askChoose') {
+      if (view?.ask && asked === ask?.view.id && pick !== undefined) ask?.choose?.(pick);
+      return;
+    }
+    if (action === 'using') { if (plan?.using) onOpenItem?.(plan.using); }
+    else if (action === 'open') onOpen();
     else if (action === 'stop') onStop();
     else if (action === 'takeOver') onTakeOver?.();
     else if (action === 'handBack') onHandBack?.();
@@ -375,7 +435,7 @@ export function LiveBar({ activity, speaking, control, countdown, ask = null, si
   useEffect(() => {
     const bar = window.mobius?.liveBar;
     if (!bar || !on) return;
-    return bar.onAct((action, asked) => acts.current(action, asked));
+    return bar.onAct((action, asked, pick) => acts.current(action, asked, pick));
   }, [on]);
   useEffect(() => {
     const bar = window.mobius?.liveBar;

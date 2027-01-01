@@ -22,7 +22,7 @@ const NOT_RUN_TOOK_OVER = 'Not run: the person took over';
 const pauseRunning = (items: Item[]): Item[] => items.map((i) => (i.kind === 'tool' && i.status === 'running' ? { ...i, status: 'paused' as const } : i));
 
 export type Item =
-  | { kind: 'user'; id: string; text: string; attachments?: ContextItem[]; images?: string[]; /** When it was sent, in milliseconds; older conversations have none. */ at?: number; /** The model it was sent to, named under the reply; older conversations have none. */ model?: string }
+  | { kind: 'user'; id: string; text: string; attachments?: ContextItem[]; images?: string[]; /** When it was sent, in milliseconds; older conversations have none. */ at?: number; /** The model it was sent to, named under the reply; older conversations have none. */ model?: string; /** Said while Mobius worked: it changed the turn that ran and did not start one. */ steered?: boolean }
   | { kind: 'assistant'; id: string; text: string; streaming: boolean }
   | { kind: 'tool'; id: string; callId: string; name: string; status: ToolStatus; requestId?: number; args?: unknown; onceOnly?: boolean; /** What it was read in, when the request came from there and not from the person. */ origin?: string; /** `origin` was only read before the call (it sends, deletes or shares), not where its arguments came from. */ earlier?: boolean; /** One yes lets Mobius use this site until the task ends. */ forJob?: boolean; /** Auto: when (ms since 1970) this step is allowed once on its own, unless Stopped first. */ countdownUntil?: number }
   | { kind: 'error'; id: string; text: string; /** The turn itself failed (the model or the core), not just a message that could not go. */ failed?: boolean }
@@ -220,7 +220,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
     case 'sent':
       return { ...withItem(state, (id) => ({ kind: 'user', id, text: action.text, ...(action.context && action.context.length > 0 ? { attachments: action.context } : {}), ...(action.images && action.images.length > 0 ? { images: action.images } : {}), ...(action.model ? { model: action.model } : {}), at: action.at ?? Date.now() })), busy: true, turn: action.turn ?? null };
     case 'steered':
-      return state.busy ? withItem(state, (id) => ({ kind: 'user', id, text: action.text, at: action.at ?? Date.now() })) : state;
+      return state.busy ? withItem(state, (id) => ({ kind: 'user', id, text: action.text, at: action.at ?? Date.now(), steered: true })) : state;
     case 'send-failed':
       return finished(withItem(state, (id) => ({ kind: 'error', id, text: action.message })), 'failed');
     case 'answered':

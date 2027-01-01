@@ -173,6 +173,26 @@ export interface LiveBarView {
   app?: string | null;
   /** How far the work is, 0 to 1, when there is a plan to measure it by. */
   reach?: number | null;
+  /** What the bar opens to when its words are pressed: the job's steps, while Mobius works. */
+  plan?: LivePlan | null;
+}
+
+/** A job as the open Live bar shows it. */
+export interface LivePlan {
+  /** What was asked for, in the person's words. */
+  asked: string;
+  steps: LiveStep[];
+  /** How many steps of a long job are left out before and after these. */
+  before: number;
+  after: number;
+}
+export interface LiveStep {
+  text: string;
+  state: 'done' | 'now' | 'failed' | 'next';
+  /** What this step is using now, and whether pressing it opens it. */
+  using?: { app: string | null; name: string; opens: boolean };
+  /** It sends or pays, and the person's settings say Mobius asks first. */
+  asks?: boolean;
 }
 
 /**
@@ -195,6 +215,8 @@ export interface LiveAsk {
   preview: string | null;
   /** The steps of an Ability it wrote from what it was shown, to read before keeping it. */
   steps?: string[];
+  /** The answers Mobius offered to its question, to press on the bar. */
+  choices?: string[];
 }
 
 /** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
@@ -212,17 +234,18 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice' | 'watchDone';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice' | 'watchDone' | 'askChoose' | 'using';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice', 'watchDone'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice', 'watchDone', 'askChoose', 'using'];
 
-/** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
-export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
+/** A press on the Live bar's window as the main window hears it: the action, for an answer the ask it answers, and which of its choices. */
+export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number; pick?: number } | null {
   // Older shells sent the action alone.
   const v = (typeof value === 'string' ? { action: value } : value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   if (typeof v.action !== 'string' || !(LIVE_BAR_ACTIONS as readonly string[]).includes(v.action)) return null;
   const action = v.action as LiveBarAction;
-  return typeof v.ask === 'number' && Number.isSafeInteger(v.ask) ? { action, ask: v.ask } : { action };
+  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n);
+  return { action, ...(whole(v.ask) ? { ask: v.ask } : {}), ...(whole(v.pick) ? { pick: v.pick } : {}) };
 }
 
 export interface LauncherAnswer {
@@ -433,9 +456,9 @@ export interface ShellBridge {
     last(): Promise<LiveBarView | null>;
     /** In the bar's window and in the floating Mobius; null when Live ends or Mobius comes to the front. */
     onState(listener: (view: LiveBarView | null) => void): () => void;
-    /** `ask` is the request an answer is for (LiveAsk.id). */
-    act(action: LiveBarAction, ask?: number): Promise<void>;
-    onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** `ask` is the request an answer is for (LiveAsk.id), `pick` the place of the choice pressed. */
+    act(action: LiveBarAction, ask?: number, pick?: number): Promise<void>;
+    onAct(listener: (action: LiveBarAction, ask?: number, pick?: number) => void): () => void;
     /** From the bar's own window: how big the bar is as drawn, so its window is no bigger. `asking`: drawn with an ask. */
     fit?(width: number, height: number, asking: boolean): Promise<void>;
     /** The conversation over the program the person is in, with the keyboard in it (the keyboard's way to the bar). */

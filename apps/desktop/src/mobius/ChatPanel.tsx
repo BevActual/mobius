@@ -33,6 +33,8 @@ import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, asksToSignIn, sayOfTurn, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from '../live/LiveBar';
 import { askOf } from '../live/live-ask';
+import { livePlan } from '../live/live-plan';
+import { runsEverything } from './chat-mode';
 import { useShownOnce } from './shown-once';
 import { setLive, useLiveStatus } from '../live/live-state';
 import { createPortal } from 'react-dom';
@@ -1120,7 +1122,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              ask={askOf(state.items, onAnswer) ?? shownOnce}
+              ask={askOf(state.items, onAnswer, onReply) ?? shownOnce}
+              plan={livePlan(state.items, state.busy, { mode: preferences.value.approvalMode, everything: runsEverything(state.conversation) })}
+              onOpenItem={onOpenItem}
               silent={liveSilent}
               onVoice={() => void preferences.set({ speakReplies: liveSilent ? (speakReplies === 'never' ? 'auto' : 'always') : 'never' })}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}

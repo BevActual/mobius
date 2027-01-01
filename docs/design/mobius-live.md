@@ -33,8 +33,8 @@ replaces the small working pill in the title row.
 - **When it needs your OK** (a step that asks first), the bar becomes a card. It asks a question ("Send the email “Build
   dates” to Priya?"), says why it asks, shows the start of what it will send or write, and has two answers named for what
   they do (Don't send and Send, or Don't allow and Allow once). Stop stays beside them. Always allow, where allowed, is
-  under the three dots with Mute, the speaker and End. A question of Mobius's own shows with Answer, which opens the
-  conversation. Each answer names the request it answers, so a press on a bar drawn a moment ago never answers a newer
+  under the three dots with Mute, the speaker and End. A question of Mobius's own shows its choices
+  ([The working card](#the-working-card)), or Answer, which opens the conversation, when it has none. Each answer names the request it answers, so a press on a bar drawn a moment ago never answers a newer
   one, and Mobius's own clicks are refused where the bar is, so it can never answer its own ask.
 - **The first time**, a press on Talk opens a short introduction (LiveStart.tsx): what Live is, three things to say, how
   to stop it, and Start talking. If nothing can listen yet, it offers to set up listening on this computer there, and
@@ -51,6 +51,25 @@ window may not be: `never_in_front` in cef_engine/chromium/interface.rs), and cl
 brings the program you were in back to the front, so what you type next goes there (`back_from` in front.rs,
 e2e/window/front.spec.ts). The card opened from the mark leaves the keyboard where it is until you click in it; opened by its keys, its message box
 has the keyboard as soon as Mobius is ready. Escape closes the floating Mobius with Live off too, except while Mobius works, when it is for Stop.
+
+## The working card
+
+Press the bar's words and it opens into the job (Andrew, 2026-12-25: "Yes, both", on design/looks/109). Nothing about the bar
+changes until then. `live-plan.ts` works it out from the conversation the window already has; no model is asked for it.
+
+- **The steps**: what is done, the one it is on, and what comes next. They are the plan's, or without a plan the kinds of work
+  done so far. Of a long job six show, around the one it is on, with how many come before and after.
+- **What the step is using** stands beside it: a page, a list, a website, a program. One of Mobius's own opens when pressed.
+- **"Asks you first"** is said only where it is certain: a step that sends or pays, while the person's permission is Ask me
+  first or Show me first. Under Auto and Run everything nothing is promised.
+- **A question's choices** show on the bar at once, to press or to say. What comes after a colon in a choice is a line under
+  it. While a question is open, what is said is its answer, and nothing else waits. Signing in stays in the conversation.
+- **Permission questions keep their card**, and come before the steps.
+- The bar's own row stays at its height: the card opens up from it in Mobius, and down from it over other programs, where
+  the bar is at the top. Escape, or a second press, closes it. On the floating Mobius the thread is right below, so there is none.
+- On the Desk, which has a bar of its own at the foot, Live's bar stands above it.
+
+Not yet: choices drawn in the work itself (a time in the week you have open), and controls for what is in hand.
 
 ## How it moves
 

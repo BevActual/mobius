@@ -24,6 +24,8 @@
 }
 .live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; color: var(--ink); }
 .live-bar > :not(.live-glass) { position: relative; }
+/* On the Desk its own bar is at the foot: Live's stands above it. */
+:root:has(.dk:not([data-empty]) > .dk-bar) .live-bar { bottom: 114px; }
 /* The glass is a layer of its own under what the bar says, so it can change shape without squeezing the words
    (live-flow.ts). */
 .live-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); box-shadow: var(--live-edge), var(--live-lift); }
@@ -67,6 +69,43 @@
 .live-bar-icon:hover, .live-bar-word:hover { background: var(--live-hover); }
 .live-bar-word[data-main]:hover { background: color-mix(in srgb, var(--ink) 86%, var(--raised)); }
 .live-bar-icon:focus-visible, .live-bar-word:focus-visible, .live-bar-mark:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Open: the job's steps, or the choices of a question, with the bar's own row under them and never moved. Over other
+   programs the bar hangs from the top of the screen, so there they come under it. */
+.live-bar-text:has(> .live-bar-opens) { position: relative; }
+.live-bar-opens { position: absolute; inset: -9px -10px -9px -6px; padding: 0; border: 0; border-radius: 18px; background: none; cursor: pointer; }
+.live-bar-opens:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.live-bar-opens:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.live-bar[data-open] { flex-wrap: wrap; width: min(520px, calc(100vw - 32px)); --live-glass: color-mix(in srgb, var(--raised) 80%, transparent); }
+.live-bar[data-open] .live-bar-text { flex-basis: 0; flex-wrap: nowrap; }
+.live-bar[data-open] .live-bar-says { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* `order` changes what is painted first too: without a place of its own it would lie under the glass. */
+.live-more { order: -1; z-index: 1; flex: 1 0 100%; box-sizing: border-box; min-width: 0; max-height: min(360px, calc(100vh - 140px)); margin: 0; padding: 9px 8px 2px; overflow-y: auto; font-size: var(--fs-md, 14px); line-height: 1.35; }
+.live-window .live-more { order: 1; padding: 0 8px 8px; }
+.live-steps { list-style: none; }
+.live-steps > li { display: flex; align-items: center; gap: 10px; min-height: 32px; color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.live-steps > li > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--success); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.live-steps > li > svg circle { fill: none; stroke: color-mix(in srgb, var(--ink) 40%, transparent); stroke-width: 1.5; }
+.live-steps > li[data-state="failed"] > svg { stroke: var(--danger); }
+.live-steps > li[data-state="now"] { color: var(--ink); font-weight: var(--fw-semibold, 600); }
+.live-steps > li[data-state="now"] > svg circle { fill: var(--ink); stroke: none; }
+.live-steps > li[data-state="more"] { min-height: 26px; padding-left: 28px; font-size: var(--fs-sm); }
+.live-steps p { flex: 1 1 auto; min-width: 0; margin: 0; padding: 4px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.live-steps em { flex: none; font-size: var(--fs-sm); font-style: normal; }
+.live-using { flex: none; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 46%; height: 28px; padding: 0 11px; border: 0; border-radius: 14px; background: var(--live-fill); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium, 500); }
+.live-using:has(> svg) { padding-left: 6px; }
+.live-using > svg { flex: none; width: 18px; height: 18px; }
+.live-using > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.live-using { cursor: pointer; }
+.live-choose { display: grid; gap: 8px; padding-bottom: 6px; }
+.live-choose-what { margin: 3px 0 2px; font-size: var(--fs-lg); font-weight: var(--fw-semibold, 600); line-height: 1.3; overflow-wrap: anywhere; }
+.live-choose > button { display: grid; gap: 2px; padding: 11px 15px; border: 0; border-radius: 16px; background: var(--live-fill); color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.live-choose > button > b { font-weight: var(--fw-semibold, 600); }
+.live-choose > button > span { color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--fs-sm); }
+button.live-using:hover, .live-choose > button:hover { background: var(--live-hover); }
+button.live-using:focus-visible, .live-choose > button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* On the card the thread is right below, with all of it. */
+.float-live :is(.live-bar-opens, .live-more) { display: none; }
 
 /* Asking for an OK: a card. What it wants, what it will send, then two answers of the same size. */
 .live-bar[data-asking] { flex-direction: column; align-items: stretch; gap: 14px; width: min(420px, calc(100vw - 32px)); padding: 16px; border-radius: 28px; --live-glass: color-mix(in srgb, var(--raised) 78%, transparent); }
