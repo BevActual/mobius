@@ -1360,6 +1360,7 @@ impl Bridge {
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
             ("backup", _) => self.backup_calls(method, args),
+            ("taken", _) => self.space_calls(method),
             ("maps", _) => self.maps_calls(namespace, method, args),
             ("health", _) => self.health_calls(namespace, method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),

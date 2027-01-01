@@ -13,6 +13,7 @@ export function settingsCalls(): SettingsBridge {
     settingsByMobius: {
       onChanged: (listener) => on<SettingByMobius[]>('mobius:settings-changed-by-mobius', listener),
     },
+    taken: { look: () => call('taken', 'look', [], () => null) },
     backup: {
       state: () => call('backup', 'state', [], () => NO_BACKUP),
       choose: () => call('backup', 'choose', [], () => NO_BACKUP),

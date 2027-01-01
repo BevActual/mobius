@@ -3,6 +3,7 @@ import { MobiusMark } from '../common/basics/MobiusMark';
 import { Segmented, Select, useKeyboardClaim } from '../ui';
 import { Websites } from './Websites';
 import { BackupEverything } from './BackupEverything';
+import { TakesSpace } from './TakesSpace';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { Instructions } from './Instructions';
 import { ModelsHere } from './ModelsHere';
@@ -1432,7 +1433,7 @@ const isStayAwake = (v: string): v is StayAwake => STAY_AWAKE_CHOICES.some((c) =
 const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
 const isClock = (v: string): v is ClockChoice => CLOCK_CHOICES.some((c) => c.value === v);
 
-export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
+export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences, onGo }: SectionProps) {
   const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => setSteps(String(settings?.maxSteps ?? 500)), [settings?.maxSteps]);
@@ -1445,6 +1446,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   };
   if (subpage === 'other-apps') return <OtherApps subpage={subpage} highlight={highlight} />;
   if (subpage === 'profiles') return <ProfilesPane subpage={subpage} highlight={highlight} />;
+  if (subpage === 'space') return <TakesSpace highlight={highlight} onGo={onGo} />;
   if (subpage === 'everything') return <BackupEverything highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'backup') return <BackupPane subpage={subpage} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'desktop') {

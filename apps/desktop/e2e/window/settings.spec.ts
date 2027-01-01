@@ -1113,3 +1113,33 @@ test('everything is backed up to a folder, and Mobius goes back to it', async ()
   await page().getByRole('button', { name: 'Choose…' }).click();
   await expect(dialog().getByRole('radio')).toHaveCount(2);
 });
+
+test('what takes space is counted, and the largest files can go', async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-space-'));
+  const work = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(work, 'recordings'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'recordings', 'Long talk.wav'), Buffer.alloc(3_000_000));
+  fs.writeFileSync(path.join(work, 'recordings', 'Short talk.wav'), Buffer.alloc(1_000_000));
+  await start([], userData);
+  await openSettings();
+  await go('Storage and backup');
+  const media = page().getByRole('region', { name: 'Recordings and renders' });
+  await expect(media).toContainText('4.0 MB');
+  await expect(page().getByText(/ used, .* free$/)).toBeVisible();
+  await media.getByRole('button', { name: 'Show largest' }).click();
+  const list = shell().getByRole('dialog', { name: 'Your largest recordings and renders' });
+  await expect(list.locator('.space-name')).toHaveText(['Long talk.wav', 'Short talk.wav']);
+  await list.getByRole('button', { name: 'Move Long talk.wav to the Trash' }).click();
+  await expect(list).toContainText('In the Trash');
+  await list.getByRole('button', { name: 'Put back Long talk.wav' }).click();
+  await list.getByRole('button', { name: 'Move Long talk.wav to the Trash' }).click();
+  await expect(list).toContainText('In the Trash');
+  await list.getByRole('button', { name: 'Done' }).click();
+  await expect(media).toContainText('1.0 MB');
+  const trash = page().getByRole('region', { name: 'Trash', exact: true });
+  await expect(trash).toContainText('3.0 MB');
+  await trash.getByRole('button', { name: 'Empty…' }).click();
+  await shell().getByRole('dialog', { name: 'Empty the Trash?' }).getByRole('button', { name: 'Empty the Trash' }).click();
+  await expect(trash).toContainText('0 B');
+  expect(fs.existsSync(path.join(work, 'recordings', 'Long talk.wav'))).toBe(false);
+});

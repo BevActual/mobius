@@ -38,7 +38,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
 | **Apps** | The icons of the apps you added. Each opens its own page: its options, its accounts, and what Mobius may do in it. Bookmarks, privacy, downloads and sites are on **Browser**'s. Leads to the **Store** | [Apps](../apps/README.md) |
 | **Computers and phones** | Keep your computers in step, connecting a phone, a Mobius server, your team, shared folders | [Sync and teams](sync-and-teams.md) |
-| **Storage and backup** | A backup of everything and the way back from it, a file of your settings, and Reset to defaults | [Back up everything](#back-up-everything) |
+| **Storage and backup** | What takes space, a backup of everything and the way back from it, a file of your settings, and Reset to defaults | [Back up everything](#back-up-everything) |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
 | **About** | Software update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
@@ -120,6 +120,17 @@ Costs are **estimates** from OpenRouter's public price list, refreshed at most o
 nothing and show **Free**. Calls through a plan you signed in to (Claude, ChatGPT, Copilot) count against that plan, so
 they show **Plan** rather than a price; a model with no known price shows **—**. Your gateway's own bill is the final
 word. Nothing on this page leaves your computer.
+
+## What takes space
+
+**Settings › Storage and backup › What takes space** shows how much of your disk Mobius uses and for what: models on this
+computer, your files, recordings and renders, web pages, the Trash, and threads with earlier versions of files. It counts when
+you open the page. It counts the profile you are in and the models all profiles share.
+
+- **Show largest** lists the 20 largest files of a kind. Show one in its folder, or move it to the Trash.
+- A file in the Trash takes space until you press **Empty…**, which deletes it for good.
+- **Clear** removes copies of web pages. You stay signed in to websites, and they open a little slower the first time.
+- Models are removed on their own page, which **Manage** opens.
 
 ## Back up everything
 

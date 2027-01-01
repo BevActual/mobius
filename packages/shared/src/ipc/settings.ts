@@ -383,6 +383,10 @@ export interface BackupState {
 }
 export interface BackupMade { id: string; made: number; version: string; files: number; bytes: number; root: string; computer: string }
 
+/** What Mobius keeps on the disk, in bytes, and the largest files in two of the groups (their path in Files). */
+export interface SpaceTaken { used: number; free: number | null; models: number; files: number; media: number; web: number; trash: number; other: number; largestFiles: LargeFile[]; largestMedia: LargeFile[] }
+export interface LargeFile { path: string; bytes: number }
+
 export interface SettingsBridge {
   appearance: {
     get(): Promise<AppearanceSettings>;
@@ -393,6 +397,8 @@ export interface SettingsBridge {
   settingsByMobius?: {
     onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
   };
+  /** What takes space on this computer's disk. Counted when asked, which takes a moment with many files. */
+  taken?: { look(): Promise<SpaceTaken | null> };
   /** Backing up everything, and going back to a backup (crates/mobius-save/src/backup.rs). */
   backup?: {
     state(): Promise<BackupState>;

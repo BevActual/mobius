@@ -307,6 +307,14 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'What Mobius keeps on this computer, and a copy of it somewhere safe.',
     keywords: ['disk', 'space', 'backup', 'sync and backup'],
     subpages: [
+      { id: 'space', label: 'What takes space', rows: [
+        row('space-models', 'Models on this computer', 'How much of the disk the downloaded models take.', 'disk', 'size', 'free up space', 'full', 'download'),
+        row('space-files', 'Your files', 'How much of the disk your files take, and the largest of them.', 'disk', 'size', 'free up space', 'largest', 'big files'),
+        row('space-media', 'Recordings and renders', 'How much of the disk recordings, music and films take, and the largest of them.', 'disk', 'size', 'free up space', 'largest', 'video', 'audio'),
+        row('space-web', 'Web pages and previews', 'Kept so pages open quickly. After clearing it you are still signed in.', 'disk', 'cache', 'clear cache', 'free up space'),
+        row('space-trash', 'Trash', 'How much of the disk deleted files still take, and emptying it.', 'disk', 'empty trash', 'deleted', 'free up space'),
+        row('space-other', 'Threads and earlier versions', 'How much of the disk threads, mail and earlier versions of files take.', 'disk', 'history', 'checkpoints', 'database'),
+      ] },
       { id: 'everything', label: 'Backup', rows: [
         row('back-up-all', 'Back up everything', 'Files, threads, accounts\u2019 settings and what Mobius remembers, every night or every week. Never passwords or keys.', 'backup', 'back up', 'copy', 'nightly', 'safe', 'lost', 'disk'),
         row('back-up-to', 'Where', 'The drive or folder the backup is kept on.', 'backup drive', 'folder', 'external drive', 'usb', 'location'),

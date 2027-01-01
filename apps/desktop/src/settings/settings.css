@@ -503,3 +503,24 @@
 .go-back-pc { margin-left: var(--sp-2); color: var(--muted); }
 .go-back-size { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .settings-page .field-inline { gap: var(--sp-2); }
+
+/* What takes space: one bar, and a row for each kind in its colour. */
+.settings-page .settings-card .srow.space-taken { display: block; }
+.space-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; background: var(--field); overflow: hidden; }
+.space-bar i { min-width: 3px; flex: 0 1 0; }
+.space-taken .srow-text { margin: var(--sp-2) 0 0; }
+.space-dot { width: 10px; height: 10px; border-radius: 50%; }
+:is(.space-bar i, .space-dot)[data-kind='models'] { background: var(--app-cad); }
+:is(.space-bar i, .space-dot)[data-kind='files'] { background: var(--app-docs); }
+:is(.space-bar i, .space-dot)[data-kind='media'] { background: var(--app-tasks); }
+:is(.space-bar i, .space-dot)[data-kind='web'] { background: var(--app-browser); }
+:is(.space-bar i, .space-dot)[data-kind='trash'] { background: var(--app-slides); }
+:is(.space-bar i, .space-dot)[data-kind='other'] { background: var(--c-stone); }
+.space-size { color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.space-files { list-style: none; max-height: 380px; margin: 0; padding: 0; overflow: auto; }
+.space-files li { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; }
+.space-files li + li { border-top: 1px solid var(--line); }
+.space-file { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.space-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
+.space-where { color: var(--muted); font-size: var(--fs-sm); }
+.space-files [data-gone] .space-name { color: var(--muted); }
