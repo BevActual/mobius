@@ -1,19 +1,28 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ServerJobsList, useServerJobs } from '../../mobius/server-jobs';
-import { MAIN_BOT_ID, MAX_BOT_INSTRUCTIONS, MAX_BOT_NAME, MAX_MAIL_FROM, botOfConversation, type Bot, type BotDraft, type BotResult, type ConversationInfo, type ScheduleInfo } from '@mobius/shared';
+import { MAIN_BOT_ID, MAX_BOT_INSTRUCTIONS, MAX_BOT_NAME, MAX_MAIL_FROM, botOfConversation, type Bot, type BotDraft, type BotResult, type ConversationInfo, type ScheduleInfo, type WatchInfo } from '@mobius/shared';
 import { describeWhen } from '../../settings/Schedules';
 import { relativeTime } from '../../common/time/relative-time';
 import { dateTimeLabel } from '../../common/time/dates';
 import './activity.css';
 import { agentSchedules, mayTouch, modelChoices } from './bot-view';
 import { loadApply, permissionOf } from '../../mobius/chat-mode';
-import { DotCharacter, Segmented, TimeField, type CharacterState } from '../../ui';
+import { DotCharacter, Segmented, Select, TimeField, type CharacterState } from '../../ui';
+import { going, useWatches } from '../../common/watch/watches';
+import { isoDay } from '../../common/time/calendar-view';
 import { usePreferences } from '../../common/basics/usePreferences';
 import './agents.css';
 
-const STARTS = [{ value: 'ask', label: 'When you ask' }, { value: 'schedule', label: 'On a schedule' }, { value: 'mail', label: 'When mail comes' }] as const;
+const STARTS = [{ value: 'ask', label: 'When you ask' }, { value: 'schedule', label: 'On a schedule' }, { value: 'mail', label: 'When mail comes' }, { value: 'watch', label: 'When something happens' }] as const;
 type Starts = (typeof STARTS)[number]['value'];
 const DAYS = [{ value: 'weekdays', label: 'Weekdays' }, { value: 'daily', label: 'Every day' }] as const;
+/** What else an agent can start on, each with the one thing it needs to know. */
+const HAPPENS = [
+  { value: 'file', label: 'A file arrives in a folder', ask: 'Folder', hint: 'Downloads', made: (v: string) => ({ kind: 'file', folder: v, title: `A file arrives in ${v}` }) },
+  { value: 'page', label: 'A web page changes', ask: 'Address', hint: 'https://', made: (v: string) => ({ kind: 'page', url: /^https?:/i.test(v) ? v : `https://${v}`, title: `${v.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]} changes` }) },
+  { value: 'row', label: 'A row is added to a workbook', ask: 'Workbook', hint: 'Orders', made: (v: string) => ({ kind: 'row', workbook: v, title: `A row is added to ${v}` }) },
+  { value: 'event', label: 'A meeting ends', ask: 'Words in its name', hint: 'Client call', made: (v: string) => ({ kind: 'event', about: v, after: true, title: `${v} ends` }) },
+] as const;
 /** A schedule's "HH:MM" as minutes since midnight, and back. */
 const minutesOfClock = (clock: string): number | null => { const m = /^(\d{1,2}):(\d{2})$/.exec(clock); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const clockOfMinutes = (minutes: number): string => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
@@ -61,18 +70,27 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
   const [starts, setStarts] = useState<Starts>(initial.mailFrom ? 'mail' : 'ask');
   const [time, setTime] = useState('08:00');
   const [days, setDays] = useState<'weekdays' | 'daily'>('weekdays');
+  const [happens, setHappens] = useState<(typeof HAPPENS)[number]['value']>('file'), [thing, setThing] = useState('');
+  const on = HAPPENS.find((h) => h.value === happens)!;
+  const made = useRef<Bot | null>(null);
   const preferences = usePreferences();
   const models = useModelNames();
   const canSchedule = submitLabel === 'Create' && window.mobius.schedules !== undefined;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
-    const saved = await onSubmit({ ...draft, mailFrom: starts === 'mail' ? (draft.mailFrom ?? '').trim() : '' });
+    // One that was made while what starts it could not be: trying again makes no second one.
+    const saved = made.current ? { ok: true as const, bot: made.current } : await onSubmit({ ...draft, mailFrom: starts === 'mail' ? (draft.mailFrom ?? '').trim() : '' });
     if (!saved.ok) { setProblem(saved.error); setSaving(false); return; }
+    if (canSchedule) made.current = saved.bot;
     if (canSchedule && starts === 'schedule') {
       // The schedule runs as this agent: its instructions and model.
-      const made = await window.mobius.schedules!.add({ title: draft.name.trim(), prompt: draft.instructions.trim() || draft.name.trim(), time, days: days === 'daily' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5], enabled: true, bot: saved.bot.id }).catch(() => null);
-      if (!made || !made.ok) { setProblem(made && !made.ok ? made.error : 'The agent was made, but its schedule was not.'); setSaving(false); return; }
+      const set = await window.mobius.schedules!.add({ title: draft.name.trim(), prompt: draft.instructions.trim() || draft.name.trim(), time, days: days === 'daily' ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5], enabled: true, bot: saved.bot.id }).catch(() => null);
+      if (!set || !set.ok) { setProblem(set && !set.ok ? set.error : 'The agent was made, but its schedule was not.'); setSaving(false); return; }
+    }
+    if (canSchedule && starts === 'watch') {
+      const set = await window.mobius.watches!.add({ ...on.made(thing.trim()), each_time: true, until: isoDay(new Date(Date.now() + 365 * 86_400_000)), then: draft.instructions.trim() || draft.name.trim(), bot: saved.bot.id }).catch(() => null);
+      if (!set?.ok) { setProblem(`The agent was made, but it can’t start on that: ${set?.error ?? 'it could not be looked at.'}`); setSaving(false); return; }
     }
     setSaving(false);
     onSaved(saved.bot);
@@ -88,7 +106,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
       {(
         <div className="botform-starts" role="group" aria-label="How it starts">
           <span className="botform-label">How it starts</span>
-          <Segmented label="How it starts" value={starts} choices={canSchedule || starts === 'schedule' ? STARTS : STARTS.filter((c) => c.value !== 'schedule')} onChange={setStarts} />
+          <Segmented label="How it starts" value={starts} choices={canSchedule || starts === 'schedule' ? STARTS : STARTS.filter((c) => c.value !== 'schedule' && c.value !== 'watch')} onChange={setStarts} />
           {starts !== 'ask' && <span className="botform-hint">It still starts whenever you ask, too.</span>}
           {starts === 'mail' && (
             <label className="botform-when">From
@@ -96,6 +114,13 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
             </label>
           )}
           {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you on the Desk, and it never sends anything without asking.</span>}
+          {starts === 'watch' && (
+            <span className="botform-when">
+              <Select label="What happens" hideLabel value={happens} choices={HAPPENS.map(({ value, label }) => ({ value, label }))} onChange={(v) => setHappens(v as typeof happens)} />
+              <input type="text" aria-label={on.ask} value={thing} maxLength={300} spellCheck={false} placeholder={on.hint} onChange={(e) => setThing(e.target.value)} />
+            </span>
+          )}
+          {starts === 'watch' && <span className="botform-hint">What it changes waits for you on the Desk, and it never sends anything without asking. For anything else, ask it in a thread: “when this happens, do that”.</span>}
           {starts === 'schedule' && (
             <span className="botform-when">
               <Segmented label="Which days" value={days} choices={DAYS} onChange={setDays} />
@@ -110,7 +135,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
       {problem && <span className="field-error" role="alert">{problem}</span>}
       <span className="botform-actions">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn primary" disabled={saving || draft.name.trim() === '' || (starts === 'mail' && (draft.mailFrom ?? '').trim() === '')}>{submitLabel}</button>
+        <button type="submit" className="btn primary" disabled={saving || draft.name.trim() === '' || (starts === 'mail' && (draft.mailFrom ?? '').trim() === '') || (starts === 'watch' && thing.trim() === '')}>{submitLabel}</button>
       </span>
     </form>
   );
@@ -133,12 +158,13 @@ interface Props {
 }
 
 /** When an agent runs, in words, for the toolbar's grey line and the When it runs section. */
-export function agentWhen(bot: { id: string; name: string; mailFrom?: string }, schedules: readonly ScheduleInfo[]): string {
+export function agentWhen(bot: { id: string; name: string; mailFrom?: string }, schedules: readonly ScheduleInfo[], watches: readonly WatchInfo[] = []): string {
   if (bot.id === MAIN_BOT_ID) return 'When you ask';
   const runs = agentSchedules(bot, schedules);
   const parts = [
     ...runs.map((s) => `${describeWhen(s.days, s.time).replace(/^(Every day|Weekdays|Weekends)/, (m) => m.toLowerCase())}${s.enabled ? '' : ' (off)'}`),
     ...(bot.mailFrom ? [`when mail comes from ${bot.mailFrom}`] : []),
+    ...going(watches).filter((w) => w.bot === bot.id).map((w) => `when this happens: ${w.title}${w.state === 'paused' ? ' (paused)' : ''}`),
   ];
   return parts.length === 0 ? 'When you ask' : `When you ask, and ${parts.join('; ')}`;
 }
@@ -193,7 +219,7 @@ function Part({ title, action, children, label }: { title: string; action?: Reac
  */
 export function AgentPage({ view, bots, loading = false, conversations, onShow, onCreate, onUpdate, onNewSession, onOpenSession, onOpenSafety, onOpenSchedules }: Props) {
   const preferences = usePreferences();
-  const schedules = useSchedules();
+  const schedules = useSchedules(), { watches } = useWatches();
   // Jobs sent to the person's runner, shown on Mobius's own page.
   const serverJobs = useServerJobs();
   if (view.kind === 'new') {
@@ -244,7 +270,7 @@ export function AgentPage({ view, bots, loading = false, conversations, onShow, 
         <p className="agent-meta">{bot.model ? `Uses ${bot.model}` : 'Uses the model in settings'}{main ? '. Built in.' : ''}</p>
       </Part>
       <Part title="When it runs" action={runs.length > 0 && onOpenSchedules && <button type="button" className="link-btn" onClick={onOpenSchedules}>Schedules</button>}>
-        <p className="agent-text agent-when">{agentWhen(bot, schedules)}</p>
+        <p className="agent-text agent-when">{agentWhen(bot, schedules, watches)}</p>
       </Part>
       <Part title="What it can use" action={onOpenSafety && <button type="button" className="quiet-btn agent-go" onClick={onOpenSafety}>What Mobius can do<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg></button>}>
         <p className="agent-text">{mayTouch(preferences.value.appAccess, permissionOf(preferences.value.approvalMode, loadApply()).name)}</p>

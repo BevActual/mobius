@@ -228,7 +228,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const openTargetNow = useRef(openTarget);
   openTargetNow.current = openTarget;
   // An app's notice was clicked: what it is about opens, in the main window.
-  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => { later.current.closeSettings(); openTargetNow.current(open as HubTarget); })), []);
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => { later.current.closeSettings(); if ('told' in open) return; openTargetNow.current(open as HubTarget); })), []);
   // Save to PDFs from Docs, Notes, Sheets or Slides: the PDF it made opens in the PDF app.
   useEffect(() => {
     const on = (e: Event) => {

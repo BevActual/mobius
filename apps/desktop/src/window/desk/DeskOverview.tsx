@@ -17,9 +17,12 @@ import { BriefPlay } from '../../apps/home/BriefPlay';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
 import { Few } from './DeskFew';
+import { MobiusMark } from '../../common/basics/MobiusMark';
+import { going, useWatches } from '../../common/watch/watches';
 import { useGlide } from './desk-glide';
 import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
+import { WATCHING } from '../../common/watch/open-told';
 import type { DeskNeeds } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
 
@@ -83,6 +86,8 @@ export function DeskOverview({ w, space, needs, carry, made, kept, add, open, on
   useGlide(page, space);
   // The row that was acted on has gone: the keys go on from the first that waits.
   const next = () => setTimeout(() => { if (document.activeElement === document.body) (page.current?.querySelector<HTMLElement>('.dk-need-open') ?? document.querySelector<HTMLElement>('.dk-field input'))?.focus(); }, 0);
+
+  const watching = going(useWatches().watches);
 
   const showing = (e: { calendar: string }) => !calendar.hidden.has(e.calendar);
   const events = space ? [] : restOfToday(calendar.events.filter(showing), now).filter((e) => !needs.invited.has(`invite:${e.id}:${e.start}`));
@@ -154,6 +159,10 @@ export function DeskOverview({ w, space, needs, carry, made, kept, add, open, on
       <section className="dk-panel dk-day" data-glide="day" data-fades data-wide={!mobius || undefined} aria-label={space ? 'Coming up' : 'Today'}>
         <h2>{space ? 'Coming up' : 'Today'}</h2>
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
+        {!space && watching.length > 0 && <button type="button" className="dk-watching" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(WATCHING))}>
+          <MobiusMark size={20} className="dk-mark" /><b>Watching for {watching.length === 1 ? '1 thing' : `${watching.length} things`}</b>{watching.some((x) => x.trouble && x.state === 'on') && <span>One can’t be seen</span>}
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.500 4.500 4.500L6 12.500" /></svg>
+        </button>}
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
       {line && <DeskWidgets w={w} space={space} widgets={kept} add={add} room={spot ? 3 : 4} needs={needs} onSay={onSay} onAbout={onAbout} now={now} />}

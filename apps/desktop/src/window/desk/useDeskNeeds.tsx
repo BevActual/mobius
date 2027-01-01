@@ -13,6 +13,9 @@ import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../
 import { undoSendMs } from '../../apps/mail/mail-prefs';
 import { splitBody } from '../../apps/mail/mail-body';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
+import { useWatches } from '../../common/watch/watches';
+import { openTold, WATCHING } from '../../common/watch/open-told';
+import { appForFile } from '../../common/between/open-file';
 import { doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
 import { smartView } from '../../common/time/tasks-view';
@@ -72,6 +75,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const { ready } = useForesightState();
   const follow = useFollowUps();
   const jobs = useServerJobs();
+  const { told } = useWatches();
   const [undo, setUndo] = useState<DeskUndo | null>(null);
   useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), undo.ms ?? UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
   const away = useAway();
@@ -217,6 +221,15 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     return { key: `account:${app}:${a.id}`, app, title: `Connect ${a.name} again`, line: 'It can’t be signed in to, so nothing new comes in', verb: 'Connect', open, act: open, more: [] };
   }));
 
+  // ---- What the person asked to be told of, newest first. It is read once it was opened.
+  const toldNeed = (t: typeof told[number]): Need => {
+    const api = window.mobius.watches, page = t.open?.url, file = t.open?.file;
+    const read = () => api?.read(t.id).catch(() => undefined);
+    const open = () => void openTold(t, w);
+    return { key: `told:${t.id}`, at: t.at, app: t.app as AppId, title: t.title, line: t.line || whenLabel(new Date(t.at), now), verb: t.blind ? 'Look' : t.open?.from ? 'Write' : file && !file.startsWith('files/') && !appForFile(file) ? 'Show' : 'Open', open, act: open,
+      more: [...(file && !file.startsWith('files/') ? [{ label: 'Show in its folder', run: () => void api?.show(t.id) }] : []), ...(page || !t.blind ? [{ label: 'What Mobius watches for', run: () => { window.dispatchEvent(new Event(WATCHING)); } }] : []), { label: 'Put away', separated: true, run: () => void read() }] };
+  };
+
   const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
   const setup: Need[] = space ? [] : [
@@ -237,6 +250,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
         verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
         more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void no() }] : [] };
     }),
+    ...(space ? [] : [...told].reverse()).map(toldNeed),
     ...lockedOut,
     ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
     ...(foresight ? ready.map(readyNeed) : []),
@@ -264,7 +278,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + lines.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + lockedOut.length + lines.length + all.length);
 
   // The row that was open has gone: come back by Undo, it is a row again.
   const gone = opened !== null && ![...needs, ...aways].some((n) => n.key === opened.key);

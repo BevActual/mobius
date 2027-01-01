@@ -1,4 +1,6 @@
 // The main window, part 15: what the apps ask Mobius for, meetings to record, and reminders.
+import { openToldNotice } from '../common/watch/open-told';
+import { useToldToast } from '../common/watch/watches';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { conversationIdFor, isNotesFailure, MAIN_BOT_ID, withSteps, type ContextItem, MAX_CONTEXT_ITEM_CHARS, type MailContent, type CalendarEvent } from '@mobius/shared';
 import { meetingNote, MEETINGS_NOTEBOOK } from '../apps/notes/note-insert';
@@ -253,6 +255,13 @@ export function useRequests(w: WithMenus) {
     const timer = window.setTimeout(() => setAlerting(null), OFFER_SHOWN_MS);
     return () => window.clearTimeout(timer);
   }, [alerting]);
+  // What Mobius was asked to watch for happened while the window is in front: said here, and kept under Needs you.
+  useToldToast(setToast, !WORK_WINDOW);
+  const toldWays = useRef(w);
+  toldWays.current = w;
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.notices?.onOpen((open) => {
+    if ('told' in open) void openToldNotice(String(open.told), toldWays.current, () => toldWays.current.openTarget({ app: 'open', id: 'agent' }));
+  })), []);
   useNoteTicks(notes, tasks, !WORK_WINDOW);
   const onNoteSelection = (action: SelectionAction, text: string) => {
     const page = notes.page;

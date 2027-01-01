@@ -290,7 +290,7 @@ async function desk(api: AppsApi, space: unknown, waits: { items: PhoneItem[]; c
   ].sort((a, b) => b.at - a.at).slice(0, here ? 20 : 8);
   // One app that can't answer leaves out its own rows, not the Desk.
   const [asks, day] = here ? [[], []] : await Promise.all([needsAnswer(api, drafted).catch(() => []), today(api).catch(() => [])]);
-  const items = here ? waits.items.filter((i) => i.key.startsWith('chat:') && here.threads.includes(i.key.slice(5))) : [...waits.items, ...asks];
+  const items = here ? waits.items.filter((i) => i.key.startsWith('chat:') && here.threads.includes(i.key.slice(5))) : [...waits.items, ...asks.filter((a) => !waits.items.some((i) => i.key === a.key))];
   return { items, today: day, carry, chats, spaces: spaces.filter((p) => p.status !== 'completed' && p.status !== 'canceled').map((p) => ({ id: p.id, name: p.name })) };
 }
 
