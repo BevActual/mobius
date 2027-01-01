@@ -8,6 +8,7 @@ import { isCount, isModelName, isObject, isString } from './checks';
 import type { NoticeApp } from './settings';
 import { parseFallback, type FallbackRequest } from './models';
 import type { NotesFailure } from './notes';
+import type { DbTurnChange } from './sheets';
 
 /** A folder shared through a Mobius server: by this person (`owner`) or with them. */
 export interface SharedFolder {
@@ -361,6 +362,8 @@ export interface AgentBridge {
     before(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** A file as the last turn left it: `text` is null when the turn deleted it. Refused while the turn runs. */
     after?(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
+    /** What the last turn changed inside a database: its tables, columns and rows. Refused when it can't be compared. */
+    database?(conversation: string, path: string): Promise<DbTurnChange | AgentFailure>;
     /** Every turn of the conversation, newest first, with what each changed between its start and its end. */
     turns(conversation: string): Promise<{ ok: true; turns: TurnRecord[] } | AgentFailure>;
     /** A file as it was before one turn (`start` names it); `text` is null when that turn made it. */

@@ -2038,6 +2038,10 @@ fn a_change_made_the_moment_a_turn_ends_is_not_the_turns() {
     // At once, as someone already at the keyboard does.
     call(&b, "databases", "query", json!(["Data", "UPDATE hotels SET Price = 250 WHERE Name = 'Amora'"]));
     assert!(price("Amora").contains("250"), "{}", price("Amora"));
+    // What the bar says and the marks show is the turn's change, not the person's after it.
+    let said = call(&b, "changes", "database", json!(["c-1", "databases/Data.sqlite"]));
+    assert_eq!(said["tables"][0]["changed"], json!({ "count": 1, "name": "Memmo", "cells": { "1": ["Price"] } }), "{said}");
+    assert_eq!(call(&b, "changes", "database", json!(["c-1", "databases/Other.sqlite"]))["ok"], false);
     let undone = call(&b, "changes", "undoFile", json!(["c-1", "databases/Data.sqlite"]));
     assert_eq!((undone["ok"].clone(), undone["later"].clone()), (json!(false), json!(true)), "{undone}, {:?}", std::fs::read_dir(ws.join("databases")).unwrap().flatten().map(|f| f.file_name()).collect::<Vec<_>>());
     assert!(price("Amora").contains("250") && price("Memmo").contains("999"));

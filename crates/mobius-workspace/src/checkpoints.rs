@@ -977,6 +977,16 @@ impl Checkpoints {
         let (folder, id) = self.prepare(folder)?;
         Ok(self.git(&folder, &id, &["cat-file", "blob", blob_of(version)]).ok())
     }
+
+    /// The bytes of one version of a file, for what is not text (a database); `None` when the store does not have it.
+    pub fn version_bytes(&self, folder: &Path, version: &str) -> Result<Option<Vec<u8>>, Error> {
+        let _one = one_at_a_time();
+        if !is_version(version) {
+            return Err(Error::BadInput("That is not a version of a file.".into()));
+        }
+        let (folder, id) = self.prepare(folder)?;
+        Ok(self.git_bytes(&folder, &self.store.join("indexes").join(id), &["cat-file", "blob", blob_of(version)], None).ok())
+    }
 }
 
 /// A file with its version before and after: a version is the file's mode and its blob in the store, `None` where the

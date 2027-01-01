@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { deskFrom, launch, removeTestData, resizeWindow, runTool, startFixture, type Fixture, type Launched } from '../../harness';
-import { startModel, type ModelFixture } from '../../model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from '../../model-fixture';
 
 /** Database with the Desk on: the rows, the chosen one beside them, and one field at the foot that finds in words. */
 let fixture: Fixture;
@@ -349,4 +349,37 @@ test('a pick list is filled in on the way with Tab, and a sorted table stays put
   await expect(last).toContainText('Harlow Steel');
   await expect(last).toContainText('Ordered');
   await expect(grid.getByRole('row').nth(1)).toContainText('Brake line');
+});
+
+test('Mobius’s change says which row and table, and marks them until it is kept', async () => {
+  await model.close();
+  model = await startModel([
+    callsTool('db-execute', { database: 'Data', sql: `INSERT INTO parts (Part, Supplier, Amount, State) VALUES ('Roof rack', 'Veltro', 2, 'Ordered')` }),
+    callsTool('db-execute', { database: 'Data', sql: `UPDATE parts SET Amount = 30 WHERE Part = 'Cell module'` }),
+    says(['Added the roof rack.']),
+  ]);
+  const { shell, page, grid, shot } = await open();
+  const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Add a roof rack from Veltro');
+  await composer.press('Enter');
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  const allow = log.getByRole('group', { name: 'Approval needed: db.execute' }).getByRole('button', { name: 'Allow once' });
+  await allow.click();
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeVisible();
+  await allow.click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Added the roof rack.');
+  const bar = page.getByRole('status').filter({ hasText: 'Mobius added “Roof rack” to parts and changed “Cell module” in parts in its last turn.' });
+  await expect(bar).toBeVisible({ timeout: 15_000 });
+  await expect(grid.locator('tr[data-proposed]')).toHaveCount(1);
+  await expect(grid.locator('tr[data-proposed]')).toContainText('Roof rack');
+  await expect(grid.locator('td[data-proposed]')).toHaveText(['30']);
+  await shot('db-said');
+  await shell.getByRole('radio', { name: 'Board' }).click();
+  await expect(page.locator('.db-card[data-proposed]')).toHaveCount(2);
+  await shot('db-said-board');
+  await shell.getByRole('radio', { name: 'Table' }).click();
+  await page.getByRole('button', { name: 'Keep' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(grid.locator('[data-proposed]')).toHaveCount(0);
+  await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeVisible();
 });

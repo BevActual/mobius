@@ -8,6 +8,7 @@ import { columnsOf, linkWords, Loading, useLinks, type GridLink } from './DbPart
 import { RecordPanel, RowBeside, type ChosenRow, type RecordRow } from './DbRow';
 import { DbTools } from './DbTools';
 import { BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, calendarColumnFor, choiceOf, coverColumnFor, dayOf, laneValuesQuery, monthDays, monthOf, showCell, withDay } from './db-view';
+import { isMarked, useMarks } from './db-changed';
 import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState } from './useDatabases';
 
@@ -36,6 +37,7 @@ function CardFields({ looks, row, fields, links = [] }: { columns: readonly stri
 
 /** Board: the table's rows as cards in lanes, one lane for each value of a column; dragging a card to a lane sets it. */
 export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined }) {
+  const marks = useMarks();
   const [got, setGot] = useState<DbResult | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -106,7 +108,7 @@ export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to:
             <ul className="db-cards">
               {lane.rows.map((i) => (
                 <li key={rowid(i)}>
-                  <button type="button" className="db-card" draggable={!fixed} data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
+                  <button type="button" className="db-card" data-proposed={isMarked(marks, rowid(i)) || undefined} draggable={!fixed} data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
                     onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}
                     onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, row: i }); }}
                     onKeyDown={(e) => { if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row: i }); } }}>
@@ -136,6 +138,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** Gallery: a card to a row, as Airtable's and Notion's galleries: its picture on top, its title and a few fields under it. */
 export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined }) {
+  const marks = useMarks();
   const [got, setGot] = useState<DbResult | null>(null);
   const [covers, setCovers] = useState<{ key: string; urls: Record<string, string> }>({ key: '', urls: {} });
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
@@ -185,7 +188,7 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
             const url = urls[String(rowid(i))];
             return (
               <li key={rowid(i)}>
-                <button type="button" className="db-gallery-card" data-chosen={chosen === rowid(i) || undefined} aria-label={title(i)} onClick={() => setChosen(rowid(i))}>
+                <button type="button" className="db-gallery-card" data-proposed={isMarked(marks, rowid(i)) || undefined} data-chosen={chosen === rowid(i) || undefined} aria-label={title(i)} onClick={() => setChosen(rowid(i))}>
                   {cover && <span className="db-gallery-cover" data-empty={!url || undefined}>{url ? <img src={url} alt="" draggable={false} /> : null}</span>}
                   <span className="db-card-title">{title(i)}</span>
                   <CardFields columns={columns} looks={looks} row={r} fields={extra} links={links} />
@@ -214,6 +217,7 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
  * to another day moves its date there (keeping its time); + on a day adds a row on it.
  */
 export function CalendarView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined }) {
+  const marks = useMarks();
   const [got, setGot] = useState<DbResult | null>(null);
   const [month, setMonth] = useState<{ year: number; month: number } | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -281,7 +285,7 @@ export function CalendarView({ db, onEmail }: { db: DatabasesState; onEmail?: ((
                   <ul className="db-cal-cards">
                     {here.map((i) => (
                       <li key={rowid(i)}>
-                        <button type="button" className="db-cal-card" data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} draggable={!fixed} data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
+                        <button type="button" className="db-cal-card" data-proposed={isMarked(marks, rowid(i)) || undefined} data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} draggable={!fixed} data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
                           onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}>{title(i)}</button>
                       </li>
                     ))}

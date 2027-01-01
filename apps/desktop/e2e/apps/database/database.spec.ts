@@ -148,7 +148,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await log.getByRole('group', { name: 'Approval needed: db.execute' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Changed Memmo to 999.');
   await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('999');
-  await expect(page.getByRole('status').filter({ hasText: 'Mobius changed this database' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Mobius changed “Memmo” in hotels in its last turn.' })).toBeVisible();
   await page.getByRole('button', { name: 'Discard' }).click();
   await sql.press('Control+Enter');
   await expect(grid.getByRole('row', { name: /Memmo/ })).toContainText('260');
