@@ -62,8 +62,7 @@ export function TakesSpace({ highlight, onGo }: { highlight: string | null | und
       </div>
       {KINDS.map(({ kind, title, description }) => (
         <Row key={kind} path={settingPath('storage', 'space', `space-${kind}`)} title={title} {...(description ? { description } : {})} highlight={highlight === `space-${kind}`} icon={<i className="space-dot" data-kind={kind} aria-hidden="true" />}>
-          <span className="space-size">{space ? formatBytes(space[kind]) : ''}</span>
-          {button(kind)}
+          <span className="field-inline"><span className="space-size">{space ? formatBytes(space[kind]) : ''}</span>{button(kind)}</span>
           {problem?.kind === kind && <span className="field-error" role="alert">{problem.text}</span>}
         </Row>
       ))}

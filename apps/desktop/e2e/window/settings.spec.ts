@@ -1154,34 +1154,34 @@ test('Mobius is locked when nobody is there, and opens for the person', async ()
   await go('Privacy');
   await page().getByRole('combobox', { name: 'Lock Mobius when I am away' }).click();
   await shell().getByRole('option', { name: 'After 15 minutes' }).click();
-  const cover = shell().getByRole('dialog', { name: 'Mobius is locked' });
+  const cover = () => shell().getByRole('dialog', { name: 'Mobius is locked' });
   // A film keeps the screen on, so it is not locked then.
   says({ idle: 3600, watching: true, who: 'refused' });
   await shell().waitForTimeout(600);
-  await expect(cover).toHaveCount(0);
+  await expect(cover()).toHaveCount(0);
   says({ idle: 3600, who: 'refused' });
-  await expect(cover).toBeVisible();
+  await expect(cover()).toBeVisible();
   // Nothing under it is reached: not by a shortcut, not by what reads the window out.
   await shell().keyboard.press('Control+k');
   await expect(shell().locator('dialog.launcher[open]')).toHaveCount(0);
   await expect(page()).toHaveCount(0);
-  await cover.getByRole('button', { name: 'Open' }).click();
-  await expect(cover).toContainText('Still locked. Try again.');
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toContainText('Still locked. Try again.');
   // Closing it is no way in.
   await mobius!.close({ keepUserData: true });
-  await start([], userData, { MOBIUS_TEST_AWAY: away });
-  await expect(cover).toBeVisible();
+  mobius = await launch('about:blank', { userData, env: { MOBIUS_TEST_AWAY: away }, openMobius: false });
+  await expect(cover()).toBeVisible();
   says({ idle: 0, who: 'them' });
-  await cover.getByRole('button', { name: 'Open' }).click();
-  await expect(cover).toHaveCount(0);
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toHaveCount(0);
   await shell().keyboard.press('Control+k');
   const find = shell().getByRole('combobox', { name: /Find apps/ });
   await expect(find).toBeVisible();
   // With the launcher open it is covered too, and is there again after.
   await shell().evaluate(() => window.mobius.lock!.now());
-  await expect(cover).toBeVisible();
+  await expect(cover()).toBeVisible();
   await expect(find).toBeHidden();
-  await cover.getByRole('button', { name: 'Open' }).click();
-  await expect(cover).toHaveCount(0);
+  await cover().getByRole('button', { name: 'Open' }).click();
+  await expect(cover()).toHaveCount(0);
   await expect(find).toBeVisible();
 });

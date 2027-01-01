@@ -83,7 +83,7 @@ function Cover({ small }: { small: boolean }) {
       {small ? <button type="button" className="lock-small" disabled={asking} onClick={() => void open()}><MobiusMark size={18} /> Mobius is locked. Open</button> : (
         <>
           <div className="window-stopped-bar" data-tauri-drag-region><WindowButtons /></div>
-          <EmptyState icon={<MobiusMark size={40} />} title="Mobius is locked" line="What it is working on goes on." action={{ label: asking ? 'Asking…' : 'Open', run: () => { if (!asking) void open(); } }} />
+          <EmptyState icon={<MobiusMark size={20} />} title="Mobius is locked" line="What it is working on goes on." action={{ label: asking ? 'Asking…' : 'Open', run: () => { if (!asking) void open(); } }} />
           <p className="lock-said" role="status">{said}</p>
         </>
       )}
