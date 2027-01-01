@@ -966,7 +966,7 @@ pub struct Bridge {
     site_permissions: Mutex<crate::apps::browser::site_permissions::SitePermissions>,
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
     /// What pages ask the person in a box (alert, confirm, prompt, leave this page, sign in), waiting on the strip.
-    page_asks: Mutex<crate::apps::browser::page_asks::PageAsks>,
+    page_asks: Arc<Mutex<crate::apps::browser::page_asks::PageAsks>>,
     /// A web page's right-click menu, shown as Mobius's own.
     page_menus: Mutex<crate::apps::browser::page_menus::PageMenus>,
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
@@ -1096,7 +1096,7 @@ impl Bridge {
             history,
             site_permissions: Mutex::new(crate::apps::browser::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
-            page_asks: Mutex::new(crate::apps::browser::page_asks::PageAsks::new()),
+            page_asks: Arc::new(Mutex::new(crate::apps::browser::page_asks::PageAsks::new())),
             page_menus: Mutex::new(crate::apps::browser::page_menus::PageMenus::new()),
             ad_block: {
                 let settings = crate::apps::browser::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"));
@@ -1654,7 +1654,7 @@ impl Bridge {
                     self.look_at_month();
                     (self.emit)("mobius:usage-changed", json!({}));
                 }
-                if ["appAccess", "computerUse", "websiteUse", "websiteRules"].iter().any(|k| before[k] != value[k]) {
+                if ["appAccess", "computerUse", "websiteUse", "websiteRules", "agentPrivateUrls"].iter().any(|k| before[k] != value[k]) {
                     if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {
                         eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
                     }
