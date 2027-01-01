@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, removeTestData, resizeWindow, startFixture } from '../harness';
+import { launch, openSettings, removeTestData, resizeWindow, showMobius, startFixture } from '../harness';
 import { startModel } from '../model-fixture';
 import { writeSamples } from '../samples';
 
@@ -105,6 +105,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
     await openSettings(shell);
     // The Mobius panel beside a page, on the right.
     await open('Docs', 'docs');
+    if (!(await shell.locator('.dock.right > .chat').isVisible())) await showMobius(shell);
     // Mobius alone at the right edge; Docs' Outline starts hidden in the inspector.
     await expect(shell.locator('.dock.right > .chat')).toBeVisible();
     await both(shell, 'mobius-beside');

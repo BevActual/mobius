@@ -156,6 +156,7 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
       await launched.shell.reload();
       await app.first().waitFor({ timeout: 20_000 });
       await launched.shell.waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 }).catch(() => undefined);
+      if (!LOCAL) await launched.shell.locator('.tab-title').first().waitFor({ timeout: 5_000 }).catch(() => undefined);
     }
   }
   if (options.openMobius !== false && !setupScreens) {
