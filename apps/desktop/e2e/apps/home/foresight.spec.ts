@@ -17,6 +17,8 @@ const more = async (row: string, item: string | RegExp) => { await needs().getBy
 /** What was just done, with its Undo. */
 const said = (text: string | RegExp) => shell().getByRole('region', { name: 'The Desk' }).getByRole('status').filter({ hasText: text });
 
+const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(700); await shell().screenshot({ path: `${process.env.MOBIUS_SCREENS}/needs-${name}.png` }); } };
+
 async function ready() {
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await shell().evaluate(async () => {
@@ -42,16 +44,29 @@ test('what is ready can be changed, discarded and brought back in the person’s
   await ready();
   // Nothing is in Mail until it is kept.
   expect(await drafts()).toEqual([]);
+  const note = needs().getByRole('textbox', { name: NOTE }), words = needs().locator('.dk-look');
+  const top = (await needs().boundingBox())!;
   await needs().getByRole('button', { name: `Read: ${NOTE}` }).click();
-  const card = shell().getByRole('dialog', { name: NOTE });
-  await card.getByRole('textbox', { name: NOTE }).fill('Hello,\n\nPlease put me back on $12.\n\nAna');
-  await card.getByRole('button', { name: 'Discard' }).click();
-  await expect(card).toHaveCount(0);
+  // It opens where it is: the other rows step out, and the panel is no shorter than it was.
+  await expect(words).toBeVisible();
+  await expect(needs().locator('.dk-need')).toHaveCount(1);
+  expect((await needs().boundingBox())!.height).toBeGreaterThanOrEqual(top.height - 1);
+  await shot('open');
+  // Esc puts it back as a row among the others.
+  await shell().keyboard.press('Escape');
+  await expect(words).toHaveCount(0);
+  await expect(needs().locator('.dk-need')).not.toHaveCount(1);
+  await needs().getByRole('button', { name: `Read: ${NOTE}` }).click();
+  await needs().getByRole('button', { name: `Edit: ${NOTE}` }).click();
+  await shot('edit');
+  await note.fill('Hello,\n\nPlease put me back on $12.\n\nAna');
+  await needs().getByRole('button', { name: `Discard: ${NOTE}` }).click();
+  await expect(words).toHaveCount(0);
   await said(/^Discarded/).getByRole('button', { name: 'Undo' }).click();
   // Back with the words as they were changed.
   await needs().getByRole('button', { name: `Read: ${NOTE}` }).click();
-  await expect(card.getByRole('textbox', { name: NOTE })).toHaveValue(/Please put me back on \$12/);
-  await card.getByRole('button', { name: 'Keep' }).click();
+  await expect(words).toContainText('Please put me back on $12');
+  await needs().getByRole('button', { name: `Keep: ${NOTE}` }).click();
   await expect(said('Kept in Drafts')).toBeVisible();
   expect(await drafts()).toEqual([{ subject: 'Our price went up', body: 'Hello,\n\nPlease put me back on $12.\n\nAna', to: '' }]);
   // Undo takes the draft out again.
