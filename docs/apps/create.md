@@ -61,10 +61,9 @@ Frames on a canvas, as in Sketch and Figma.
   (Ctrl+N).
 - **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
   to open it, or the one you were in to go back. The list at the left has the same small pictures.
-- The top bar has **Draw**, **Prototype**, **Hand off** and **Website**, each with its own tools; the shapes are behind one **Shape**
-  icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
-  **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
-  or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
+- Press a tool, or its letter (**V** move, **F** frame, **R** rectangle, **O** oval, **L** line, **T** text), then drag
+  on the canvas to draw it there, or click for one of the usual size. Pressing the tool again puts one in the middle
+  of the frame. Hold Shift while drawing a line to keep it flat, upright or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
   solid or dashed.
 - **Images**: paste a picture, drop one on a frame, or use **Image** in the bar (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
@@ -75,8 +74,8 @@ Frames on a canvas, as in Sketch and Figma.
   with no shapes Design can read is placed as a picture instead.
 - Nothing stands at the sides. The tools are at the foot of the canvas: move, frame, rectangle,
   oval, pen and text, with the other shapes, pictures, comments and React components behind **More**. What you choose has
-  a card beside it with the settings that matter first: its color, corners, height, what opens when it is pressed and its
-  shadow, or a text's font, weight and size, and a line to tell Mobius what to change. **All settings** shows the whole
+  a card beside it with the settings that matter first: its color, corners, width and height, what opens when it is pressed and its
+  shadow, or a text's font, weight and size, a frame's **Size** (iPhone, iPad, Mac, slide or square), and a line to tell Mobius what to change. **All settings** shows the whole
   inspector, and Design remembers that. The menu under the design's name opens **Layers** and **Assets** over the canvas,
   and has the pages, **Colors**, React, **Make it a website**, rulers and zoom. A panel or the card can be kept open at
   the side for long work. **Try it** plays the design.

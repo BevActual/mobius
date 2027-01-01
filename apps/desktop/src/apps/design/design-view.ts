@@ -123,7 +123,7 @@ export function zoomOnto(box: Box, w: number, h: number, margin = 40, most = 2):
 }
 
 /** What stands over the canvas while the Desk is on: the tools at its foot, and the card beside what is chosen. */
-const FOOT = 76, CARD = 292;
+const FOOT = 76, CARD = 344;
 /**
  * `zoomOnto` with the tools at the foot kept clear, and the card's place at the right too where the window has room for
  * both. A box small enough to miss the card in the middle stays in the middle.

@@ -90,10 +90,13 @@ test('a design is frames of layers: selected, changed in the inspector, added an
   await expect.poll(() => saved().frames[0]!.children[0]).toMatchObject({ text: 'Porto offsite', y: 120 });
   await expect(canvas().getByLabel('Text Title')).toHaveText('Porto offsite');
 
+  // A tool pressed twice puts one in the middle.
+  await runTool(shell(), 'Ellipse');
   await runTool(shell(), 'Ellipse');
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['text', 'rect', 'ellipse']);
   await inspector().getByRole('button', { name: 'Delete layer' }).click();
   await expect.poll(() => saved().frames[0]!.children).toHaveLength(2);
+  await runTool(shell(), 'Frame');
   await runTool(shell(), 'Frame');
   await expect.poll(() => saved().frames.map((f) => [f.name, f.x])).toEqual([['Home', 0], ['Frame 2', 473]]);
 });
@@ -519,7 +522,7 @@ test('a frame is exported as an SVG with its text kept as text, and as a PDF; th
 
 test('a layer links to another frame, and Present plays it: the link goes there, Backspace comes back, Esc closes', async () => {
   await start();
-  await shell().getByRole('button', { name: 'Frame', exact: true }).click();
+  await shell().getByRole('button', { name: 'Frame', exact: true }).dblclick();
   await expect.poll(() => saved().frames.map((f) => f.name)).toEqual(['Home', 'Frame 2']);
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
   await tree.getByRole('button', { name: 'Card', exact: true }).click();

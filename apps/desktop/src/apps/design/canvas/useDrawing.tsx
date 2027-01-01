@@ -95,7 +95,8 @@ export function useDrawing(w: WithZoom, later: Later) {
     change((doc2) => {
       if (d.tool === 'frame') {
         const id = freshId(doc2, 'f');
-        if (tiny) box = { x: d.x0, y: d.y0, w: 393, h: 852 };
+        // A click puts one of the usual size there, or beside the others where that place is taken.
+        if (tiny) { box = { x: d.x0, y: d.y0, w: 393, h: 852, ...(d.frame ? nextFramePlace({ ...doc2, frames: doc2.frames.filter((x) => pageOf(doc2, x) === page) }) : {}) }; fitNext.current = true; }
         doc2.frames.push({ id, name: `Frame ${doc2.frames.length + 1}`, x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h), fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] });
         setSelected([id]);
         return;
@@ -126,7 +127,7 @@ export function useDrawing(w: WithZoom, later: Later) {
   };
 
   /** From the toolbar: put one in the middle of the frame picked (or the first), as before. */
-  const add = (type: NodeType | 'frame' | 'polygon' | 'star') => change((d) => {
+  const add = (type: NodeType | 'frame' | 'polygon' | 'star') => { setTool('move'); change((d) => {
     if (type === 'frame') {
       const id = freshId(d, 'f');
       d.frames.push({ id, name: `Frame ${d.frames.length + 1}`, ...nextFramePlace({ ...d, frames: d.frames.filter((x) => pageOf(d, x) === page) }), w: 393, h: 852, fill: '#ffffff', radius: 0, stroke: 'transparent', strokeWidth: 0, children: [] });
@@ -137,12 +138,13 @@ export function useDrawing(w: WithZoom, later: Later) {
     const at = findNode(d, one) ?? (d.frames[0] ? { frame: d.frames[0], node: null } : null);
     if (!at) return;
     const id = freshId(d, 'n');
-    if (type === 'polygon' || type === 'star') { at.frame.children.push(polyNode(id, type, { x: Math.round((at.frame.w - 120) / 2), y: Math.round((at.frame.h - 120) / 2), w: 120, h: 120 })); setSelected([id]); return; }
-    if (type === 'line') { at.frame.children.push(lineNode(id, { x: Math.round((at.frame.w - 120) / 2), y: Math.round(at.frame.h / 2), w: 120, h: 0 })); setSelected([id]); return; }
+    // Beside one already standing in the middle, never exactly over it.
+    const clear = (n: DesignNode) => { while (at.frame.children.some((c) => c.x === n.x && c.y === n.y)) { n.x += 16; n.y += 16; } at.frame.children.push(n); setSelected([id]); };
+    if (type === 'polygon' || type === 'star') { clear(polyNode(id, type, { x: Math.round((at.frame.w - 120) / 2), y: Math.round((at.frame.h - 120) / 2), w: 120, h: 120 })); return; }
+    if (type === 'line') { clear(lineNode(id, { x: Math.round((at.frame.w - 120) / 2), y: Math.round(at.frame.h / 2), w: 120, h: 0 })); return; }
     const w = type === 'text' ? 200 : 120, h = type === 'text' ? 32 : 120;
-    at.frame.children.push({ id, type, name: KIND[type], x: Math.round((at.frame.w - w) / 2), y: Math.round((at.frame.h - h) / 2), w, h, fill: type === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: type === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 });
-    setSelected([id]);
-  });
+    clear({ id, type, name: KIND[type], x: Math.round((at.frame.w - w) / 2), y: Math.round((at.frame.h - h) / 2), w, h, fill: type === 'text' ? 'transparent' : '#d9d9de', radius: 0, opacity: 1, text: type === 'text' ? 'Text' : '', size: 20, weight: 400, color: '#1d1d1f', align: 'left', stroke: 'transparent', strokeWidth: 0 });
+  }); };
   return {
     add,
   };
