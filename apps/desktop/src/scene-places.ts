@@ -4,8 +4,10 @@
  * worked out when the scene is drawn, the same ones every time, so a forest is a few numbers in the file.
  */
 import { geometryKey } from './scene-view';
-import { KIND_NAMES, freshGroup, freshId, freshName, matrixOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { copiesAt } from './scene-copies';
+import { KIND_NAMES, freshGroup, freshId, freshName, matrixOf, type Copies, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { shapeOf } from './scene-modifiers';
+import { madeWorlds, worldHeight, type World } from './scene-worlds';
 
 /** A dab of the brush: where on the ground, how wide, and whether it grows there (1) or is rubbed out (-1). */
 export type Dab = [x: number, y: number, r: number, way: 1 | -1];
@@ -29,8 +31,6 @@ export interface Place {
   paint?: Dab[];
 }
 export const MOST = 20_000;
-/** Triangles one place may come to: past it, fewer copies are drawn. */
-const MOST_TRIANGLES = 400_000;
 const MAX_DABS = 2000;
 
 const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -156,39 +156,39 @@ export function spotsOf(p: Place, ground: SceneObject, off: SceneObject | null):
 // ---- The copies as one shape for each object of the pattern. ----
 interface Pattern { base: Vec3; tall: number }
 /** Where a plant stands: the middle of its foot, seen over all its parts. */
-function footOf(parts: readonly SceneObject[]): Pattern {
+export function footOf(parts: readonly SceneObject[]): Pattern {
   const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (const o of parts) { const t = trianglesOf(o); for (let i = 0; i < t.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, t[i]!); hi[k] = Math.max(hi[k]!, t[i]!); } }
   return lo[0] === Infinity ? { base: [0, 0, 0], tall: 0 } : { base: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]], tall: hi[2] - lo[2] };
 }
-function copies(o: SceneObject, g: Geometry, { base, tall }: Pattern, spots: readonly Spot[]): NonNullable<SceneObject['mesh']> {
+/** One of its parts as it stands with its foot in the middle: the shape every copy of it is drawn as. */
+export function pattern(o: SceneObject, g: Geometry, { base }: Pattern): NonNullable<SceneObject['mesh']> {
   // Corners at the same place are one, so that the copies are light and shade as the object does.
-  const seen = new Map<string, number>(), at: number[] = [], own: number[] = [], m = matrixOf(o);
+  const seen = new Map<string, number>(), at: number[] = [], positions: number[] = [], m = matrixOf(o);
   for (let i = 0; i < g.positions.length; i += 3) {
     const [x, y, z] = [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!], key = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
     let n = seen.get(key);
-    if (n === undefined) { n = own.length / 3; seen.set(key, n); for (let c = 0; c < 3; c++) own.push(m[c]! * x + m[4 + c]! * y + m[8 + c]! * z + m[12 + c]! - base[c]!); }
+    if (n === undefined) { n = positions.length / 3; seen.set(key, n); for (let c = 0; c < 3; c++) positions.push(m[c]! * x + m[4 + c]! * y + m[8 + c]! * z + m[12 + c]! - base[c]!); }
     at.push(n);
   }
-  const n = own.length / 3, back = o.scale[0] * o.scale[1] * o.scale[2] < 0, tris = Array.from(g.indices, (i) => at[i]!);
-  if (back) for (let t = 0; t + 2 < tris.length; t += 3) [tris[t + 1], tris[t + 2]] = [tris[t + 2]!, tris[t + 1]!];
-  const positions = new Float32Array(spots.length * own.length), indices = new Uint32Array(spots.length * tris.length);
-  spots.forEach((s, k) => {
-    const c = Math.cos(s.turn), d = Math.sin(s.turn), ax = Math.cos(s.way), ay = Math.sin(s.way), cl = Math.cos(s.lean), sl = Math.sin(s.lean), sink = tall * 0.02 * s.size;
-    for (let i = 0; i < own.length; i += 3) {
-      const x = (own[i]! * c - own[i + 1]! * d) * s.size, y = (own[i]! * d + own[i + 1]! * c) * s.size, z = own[i + 2]! * s.size;
-      // Leaning: turned about the level line at right angles to its way.
-      const along = x * ax + y * ay, moved = along * cl + z * sl - along, w = k * own.length + i;
-      positions[w] = s.x + x + moved * ax; positions[w + 1] = s.y + y + moved * ay; positions[w + 2] = s.z + z * cl - along * sl - sink;
-    }
-    for (let i = 0; i < tris.length; i++) indices[k * tris.length + i] = tris[i]! + k * n;
-  });
-  // Read only, and never written to a file: typed lists do what the format's plain ones do.
-  return { positions: positions as unknown as number[], indices: indices as unknown as number[] };
+  const indices = Array.from(g.indices, (i) => at[i]!);
+  if (o.scale[0] * o.scale[1] * o.scale[2] < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+  return { positions, indices };
 }
+/** The spots as the places of copies: turned about its foot, then leaning, and a little into the ground. */
+export const standingAt = (spots: readonly Spot[], { tall }: Pattern): Copies => copiesAt(spots.length, (i, out, k) => {
+  const s = spots[i]!, c = Math.cos(s.turn / 2), d = Math.sin(s.turn / 2), l = Math.cos(s.lean / 2), n = Math.sin(s.lean / 2), x = -Math.sin(s.way) * n, y = Math.cos(s.way) * n;
+  out.set([x * c + y * d, y * c - x * d, l * d, l * c, s.x, s.y, s.z - tall * 0.02 * s.size, s.size], k);
+});
+/** A thing as it is drawn where it grows: `mesh` in each of the places. */
+export const asGrown = (o: SceneObject, { mesh, copies }: Growth, at: Vec3 = [0, 0, 0]): SceneObject => {
+  const { modifiers: _modifiers, keys: _keys, falls: _falls, hangs: _hangs, ...rest } = o;
+  return { ...rest, kind: 'mesh', at, turn: [0, 0, 0], scale: [1, 1, 1], mesh, copies };
+};
+export interface Growth { mesh: NonNullable<SceneObject['mesh']>; copies: Copies }
 
 const placed = (o: SceneObject) => [geometryKey(o), o.at, o.turn, o.scale];
-const grownOnce = new Map<string, Map<string, SceneObject['mesh']>>(), spotsOnce = new Map<string, Spot[]>();
+const grownOnce = new Map<string, Map<string, Growth>>(), spotsOnce = new Map<string, Spot[]>();
 const keep = <T>(map: Map<string, T>, key: string, make: () => T, most = 24): T => {
   const had = map.get(key);
   if (had) { map.delete(key); map.set(key, had); return had; }
@@ -205,29 +205,33 @@ export function standing(doc: SceneDoc, p: Place): { key: string; spots: Spot[] 
   return { key, spots: keep(spotsOnce, key, () => spotsOf(p, ground, off)) };
 }
 /** The scene with everything grown: each pattern's objects as one shape of all their copies. */
-export function grownScene(doc: SceneDoc): SceneDoc {
+export function grownScene(from: SceneDoc): SceneDoc {
+  const doc = madeWorlds(from);
   if (!doc.places?.length) return doc;
-  const grown = new Map<string, SceneObject['mesh'] | null>();
+  const grown = new Map<string, Growth | null>();
   for (const p of doc.places) {
     const got = standing(doc, p), parts = doc.objects.filter((o) => o.group === p.name && o.kind !== 'light' && o.kind !== 'camera');
     if (!got || !parts.length) continue;
     const key = JSON.stringify([got.key, parts.map((o) => [o.id, ...placed(o)])]);
     const meshes = keep(grownOnce, key, () => {
       const kinds = p.kinds?.length ? p.kinds.map((k) => parts.filter((o) => k.includes(o.id))) : [parts];
-      const shapes = new Map(parts.map((o) => [o.id, shapeOf(o)])), many = kinds.reduce((n, k) => n + k.reduce((m, o) => m + (shapes.get(o.id)?.indices.length ?? 0) / 3, 0), 0) / kinds.length;
-      const spots = got.spots.slice(0, Math.max(1, Math.floor(MOST_TRIANGLES / Math.max(1, many)))), out = new Map<string, SceneObject['mesh']>();
-      kinds.forEach((k, i) => { const foot = footOf(k), mine = spots.filter((s) => s.kind === i); for (const o of k) { const g = shapes.get(o.id); if (g && mine.length) out.set(o.id, copies(o, g, foot, mine)); } });
+      const out = new Map<string, Growth>();
+      kinds.forEach((k, i) => {
+        const foot = footOf(k), mine = got.spots.filter((s) => s.kind === i);
+        if (!mine.length) return;
+        const copies = standingAt(mine, foot);
+        for (const o of k) { const g = shapeOf(o); if (g) out.set(o.id, { mesh: pattern(o, g, foot), copies }); }
+      });
       return out;
     }, 12);
     for (const o of parts) grown.set(o.id, meshes.get(o.id) ?? null);
   }
   if (!grown.size) return doc;
   return { ...doc, objects: doc.objects.flatMap((o) => {
-    const mesh = grown.get(o.id);
-    if (mesh === undefined) return [o];
-    const { modifiers: _modifiers, keys: _keys, falls: _falls, ...rest } = o;
+    const growth = grown.get(o.id);
+    if (growth === undefined) return [o];
     // Nothing of it grows: it is not seen, but can still be chosen in the list.
-    return [mesh ? { ...rest, kind: 'mesh' as const, at: [0, 0, 0] as Vec3, turn: [0, 0, 0] as Vec3, scale: [1, 1, 1] as Vec3, mesh } : { ...o, hidden: true }];
+    return [growth ? asGrown(o, growth) : { ...o, hidden: true }];
   }) };
 }
 /** The groups that are patterns of places. */
@@ -235,7 +239,7 @@ export const patterns = (doc: SceneDoc): ReadonlySet<string> => new Set((doc.pla
 
 /** How high the ground is at a place, where things grow; null beside it, or when nothing grows. */
 export function heightAt(doc: SceneDoc, x: number, y: number): number | null {
-  let high: number | null = null;
+  let high = worldHeight(doc, x, y);
   for (const id of new Set((doc.places ?? []).map((p) => p.on))) {
     const o = doc.objects.find((v) => v.id === id), at = o && shapeOf(o) ? keep(groundsOnce, JSON.stringify(placed(o)), () => groundOf(o), 8).at(x, y) : null;
     if (at && (high === null || at.z > high)) high = at.z;
@@ -257,9 +261,9 @@ export function groundFor(doc: SceneDoc, chosen: readonly string[] = []): SceneO
   const most = (list: readonly SceneObject[]) => list.map((o) => ({ o, w: wide(o) })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w)[0]?.o ?? null;
   return most(doc.objects.filter((o) => chosen.includes(o.id))) ?? most(doc.objects);
 }
-export type Grown = 'pines' | 'grass' | 'flowers' | 'rocks';
+export type Grown = 'pines' | 'trees' | 'bushes' | 'grass' | 'flowers' | 'reeds' | 'rocks';
 export const GROWN: Record<Grown, { label: string; about: string }> = {
-  pines: { label: 'Pines', about: 'Trees, sparse or as a forest' }, grass: { label: 'Grass', about: 'Tufts, close together' }, flowers: { label: 'Flowers', about: 'White and orange, here and there' }, rocks: { label: 'Rocks', about: 'Stones of three shapes' },
+  pines: { label: 'Pines', about: 'Trees, sparse or as a forest' }, trees: { label: 'Leafy trees', about: 'Round crowns, as in a park or an old wood' }, bushes: { label: 'Bushes', about: 'Low and round, in clumps' }, grass: { label: 'Grass', about: 'Tufts, close together' }, flowers: { label: 'Flowers', about: 'White and orange, here and there' }, reeds: { label: 'Reeds', about: 'Tall blades, for the water\'s edge' }, rocks: { label: 'Rocks', about: 'Stones of three shapes' },
 };
 
 type Mesh = { positions: number[]; indices: number[] };
@@ -298,6 +302,29 @@ function lump(rand: () => number, rough: number, squash: number, fine = 1): Mesh
   points = points.map((p) => p.map((v, k) => v * dents.reduce((s, d) => { const along = p.reduce((q, w, i) => q + w * d.way[i]!, 0); return along > d.by ? Math.min(s, d.by / along) : s; }, 1) * (k === 2 ? squash : 1)));
   return { positions: points.flat(), indices: faces.flat() };
 }
+/** Lumps put together as one shape: a crown of leaves, a bush. */
+function crown(rand: () => number, lumps: readonly [x: number, y: number, z: number, r: number][]): Mesh {
+  const positions: number[] = [], indices: number[] = [];
+  for (const [x, y, z, r] of lumps) {
+    const m = lump(rand, 0.3, 0.86, 2), first = positions.length / 3;
+    // Uneven all over, as leaves are, rather than round.
+    for (let i = 0; i < m.positions.length; i += 3) { const k = r * (0.88 + rand() * 0.24); positions.push(x + m.positions[i]! * k, y + m.positions[i + 1]! * k, z + m.positions[i + 2]! * k); }
+    for (const i of m.indices) indices.push(first + i);
+  }
+  return { positions, indices };
+}
+/** A trunk that bends a little and parts into boughs. */
+function trunk(rand: () => number, tall: number, wide: number, boughs: number): Mesh {
+  const positions: number[] = [], indices: number[] = [];
+  const limb = (from: Vec3, to: Vec3, r0: number, r1: number) => {
+    const n = 7, steps = 3, first = positions.length / 3, bend = [(rand() - 0.5) * 0.12 * tall, (rand() - 0.5) * 0.12 * tall];
+    for (let k = 0; k <= steps; k++) { const t = k / steps, b = Math.sin(t * Math.PI), r = r0 + (r1 - r0) * t; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; positions.push(from[0] + (to[0] - from[0]) * t + bend[0]! * b + Math.cos(a) * r, from[1] + (to[1] - from[1]) * t + bend[1]! * b + Math.sin(a) * r, from[2] + (to[2] - from[2]) * t); } }
+    for (let k = 0; k < steps; k++) for (let i = 0; i < n; i++) { const a = first + k * n + i, b = first + k * n + ((i + 1) % n); indices.push(a, b, b + n, a, b + n, a + n); }
+  };
+  limb([0, 0, 0], [0, 0, tall], wide, wide * 0.6);
+  for (let i = 0; i < boughs; i++) { const a = (i / boughs) * Math.PI * 2 + rand(), out = tall * (0.35 + rand() * 0.2); limb([0, 0, tall * (0.68 + rand() * 0.25)], [Math.cos(a) * out, Math.sin(a) * out, tall * (1.2 + rand() * 0.2)], wide * 0.5, wide * 0.2); }
+  return { positions, indices };
+}
 const mended = (m: Mesh): Mesh => ({ positions: m.positions.map((v) => Math.round(v * 1e4) / 1e4), indices: m.indices });
 
 /** A ready thing to grow, as a group standing at the ground's edge, and how it grows there. */
@@ -315,6 +342,19 @@ export function newGrown(doc: SceneDoc, what: Grown, ground: SceneObject, off: S
     // Built two metres tall, stood up as trees are.
     for (const o of objects) { o.at = [0, 0, o.at[2] * 2.2]; o.scale = o.scale.map((v) => v * 2.2) as Vec3; }
     place = { many: 220, apart: 1.8, vary: 0.35, lean: 3, flat: true };
+  } else if (what === 'trees') {
+    ['#4f7f33', '#5f8f3a', '#3f6f33', '#6d9440'].forEach((c, i) => {
+      const tall = 2 + rand() * 0.7, r = 1.25 + rand() * 0.35, lumps: [number, number, number, number][] = [[0, 0, tall + r * 1.25, r]];
+      for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + rand(), out = r * (0.7 + rand() * 0.25); lumps.push([Math.cos(a) * out, Math.sin(a) * out, tall + r * (0.45 + rand() * 0.5), r * (0.62 + rand() * 0.2)]); }
+      kinds.push([add(`Tree ${i + 1}`, c, crown(rand, lumps)), add(`Trunk ${i + 1}`, '#5d4a38', trunk(rand, tall, 0.17, 3), { smooth: true }, 0.95)]);
+    });
+    place = { many: 60, apart: 4, vary: 0.35, lean: 4, flat: true };
+  } else if (what === 'bushes') {
+    ['#4b7a35', '#5c8a3c'].forEach((c, i) => { const lumps: [number, number, number, number][] = [[0, 0, 0.32, 0.42]]; for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + rand(); lumps.push([Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.2 + rand() * 0.08, 0.26 + rand() * 0.1]); } kinds.push([add(`Bush ${i + 1}`, c, crown(rand, lumps))]); });
+    place = { many: 80, apart: 1.6, vary: 0.45, lean: 6, flat: true };
+  } else if (what === 'reeds') {
+    ['#7d8f4a', '#93a05a'].forEach((c, i) => { const m = tuft(rand, 16); kinds.push([add(`Reed ${i + 1}`, c, { positions: m.positions.map((v, k) => (k % 3 === 2 ? v * 4.6 : v * 2.2)), indices: m.indices })]); });
+    place = { many: 300, apart: 0.5, vary: 0.35, lean: 8 };
   } else if (what === 'grass') {
     ['#5f9a38', '#78ab41', '#4b8433'].forEach((c, i) => kinds.push([add(`Tuft ${i + 1}`, c, tuft(rand))]));
     place = { many: 6500, apart: 0.08, vary: 0.4, lean: 12, flat: true };
@@ -326,14 +366,14 @@ export function newGrown(doc: SceneDoc, what: Grown, ground: SceneObject, off: S
     place = { many: 40, apart: 1.5, vary: 0.6, lean: 14 };
   }
   // In a row, each kind beside the last, so one can be opened and changed.
-  kinds.forEach((ids, i) => { for (const o of objects) if (ids.includes(o.id)) o.at = [Math.round((o.at[0] + i * { pines: 3, grass: 0.5, flowers: 0.3, rocks: 1.4 }[what]) * 1e4) / 1e4, o.at[1], o.at[2]]; });
+  kinds.forEach((ids, i) => { for (const o of objects) if (ids.includes(o.id)) o.at = [Math.round((o.at[0] + i * { pines: 3, trees: 6, bushes: 1.6, grass: 0.5, flowers: 0.3, reeds: 1, rocks: 1.4 }[what]) * 1e4) / 1e4, o.at[1], o.at[2]]; });
   // No more than the ground has room for: a table's grass is not a hill's.
   const t = trianglesOf(ground);
   let room = 0;
   for (let i = 0; i < t.length; i += 9) room += Math.max(0, ((t[i + 3]! - t[i]!) * (t[i + 7]! - t[i + 1]!) - (t[i + 4]! - t[i + 1]!) * (t[i + 6]! - t[i]!)) / 2);
-  const each = { pines: 8, grass: 0.04, flowers: 0.7, rocks: 22 }[what];
+  const each = { pines: 8, trees: 26, bushes: 9, grass: 0.04, flowers: 0.7, reeds: 1.2, rocks: 22 }[what];
   place.many = Math.max(3, Math.min(place.many * (what === 'grass' ? 2 : 3), Math.round(room / each / 10) * 10 || 3));
-  return { objects, place: { name, on: ground.id, ...(off ? { off: { id: off.id, by: { pines: 1, grass: 0.02, flowers: 0.1, rocks: 0.6 }[what] } } : {}), ...place, kinds } };
+  return { objects, place: { name, on: ground.id, ...(off ? { off: { id: off.id, by: { pines: 1, trees: 1.6, bushes: 0.6, grass: 0.02, flowers: 0.1, reeds: 0.3, rocks: 0.6 }[what] } } : {}), ...place, kinds } };
 }
 
 /** A hill with a path up it: the ground everything else of a ready place grows on. */
@@ -370,42 +410,24 @@ export function newForest(doc: SceneDoc, at: [number, number] = [0, 0]): { objec
   return { objects, places };
 }
 
-// ---- The ground's look, the time of day and the mist. ----
+// ---- The ground's look and the mist. ----
 export type GroundLook = 'meadow' | 'rock' | 'sand' | 'snow';
 export const GROUNDS: Record<GroundLook, { colour: string; metal: number; rough: number }> = {
   meadow: { colour: '#6f9440', metal: 0, rough: 0.95 }, rock: { colour: '#85827c', metal: 0, rough: 0.9 }, sand: { colour: '#d9b577', metal: 0, rough: 0.95 }, snow: { colour: '#eef3f8', metal: 0, rough: 0.7 },
 };
-export type Time = 'morning' | 'noon' | 'evening' | 'night';
-export const TIMES: Record<Time, { label: string; sun: { turn: Vec3; power: number; colour: string }; world: SceneDoc['world'] }> = {
-  morning: { label: 'Morning', sun: { turn: [66, 0, 62], power: 4.5, colour: '#ffe2bd' }, world: { colour: '#b9d3e6', strength: 1.2, sky: 'day' } },
-  noon: { label: 'Noon', sun: { turn: [28, 0, 20], power: 3.6, colour: '#fffaf0' }, world: { colour: '#a8cdf0', strength: 1, sky: 'day' } },
-  evening: { label: 'Evening', sun: { turn: [66, 0, -58], power: 6, colour: '#ffc58a' }, world: { colour: '#a9bccf', strength: 1.8, sky: 'day' } },
-  night: { label: 'Night', sun: { turn: [48, 0, -35], power: 0.35, colour: '#a9c2ff' }, world: { colour: '#0e1730', strength: 0.6 } },
-};
-const isSun = (o: SceneObject) => o.kind === 'light' && o.light?.type === 'sun';
-/** The time of day a scene's light is set to, if it is one of these. */
-export function timeOf(doc: SceneDoc): Time | null {
-  const sun = doc.objects.find((o) => isSun(o) && !o.hidden);
-  return (Object.keys(TIMES) as Time[]).find((k) => { const t = TIMES[k]; return !!sun && sun.light!.colour === t.sun.colour && sun.light!.power === t.sun.power && sun.turn.every((v, i) => Math.abs(v - t.sun.turn[i]!) < 0.01) && doc.world.colour === t.world.colour && doc.world.sky === t.world.sky; }) ?? null;
-}
-/** Sets the scene's sun and sky to a time of day, making a sun where there is none. */
-export function setTime(doc: SceneDoc, time: Time): void {
-  const t = TIMES[time], mist = doc.world.mist;
-  doc.world = { ...t.world, ...(mist ? { mist } : {}) };
-  let sun = doc.objects.find((o) => isSun(o) && !o.hidden);
-  if (!sun) { sun = { id: freshId(doc.objects), name: freshName(doc.objects, 'Sun'), kind: 'light', at: [4, -4, 8], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'sun', power: 3, colour: '#ffffff' } }; doc.objects.push(sun); }
-  sun.turn = [...t.sun.turn];
-  sun.light = { ...sun.light!, power: t.sun.power, colour: t.sun.colour };
-  delete sun.keys;
-}
 /** How much of what is seen the mist hides, for each metre. */
 export const mistOf = (world: SceneDoc['world']): number => (world.mist ?? 0) ** 2 * 0.03;
 export const mistWords = (m: number): string => (m <= 0 ? 'None' : m < 0.45 ? 'Light' : m < 0.75 ? 'Some' : 'Thick');
 
-/** What Mobius is asked when the person says what a place should be. */
-export function placePrompt(words: string, doc: SceneDoc): string {
+/** What Mobius is asked when the person says what a place should be, or what to change in one made by rule. */
+export function placePrompt(words: string, doc: SceneDoc, world: World | null = null): string {
+  const others = `Its objects: ${doc.objects.filter((o) => !o.group).map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet'}.`;
+  if (world) return [
+    `About the place “${world.name}” in the scene: "${words.trim()}".`, 'It is made by rule: change its entry in "places" in the scene\'s file (skills.read app:scene says how), its land, water, paths, what grows and the look, and the sun and sky for the light. Never write out trees or ground.',
+    'Leave what is in its "hand" as it is: that is what the person changed. Something new that stands on the land goes in its "yours". Keep "chance" unless they want another one.', others, 'Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
+  ].join('\n');
   return [
-    `Make this place in the scene: "${words.trim()}".`, `Its objects: ${doc.objects.filter((o) => !o.group).map((o) => `${o.name} (${KIND_NAMES[o.kind].toLowerCase()}, id ${o.id})`).join(', ') || 'none yet'}.`,
+    `Make this place in the scene: "${words.trim()}".`, others,
     'What grows or lies about in numbers goes in "places" in the scene\'s file (skills.read app:scene says how): the pattern once, as a group, and how many of it, never the copies. Keep what is there unless the words ask for something else. Then look at it with scene.look, through the camera and from around, and fix what does not look right.',
   ].join('\n');
 }

@@ -239,9 +239,39 @@ impl Bridge {
         // Even when the card has room for both: loaded, each also holds up to 10 GB of ordinary memory.
         if device.makes() {
             crate::model_memory::Loads::rest(&**other);
+            crate::model_memory::Loads::rest(&*self.device_models);
         }
         let address = device.url().ok_or(if shots { "Making shots on this computer is not set up. Set it up in Video, under Make a shot." } else { "Making pictures on this computer is not set up. Set it up in Photo, under Make pictures." })??;
         Ok(crate::images::Service { gateway: crate::on_card::HERE.to_owned(), address, key: None, model: model.to_owned() })
+    }
+
+    /// A 3D model asked for from pictures, for a scene, and followed until it is kept with the scene's files.
+    pub(super) fn make_model(&self, path: &str, ask: &crate::model_make::Ask) -> Result<Value, String> {
+        let home = self.scene_home(path)?;
+        if self.device_models.makes() {
+            crate::model_memory::Loads::rest(&*self.device_pictures);
+            crate::model_memory::Loads::rest(&*self.device_clips);
+        }
+        let held = self.device_models.at_work();
+        let address = self.device_models.url().ok_or("Making 3D models on this computer is not set up yet. Set it up in 3D, under Make a model.")??;
+        home.films.make_project(&home.project)?;
+        let take = crate::model_make::start(&home.films, &home.project, &address, ask)?;
+        let every = std::time::Duration::from_millis(if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) { 100 } else { 2_000 });
+        let (emit, following, path) = (self.emit.clone(), take.clone(), path.to_owned());
+        emit("mobius:scene-shots", json!({ "path": path }));
+        std::thread::spawn(move || {
+            let _held = held;
+            crate::model_make::follow(&home.films, &home.project, &following, &address, every, &|| emit("mobius:scene-shots", json!({ "path": path })));
+        });
+        Ok(take)
+    }
+
+    /// A model made for a scene, as base64.
+    pub(super) fn model_file(&self, path: &str, file: &str) -> Result<Value, String> {
+        use base64::Engine as _;
+        let home = self.scene_home(path)?;
+        let bytes = std::fs::read(home.films.made_path(&home.project, file)?).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }))
     }
 
     /// Where shots are made: `gateway`'s address and key, for `model`.

@@ -44,7 +44,7 @@ export function modelsCalls(): ModelsBridge {
       deviceSetup: (which) => call('providers', 'deviceSetup', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
       deviceCancel: (which) => call('providers', 'deviceCancel', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
       deviceRemove: (which) => call('providers', 'deviceRemove', [which], () => ({ ok: false as const, message: 'This needs the Mobius desktop app.' })),
-      onDevice: (which, listener) => on<DeviceSoundStatus>(which === 'pictures' ? 'mobius:picture-device' : 'mobius:clip-device', listener),
+      onDevice: (which, listener) => on<DeviceSoundStatus>({ pictures: 'mobius:picture-device', clips: 'mobius:clip-device', models: 'mobius:model-device' }[which], listener),
       hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
       useHearing: (id, model, url) => call('providers', 'useHearing', [id, ...(model === undefined ? [] : [model]), ...(url === undefined ? [] : [url])], () => ({ ok: false as const, error: 'Providers are not available.' })),
       tryHearing: () => call('providers', 'tryHearing', [], () => ({ ok: false as const, error: 'Providers are not available.' })),

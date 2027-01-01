@@ -204,6 +204,44 @@ pub fn measure(frames: &Frames, sound: &Sound) -> Voice {
     }
 }
 
+/// How much of the sound (60 Hz to 4 kHz) in a held note's middle is that note and its overtones, 0 to 1. One voice is
+/// nearly all its own; with chords or a second instrument under it, much of it is theirs.
+fn share_of(sound: &Sound, note: &crate::pitch::PitchNote) -> f64 {
+    let rate = f64::from(sound.rate);
+    let n = ((rate * 0.12) as usize).next_power_of_two();
+    let start = (((note.start + note.end) / 2.0 * rate) as usize).saturating_sub(n / 2);
+    let mut planner = realfft::RealFftPlanner::<f64>::new();
+    let fft = planner.plan_fft_forward(n);
+    let (mut input, mut spectrum) = (fft.make_input_vec(), fft.make_output_vec());
+    for (i, v) in input.iter_mut().enumerate() {
+        let at = |side: &[f32]| f64::from(side.get(start + i).copied().unwrap_or(0.0));
+        *v = (at(&sound.left) + at(&sound.right)) * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos());
+    }
+    if fft.process(&mut input, &mut spectrum).is_err() {
+        return 0.0;
+    }
+    let hz = 440.0 * 2f64.powf((f64::from(note.pitch) - 69.0) / 12.0);
+    let bin = rate / n as f64;
+    let power: Vec<f64> = spectrum.iter().map(|c| c.norm_sqr()).collect();
+    let (lo, hi) = ((60.0 / bin).ceil() as usize, ((2_500.0 / bin) as usize).min(power.len().saturating_sub(2)));
+    let floor = power.get(lo..=hi).map_or(0.0, |p| p.iter().copied().fold(0.0, f64::max)) * 1e-4;
+    let (mut own, mut all) = (0.0, 0.0);
+    for k in lo..=hi {
+        if power[k] <= floor || power[k] <= power[k - 1] || power[k] < power[k + 1] {
+            continue;
+        }
+        let f = k as f64 * bin;
+        let over = (f / hz).round().max(1.0);
+        // The fourth root of its power, so a chord under a loud voice still counts.
+        let e = power[k].sqrt().sqrt();
+        all += e;
+        if (f - over * hz).abs() <= (0.025 * f).max(1.5 * bin).min(0.2 * hz) {
+            own += e;
+        }
+    }
+    if all > 0.0 { own / all } else { 0.0 }
+}
+
 /// How in tune the held notes of the main voice are, against the music's own tuning (`tuning_cents` from A = 440).
 #[must_use]
 pub fn tuning(sound: &Sound, tuning_cents: f64) -> Option<Tuning> {
@@ -218,6 +256,15 @@ pub fn tuning(sound: &Sound, tuning_cents: f64) -> Option<Tuning> {
     // Below E2 is bass, not a voice to tune.
     let held: Vec<&crate::pitch::PitchNote> = a.notes.iter().filter(|n| n.end - n.start >= 0.15 && n.pitch >= 40.0).collect();
     if held.len() < 3 {
+        return None;
+    }
+    // In a mix the tracker follows whatever is loudest, often the bass, or jumps between notes sounding together: what
+    // it reads there is no one's singing. A line that sits under C3, or that shares its moments with others, is left out.
+    let middle = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    if middle(held.iter().map(|n| f64::from(n.pitch)).collect()) < 48.0 || middle(held.iter().map(|n| share_of(sound, n)).collect()) < 0.62 {
         return None;
     }
     let shift = tuning_cents / 100.0;
@@ -334,5 +381,23 @@ mod tests {
         assert_eq!(t.off[0].note, "E5");
         assert!((t.off[0].cents + 40.0).abs() < 6.0, "{t:?}");
         assert!((t.off[0].at - 1.09).abs() < 0.1, "{t:?}");
+    }
+
+    #[test]
+    fn a_line_under_or_among_others_is_not_judged() {
+        let hz = |m: f64| 440.0 * 2f64.powf((m - 69.0) / 12.0);
+        let line = |notes: &[f64], with: &[f64]| {
+            let mut x = Vec::new();
+            for &m in notes {
+                let all: Vec<f64> = std::iter::once(m).chain(with.iter().copied()).map(hz).collect();
+                x.extend(crate::hear::frames::tests::tone(&all, 0.5, RATE, 0.4));
+                x.extend(vec![0f32; 2_000]);
+            }
+            Sound { rate: RATE, left: x.clone(), right: x }
+        };
+        // A bass 40 cents under now and then, and a tune with a chord sounding all through it.
+        assert!(tuning(&line(&[43.0, 44.6, 41.0, 43.0], &[]), 0.0).is_none());
+        assert!(tuning(&line(&[79.0, 76.6, 81.0, 79.0], &[60.0, 64.0, 67.0]), 0.0).is_none());
+        assert!(tuning(&line(&[79.0, 76.6, 81.0, 79.0], &[]), 0.0).is_some());
     }
 }

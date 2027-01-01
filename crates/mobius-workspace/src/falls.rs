@@ -5,24 +5,26 @@ use rapier3d_f64::prelude::*;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
+use crate::cloth::Solid;
+
 const MAX_THINGS: usize = 2000;
 const MAX_FRAMES: usize = 5000;
 /// Most triangles a falling shape may have when it is taken apart into rounded lumps; past it, it falls as its hull.
 const MAX_SPLIT: usize = 20_000;
 /// Steps a second at least: thin things and quick ones do not slip through each other.
 const STEPS: f64 = 240.0;
-const LONGEST: Duration = Duration::from_secs(30);
-const G: f64 = 9.81;
+pub(crate) const LONGEST: Duration = Duration::from_secs(30);
+pub(crate) const G: f64 = 9.81;
 
-struct Ask<'a>(&'a Value);
+pub(crate) struct Ask<'a>(pub &'a Value);
 impl Ask<'_> {
-    fn num(&self, key: &str, usual: f64) -> f64 {
+    pub fn num(&self, key: &str, usual: f64) -> f64 {
         self.0.get(key).and_then(Value::as_f64).filter(|x| x.is_finite()).unwrap_or(usual)
     }
-    fn list(&self, key: &str) -> Vec<f64> {
+    pub fn list(&self, key: &str) -> Vec<f64> {
         self.0.get(key).and_then(Value::as_array).map(|a| a.iter().map(|x| x.as_f64().filter(|x| x.is_finite()).unwrap_or(0.0)).collect()).unwrap_or_default()
     }
-    fn vector(&self, key: &str) -> Vector {
+    pub fn vector(&self, key: &str) -> Vector {
         match self.list(key)[..] {
             [x, y, z] => Vector::new(x, y, z),
             _ => Vector::ZERO,
@@ -76,6 +78,7 @@ fn shape_of(shape: &Ask, falls: bool) -> Option<SharedShape> {
  * `{ fps, frames, floor?, things }` in, `{ paths }` out: for each thing that falls, in their order, seven numbers a
  * frame (x y z, and its turn as a quaternion). A thing is `{ shape, as: "falls" | "stays" | "moves", pose }`; one that
  * falls has `kg`, `bounce`, `grip` and `push` (metres a second), one that moves its `path`, seven numbers a frame.
+ * `cloths` (cloth.rs) land on all of it, and push nothing; their corners come back as `cloths`.
  */
 pub fn fall(ask: &Value) -> Result<Value, String> {
     let all = Ask(ask);
@@ -96,12 +99,19 @@ pub fn fall(ask: &Value) -> Result<Value, String> {
     if let Some(z) = ask.get("floor").and_then(Value::as_f64) {
         world.insert(RigidBodyBuilder::fixed().translation(Vector::Z * (z - 5.0)), built(SharedShape::cuboid(1e4, 1e4, 5.0), 1.0, 0.0));
     }
+    let cloths = ask.get("cloths").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let (mut falling, mut moving) = (Vec::new(), Vec::new());
+    // What cloth lands on: its own shape, and the falling thing it is, when it falls.
+    let mut solids: Vec<(Solid, Option<usize>)> = Vec::new();
     for thing in things {
         let thing = Ask(thing);
         let (falls, moves) = match thing.0.get("as").and_then(Value::as_str) { Some("falls") => (true, false), Some("moves") => (false, true), _ => (false, false) };
         let shape = thing.0.get("shape").and_then(|s| shape_of(&Ask(s), falls));
         let at = pose(&thing.list("pose"));
+        if !cloths.is_empty() && let Some(met) = if falls { thing.0.get("shape").and_then(|s| shape_of(&Ask(s), false)) } else { shape.clone() } {
+            let path: Vec<Pose> = if moves { thing.list("path").as_chunks::<7>().0.iter().map(|p| pose(p)).collect() } else { Vec::new() };
+            solids.push((Solid::new(met, if path.is_empty() { vec![at] } else { path }), falls.then_some(falling.len())));
+        }
         if falls {
             let body = RigidBodyBuilder::dynamic().pose(at).linvel(thing.vector("push")).ccd_enabled(true).angular_damping(0.15);
             // A shape that cannot be made solid still falls, through everything.
@@ -129,7 +139,7 @@ pub fn fall(ask: &Value) -> Result<Value, String> {
             let (t, r) = (p.translation, p.rotation);
             path.extend([t.x, t.y, t.z, r.x, r.y, r.z, r.w].map(|v| (v * 1e6).round() / 1e6));
         }
-        if frame + 1 == frames {
+        if frame + 1 == frames || falling.is_empty() {
             break;
         }
         for step in 1..=steps {
@@ -144,7 +154,17 @@ pub fn fall(ask: &Value) -> Result<Value, String> {
             return Err("Too much falls at once here to work out in good time. Fewer things, or fewer frames, would do it.".into());
         }
     }
-    Ok(json!({ "paths": paths }))
+    if cloths.is_empty() {
+        return Ok(json!({ "paths": paths }));
+    }
+    let solids: Vec<Solid> = solids.into_iter().map(|(mut solid, falls)| {
+        if let Some(i) = falls {
+            solid.poses = paths[i].as_chunks::<7>().0.iter().map(|p| pose(p)).collect();
+        }
+        solid
+    }).collect();
+    let cloths = crate::cloth::hang(cloths, &solids, ask.get("floor").and_then(Value::as_f64), fps, frames, Instant::now())?;
+    Ok(json!({ "paths": paths, "cloths": cloths }))
 }
 
 #[cfg(test)]
@@ -213,5 +233,63 @@ mod tests {
         let post = json!({ "as": "stays", "shape": { "kind": "cylinder", "half": 1.0, "r": 0.2 }, "pose": [0, 0, 1, 0, 0, 0, 1] });
         let made = paths(&json!({ "fps": 24, "frames": 72, "floor": 0, "things": [ring, post] }));
         assert!(height(&made[0]).last().is_some_and(|z| *z < 0.4), "{:?}", height(&made[0]).last());
+    }
+
+    /// A square of cloth `n` by `n`, `half` metres each way, level at `z`.
+    fn cloth(n: usize, half: f64, z: f64, held: &[usize]) -> Value {
+        let at = |i: usize| -half + 2.0 * half * i as f64 / (n - 1) as f64;
+        let positions: Vec<f64> = (0..n * n).flat_map(|i| [at(i % n), at(i / n), z]).collect();
+        let indices: Vec<usize> = (0..(n - 1) * (n - 1)).flat_map(|k| { let (i, j) = (k % (n - 1), k / (n - 1)); let a = j * n + i; [a, a + 1, a + n + 1, a, a + n + 1, a + n] }).collect();
+        let held: Vec<Value> = held.iter().map(|&c| json!({ "corner": c, "path": positions[c * 3..c * 3 + 3] })).collect();
+        json!({ "positions": positions, "indices": indices, "kg": 0.2, "stretch": 0, "bend": 0.005, "thick": 0.01, "grip": 0.5, "held": held })
+    }
+    fn last(ask: &Value) -> Vec<[f64; 3]> {
+        let all: Vec<Vec<f64>> = serde_json::from_value(fall(ask).expect("it hangs")["cloths"].clone()).expect("numbers");
+        let frames = ask["frames"].as_u64().unwrap() as usize;
+        let one = &all[0];
+        one[one.len() / frames * (frames - 1)..].as_chunks::<3>().0.to_vec()
+    }
+
+    #[test]
+    fn cloth_lies_over_a_table_and_hangs_down_round_it() {
+        let table = json!({ "as": "stays", "shape": { "kind": "box", "half": [0.4, 0.4, 0.5] }, "pose": [0, 0, 0.5, 0, 0, 0, 1] });
+        let ask = json!({ "fps": 24, "frames": 60, "floor": 0, "things": [table], "cloths": [cloth(31, 0.7, 1.05, &[])] });
+        let end = last(&ask);
+        assert!((end[15 * 31 + 15][2] - 1.01).abs() < 0.01, "{:?}", end[15 * 31 + 15]);
+        assert!(end[0][2] < 0.8, "{:?}", end[0]);
+        assert!(end.iter().all(|p| p[2] > 0.0 && !(p[0].abs() < 0.39 && p[1].abs() < 0.39 && p[2] < 0.99)));
+        assert_eq!(fall(&ask), fall(&ask));
+    }
+
+    #[test]
+    fn a_flag_hangs_from_its_corners_without_stretching_and_flies_in_wind() {
+        let mut flag = cloth(25, 0.5, 2.0, &[0, 24]);
+        let still = last(&json!({ "fps": 24, "frames": 120, "things": [], "cloths": [flag.clone()] }));
+        let low = still.iter().map(|p| p[2]).fold(9.0, f64::min);
+        assert!((0.9..1.1).contains(&(2.0 - low)), "{low}");
+        flag["wind"] = json!([0, 12, 0]);
+        let blown = last(&json!({ "fps": 24, "frames": 120, "things": [], "cloths": [flag] }));
+        assert!(blown[24 * 25 + 12][1] > still[24 * 25 + 12][1] + 0.3, "{:?}", blown[24 * 25 + 12]);
+    }
+
+    #[test]
+    fn a_flag_goes_along_with_the_post_it_touches() {
+        let path: Vec<f64> = (0..48).flat_map(|f| [-0.52, 0.02 * f64::from(f), 1.0, 0.0, 0.0, 0.0, 1.0]).collect();
+        let post = json!({ "as": "moves", "shape": { "kind": "cylinder", "r": 0.01, "half": 1.0 }, "pose": path[..7], "path": path });
+        let mut flag = cloth(15, 0.5, 1.5, &[]);
+        flag["touching"] = json!(0.03);
+        let end = last(&json!({ "fps": 24, "frames": 48, "things": [post], "cloths": [flag] }));
+        assert!((end[7 * 15][1] - 0.94).abs() < 1e-3 && (end[7 * 15][2] - 1.5).abs() < 1e-3, "{:?}", end[7 * 15]);
+        assert!(end[7 * 15 + 14][2] < 1.3, "{:?}", end[7 * 15 + 14]);
+    }
+
+    #[test]
+    fn a_rope_hangs_as_long_as_it_is_and_a_ball_falls_through_cloth_it_pushes() {
+        let rope = json!({ "positions": (0..21).flat_map(|i| [f64::from(i) * 0.05, 0.0, 3.0]).collect::<Vec<_>>(), "kg": 0.1, "bend": 0.005, "thick": 0.01, "held": [{ "corner": 0, "path": [0, 0, 3] }] });
+        let end = last(&json!({ "fps": 24, "frames": 240, "things": [], "cloths": [rope] }));
+        assert!((end[20][2] - 2.0).abs() < 0.1, "{:?}", end[20]);
+        let sheet = cloth(21, 0.5, 1.0, &[0, 20, 420, 440]);
+        let end = last(&json!({ "fps": 24, "frames": 72, "floor": 0, "things": [ball(2.5, 0.0)], "cloths": [sheet] }));
+        assert!(end[220][2] < 0.8 && end[220][2] > 0.0, "{:?}", end[220]);
     }
 }

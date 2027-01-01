@@ -39,6 +39,12 @@ const shapes = (): Locator => shell().getByRole('navigation', { name: 'In this p
 /** One of the views at the foot of the 3D view. */
 const look = (name: string) => view().getByRole('group', { name: 'Views' }).getByRole('button', { name, exact: true }).click();
 /** One of the ways of working in the bar. */
+/** The size of the picture on the clipboard. */
+const copied = () => shell().evaluate(async () => {
+  const [item] = await navigator.clipboard.read();
+  const picture = await createImageBitmap(await item!.getType('image/png'));
+  return [picture.width, picture.height];
+});
 const go = (name: 'Shape' | 'Check' | 'Drawing') => shell().getByRole('radio', { name, exact: true }).click();
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
@@ -324,6 +330,12 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await go('Drawing');
   await shell().getByRole('button', { name: 'Save a picture' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
+  // Or on the clipboard, for a slide.
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Copy as a picture/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Picture copied' })).toBeVisible();
+  expect(Math.max(...await copied())).toBe(1920);
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
   fs.rmSync(scratch, { recursive: true, force: true });
 });
@@ -519,6 +531,14 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   }
   const sheet = dialog.getByRole('img', { name: 'The drawing' });
   await expect(sheet).toBeVisible();
+  // Letter comes first in the United States.
+  await expect(sheet).toHaveAttribute('viewBox', '0 0 279.4 215.9');
+  await dialog.getByRole('radio', { name: 'A4', exact: true }).click();
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await dialog.getByRole('button', { name: 'Copy as a picture' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Drawing copied' })).toBeVisible();
+  expect(await copied()).toEqual([2400, 1697]);
+  await shot('model-drawing-copied.png');
   // The overall sizes, the scale that fits and the title block.
   for (const words of ['60', '40', '8', '⌀10', 'Bracket', '2:1', 'Third angle', 'mm']) await expect(sheet.locator('text', { hasText: new RegExp(`^${words}$`) }).first()).toBeVisible();
   // The hole is hidden from the front and the side: dashed lines.

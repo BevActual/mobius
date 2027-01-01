@@ -1,6 +1,7 @@
 /**
  * 3D's Bevel (Blender's Ctrl+B, and its Bevel modifier): chosen edges cut off by a strip of `segments` faces, flat
- * with one and rounder with more. Where beveled edges meet, the corner gets a small face of its own; where a beveled
+ * with one and rounder with more. Where beveled edges meet, the corner gets a small face of its own,
+ * or, between three rounded ones, a piece of a ball; where a beveled
  * edge ends, its strip slides its ends along the edges beside it.
  *
  * The bevel is worked out once at no width: every new corner starts where the old one was and goes a fixed way for each
@@ -71,6 +72,21 @@ export function triangulateFace(pos: (i: number) => Vec3, f: readonly number[]):
   }
   out.push([ring[0]!, ring[1]!, ring[2]!]);
   return out;
+}
+
+/** Part of the way from one direction to another, at an even speed. */
+function swing(a: Vec3, b: Vec3, t: number): Vec3 {
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b)))), s = Math.sin(angle);
+  return s < 1e-6 ? a : add(scale(a, Math.sin((1 - t) * angle) / s), scale(b, Math.sin(t * angle) / s));
+}
+/** The middle of the ball that comes nearest to going through all of these points; null when they lie in one plane. */
+function ballOf(points: readonly Vec3[]): Vec3 | null {
+  const m = scale(points.reduce(add, [0, 0, 0] as Vec3), 1 / points.length), q = points.map((p) => sub(p, m)), sq = q.map((p) => dot(p, p)), mean = sq.reduce((a, b) => a + b, 0) / sq.length;
+  // Least squares about their own middle: three equations for where the ball's middle is from there.
+  const A = [0, 1, 2].map((i) => [0, 1, 2].map((j) => 2 * q.reduce((s, p) => s + p[i]! * p[j]!, 0)) as Vec3) as [Vec3, Vec3, Vec3], b = [0, 1, 2].map((i) => q.reduce((s, p, k) => s + p[i]! * (sq[k]! - mean), 0)) as Vec3;
+  const det = dot(A[0], cross(A[1], A[2])), size = (A[0][0] + A[1][1] + A[2][2]) / 3;
+  if (Math.abs(det) < 1e-5 * size ** 3) return null;
+  return add(m, scale(add(add(scale(cross(A[1], A[2]), b[0]), scale(cross(A[2], A[0]), b[1])), scale(cross(A[0], A[1]), b[2])), 1 / det));
 }
 
 /**
@@ -235,7 +251,7 @@ export function bevel(m: MeshData, edges: readonly (readonly [number, number])[]
     }
   }
   // Where the strips meet at a corner, a face closes the gap between them.
-  const caps: number[][] = [];
+  const caps: number[][] = [], domed: number[][] = [];
   for (const [v, ring] of around) {
     const cycle: number[] = [];
     ring.forEach((c) => {
@@ -258,7 +274,24 @@ export function bevel(m: MeshData, edges: readonly (readonly [number, number])[]
         break;
       }
     }
-    if (new Set(loop).size >= 3) { caps.push(loop.reverse()); loop.forEach((c) => made.add(c)); }
+    if (new Set(loop).size < 3) continue;
+    loop.reverse();
+    loop.forEach((c) => made.add(c));
+    // Three or more rounded edges: the corner between them is a piece of a ball, in rings round its middle.
+    const ball = segments > 1 && ring.filter((c) => isBev(v, c.next)).length > 2 && loop.length > ring.length ? ballOf(loop.map(wayOf)) : null;
+    const reach = ball ? loop.map((c) => Math.hypot(...sub(wayOf(c), ball))) : [];
+    if (!ball || Math.max(...reach) > 1.5 * Math.min(...reach)) { caps.push(loop); continue; }
+    const out = loop.map((c) => sub(wayOf(c), ball)), mean = reach.reduce((a, b) => a + b, 0) / reach.length;
+    const middle = unit(out.reduce((a, d) => add(a, unit(d)), [0, 0, 0] as Vec3)), rings = Math.max(1, Math.ceil(segments / 2));
+    let last = loop;
+    for (let r = 1; r < rings; r++) {
+      const t = r / rings, next = out.map((d, k) => fresh(v, add(ball, scale(swing(unit(d), middle, t), reach[k]! + (mean - reach[k]!) * t))));
+      last.forEach((c, k) => { const j = (k + 1) % last.length; domed.push([c, last[j]!, next[j]!, next[k]!]); });
+      last = next;
+    }
+    const top = fresh(v, add(ball, scale(middle, mean)));
+    last.forEach((c, k) => domed.push([c, last[(k + 1) % last.length]!, top]));
+    for (const f of domed) for (const c of f) made.add(c);
   }
 
   // Faces are made at no width, so their shapes (to cut into triangles) are read at half the widest width.
@@ -279,6 +312,7 @@ export function bevel(m: MeshData, edges: readonly (readonly [number, number])[]
     faces.push({ loop, id: join ?? nextId++ });
   }
 
+  for (const loop of domed) faces.push({ loop, id: nextId++ });
   const indices: number[] = [], faceIds: number[] = [];
   for (const f of faces) for (const tri of triangulateFace(at, f.loop)) { indices.push(...tri); faceIds.push(f.id); }
   // Corners nothing uses any more (the old ones the bevel replaced) are left out.

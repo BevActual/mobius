@@ -5,7 +5,7 @@ import { Button } from './ui';
 import './on-this-computer.css';
 
 /**
- * Where the program and models that make pictures or short shots on this computer have got to. It hears of the
+ * Where the program and models that make pictures, short shots or 3D models on this computer have got to. It hears of the
  * download as it goes, and `onReady` is called once it has finished while this was on screen.
  */
 export function useDeviceMaker(which: DeviceMaker, onReady?: () => void) {
@@ -44,16 +44,17 @@ export function useDeviceMaker(which: DeviceMaker, onReady?: () => void) {
   return { status, problem, setUp, stop, remove };
 }
 
-const WORDS: Record<DeviceMaker, { title: string; what: string; name: string }> = {
+const WORDS: Record<DeviceMaker, { title: string; what: string; name: string; /** A part under a license of its own, to be read before it is set up. */ part?: { name: string; by: string; url: string } }> = {
   pictures: { title: 'Make them on this computer', what: 'Free, and nothing you write or add leaves it.', name: 'what makes pictures' },
   clips: { title: 'Make them on this computer', what: 'Free, and nothing you write or add leaves it. Shots of 3 or 5 seconds, without sound.', name: 'what makes shots' },
+  models: { title: 'Make models on this computer', what: 'Free, and your pictures never leave it.', name: 'what makes models', part: { name: 'DINOv3', by: 'Meta', url: 'https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md' } },
 };
 
 /** Setting up making pictures or shots on this computer, beside the services that make them. Nothing once it is ready, or where there is no build for this computer. */
 export function SetUpHere({ which, onReady }: { which: DeviceMaker; onReady: () => void }) {
   const { status, problem, setUp, stop } = useDeviceMaker(which, onReady);
   if (!status || status.state === 'ready' || !status.available) return null;
-  const { title, what, name } = WORDS[which];
+  const { title, what, name, part } = WORDS[which];
   const { state } = status, done = status.done ?? 0, total = status.total || status.bytes;
   return (
     <section className="here-setup" aria-label={title}>
@@ -64,6 +65,7 @@ export function SetUpHere({ which, onReady }: { which: DeviceMaker; onReady: () 
         <Button kind="quiet" onClick={stop}>Stop</Button>
       </> : <>
         <p>{`${what} It needs ${status.needs}, and one download of ${megabytes(status.bytes)}.`}</p>
+        {part && <p>{`One part, ${part.name}, is ${part.by}’s: free to use, under `}<a href={part.url} onClick={(e) => { e.preventDefault(); void window.mobius.browser.open(part.url); }}>its own license</a>. Setting it up accepts that license.</p>}
         {(problem || state === 'failed') && <p className="field-error" role="alert">{problem || status.message || 'Setting up failed.'}</p>}
         <Button onClick={() => void setUp()}>{state === 'failed' ? 'Try again' : 'Set up'}</Button>
       </>}

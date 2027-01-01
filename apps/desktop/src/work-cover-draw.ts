@@ -160,6 +160,7 @@ async function part(path: string, text: string, size: Size): Promise<string | nu
 
 /** A scene through its own camera, lit; from its corner when it has none. */
 async function scene(path: string, text: string, most: Size, within: string): Promise<string | null> {
+  await (await import('./scene-people')).peopleIn(text);
   const doc = parseScene(text);
   const size: [number, number] = [most[0], Math.round((most[0] * PICTURE[1]) / PICTURE[0])];
   const canvas = await drawScene(path, doc, size, [sceneCamera(doc) ? 'camera' : '3d'], 'lit', undefined, within === text ? doc : parseScene(within));

@@ -8,6 +8,7 @@ import { posedScene } from './scene-anim';
 import { fallen, fallsReady } from './scene-falls';
 import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { letterProblem } from './scene-letters';
+import { ourPicture, peopleIn } from './scene-people';
 import { shapeOf } from './scene-modifiers';
 import { solidProblem, solidsReady } from './scene-solids';
 import { SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
@@ -15,12 +16,13 @@ import { SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scen
 /** The camera a scene's pictures are taken through. */
 export const sceneCamera = (doc: SceneDoc): SceneObject | null => doc.objects.find((o) => o.id === doc.camera && o.kind === 'camera') ?? doc.objects.find((o) => o.kind === 'camera') ?? null;
 
-const solid = (o: SceneObject) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light';
+const solid = (o: SceneObject) => !o.hidden && !o.hairOf && o.kind !== 'camera' && o.kind !== 'light';
 
 async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTMLImageElement>> {
   const out = new Map<string, HTMLImageElement>();
   for (const ref of new Set(doc.objects.flatMap((o) => (solid(o) && o.material?.texture ? [o.material.texture] : [])))) {
-    const got = await window.mobius.scene?.asset?.(path, ref).catch(() => null);
+    // One not kept with the scene yet has its picture with it.
+    const ours = ref.startsWith('data:') ? ref : ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const img = await new Promise<HTMLImageElement | null>((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = got.dataUrl; });
     if (img) out.set(ref, img);
@@ -35,10 +37,11 @@ async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTML
  */
 export async function drawScene(path: string, file: SceneDoc, size: [number, number], views: readonly (ViewName | 'camera')[], look: 'lit' | 'solid', frames: readonly number[] = [file.animation?.start ?? 1], within = file): Promise<HTMLCanvasElement | null> {
   const begins = file.animation?.start ?? 1, scene = frames.some((f) => f !== begins) ? await fallen(file) : file;
+  // A place made by rule has nothing to see until it is worked out.
+  await solidsReady(scene);
   // As it is at its first frame (a view of its own can have a frame of its own): keys and characters are put where they are then.
   const doc = posedScene(scene, frames[0]!), whole = within === file ? doc : posedScene(within, frames[0]!), things = doc.objects.filter(solid);
   if (!things.length) return null;
-  await solidsReady(scene);
   if (within !== file) await solidsReady(within);
   const textures = await texturesOf(path, doc), geometry = geometryCache(shapeOf);
   const boxes = whole.objects.filter(solid).map((o) => worldBox(o, geometry(o)));
@@ -68,6 +71,7 @@ export async function drawScene(path: string, file: SceneDoc, size: [number, num
 export async function lookAtScene(ask: { path: string; from: 'camera' | 'around'; look: 'lit' | 'solid'; frames?: number[] }): Promise<{ picture: string; notes: string[] } | { message: string }> {
   const got = await window.mobius.scene?.read(ask.path);
   if (!got || isNotesFailure(got)) return { message: got?.message || 'The scene could not be read.' };
+  await peopleIn(got.content);
   const doc = parseScene(got.content);
   const around = ask.from === 'around', noCamera = !around && !sceneCamera(doc);
   // At the frames asked for, side by side, or as it is at the start.

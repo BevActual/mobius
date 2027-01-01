@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { clicksIn, partRect, RecordedTime, whyNot } from './recorder-capture';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clicksIn, partRect, RecordedTime, Track, whyNot } from './recorder-capture';
 
 describe('recorded time', () => {
   it('leaves pauses out, for the clock and for presses', () => {
@@ -29,4 +29,39 @@ it('cuts a part on even points and inside the picture', () => {
 it('says why something could not be recorded', () => {
   expect(whyNot(Object.assign(new Error('x'), { name: 'NotFoundError' }), 'camera')).toBe('No camera was found.');
   expect(whyNot(new Error('x'), 'microphone')).toBe('The microphone could not be used.');
+});
+
+describe('the end of a recording', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  /** A recorder on a slow computer, as Chromium's is: pictures come out one every 300 ms, and `stop` drops the rest. */
+  class Slow extends EventTarget {
+    state = 'recording';
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    private out = '';
+    private readonly timer = setInterval(() => { if (this.waiting) { this.out += this.waiting[0]!; this.waiting = this.waiting.slice(1); } }, 300);
+    constructor(public waiting: string) { super(); }
+    pause() { this.state = 'paused'; }
+    requestData() { this.ondataavailable?.({ data: new Blob([this.out]) }); this.out = ''; }
+    stop() { clearInterval(this.timer); this.state = 'inactive'; this.requestData(); this.dispatchEvent(new Event('stop')); }
+  }
+  const ended = async (waiting: string) => {
+    vi.useFakeTimers();
+    let kept = '';
+    vi.stubGlobal('window', { setTimeout, mobius: { recordings: { append: (_name: string, _file: string, at: number, data: string) => { expect(at).toBe(kept.length); kept += atob(data); return Promise.resolve({ ok: true, bytes: kept.length }); } } } });
+    const recorder = new Slow(waiting), from = performance.now();
+    const end = new Track('One', 'Screen.webm', recorder as unknown as MediaRecorder, () => undefined).end().then(() => performance.now() - from);
+    await vi.advanceTimersByTimeAsync(20_000);
+    return { kept, took: await end };
+  };
+
+  it('waits for the pictures that were still to be written', async () => {
+    expect((await ended('abcde')).kept).toBe('abcde');
+  });
+  it('is soon over when there are none, and never waits long', async () => {
+    expect((await ended('')).took).toBeLessThanOrEqual(600);
+    const slow = await ended('x'.repeat(100));
+    expect(slow.took).toBeLessThanOrEqual(10_200);
+    expect(slow.kept.length).toBeGreaterThan(25);
+  });
 });

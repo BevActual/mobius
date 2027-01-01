@@ -358,7 +358,7 @@ fn notices(r: &Report, cut: bool) -> Vec<String> {
         out.push(if k.confidence < 0.1 { format!("Key {} (or {}; hard to tell).", k.key, k.runner_up) } else { format!("Key {}.", k.key) });
     }
     if let Some((chords, times)) = &r.chord_loop {
-        out.push(format!("The chords loop {} ({} times).", chords.join(" "), times));
+        out.push(format!("The chords seem to loop {} ({} times); read from the whole mix, so a best guess.", chords.join(" "), times));
     }
     if !r.sections.is_empty() {
         let shape: Vec<String> = r.sections.iter().map(|s| format!("{} {}", s.label, at(s.from))).collect();

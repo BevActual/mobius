@@ -87,6 +87,20 @@ Source: https://github.com/sgossner/VSCO-2-CE
 
 Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
 
+## MakeHuman (3D's people)
+
+The people of 3D (`apps/desktop/src/assets/people/`: the body, its shapes and bones, the skins, eyes, hair and clothes) are
+made by `scripts/people/body.py` from the files of MPFB, the MakeHuman plugin for Blender
+(https://github.com/makehumancommunity/mpfb2), and of MakeHuman's asset packs
+(https://static.makehumancommunity.org/assets/assetpacks.html), by the MakeHuman community and the authors named in them.
+Those files are dedicated to the public domain under CC0 1.0 Universal. None of MakeHuman's or MPFB's program code is used.
+
+## Quaternius Universal Animation Library (3D's ready moves)
+
+Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/moves.bin`, made by `scripts/people/moves.py`)
+come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
+CC0 1.0 Universal.
+
 ## A photograph (Photo's example)
 
 The photograph Photo offers to open where there is none yet (`apps/desktop/src/examples/above-the-clouds.jpg`, and its

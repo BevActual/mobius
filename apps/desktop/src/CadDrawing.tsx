@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { isNotesFailure, type CadDrawingData } from '@mobius/shared';
 import type { DrawingSetup } from './cad-format';
 import { FITS, GENERAL, SURFACES, generalLimit, readTolerance, toleranceWords } from './cad-tolerance';
+import { copyPicture, svgPicture } from './copy-picture';
 import { Button, Dialog, Segmented, Select, Switch } from './ui';
-import { SCALES, arrowPoints, layOut, pickScale, roundSizes, scaleWords, toDxf, toSvg, type Projection, type Sheet, type SheetSize } from './cad-drawing';
+import { SCALES, arrowPoints, layOut, pickScale, roundSizes, scaleWords, sheetsFor, toDxf, toSvg, type Projection, type Sheet, type SheetSize } from './cad-drawing';
 
 /** The sheet drawn on the page (preview and print alike): SVG in millimetres. */
 function SheetSvg({ sheet, className }: { sheet: Sheet; className?: string }) {
@@ -36,23 +37,25 @@ function ToleranceField({ name, size, value, general, onChange }: { name: string
 }
 
 /**
- * Make a drawing: the part's front, top and right views and a view from a corner on an A4 or A3 sheet, at a standard
- * scale, with its overall sizes and a title block. Saved as DXF or SVG beside the part, or printed (and so saved as
+ * Make a drawing: the part's front, top and right views and a view from a corner on a sheet of a standard size, at
+ * a standard scale, with its overall sizes and a title block. Copied as a picture, saved as DXF or SVG beside the part, or printed (and so saved as
  * PDF). The views come from CAD's exact kernel, so curves are true and hidden edges are dashed.
  */
-export function DrawingDialog({ open, onOpenChange, text, path, title, onSaved, tolerances, onTolerances }: {
-  open: boolean; onOpenChange: (o: boolean) => void; text: string; path: string | null; title: string; onSaved: (words: string) => void;
+export function DrawingDialog({ open, onOpenChange, text, path, title, tolerances, onTolerances }: {
+  open: boolean; onOpenChange: (o: boolean) => void; text: string; path: string | null; title: string;
   /** What the drawing asks for, kept in the part's file. */
   tolerances: DrawingSetup | undefined; onTolerances: (next: DrawingSetup) => void;
 }) {
   const [data, setData] = useState<CadDrawingData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [sheetSize, setSheetSize] = useState<SheetSize>('A4');
+  const [sheetSize, setSheetSize] = useState<SheetSize>(() => sheetsFor(navigator.language)[0]!);
   const [projection, setProjection] = useState<Projection>('third');
   const [hidden, setHidden] = useState(true);
   const [places, setPlaces] = useState(true);
   const [scale, setScale] = useState<number | 'auto'>('auto');
   const [printing, setPrinting] = useState(false);
+  /** What came of saving or copying, said in the window itself. */
+  const [said, setSaid] = useState('');
   useEffect(() => {
     if (!open) return undefined;
     let live = true;
@@ -72,8 +75,9 @@ export function DrawingDialog({ open, onOpenChange, text, path, title, onSaved, 
     const api = window.mobius.cad;
     if (!sheet || !path || !api?.saveDrawing) return;
     const got = await api.saveDrawing(path, kind, kind === 'dxf' ? toDxf(sheet) : toSvg(sheet));
-    onSaved(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
+    setSaid(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
   };
+  const copy = () => { if (sheet) void copyPicture(svgPicture(toSvg(sheet), sheet)).then((ok) => setSaid(ok ? 'Drawing copied, ready to paste on a slide or in a doc.' : 'The drawing could not be copied. Save it as SVG instead.')); };
   const print = () => {
     setPrinting(true);
     window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
@@ -83,13 +87,14 @@ export function DrawingDialog({ open, onOpenChange, text, path, title, onSaved, 
       <Dialog open={open} onOpenChange={onOpenChange} wide className="cad-drawing-dialog" title="Drawing"
         description="The part from the front, top and right, and from a corner, with its sizes: to print, or to open in another CAD app."
         actions={<>
+          <Button kind="quiet" disabled={!sheet} onClick={copy}>Copy as a picture</Button>
           <Button kind="quiet" disabled={!sheet} onClick={() => void save('svg')}>Save as SVG</Button>
           <Button disabled={!sheet} onClick={() => void save('dxf')}>Save as DXF</Button>
           <Button kind="primary" disabled={!sheet} onClick={print}>Print or save as PDF…</Button>
         </>}>
         <div className="cad-drawing">
           <div className="cad-drawing-options">
-            <Segmented<SheetSize> label="Sheet" value={sheetSize} onChange={setSheetSize} choices={[{ value: 'A4', label: 'A4' }, { value: 'A3', label: 'A3' }]} />
+            <Segmented<SheetSize> label="Sheet" value={sheetSize} onChange={setSheetSize} choices={sheetsFor(navigator.language).map((s) => ({ value: s, label: s }))} />
             <Segmented<Projection> label="Projection" value={projection} onChange={setProjection} choices={[{ value: 'third', label: 'Third angle' }, { value: 'first', label: 'First angle' }]} />
             <label className="cad-field cad-drawing-scale">
               <span>Scale</span>
@@ -113,6 +118,7 @@ export function DrawingDialog({ open, onOpenChange, text, path, title, onSaved, 
             <p className="muted">A fit such as H7 or g6, ±0.1, or +0.2/0.</p>
           </div>}
           </div>
+          <p className="muted cad-drawing-said" role="status">{said}</p>
           {data?.problems.length ? <p className="cad-bad">{data.problems.length === 1 ? 'One shape is' : `${data.problems.length} shapes are`} left out: {data.problems[0]!.problem}</p> : null}
         </div>
       </Dialog>

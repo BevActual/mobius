@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SceneDoc, Vec3 } from './scene-format';
-import { GROUNDS, TIMES, mistWords, patterns, type Dab, type GroundLook, type Place, type Time } from './scene-places';
+import { GROUNDS, mistWords, patterns, type Dab, type GroundLook, type Place } from './scene-places';
+import { timeLabel } from './dates';
+import { WEATHERS, cloudWords, fallsWords, hourWords, weatherOf, type Weather } from './scene-weather';
 import { Button, Segmented, Select, Slider, Switch } from './ui';
 
-export interface Light { time: Time | null; mist: number; onTime: (t: Time) => void; onMist: (v: number) => void }
-/** The time of day, which sets the sun and the sky, and how misty it is. */
-export function LightAndMist({ time, mist, onTime, onMist }: Light) {
+export interface Light {
+  world: SceneDoc['world']; /** The hour its sun and sky are set to; null when they are the person's own. */ hour: number | null;
+  onHour: (h: number) => void; onWeather: (w: Weather) => void; /** Clouds, mist, or how much falls. */ onHow: (what: 'clouds' | 'mist' | 'falls', v: number) => void;
+}
+/** What the time and the weather are, in a few words. */
+export const lightWords = ({ hour }: Light): string => (hour === null ? 'Your own light' : hourWords(hour));
+/** The time of day, which sets the sun and the sky, and the weather. `season` is a place's own. */
+export function LightAndWeather({ world, hour, onHour, onWeather, onHow, season }: Light & { season?: ReactNode }) {
   return (
-    <div className="scene-group scene-light" role="group" aria-label="The light">
-      <strong>The light</strong>
-      <Segmented<Time | ''> label="Time of day" wide value={time ?? ''} onChange={(t) => { if (t) onTime(t); }} choices={(Object.keys(TIMES) as Time[]).map((t) => ({ value: t, label: TIMES[t].label }))} />
-      <Slider label="Mist" value={mist} min={0} max={1} step={0.05} reset={0} format={mistWords} onChange={onMist} />
+    <div className="scene-group scene-light" role="group" aria-label="Time and weather">
+      {!season && <strong>Time and weather</strong>}
+      <Slider label="Time" value={hour ?? 12} min={0} max={23.75} step={0.25} format={(v) => (hour === null ? 'Your own' : timeLabel(new Date(2000, 0, 1, Math.floor(v), Math.round((v % 1) * 60))))} onChange={onHour} />
+      {season}
+      <Segmented<Weather> label="Weather" wide value={weatherOf(world)} onChange={onWeather} choices={(Object.keys(WEATHERS) as Weather[]).map((w) => ({ value: w, label: WEATHERS[w].label }))} />
+      {world.falls && <Slider label="How much" value={world.falls.much} min={0.05} max={1} step={0.05} format={(much) => fallsWords({ what: world.falls!.what, much })} onChange={(v) => onHow('falls', v)} />}
+      {weatherOf(world) !== 'clear' && <Slider label="Clouds" value={world.clouds ?? 0} min={0.05} max={1} step={0.05} format={cloudWords} onChange={(v) => onHow('clouds', v)} />}
+      <Slider label="Mist" value={world.mist ?? 0} min={0} max={1} step={0.05} reset={0} format={mistWords} onChange={(v) => onHow('mist', v)} />
     </div>
   );
 }
@@ -58,7 +69,7 @@ export function PlaceInspector({ place, doc, title, change, planting, onPlant, b
           {(Object.keys(LOOKS) as GroundLook[]).map((k) => <button key={k} type="button" aria-pressed={look === k} data-ground={k} onClick={() => onGround(k)}><i aria-hidden="true" />{LOOKS[k]}</button>)}
         </div>
       </div>
-      <LightAndMist {...light} />
+      <LightAndWeather {...light} />
       {onAsk && <label className="scene-words scene-group">
         <strong>Or ask for it</strong>
         <textarea rows={2} aria-label="Say what the place should be" value={words} maxLength={1000} placeholder="A pine forest on a hill with a path up it, low evening sun" onChange={(e) => setWords(e.target.value)}
@@ -70,8 +81,10 @@ export function PlaceInspector({ place, doc, title, change, planting, onPlant, b
 }
 
 /** The brush over the ground: a ring where it would paint, and a dab for every half of it the pointer goes. */
-export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, onLeave }: {
-  name: string; way: 1 | -1; /** Metres from its middle to its edge. */ size: number; onSize: (r: number) => void;
+/** Each stroke of a brush has its own number, so that each is one step to take back. */
+let strokes = 0;
+export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, onLeave, says }: {
+  name: string; /** What it does, where that is not painting or rubbing out plants. */ says?: string; way: 1 | -1; /** Metres from its middle to its edge. */ size: number; onSize: (r: number) => void;
   /** Where the pointer is on the ground, or null beside it. */ ground: (clientX: number, clientY: number) => Vec3 | null; toScreen: (p: Vec3) => [number, number];
   onDabs: (dabs: Dab[], drag: string) => void; onLeave: () => void;
 }) {
@@ -85,14 +98,13 @@ export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, 
     const stop = leave;
     return () => { window.removeEventListener('keydown', key, true); stop.current(); };
   }, []);
-  const strokes = useRef(0);
   const press = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     const first = now.current.ground(e.clientX, e.clientY);
     if (!first) return;
     e.preventDefault(); e.stopPropagation();
     // One stroke is one step to take back; what it grows is shown at most ten times a second.
-    const drag = `paint ${++strokes.current}`, r = size;
+    const drag = `paint ${++strokes}`, r = size;
     let last = first, waiting: Dab[] = [], timer = 0;
     const dab = (p: Vec3) => { waiting.push([Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100, r, way]); last = p; };
     const send = () => { timer = 0; if (waiting.length) { const all = waiting; waiting = []; now.current.onDabs(all, drag); } };
@@ -111,7 +123,7 @@ export function PlantBrush({ name, way, size, onSize, ground, toScreen, onDabs, 
   };
   const ring = at && Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return toScreen([at[0] + Math.cos(a) * size, at[1] + Math.sin(a) * size, at[2] + 0.02]); });
   const c = at && toScreen(at), low = ring && Math.max(...ring.map((p) => p[1]));
-  const words = way > 0 ? `Paint where ${name} grows` : `Rub out ${name}`;
+  const words = says ?? (way > 0 ? `Paint where ${name} grows` : `Rub out ${name}`);
   return (
     <svg className="scene-plant" aria-label={words} onPointerMove={(e) => setAt(ground(e.clientX, e.clientY))} onPointerLeave={() => setAt(null)} onPointerDown={press}
       onWheel={(e) => { if (e.shiftKey || e.ctrlKey) { e.stopPropagation(); onSize(Math.min(20, Math.max(0.1, Math.round(size * (e.deltaY + e.deltaX < 0 ? 1.15 : 1 / 1.15) * 100) / 100))); } }}>

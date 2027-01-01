@@ -30,6 +30,7 @@ manifold3d = { version = "0.4.2", default-features = false }
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std", "enhanced-determinism"] }
 mobius-occt = { path = "../mobius-occt" }
 mobius-stress = { path = "../mobius-stress" }
+mobius-worlds = { path = "../mobius-worlds" }
 # The agent looks at what it made (look.rs): designs and slides drawn to a picture. BSD-3-Clause; Apache-2.0 or MIT.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 ab_glyph = "0.2"

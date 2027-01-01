@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { geometryOf, parseScene, type Vec3 } from './scene-format';
 import { SKY, buildBoxes, dayLight, focusOf, meet, skyPicture, partsOf, traceFinish, traceLights, traceMaterials, traceScene, traceShapes } from './scene-trace';
 import { pickTable } from './scene-trace-gl';
-import { shapesKey } from './scene-render';
+import { nearness, shapesKey } from './scene-render';
 
 const scene = (objects: object[], world: object = {}) => parseScene(JSON.stringify({ version: 1, world: { colour: '#30343c', strength: 1, ...world }, objects }));
 const ball = (id: string, at: Vec3, material: object = {}) => ({ id, name: id, kind: 'sphere', at, turn: [0, 0, 0], scale: [1, 1, 1], smooth: true, material: { colour: '#ffffff', metal: 0, rough: 0.5, ...material } });
@@ -52,7 +52,7 @@ describe('light', () => {
     expect([l.lights[3], l.lights[7], l.lights[15]]).toEqual([3, 1, 0.5]);
   });
   it('picks places in the sky as often as they are bright', () => {
-    const sky = skyPicture('studio', '#000000', 1, [0, 0, 1]), table = pickTable(sky), n = SKY[0] * SKY[1];
+    const sky = skyPicture({ colour: '#000000', strength: 1, sky: 'studio' }, [0, 0, 1]), table = pickTable(sky), n = SKY[0] * SKY[1];
     let all = 0;
     for (let i = 0; i < n; i++) { expect(table[i * 4]).toBeGreaterThanOrEqual(-1e-6); all += (table[i * 4 + 2]! * 2 * Math.PI * Math.PI * Math.sin(((Math.floor(i / SKY[0]) + 0.5) / SKY[1]) * Math.PI)) / n; }
     expect(all).toBeCloseTo(1, 3);
@@ -78,7 +78,7 @@ describe('what is prepared again', () => {
     for (const emit of [0, 1, 3]) expect({ ...shapes, ...traceFinish(at(emit), shapes) }).toEqual(traceScene(at(emit), geometryOf));
   });
   it('keeps a plain sky as one color, the same all round', () => {
-    const plain = skyPicture('plain', '#ff0000', 2, [0, 0, 1]);
+    const plain = skyPicture({ colour: '#ff0000', strength: 2 }, [0, 0, 1]);
     expect(plain.length).toBe(4);
     expect(plain[0]).toBeGreaterThan(plain[1]!);
   });
@@ -86,5 +86,13 @@ describe('what is prepared again', () => {
     const m = traceMaterials(scene([ball('a', [0, 0, 0], { texture: 'x.png' }), ball('b', [0, 0, 0]), ball('c', [0, 0, 0], { texture: 'x.png' })]));
     expect(m.pictures).toEqual(['x.png']);
     expect([m.materials[8], m.materials[20], m.materials[32]]).toEqual([1, 0, 1]);
+  });
+
+  it('marks what is set aside, and says how near things are as greys', () => {
+    const doc = scene([ball('a', [0, 0, 0]), ball('b', [3, 0, 0])]), aside = (only: Set<string> | null) => { const m = traceMaterials(doc, only).materials; return [m[19], m[8 * 4 + 19]]; };
+    expect(aside(null)).toEqual([0, 0]);
+    expect(aside(new Set(['b']))).toEqual([1, 0]);
+    const grey = nearness(new Float32Array([1, 2, 4, 0]), new Float32Array([1, 1, 1, 0]));
+    expect([...grey]).toEqual([255, 98, 20, 0]);
   });
 });

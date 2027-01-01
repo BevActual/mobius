@@ -23,8 +23,8 @@ picture to end on, and about 832 by 480.
 
 - **The program** is built from a pinned commit by `.github/workflows/pictures.yml`, which also makes one small picture
   and a few frames of film on every change to it, with the very files Mobius downloads (`scripts/check-pictures.py`).
-  Run by hand it signs the Windows build and publishes it as `pictures-0.1.0`. Each publish waits for Andrew's word.
-  Until its size and SHA-256 are pinned as `PICTURE_PROGRAM`, nothing in Mobius offers it.
+  Run by hand it signs the Windows build and publishes it; `pictures-0.1.0` was published on 2026-12-25. Each publish
+  waits for Andrew's word. Mobius offers what `PICTURE_PROGRAM` pins by size and SHA-256, on Windows only.
 - **Setting it up** (`DeviceSound::pictures` and `::clips` in `sound_local.rs`, bridge `providers.deviceStatus`,
   `deviceSetup`, `deviceCancel`, `deviceRemove`) is the same one-time, pinned download as for sounds, into `pictures/` in
   Mobius's data folder. The program is shared and goes with the last of the two.
@@ -39,6 +39,19 @@ picture to end on, and about 832 by 480.
 
 ## Tried
 
+On a graphics card, an RTX 4080 Laptop with 12 GB (driver 621.47) in a PC with 32 GB of memory, on 2026-12-25, with the
+published program and the pinned files, asked as `on_card.rs` asks:
+
+| Made | Took | Most memory in use on the card |
+| --- | --- | --- |
+| The first picture, 1344 by 768, the model read in | 30 s | 6.3 GB |
+| A second one, made from the first | 11 s | 7.5 GB |
+| A shot of 3 seconds, 832 by 480, the model read in | 51 s | 7.3 GB |
+
+About 1.2 GB of that was other programs'. The pictures came out as asked: a kite over hills, and the same place under
+snow, though the kite was oddly shaped and a few trees came with the snow. Nobody has watched the shot yet. This was the
+program by itself, not yet the set-up card and the apps on a real PC.
+
 On a processor, with the pinned files, on 2026-12-24 (`scripts/check-pictures.py`): a 384 by 384 picture of a red kite over
 green hills came out right in under three minutes. A clip of waves on a beach at sunset at 832 by 480 came out as asked,
 with some red blotches in the water, but only five frames of it, a third of a second in 11 minutes, so how it moves over a
@@ -48,5 +61,7 @@ whole shot has not been seen. At 256 by 256 the same model made a garbled clip: 
 
 - Fill and **Change a part** still need a service.
 - Finish this shot in 3D needs a model that follows a film, which FastWan does not.
-- Speed and memory on a real graphics card are not measured. The sizes above are the files' own, with parts moved to the
-  card only while they work (`--offload-to-cpu`).
+- Cards with 8 GB, and cards from AMD and Intel, have not been tried. Parts move to the card only while they work
+  (`--offload-to-cpu`), and what the card needs was measured on one with 12 GB.
+- The files come one after the other, and on that PC a single download from Hugging Face ran at 1 to 2 MB/s, where six
+  side by side ran at about 21. Fetching them side by side would make the set-up several times quicker.

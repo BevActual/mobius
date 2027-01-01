@@ -1,0 +1,203 @@
+# mobius-models: making 3D models from pictures on this computer (docs/design/models-on-this-computer.md). One program,
+# trellis-server from trellis.cpp (MIT) on GGML (MIT), built here from pinned source and never from its author's prebuilt
+# binaries. One Windows build for every graphics card, on Vulkan.
+#
+# A pull request that changes this workflow builds it on Linux, where it is asked for a model in the way Mobius asks, and
+# on Windows. No model is made here: on a processor one takes hours. Run it by hand (Actions > Models > Run workflow) to
+# sign the Windows build and publish it as a prerelease that is never Latest. Each publish waits for Andrew's word, as
+# pictures-x.y.z does. The models are not included: Mobius downloads them from Hugging Face, pinned by size and SHA-256
+# (crates/mobius-host/src/sound_local.rs).
+name: Models
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/models.yml
+      - scripts/check-models.py
+
+permissions:
+  contents: read
+
+env:
+  MODELS_VERSION: 0.1.0
+  # Read 2026-12-24. Moving it is a change to this file, so it builds again on its pull request.
+  TRELLIS_REPO: pwilkin/trellis.cpp
+  TRELLIS_SHA: 6b9d57fb556641497e5b1e09a4b6b021e9c551c5
+  TRELLIS_FLAGS: -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF
+  VULKAN_VERSION: 1.4.313.2
+  SPIRV_HEADERS: vulkan-sdk-1.4.313.0
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the pinned source
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q trellis && cd trellis
+          git remote add origin "https://github.com/$TRELLIS_REPO"
+          git fetch -q --depth 1 origin "$TRELLIS_SHA" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$TRELLIS_SHA"
+          git submodule update -q --init --depth 1 -- thirdparty/ggml
+      - name: Build it on the CPU
+        working-directory: ${{ runner.temp }}/trellis
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release $TRELLIS_FLAGS
+          cmake --build build -j "$(nproc)" --target trellis-server
+      - name: Ask it as Mobius does
+        run: python3 -I scripts/check-models.py "$RUNNER_TEMP/trellis/build/trellis-server"
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Fetch the pinned source
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q trellis && cd trellis
+          git remote add origin "https://github.com/$TRELLIS_REPO"
+          git fetch -q --depth 1 origin "$TRELLIS_SHA" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$TRELLIS_SHA"
+          git submodule update -q --init --depth 1 -- thirdparty/ggml
+      - name: Install the Vulkan SDK ${{ env.VULKAN_VERSION }}
+        shell: pwsh
+        run: |
+          $v = $env:VULKAN_VERSION
+          $installer = "$env:RUNNER_TEMP\vulkan.exe"
+          curl.exe -sSfL -o $installer "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe"
+          & $installer --root "C:\VulkanSDK\$v" --accept-licenses --default-answer --confirm-command install
+          if (-not (Test-Path "C:\VulkanSDK\$v\Bin\glslc.exe")) { throw "glslc is not in C:\VulkanSDK\$v\Bin" }
+          "VULKAN_SDK=C:\VulkanSDK\$v" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$v\Bin" >> $env:GITHUB_PATH
+      # GGML's Vulkan part asks CMake for these, and the SDK leaves out what CMake needs to find them.
+      - name: Install SPIR-V's headers
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone -q --depth 1 --branch "$SPIRV_HEADERS" https://github.com/KhronosGroup/SPIRV-Headers
+          cmake -S SPIRV-Headers -B SPIRV-Headers/build -DCMAKE_INSTALL_PREFIX="$PWD/spirv"
+          cmake --build SPIRV-Headers/build --target install --config Release
+          echo "SPIRV_HEADERS_ROOT=$(cygpath -m "$PWD/spirv")" >> "$GITHUB_ENV"
+      # Nothing beside it: static, and without OpenMP's library.
+      - name: Build it
+        shell: bash
+        working-directory: ${{ runner.temp }}/trellis
+        env:
+          # GGML's header brings in windows.h before the server's own brings in winsock2.h: without this the two clash.
+          CXXFLAGS: -DWIN32_LEAN_AND_MEAN
+        run: |
+          cmake -B build $TRELLIS_FLAGS -DGGML_VULKAN=ON -DGGML_OPENMP=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_PREFIX_PATH="$SPIRV_HEADERS_ROOT"
+          cmake --build build --config Release -j 4 --target trellis-server
+      - name: Gather it
+        shell: bash
+        working-directory: ${{ runner.temp }}/trellis
+        run: |
+          out="$RUNNER_TEMP/pack"
+          mkdir -p "$out/trellis"
+          cp "$(find build -name trellis-server.exe | head -1)" "$out/trellis/"
+          "$out/trellis/trellis-server.exe" --help > help.txt 2>&1 || true
+          grep -q -- '--port' help.txt
+          cp LICENSE "$out/LICENSE-trellis.cpp.txt"
+          cp thirdparty/ggml/LICENSE "$out/LICENSE-ggml.txt"
+          cp thirdparty/cgltf/LICENSE "$out/LICENSE-cgltf.txt"
+          cp thirdparty/meshoptimizer/LICENSE.md "$out/LICENSE-meshoptimizer.txt"
+          sed -n '/^\/\*/,/\*\//p;/\*\//q' thirdparty/xatlas/xatlas.cpp > "$out/LICENSE-xatlas.txt"
+          grep -q 'MIT License' "$out/LICENSE-xatlas.txt"
+          printf 'cpp-httplib, Copyright (c) Yuji Hirose, MIT License.\nstb, Sean Barrett, MIT License or public domain.\n' > "$out/LICENSE-others.txt"
+          # One of the models Mobius fetches for it is Meta's, whose license is to come with it.
+          curl -sSfL --retry 3 -o "$out/LICENSE-DINOv3.md" https://raw.githubusercontent.com/facebookresearch/dinov3/main/LICENSE.md
+          grep -q 'DINOv3 License' "$out/LICENSE-DINOv3.md"
+          printf 'trellis.cpp %s\nbackend vulkan\n' "$TRELLIS_SHA" > "$out/SOURCES.txt"
+          ls -laR "$out"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: models-windows
+          path: ${{ runner.temp }}/pack
+          retention-days: 7
+
+  sign:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [cpu, windows]
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Signing in to Azure through OpenID Connect.
+      id-token: write
+    # Azure trusts this environment for signing (as the release, voice and sound workflows).
+    environment: release
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: models-windows
+          path: pack
+      - name: Sign in to Azure
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign it
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\pack\trellis\trellis-server.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Mobius
+          description-url: https://github.com/${{ github.repository }}
+      - name: Check the signature
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        shell: pwsh
+        run: |
+          $check = Get-AuthenticodeSignature pack\trellis\trellis-server.exe
+          if ($check.Status -ne 'Valid') { throw "trellis-server.exe does not verify: $($check.Status) $($check.StatusMessage)" }
+      - name: Pack it
+        id: pack
+        shell: pwsh
+        run: |
+          $name = "mobius-models-$env:MODELS_VERSION-windows-x64.zip"
+          Compress-Archive -Path pack\* -DestinationPath $name
+          Write-Host "SHA-256 ${name}: $((Get-FileHash $name -Algorithm SHA256).Hash.ToLower()) size $((Get-Item $name).Length)"
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mobius-models
+          path: ${{ steps.pack.outputs.name }}
+          retention-days: 7
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: mobius-models
+          path: out
+      - name: Publish as a prerelease that is never Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="models-$MODELS_VERSION"
+          cd out
+          sha256sum *
+          notes="mobius-models $MODELS_VERSION: making 3D models from pictures on this computer. trellis-server from trellis.cpp (MIT, https://github.com/$TRELLIS_REPO, commit $TRELLIS_SHA) on GGML (MIT), with xatlas, cgltf, meshoptimizer, cpp-httplib and stb (MIT). Built from that commit by this repository's Models workflow, for Vulkan, and signed by Mobius. Models are not included. Each licence is inside, as LICENSE-*, with that of DINOv3, a model of Meta's it is used with. Mobius checks the file against the SHA-256 pinned in its own build.
+
+          $(sha256sum *)"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber *
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --prerelease --latest=false --notes "$notes"
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Models: mobius-models $MODELS_VERSION" --notes "$notes" *
+          fi

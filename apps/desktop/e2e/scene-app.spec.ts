@@ -679,6 +679,116 @@ test('Edit mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await shot('18-loop-cut.png');
 });
 
+test('Edit mode, more: the knife cuts along a line drawn, faces are cut in four, a soft area follows, and the chosen faces become a shape of their own', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await view().getByRole('button', { name: 'View from' }).click();
+  await shell().getByRole('menuitem', { name: /^Front/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('3');
+  const status = () => view().locator('.scene-status'), box = (await canvas().boundingBox())!, mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const mesh = () => (object('Cube') as { mesh?: { positions: number[]; indices: number[]; faces?: number[] } }).mesh;
+  const faces = () => new Set(mesh()?.faces ?? []).size;
+  // The knife from the bar, across the front: that face is two; with Shift, the back too.
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Cut and join' }).click();
+  await shell().getByRole('menuitem', { name: /^Knife/ }).click();
+  const knife = view().getByRole('application', { name: 'Knife' });
+  await expect(knife).toBeVisible();
+  const line = async (dy: number) => { await shell().mouse.move(box.x + 8, mid.y + dy); await shell().mouse.down(); await shell().mouse.move(mid.x, mid.y + dy, { steps: 3 }); await shell().mouse.move(box.x + box.width - 60, mid.y + dy, { steps: 3 }); };
+  await line(23);
+  await shot('48-knife.png');
+  await shell().mouse.up();
+  await expect.poll(faces).toBe(7);
+  await shell().keyboard.down('Shift');
+  await line(-23);
+  await shell().mouse.up();
+  await shell().keyboard.up('Shift');
+  await expect.poll(faces).toBe(11);
+  await shell().keyboard.press('Enter');
+  await expect(knife).toBeHidden();
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('3');
+  await shell().mouse.click(mid.x, mid.y);
+  await expect(status()).toContainText('1 of 6 faces chosen');
+  // A soft area: one corner of the cube cut in four, moved up, takes its neighbours part of the way.
+  await shell().keyboard.press('a');
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Cut and join' }).click();
+  await shell().getByRole('menuitem', { name: /^Cut in four/ }).click();
+  await expect.poll(faces).toBe(24);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('1');
+  await shell().mouse.click(mid.x, mid.y);
+  await expect(status()).toContainText('1 of 26 corners chosen');
+  await shell().keyboard.press('o');
+  await expect(status()).toContainText('soft area');
+  await shell().keyboard.press('g');
+  for (const k of ['z', '1']) await shell().keyboard.press(k);
+  for (let i = 0; i < 8; i++) await shell().mouse.wheel(0, -100);
+  await shot('49-soft.png');
+  await shell().keyboard.press('Enter');
+  const heights = () => { const p = mesh()!.positions; return Array.from({ length: p.length / 3 }, (_, i) => p[i * 3 + 2]!); };
+  // The one chosen stands a metre up; those round it went less far, and all are kept.
+  await expect.poll(() => heights().filter((z) => ![-1, 0, 1].some((v) => Math.abs(z - v) < 1e-3)).length).toBeGreaterThan(3);
+  expect(Math.max(...heights())).toBeLessThan(1.999);
+  await shell().keyboard.press('o');
+  // The faces chosen are a shape of their own.
+  await shell().keyboard.press('3');
+  await shell().mouse.click(mid.x + 12, mid.y - 12);
+  await shell().keyboard.press('p');
+  await expect.poll(() => saved().objects.filter((o) => (o as { mesh?: object }).mesh).length).toBe(2);
+});
+
+test('a line: drawn by hand over the scene, its points dragged and added, and turned into a vase', async () => {
+  await start();
+  type Lined = { line?: { form: string; thick: number; width?: number; points: (number[] | { at: number[]; sharp?: boolean })[] } };
+  const line = () => (object('Line') as Lined | undefined)?.line;
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Draw a line/ }).click();
+  const paper = view().getByRole('application', { name: 'Draw a line' }), box = (await canvas().boundingBox())!;
+  await expect(paper).toBeVisible();
+  const from = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.8 };
+  await shell().mouse.move(from.x, from.y);
+  await shell().mouse.down();
+  for (let i = 1; i <= 20; i++) await shell().mouse.move(from.x + i * 9, from.y + Math.sin(i / 3) * 24);
+  await shell().mouse.up();
+  await expect(paper).toBeHidden();
+  await expect.poll(() => line()?.points.length ?? 0).toBeGreaterThan(3);
+  expect(line()!.points.length).toBeLessThan(14);
+  const points = view().locator('[aria-label="Points of Line"]'), count = line()!.points.length;
+  // A press between two makes one more; a double click makes a turn sharp; Delete takes it out.
+  await points.getByRole('button', { name: 'Add a point after 1', exact: true }).click({ force: true });
+  await expect.poll(() => line()!.points.length).toBe(count + 1);
+  await points.getByRole('button', { name: 'Point 2', exact: true }).dblclick({ force: true });
+  await expect.poll(() => (line()!.points[1] as { sharp?: boolean }).sharp).toBe(true);
+  await shot('51-line.png');
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => line()!.points.length).toBe(count);
+  await inspector().getByRole('radio', { name: 'Ribbon' }).click();
+  await expect.poll(() => line()!.form).toBe('ribbon');
+  await inspector().getByRole('radio', { name: 'Turned' }).click();
+  await expect.poll(() => line()!.form).toBe('turned');
+});
+
+test('modifiers that bend a shape: from the bar, with sliders, kept in the file and drawn', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  type Mods = { modifiers?: Record<string, unknown>[]; smooth?: boolean };
+  const cube = () => object('Cube') as Mods, add = async (name: string) => { await tool('Add modifier').click(); await shell().getByRole('menuitem', { name: new RegExp(`^${name}`) }).click(); };
+  await add('Bumps');
+  await expect.poll(() => cube().modifiers).toEqual([{ type: 'bumps', height: 0.2, size: 0.5, seed: 0 }]);
+  expect(cube().smooth).toBe(true);
+  const card = inspector().getByRole('group', { name: 'Bumps modifier' });
+  await card.getByRole('button', { name: 'Others like these' }).click();
+  await expect.poll(() => cube().modifiers?.[0]?.seed).toBe(1);
+  await add('Twist');
+  await inspector().getByRole('group', { name: 'Twist modifier' }).getByRole('slider', { name: 'Twist' }).fill('120');
+  await expect.poll(() => cube().modifiers?.[1]).toEqual({ type: 'twist', along: 'z', angle: 120 });
+  await shot('50-twist.png');
+});
+
 test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, and the Bevel modifier rounds every edge', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
@@ -733,8 +843,8 @@ test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   await card.getByRole('button', { name: 'Apply' }).click();
   await expect.poll(() => mesh().kind).toBe('mesh');
   expect(mesh().modifiers).toBeUndefined();
-  // 6 sides, 12 rounded edges of 3 faces, 8 rounded corners.
-  expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8);
+  // 6 sides, 12 rounded edges of 3 faces, 8 rounded corners: each a piece of a ball, a ring of 9 round 9 that meet.
+  expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8 * 18);
 });
 
 test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
@@ -806,6 +916,58 @@ test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
   await expect(shell().getByLabel('Sculpting Cube')).toHaveCount(0);
+});
+
+test('Sculpt mode, more: detail where the brush works, both sides at once, a mask that holds, and a piece pulled out', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
+  type Mesh = { mesh?: { positions: number[]; masked?: number[] } };
+  const mesh = () => (object('Cube') as unknown as Mesh).mesh, corners = () => (mesh()?.positions.length ?? 0) / 3;
+  await expect.poll(corners).toBeGreaterThanOrEqual(6000);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('7');
+  const box = (await canvas().boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => { await shell().mouse.move(cx + x0, cy + y0); await shell().mouse.down(); await shell().mouse.move(cx + x1, cy + y1, { steps: 12 }); await shell().mouse.up(); };
+  // How high the top stands on one side of the middle.
+  const high = (side: 1 | -1) => { const p = mesh()!.positions; let most = 0; for (let i = 0; i < p.length; i += 3) if (p[i]! * side > 0.1) most = Math.max(most, p[i + 2]!); return most; };
+  // A small brush adds corners where it goes, and does the same on the other side.
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('[');
+  const was = corners();
+  await shell().keyboard.press('l');
+  await expect(view().locator('.scene-status')).toContainText('Clay');
+  await drag(35, -20, 35, 20);
+  await expect.poll(corners).toBeGreaterThan(was);
+  expect(high(1)).toBeGreaterThan(1.001);
+  expect(high(-1)).toBeCloseTo(high(1), 2);
+  // What is masked stays where it is.
+  await shell().keyboard.press('m');
+  await inspector().getByRole('spinbutton', { name: 'Brush strength' }).fill('1');
+  await inspector().getByRole('spinbutton', { name: 'Brush strength' }).press('Enter');
+  await view().locator('.scene-stage').focus();
+  await drag(35, -20, 35, 20);
+  await expect.poll(() => mesh()?.masked?.some((v) => v > 0.9)).toBe(true);
+  await shot('52-mask.png');
+  await inspector().getByRole('button', { name: 'Swap mask' }).click();
+  await expect.poll(() => mesh()?.masked?.filter((v) => v === 1).length ?? 0).toBeGreaterThan(3000);
+  await inspector().getByRole('button', { name: 'Clear mask' }).click();
+  await expect.poll(() => mesh()?.masked).toBeUndefined();
+  // Seen from the front, a piece is pulled up out of it.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('1');
+  await shell().keyboard.press('k');
+  const before = high(1), top = await canvas().boundingBox();
+  for (let y = 0.5; y > 0.1; y -= 0.02) {
+    await shell().mouse.move(cx + 35, top!.y + top!.height * y);
+    await shell().mouse.down();
+    await shell().mouse.move(cx + 35, top!.y + top!.height * (y - 0.2), { steps: 8 });
+    await shell().mouse.up();
+    await shell().waitForTimeout(150);
+    if (high(1) > before + 0.2) break;
+  }
+  expect(high(1)).toBeGreaterThan(before + 0.2);
+  expect(high(-1)).toBeGreaterThan(before + 0.2);
+  await shot('53-pulled.png');
 });
 
 test('glTF animation comes back in: the keyed cube exported, brought in beside itself, and moving as it did', async () => {
@@ -963,7 +1125,8 @@ test('things grouped are chosen, moved and copied as one, and let go again', asy
 test('Mobius sees the scene it built as a picture, holes and all', async () => {
   await start([callsTool('scene-look', { path: 'scene/Studio/Still life.json', from: 'around' }), says(['The window goes right through the wall.'])]);
   const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: Record<string, unknown>[] };
-  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], material: { colour: '#202020', metal: 0, rough: 0.9 }, modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
+  // It glows, so that the wall stands out from the background from every side, whatever draws it.
+  doc.objects[0] = { ...doc.objects[0], scale: [2, 0.15, 1.25], at: [0, 0, 1.25], material: { colour: '#ffffff', metal: 0, rough: 1, emit: 1 }, modifiers: [{ type: 'combine', op: 'cut', with: [{ kind: 'cylinder', at: [0.8, 0, 0.2], turn: [90, 0, 0], scale: [0.6, 0.6, 1] }] }] };
   fs.writeFileSync(file(), JSON.stringify(doc));
   await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('How does it look?');
   await shell().keyboard.press('Enter');
@@ -980,22 +1143,88 @@ test('Mobius sees the scene it built as a picture, holes and all', async () => {
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
     const at = (x: number, y: number) => { const d = g.getImageData(x, y, 1, 1).data; return d[0]! + d[1]! + d[2]!; };
-    const row = Array.from({ length: 64 }, (_, i) => at(644 + i * 10, 188));
-    const background = row[1]!;
-    // Runs of wall (dark) and background along a line through the hole.
-    return { size: [img.width, img.height], runs: row.map((v) => background - v > 60).filter((v, i, l) => i === 0 || v !== l[i - 1]).length, row };
+    const row = Array.from({ length: 640 }, (_, x) => at(644 + x, 188));
+    const background = row[2]!;
+    // Runs of wall and background along a line through the hole.
+    return { size: [img.width, img.height], runs: row.map((v) => Math.abs(v - background) > 30).filter((v, i, l) => i === 0 || v !== l[i - 1]).length };
   }, `data:image/jpeg;base64,${sent![1]}`);
   expect(seen.size).toEqual([1284, 804]);
-  expect(seen.runs, seen.row.join(' ')).toBe(5);
+  expect(seen.runs).toBe(5);
 });
 
 interface Person { name: string; moves?: { move: string; start: number; end: number; speed?: number }[]; poses?: { frame: number; pose: { limbs: Record<string, number[]> } }[]; path?: number[][]; watch?: boolean; joints: Record<string, number[]> }
 const people = () => (saved() as unknown as { characters?: Person[] }).characters ?? [];
 
+test('a surface: wood, brick and the rest over a shape, with their own color, size and depth', async () => {
+  await start();
+  const cube = () => (saved().objects.find((o) => o.name === 'Cube') as unknown as { material: { colour: string; rough: number; soft?: number; surface?: { kind: string; colour: string; size: number; depth: number } } }).material;
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  const material = inspector().getByRole('group', { name: 'Material' });
+  await material.getByRole('button', { name: 'Brick', exact: true }).click();
+  await expect.poll(() => cube().surface?.kind).toBe('brick');
+  await expect(material.getByRole('button', { name: 'Brick', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await material.getByRole('slider', { name: 'Depth' }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(() => cube().surface?.depth).toBe(0);
+  await material.getByLabel('Second color').fill('#224466');
+  await expect.poll(() => cube().surface?.colour).toBe('#224466');
+  await inspector().getByRole('group', { name: 'Finish' }).getByRole('slider', { name: 'Soft' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => cube().soft).toBe(1);
+  await part('Look');
+  await shell().waitForTimeout(800);
+  await shot('46-brick.png');
+  // A plain color takes it off again.
+  await part('Build');
+  await material.getByRole('button', { name: 'Gold', exact: true }).click();
+  await expect.poll(() => cube().surface).toBeUndefined();
+  expect(cube().soft).toBeUndefined();
+});
+
+test('a person: any age and build, dressed, moving with every finger, and only a few numbers in the file', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  type Who = { age: number; height: number; wear: { what: string; colour?: string }[]; hair?: { style: string } };
+  const who = () => (people()[0] as unknown as { person?: Who } | undefined)?.person;
+  await expect.poll(() => who()?.wear.map((w) => w.what)).toEqual(['sweater', 'trousers', 'ankle-boots']);
+  // The person is on the character; its parts are not in the file.
+  expect(saved().objects.some((o) => /Skin|Sweater/.test(o.name))).toBe(false);
+  await expect(inspector()).toContainText('Person');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('f');
+  await shell().waitForTimeout(800);
+  await shot('43-person.png');
+
+  await inspector().getByRole('slider', { name: 'Age' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => who()?.age).toBe(90);
+  await expect(inspector().getByRole('slider', { name: 'Age' })).toBeVisible();
+  await inspector().getByRole('radio', { name: 'Clothes' }).or(inspector().getByRole('button', { name: 'Clothes' })).or(inspector().getByRole('tab', { name: 'Clothes' })).first().click();
+  await inspector().getByLabel('Top', { exact: true }).click();
+  await shell().getByRole('option', { name: 'Suit' }).click();
+  await expect.poll(() => who()?.wear.map((w) => w.what)).toEqual(['ankle-boots', 'suit']);
+  await shell().waitForTimeout(800);
+  await shot('44-person-suit.png');
+
+  // It moves as any character does, and takes its place and its clothes with it when it is copied.
+  await part('Animate');
+  await inspector().getByRole('button', { name: 'Wave' }).click();
+  await expect.poll(() => people()[0]?.moves?.map((m) => m.move)).toEqual(['wave']);
+  await view().getByRole('button', { name: 'Pause' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Shift+d');
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Person', 'Person.001']);
+  await shell().keyboard.press('Escape');
+  await shot('45-people.png');
+  await shell().keyboard.press('x');
+  await expect.poll(() => people().map((c) => c.name)).toEqual(['Person']);
+});
+
 test('a character: added ready-made, given moves on the timeline, posed by dragging its hand, and moved and copied with its bones', async () => {
   await start();
   await tool('Add').click();
-  await shell().getByRole('menuitem', { name: /^Character/ }).click();
+  await shell().getByRole('menuitem', { name: /^Explorer/ }).click();
   await expect.poll(() => people().map((c) => c.name)).toEqual(['Explorer']);
   await part('Animate');
   await expect(inspector()).toContainText('Character, 19 bones');
@@ -1115,7 +1344,7 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Ball')).toEqual({ made: 'wood' });
   await expect(inspector().getByRole('radio', { name: /^Falls, rolls/ })).toHaveAttribute('aria-checked', 'true');
   await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible();
-  await inspector().getByRole('button', { name: 'Steel' }).click();
+  await inspector().getByRole('button', { name: 'Steel', exact: true }).click();
   await expect.poll(() => falls('Ball')).toEqual({ made: 'steel' });
   await expect(inspector()).toContainText('510 kg');
 
@@ -1157,15 +1386,90 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   await expect.poll(() => falls('Post 4.1')).toEqual(made);
 });
 
-test('places: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+test('cloth and rope: a tablecloth over a table, held and blown, its shape kept, and a rope by its ends', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[]; animation?: unknown }, still = { turn: [0, 0, 0], scale: [1, 1, 1] };
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), { ...still, id: 'table', name: 'Table', kind: 'cube', at: [0, 0, 0.5], scale: [0.5, 0.5, 0.5], material: { colour: '#7a4f30', metal: 0, rough: 0.6 } },
+    { ...still, id: 'cloth', name: 'Cloth', kind: 'plane', at: [0, 0, 1.03], scale: [0.8, 0.8, 1], material: { colour: '#c8443c', metal: 0, rough: 0.8 } },
+    { ...still, id: 'rope', name: 'Rope', kind: 'line', at: [0, 1.5, 2], line: { points: [{ at: [-1, 0, 0] }, { at: [0, 0.4, 0] }, { at: [1, 0, 0] }], form: 'pipe', thick: 0.04 }, material: { colour: '#c9a66b', metal: 0, rough: 0.8 } }];
+  doc.animation = { fps: 24, start: 1, end: 14 };
+  fs.writeFileSync(file(), JSON.stringify(doc));
   await start();
+  const hangs = (name: string) => (object(name) as unknown as { hangs?: Record<string, unknown> }).hangs, mesh = (name: string) => (object(name) as unknown as { mesh?: { positions: number[] } }).mesh;
+  await outliner().getByRole('button', { name: 'Cloth, plane' }).click();
+  await part('Animate');
+  await inspector().getByRole('radio', { name: /^Hangs like cloth/ }).click();
+  // It lies level, so nothing holds it; and it plays once it is known how it falls.
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'cotton' });
+  await expect(view().getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 60_000 });
+  await view().getByRole('button', { name: 'Pause' }).click();
+  await view().getByRole('spinbutton', { name: 'Frame', exact: true }).fill('14');
+  await shot('47-cloth.png');
+  await inspector().getByRole('button', { name: 'Keep this shape' }).click();
+  await expect.poll(() => hangs('Cloth')).toBeUndefined();
+  // Its middle is on the table, its corners hang beside it.
+  const z = mesh('Cloth')!.positions.filter((_, i) => i % 3 === 2);
+  expect(Math.max(...z) + 1.03).toBeLessThan(1.06);
+  expect(Math.min(...z) + 1.03).toBeLessThan(0.9);
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'cotton' });
+  await inspector().getByRole('button', { name: 'Silk', exact: true }).click();
+  await expect.poll(() => hangs('Cloth')).toEqual({ made: 'silk' });
+
+  await outliner().getByRole('button', { name: 'Rope, line' }).click();
+  await inspector().getByRole('radio', { name: /^Swings like a rope/ }).click();
+  await expect.poll(() => hangs('Rope')).toEqual({ made: 'cotton', held: 'edge' });
+  await expect(inspector().getByRole('group', { name: 'Made of' })).toHaveCount(0);
+  await inspector().getByRole('radio', { name: /^Stays where it is/ }).click();
+  await expect.poll(() => hangs('Rope')).toBeUndefined();
+});
+
+test('hair and fur: fur on a ball, longer and combed down, taken off, and a person with hair grown strand by strand', async () => {
+  const doc = saved() as unknown as { objects: Record<string, unknown>[] };
+  doc.objects = [...doc.objects.filter((o) => o.kind === 'light' || o.kind === 'camera'), { id: 'pet', name: 'Pet', kind: 'sphere', at: [-1, 0, 0.5], turn: [0, 0, 0], scale: [0.5, 0.5, 0.5], material: { colour: '#7a4f30', metal: 0, rough: 0.8 } }];
+  fs.writeFileSync(file(), JSON.stringify({ ...doc, characters: [{ name: 'Ada', at: [0.6, 0, 0], person: { sex: 0, age: 30, height: 1.7, hair: { style: 'bob', colour: '#6b3f22' }, wear: ['tee', 'trousers'] } }] }));
+  await start();
+  const hair = () => (object('Pet') as unknown as { hair?: Record<string, unknown> }).hair;
+  await outliner().getByRole('button', { name: 'Pet, sphere' }).click();
+  const group = inspector().getByRole('group', { name: 'Hair and fur' });
+  await expect(group.getByRole('slider')).toHaveCount(0);
+  await group.getByRole('button', { name: 'Fur' }).click();
+  await expect.poll(() => hair()?.many).toBeGreaterThan(1000);
+  const was = hair()!;
+  await group.getByRole('slider', { name: 'Length' }).focus();
+  await shell().keyboard.press('PageUp');
+  await expect.poll(() => hair()!.long as number).toBeGreaterThan(was.long as number);
+  await group.getByRole('switch', { name: 'Only on top' }).click();
+  await expect.poll(() => hair()!.top).toBe(true);
+  // It is one thing in the list, not one for each shade of its hair.
+  await expect(outliner().getByRole('button', { name: /^Pet/ })).toHaveCount(1);
+  await shot('48-fur.png');
+  await group.getByRole('button', { name: 'Take it off' }).click();
+  await expect.poll(hair).toBeUndefined();
+
+  await outliner().getByRole('button', { name: /^Ada/ }).first().click();
+  await inspector().getByRole('radio', { name: 'Face' }).click();
+  await inspector().getByRole('combobox', { name: 'Hair' }).click();
+  await shell().getByRole('option', { name: 'Strand by strand' }).click();
+  const ada = () => (saved() as unknown as { characters: { person: { hair: { style: string; colour: string; strands?: Record<string, number> } } }[] }).characters[0]!.person.hair;
+  await expect.poll(() => ada().style).toBe('strands');
+  expect(ada().colour).toBe('#6b3f22');
+  const long = ada().strands!.long!;
+  await expect(shell().getByRole('option')).toHaveCount(0);
+  await inspector().getByRole('slider', { name: 'Length', exact: true }).click({ position: { x: 115, y: 8 } });
+  await expect.poll(() => ada().strands!.long).toBeGreaterThan(long);
+  await shot('49-strands.png');
+});
+
+test('things that grow: a forest on a hill, fewer pines, painted and rubbed out, in the morning mist', async () => {
+  fs.copyFileSync(path.join(import.meta.dirname, 'scene-forest.json'), file());
+  await start();
+  await outliner().getByRole('button', { name: /^Pines, / }).first().click();
   type Doc = { places?: { name: string; many: number; off?: object; paint?: number[][] }[]; world: { mist?: number; sky?: string } };
   const doc = () => saved() as unknown as Doc, pines = () => doc().places?.find((p) => p.name === 'Pines');
-  await tool('Grow').click();
-  await shell().getByRole('menuitem', { name: /^Forest on a hill/ }).click();
   await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Pines', 'Rocks', 'Flowers', 'Grass']);
   await expect(inspector()).toContainText('4 kinds, scattered over “Hill”');
-  await expect(inspector().getByRole('radio', { name: 'Evening' })).toHaveAttribute('aria-checked', 'true');
+  await expect(inspector().getByRole('slider', { name: 'Time' })).toHaveValue('18');
   await shot('50-forest.png');
 
   // It stands where it grows: moving it does nothing, and says why.
@@ -1196,7 +1500,7 @@ test('places: a forest on a hill, fewer pines, painted and rubbed out, in the mo
   await shell().mouse.click(x, y);
   await expect.poll(() => pines()?.paint?.map((d) => d[3])).toEqual([-1]);
 
-  await inspector().getByRole('radio', { name: 'Morning' }).click();
+  await inspector().getByRole('slider', { name: 'Time' }).fill('8');
   await inspector().getByRole('slider', { name: 'Mist' }).fill('0.5');
   await expect.poll(() => doc().world).toMatchObject({ mist: 0.5, sky: 'day' });
   await inspector().getByRole('button', { name: 'Snow' }).click();
@@ -1204,6 +1508,137 @@ test('places: a forest on a hill, fewer pines, painted and rubbed out, in the mo
   await shot('53-morning.png');
   await inspector().getByRole('button', { name: 'Stop growing' }).click();
   await expect.poll(() => doc().places?.map((p) => p.name)).toEqual(['Rocks', 'Flowers', 'Grass']);
+});
+
+test('a place made by rule: water, thicker pines, one tree moved, a clearing, a cube stood on it, and all of it taken back', async () => {
+  test.setTimeout(120_000);
+  await start();
+  type Hand = { moved?: Record<string, number[]>; gone?: string[]; dabs?: unknown[]; raised?: unknown[]; yours?: { id: string }[] };
+  type Rules = { name: string; chance: number; land: { form: string; high: number }; water?: { level: number }; paths?: { goes: string | number[][] }[]; grows: { what: string; thick: number }[]; hand?: Hand };
+  const place = () => (saved() as unknown as { places?: Rules[] }).places?.[0], pines = () => place()?.grows.find((g) => g.what === 'pines');
+  const rule = (name: string) => inspector().getByRole('button', { name: new RegExp(`^${name}`) });
+  await tool('Grow').click();
+  await shell().getByRole('menuitem', { name: /^Place/ }).click();
+  await expect.poll(() => place()?.name).toBe('Forest');
+  // Only the rules are in the file: not a tree of it.
+  expect(saved().objects.map((o) => o.name)).toEqual(['Cube', 'Light', 'Camera', 'Sun']);
+  await rule('Pines').click();
+  const many = async () => Number(((await inspector().getByText(/^[\d,]+ of them$/).textContent()) ?? '0').replace(/\D/g, ''));
+  await expect.poll(many, { timeout: 30_000 }).toBeGreaterThan(50);
+  await shot('60-place.png');
+
+  // A rule changed: more pines, the same place.
+  const before = await many(), thick = pines()!.thick;
+  await inspector().getByRole('slider', { name: 'How thick' }).fill('1');
+  await expect.poll(() => pines()!.thick).toBeGreaterThan(thick);
+  await expect.poll(many, { timeout: 30_000 }).toBeGreaterThan(before);
+  await rule('Land').click();
+  await inspector().getByRole('slider', { name: 'Height' }).fill('20');
+  await expect.poll(() => place()!.land.high).toBe(20);
+
+  // Water, from Add.
+  await inspector().getByRole('combobox', { name: 'Add' }).click();
+  await shell().getByRole('option', { name: 'Water' }).click();
+  await expect.poll(() => place()!.water?.level).toBeGreaterThan(0);
+  await shot('61-water.png');
+
+  // A village, from Add, and the weather in one line of its own.
+  await inspector().getByRole('combobox', { name: 'Add' }).click();
+  await shell().getByRole('option', { name: 'Village' }).click();
+  await expect.poll(() => (place() as unknown as { village?: { houses: number } }).village?.houses).toBe(20);
+  await rule('Weather').click();
+  const world = () => (saved() as unknown as { world: { sky?: string; clouds?: number; falls?: { what: string } } }).world;
+  // Drawn without a graphics card, a village takes its time the first time: how long is written down.
+  const asked = Date.now(), drawn = { timeout: 30_000 };
+  await inspector().getByRole('slider', { name: 'Time' }).fill('22');
+  await expect.poll(() => world().sky, drawn).toBeUndefined();
+  console.log(`[e2e timing] a village's first night kept after ${Date.now() - asked} ms`);
+  await expect(rule('Weather')).toContainText('Night');
+  await shot('61b-village-night.png');
+  await inspector().getByRole('slider', { name: 'Time' }).fill('15');
+  await inspector().getByRole('radio', { name: 'Rain' }).click();
+  await expect.poll(() => [world().sky, world().falls?.what], drawn).toEqual(['day', 'rain']);
+  await inspector().getByRole('combobox', { name: 'Season' }).click();
+  await shell().getByRole('option', { name: 'Autumn' }).click();
+  await expect(rule('Weather')).toContainText('Afternoon, autumn, rain');
+  await shot('61c-village-rain.png');
+  await inspector().getByRole('radio', { name: 'Clear' }).click();
+  await expect.poll(() => world().falls, drawn).toBeUndefined();
+
+  // A clearing painted with the brush, one step to take back; then painted again.
+  await rule('By you').click();
+  await inspector().getByRole('button', { name: 'Paint a clearing' }).click();
+  const brush = view().getByLabel('Clear what grows', { exact: true }), box = (await brush.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.55;
+  await shell().mouse.move(x, y);
+  await expect(brush.locator('polygon')).toBeVisible();
+  await shell().mouse.down();
+  await shell().mouse.move(x + 60, y, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => place()!.hand?.dabs?.length ?? 0).toBeGreaterThan(0);
+  await shell().keyboard.press('Escape');
+  await expect(rule('By you')).toContainText('A clearing');
+  await shot('62-clearing.png');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => place()!.hand?.dabs?.length ?? 0).toBe(0);
+
+  // The cube stood on the land: when the land goes up, so does the cube, and it can be taken back.
+  await inspector().getByRole('combobox', { name: 'Stand on it' }).click();
+  await shell().getByRole('option', { name: 'Cube' }).click();
+  await expect.poll(() => place()!.hand?.yours?.map((v) => v.id)).toEqual(['cube']);
+  // A house gives way to it, and the ground there with the house: the cube comes to rest on it, about a metre lower.
+  await expect.poll(() => object('Cube')!.at[2]!, drawn).toBeCloseTo(9.76, 1);
+  const stood = object('Cube')!.at[2]!;
+  await rule('Land').click();
+  await inspector().getByRole('slider', { name: 'Height' }).fill('40');
+  await expect.poll(() => object('Cube')!.at[2]!, { timeout: 30_000 }).toBeGreaterThan(stood + 2);
+  await shot('63-stood.png');
+  // One step back takes both the land and the cube.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => [place()!.land.high, object('Cube')!.at[2]]).toEqual([20, stood]);
+
+  // A click on a tree of the place takes that one: dragged by its foot, then taken away.
+  const bar = view().locator('.scene-thing-bar');
+  await expect(async () => {
+    const at = (await canvas().boundingBox())!;
+    for (let i = 0; i < 40 && !(await bar.isVisible()); i++) { await shell().mouse.click(at.x + at.width * (0.3 + 0.05 * (i % 8)), at.y + at.height * (0.4 + 0.05 * Math.floor(i / 8))); await shell().waitForTimeout(60); }
+    await expect(bar).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 30_000 });
+  await shot('64-tree.png');
+  const knob = (await view().locator('.scene-thing circle').boundingBox())!;
+  await shell().mouse.move(knob.x + 13, knob.y + 13);
+  await shell().mouse.down();
+  await shell().mouse.move(knob.x + 53, knob.y + 23, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => Object.keys(place()!.hand?.moved ?? {}).length).toBe(1);
+  await expect(bar).toBeVisible();
+  await shell().keyboard.press('x');
+  await expect.poll(() => place()!.hand?.gone?.length).toBe(1);
+  await rule('By you').click();
+  await inspector().getByRole('button', { name: /^Take back: .*taken away$/ }).click();
+  await expect.poll(() => place()!.hand?.gone?.length ?? 0).toBe(0);
+
+  // Another like it: the same rules, another chance; what was done by hand stays.
+  const chance = place()!.chance;
+  await inspector().getByRole('button', { name: 'Another like it' }).click();
+  await expect.poll(() => place()!.chance).toBe(chance + 1);
+  expect(place()!.hand?.yours).toHaveLength(1);
+
+  // A copy is a place of its own, by the same rules; one step takes it away again.
+  const names = () => ((saved() as unknown as { places?: Rules[] }).places ?? []).map((p) => p.name);
+  await outliner().getByRole('button', { name: /^Forest, place/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Shift+D');
+  await shell().keyboard.press('Escape');
+  await expect.poll(names).toEqual(['Forest', 'Forest.001']);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(names).toEqual(['Forest']);
+
+  // Deleted, all of it goes and the cube stays.
+  await outliner().getByRole('button', { name: /^Forest, place/ }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => (saved() as unknown as { places?: Rules[] }).places?.length ?? 0).toBe(0);
+  expect(object('Cube')).toBeTruthy();
 });
 
 test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
@@ -1215,6 +1650,129 @@ test('All scenes shows each scene through its camera, and a click goes back into
   await wall.getByRole('button', { name: /^Still life/ }).click();
   await expect(canvas()).toBeVisible();
   await expect(wall).toHaveCount(0);
+});
+
+/** A box as a `.glb`, with a picture on it and one that says it is rough. */
+function boxGlb(): Buffer {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const corners = [-0.2, 0, -0.2, 0.2, 0, -0.2, 0.2, 0, 0.2, -0.2, 0, 0.2, -0.2, 1, -0.2, 0.2, 1, -0.2, 0.2, 1, 0.2, -0.2, 1, 0.2], tris = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4];
+  const parts = [Buffer.from(new Float32Array(corners).buffer), Buffer.from(new Float32Array(16).fill(0.5).buffer), Buffer.from(new Uint16Array(tris).buffer), Buffer.concat([png, Buffer.alloc((4 - (png.length % 4)) % 4)])];
+  let at = 0;
+  const bufferViews = parts.map((p, i) => { const v = { buffer: 0, byteOffset: at, byteLength: i === 3 ? png.length : p.length }; at += p.length; return v; });
+  let json = JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 0 } } }], textures: [{ source: 0 }], images: [{ bufferView: 3, mimeType: 'image/png' }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: 'VEC3' }, { bufferView: 1, componentType: 5126, count: 8, type: 'VEC2' }, { bufferView: 2, componentType: 5123, count: 36, type: 'SCALAR' }], bufferViews, buffers: [{ byteLength: at }] });
+  json += ' '.repeat((4 - (json.length % 4)) % 4);
+  const head = Buffer.alloc(20), bin = Buffer.alloc(8);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + json.length + at, 8); head.writeUInt32LE(json.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
+  bin.writeUInt32LE(at, 0); bin.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, Buffer.from(json), bin, ...parts]);
+}
+
+test('Make a model: a picture goes to what makes models on this computer, what comes back stands in the scene, and is kept or discarded', async () => {
+  const doc = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: { kind: string; name: string; group?: string; material?: { texture?: string } }[]; characters?: { name: string }[] };
+  // A stand-in for trellis-server.
+  const asked: string[] = [];
+  let n = 0, looks = 0;
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.method === 'POST') { asked.push(Buffer.concat(parts).toString('latin1')); return json(202, { id: `${++n}-ab`, status: 'queued', position: 1 }); }
+      if (req.url!.endsWith('/result')) return res.writeHead(200, { 'content-type': 'model/gltf-binary' }).end(boxGlb());
+      return json(200, req.method === 'DELETE' ? { ok: true } : { id: 'x', status: ++looks % 3 ? 'running' : 'done', elapsed: 1 });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  try {
+    await start([], { MOBIUS_MODEL_URL: `http://127.0.0.1:${(maker.address() as AddressInfo).port}` });
+    await part('Build');
+    await runTool(shell(), 'Model from a picture…');
+    const panel = shell().getByRole('region', { name: 'Make a model' });
+    await expect(panel.getByRole('button', { name: 'Make it' })).toBeDisabled();
+    const picture = path.join(userData, 'desk_lamp.png');
+    fs.writeFileSync(picture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    await panel.getByLabel('Picture to make a model of').setInputFiles(picture);
+    await expect(panel.getByText('desk_lamp.png')).toBeVisible();
+    await panel.getByRole('radio', { name: 'Quick' }).click();
+    await panel.getByRole('button', { name: 'Make it' }).click();
+    const before = doc().objects.length;
+    const takes = panel.getByRole('region', { name: 'Takes' });
+    await expect(takes.getByRole('button', { name: 'Show take 1' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+    expect(asked[0]).toContain('name="resolution"\r\n\r\n512');
+    expect(asked[0]).toContain('filename="front.jpg"');
+    // It is over the scene, and not in its file, until it is kept.
+    await expect(view().getByText('New, until you keep it')).toBeVisible();
+    await expect(view().getByRole('img', { name: 'What it was made from' })).toBeVisible();
+    await expect(takes.locator('li img')).toBeVisible();
+    await shot('scene-model.png');
+    expect(doc().objects).toHaveLength(before);
+    // Another, with bones, is shown as it comes; the first is discarded.
+    await panel.getByRole('switch', { name: 'Ready to move, with bones' }).click();
+    await panel.getByRole('button', { name: 'Make 1 more' }).click();
+    await expect(takes.getByRole('button', { name: 'Show take 2' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+    await takes.getByRole('button', { name: 'Show take 1' }).click();
+    await takes.getByRole('button', { name: 'Discard' }).click();
+    await expect(takes.getByRole('button', { name: /^Show take/ })).toHaveCount(1);
+    await expect(view().getByText('New, until you keep it')).toHaveCount(0);
+    await takes.getByRole('button', { name: 'Show take 1' }).click();
+    await takes.getByRole('button', { name: 'Keep in the scene' }).click();
+    await expect.poll(() => doc().objects.length).toBe(before + 1);
+    const kept = doc().objects.at(-1)!;
+    expect(kept).toMatchObject({ kind: 'mesh', name: 'Desk lamp', group: 'Desk lamp' });
+    expect(kept.material!.texture).toMatch(/Desk.*lamp.*\.png$/);
+    expect(doc().characters?.map((c) => c.name)).toEqual(['Desk lamp']);
+    await expect(view().getByText('New, until you keep it')).toHaveCount(0);
+  } finally {
+    maker.close();
+  }
+});
+
+test('Make a model from words: a picture of it is made first, with what makes pictures, and the model is made from that', async () => {
+  const pictures: { prompt: string; ref_images: string[] }[] = [];
+  let models = 0;
+  const RED = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+  // One stand-in for both programs: they are asked at different addresses.
+  const maker = http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (req.url!.startsWith('/sdcpp')) {
+        if (req.method === 'POST') { pictures.push(JSON.parse(Buffer.concat(parts).toString('utf8'))); return json(202, { id: 'p1', status: 'queued' }); }
+        return json(200, { status: 'completed', result: { images: [{ index: 0, b64_json: RED }] } });
+      }
+      if (req.method === 'POST') { models++; return json(202, { id: `m${models}`, status: 'queued' }); }
+      return json(200, { id: 'm', status: 'error', error: 'failed to allocate buffer' });
+    });
+  });
+  await new Promise<void>((r) => maker.listen(0, '127.0.0.1', () => r()));
+  const at = `http://127.0.0.1:${(maker.address() as AddressInfo).port}`;
+  try {
+    await start([], { MOBIUS_MODEL_URL: at, MOBIUS_PICTURE_URL: at });
+    await part('Build');
+    await runTool(shell(), 'Model from a picture…');
+    const panel = shell().getByRole('region', { name: 'Make a model' });
+    await panel.getByRole('radio', { name: 'From words' }).click();
+    await panel.getByRole('textbox', { name: 'What to make' }).fill('a brass desk lamp');
+    // With nothing chosen to make the picture, it asks, and Make it waits.
+    await expect(panel.getByRole('button', { name: 'Make it' })).toBeDisabled();
+    await panel.getByRole('combobox', { name: 'What makes the picture' }).click();
+    await shell().getByRole('option', { name: 'FLUX.2 klein' }).click();
+    await expect(panel.getByText('First a picture of it, with FLUX.2 klein')).toBeVisible();
+    await panel.getByRole('button', { name: 'Make it' }).click();
+    // The picture takes the place of the words, so another take starts from it; what went wrong is said in the take.
+    await expect(panel.getByText('A brass desk lamp.png')).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByRole('alert')).toContainText('The graphics card ran out of memory', { timeout: 30_000 });
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0]!.prompt).toMatch(/^a brass desk lamp\n[^]*plain white background/);
+    await panel.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(panel.getByRole('region', { name: 'Takes' })).toHaveCount(0);
+    expect([pictures.length, models]).toEqual([1, 1]);
+  } finally {
+    maker.close();
+  }
 });
 
 test('Finish this shot: a film of the scene goes to the model that follows it, what comes back stays with the scene, and is added to a film in Video', async () => {

@@ -25,6 +25,15 @@ export interface Part { x: number; y: number; w: number; h: number }
 const PIECE_MS = 2000;
 /** A picture that stands whole at least this often, so the film can be jumped about in. */
 const KEY_MS = 2000;
+/**
+ * When recording stops, pictures still wait to be encoded, and `stop` would throw them away: a second or more of a big
+ * screen on a busy computer. So it is paused first, until nothing more has come out for a moment.
+ */
+const QUIET_MS = 500;
+/** No longer than this, however slow the computer is. */
+const LATE_MS = 10_000;
+/** How long the first picture of a screen is waited for. */
+const FIRST_MS = 2000;
 const RATES: Readonly<Record<string, number>> = { screen: 8_000_000, camera: 4_000_000 };
 const PICTURE = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 const VOICE = ['audio/webm;codecs=opus', 'audio/webm'];
@@ -113,6 +122,17 @@ export async function pictureOfSource(source: string): Promise<ImageBitmap> {
   }
 }
 
+/** Over when a picture has come from it, so the clock does not run before the film does. */
+async function firstPicture(track: MediaStreamTrack): Promise<void> {
+  const From = insertable().MediaStreamTrackProcessor;
+  if (!From) return;
+  const own = track.clone();
+  const reader = new From({ track: own }).readable.getReader();
+  await Promise.race([reader.read().then((got) => got.value?.close()), waited(FIRST_MS)]).catch(() => undefined);
+  own.stop();
+}
+const waited = (ms: number) => new Promise<void>((done) => { window.setTimeout(done, ms); });
+
 export async function toBase64(data: Blob): Promise<string> {
   const bytes = new Uint8Array(await data.arrayBuffer());
   let out = '';
@@ -159,13 +179,15 @@ export function clicksIn(clicks: readonly RecordedClick[], time: RecordedTime, b
 }
 
 /** Pieces of one track, written in the order they came. */
-class Track {
+export class Track {
   private sent = 0;
+  private came = 0;
   private last: Promise<void> = Promise.resolve();
   problem = '';
   constructor(private readonly name: string, readonly file: string, readonly recorder: MediaRecorder, onProblem: (why: string) => void) {
     recorder.ondataavailable = (e) => {
       if (!e.data.size) return;
+      this.came = performance.now();
       this.last = this.last.then(async () => {
         // After one is lost the rest would not fit: what is on disk stays whole up to there.
         if (this.problem) return;
@@ -176,7 +198,17 @@ class Track {
     };
     recorder.addEventListener('error', () => { this.problem ||= 'the recorder stopped'; onProblem('The recorder stopped by itself. What was recorded until then is kept.'); });
   }
+  /** Nothing more is taken in; what was taken in still comes out. */
+  hold(): void {
+    if (this.recorder.state === 'recording') this.recorder.pause();
+  }
   async end(): Promise<void> {
+    this.hold();
+    const held = this.came = performance.now();
+    while (this.recorder.state === 'paused' && performance.now() - this.came < QUIET_MS && performance.now() - held < LATE_MS) {
+      await waited(100);
+      if (this.recorder.state === 'paused') this.recorder.requestData();
+    }
     if (this.recorder.state !== 'inactive') {
       const stopped = new Promise<void>((resolve) => { this.recorder.addEventListener('stop', () => resolve(), { once: true }); });
       this.recorder.stop();
@@ -279,6 +311,7 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
       begun = performance.now();
       await window.mobius.recording?.begin(wish.source ?? 'screen:0:0', true).catch(() => undefined);
     }
+    if (picture) await firstPicture(picture);
     for (const t of tracks) t.recorder.start(PIECE_MS);
     const time = new RecordedTime(performance.now());
     (picture ?? camera?.getVideoTracks()[0] ?? mic?.getAudioTracks()[0])?.addEventListener('ended', over);
@@ -286,7 +319,8 @@ export async function startRecording(wish: RecordingWish, name: string, over: ()
     let ending: Promise<string> | null = null;
     const stop = async () => {
       time.pause(performance.now());
-      try { for (const t of tracks) await t.end(); } finally { closeAll(); sound.close(); }
+      for (const t of tracks) t.hold();
+      try { await Promise.all(tracks.map((t) => t.end())); } finally { closeAll(); sound.close(); }
       const clicks = screen ? clicksIn((await window.mobius.recording?.end().catch(() => [])) ?? [], time, begun, wish.part) : [];
       const about: RecordingAbout = { sound: !!sound.track, ...(wish.kind === 'screen' && camera ? { camera: true } : {}), ...(clicks.length ? { clicks } : {}) };
       const done = await recordings.end(made.name);

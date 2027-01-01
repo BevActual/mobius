@@ -25,6 +25,13 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "round": 0.01}`, metres; `height` is a capital's, `round` how wide its rounded edges are. `style` is `sans`, `serif`,
   `heavy`, `script` (handwritten) or `mono`; `\n` starts another line. They stand upright on `at`, centred, read from
   the front (from -y); turn z 90 to read them from +x. Cut them out of a wall, or join them to a sign, as any shape.
+- **Lines** are one object of kind `line`, smooth through its points: `"line": {"form": "pipe", "thick": 0.05, "points":
+  [[0, 0, 0], [0.5, 0, 0.4], {"at": [1, 0, 0.4], "sharp": true}]}`, points in metres from `at` (a point may be an object
+  with `sharp` for a sharp turn and `wide`, how many times as thick the line is there; `"closed": true` brings it round).
+  `form`: `pipe` (round, `thick` across: pipes, cables, handles, branches, tails), `ribbon` (`width` wide, `thick` thin: straps,
+  roads, rails), `turned` (the line turned round the object's z, a wall `thick`: x is how far out, z how high; vases,
+  bowls, glasses, bottles, lamp feet, columns; begin at x 0 for a floor) and `flat` (the outline from above, always closed, `thick`
+  deep upwards: leaves, signs, floors with curved sides). Prefer these to many small cylinders.
 - **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
   straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
@@ -36,9 +43,20 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   its turn matters), `spot` (watts, a 45° cone) or `area` (a soft box: watts, about 300; it shines the way it looks,
   down at turn [0, 0, 0]). `size` is how large the light is, in metres (a sun's in degrees): the larger, the softer its
   shadows.
+- **surface** on a material makes it a real stuff rather than one color, with no picture needed: `"surface": {"kind": "wood",
+  "colour": "#70431f", "size": 0.05, "depth": 0.25, "along": "x"}`. Kinds: `wood`, `planks` (floor boards), `marble`, `stone`,
+  `concrete`, `brick`, `tiles`, `cloth`, `leather`, `brushed` (metal), `worn` (rusty metal), `ripples` (water, dimpled glass),
+  `checks`. The material's `colour` is the brick, board or tile; the surface's is the mortar, the dark grain, the veins, the
+  rust. `size` is one of it in real metres (a brick 0.22, a board 0.14, a tile 0.15, a thread 0.004), `depth` 0 to 1 how
+  deep it is felt, `along` the object's axis its grain runs. Set `metal` and `rough` too: polished marble 0.12, brick 0.85,
+  brushed metal `metal` 1 and 0.32. Prefer a surface to a plain color for floors, walls, furniture and cloth.
+- **soft** 0 to 1 on a material lets light into it: skin 0.2, wax 0.6, marble 0.3, milk 0.8. **relief** 0 to 1 raises the
+  bright parts of its picture.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
   `fstop` (e.g. 2.8) blurs what is out of focus, more the smaller it is; `focus` is how far away is sharp, in metres
   (left out: what is in the middle). `exposure` brightens (1 is twice as bright) or darkens the picture.
+  `shutter` 0 to 1 blurs what moves in rendered pictures and films: how much of the time between two frames it is open
+  (0.5 as a film camera).
 - **world** is the light all round: its colour and `strength` 0 to 2. `"sky": "studio"` puts a photographer's soft
   boxes all round for shiny things to show, before the plain colour (best for metal, glass and products); `"sky":
   "day"` a real sky with the scene's sun in it, blue when it is high and red when it is low.
@@ -51,6 +69,16 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
   sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Modifiers that bend a shape out of the one it has** work in metres and make the corners they need themselves; set
+  `smooth: true` with them (edges sharper than 40° stay sharp). `{"type": "bend", "along": "z", "angle": 90, "toward": 0}`
+  bends it like a rod held at its low end (`toward` in degrees round its length); `{"type": "twist", "along": "z",
+  "angle": 180}`; `{"type": "taper", "along": "z", "end": 0.4, "bulge": 0.2}` (its far end that many times as wide, its
+  middle fuller: legs, vases, trunks); `{"type": "ball", "amount": 0.4}` (swollen towards a ball: cushions, pebbles);
+  `{"type": "bumps", "height": 0.1, "size": 0.4, "seed": 1}` (hills that high and that far apart: rocks, ground, dents;
+  another `seed`, another rock); `{"type": "smooth", "amount": 0.5, "times": 10}`; `{"type": "even", "size": 0.03}` (a new
+  skin of pieces that size, parts that overlap made one body: before `smooth` it melts joined shapes together);
+  `{"type": "fewer", "keep": 0.2}` (the same shape in a fifth of the triangles; low-poly without `smooth: true`);
+  `{"type": "wire", "thick": 0.02}` (its edges as rods: cages, lattices, frames).
 - **Joining and cutting** is a modifier too: `{"type": "combine", "op": "cut", "with": [{"kind": "cylinder", "name":
   "Window", "at": [0.5, 0, 0.3], "turn": [90, 0, 0], "scale": [0.4, 0.4, 1]}]}` cuts those shapes out of the object;
   `"join"` makes them one with it, `"overlap"` keeps only what they share. Each part is a shape as in `objects` (its own
@@ -70,22 +98,71 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `"push": [7, 0, 0]` starts it moving, in metres a second. Do not write keys for it: how it falls is worked out by the
   app. Leave out `falls` on floors, walls and tables. Things that fall must not start inside each other: they would burst
   apart. Rest them exactly on each other, or a millimetre apart, and look at two or three frames with `scene.look`.
-- **Places** (forests, meadows, a floor of leaves, a crowd of anything): never write the copies. Make the pattern once as a
+- **Cloth and rope**: `"hangs": {"made": "cotton"}` on a shape makes it hang, fold and lie over what is under it when the
+  scene plays: a tablecloth, a flag, a curtain, a cape, a cushion. `made` is `silk`, `cotton`, `wool`, `leather` or
+  `rubber`. `held` is what holds it: `edge` (its top edge), `corners` (its top corners; all four when it lies level) or
+  `touching` (everything within 3 cm of something solid, and it goes along with that: a flag on its post, a cape on
+  shoulders); leave it out and nothing does. `"wind": [6, 0, 0]` blows, in metres a second. A closed shape can be blown up:
+  `"puff": 1.5` is one and a half times its room, for cushions and balloons. Use a plain `plane` for a sheet: it is made fine
+  enough to fold by itself. A `line` with form `pipe` hangs as a rope, `edge` being one end and `corners` both. With `keys`,
+  what holds it follows them. Start a tablecloth level, a few centimetres over the table, larger than it. Cloth pushes
+  nothing. A sheet lies still after about two seconds, so give the scene that long, and look at a late frame.
+- **Hair and fur**: `"hair": {"many": 9000, "long": 0.05, "thick": 0.0012, "curl": 0.1, "tuft": 0.5, "hang": 0.45, "vary": 0.4,
+  "flat": 0.35, "colour": "#a8713f"}` on a shape grows it all over: a cat, a rug, a brush, a doll. `long` and `thick` are in
+  metres; the rest go from 0 to 1: `curl`, `tuft` (how far strands lean together), `hang` (how much its weight bends it),
+  `vary` (uneven), `flat` (0 stands on end, 1 lies along the shape). `"comb": [0, 1, 0]` is the way it lies, seen from the
+  shape: a cat's fur lies towards its tail. `"top": true` grows it on the upper side only: grass on a mound, a moss cap.
+  `many` is at most 40000 for one shape; fur on a small animal looks full from about 12000. It swings by itself as its shape
+  moves. The skin shows between, so give the shape a colour near its hair's.
+- **Whole places** (a forest hill, a bay, a snowy valley): never write ground or trees. Give the rules, and Mobius makes the
+  land, the still water, the paths and what grows, the same every time: `"places": [{"name": "Lake", "at": [0, 0, 0],
+  "chance": 7, "wide": 160, "look": "meadow", "land": {"form": "valley", "high": 18, "rough": 0.35, "worn": 0.4},
+  "water": {"level": 2}, "paths": [{"goes": "top", "wide": 1.8}], "grows": ["pines", {"what": "reeds", "thick": 0.7}]}]`.
+  `land` makes it one of these. `form` is hill, hills, valley, bay, island or flat; `high` metres; `rough` and `worn` 0 to 1;
+  `wide` 16 to 1000. `look` is the season: spring, meadow (summer), autumn, snow
+  (winter), or desert. `"village": {"houses": 24, "near": "water"}` adds houses along streets that find their own way (`near`
+  path or water, or leave it out; `at` its middle; `apart` metres, `street` how wide, `vary` 0 to 1): never build them. A path `goes` top, across, along, or through points
+  `[[x, y], …]` from the place's middle. `grows` is pines, trees, bushes, grass, flowers, reeds and rocks, each a name or with
+  `thick` 0 to 1, `apart` metres, `vary`, `clumps` 0 to 1, `lean` and `steep` degrees, `off` metres kept off paths, and
+  `near` path or water `within` metres (`"near": null` for everywhere). Another `chance` is another place by the same rules.
+  Light it with `world.hour` and the weather (below). To change a place change its rules, a few numbers at a time. `hand` is
+  what the person moved, cleared and raised: keep it as it is. To stand something of yours on the land, build it with its foot
+  at height 0, and add `{"id": "<one object of it>", "r": <metres round it kept level>, "z": 0}` to `hand.yours`: it is lifted
+  onto the ground, its group with it, and stays on it when the land changes. Characters walk on the land by themselves.
+- **Many of one thing** (a meadow on a shape there is, a floor of leaves, a crowd of anything): never write the copies. Make the pattern once as a
   group, and list it beside `objects`: `"places": [{"name": "Pines", "on": "<ground id>", "off": {"id": "<path id>", "by": 1},
   "many": 130, "apart": 1.8, "vary": 0.35, "lean": 3, "flat": true, "kinds": [["pine1", "trunk1"], ["pine2", "trunk2"]]}]`.
   `name` is the group's name; `on` the id of the ground (a mesh or a plane); `off` what to keep clear and by how many metres;
   `many` at most how many; `apart` metres between two at least; `vary` 0 to 0.9 how much their size differs; `lean` degrees;
   `flat` fewer on steep ground; `kinds` the ids that make one plant each, picked by chance (leave it out when the whole group
   is one plant); `seed` another number for other places; `paint` is the person's brush: leave it. The pattern stands on its
-  lowest point, wherever it is built; keep it under about 400 triangles, for all copies together are drawn up to 400,000.
+  lowest point, wherever it is built. Its shape is kept once and drawn in each place, so thousands of them are quick; under
+  about 1,000 triangles is still best.
   A hill is a mesh of a grid of corners. Characters walk on the ground of a place by themselves.
-- **mist** in `world`, 0 to 1 (`"mist": 0.3` is light), hides what is far away. Evening light: a sun at turn [66, 0, -58],
-  power 6, colour `#ffc58a`, with `"sky": "day"`.
+- **Time and weather** in `world`: `"hour": 18` (0 to 24) sets the scene's sun and its sky for that time, evening light at 18,
+  night from 21; it is turned into a sun, `colour`, `strength` and `sky` once read. `"clouds": 0.5` (0 to 1), `"mist": 0.3`
+  (hides what is far away) and `"falls": {"what": "rain", "much": 0.6}` (or snow) go with any hour. For rain, clouds 0.95 and
+  mist 0.2. Rain and snow move as the scene plays.
+- **People** are characters with a `person` instead of shapes: `"characters": [{"name": "Ada", "at": [0, 0, 0], "turn": [0, 0,
+  90], "person": {"sex": 0, "age": 34, "height": 1.68, "weight": 0.45, "muscle": 0.5, "tone": "dark", "eyes": "brown", "mood": "smile",
+  "hair": {"style": "bob", "colour": "#2a1a12"}, "wear": [{"what": "tee", "colour": "#c8553d"}, "trousers", "trainers"]}, "moves": [...]}]`.
+  Use one for any human; write no objects for it and no `joints`. It stands at `at`, facing -y (`turn` is as an object's). `sex` is 0 (a woman)
+  to 1 (a man), `age` 18 to 90, `height` metres, `weight` and `muscle` 0 to 1 (0.5 usual), `tone` `light`, `tan` or `dark`, `eyes`
+  `brown`, `blue`, `green` or `grey`, `mood` `smile`, `serious`, `sad`, `surprised` or `asleep` (leave it out for at ease).
+  - `hair.style`: `short`, `cropped`, `swept`, `pixie`, `afro`, `bob`, `long`, `ponytail`, `braid`; leave `hair` out for none. `strands` is hair
+    grown strand by strand, for a close look or hair that should swing: `"hair": {"style": "strands", "colour": "#4a3020",
+    "strands": {"long": 0.24, "curl": 0.15}}`, with the same numbers as hair on a shape. It draws slower: one or two people.
+  - `wear`: a top (`tee`, `tee-fitted`, `polo`, `sweater`) and a bottom (`trousers`, `cargo`, `skirt`), or an outfit (`jacket`, `shirt`,
+    `denim`, `overalls`, `suit`, `blouse`); with shoes (`loafers`, `dress-shoes`, `trainers`, `ankle-boots`, `flats`) and a hat (`fedora`).
+    An outfit's `colour` tints it, any other thing takes the colour as it is. `looks` holds finishes the person chose: keep it.
+  - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `mouthWide`, `lips`, `chinLong`, `chinWide`, `jaw`,
+    `headWide`, `headLong`, `cheeks`, `eyesBig`, `eyesTurn`, `eyesApart`, `ears`. Vary these, age and build so a crowd is not one face.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the
   `joints` that are there. Never key or move a character's own objects to animate it: they stay as built.
-  - `move` is `stand`, `walk`, `run`, `wave`, `sit`, `jump`, `dance`, `point` or `look`, one after another, none overlapping.
+  - `move` is one of `stand`, `walk`, `run`, `sprint`, `sneak`, `jump`, `wave`, `point`, `look`, `talk`, `sit`, `crouch`, `dance`, `pick`,
+    `reach`, `push`, `kneel`, `punch`, `sword`, `roll`, `swim`, `fall`, one after another, none overlapping.
     `speed` (1) and `turn` (degrees to its left from the way it was built facing; the walk goes that way) are optional. A
     walk covers about 1.1 of its leg's length a second (half its height), a run about 3. Make `"animation"` long enough for the last.
   - `blend` is the seconds one move takes to become the next (0.3), `"watch": true` turns its head to the scene's
@@ -97,6 +174,7 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     `thighL`, `shinL`, `footL`, and the same with `R`. An arm hanging down is [0, 0.2, -1] on the left and [0, -0.2, -1] on
     the right; a limb left out is as built. It eases between poses; one inside a move is come to and left again. `lift` takes it off the
     floor, in leg lengths. See how it looks with `scene.look` and `"frames": [1, 30, 60, 90]`.
+- `"cut": true` on a material makes what is see-through in its picture a hole: leaves, a fence, a lace edge.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.
 - After writing or changing a scene, run `scene.check` on it: it says each object's size and height, which objects the

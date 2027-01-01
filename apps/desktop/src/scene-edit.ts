@@ -33,12 +33,12 @@ export function weld(positions: ArrayLike<number>, indices: ArrayLike<number>, t
 
 /** The object as a mesh to edit: a shape's corners welded, keeping its place, turn, scale and material. */
 export function toEditable(o: SceneObject, geometry: (o: SceneObject) => Geometry | null = geometryOf): SceneObject | null {
-  if (o.kind === 'light' || o.kind === 'camera') return null;
+  if (o.kind === 'light' || o.kind === 'camera' || o.person) return null;
   if (o.kind === 'mesh' && o.mesh) return o;
   const g = geometry(o);
   if (!g) return null;
   const mesh = weld(g.positions, g.indices);
-  const { letters: _letters, ...rest } = o;
+  const { letters: _letters, line: _line, ...rest } = o;
   return { ...rest, kind: 'mesh', mesh: { positions: mesh.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: mesh.indices } };
 }
 

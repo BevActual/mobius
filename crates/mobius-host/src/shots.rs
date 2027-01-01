@@ -495,7 +495,7 @@ pub fn start_film(video: &Video, project: &str, to: &Service, film: &Film, from:
     begin(video, project, to, model.label, &json!({ "words": film.words.trim(), "seconds": film.seconds, "shape": "16:9", "sound": false, "about": model.second * film.seconds, "from": from }), || submit_film(to, film))
 }
 
-fn begin(video: &Video, project: &str, to: &Service, label: &str, about: &Value, ask: impl FnOnce() -> Result<String, String>) -> Result<Value, String> {
+pub(crate) fn begin(video: &Video, project: &str, to: &Service, label: &str, about: &Value, ask: impl FnOnce() -> Result<String, String>) -> Result<Value, String> {
     // Before anything is paid for: the project is there and can be written to.
     change(video, project, |_| ())?;
     let job = ask()?;
@@ -519,23 +519,28 @@ fn begin(video: &Video, project: &str, to: &Service, label: &str, about: &Value,
 /// Asks after a shot until it is made or has failed, then keeps the film with the project's footage. `changed` is told
 /// whenever something about it is new. Does nothing for one already being followed.
 pub fn follow(video: &Video, project: &str, take: &Value, to: &Service, every: Duration, changed: &dyn Fn()) {
+    follow_with(video, project, take, changed, |job| {
+        let (bytes, cost) = wait(to, job, every)?;
+        let ext = ending(&bytes).ok_or("The service answered with a kind of film Mobius cannot play.")?;
+        Ok((crate::images::file_name(None, take["words"].as_str().unwrap_or(""), ext).replace("Picture.", "Shot."), bytes, cost))
+    });
+}
+
+/// [`follow`], with what waits for the work given: it answers with a name for the file, the file and what it cost.
+pub(crate) fn follow_with(video: &Video, project: &str, take: &Value, changed: &dyn Fn(), wait: impl FnOnce(&str) -> Result<(String, Vec<u8>, Option<f64>), String>) {
     let (Some(id), Some(job)) = (take["id"].as_str(), take["job"].as_str().filter(|j| job_ok(j))) else { return };
     let Ok(folder) = video.project(project) else { return };
     let key = (folder, id.to_owned());
     if !held(&FOLLOWED).insert(key.clone()) {
         return;
     }
-    let result = wait(to, job, every);
+    let result = wait(job);
     // Taken off the list meanwhile, or fetched by Mobius's helper program: nothing is kept twice.
     if !takes(video, project).is_ok_and(|all| all.iter().any(|t| t["id"] == id && t["state"] == "making")) {
         held(&FOLLOWED).remove(&key);
         return;
     }
-    let with = match result.and_then(|(bytes, cost)| {
-        let ext = ending(&bytes).ok_or("The service answered with a kind of film Mobius cannot play.")?;
-        let clip = video.keep_clip(project, &crate::images::file_name(None, take["words"].as_str().unwrap_or(""), ext).replace("Picture.", "Shot."), &bytes)?;
-        Ok((clip, cost))
-    }) {
+    let with = match result.and_then(|(name, bytes, cost)| Ok((video.keep_clip(project, &name, &bytes)?, cost))) {
         Ok((clip, cost)) => json!({ "state": "made", "clip": clip, "cost": cost }),
         Err(message) => json!({ "state": "failed", "message": message }),
     };
