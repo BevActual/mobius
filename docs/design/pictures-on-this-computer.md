@@ -34,7 +34,7 @@ picture to end on, and about 832 by 480.
   stopped while at work (model-memory.md). A shot under way when Mobius closes is lost, and says so.
 - **In the apps** it is a model like the others, under **On this computer** (gateway `device`), once it is set up. In
   Video it is used until another is chosen. In Photo finishing the download chooses it if nothing else was. The set-up
-  itself is one card (`OnThisComputer.tsx`) in Photo's **Made with**, in Video's **Make a shot** and in Settings, AI model.
+  itself is one card (`OnThisComputer.tsx`) in Photo's **Made with**, in Video's **Make a shot** and in Settings, Models.
 - **Tests** name stand-ins with `MOBIUS_PICTURE_URL` and `MOBIUS_CLIP_URL`.
 
 ## Tried

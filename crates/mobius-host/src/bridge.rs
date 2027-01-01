@@ -818,7 +818,7 @@ pub struct Bridge {
     device_sing: Arc<crate::sound::sound_local::DeviceSound>,
     /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
     device_studio: Arc<crate::sound::sound_local::DeviceSound>,
-    /// The listening model on this computer (Settings, AI model, Hearing).
+    /// The listening model on this computer (Settings, Models, Hearing).
     device_listener: Arc<crate::sound::sound_local::DeviceSound>,
     /// Pictures and shots on this computer (Photo's Make pictures, Video's Make a shot): one program, two models.
     device_pictures: Arc<crate::sound::sound_local::DeviceSound>,

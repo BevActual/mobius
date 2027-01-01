@@ -251,7 +251,7 @@ export function useAsking(w: WithSidePanels) {
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
   const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'foresight' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'providers' | 'context-size') => {
-    if (section === 'context-size') return openSettingHit({ section: 'local', subpage: 'local', row: 'context-size', label: 'Context size', description: '', where: 'AI model › Models on this computer' });
+    if (section === 'context-size') return openSettingHit({ section: 'local', subpage: 'local', row: 'context-size', label: 'Context size', description: '', where: 'Models › Models on this computer' });
     setSettingHit(null); setSettingsSection(section); setSettingsOpen(true);
   };
   // What Mobius remembers about the person: the facts to keep, change or forget.

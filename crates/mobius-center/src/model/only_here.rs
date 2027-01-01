@@ -1,4 +1,4 @@
-//! "Only this computer" (Settings, AI model): while it is on, nothing Mobius does asks a model somewhere else. The core
+//! "Only this computer" (Settings, Models): while it is on, nothing Mobius does asks a model somewhere else. The core
 //! holds the same rule around its own providers (mobius_agent::only_here); this is where it is kept, and what the host
 //! asks before it sends words, sound or pictures to a service itself.
 //!

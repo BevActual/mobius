@@ -287,11 +287,11 @@ test('a model can start again by itself when Mobius opens', async () => {
   }
 });
 
-test('AI model says which model answers, what steps in, and what does quick jobs', async () => {
+test('Models says which model answers, what steps in, and what does quick jobs', async () => {
   await start();
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
-  for (const title of ['Model Mobius uses', 'If it is unavailable', 'For quick jobs', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await goToSection(shell(), 'Models');
+  for (const title of ['Talk and work', 'Quick jobs', 'If it is unavailable', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
 });
 
 test('with Only this computer on, an online model is asked nothing until it is turned off', async () => {
@@ -302,7 +302,7 @@ test('with Only this computer on, an online model is asked nothing until it is t
   await expect(composer).toBeEnabled({ timeout: 15_000 });
   const turn = async (on: boolean) => {
     await openSettings(shell());
-    await goToSection(shell(), 'AI model');
+    await goToSection(shell(), 'Models');
     const only = page().getByRole('switch', { name: 'Only this computer' });
     await expect(only).toBeChecked({ checked: !on });
     await only.click();
@@ -438,7 +438,7 @@ test('after a start without it, a main model from this computer says how to go o
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
 });
@@ -451,7 +451,7 @@ test('while no picture can be made, the model is told so before it tries', async
   await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
   await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('make pictures yet.', { timeout: 15_000 });
   const sent = JSON.stringify(model.requests[0]);
-  expect(sent).toContain('Pictures cannot be made now. No image model is chosen. The person can choose one in Settings, AI model, Pictures.');
+  expect(sent).toContain('Pictures cannot be made now. No image model is chosen. The person can choose one in Settings, Models, Pictures.');
   expect(sent).toContain('"images-generate"');
 });
 
@@ -459,7 +459,7 @@ test('Hearing can use the model on this computer', async () => {
   // Only offered where its program is published, so a stand-in is set up in its place.
   await start({ agent: { MOBIUS_LISTEN_PROGRAM: process.execPath, MOBIUS_LISTEN_MODEL: 'listen.mjs' } });
   await openSettings(shell());
-  await goToSection(shell(), 'AI model');
+  await goToSection(shell(), 'Models');
   const hearing = page().getByRole('combobox', { name: 'Hearing model' });
   await expect(hearing).toHaveText('None');
   await expect(page().getByTestId('hearing-device')).toHaveCount(0);
@@ -485,7 +485,7 @@ test('Hearing can use a server of your own, and tries it with a few beeps', asyn
   try {
     await start();
     await openSettings(shell());
-    await goToSection(shell(), 'AI model');
+    await goToSection(shell(), 'Models');
     const hearing = page().getByRole('combobox', { name: 'Hearing model' });
     await hearing.click();
     await shell().getByRole('option', { name: 'Another model…' }).click();

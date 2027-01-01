@@ -57,7 +57,7 @@ every recording to one channel). So `audio.listen` does both over the same stret
 `audio.compare` sends two versions, A and B, with one question, which is how a change is judged. It is a tool of its own,
 allowed by folder and unable to reach outside it, so a standing yes to listen to one file never lets a second one along.
 
-The model is the one chosen in Settings, AI model, Hearing (preference `hearingModel`, empty = None). No sound leaves the
+The model is the one chosen in Settings, Models, Hearing (preference `hearingModel`, empty = None). No sound leaves the
 computer before that, and the tool says so instead of sending. At most five minutes at a time. Music goes as a stereo MP3
 and speech as 16 kHz mono WAV; a service that refuses the MP3 is asked again with the WAV. The choices are below
 ("Other listening models"), over Chat Completions with `input_audio`. Each use may cost money
@@ -103,7 +103,7 @@ Andrew said to build it in (2026-12-24). How it is made:
   and GGML (MIT), built from pinned commits by the Sound workflow for Vulkan, so one program serves every card.
 - `Kind::Listen` in `sound_local.rs` downloads it with the model (6.9 GB, pinned by SHA-256) into a folder of its own. It
   is no server: each question loads the model, answers, and gives the graphics card's memory back.
-- Settings, AI model, Hearing offers "MOSS-Music" under "On this computer", with its set-up, on Windows. The program is
+- Settings, Models, Hearing offers "MOSS-Music" under "On this computer", with its set-up, on Windows. The program is
   `LISTEN_PROGRAM`, published with Andrew's yes in sound-0.4.0 (2026-12-24).
 - It hears one recording at a time, so `audio.compare` has each version heard alone and gives the agent both answers.
 - First tried on Windows with a graphics card on 2026-12-24 (12 GB, one 20 second song). It works, and set-up and Remove
@@ -150,7 +150,7 @@ held against them.
 
 ### Other listening models
 
-Andrew, 2026-12-24: "maybe be able to connect models that have similar capabilities as well". Settings, AI model, Hearing
+Andrew, 2026-12-24: "maybe be able to connect models that have similar capabilities as well". Settings, Models, Hearing
 offers:
 
 - Gemini, GPT Audio 1.5 (OpenAI switches `gpt-audio` and `gpt-audio-mini` off on 2027-01-20, so a choice of either is

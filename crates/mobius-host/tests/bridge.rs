@@ -2408,7 +2408,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
     let tool = |args: serde_json::Value| b.host_request("host.tool", &json!({ "tool": "images.generate", "arguments": args }));
-    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, AI model, Pictures"));
+    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "imageModels", json!([]))["choices"], json!([]));
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
@@ -2740,7 +2740,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
-    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "another-model"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));

@@ -1,18 +1,18 @@
 # Settings
 
 Ctrl+, opens Settings. The list on the left has fourteen sections, and it is always there, so every one stays a click
-away. Settings used less often are rows at the end of the section they belong to: **Usage** is on the **AI model** page,
+away. Settings used less often are rows at the end of the section they belong to: **Usage** is on the **Models** page,
 for example. The search box at the top finds any setting by what it does ("dark", "fallback", "dictation").
 
-Each section opens with where it is, its name and one gray line on what it is for. Then each of its pages is a small
-gray heading over a card of rows: the name and a line of help on the left, the control on the right. Settings take
+Each section opens with its name and one gray line on what it is for. Then each of its pages is a heading over its
+rows: the name and a line of help on the left, the control on the right. Settings take
 effect as soon as you change them; there is no Save button.
 
 **Back** and **Forward** in the toolbar (or Alt+Left and Alt+Right, Command-[ and Command-] on a Mac, or the mouse's back and forward buttons) step through the sections you've visited, as in
 System Settings. Esc closes Settings, except while you're typing in a field: then the first Esc only leaves the field,
 so a half-filled form isn't lost, and the next Esc closes Settings.
 
-![Settings in Mobius, on the AI model section](../readme/apps/settings.png)
+![Settings in Mobius, on the Models page](../readme/apps/settings.png)
 
 ## Change a setting by asking
 
@@ -31,12 +31,12 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Appearance** | Theme, typography, layout, how conversations are shown | [Appearance](#appearance) |
 | **Notifications** | When Mobius may tell you something while you're in another window, quiet hours, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
 | **Keyboard and shortcuts** | Shortcuts, and the keys that work from any program. Leads to **Launcher** | [Keyboard shortcuts](keyboard-shortcuts.md), [The launcher](launcher.md) |
-| **AI model** | Which model answers, and what to use when it can't. Leads to **AI services**, **Models on this computer** and **Usage** | [AI models and services](models-and-gateways.md) |
-| **What Mobius can do** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md), [Second look](second-look.md) |
+| **Models** | A card for each job with the model that does it, how Mobius picks among them, and the models on this computer. Leads to **AI services** and **Usage** | [AI models and services](models-and-gateways.md) |
+| **What Mobius can do** | The permission, where it differs (in an app, or in other programs), what you always allow, and a log of what it did. Leads to **Foresight** and **Schedules** | [Working with Mobius](working-with-mobius.md#permission), [Change it once](change-it-once.md), [Second look](second-look.md) |
 | **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
 | **What Mobius remembers** | Short facts it keeps between conversations, to keep, change, share or forget | [Memory and Knowledge](memory-and-knowledge.md) |
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
-| **Apps** | One page for each app you added: its options, its accounts, and what Mobius may do in it. Leads to the **Store** | [Apps](../apps/README.md) |
+| **Apps** | The icons of the apps you added. Each opens its own page: its options, its accounts, and what Mobius may do in it. Leads to the **Store** | [Apps](../apps/README.md) |
 | **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |
 | **Sync and backup** | Keep your computers in step, connecting a phone, a Mobius server, your team, shared folders, a backup file of your settings, and Reset to defaults | [Sync and teams](sync-and-teams.md) |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
@@ -73,7 +73,7 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 
 - **Theme:** follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark. Every theme keeps the frame neutral so your own colors stand out.
 - **Typography:** interface zoom, and the conversation's text size and font (system, serif or mono).
-- **Layout:** the apps pinned at the top of Go (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
+- **Layout:** the apps at the top when you press Ctrl+K (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
   attached or floats over the page and its size, and list density.
 - **Conversation:** whether finished tool steps are shown or hidden.
 
@@ -92,7 +92,7 @@ to find one. Once you change it, it stays on its page until it is back as it cam
 
 ## Usage
 
-**Settings › AI model › Usage** shows what your model calls used, counted on this computer:
+**Settings › Models › Usage** shows what your model calls used, counted on this computer:
 
 - **Period:** the last 7, 30 or 90 days, or this month.
 - **Totals:** tokens (in and out), estimated cost, and requests, with how many tokens came from the server's cache.

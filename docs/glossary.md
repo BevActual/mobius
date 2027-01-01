@@ -37,7 +37,7 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Permission** | How much Mobius does without asking, chosen in the message box. See [permissions](guide/working-with-mobius.md#permission). |
 | **Profile** | A separate set of conversations, files, memory and settings, such as work and personal. |
 | **Project** | Now a space. See **Space**. |
-| **Quick model** | The model under **For quick jobs** in Settings, for small jobs, such as checking steps under the Auto permission. |
+| **Quick model** | The model under **Quick jobs** in Settings, Models, for small jobs, such as checking steps under the Auto permission. |
 | **Result** | An app's own view of what Mobius made, under the last reply in the Mobius panel, ending in Discard, Try another and Keep. |
 | **Rewind to here** | Put every app back as it was after an earlier turn. See [Rewind](guide/working-with-mobius.md#rewind-to-here). |
 | **Second model** | The model under **If it is unavailable** in Settings, asked when the first is busy or down. |

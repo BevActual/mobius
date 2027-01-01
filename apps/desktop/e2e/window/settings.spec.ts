@@ -148,25 +148,25 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // Sections with icons in groups, search at the top of the sidebar.
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'AI model', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'Models', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last thread' })).toBeVisible();
   await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['More in What Mobius can do', 'Approvals', 'Activity']);
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Permission', 'Where it differs', 'More in What Mobius can do', 'Always allowed and always asked', 'What it did']);
   await go('What Mobius remembers');
   await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
-  await go('AI model');
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['How Mobius picks', 'More in AI model', 'Pictures and sound']);
+  await go('Models');
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['A model for each job', 'How it picks', 'Models on this computer', 'More in Models']);
   // The chat model is a pop-up of what the services offer; the server's address is in AI services, Custom server.
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   // Less used pages are a row on the page they belong to, which stays marked in the sidebar and leads back.
   await page().getByRole('button', { name: /^AI services/ }).click();
-  await expect(page().locator('.settings-crumb')).toHaveText('AI model › AI services');
-  await expect(nav.locator('[aria-current="page"]')).toHaveText('AI model');
+  await expect(page().locator('.settings-crumb')).toHaveText('Models › AI services');
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Models');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   await expect(page().getByLabel('Server address')).toHaveValue(model!.url);
-  await page().locator('.settings-crumb').getByRole('button', { name: 'AI model' }).click();
+  await page().locator('.settings-crumb').getByRole('button', { name: 'Models' }).click();
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   await go('Keyboard and shortcuts');
   await expect(page().getByText('Ctrl+K')).toBeVisible();
@@ -180,8 +180,8 @@ test('search finds a setting by what it is about and jumps to it', async () => {
   const hit = page().getByRole('button', { name: /Always allowed/ });
   await expect(hit).toBeVisible();
   await hit.click();
-  await expect(page().locator('.settings-group[aria-label="Approvals"]')).toBeVisible();
-  await expect(page().locator('[data-setting="safety.approvals.always-allowed"]')).toHaveAttribute('data-highlight', 'true');
+  await expect(page().locator('.settings-group[aria-label="Always allowed and always asked"]')).toBeVisible();
+  await expect(page().locator('[data-setting="safety.kept.always-allowed"]')).toHaveAttribute('data-highlight', 'true');
   await expect(search).toHaveValue('');
   await search.fill('qqqzzz');
   await expect(page().getByText('No settings match')).toBeVisible();
@@ -326,7 +326,7 @@ test('approvals: what you allowed for good is listed, and removing it makes the 
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant').last()).toHaveText('one');
   await openSettings();
-  await go('What Mobius can do', 'Approvals');
+  await go('What Mobius can do');
   const list = page().getByRole('list', { name: 'Always allowed' });
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list).toContainText('clock.read');
@@ -344,7 +344,7 @@ test('activity lists what was asked, allowed and run, in plain words and never w
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('done');
   await openSettings();
-  await go('What Mobius can do', 'Activity');
+  await go('What Mobius can do', 'What it did');
   const rows = page().getByRole('list', { name: 'Activity log' });
   await expect(rows).toContainText('Asked you about clock.read');
   await expect(rows).toContainText('You allowed clock.read');
@@ -493,7 +493,7 @@ test('About shows the versions, the core, and where the data is', async () => {
 test('the approvals page lists everything that is asked about every time, including acting on web pages', async () => {
   await start([]);
   await openSettings();
-  await go('What Mobius can do', 'Approvals');
+  await go('What Mobius can do');
   const row = page().locator('[data-setting="safety.approvals.each-time"]');
   await expect(row).toContainText('Running commands');
   await expect(row).toContainText('clicking or typing on a web page');
@@ -537,7 +537,7 @@ test('Voice: who listens and who speaks are saved, checked, and still there afte
   await expect(page().getByRole('switch', { name: 'Listen back' })).toHaveCount(0);
   await expect(page().getByRole('combobox', { name: 'Voice', exact: true })).toHaveCount(0);
   await choose(page(), 'Speak with', 'ElevenLabs');
-  await expect(page().getByText('ElevenLabs needs its key, added in AI model, AI services.')).toBeVisible();
+  await expect(page().getByText('ElevenLabs needs its key, added in Models, AI services.')).toBeVisible();
   await page().getByRole('button', { name: 'Try speaking' }).click();
   await expect(page().locator('.settings-group[aria-label="Speaking"]').getByRole('alert')).toContainText('AI services');
   // The field saves itself when you leave it.

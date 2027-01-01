@@ -465,3 +465,8 @@
 .settings-page .app-wall button:hover { background: var(--soft); }
 .settings-page .app-wall .app-settings-icon { width: 56px; height: 56px; padding: 14px; border-radius: 14px; stroke-width: 1.5; }
 .settings-page .settings-card .job-card .srow-body > .srow-text { max-width: none; text-align: left; font-size: var(--fs-md); }
+.settings-page .settings-card .job-card .srow-body > .job-none { order: 1; font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--ink); }
+.settings-page .settings-card .srow:not(.job-card) .srow-body > :is(.srow-text, .srow-empty), .settings-page .settings-card > .srow-text { font-size: var(--fs-sm); line-height: 1.45; }
+.settings-page .acct-row-button { padding-inline: 0; }
+.settings-page .acct-row-button:hover:not(:disabled) { background: none; }
+.settings-page .acct-row-button:hover:not(:disabled) .conn-account { text-decoration: underline; text-underline-offset: 3px; }

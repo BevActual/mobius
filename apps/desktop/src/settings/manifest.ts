@@ -86,8 +86,8 @@ const SECTIONS: readonly SettingsSection[] = [
     keywords: ['ai model', 'ai', 'models', 'capabilities', 'defaults', 'models by task'],
     subpages: [
       { id: 'main', label: 'A model for each job', bare: true, rows: [
-        row('chat-model', 'Model Mobius uses', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
-        row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
+        row('chat-model', 'Talk and work', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
+        row('quick-model', 'Quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
         row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
         row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),

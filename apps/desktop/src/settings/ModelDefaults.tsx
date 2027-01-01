@@ -28,6 +28,7 @@ export function currentKey(catalog: ModelCatalog): string {
 
 /** Where a pop-up's choice runs: its service's name, or this computer. */
 const whereOf = (catalog: ModelCatalog, key: string): string => {
+  if (!catalog.groups.some((g) => g.models.length > 0)) return 'Add one in AI services below.';
   const [kind, id] = key.split('|');
   return kind === 'local' ? 'On this computer' : catalog.groups.find((g) => g.kind === kind && g.id === id)?.name ?? '';
 };
@@ -48,6 +49,7 @@ export function ChatModelPopUp({ localContext, onChanged, onWhere }: { localCont
   useEffect(() => { onWhere?.(where); }, [onWhere, where]);
   if (catalog === null) return <span className="srow-text" role="status">Loading models…</span>;
   const groups = catalog.groups.filter((g) => g.models.length > 0);
+  if (groups.length === 0 && onWhere) return <span className="srow-text job-none">None yet</span>;
   if (groups.length === 0) return <span className="srow-text">None yet. Add one in AI services below.</span>;
   const value = currentKey(catalog);
   const choose = async (key: string) => {
@@ -294,7 +296,7 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
   };
   return (
     <Row job="video" path={path} title="Video" description={description} highlight={highlight}>
-      {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text">None yet</span> : (
+      {got === null ? <span className="srow-text" role="status">Loading models…</span> : none ? <span className="srow-text job-none">None yet</span> : (
         <Select label="Video model" hideLabel value={got.chosen} onChange={(v) => void choose(v)} choices={got.choices.map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: c.gatewayName }))} />
       )}
       <HereInSettings which="clips" onReady={() => void load()} onRemoved={() => void load()} />

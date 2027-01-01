@@ -104,7 +104,7 @@ export function usePhotoMake(refresh: () => Promise<unknown>) {
     return window.mobius.providers?.onChanged(() => void loadModels());
   }, [open, loadModels]);
   const model = models?.find((m) => modelKey(m) === chosen) ?? null;
-  /** The same choice as Settings, AI model, Pictures. */
+  /** The same choice as Settings, Models, Pictures. */
   const choose = useCallback(async (m: ImageModelChoice) => {
     const done = await window.mobius.providers?.useImages?.(m.gateway, m.model).catch((e: Error) => ({ ok: false as const, error: e.message }));
     if (done?.ok) { setProblem(''); await loadModels(); } else setProblem(done?.error ?? 'That cannot be set here.');

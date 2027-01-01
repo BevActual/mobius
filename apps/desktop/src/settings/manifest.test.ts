@@ -25,7 +25,7 @@ describe('the settings map', () => {
   });
 
   it('finds a section by id and says nothing for an unknown one', () => {
-    expect(findSection('model')?.label).toBe('AI model');
+    expect(findSection('model')?.label).toBe('Models');
     expect(findSection('providers')?.label).toBe('AI services');
     expect(findSection('nope')).toBeUndefined();
   });
@@ -97,7 +97,7 @@ describe('searching settings', () => {
     expect(sections('approvals and safety')).toContain('safety');
     expect(sections('memory')).toContain('memory');
     expect(sections('all apps').length).toBeGreaterThan(0);
-    expect(searchSettings('ollama')[0]!.where).toBe('AI model › AI services');
+    expect(searchSettings('ollama')[0]!.where).toBe('Models › AI services');
   });
 
   it('sends links to pages that moved to where they are now', () => {
@@ -109,7 +109,7 @@ describe('searching settings', () => {
   });
 
   it('finds a setting by what it is about, not only by its name', () => {
-    expect(top('revoke')).toMatchObject({ section: 'safety', subpage: 'approvals' });
+    expect(top('revoke')).toMatchObject({ section: 'safety', subpage: 'kept' });
     expect(top('dark')).toMatchObject({ section: 'appearance' });
     expect(top('zoom')).toMatchObject({ section: 'appearance' });
     expect(top('log')).toMatchObject({ section: 'safety', subpage: 'activity' });

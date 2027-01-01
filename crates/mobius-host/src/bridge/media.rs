@@ -414,7 +414,7 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             // Generative fill: the picture as shown, the part to change, and what goes there, sent to the image model
-            // chosen in Settings, AI model, Pictures. Photo keeps the answer as a picture placed over the photo.
+            // chosen in Settings, Models, Pictures. Photo keeps the answer as a picture placed over the photo.
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()

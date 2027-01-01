@@ -43,7 +43,7 @@ Pick a permission in the message box. The same choice is in **Settings › What 
 | **Ask me first** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › What Mobius can do › Always allowed**, where you can remove any of them. |
 | **Show me first** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
 | **Go ahead** | Like Show me first, but each turn's changes go in at once. **Undo** takes them back. |
-| **Auto** | Mobius runs on its own, and checks each step first. Your model **For quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
+| **Auto** | Mobius runs on its own, and checks each step first. Your model for **Quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
 
 ### What always asks
 

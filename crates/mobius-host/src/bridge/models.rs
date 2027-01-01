@@ -554,10 +554,10 @@ impl Bridge {
         Ok(format!("{} is making a {seconds} second shot for {project}, about ${:.2}. It takes a minute or more, and then its clip is in the project's footage: video.clips shows it.", take["label"].as_str().unwrap_or("The model"), take["about"].as_f64().unwrap_or(0.0)))
     }
 
-    /// The image model chosen in Settings, AI model, Pictures: its gateway's address and key, and its name there now.
+    /// The image model chosen in Settings, Models, Pictures: its gateway's address and key, and its name there now.
     pub(super) fn image_model(&self) -> Result<crate::making::images::Service, String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
-        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
+        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, Models, Pictures.")?;
         if id == crate::making::on_card::HERE {
             return self.on_card(false, model);
         }
@@ -888,7 +888,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 result
             }
-            // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
+            // Settings, Models, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
                 let here = self.device_pictures.makes().then_some((&crate::making::images::HERE, crate::making::on_card::HERE_NAME));
                 let choices: Vec<Value> = here
@@ -901,7 +901,7 @@ impl Bridge {
                 let chosen = chosen.split_once('|').map(|(id, model)| format!("{id}|{}", crate::making::images::current(id, model))).unwrap_or_default();
                 json!({ "choices": choices, "chosen": chosen })
             }
-            // Settings, AI model, Video, and Make a shot: the models that make shots on gateways with a key.
+            // Settings, Models, Video, and Make a shot: the models that make shots on gateways with a key.
             "videoModels" => {
                 let here = self.device_clips.makes().then_some((&crate::making::shots::HERE, crate::making::on_card::HERE_NAME));
                 let choices: Vec<Value> = here
@@ -960,7 +960,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences-changed", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, AI model, Hearing: the listening models on gateways with a key, those of a gateway that says which
+            // Settings, Models, Hearing: the listening models on gateways with a key, those of a gateway that says which
             // of its models take sound (OpenRouter, a llama.cpp server running here), and choosing one, another or none.
             "hearingModels" => {
                 use crate::sound::hearing::{HERE, MODELS, OWN, models_at};
