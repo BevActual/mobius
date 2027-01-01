@@ -3,6 +3,7 @@
   "name": "CAD",
   "group": "Engineering and architecture",
   "also": "Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh",
+  "asked": ["3d print", "cad part"],
   "things": [
     { "kind": "part", "label": "Part", "one": "part", "many": "parts", "folder": "cad", "ends": [".json"], "page": true, "calls": "cad", "tells": "path", "sync": true }
   ],
@@ -11,6 +12,6 @@
     "read": [{ "can": "files.read", "in": "cad/*" }],
     "change": [{ "can": "files.write", "in": "cad/*" }],
     "tools": { "own": ["cad"], "with": [] },
-    "checks": [{ "tool": "cad.check", "after": ["files.write", "files.edit"], "in": "cad/", "runs": "asked" }]
+    "checks": [{ "tool": "cad.check", "after": ["files.write", "files.edit"], "in": "cad/", "runs": "itself" }]
   }
 }

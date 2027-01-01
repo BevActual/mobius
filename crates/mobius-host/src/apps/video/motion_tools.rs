@@ -146,6 +146,15 @@ pub fn report(text: &str, exists: &dyn Fn(&str) -> bool) -> Result<Value, String
     Ok(json!({ "stage": [sw, sh], "fps": fps, "duration_s": duration, "layers": shown, "notes": notes }))
 }
 
+/// What a change to an animation left wrong, for the answer of the tool that changed it.
+pub fn after_change(c: &crate::apps::Changed) -> Option<String> {
+    let there = crate::apps::looked::files_of(c);
+    crate::apps::looked::notes(c, "an animation", |text| report(text, &|src| there(src).is_some()), |note| {
+        let meant = ["past the end at", "fall between frames", "with no picture", "never comes onto", "stays see-through", "wider than the"];
+        Some(!meant.iter().any(|m| note.contains(m)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -181,5 +190,17 @@ mod tests {
         for want in ["Ball never comes onto", "Ghost stays see-through", "Long goes out at 6 s, past the end", "keys of y are not in time order", "fall between frames", "wider than the 1920 px stage", "Logo never shows", "Logo shows Intro files/logo.png, which is not", "Clip: its id is missing or used twice", "\\\"video\\\" is not a kind"] {
             assert!(notes.contains(want), "{want} in {notes}");
         }
+    }
+
+    #[test]
+    fn a_change_parts_what_is_wrong_from_what_may_be_meant() {
+        use crate::apps::looked::tests::changed;
+        let (good, mut odd) = (title(), title());
+        assert_eq!(super::after_change(&changed("motion/A/B.json", None, &good.to_string())), None);
+        odd["layers"][0]["out"] = json!(6);
+        odd["layers"][1]["in"] = json!(2);
+        let said = super::after_change(&changed("motion/A/B.json", Some(&good.to_string()), &odd.to_string())).unwrap();
+        let (wrong, meant) = said.split_once("leave it if it is meant").unwrap();
+        assert!(wrong.contains("sit outside its time") && meant.contains("Band goes out at 6 s, past the end"), "{said}");
     }
 }

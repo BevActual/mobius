@@ -7,6 +7,7 @@ pub mod music;
 pub mod plugins;
 pub mod sing;
 pub mod singer;
+pub mod song_check;
 pub mod song_make;
 pub mod sound_loop;
 pub mod sound_make;

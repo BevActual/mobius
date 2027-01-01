@@ -84,6 +84,32 @@ pub fn each(said: &mut Value, all: &[mobius_workspace::cad::Print]) {
     }
 }
 
+/// What a change to a part left wrong, for the answer of the tool that changed it: the part is built as CAD builds it.
+/// How it prints is for `cad.check`, as not every part is printed.
+pub fn after_change(c: &crate::apps::Changed) -> Option<String> {
+    use crate::apps::looked::{Found, broken, files_of, tell};
+    let there = files_of(c);
+    let load = |file: &str| there(file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+    let found = |text: &str| mobius_workspace::cad::build_with(text, &load).map(|built| {
+        let mut f = Found::default();
+        for (id, why) in &built.problems {
+            f.wrong(format!("The shape {id} is left out: {}.", why.trim_end_matches('.')));
+        }
+        if built.pieces == 0 {
+            f.open("Nothing is left of the part: no shape adds, or the cuts take away everything.");
+        } else if built.pieces > 1 && built.components.is_empty() {
+            f.open(format!("The part is in {} separate pieces: shapes that should join do not touch.", built.pieces));
+        }
+        f
+    });
+    match found(c.now) {
+        // Building takes time, so the part as it was is only built when there is something to hold against it.
+        Ok(now) if now == Found::default() => None,
+        Ok(now) => tell(now, &c.before.and_then(|t| found(t).ok()).unwrap_or_default()),
+        Err(why) => Some(broken("a part", &format!("It says: {}.", why.trim_end_matches('.')))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -114,5 +140,18 @@ mod tests {
         assert!((volume - (60.0 * 40.0 * 5.0 - std::f64::consts::PI * 9.0 * 5.0 + 1000.0)).abs() < 20.0, "{volume}");
         assert!(r["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("2 separate pieces")));
         assert!(r["printing"]["on_bed_mm2"].as_f64().unwrap() > 2000.0);
+    }
+
+    #[test]
+    fn a_change_says_which_shape_is_left_out_and_what_came_apart() {
+        use crate::apps::looked::tests::changed;
+        let one = json!({ "version": 1, "shapes": [{ "id": "s1", "kind": "box", "at": [0, 0, 0], "size": [10, 10, 10] }] });
+        let mut two = one.clone();
+        two["shapes"].as_array_mut().unwrap().push(json!({ "id": "s2", "kind": "box", "at": [30, 0, 0], "size": [10, 10, 10] }));
+        two["shapes"].as_array_mut().unwrap().push(json!({ "id": "s3", "kind": "lump" }));
+        assert_eq!(super::after_change(&changed("cad/A/B.json", None, &one.to_string())), None);
+        let said = super::after_change(&changed("cad/A/B.json", Some(&one.to_string()), &two.to_string())).unwrap();
+        assert!(said.contains("The shape s3 is left out") && said.contains("in 2 separate pieces"), "{said}");
+        assert_eq!(super::after_change(&changed("cad/A/B.json", Some(&two.to_string()), &two.to_string())), None);
     }
 }

@@ -156,7 +156,7 @@ fn add_layers(paint: &Paint, picture: &str, given: &[Value]) -> Res<(String, Str
             let spec = text_spec(text).map_err(|e| format!("{name}: {e}"))?;
             (png_encode(1, 1, &[0, 0, 0, 0]), 0, 0, format!(" mobius:text=\"{}\"", crate::paint::escape(&spec)), "text")
         } else if let Some(adjust) = l.get("adjust").filter(|a| a.is_object()) {
-            let spec = adjust_spec(adjust);
+            let spec = adjust_spec(adjust).map_err(|e| format!("{name}: {e}"))?;
             (png_encode(1, 1, &[0, 0, 0, 0]), 0, 0, format!(" mobius:adjust=\"{}\"", crate::paint::escape(&spec)), "adjustment")
         } else {
             return Err(format!("{name}: give it shapes, text or adjust"));
@@ -197,13 +197,17 @@ fn text_spec(t: &Value) -> Res<String> {
         "bold": t.get("bold").and_then(Value::as_bool).unwrap_or(false), "italic": t.get("italic").and_then(Value::as_bool).unwrap_or(false), "align": align, "x": num("x", 0.0), "y": num("y", 0.0) }).to_string())
 }
 
-fn adjust_spec(a: &Value) -> String {
+fn adjust_spec(a: &Value) -> Res<String> {
+    // A slider Paint does not have would be left out, and the layer would do nothing.
+    if let Some(k) = a.as_object().into_iter().flatten().map(|(k, _)| k.as_str()).find(|k| !SLIDERS.contains(k)) {
+        return Err(format!("there is no slider {k}; use {}", SLIDERS.join(", ")));
+    }
     let mut out = serde_json::Map::new();
     for k in SLIDERS {
         let v = a.get(k).and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(0.0).clamp(-100.0, 100.0).round();
         out.insert(k.into(), json!(v as i64));
     }
-    Value::Object(out).to_string()
+    Ok(Value::Object(out).to_string())
 }
 
 /// The shapes drawn into the smallest box that holds them (inside the picture): its PNG and where it goes. Each pixel
@@ -400,7 +404,7 @@ mod tests {
         let said = run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [
             { "name": "Sky", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 200, "h": 50, "color": "#88aadd" }, { "shape": "ellipse", "x": 150, "y": 10, "w": 20, "h": 20, "color": "#ffeeaa" }] },
             { "name": "Title", "text": { "text": "Field", "x": 10, "y": 60, "size": 24 } },
-            { "name": "Warmer", "adjust": { "warmth": 30, "nonsense": 5 }, "opacity": 0.5 }
+            { "name": "Warmer", "adjust": { "warmth": 30 }, "opacity": 0.5 }
         ] })).unwrap();
         assert_eq!(said.changed.as_deref(), Some("Field"));
         assert!(said.token.is_some());
@@ -414,7 +418,6 @@ mod tests {
         assert_eq!((layers[0]["x"].as_i64(), layers[0]["y"].as_i64()), (Some(0), Some(0)));
         assert!(layers[1]["text"].as_str().unwrap().contains("\"text\":\"Field\""));
         assert!(layers[2]["adjust"].as_str().unwrap().contains("\"warmth\":30"));
-        assert!(!layers[2]["adjust"].as_str().unwrap().contains("nonsense"));
         assert!((layers[2]["opacity"].as_f64().unwrap() - 0.5).abs() < 1e-6);
         // The picture's own layer is unchanged, and canvas.read says what is there.
         assert_eq!(layers[3]["name"], "Paper");
@@ -435,6 +438,9 @@ mod tests {
         let before = fs::read(dir.path().join("canvas/Field.ora")).unwrap();
         assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Ok", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "#000000" }] }, { "name": "Bad", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "color": "red" }] }] })).is_err());
         assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Off", "shapes": [{ "shape": "rect", "x": 500, "y": 500, "w": 5, "h": 5, "color": "#000000" }] }] })).is_err());
+        // A slider Paint does not have is named, and not left out in silence.
+        let why = run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [{ "name": "Warmer", "adjust": { "brightness": 5 } }] })).err().unwrap();
+        assert!(why.contains("there is no slider brightness"), "{why}");
         assert!(run(&paint, "canvas.add_layers", &json!({ "picture": "Nowhere", "layers": [{ "name": "A", "adjust": {} }] })).is_err());
         assert_eq!(fs::read(dir.path().join("canvas/Field.ora")).unwrap(), before);
     }
