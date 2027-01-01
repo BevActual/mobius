@@ -13,18 +13,18 @@ const still = () => document.visibilityState === 'hidden' || window.matchMedia('
 function slide(row: HTMLElement, was: { left: number; top: number; width: number }, old: Element): void {
   const now = row.querySelector<HTMLElement>(CHOSEN);
   if (!now || now === old || !row.isConnected || now.offsetTop !== was.top || !now.offsetWidth || typeof now.animate !== 'function') return;
+  row.querySelector('.ui-choice-ground')?.remove();
+  delete row.dataset.sliding;
   const look = getComputedStyle(now), css = getComputedStyle(document.documentElement);
   const time = { duration: ms(css.getPropertyValue('--dur-med')), easing: css.getPropertyValue('--ease').trim() || 'ease' };
-  row.querySelector('.ui-choice-ground')?.remove();
   const ground = document.createElement('span');
   ground.className = 'ui-choice-ground';
   ground.setAttribute('aria-hidden', 'true');
   Object.assign(ground.style, { top: `${now.offsetTop}px`, height: `${now.offsetHeight}px`, background: look.backgroundColor, boxShadow: look.boxShadow, borderRadius: look.borderRadius });
+  // The ground is drawn once, by the one that moves: controls.css takes it from under the chosen one meanwhile.
   row.dataset.sliding = '';
   row.append(ground);
   const run = ground.animate([{ left: `${was.left}px`, width: `${was.width}px` }, { left: `${now.offsetLeft}px`, width: `${now.offsetWidth}px` }], time);
-  // The ground is drawn once, by the one that moves.
-  for (const one of [now, old]) one.animate([{ background: 'transparent', boxShadow: 'none' }, { background: 'transparent', boxShadow: 'none' }], time);
   run.onfinish = run.oncancel = () => { ground.remove(); if (!row.querySelector('.ui-choice-ground')) delete row.dataset.sliding; };
 }
 

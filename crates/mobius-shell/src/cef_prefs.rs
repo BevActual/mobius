@@ -19,7 +19,7 @@ pub const PRIVATE_SWITCHES: [&str; 3] = [
 
 /// Chromium features turned off, for web pages and Mobius's own window alike. Added to the `disable-features` Chromium already has (`with_features_off`), never in
 /// place of it: CEF's own value replaced is what hangs the start.
-pub const OFF_FEATURES: [&str; 5] = [
+pub const OFF_FEATURES: [&str; 6] = [
     // AI Mode's eligibility check with Google (`www.google.com/async/folae`), sent at every start whatever the search
     // engine.
     "AimServerEligibilityEnabled",
@@ -31,6 +31,9 @@ pub const OFF_FEATURES: [&str; 5] = [
     // asks for it unless both are off, even with Translate itself off (`QUIET_PREFS`).
     "TranslateRankerQuery",
     "TranslateRankerEnforcement",
+    // Drawing an animated background color off the main thread: in Chromium 156 it ends the page's process
+    // (STATUS_BREAKPOINT) when the theme changes after one has run. Such animations run the plain way instead.
+    "CompositeBGColorAnimation",
 ];
 
 /// The folder of the profile Mobius's own window uses, inside Chromium's own beside the web pages' (`Default`): CEF
@@ -192,9 +195,9 @@ mod tests {
 
     #[test]
     fn features_are_added_to_what_chromium_already_turns_off() {
-        assert_eq!(with_features_off(""), "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement");
-        assert_eq!(with_features_off("A, B"), "A,B,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement", "CEF's own stay first");
-        assert_eq!(with_features_off("AimServerEligibilityEnabled,C"), "AimServerEligibilityEnabled,C,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement");
+        assert_eq!(with_features_off(""), "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement,CompositeBGColorAnimation");
+        assert_eq!(with_features_off("A, B"), "A,B,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement,CompositeBGColorAnimation", "CEF's own stay first");
+        assert_eq!(with_features_off("AimServerEligibilityEnabled,C"), "AimServerEligibilityEnabled,C,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement,CompositeBGColorAnimation");
     }
 
     #[test]
