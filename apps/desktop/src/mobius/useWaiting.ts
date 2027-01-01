@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
 import { appOf } from '../things';
 import { KEPT_EVENT, fileKept, reviewable, turnId } from '../review/ReviewStrip';
-import { marksOf, onPutRight, type TurnMarks } from './useTurnChanges';
+import { NONE, marksOf, onPutRight, type TurnMarks } from './useTurnChanges';
 
 /** What the marks know a thing by: a page's path, a list's or a database's name. */
-type Kind = Exclude<keyof TurnMarks, 'files'>;
+type Kind = Exclude<keyof TurnMarks, 'files' | 'conversation'>;
 
 /** How long a change nobody kept or discarded goes on being said. */
 export const WAITS_MS = 7 * 86_400_000;
@@ -29,7 +29,11 @@ interface Waiting { path: string; conversation: string }
  * A change waits for the person whichever thread it was made in. The thread in hand says its own (`live`); the others'
  * are asked of the engine, newest first, as a thread put away keeps its changes waiting just the same.
  */
-export function waitsOf(current: string, live: TurnMarks, others: readonly Waiting[]): Waits {
+export function waitsOf(current: string, read: TurnMarks, known: readonly Waiting[]): Waits {
+  // Just put away, a thread's marks are still the ones read last: they are its own, and not of the thread in hand now.
+  const left = read.conversation !== undefined && read.conversation !== current ? read.conversation : null;
+  const live = left === null ? read : NONE;
+  const others = left === null ? known : [...read.files.map((path) => ({ path, conversation: left })), ...known.filter((o) => !read.files.includes(o.path))];
   const threads = new Map<string, string[]>();
   const mine = new Set(live.files);
   for (const { path, conversation } of others) {

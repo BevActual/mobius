@@ -72,7 +72,7 @@ export function paneContentOf(w: WithRequests) {
           </>
         );
       case 'notes':
-        return <NoteEditor notes={notes} pinned={pinnedNotes} onOpen={openTarget} onWiki={(path, title) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); }} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={notes.page && liveMarks.notes.has(notes.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <NoteEditor notes={notes} pinned={pinnedNotes} onOpen={openTarget} onWiki={(path, title) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); }} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={waits.reviewOf('notes', notes.page?.path)} working={conversation.state.busy} />;
       case 'tasks': {
         const takes = spaceForList(spaceInfo, tasks);
         // `milestones`: for a list's timeline (docs/design/tasks.md).

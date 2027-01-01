@@ -29,6 +29,13 @@ describe('changes that wait, whichever thread made them', () => {
     expect(w.marks.lists.size).toBe(1);
     expect(waitsOf('now', live, []).marks).toBe(live);
   });
+  it('stay the thread’s that was just put away', () => {
+    const left = { ...marksOf(['tasks/Round 1.md']), conversation: 'left' };
+    const w = waitsOf('now', left, others);
+    expect(w.reviewOf('lists', 'Round 1')).toEqual({ conversation: 'left' });
+    expect(w.reviewOf('databases', 'Findings')).toEqual({ conversation: 'b' });
+    expect(w.elsewhere('tasks')).toBe(true);
+  });
   it('keep the calendars of one thread together', () => {
     const inCalendar = [{ path: 'calendar/Work.ics', conversation: 'b' }, { path: 'calendar/Home.ics', conversation: 'a' }];
     expect(waitsOf('now', marksOf([]), inCalendar).calendars).toEqual({ conversation: 'b', calendars: ['Work'] });
