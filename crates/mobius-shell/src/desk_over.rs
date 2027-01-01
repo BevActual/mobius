@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::front;
-use crate::native::{App, PhysicalPosition, PhysicalSize, Window};
+use crate::native::{App, PhysicalSize, Window};
 
 pub const LABEL: &str = "desk-over";
 const DIM: &str = "desk-over-dim";

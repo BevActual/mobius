@@ -1618,14 +1618,8 @@ impl Bridge {
             }
             "quickActive" => Ok(json!(lock(&self.quick).as_ref().is_some_and(QuickEntry::active))),
             "launcherKeyActive" => Ok(json!(lock(&self.launcher_key).as_ref().is_some_and(QuickEntry::active))),
-            "deskKeyPress" => {
-                if let Some(key) = lock(&self.desk_key).as_ref() {
-                    key.press();
-                }
-                Ok(Value::Null)
-            }
-            "launcherKeyPress" => {
-                if let Some(key) = lock(&self.launcher_key).as_ref() {
+            "launcherKeyPress" | "deskKeyPress" => {
+                if let Some(key) = lock(if method == "deskKeyPress" { &self.desk_key } else { &self.launcher_key }).as_ref() {
                     key.press();
                 }
                 Ok(Value::Null)

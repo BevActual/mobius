@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, LOCAL_URL, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
+import { launch, LOCAL_URL, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../harness';
 
 /**
  * The Desk over other programs (docs/design/desk.md): the main window's half, then the half in its own window. The shell
@@ -19,7 +19,7 @@ const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String
 test.beforeEach(async () => {
   fixture = await startFixture();
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-desk-over-'));
-  put('tasks/Launch.md', `# Launch\n\n- [ ] Film cut @${today}\n- [ ] Dock 2 deposit\n`);
+  put('tasks/Launch.md', `# Launch\n\n- [ ] Film cut (due ${today})\n- [ ] Dock 2 deposit\n`);
   put('views/Views/Widgets.json', JSON.stringify({ version: 1, tiles: [
     { id: 'due', kind: 'tasks', show: 'today', size: 'small' },
     { id: 'card', kind: 'card', size: 'small', card: { title: 'Pack the van', rows: [{ text: 'Charge the camera', done: false }, { text: 'Flour and eggs', done: false }], buttons: [] } },
@@ -38,17 +38,18 @@ test('what is pressed on the Desk over a program is done in Mobius, and a questi
   await resizeWindow(mobius.app, 1440, 900);
   // What the page asks of the shell for the Desk over the screen is kept here in its place.
   const asked: { method: string; args: unknown[] }[] = [];
-  await shell.route('**/__ipc/bridge', async (route) => {
+  await shell.route(/\/bridge\?t=/, async (route) => {
     const call = route.request().postDataJSON() as { namespace: string; method: string; args: unknown[] };
     if (call.namespace !== 'deskOver') return route.fallback();
     asked.push(call);
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(null) });
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: null }) });
   });
   const emit = (event: string, payload: unknown) => shell.evaluate(([e, p]) => (window as unknown as { __mobiusEmit: (event: unknown, payload: unknown) => void }).__mobiusEmit(e, p), [event, payload] as const);
   type Sent = { due: { key: string; title: string }[]; widgets: { title: string }[]; undo: unknown };
   const sent = () => asked.filter((c) => c.method === 'send').at(-1)?.args[0] as Sent | undefined;
 
   // The main window sends only while it is open.
+  await toDesk(shell);
   await expect(shell.getByRole('region', { name: 'The Desk' })).toContainText('Film cut');
   expect(sent()).toBeUndefined();
   await emit('mobius:desk-over-open', true);
@@ -83,6 +84,7 @@ test('what is pressed on the Desk over a program is done in Mobius, and a questi
 
   // Back in the main window, the presses do what they say, and one for a row that reads differently by now does nothing.
   await shell.goto(LOCAL_URL);
+  await toDesk(shell);
   await expect(shell.getByRole('region', { name: 'The Desk' })).toContainText('Film cut');
   asked.length = 0;
   await emit('mobius:desk-over-open', true);
