@@ -117,7 +117,7 @@
 @media print { .ui-foot-tools, .ui-foot-field, .dock.inspector[data-beside] { display: none; } }
 
 /* Mobius locked while the person is away: a cover over everything in the window (src/window/LockGate.tsx). */
-.lock-cover { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); animation: lock-in var(--dur-med) var(--ease) both; }
+.lock-cover { position: fixed; inset: 0; z-index: 1999; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); animation: lock-in var(--dur-med) var(--ease) both; }
 .lock-cover > .empty-state { flex: 1; min-height: 0; }
 .lock-cover .empty-state-icon { color: var(--ink); }
 .lock-said { position: absolute; left: 0; right: 0; bottom: var(--sp-8); margin: 0; text-align: center; color: var(--muted); font-size: var(--fs-md); }

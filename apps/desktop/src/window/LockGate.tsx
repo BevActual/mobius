@@ -4,6 +4,19 @@ import { EmptyState } from '../common/basics/EmptyState';
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { WindowButtons } from '../ui/WindowButtons';
 
+/** The cover, while there is one. */
+let covering: HTMLElement | null = null;
+
+// Shortcuts are heard by the window itself, wherever the keyboard is, and the first to listen hears first. This listens from
+// the moment the page is read, before anything in the app does, so none of them gets past the cover.
+function hold(e: KeyboardEvent): void {
+  if (!covering) return;
+  e.stopImmediatePropagation();
+  const own = e.target instanceof Node && covering.contains(e.target) && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter', ' ', 'Tab'].includes(e.key);
+  if (!own) e.preventDefault();
+}
+if (typeof window !== 'undefined') for (const kind of ['keydown', 'keyup', 'keypress'] as const) window.addEventListener(kind, hold, true);
+
 /**
  * Mobius locked while the person is away (Settings, Privacy): a cover over the whole window, and nothing under it can be
  * seen, pressed, typed into or read out. What is under it stays as it is and goes on. Web pages, which lie over the
@@ -34,18 +47,12 @@ function Cover({ small }: { small: boolean }) {
     close();
     const added = new MutationObserver(close);
     added.observe(document.body, { childList: true });
-    // Shortcuts are heard by the window itself, wherever the keyboard is: none of them gets past the cover.
-    const hold = (e: KeyboardEvent) => {
-      e.stopImmediatePropagation();
-      const own = e.target instanceof Node && mine.contains(e.target) && !e.ctrlKey && !e.altKey && !e.metaKey && ['Enter', ' ', 'Tab'].includes(e.key);
-      if (!own) e.preventDefault();
-    };
-    for (const kind of ['keydown', 'keyup', 'keypress'] as const) window.addEventListener(kind, hold, true);
+    covering = mine;
     const before = document.activeElement;
     mine.querySelector<HTMLElement>('.empty-state button, .lock-small')?.focus();
     return () => {
       added.disconnect();
-      for (const kind of ['keydown', 'keyup', 'keypress'] as const) window.removeEventListener(kind, hold, true);
+      covering = null;
       for (const el of shut) el.inert = false;
       if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     };
