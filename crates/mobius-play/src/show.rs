@@ -65,7 +65,7 @@ fn kept(renewed: Res<Renewed>, playing: Res<Playing>, mut kinds: ResMut<Kinds>) 
 }
 
 fn steps(world: &mut World) {
-    if world.resource::<Building>().on || world.resource::<Resting>().0 {
+    if world.resource::<Building>().on || world.resource::<Resting>().0 || crate::back::stands(world) {
         world.resource_mut::<News>().0.clear();
         world.resource_mut::<Happened>().0.clear();
         *world.resource_mut::<Between>() = Between { left: 0.0, part: 1.0 };
@@ -80,7 +80,9 @@ fn steps(world: &mut World) {
         let began = Instant::now();
         crate::measure::steer(world);
         let thought = Instant::now();
+        let before = world.resource::<Happened>().0.len();
         play_world::step(world);
+        play_world::back::remember(world, before);
         took.thought += (thought - began).as_secs_f64() * 1e3;
         took.steps += thought.elapsed().as_secs_f64() * 1e3;
         left -= DT;

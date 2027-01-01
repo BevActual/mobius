@@ -426,7 +426,7 @@ export interface MediaBridge {
     /** Render a song (or the loaded one) to WAV in `Exports`, as `songs.saveExport` saves. The file is 32-bit float, so
      *  nothing is clipped; `peakDb` is its loudest sample and `over` how many samples pass 0 dBFS. */
     /** `format`: `wav32` (the default), `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps) or `mp3-192`; 16 and 24-bit are dithered once. */
-    render(path: string, name: string, song?: unknown, format?: string): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
+    render(path: string, name: string, song?: unknown, format?: string, /** For a game: a loop that goes round with no gap, or one short sound with no silence round it. */ shape?: 'loop' | 'once'): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
     /** Freezes a track (Live 12 manual, 38.1.4): renders its instrument, clips and effects into the song's
      *  Samples/Processed/Freeze folder; set the track's `frozen: { file }` to play that in their place. */
     freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string; /** How long the file is, in seconds. */ seconds?: number } | NotesFailure>;
@@ -616,7 +616,7 @@ export interface MediaBridge {
   play?: NonNullable<MobiusBridge['notes']> & {
     /** Every file of a game: text as it is, models and sounds in base64. The game's own page is `game.json`. */
     files(path: string): Promise<{ ok: true; texts: Record<string, string>; data: Record<string, string> } | NotesFailure>;
-    /** Writes kinds, squares, levels and rules beside the page; null takes one away. */
+    /** Writes kinds, squares, levels and rules beside the page, and models (`models/<name>.glb`) in base64; null takes one away. */
     put(path: string, files: Record<string, string | null>): Promise<{ ok: true } | NotesFailure>;
     /** The game read as the engine reads it: what is wrong with it, if anything. */
     check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;

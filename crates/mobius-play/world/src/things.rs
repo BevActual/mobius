@@ -34,7 +34,7 @@ pub struct Clock { pub tick: u64 }
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State { #[default] Going, Won }
 /// What has changed about a thing since the game's files, so that it is still so when its square comes back.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Changed { pub lit: bool, pub gone: bool, pub place: Option<Place> }
 #[derive(Resource, Default)]
 pub struct Known {
@@ -123,13 +123,13 @@ pub fn start_near(world: &mut World, id: &str) -> bool {
     true
 }
 /// A level of the game is the one that is played, with its rules; what stands there comes with `enter`.
-fn lay(world: &mut World, pack: Arc<Pack>) {
+pub(crate) fn lay(world: &mut World, pack: Arc<Pack>) {
     // A game that was read has rules that can be used, in each of its levels.
     if let Ok(steps) = rules::compile(&pack) { world.insert_resource(Rules(Arc::new(steps))) }
     world.insert_resource(Playing(pack));
 }
 
-fn enter(world: &mut World) {
+pub(crate) fn enter(world: &mut World) {
     let old: Vec<Entity> = world.query_filtered::<Entity, Or<(With<Thing>, With<Player>)>>().iter(world).collect();
     for e in old { world.despawn(e); }
     let Playing(pack) = world.resource::<Playing>().clone();
@@ -177,7 +177,7 @@ pub fn as_it_was(world: &mut World, done: Done) {
     stand_anew(world);
 }
 /// What stands near is put in once more, now that what changed about it is known.
-fn stand_anew(world: &mut World) {
+pub(crate) fn stand_anew(world: &mut World) {
     let old: Vec<Entity> = world.query_filtered::<Entity, With<Thing>>().iter(world).collect();
     for e in old { drop_solid(world, e); world.despawn(e); }
     world.insert_resource(squares::Squares::default());

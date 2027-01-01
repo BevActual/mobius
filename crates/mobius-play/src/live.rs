@@ -31,12 +31,21 @@ pub enum Ask {
     Near { id: String },
     /// From where it was kept another day.
     GoOn { saved: String },
+    /// What was is remembered from here on, to go back to, or is not.
+    Remember { on: bool },
+    /// Stands still and shows the game as it was so many seconds after it was begun to be remembered; without a time, as it
+    /// was just before what last went wrong.
+    Back { #[serde(default)] to: Option<f64> },
+    /// Plays on from the moment that is shown, or, with `now`, from where it was.
+    PlayOn { #[serde(default)] now: bool },
     /// Nothing moves until it is told to go on.
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
     Build { on: bool },
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
+    /// Plays one of the sounds a game has, to hear what it is.
+    Hear { sound: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
@@ -57,6 +66,14 @@ impl Renewed {
 }
 
 pub fn plugin(app: &mut App) {
+    // The graphics can be taken away while a game runs (their driver starts again, or the screen changes hands): whoever
+    // shows the game says so and offers to start it again, rather than stay dark.
+    app.insert_resource(bevy::render::error_handler::RenderErrorHandler(|error, world, _| {
+        error!("The game stops: {:?} {}", error.ty, error.description);
+        say(&json!({ "stopped": "graphics" }));
+        world.write_message(AppExit::error());
+        bevy::render::error_handler::RenderErrorPolicy::StopRendering
+    }));
     app.init_resource::<Resting>().init_resource::<Renewed>();
     app.add_systems(First, hear.run_if(|a: Res<Asked>| a.live)).add_systems(Update, tell.in_set(Do::Show).run_if(|a: Res<Asked>| a.live));
     app.add_systems(Update, another_level.after(Do::Step).before(Do::Show));
@@ -78,6 +95,8 @@ fn hear(world: &mut World) {
 pub fn say(what: &Value) { door::say(&what.to_string()) }
 
 fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
+    // What is asked of a game that is looked at as it was is asked of it as it is now.
+    if matches!(ask, Ask::Again | Ask::Level { .. } | Ask::Near { .. } | Ask::GoOn { .. } | Ask::Build { on: true }) { crate::back::play_on(world, true) }
     match ask {
         Ask::Open | Ask::Change => {
             let another = ask == Ask::Open;
@@ -93,6 +112,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            if another { play_world::back::forget(world) } else { play_world::back::again(world) }
             renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
         }
@@ -100,12 +120,16 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Level { id } => if !play_world::start_at(world, &id) { return Err(format!("there is no level called “{id}”.")) },
         Ask::Near { id } => { play_world::start_near(world, &id); face(world) }
         Ask::GoOn { saved } => { play_world::save::go_on(world, &saved)?; face(world) }
+        Ask::Remember { on } => crate::back::turn(world, on),
+        Ask::Back { to } => crate::back::show(world, to),
+        Ask::PlayOn { now } => crate::back::play_on(world, now),
         Ask::Rest { on } => world.resource_mut::<Resting>().0 = on,
         Ask::Build { on } => {
             if world.resource::<Building>().on != on { play_world::start_level(world) }
             crate::build::turn(world, on);
         }
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
+        Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
@@ -141,7 +165,7 @@ fn another_level(world: &mut World) {
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
     for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
-        let bytes = files.read(&path).ok_or_else(|| format!("{path} is missing."))?;
+        let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }
     Ok(())

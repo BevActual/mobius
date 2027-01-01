@@ -81,6 +81,9 @@ the number to watch. The stand-in passes all twelve, so a wrong one is the model
 
 ## The longer jobs
 
+`--play` has games made and changed by words (`scripts/task-speed/play-tasks.mjs`). With `MOBIUS_PLAY` naming the engine's program
+(`crates/mobius-play`, built natively), each game is also played by it, and is only right when it can be won.
+
 `--long` runs twelve jobs that cross several apps (`scripts/task-speed/long-tasks.mjs`): a launch date moved in a document, a sheet, a
 task list and the calendar; unpaid invoices into a workbook and tasks; a document into slides, cards or a form; a note onto a
 whiteboard, into a home in Rooms or a circuit; a notebook, a song, a trip. Half of them end in a file an app has to be able to open.

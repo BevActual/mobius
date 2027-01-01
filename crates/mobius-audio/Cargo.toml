@@ -16,6 +16,8 @@ rtrb = "0.3"
 realfft = "3.5"
 # FLAC for export (Apache-2.0, pure Rust).
 flacenc = { version = "0.5", default-features = false }
+# Ogg Vorbis for export (BSD-3-Clause, pure Rust, no dependencies and no unsafe code): a port of aoTuV.
+vorbis-enc = "0.1.2"
 # Audio to notes: runs the Basic Pitch model (models/basic-pitch) on the CPU, pure Rust (MIT or Apache-2.0).
 tract-onnx = "0.23"
 # Reading recordings for Mobius to hear (docs/design/audio-understanding.md): MP3, M4A/AAC, FLAC, OGG, WebM, AIFF, ALAC and

@@ -12,7 +12,7 @@ export type V3 = [number, number, number];
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { material?: { colour?: string } }[]; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { material?: { colour?: string } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
@@ -30,6 +30,10 @@ const LEVEL = /^levels\/([^/]+)\/level\.json$/;
 /** Where a level's own files are. */
 const folderOf = (level: string) => (level === FIRST ? '' : `levels/${level}/`);
 
+/** What every game can play without bringing it (crates/mobius-play/world/src/sounds.rs), besides the sounds of steps. */
+export const SOUNDS: readonly string[] = ['break', 'button', 'checkpoint', 'coin', 'door-close', 'door-open', 'explosion', 'gem', 'hit', 'hurt', 'jump', 'land', 'locked', 'lose', 'pick-up', 'power-up', 'splash', 'swing', 'win'];
+/** A sound by the name of its file, as words. */
+export const soundName = (sound: string): string => cap(sound.replace(/[-_]/g, ' '));
 /** The game its files say, or why they cannot be read. `sounds` are the names of the sounds beside it. */
 export function readGame(texts: Texts, data: readonly string[] = [], at: string = FIRST): Game | { problem: string } {
   try {
@@ -170,7 +174,7 @@ export function doWords(g: Game, does: Do): string {
     case 'light': return `${it} ${one ? 'lights' : 'light'} up`;
     case 'dark': return `${it} ${one ? 'goes' : 'go'} dark`;
     case 'vanish': return `${it} ${one ? 'disappears' : 'disappear'}`;
-    case 'play': return `${cap(of)} plays`;
+    case 'play': return `${soundName(of)} plays`;
     case 'count': return `Adds one to ${of}`;
     default: return `Says “${of}”`;
   }
@@ -312,6 +316,50 @@ export function wentWords(g: Game, w: Went): string {
 }
 export const timeWords = (s: number): string => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
 
+// ---- Going back in time -----------------------------------------------------------------------------------------------
+
+/** What happened at a moment that is remembered, as the engine says it (crates/mobius-play/src/back.rs). */
+export interface Mark { at: number; level: string; how: 'counted' | 'lit' | 'took' | 'caught' | 'came' | 'won' | 'fell'; what?: string; to?: number; id?: string; /** Where one jumped off, where one went under, and the ground one did not reach. */ from?: V3; fell?: V3; toward?: string | null }
+/** The times there are to go back to, in seconds, and for each ground one did not reach what stands on it. */
+export interface Past { from: number; now: number; marks: readonly Mark[]; on: Readonly<Record<string, readonly string[]>> }
+export const agoWords = (s: number): string => (s < 0.5 ? 'Now' : s < 60 ? `${Math.round(s)} ${Math.round(s) === 1 ? 'second' : 'seconds'} ago` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s ago`);
+/** What comes soon after a moment, in a few words: "Just before the first lantern". */
+export function nextWords(g: Game, past: Past, at: number): string {
+  const m = past.marks.find((x) => x.at >= at);
+  if (!m || m.at - at > 6) return '';
+  const kind = (id: string | undefined) => [...g.all.values()].flat().find((t) => t.id === id)?.kind, the = (id: string | undefined) => { const k = kind(id); return k ? lower(nameOf(g, k)) : null; };
+  switch (m.how) {
+    case 'fell': return 'Just before you fell';
+    case 'caught': { const who = the(m.id); return who ? `Just before the ${who} caught you` : 'Just before you were caught'; }
+    case 'counted': { const one = [...g.kinds.keys()].map((k) => lower(nameOf(g, k))).find((n) => several(n) === lower(m.what ?? '')) ?? lower(m.what ?? '').replace(/s$/, ''); return m.to === 1 ? `Just before the first ${one}` : `Just before ${one} ${m.to}`; }
+    case 'came': return `Just before ${g.levels.find((l) => l.id === m.what)?.name ?? 'the next level'}`;
+    case 'won': return 'Just before you won';
+    default: { const what = the(m.id); return what ? `Just before the ${what}` : ''; }
+  }
+}
+/** Falls by the same gap, or catches at about the same place, with where on the screen each is. */
+export interface Falls { how: 'fell' | 'caught'; marks: number[]; at: [number, number][]; last: number; toward: string | null; from: V3 | null }
+const NEAR_ON_SCREEN = 90;
+export function fallsIn(past: Past, spots: readonly (readonly [number, number, number])[]): Falls[] {
+  const all: Falls[] = [];
+  for (const [n, x, y] of spots) {
+    const m = past.marks[n];
+    if (!m || (m.how !== 'fell' && m.how !== 'caught')) continue;
+    const toward = m.toward ?? null, same = all.find((f) => f.how === m.how && f.toward === toward && (toward !== null || f.at.some(([a, b]) => Math.hypot(a - x, b - y) < NEAR_ON_SCREEN)));
+    if (same) { same.marks.push(n); same.at.push([x, y]); same.last = m.at; } else all.push({ how: m.how, marks: [n], at: [[x, y]], last: m.at, toward, from: m.from ?? null });
+  }
+  return all;
+}
+const CLOSER = 0.5;
+/** What was not reached comes half a meter nearer to where one jumped from, with all that stands on it, and lower when it was high. */
+export function moveCloser(g: Game, f: Falls, on: readonly string[]): Patch {
+  const to = g.things.find((t) => t.id === f.toward);
+  if (!to || !f.from) return {};
+  const [x, y] = [f.from[0] - to.at[0], f.from[1] - to.at[1]], far = Math.hypot(x, y) || 1, down = to.at[2] - f.from[2] > 0.6 ? 0.25 : 0;
+  const moves = new Set([to.id, ...on]), keep = new Map(g.things.filter((t) => !moves.has(t.id)).map((t) => [t.id, t.in]));
+  return squares(g, g.things.map((t) => (moves.has(t.id) ? { ...bare(t), at: tidy([t.at[0] + (x / far) * CLOSER, t.at[1] + (y / far) * CLOSER, t.at[2] - down]) } : bare(t))), keep);
+}
+
 // ---- One that moves by itself ------------------------------------------------------------------------------------------
 
 export const ALONE: Record<NonNullable<Mind['alone']>, string> = { round: 'walks its round', stands: 'stands where it is', wanders: 'wanders about' };
@@ -385,3 +433,6 @@ export function changePrompt(words: string, path: string, g: Game, chosen: strin
   const winnable = g.rules.some((r) => r.do.includes('win'));
   return withSteps(words.trim(), `In the game play/${path}${g.levels.length > 1 ? `, in the level ${g.levels.find((l) => l.id === g.level)!.name} (${g.level})` : ''}${chosen ? `, about ${chosen}` : ''}. Read skills.read app:play first, change only what was asked, and use play.check at the end${winnable ? ', and play.try if what has to be reached is different' : ''}.`);
 }
+
+/** Whether a kind can be the one you play: it is a model that can stand and go. */
+export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys(game.kinds.get(kind)?.look?.moves ?? {}).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));

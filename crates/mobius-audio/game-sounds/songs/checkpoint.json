@@ -1,0 +1,76 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Bell",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "bell",
+    "decay": 1.4,
+    "material": 0.7,
+    "hardness": 0.45,
+    "position": 0.3,
+    "noise": 0,
+    "noiseTone": 0.5,
+    "noiseLength": 0.05,
+    "vary": 0
+   },
+   "volume": 0.7,
+   "fx": [
+    {
+     "id": "r",
+     "kind": "reverb",
+     "on": true,
+     "size": 1.6,
+     "damp": 0.5,
+     "mix": 0.25
+    }
+   ],
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Bell",
+     "notes": [
+      {
+       "pitch": 74,
+       "start": 0,
+       "length": 0.5,
+       "velocity": 0.7
+      },
+      {
+       "pitch": 81,
+       "start": 0.14,
+       "length": 1,
+       "velocity": 0.8
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

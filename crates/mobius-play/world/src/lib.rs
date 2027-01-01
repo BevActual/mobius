@@ -4,6 +4,7 @@
 //! (trial.rs). The window, and Mobius trying a game without one, run the same step.
 //!
 //! Metres, z up, places in f64: as 3D has them.
+pub mod back;
 pub mod files;
 pub mod many;
 pub mod minds;
@@ -12,6 +13,7 @@ pub mod player;
 pub mod rules;
 pub mod save;
 pub mod shapes;
+pub mod sounds;
 pub mod squares;
 pub mod starts;
 pub mod things;

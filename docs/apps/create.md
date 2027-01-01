@@ -428,6 +428,10 @@ library and for adjusting photos.
   from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
   right, top and bottom, four ways, or turned round the center 6 or 8 ways. Faint dashed lines show the axes.
+- **A picture that repeats**, for the ground in a game, wallpaper or cloth: **Repeat at the edges**, in **Guides**, makes
+  paint that goes off one edge come in at the other, and shows copies of the picture around it. **Shift by half**, in
+  **Image**, brings the edges to the middle, so you can mend a seam there with the healing brush or the clone stamp. Use it
+  again to put them back.
 - **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in **Guides**. Faint lines fan out
   of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
   lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
@@ -562,7 +566,8 @@ A studio for writing, recording and mixing songs.
   track's device; they come with Mobius and need no download. A louder note is played louder, not just turned up. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
-  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
+  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end; **Export as a loop** there saves an Ogg that goes
+  round with no gap, for a game. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
 - **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
   what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as

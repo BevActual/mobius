@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FIRST, addLevel, addThing, apply, changeKind, connect, hardness, mapOf, meets, removeLevel, renameLevel, ruleWords, setMeets, setMind, speedWords, ways, waysOn, wentWords, between, changeFile, changeRules, changeThing, differences, doWords, listed, readGame, removeThing, several, undoing, whenWords, written, type Game, type Texts } from './play-format';
+import { addLevel, addThing, agoWords, apply, between, changeFile, changeKind, changeRules, changeThing, connect, differences, doWords, fallsIn, FIRST, hardness, listed, mapOf, meets, moveCloser, nextWords, soundName, SOUNDS, readGame, removeLevel, removeThing, renameLevel, ruleWords, setMeets, setMind, several, speedWords, undoing, ways, waysOn, wentWords, whenWords, written, type Game, type Past, type Texts, type V3 } from './play-format';
 
 const FOLDER = fileURLToPath(new URL('../../../../../crates/mobius-play/world/games/lantern-island/', import.meta.url));
 const files = (folder: string) => readdirSync(FOLDER + folder).map((f) => `${folder}/${f}`);
@@ -16,6 +16,11 @@ describe('a game’s files', () => {
     expect(island.sounds).toContain('chime');
     expect(readGame({ ...TEXTS, 'kinds/lantern.json': '{' })).toEqual({ problem: 'kinds/lantern.json could not be read.' });
     expect(readGame({ 'game.json': '{}' })).toHaveProperty('problem');
+  });
+  it('offer the sounds every game has', () => {
+    const made = readdirSync(fileURLToPath(new URL('../../../../../crates/mobius-audio/game-sounds/', import.meta.url))).filter((f) => f.endsWith('.ogg')).map((f) => f.slice(0, -4));
+    expect(SOUNDS).toEqual(made.filter((s) => !s.startsWith('step')).sort());
+    expect(soundName('pick-up')).toBe('Pick up');
   });
   it('change only where the change is, and go back again', () => {
     const lantern = island.things.find((t) => t.kind === 'lantern')!;
@@ -150,5 +155,23 @@ describe('one that moves by itself', () => {
     const hurt = game(apply(TEXTS, setMeets(TEXTS, alive, 'rock', 'heart')));
     expect(hurt.file.hearts).toBe(3);
     expect(Object.keys(changeKind(TEXTS, 'rock', (k) => { k.name = 'Stone'; }))).toEqual(['kinds/rock.json']);
+  });
+});
+
+describe('going back', () => {
+  const at = trail.things.filter((t) => /start|middle|small/.test(t.kind))[1]!, on = trail.things.filter((t) => t.id !== at.id).slice(0, 2);
+  const fell = (when: number, more: object = {}) => ({ at: when, level: FIRST, how: 'fell' as const, from: [at.at[0] - 4, at.at[1], at.at[2]] as V3, fell: [0, 0, 0] as V3, toward: at.id, ...more });
+  const past: Past = { from: 0, now: 40, on: { [at.id]: on.map((t) => t.id) }, marks: [fell(5), fell(9), { at: 12, level: FIRST, how: 'counted', what: 'lanterns', to: 1 }, { at: 20, level: FIRST, how: 'caught', id: 'shade-1' }, { at: 30, level: FIRST, how: 'came', what: 'snow-harbor' }] };
+  it('says what comes soon after a moment', () => {
+    expect([3, 11, 19, 28, 35].map((t) => nextWords(trail, past, t))).toEqual(['Just before you fell', 'Just before the first lantern', 'Just before the shade caught you', 'Just before Snow Harbor', '']);
+    expect([0.2, 1, 12, 75].map(agoWords)).toEqual(['Now', '1 second ago', '12 seconds ago', '1 min 15 s ago']);
+  });
+  it('puts falls by the same gap together, and brings the ground nearer with what stands on it', () => {
+    const falls = fallsIn(past, [[0, 100, 100], [1, 300, 120], [3, 120, 110]]);
+    expect(falls.map((f) => [f.how, f.marks])).toEqual([['fell', [0, 1]], ['caught', [3]]]);
+    const next = trailAt(apply(TRAIL, moveCloser(trail, falls[0]!, past.on[at.id]!)));
+    for (const t of [at, ...on]) expect(next.things.find((x) => x.id === t.id)!.at[0]).toBeCloseTo(t.at[0] - 0.5, 3);
+    expect(next.things).toHaveLength(trail.things.length);
+    expect(moveCloser(trail, falls[1]!, [])).toEqual({});
   });
 });

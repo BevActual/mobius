@@ -114,6 +114,7 @@
  },
  "body": {
   "as": "stays",
+  "ground": "wood",
   "solid": [
    {
     "kind": "cube",

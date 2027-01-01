@@ -10,7 +10,7 @@ change its files with the file tools. When it is open, what you write is in the 
 | `…/squares/<x>_<y>.json` | What stands in one square of the world |
 | `…/rules.json` | What happens when |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
-| `…/models/*.glb`, `…/sounds/*.ogg` | Models made in 3D, and sounds. You can use the ones that are there, not write new ones |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
 Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
 file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
@@ -65,6 +65,9 @@ smaller. `travels` moves it there and back, `seconds` for both ways, and it carr
 - **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
   many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
   simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
+- What people walk on says so in its body, for the sound of steps: `"ground"` is `grass`, `stone`, `wood` or `snow`.
+- A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
+  how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## Somebody who moves by themselves
@@ -115,7 +118,7 @@ falls more than about five times is too hard.
 - **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
   `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you). `"if"` beside `when` holds one more of these that must be so:
   `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
-- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound by name; `count` a name of your own;
+- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
   `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
 
 ## A good small game

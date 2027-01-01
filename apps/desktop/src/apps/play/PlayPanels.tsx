@@ -1,7 +1,7 @@
 /** The panels beside a game: what is in it, what a chosen thing is set to, what one that moves by itself does, and what happens when. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { AllSettings, Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, Switch, TextField, ValueRow, type MenuEntry } from '../../ui';
-import { AFTER, ALONE, GROUND, LIGHTS, MEETS, MIND, THEN, cap, comesAfter, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
+import { AFTER, ALONE, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 
 const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
@@ -45,10 +45,11 @@ const meters = (v: number) => `${rounded(v)} m`;
 
 /** How the game is played and lit, while nothing is chosen. */
 export function GamePanel({ game: g, onChange }: { game: Game; onChange: (change: (f: GameFile) => void) => void }) {
-  const f = g.file, light = lightOf(f.sky);
+  const f = g.file, light = lightOf(f.sky), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k));
   return (
     <div className="play-inspector" aria-label="This game">
-      <h3 className="play-who">{nameOf(g, f.play)}<span className="muted">Who you play</span></h3>
+      {bodies.length > 1 ? <Select label="Who you play" value={f.play} choices={bodies.map((k) => ({ value: k, label: nameOf(g, k) }))} onChange={(v) => onChange((n) => { n.play = v; })} />
+        : <h3 className="play-who">{nameOf(g, f.play)}<span className="muted">Who you play</span></h3>}
       <Amount label="Speed" value={f.moves?.speed ?? 4.2} min={1} max={12} step={0.1} format={(v) => `${rounded(v, 10)} m/s`} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, speed: rounded(v, 10) }; })} />
       <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} />
       <Amount label="Camera" value={f.camera?.back ?? 7.5} min={2} max={25} step={0.5} format={(v) => `${rounded(v)} m back`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />
@@ -145,20 +146,23 @@ export function ThingPanel({ game: g, thing: t, mind, onMind, onSet, onMore, onD
 }
 
 /** What happens when, as sentences: all of it, or what has to do with the kind chosen. */
-export function RulesPanel({ game: g, kind, onRules, onAll }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAll: () => void }) {
+export function RulesPanel({ game: g, kind, onRules, onAll, onHear }: { game: Game; kind: string | null; onRules: (rules: Rule[]) => void; onAll: () => void; /** Plays a sound, to hear what it is. */ onHear: (sound: string) => void }) {
   const shown = g.rules.map((rule, i) => ({ rule, i })).filter(({ rule }) => (!rule.in || rule.in === g.level) && (!kind || ruleIsAbout(rule, kind)));
   const edit = (i: number, change: (r: Rule) => void) => { const next = structuredClone(g.rules) as Rule[]; change(next[i]!); onRules(next); };
   const n = kind ? howMany(g, kind) : 0;
   const others = [...new Set(g.things.map((t) => t.kind))];
   const named = (k: string) => several(nameOf(g, k)).toLowerCase();
+  const own = g.sounds.filter((s) => s !== g.file.music && !s.startsWith('step')), first = 'coin';
+  const sounds = [...own.map((s) => ({ value: s, label: soundName(s), group: 'This game’s' })), ...SOUNDS.filter((s) => !own.includes(s)).map((s) => ({ value: s, label: soundName(s), group: 'Every game’s' }))];
   const more = (rule: Rule, i: number): MenuEntry[] => {
     const add = (does: Do) => () => edit(i, (r) => { const end = r.do.findIndex((d) => d === 'win' || d === 'go_back' || (typeof d === 'object' && 'go_to' in d)); r.do.splice(end < 0 ? r.do.length : end, 0, does); });
     const what = 'touches' in rule.when ? rule.when.touches.what : null;
     return [
       ...(what ? [{ label: 'It lights up', run: add({ light: 'it' }) }, { label: 'It disappears', run: add({ vanish: 'it' }) }, { label: `Adds one to ${named(what)}`, run: add({ count: named(what) }) }] : []),
       ...others.filter((k) => g.kinds.get(k)?.look?.light && k !== what).map((k) => ({ label: doWords(g, { light: k }), run: add({ light: k }) })),
-      ...g.sounds.filter((s) => s !== g.file.music).map((s, at) => ({ label: `${cap(s)} plays`, run: add({ play: s }), separated: at === 0 })),
-      { label: 'Say something', run: add({ say: 'Well done' }), separated: true },
+      // Which one is chosen on its row, where each is heard.
+      ...(rule.do.some((d) => typeof d === 'object' && 'play' in d) ? [] : [{ label: 'Play a sound', run: () => { add({ play: first })(); onHear(first); }, separated: true }]),
+      { label: 'Say something', run: add({ say: 'Well done' }) },
       { label: 'You lose a heart', run: add('lose_heart'), separated: true }, { label: 'You get a heart back', run: add('gain_heart') },
       { label: 'Going back starts from here', run: add('keep') },
       { label: 'Back to the last firm ground', run: add('go_back') }, { label: 'Back to the start', run: add('back_to_start') },
@@ -184,7 +188,8 @@ export function RulesPanel({ game: g, kind, onRules, onAll }: { game: Game; kind
           <h3><span>{ruleWords(g, rule)}</span><IconButton label="Take this rule away" icon={GONE} onClick={() => onRules(g.rules.filter((_, x) => x !== i) as Rule[])} /></h3>
           {'counted' in rule.when && <ValueRow label="How many" value={rule.when.counted.reaches} min={1} max={9999} onChange={(v, live) => { if (!live) edit(i, (r) => { if ('counted' in r.when) r.when.counted.reaches = Math.round(v); }); }} />}
           <ul>{rule.do.map((d, at) => (
-            <li key={at}>{typeof d === 'object' && 'say' in d ? <Says label="Says" words={d.say} onWords={(say) => edit(i, (r) => { r.do[at] = { say }; })} /> : <span>{doWords(g, d)}</span>}
+            <li key={at}>{typeof d === 'object' && 'say' in d ? <Says label="Says" words={d.say} onWords={(say) => edit(i, (r) => { r.do[at] = { say }; })} />
+              : typeof d === 'object' && 'play' in d ? <Select label="Plays" quiet value={d.play} choices={sounds} onChange={(play) => { edit(i, (r) => { r.do[at] = { play }; }); onHear(play); }} /> : <span>{doWords(g, d)}</span>}
               <IconButton label={`Take away “${doWords(g, d)}”`} icon={GONE} onClick={() => edit(i, (r) => { r.do.splice(at, 1); })} /></li>
           ))}</ul>
           <Menu label="What else happens" entries={more(rule, i)} trigger={<button type="button" className="play-more">Add what happens</button>} />

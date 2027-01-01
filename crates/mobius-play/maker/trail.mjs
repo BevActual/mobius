@@ -20,6 +20,7 @@ const snowy = (name, title) => {
   for (const o of kind.look.objects) if (/^(Grass|Moss|Leaves)$/.test(o.name ?? '')) o.material = paint(o.name === 'Leaves' ? '#e6eef4' : '#eef3f7', 0.85);
   for (const o of kind.look.objects) if (o.name === 'Rock') o.material = paint('#7d7f8c', 0.95);
   delete kind.look.grows;
+  if (kind.body.ground === 'grass') kind.body.ground = 'snow';
   return kind;
 };
 const dark = '#3b2f63', eye = { emit: 6 };

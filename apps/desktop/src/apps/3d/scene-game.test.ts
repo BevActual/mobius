@@ -1,0 +1,114 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BONE_NAMES } from './scene-character';
+import { newFigure } from './scene-figure';
+import { newObject, parseScene, geometryOf, withUvs, type SceneDoc } from './scene-format';
+import { gameMoves, type ForGame } from './scene-game';
+import { readGltfFile, toGlb } from './scene-gltf';
+import { lighterShape } from './scene-lighter';
+import { readMoves, setMoves } from './scene-moves';
+import { WORN, setPart } from './scene-people';
+
+const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+beforeAll(() => { for (const name of ['body', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
+
+const figure = newFigure([]), figured: SceneDoc = { version: 1, world: { colour: '#ffffff', strength: 1 }, objects: figure.objects, characters: [figure.character] };
+interface Raw {
+  nodes: { name?: string; mesh?: number }[]; accessors: { bufferView: number; count: number; max?: number[] }[]; bufferViews: { byteOffset?: number }[];
+  meshes: { extras?: { lighter: number }; primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[];
+  animations: { name: string; extras: { loop: boolean; pace?: number }; samplers: { input: number; output: number }[]; channels: { sampler: number; target: { node: number; path: string } }[] }[];
+}
+const made = (doc: SceneDoc, game: ForGame) => {
+  const { json, buffers } = readGltfFile(toGlb(doc, undefined, 'Made', undefined, undefined, game)), raw = json as unknown as Raw, data = buffers[0]!;
+  const numbers = (a: number, wide: number) => { const acc = raw.accessors[a]!, from = data.byteOffset + (raw.bufferViews[acc.bufferView]!.byteOffset ?? 0); return new Float32Array(data.buffer.slice(from, from + acc.count * wide * 4)); };
+  const track = (name: string, bone: string, path: 'translation' | 'rotation') => { const anim = raw.animations.find((m) => m.name === name)!, ch = anim.channels.find((c) => raw.nodes[c.target.node]!.name === bone && c.target.path === path)!; return numbers(anim.samplers[ch.sampler]!.output, path === 'rotation' ? 4 : 3); };
+  return { raw, track };
+};
+
+describe('a character for a game', () => {
+  it('brings each move by its name: the ones a game needs, what it does in the scene, or all', () => {
+    expect(made(figured, {}).raw.animations.map((a) => a.name)).toEqual(['idle', 'walk', 'run', 'jump', 'air', 'land']);
+    const waves: SceneDoc = { ...figured, characters: [{ ...figure.character, moves: [{ move: 'wave', start: 1, end: 40 }] }] };
+    expect(made(waves, {}).raw.animations.map((a) => a.name)).toEqual(['idle', 'walk', 'run', 'jump', 'air', 'land', 'wave']);
+    expect(made(figured, { moves: ['dance'] }).raw.animations.map((a) => a.name)).toEqual(['dance']);
+    const all = made(figured, { moves: 'all' }).raw.animations.map((a) => a.name);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).toContain('sit down');
+  });
+
+  it('ends each move that goes round where it began, bone by bone', () => {
+    const { raw, track } = made(figured, { moves: 'all' });
+    for (const a of raw.animations) if (a.extras.loop) for (const bone of BONE_NAMES) {
+      const r = track(a.name, bone, 'rotation'), [first, last] = [r.subarray(0, 4), r.subarray(-4)];
+      expect(Math.abs(first.reduce((n, v, i) => n + v * last[i]!, 0)), `${a.name} ${bone}`).toBeGreaterThan(0.99999);
+      if (bone === 'Hips') { const t = track(a.name, bone, 'translation'), d = [0, 1, 2].map((k) => t[k]! - t[t.length - 3 + k]!); expect(Math.hypot(...d), a.name).toBeLessThan(1e-4); }
+      // It doesn't jump anywhere on the way: a running shin swings fastest, as its animator had it.
+      let most = 0;
+      for (let i = 4; i < r.length; i += 4) most = Math.max(most, 2 * Math.acos(Math.min(1, Math.abs(r[i]! * r[i - 4]! + r[i + 1]! * r[i - 3]! + r[i + 2]! * r[i - 2]! + r[i + 3]! * r[i - 1]!))));
+      expect(most, `${a.name} ${bone}`).toBeLessThan(1.25);
+    }
+  });
+
+  it('stays where it is unless it is to travel, and says how fast a game should move it', () => {
+    const gone = (game: ForGame, name: string) => { const t = made(figured, game).track(name, 'Hips', 'translation'); return Math.hypot(t.at(-3)! - t[0]!, t.at(-1)! - t[2]!); };
+    const walk = made(figured, {}).raw.animations.find((a) => a.name === 'walk')!, long = 40 / 30;
+    expect(walk.extras.loop).toBe(true);
+    expect(walk.extras.pace).toBeGreaterThan(0.5);
+    expect(walk.extras.pace).toBeLessThan(0.7);
+    expect(gone({}, 'walk')).toBeLessThan(1e-4);
+    expect(gone({ travel: true }, 'walk')).toBeCloseTo(walk.extras.pace! * long, 2);
+    // In a jump its legs are drawn up and its hips stay: how high it goes is the game's.
+    const hips = made(figured, {}).track('jump', 'Hips', 'translation').filter((_, i) => i % 3 === 1);
+    expect(Math.max(...hips) - hips.at(-1)!).toBeLessThan(0.05);
+  });
+
+  it('works for a person, and names two people’s moves apart', () => {
+    const two = parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person: {} }, { name: 'Ben', person: { sex: 1 }, at: [2, 0, 0] }] }));
+    expect(made(two, { moves: ['walk'] }).raw.animations.map((a) => a.name)).toEqual(['Ada: walk', 'Ben: walk']);
+    const ada = { ...two, characters: two.characters!.slice(0, 1), objects: two.objects.filter((o) => o.group === 'Ada') }, { raw } = made(ada, { lighter: 0.1 });
+    const shown = raw.nodes.flatMap((n) => (n.mesh === undefined ? [] : [n.mesh])), count = (m: number) => raw.accessors[raw.meshes[m]!.primitives[0]!.indices]!.count / 3;
+    const full = shown.reduce((n, m) => n + count(m), 0), light = shown.reduce((n, m) => n + count(raw.meshes[m]!.extras?.lighter ?? m), 0);
+    expect(light / full).toBeLessThan(0.2);
+    for (const m of shown) {
+      const far = raw.meshes[m]!.extras?.lighter;
+      if (far === undefined) continue;
+      expect(shown).not.toContain(far);
+      expect(raw.meshes[far]!.primitives[0]!.material).toBe(raw.meshes[m]!.primitives[0]!.material);
+      expect(Object.keys(raw.meshes[far]!.primitives[0]!.attributes)).toEqual(Object.keys(raw.meshes[m]!.primitives[0]!.attributes));
+    }
+  });
+
+  it('leaves the file as it was for everyone else', () => {
+    const { json } = readGltfFile(toGlb(figured));
+    expect(json.animations).toBeUndefined();
+    expect(gameMoves(figure.character, { moves: ['run'] })[0]!.seconds[0]).toBe(0);
+  });
+});
+
+describe('a lighter copy', () => {
+  const ball = geometryOf({ ...newObject([], 'sphere'), scale: [1, 1, 1] })!, tris = ball.indices.length / 3;
+  it('keeps about as many triangles as asked, and the shape with them', () => {
+    for (const keep of [0.5, 0.25, 0.1]) {
+      const light = lighterShape(ball, keep)!, n = light.indices.length / 3;
+      expect(n).toBeLessThanOrEqual(tris * keep + 1);
+      expect(n).toBeGreaterThan(tris * keep * 0.8);
+      const r = Math.hypot(ball.positions[0]!, ball.positions[1]!, ball.positions[2]!);
+      for (let t = 0; t < light.indices.length; t += 3) {
+        const c = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, v) => s + light.positions[light.indices[t + v]! * 3 + k]! / 3, 0)), way = [0, 1, 2].map((k) => light.normals[light.indices[t]! * 3 + k]!);
+        expect(Math.hypot(...c)).toBeGreaterThan(r * 0.7);
+        expect(c.reduce((s, v, k) => s + v * way[k]!, 0)).toBeGreaterThan(0);
+      }
+      // Closed as it was: each edge has two triangles.
+      const P = light.positions, name = (i: number) => [0, 1, 2].map((k) => Math.round(P[i * 3 + k]! * 1e4)).join(), sides = new Map<string, number>();
+      for (let t = 0; t < light.indices.length; t += 3) for (let k = 0; k < 3; k++) { const s = [name(light.indices[t + k]!), name(light.indices[t + ((k + 1) % 3)]!)].sort().join('|'); sides.set(s, (sides.get(s) ?? 0) + 1); }
+      expect([...sides.values()].every((v) => v === 2)).toBe(true);
+    }
+  });
+  it('keeps a picture in place, and leaves small shapes alone', () => {
+    const light = lighterShape(withUvs(ball), 0.15, true)!;
+    expect(light.uvs!.length / 2).toBe(light.positions.length / 3);
+    // No triangle reaches over where the picture is cut, from one side of it to the other.
+    for (let t = 0; t < light.indices.length; t += 3) { const u = [0, 1, 2].map((k) => light.uvs![light.indices[t + k]! * 2]!); expect(Math.max(...u) - Math.min(...u)).toBeLessThan(0.6); }
+    expect(lighterShape(geometryOf(newObject([], 'cube'))!, 0.1)).toBeNull();
+  });
+});

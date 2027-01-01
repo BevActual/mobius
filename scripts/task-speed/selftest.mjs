@@ -9,6 +9,7 @@ import path from 'node:path';
 import { TASKS, comingDays, scoreOf } from './tasks.mjs';
 import { LONG_DONE } from './long-done.mjs';
 import { inSeries, roomAreas } from './long-tasks.mjs';
+import { putGame } from './play-tasks.mjs';
 import { covered, splitTurn } from './split.mjs';
 
 const today = new Date();
@@ -54,6 +55,16 @@ const done = {
   },
   'list-new': (ws) => { add(ws, 'tasks/Paint the fence.md', `# Paint the fence\n\n- [ ] Buy paint (due ${tomorrow})\n- [ ] Sand it\n- [ ] First coat\n- [ ] Second coat\n`); return 'Made it.'; },
   'note-orders': () => 'The pallets ship on 11 January and take three days.',
+  'play-new': (ws) => {
+    putGame(ws, 'lantern-island', 'Fox');
+    const files = path.join(ws, 'play/Games/Fox files');
+    fs.renameSync(path.join(files, 'kinds/lantern.json'), path.join(files, 'kinds/acorn.json'));
+    for (const f of ['rules.json', ...fs.readdirSync(path.join(files, 'squares')).map((n) => `squares/${n}`)]) swap(files, f, /"lantern"/g, '"acorn"');
+    return 'Made it.';
+  },
+  'play-flee': (ws) => { swap(ws, 'play/Games/Trail files/kinds/shade.json', /"chases"/, '"flees"'); return 'They run away now.'; },
+  'play-hearts': (ws) => { swap(ws, 'play/Games/Trail.json', /"hearts": ?\d/, '"hearts":5'); swap(ws, 'play/Games/Trail.json', /"jump": ?[\d.]+/, '"jump":1.5'); return 'Done.'; },
+  'play-more': (ws) => { swap(ws, 'play/Games/Trail files/levels/snow-harbor/squares/0_0.json', /"things": ?\[/, '"things":[{"id":"more-1","kind":"shade","at":[1,2,0.1]},{"id":"more-2","kind":"shade","at":[2,2,0.1]},'); return 'Added.'; },
   'web-summary': () => 'It is an example domain for use in documentation.',
 };
 

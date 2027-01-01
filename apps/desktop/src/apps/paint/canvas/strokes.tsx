@@ -10,6 +10,7 @@ import { smudgeDab } from '../paint-smudge';
 import { liquifyDab } from '../paint-liquify';
 import { shapePath } from '../paint-quickshape';
 import { symmetric } from '../paint-symmetry';
+import { within } from '../paint-repeat';
 import { covers } from '../paint-timeline';
 import { type PaintLayer, blankCanvas } from '../usePaint';
 import { HANDLE_REACH, SMUDGE_SPACING } from './parts';
@@ -17,7 +18,7 @@ import type { WithCanvasDrawing } from './useCanvasDrawing';
 
 export function strokes(w: WithCanvasDrawing) {
   const {
-    paint, viewRef, stroke, open, redraw, asKept, setBrush, selRef, anim, typingRef, setTyping, layer,
+    paint, viewRef, stroke, open, redraw, asKept, setBrush, selRef, anim, repeats, typingRef, setTyping, layer,
   } = w;
   /** The in-between drawing (from 1) whose dot on the path is under a place on the screen; 0 for none. */
   const bending = useRef(0);
@@ -50,7 +51,8 @@ export function strokes(w: WithCanvasDrawing) {
     s.last = last;
     redraw();
   };
-  const pick = (x: number, y: number) => {
+  const pick = (atX: number, atY: number) => {
+    const x = repeats ? within(atX, open.width) : atX, y = repeats ? within(atY, open.height) : atY;
     if (x < 0 || y < 0 || x >= open.width || y >= open.height) return;
     const from = asKept();
     if (!from) return;
@@ -83,7 +85,7 @@ export function strokes(w: WithCanvasDrawing) {
     }
     const sg = s.canvas.getContext('2d')!;
     const all = s.sym ? symmetric(dabs, s.sym, open.width, open.height) : dabs;
-    const b = s.media ? runMedia(sg, s.media, s.brush.settings, all, dabs.length ? all.length / dabs.length : 1) : stampDabs(sg, s.brush, all);
+    const b = s.media ? runMedia(sg, s.media, s.brush.settings, all, dabs.length ? all.length / dabs.length : 1) : stampDabs(sg, s.brush, all, undefined, s.repeats ? { w: open.width, h: open.height } : null);
     if (b) painted(s, b);
   };
   /** What a stroke has just laid: kept inside the selection, and counted in its bounds. */

@@ -223,6 +223,8 @@ pub struct Look {
     pub objects: Vec<Object>,
     /// A model made in 3D (glTF), with its moves by name.
     pub model: Option<String>,
+    /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.
+    pub moves: BTreeMap<String, f64>,
     /// The light it gives while it is lit.
     pub light: Option<Lamp>,
     /// Small things that grow on it, only to look at.
@@ -324,7 +326,12 @@ pub struct Body {
     pub grip: Option<f64>,
     /// How near its middle counts as touching it, in metres, when that is further than its solid parts.
     pub near: Option<f64>,
+    /// What it is to walk on, for how steps sound.
+    pub ground: Option<Ground>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ground { Grass, Stone, Wood, Snow }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Does {
@@ -467,7 +474,12 @@ impl Pack {
             let Some(stem) = name.strip_suffix(".json") else { continue };
             pack.add_kind(stem, json(files, &format!("kinds/{name}"))?);
         }
+        let models = files.list("models");
+        for (kind, path) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.model.as_ref()?))) {
+            if !models.iter().any(|m| path.strip_prefix("models/") == Some(m.as_str())) { return Err(format!("kinds/{kind}.json: there is no model “{path}” in the game.")) }
+        }
         pack.squares = squares(files, "squares")?;
+        for (name, _) in crate::sounds::LIBRARY { pack.sounds.insert((*name).to_owned(), crate::sounds::path(name)); }
         for name in files.list("sounds") {
             if let Some((stem, _)) = name.rsplit_once('.') { pack.sounds.insert(stem.to_owned(), format!("sounds/{name}")); }
         }

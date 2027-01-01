@@ -35,6 +35,7 @@ fn keys(held: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad, With<Real>>, eye:
 
 /// Enter, once it is won, and R at any time, start it again.
 fn again(world: &mut World) {
+    if crate::back::stands(world) { return }
     let held = world.resource::<ButtonInput<KeyCode>>();
     let won = *world.resource::<State>() == State::Won;
     let mut asked = held.just_pressed(KeyCode::KeyR) || (won && held.just_pressed(KeyCode::Enter));

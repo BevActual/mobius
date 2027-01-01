@@ -42,9 +42,12 @@ fn faded(font: &Handle<Font>, words: impl Into<String>, size: f32, seen: f32) ->
 /// Dark glass, as over the work in Mobius.
 fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
 
-fn over(building: Res<Building>, mut words: Query<&mut Visibility, With<Over>>) {
-    let want = if building.on { Visibility::Hidden } else { Visibility::Inherited };
-    for mut seen in &mut words { seen.set_if_neq(want); }
+fn over(building: Res<Building>, past: Option<Res<play_world::back::Past>>, mut words: Query<(&mut Visibility, Has<How>), With<Over>>) {
+    for (mut seen, how) in &mut words {
+        // How to play is not for somebody who looks back, and the line to do that by is where it stands.
+        let hidden = building.on || (how && past.as_ref().is_some_and(|p| p.stands()));
+        seen.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
+    }
 }
 
 fn below(below: Res<Below>, mut tops: Query<&mut Node, With<AtTop>>) {

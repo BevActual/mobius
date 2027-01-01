@@ -398,6 +398,7 @@
  },
  "body": {
   "as": "stays",
+  "ground": "stone",
   "solid": [
    {
     "kind": "cylinder",

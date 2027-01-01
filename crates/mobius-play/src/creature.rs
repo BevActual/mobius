@@ -46,7 +46,7 @@ struct Kept { font: Handle<Font>, disc: Handle<Mesh>, see: Handle<StandardMateri
 pub struct Held { about: Option<(Arc<str>, String)>, at: Vector, sees: f64, round: Vec<Vector>, /** The handle that is dragged: 0 is how far it sees, the others its round. */ pub by: Option<usize>, went: bool }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct Dotted;
+pub struct Dotted;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Held>().init_gizmo_group::<Dotted>();
@@ -61,13 +61,14 @@ fn keep(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, mut meshes: Res
     commands.insert_resource(Kept { font: fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), disc: meshes.add(Circle::new(1.0).mesh().resolution(96)), see });
 }
 
-fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, mut all: Query<(Entity, &Mind, Option<&mut Gait>)>) {
-    for (e, mind, gait) in &mut all {
+fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, mut all: Query<(Entity, &Mind, &Thing, Option<&mut Gait>)>) {
+    for (e, mind, thing, gait) in &mut all {
         let Some(mut g) = gait else { commands.entity(e).insert(Gait::default()); continue };
         let speed = if building.on { 0.0 } else { mind.speed as f32 };
         // Two steps to about its own height; the quicker it goes the higher it bobs.
         g.along += speed * time.delta_secs() / (mind.tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
-        let much = (speed / 3.0).clamp(0.0, 1.0);
+        // One with moves of its own steps by them.
+        let much = if playing.0.kinds[thing.kind].look.model.is_some() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
         let ease = 1.0 - (-time.delta_secs() * 12.0).exp();
         let (up, lean) = (g.along.sin().abs() * 0.10 * much * mind.tall as f32, (g.along).cos() * 0.09 * much);
         g.up += (up - g.up) * ease;
@@ -76,7 +77,7 @@ fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, mut al
 }
 
 /// Where a place in the game is on the screen, in points.
-fn on_screen(at: Vector, origin: Origin, camera: (&Camera, &GlobalTransform)) -> Option<Vec2> {
+pub fn on_screen(at: Vector, origin: Origin, camera: (&Camera, &GlobalTransform)) -> Option<Vec2> {
     let at = at - origin.0;
     camera.0.world_to_viewport(camera.1, gl(Vec3::new(at.x as f32, at.y as f32, at.z as f32))).ok()
 }

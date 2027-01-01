@@ -247,9 +247,10 @@ impl Music {
                 (Some(path), Some(track)) => self.freeze(arg(2), path, track, songs),
                 _ => Err("a song and a track are needed".to_owned()),
             },
-            // The song as one file: 32-bit float WAV, or 24/16-bit WAV or FLAC (`arg(3)`, mobius_audio::export).
+            // The song as one file: 32-bit float WAV, or 24/16-bit WAV or FLAC and so on (`arg(3)`, mobius_audio::export).
+            // For a game it can be a `loop` or sound `once` (`arg(4)`, mobius_audio::game).
             "render" => match (arg(0).as_str(), arg(1).as_str()) {
-                (Some(path), Some(name)) => self.render(arg(2), path, name, mobius_audio::export::Format::of(arg(3).as_str().unwrap_or("")), songs),
+                (Some(path), Some(name)) => self.render(arg(2), path, name, mobius_audio::export::Format::of(arg(3).as_str().unwrap_or("")), arg(4).as_str(), songs),
                 _ => Err("a song, a name and the sound are needed".to_owned()),
             },
             _ => Err(format!("Music's engine has no \"{method}\"")),
@@ -795,7 +796,7 @@ impl Music {
         Ok(json!({ "ok": true, "made": made }))
     }
 
-    fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
+    fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, shape: Option<&str>, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let song = match value {
             Value::Null => lock(&self.song).clone().ok_or("load a song first")?,
             v => {
@@ -804,7 +805,14 @@ impl Music {
                 song
             }
         };
-        let (left, right) = mobius_audio::render::render_song(&song, RENDER_RATE);
+        let (left, right) = match shape {
+            Some("loop") => mobius_audio::game::render_loop(&song, RENDER_RATE),
+            Some("once") => mobius_audio::game::render_once(&song, RENDER_RATE),
+            _ => mobius_audio::render::render_song(&song, RENDER_RATE),
+        };
+        if left.is_empty() {
+            return Err("There is nothing to hear in it yet.".to_owned());
+        }
         let bytes = mobius_audio::export::encode(&left, &right, RENDER_RATE, format, 1)?;
         let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
         let mut saved = songs.save_sound_bytes(path, &format!("{stem}.{}", format.extension()), &bytes)?;
@@ -1058,9 +1066,19 @@ mod tests {
         let flac = m.call("render", &[json!("Songs/Song.md"), json!("Song.wav"), song.clone(), json!("flac24")], &songs);
         assert_eq!(flac["saved"], "Exports/Song.flac", "{flac}");
         // And as MP3, at Live's 320 kbps: frames from the first byte.
-        let mp3 = m.call("render", &[json!("Songs/Song.md"), json!("Song.mp3"), song, json!("mp3")], &songs);
+        let mp3 = m.call("render", &[json!("Songs/Song.md"), json!("Song.mp3"), song.clone(), json!("mp3")], &songs);
         assert_eq!(mp3["saved"], "Exports/Song.mp3", "{mp3}");
         assert_eq!(std::fs::read(dir.path().join("w/Exports/Song.mp3")).unwrap()[0], 0xFF);
+        // For a game: an Ogg that goes round, and one sound alone; of a song with nothing to hear, the reason.
+        for (name, shape) in [("Song loop.ogg", "loop"), ("Song sound.ogg", "once")] {
+            let ogg = m.call("render", &[json!("Songs/Song.md"), json!(name), song.clone(), json!("ogg"), json!(shape)], &songs);
+            assert_eq!(ogg["saved"], format!("Exports/{name}"), "{ogg}");
+            assert_eq!(&std::fs::read(dir.path().join("w/Exports").join(name)).unwrap()[..4], b"OggS");
+        }
+        let mut quiet = song;
+        quiet["tracks"] = json!([]);
+        let none = m.call("render", &[json!("Songs/Song.md"), json!("None.ogg"), quiet, json!("ogg"), json!("once")], &songs);
+        assert!(none.to_string().contains("nothing to hear"), "{none}");
     }
 
     #[test]

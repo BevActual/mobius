@@ -1732,6 +1732,8 @@ impl Notes {
             "mid"
         } else if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 {
             "mp3"
+        } else if bytes.len() >= 4 && &bytes[..4] == b"OggS" {
+            "ogg"
         } else {
             "wav"
         };
@@ -1742,6 +1744,7 @@ impl Notes {
                     "flac" => "a FLAC sound is saved as .flac".into(),
                     "mp3" => "an MP3 sound is saved as .mp3".into(),
                     "mid" => "a MIDI file is saved as .mid".into(),
+                    "ogg" => "an Ogg sound is saved as .ogg".into(),
                     _ => "a sound is saved as WAV".into(),
                 })
             }

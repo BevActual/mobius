@@ -58,7 +58,7 @@ function island(name, r, seed, grass, flowers) {
         { on: 'Grass', count: Math.round(flowers * 0.6), seed: seed + 4, objects: petals('#e58fa6') },
       ],
     },
-    body: { as: 'stays' },
+    body: { as: 'stays', ground: 'grass' },
   };
 }
 
@@ -76,13 +76,13 @@ const kinds = {
   stone: { version: 1, name: 'Floating stone', look: { objects: [
     { name: 'Moss', kind: 'cylinder', at: [0, 0, -0.06], scale: [0.6, 0.6, 0.06], material: paint('#6ea348', 0.95), smooth: true, ...bevel(0.05, 3) },
     { name: 'Rock', kind: 'mesh', at: [0, 0, -0.1], mesh: rings([{ z: 0, out: () => 0.56 }, { z: -0.2, out: (a) => 0.5 + 0.05 * Math.sin(a * 3) }, { z: -0.45, out: (a) => 0.28 + 0.05 * Math.sin(a * 4) }, { z: -0.75, out: () => 0.04 }], 11), material: paint('#8b6a52', 0.95) },
-  ] }, body: { as: 'stays', solid: [{ kind: 'cylinder', at: [0, 0, -0.2], scale: [0.6, 0.6, 0.2] }] } },
-  plank: { version: 1, name: 'Step', look: { objects: [{ kind: 'cube', at: [0, 0, -0.06], scale: [0.27, 0.58, 0.06], material: wood, ...bevel(0.025) }] }, body: { as: 'stays' } },
+  ] }, body: { as: 'stays', ground: 'stone', solid: [{ kind: 'cylinder', at: [0, 0, -0.2], scale: [0.6, 0.6, 0.2] }] } },
+  plank: { version: 1, name: 'Step', look: { objects: [{ kind: 'cube', at: [0, 0, -0.06], scale: [0.27, 0.58, 0.06], material: wood, ...bevel(0.025) }] }, body: { as: 'stays', ground: 'wood' } },
   raft: { version: 1, name: 'Raft', look: { objects: [
     ...[-0.6, -0.2, 0.2, 0.6].map((x) => ({ kind: 'cube', at: [x, 0, -0.06], scale: [0.185, 0.8, 0.06], material: wood, ...bevel(0.025) })),
     ...[-0.5, 0.5].map((y) => ({ kind: 'cube', at: [0, y, -0.17], scale: [0.78, 0.07, 0.05], material: dark, ...bevel(0.015) })),
     { kind: 'sphere', at: [0, 0, -0.34], scale: [0.22, 0.22, 0.16], material: paint('#7fd6d0', 0.3, { emit: 1.6 }), smooth: true },
-  ] }, body: { as: 'stays', solid: [{ kind: 'cube', at: [0, 0, -0.1], scale: [0.8, 0.8, 0.1] }] } },
+  ] }, body: { as: 'stays', ground: 'wood', solid: [{ kind: 'cube', at: [0, 0, -0.1], scale: [0.8, 0.8, 0.1] }] } },
   tree: { version: 1, name: 'Tree', look: { objects: [
     { name: 'Trunk', kind: 'cylinder', at: [0, 0, 0.4], scale: [0.11, 0.11, 0.45], material: paint('#6b4a35'), smooth: true },
     ...[[0.62, 0.8, 0.95, '#2f6b4a'], [1.12, 0.66, 0.85, '#37784f'], [1.58, 0.5, 0.75, '#418556'], [1.98, 0.33, 0.62, '#4b9160']].map(([z, r, tall, colour], i) => ({ name: 'Leaves', kind: 'mesh', mesh: skirt(z, r, tall, 60 + i), material: paint(colour, 0.95) })),
@@ -92,7 +92,7 @@ const kinds = {
   ] }, body: { as: 'stays', solid: [{ kind: 'cylinder', at: [0, 0, 0.15], scale: [0.3, 0.3, 0.2] }] } },
   rock: { version: 1, name: 'Rock', look: { objects: [
     { kind: 'mesh', at: [0, 0, 0.14], mesh: lump(0.42, 81, 0.68), material: paint('#9a9b9f', 0.95) }, { kind: 'mesh', at: [0.4, -0.18, 0.08], mesh: lump(0.23, 82, 0.7), material: paint('#8c8e94', 0.95) },
-  ] }, body: { as: 'stays' } },
+  ] }, body: { as: 'stays', ground: 'stone' } },
   crate: { version: 1, name: 'Crate', look: { objects: [
     { kind: 'cube', scale: [0.31, 0.31, 0.31], material: wood, ...bevel(0.02) },
     ...[-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [
@@ -125,7 +125,7 @@ const kinds = {
     { kind: 'cone', at: [0, 0, 6.52], scale: [0.72, 0.72, 0.32], material: paint('#cf4b3f', 0.7), smooth: true },
     { kind: 'sphere', at: [0, 0, 6.87], scale: [0.07, 0.07, 0.07], material: iron, smooth: true },
   ], light: { at: [0, 0, 5.75], colour: '#ffd27a', power: 60000, far: 70, beam: 7 } },
-  body: { as: 'stays', solid: [{ kind: 'cylinder', at: [0, 0, 2.6], scale: [1.08, 1.08, 2.6] }] } },
+  body: { as: 'stays', ground: 'stone', solid: [{ kind: 'cylinder', at: [0, 0, 2.6], scale: [1.08, 1.08, 2.6] }] } },
   cloud: { version: 1, name: 'Cloud', look: { objects: [[0, 0, 0, 1.7], [1.6, 0.3, -0.2, 1.2], [-1.6, 0.2, -0.15, 1.25], [0.7, 0.8, 0.45, 1.1], [2.7, 0.1, -0.35, 0.7], [-2.7, 0, -0.35, 0.75]].map(([x, y, z, s]) => ({ kind: 'sphere', at: [x, y, z], scale: [near(s * 1.25), s, near(s * 0.62)], material: paint('#fff3ea', 1, { emit: 0.12 }), smooth: true })) } },
 };
 // Islands far off, only to look at.

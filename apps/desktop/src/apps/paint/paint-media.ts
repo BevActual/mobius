@@ -4,6 +4,7 @@
  * window of the picture and comes out as ordinary paint (color and alpha), so layers, masks, selections, undo and the
  * file treat it like any other stroke.
  */
+import { within } from './paint-repeat';
 
 /** What the brush is loaded with: `oil` (thick, bristled), `wash` (watercolor) or `dry` (charcoal, pastel, pencil). */
 export type Medium = 'oil' | 'wash' | 'dry';
@@ -132,13 +133,29 @@ export class MediaStroke {
   private readonly pool: Float32Array;
 
   /** `under` is the layer's own RGBA in the same window, for the colors an oil brush picks up. */
-  constructor(readonly window: Window, readonly settings: MediaSettings, readonly color: readonly [number, number, number], readonly under: Uint8ClampedArray | null = null, readonly seed = 1) {
+  constructor(readonly window: Window, readonly settings: MediaSettings, readonly color: readonly [number, number, number], readonly under: Uint8ClampedArray | null = null, readonly seed = 1, /** The window is a picture that repeats: what goes over an edge comes in at the other. */ readonly repeats = false) {
     const n = window.w * window.h;
     this.out = new Uint8ClampedArray(n * 4);
     this.paint = settings.medium === 'oil' ? new Uint8ClampedArray(n * 4) : new Uint8ClampedArray(0);
     this.height = new Float32Array(n);
     this.tooth = settings.medium === 'oil' ? canvasTile() : paperTile();
     this.pool = poolTile();
+    // Paper and canvas fit a whole number of times into a picture that repeats, so they have no seam either.
+    const fit = (size: number) => (repeats ? (Math.max(1, Math.round(size / TILE)) * TILE) / size : 1);
+    this.across = fit(window.w); this.down = fit(window.h);
+  }
+  private readonly across: number;
+  private readonly down: number;
+  /** A place across or down the picture, from its own edge: round the other side when the picture repeats. */
+  private col(x: number): number { const p = x - this.window.x; return this.repeats ? within(p, this.window.w) : p; }
+  private row(y: number): number { const p = y - this.window.y; return this.repeats ? within(p, this.window.h) : p; }
+  /** Where the paper is read for a place, and the slow unevenness, `k` times as fine. */
+  private paperX(x: number, k = 1): number { return this.repeats ? Math.floor(this.col(x) * this.across) * k : x * k; }
+  private paperY(y: number, k = 1): number { return this.repeats ? Math.floor(this.row(y) * this.down) * k : y * k; }
+  /** A box kept inside the picture; one that repeats has no edges. */
+  private kept(b: Box): Box {
+    const W = this.window;
+    return this.repeats ? b : { x0: Math.max(W.x, b.x0), y0: Math.max(W.y, b.y0), x1: Math.min(W.x + W.w - 1, b.x1), y1: Math.min(W.y + W.h - 1, b.y1) };
   }
 
   /** Begins again with nothing laid, for a shape redrawn as it is dragged. */
@@ -219,7 +236,7 @@ export class MediaStroke {
     const fx = H.x + H.dx * H.r * TIP, fy = H.y + H.dy * H.r * TIP;
     for (let i = 0; i < HAIRS; i++) {
       const v = ((i + 0.5) / HAIRS) * 2 - 1;
-      const x = Math.round(fx - H.dy * v * H.r) - W.x, y = Math.round(fy + H.dx * v * H.r) - W.y, k = i * 3;
+      const x = this.col(Math.round(fx - H.dy * v * H.r)), y = this.row(Math.round(fy + H.dx * v * H.r)), k = i * 3;
       if (x >= 0 && y >= 0 && x < W.w && y < W.h) {
         const o = (y * W.w + x) * 4, take = by * (under[o + 3]! / 255);
         for (let c = 0; c < 3; c++) H.color[k + c] = H.color[k + c]! + (under[o + c]! - H.color[k + c]!) * take;
@@ -234,7 +251,7 @@ export class MediaStroke {
     const R = Math.max(0.5, H.r), T = Math.max(0.6, R * TIP);
     // Only as far as the brush's flat tip reaches each way.
     const ox = Math.abs(H.dx) * (T + 0.35) + Math.abs(H.dy) * R + 1, oy = Math.abs(H.dy) * (T + 0.35) + Math.abs(H.dx) * R + 1;
-    const x0 = Math.max(W.x, Math.floor(H.x - ox)), x1 = Math.min(W.x + W.w - 1, Math.ceil(H.x + ox)), y0 = Math.max(W.y, Math.floor(H.y - oy)), y1 = Math.min(W.y + W.h - 1, Math.ceil(H.y + oy));
+    const { x0, y0, x1, y1 } = this.kept({ x0: Math.floor(H.x - ox), y0: Math.floor(H.y - oy), x1: Math.ceil(H.x + ox), y1: Math.ceil(H.y + oy) });
     if (x1 < x0 || y1 < y0) return null;
     const gone = H.moved / (R * (5 + 22 * S.flow)), press = 0.35 + 0.65 * H.pressure;
     const thin = Math.min(1, R / 3), { reach: reaches, lasts: runs, rise: rises, color, dx: hx, dy: hy, x: cx, y: cy } = H;
@@ -248,12 +265,12 @@ export class MediaStroke {
         if (u >= 1) continue;
         const lane = ((v + 1) / 2) * (HAIRS - 1), i = Math.floor(lane), f = lane - i, j = Math.min(HAIRS - 1, i + 1);
         const reach = reaches[i]! * (1 - f) + reaches[j]! * f, lasts = runs[i]! * (1 - f) + runs[j]! * f;
-        const tooth = at(this.tooth, x, y);
+        const tooth = at(this.tooth, this.paperX(x), this.paperY(y));
         // What is left on this hair here, against how far it must reach to touch the canvas.
         const left = press * (1.25 - S.bristles * thin * (1 - reach) * 0.75) - (gone / lasts) * (0.25 + S.bristles * 0.75) - S.paper * (1 - tooth) * (0.45 + gone * 0.6);
         const cover = smooth(0.12, 0.42, left) * Math.min(1, (1 - Math.abs(v)) * R * 0.8) * Math.min(1, (1 - u) * T * 0.9 + 0.15);
         if (cover <= 0.004) continue;
-        const o = (y - W.y) * W.w + (x - W.x), k = o * 4;
+        const o = this.row(y) * W.w + this.col(x), k = o * 4;
         const was = paint[k + 3]! / 255, by = was > 0 ? cover : 1;
         for (let c = 0; c < 3; c++) {
           const now = color[i * 3 + c]! * (1 - f) + color[j * 3 + c]! * f;
@@ -262,7 +279,7 @@ export class MediaStroke {
         paint[k + 3] = Math.max(paint[k + 3]!, cover * 255);
         // Paint is pushed out to the sides and stands in ridges between the hairs.
         const rise = rises[i]! * (1 - f) + rises[j]! * f, side = v * v * v * v;
-        const lift = (0.25 + rise * 0.75 * (0.5 + 0.5 * thin) + side * 0.45) * (0.7 + 0.6 * at(this.pool, Math.round(x * 3), Math.round(y * 3))) * Math.min(1, left + 0.25);
+        const lift = (0.25 + rise * 0.75 * (0.5 + 0.5 * thin) + side * 0.45) * (0.7 + 0.6 * at(this.pool, this.paperX(x, 3), this.paperY(y, 3))) * Math.min(1, left + 0.25);
         height[o] = height[o]! + (lift - height[o]!) * cover;
       }
     }
@@ -273,14 +290,14 @@ export class MediaStroke {
   private touch(H: Head): Box | null {
     const { window: W, height, settings: S } = this;
     const R = Math.max(0.5, H.r), wash = S.medium === 'wash', out = Math.ceil(R + 1);
-    const x0 = Math.max(W.x, Math.floor(H.x - out)), x1 = Math.min(W.x + W.w - 1, Math.ceil(H.x + out)), y0 = Math.max(W.y, Math.floor(H.y - out)), y1 = Math.min(W.y + W.h - 1, Math.ceil(H.y + out));
+    const { x0, y0, x1, y1 } = this.kept({ x0: Math.floor(H.x - out), y0: Math.floor(H.y - out), x1: Math.ceil(H.x + out), y1: Math.ceil(H.y + out) });
     if (x1 < x0 || y1 < y0) return null;
     const press = 0.25 + 0.75 * H.pressure;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - H.x, dy = y + 0.5 - H.y, far = dx * dx + dy * dy;
         if (far >= R * R) continue;
-        const d = Math.sqrt(far), o = (y - W.y) * W.w + (x - W.x);
+        const d = Math.sqrt(far), o = this.row(y) * W.w + this.col(x);
         const v = wash ? R - d : press * Math.min(1, (1 - d / R) * (R < 6 ? 3 : 1.7));
         if (v > height[o]!) height[o] = v;
       }
@@ -292,17 +309,19 @@ export class MediaStroke {
   private develop(box: Box | null): Window | null {
     if (!box) return null;
     const { window: W, settings: S, out, paint, height, color } = this;
-    const x0 = Math.max(W.x, box.x0 - 1), y0 = Math.max(W.y, box.y0 - 1), x1 = Math.min(W.x + W.w - 1, box.x1 + 1), y1 = Math.min(W.y + W.h - 1, box.y1 + 1);
+    const { x0, y0, x1, y1 } = this.kept({ x0: box.x0 - 1, y0: box.y0 - 1, x1: box.x1 + 1, y1: box.y1 + 1 });
     // A small brush holds less water, so its edge wanders less.
     const spread = Math.min(2 + S.mix * 14, this.widest * 0.4), edge = Math.min(1.6 + S.mix * 1.4, Math.max(0.6, this.widest * 0.3));
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        const px = x - W.x, py = y - W.y, o = py * W.w + px, k = o * 4;
+        const px = this.col(x), py = this.row(y), o = py * W.w + px, k = o * 4;
         if (S.medium === 'oil') {
           const a = paint[k + 3]!;
           if (!a) { out[k + 3] = 0; continue; }
           const h = height[o]!;
-          const l = px > 0 ? height[o - 1]! : h, r = px < W.w - 1 ? height[o + 1]! : h, t = py > 0 ? height[o - W.w]! : h, b = py < W.h - 1 ? height[o + W.w]! : h;
+          const turns = this.repeats, row = py * W.w, all = W.w * W.h;
+          const l = px > 0 ? height[o - 1]! : turns ? height[row + W.w - 1]! : h, r = px < W.w - 1 ? height[o + 1]! : turns ? height[row]! : h;
+          const t = py > 0 ? height[o - W.w]! : turns ? height[all - W.w + px]! : h, b = py < W.h - 1 ? height[o + W.w]! : turns ? height[px]! : h;
           const light = clamp((r - l + (b - t) * 1.2) * S.body * 0.75, -0.32, 0.5);
           for (let c = 0; c < 3; c++) out[k + c] = light < 0 ? paint[k + c]! * (1 + light * 0.8) : paint[k + c]! + (255 - paint[k + c]!) * light * 0.55 + paint[k + c]! * light * 0.15;
           out[k + 3] = a * (0.35 + 0.65 * Math.min(1, S.flow * 1.6));
@@ -310,10 +329,10 @@ export class MediaStroke {
         }
         const inside = height[o]!;
         if (inside <= 0) { out[k + 3] = 0; continue; }
-        const tooth = at(this.tooth, x, y);
+        const tooth = at(this.tooth, this.paperX(x), this.paperY(y));
         let alpha: number, tone = 0;
         if (S.medium === 'wash') {
-          const pool = at(this.pool, x, y), fine = at(this.pool, x * 5 + 90, y * 5 + 40);
+          const pool = at(this.pool, this.paperX(x), this.paperY(y)), fine = at(this.pool, this.paperX(x, 5) + 90, this.paperY(y, 5) + 40);
           // The edge wanders with the paper; color gathers just inside it as the water dries.
           const deep = inside - (pool * 0.55 + fine * 0.45) * spread - (tooth - 0.5) * 1.2 * S.paper;
           const wet = smooth(0, edge, deep), rim = wet * Math.exp(-Math.max(0, deep - edge * 0.5) / (edge * 1.1));

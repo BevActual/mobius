@@ -62,22 +62,27 @@ impl Kept {
         }
         json!({ "texts": texts, "data": data })
     }
-    /// Writes text files beside the page, and takes away those that are null.
+    /// Writes files beside the page, models as base64, and takes away those that are null.
     pub fn put(&self, files: &Map<String, Value>) -> Result<(), String> {
         let _turn = mobius_workspace::saving::turn();
         for name in files.keys() {
             let good = match name.split('/').collect::<Vec<_>>()[..] {
                 ["rules.json"] => true,
                 ["kinds" | "squares", file] => file.ends_with(".json") && plain(file),
+                ["models", file] => file.ends_with(".glb") && plain(file),
                 ["levels", level, "level.json"] => plain(level),
                 ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
                 _ => false,
             };
-            if !good { return Err(format!("{name} is not one of a game's text files.")) }
+            if !good { return Err(format!("{name} is not one of a game's files that are written here.")) }
         }
         for (name, text) in files {
             let to = self.beside.0.join(name);
             match text.as_str() {
+                Some(model) if name.starts_with("models/") => {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(model).map_err(|_| format!("{name} did not come whole."))?;
+                    mobius_save::whole(&to, bytes).map_err(|e| e.to_string())?;
+                }
                 Some(text) => {
                     mobius_save::whole(&to, text).map_err(|e| e.to_string())?;
                 }
@@ -224,11 +229,17 @@ mod tests {
         let put = |v: Value| game.put(v.as_object().unwrap());
         put(json!({ "rules.json": "{\"version\":1,\"rules\":[]}", "kinds/new.json": "{\"version\":1,\"name\":\"New\"}" })).unwrap();
         assert_eq!(check(&game)["rules"], 0);
+        // A kind that is a model needs its file, which comes as base64.
+        put(json!({ "kinds/fox.json": "{\"version\":1,\"name\":\"Fox\",\"look\":{\"model\":\"models/fox.glb\"}}" })).unwrap();
+        assert!(check(&game)["problem"].as_str().unwrap().contains("models/fox.glb"));
+        put(json!({ "models/fox.glb": "Z2xURg==" })).unwrap();
+        assert_eq!(std::fs::read(dir.path().join("My island files/models/fox.glb")).unwrap(), b"glTF");
+        assert_eq!(check(&game)["rules"], 0);
         put(json!({ "kinds/new.json": null, "kinds/lantern.json": null })).unwrap();
         assert!(!dir.path().join("My island files/kinds/new.json").exists());
         let why = check(&game)["problem"].as_str().unwrap().to_owned();
         assert!(why.contains("lantern"), "{why}");
-        for bad in ["../x.json", "kinds/../../x.json", "models/a.json", "kinds/.x.json", "game.json", "kinds/a/b.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
+        for bad in ["../x.json", "kinds/../../x.json", "models/a.json", "models/../a.glb", "kinds/.x.json", "game.json", "kinds/a/b.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }
     }
 
     #[test]
