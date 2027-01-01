@@ -27,6 +27,8 @@ export function shareWords(part: number): string {
   if (!near) return `${Math.round(part * 100)}%`;
   return Math.abs(part - near[0]) < 0.0005 ? near[1] : `about ${near[1]}`;
 }
+/** What a PivotTable calls the rows with nothing in the column it goes by. */
+export const NOTHING_IN_IT = '(empty)';
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Rows of a chart that adds up: this many, the rest together. One that does not add up can't be put together. */
@@ -82,7 +84,12 @@ export function chartSays(chart: Pick<SheetChart, 'range' | 'kind' | 'title'>, c
         return `${first.name} ${b.v > a.v ? 'rose' : 'fell'} from ${text(a.i, 0)} to ${text(b.i, 0)}, ${from} to ${to}`;
       }
       if (most.length === nums.length) return `${first.name} is ${text(most[0]!.i, 0)} for each`;
-      if (adds && most.length === 1) return `${upper(shareWords(top / total))} of ${first.name} is ${categories[most[0]!.i]}`;
+      if (adds && most.length === 1) {
+        // A count is of the rows themselves: "Half are Tasks", not "Half of Count is Tasks".
+        const share = upper(shareWords(top / total)), name = categories[most[0]!.i]!, none = name === NOTHING_IN_IT && by !== '';
+        if (first.name.toLowerCase() === 'count') return `${share} ${none ? `have no ${by}` : `are ${name}`}`;
+        return `${share} of ${first.name} ${none ? `has no ${by}` : `is ${name}`}`;
+      }
       if (most.length > 2) return `${most.length} share the highest ${first.name}, ${text(most[0]!.i, 0)}`;
       return `Highest ${first.name}: ${most.map((x) => categories[x.i]).join(' and ')}, ${text(most[0]!.i, 0)}`;
     }

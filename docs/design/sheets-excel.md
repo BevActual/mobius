@@ -129,6 +129,7 @@ cells, never by a model; where nothing sure can be said, nothing is.
   a rise or fall only over days, months or years; else it names the highest. The chart's own name, or "Cost by Item",
   stands under the sentence. A bar chart is a row for each name, the small ones together as "Everything else" in a
   column that adds up; a column chart stands, as in Excel. Bars take one short column of numbers. Mobius is told to use them there.
+  A PivotTable gives rows with nothing in its column a line, "(empty)", so its total is the table's.
   Copy, "Use in…" and Remove chart are in a chart's own menu, and Ctrl+C with a chart chosen copies it: a picture that a
   document keeps up with (`common/between/sheet-chart.ts`).
 - **It never lies over the table by itself.** With no room beside it (a wide table, a small window, Style at the side)
