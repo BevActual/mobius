@@ -1,0 +1,5 @@
+/* Whether you are free (FreeTime.tsx): the answer first, large. */
+.free-for-head b { display: block; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.free-for-head span { color: var(--muted); font-size: var(--fs-sm); }
+.free-for-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.free-for-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }

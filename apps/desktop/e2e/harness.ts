@@ -584,6 +584,11 @@ export const toggleFloatingMobius = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
 };
 
+/** The Desk over other programs, opened (or put away) as its key does over a program that fills the screen. */
+export const toggleDeskOver = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['deskOver']);
+};
+
 /** Lets go of the floating Mobius's hidden window, as happens when it has gone unused for a while. */
 export const letFloatGo = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcherUnused']);

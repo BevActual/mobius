@@ -391,6 +391,8 @@ export function useMenus(w: WithAsking) {
   // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).
   setAppReflexes({ commands: allCommands, openApp: launch.openApp });
   const launchNow = useRef(launch);
+  const openThing = useRef((target: HubTarget) => { closeSettings(); openTarget(target); });
+  openThing.current = (target) => { closeSettings(); openTarget(target); };
   const foundForWindow = useRef(new Map<string, () => void>());
   launchNow.current = launch;
   // Chosen in the launcher's own window: Mobius has come forward, and opens it here.
@@ -409,6 +411,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
     else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
     else if (chosen.kind === 'found') foundForWindow.current.get(chosen.id)?.();
+    else if (chosen.kind === 'open') openThing.current(chosen.target as HubTarget);
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
   // The launcher's own window asks what is found for its words; it gets them as plain rows, and opens one by its id.

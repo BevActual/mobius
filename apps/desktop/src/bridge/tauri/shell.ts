@@ -86,6 +86,18 @@ export function shellCalls(): ShellBridge {
       openFile: (path) => call('system', 'openFile', [path], () => ({ ok: false })),
       reveal: (path) => call('system', 'reveal', [path], () => ({ ok: false })),
     },
+    deskOver: {
+      open: () => call('deskOver', 'open', [], () => null).then(() => undefined),
+      onOpen: (listener) => on<boolean>('mobius:desk-over-open', listener, () => call('deskOver', 'isOpen', [], () => false)),
+      send: (data) => call('deskOver', 'send', [data], () => null).then(() => undefined),
+      onPress: (listener) => on<unknown>('mobius:desk-over-press', listener),
+      onData: (listener) => on<unknown>('mobius:desk-over-data', listener, () => call<unknown>('deskOver', 'last', [], () => null)),
+      onShown: (listener) => on<unknown>('mobius:desk-over-shown', () => listener()),
+      cards: (cards) => call('deskOver', 'cards', [cards], () => null).then(() => undefined),
+      press: (press, leaves) => call('deskOver', 'press', [press, leaves], () => null).then(() => undefined),
+      ask: (text) => call('deskOver', 'ask', [text], () => null).then(() => undefined),
+      close: () => call('deskOver', 'hide', [], () => null).then(() => undefined),
+    },
     liveBar: {
       show: () => call('liveBar', 'show', [], () => null).then(() => undefined),
       hide: () => call('liveBar', 'hide', [], () => null).then(() => undefined),

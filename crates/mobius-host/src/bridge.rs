@@ -641,6 +641,10 @@ pub trait Dialogs: Send + Sync {
     fn show_launcher(&self) {
         self.bring_forward();
     }
+    /// Lay the Desk over the program that fills the screen, or put it away again. Without one, Mobius comes forward.
+    fn show_desk(&self) {
+        self.bring_forward();
+    }
     /// The window's own page laid out for paper (its print styles, as Print shows it), as PDF bytes. `None` where the
     /// window cannot make one; the window then opens the system's print dialog instead.
     fn window_pdf(&self) -> Option<Vec<u8>> {
@@ -696,6 +700,9 @@ pub struct Bridge {
     /// Talk from anywhere: starts or stops Talk mode in the Mobius panel, leaving Mobius where it is.
     talk_key: Mutex<Option<QuickEntry>>,
     live_key: Mutex<Option<QuickEntry>>,
+    /// The Desk's own key, held for the whole computer only while a program fills the screen.
+    desk_key: Mutex<Option<QuickEntry>>,
+    full_screen: std::sync::atomic::AtomicBool,
     probe: OnceLock<ProbeFn>,
     keep_awake: Mutex<Option<KeepAwake>>,
     notices: Mutex<Vec<Value>>,
@@ -1065,6 +1072,8 @@ impl Bridge {
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
             live_key: Mutex::new(None),
+            desk_key: Mutex::new(None),
+            full_screen: std::sync::atomic::AtomicBool::new(false),
             probe: OnceLock::new(),
             keep_awake: Mutex::new(None),
             notices: Mutex::new(Vec::new()),
@@ -1609,8 +1618,8 @@ impl Bridge {
             }
             "quickActive" => Ok(json!(lock(&self.quick).as_ref().is_some_and(QuickEntry::active))),
             "launcherKeyActive" => Ok(json!(lock(&self.launcher_key).as_ref().is_some_and(QuickEntry::active))),
-            "launcherKeyPress" => {
-                if let Some(key) = lock(&self.launcher_key).as_ref() {
+            "launcherKeyPress" | "deskKeyPress" => {
+                if let Some(key) = lock(if method == "deskKeyPress" { &self.desk_key } else { &self.launcher_key }).as_ref() {
                     key.press();
                 }
                 Ok(Value::Null)
@@ -1681,11 +1690,8 @@ impl Bridge {
                 {
                     key.set(&live);
                 }
-                let launcher = launcher_binding_in(&value);
-                if launcher_binding_in(&before) != launcher
-                    && let Some(key) = lock(&self.launcher_key).as_mut()
-                {
-                    key.set(&launcher);
+                if launcher_binding_in(&before) != launcher_binding_in(&value) || binding_in(&before, "desk") != binding_in(&value, "desk") || before["leaveKeysInFullScreen"] != value["leaveKeysInFullScreen"] {
+                    self.settle_keys(&value);
                 }
                 if before["reasoningEffort"] != value["reasoningEffort"] {
                     let _ = self.core.call("agent.set_effort", json!({ "effort": value["reasoningEffort"] }), Duration::from_secs(5));

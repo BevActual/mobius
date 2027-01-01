@@ -159,7 +159,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 73] = [
+static FIELDS: [Field; 74] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -176,6 +176,7 @@ static FIELDS: [Field; 73] = [
     Field { name: "setupDone", default: || json!(false), check: is_flag },
     // Minimising the window hides it to the tray, off the taskbar. Off until chosen.
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
+    Field { name: "leaveKeysInFullScreen", default: || json!(true), check: is_flag },
     // The language Mobius's own words are shown in (packages/shared/src/language.ts). English only for now.
     Field { name: "language", default: || json!("en"), check: |v| one_of(v, &["en"]) },
     // Region: the day weeks start on and the clock dates are written with; "auto" follows the computer's own.
