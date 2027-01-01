@@ -112,6 +112,7 @@ export interface Launched { app: AppHandle; shell: Page; userData: string; /** T
 
 /** The test folders that start as Mobius comes, with no list kept at the side: every time, once asked for. */
 const startsOnDesk = new Set<string>();
+const listsKept = new Set<string>();
 
 export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start as Mobius comes; without it each app's list is kept open at the side. */ desk?: boolean; /** What this window has kept from before (localStorage), such as a panel that stays open: only where it has nothing kept yet. */ stored?: Record<string, unknown>; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
@@ -142,7 +143,9 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
   }
   // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the
   // page. `desk: true` or `deskFrom` starts one as Mobius comes.
-  if (!startsOnDesk.has(userData)) {
+  // Only at its first start: what a test folds away then stays away at the next one.
+  if (!startsOnDesk.has(userData) && !listsKept.has(userData)) {
+    listsKept.add(userData);
     await launched.shell.evaluate((apps) => {
       for (const app of apps) {
         const key = `mobius.layout.${app}`;
