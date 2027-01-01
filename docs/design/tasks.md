@@ -70,6 +70,8 @@ With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). Wi
   and Delete are on the card beside it (`TaskCard.tsx`: six days to press, its steps, then a row for each of the rest); several chosen keep their tools in the bar.
 - **A space's list** has a bar under its goal for how much is done. The first list made in a space is that space's from the
   start; "Take this list out of <space>", in the goal's Details, undoes that, and "Use this list for <space>" puts it back.
+  Until the space has a status, a day, an update or a milestone, its line is only its name and the count: the rest waits
+  under Details, and the bar comes with the first task done.
 - **A new list** is in the page's menu and at the head of the lists. Once it is named the keyboard is in the field at the
   foot, for its first task. An empty list says "No tasks yet", never "All done".
 - **What was just done** ("4 tasks added", with Undo) is said over the field, never on it.

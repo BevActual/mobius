@@ -209,7 +209,7 @@ test('a chosen row reaches as far out as the events, and the offer of a list sta
 
 test('a new list is ready for its first task, says it is empty, and is the space’s it was made in', async () => {
   aDay();
-  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [], status: 'in_progress' }]));
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [] }]));
   await start();
   await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'kestrel'));
   await shell().reload();
@@ -247,8 +247,18 @@ test('a new list is ready for its first task, says it is empty, and is the space
   await shell().keyboard.press('Enter');
   await expect.poll(() => read('Release tests')).toContain(`- [ ] Tell the others (due ${day(1)})`);
 
+  // With nothing planned yet the space's line is its name and the count; the rest waits under Details, and stays once used.
+  await expect(goal).toHaveText(/^Kestrel P2\s*0 of 4 done\s*Details$/);
+  await shot('goal-quiet');
   await goal.getByRole('button', { name: 'Details' }).click();
   await shot('new-list-goal');
+  await goal.getByLabel('Target day').fill(day(9));
+  await goal.getByRole('button', { name: 'Details' }).click();
+  await expect(goal.getByLabel(/^Target day, /)).toBeVisible();
+  await expect(goal.getByRole('combobox', { name: 'Status' })).toHaveCount(0);
+  await goal.getByLabel(/^Target day/).fill('');
+  await expect(goal.getByText('Add a day')).toBeVisible();
+  await goal.getByRole('button', { name: 'Details' }).click();
   await goal.getByRole('button', { name: 'Take this list out of Kestrel P2' }).click();
   await expect(goal).toBeHidden();
   await expect(page().getByRole('button', { name: 'Use this list for Kestrel P2' })).toBeVisible();
