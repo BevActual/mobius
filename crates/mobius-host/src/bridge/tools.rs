@@ -438,7 +438,7 @@ impl Bridge {
             return Some(tasks.tool(tool, args, mobius_workspace::said_days::Heard::from_params(params).as_ref()));
         }
         if apps::mail::is_tool(tool) {
-            let mail = apps::mail::Mail { mail: &self.mail, calendar: &self.calendar, ask_each: &|job| self.ask_each(job, &mut |_, _| {}), emit };
+            let mail = apps::mail::Mail { mail: &self.mail, calendar: &self.calendar, ask_each: &|job| self.ask_for_mail(job), emit };
             return Some(mail.tool(tool, args, conversation));
         }
         if mobius_workspace::calendar::is_calendar_tool(tool) {

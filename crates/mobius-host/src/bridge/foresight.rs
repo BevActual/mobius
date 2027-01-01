@@ -105,8 +105,11 @@ impl Bridge {
         let Some(model) = self.model_chosen(&choice) else {
             return stopped("model", if choice.starts_with("local|") { "Its model on this computer isn't running." } else { "Its model can't be reached. Choose one in Settings." });
         };
-        if self.only_here.may_ask(&model.base_url, "its model").is_err() {
+        if self.only_here.may_reach(&model.base_url, "its model").is_err() {
             return stopped("model", "Only this computer is on, so its model is not asked. Choose one on this computer in Settings.");
+        }
+        if let Err(used) = self.only_here.may_ask(&model.base_url, "its model") {
+            return stopped("month", &used);
         }
         // The limit is in dollars, so the prices are had before anything is spent.
         if self.fetch_prices && self.prices.stale() {

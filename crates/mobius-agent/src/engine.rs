@@ -495,7 +495,7 @@ fn passing(error: &ProviderError) -> bool {
     match error {
         ProviderError::Network(_) | ProviderError::NotThere { .. } => true,
         ProviderError::Http { status, .. } => matches!(status, 408 | 500 | 502 | 503 | 504 | 529),
-        ProviderError::Protocol(_) | ProviderError::OnlyHere { .. } | ProviderError::Cancelled => false,
+        ProviderError::Protocol(_) | ProviderError::OnlyHere { .. } | ProviderError::MonthUsed { .. } | ProviderError::Cancelled => false,
     }
 }
 

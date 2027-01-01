@@ -3,7 +3,7 @@
 //! - `audio.analyze` hears a recording on this computer and answers with facts with times: loudness, clipping,
 //!   stereo, tone, tempo and beats, key, chords, sections, and for a voice its pace, pauses, pitch and tone.
 //! - `audio.picture` draws it (spectrogram, waveform or spectrum) with marked times, for a model that reads pictures.
-//! - `audio.listen` sends a stretch of it to the listening model the person chose in Settings, AI model, Hearing, with
+//! - `audio.listen` sends a stretch of it to the listening model the person chose in Settings, Models, Hearing, with
 //!   a question, for what numbers miss: mood, emotion, style, instruments, how a voice comes across. The same stretch is
 //!   measured here, part by part, and the agent gets both, so each can check the other.
 //!
@@ -168,7 +168,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                     "from": { "type": "number" }, "to": { "type": "number" }, "label": { "type": "string" } }, "required": ["from", "to"] } }
             }, "required": ["path"] } }),
         json!({ "name": LISTEN, "capability": "audio.listen", "resource_arg": "path", "names": [["path", ""]],
-            "description": "Hear a recording instead of only measuring it: the listening model the person chose in Settings, AI model, Hearing listens to a stretch (up to 5 minutes, music in stereo) and answers your question, and the same stretch is measured on this computer, part by part, so you can hold one against the other. Use it for what numbers miss: is the melody catchy, does the build work, what sounds cheap, silly or muddy, mood, genre, instruments, how a voice comes across. Ask one open question that leaves room for both sides and doesn't hint at the answer you expect (\"What works and what doesn't, and where?\", not \"What sounds cheap?\" or \"Is the lead too thin?\"): listeners tend to find what they are asked for. To judge a change you made, use audio.compare. Unless the model chosen runs on this computer, the sound leaves it for that service, and each use may cost money on the person's account, so use audio.analyze alone for anything it can measure. If no model is chosen, nothing is sent; say they can choose one in Settings.",
+            "description": "Hear a recording instead of only measuring it: the listening model the person chose in Settings, Models, Hearing listens to a stretch (up to 5 minutes, music in stereo) and answers your question, and the same stretch is measured on this computer, part by part, so you can hold one against the other. Use it for what numbers miss: is the melody catchy, does the build work, what sounds cheap, silly or muddy, mood, genre, instruments, how a voice comes across. Ask one open question that leaves room for both sides and doesn't hint at the answer you expect (\"What works and what doesn't, and where?\", not \"What sounds cheap?\" or \"Is the lead too thin?\"): listeners tend to find what they are asked for. To judge a change you made, use audio.compare. Unless the model chosen runs on this computer, the sound leaves it for that service, and each use may cost money on the person's account, so use audio.analyze alone for anything it can measure. If no model is chosen, nothing is sent; say they can choose one in Settings.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": PATH_HELP },
                 "question": { "type": "string", "description": "What to listen for, in a sentence or two." },
@@ -176,7 +176,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "to": { "type": "number", "description": "Seconds into the file to stop (at most 5 minutes after from)." }
             }, "required": ["path", "question"] } }),
         json!({ "name": COMPARE, "capability": "audio.listen", "resource_arg": "folder", "names": [["folder", ""]],
-            "description": "Have the listening model hear two versions side by side (a song before and after a change, two takes, two mixes) and say which works better and why; both are measured on this computer too. Works as audio.listen does: the sound may leave this computer and cost money, and it needs a model chosen in Settings, AI model, Hearing. Both must be inside one folder.",
+            "description": "Have the listening model hear two versions side by side (a song before and after a change, two takes, two mixes) and say which works better and why; both are measured on this computer too. Works as audio.listen does: the sound may leave this computer and cost money, and it needs a model chosen in Settings, Models, Hearing. Both must be inside one folder.",
             "input_schema": { "type": "object", "properties": {
                 "folder": { "type": "string", "description": "The folder both are in, by its path in the workspace (studio/Demo)." },
                 "a": { "type": "string", "description": "The first recording or song, by its path inside the folder. The answer calls it A." },
@@ -232,7 +232,7 @@ fn prints(path: &std::path::Path) -> Result<std::sync::Arc<hear::speakers::Print
     Ok(prints)
 }
 
-pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (one on this computer where it is offered, a service with a key such as Gemini, OpenRouter, OpenAI or Qwen, or a server of their own); until then use audio.analyze and audio.picture, which hear on this computer.";
+pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, Models, Hearing (one on this computer where it is offered, a service with a key such as Gemini, OpenRouter, OpenAI or Qwen, or a server of their own); until then use audio.analyze and audio.picture, which hear on this computer.";
 
 /// A stretch of a recording ready for a listening model: its bytes in base64, and "wav" or "mp3".
 struct Clip {
@@ -555,7 +555,7 @@ fn ask_once(base: &str, key: Option<&str>, model: &str, mut body: Value) -> Resu
     // A model that thinks aloud: only what it concludes.
     let text = text.rsplit_once("</think>").map_or(text.as_str(), |(_, after)| after).trim();
     if text.is_empty() {
-        return Err("The listening model answered without text. Choose another in Settings, AI model, Hearing.".to_owned());
+        return Err("The listening model answered without text. Choose another in Settings, Models, Hearing.".to_owned());
     }
     Ok(text.to_owned())
 }

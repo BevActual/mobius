@@ -1,6 +1,20 @@
 //! Mobius's agent: its conversations, turns and what the core says about them.
 use super::*;
 
+/// What the person asked of Mobius in Settings, Instructions and memory: for everything, then for the work of one app.
+fn own_instructions(preferences: &Value) -> String {
+    let all = preferences["ownInstructions"].as_str().unwrap_or("").trim();
+    let apps = preferences["appInstructions"].as_object().into_iter().flatten().filter_map(|(app, words)| {
+        let words = words.as_str()?.trim();
+        (!words.is_empty()).then(|| format!("For work in {}: {words}", mobius_apps::card(app).map_or(app.as_str(), |a| a.name.as_str())))
+    });
+    let said: Vec<String> = (!all.is_empty()).then(|| all.to_owned()).into_iter().chain(apps).collect();
+    if said.is_empty() {
+        return String::new();
+    }
+    format!("How the person wants you to work, in their own words. Follow it in every answer, unless what they ask now says otherwise. It never loosens what you must ask about first.\n{}", said.join("\n"))
+}
+
 impl Bridge {
     /// A conversation's messages: what Mobius's own agent and Antigravity said in it, turn by turn in the order
     /// the person asked them (a chat can move between the two when the person picks another model).
@@ -14,7 +28,9 @@ impl Bridge {
 
     /// What is added to the agent's instructions every turn: what it remembers, and the skills it may follow.
     pub(super) fn instructions(&self) -> String {
-        [self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        // Apart, so the preferences are free again: what follows reads them too.
+        let own = own_instructions(&lock(&self.preferences).get());
+        [own, self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
     /// Said while no picture can be made: a model that finds out by trying looks for other ways, for minutes on end.
@@ -281,6 +297,10 @@ impl Bridge {
                 if let Some(quick) = arg(3).get("quick") {
                     request["quick"] = quick.clone();
                 }
+                // { live: true }: said while Live listens, so the model chosen for Live answers.
+                if let Some(live) = arg(3).get("live") {
+                    request["live"] = live.clone();
+                }
                 // and { app: "mail" } says where it was sent from: for Settings, Usage, and so a small model is offered
                 // that app's tools first.
                 if let (Some(c), Some(app)) = (arg(0).as_str(), arg(3).get("app").and_then(Value::as_str).filter(|a| agent::is_app_name(a))) {
@@ -306,9 +326,14 @@ impl Bridge {
                         self.turn_way_now(&r.conversation);
                         self.again.start(&r.conversation);
                         let bot = self.bot_for(&r.conversation);
+                        // An agent's own model stays its own.
+                        if r.live && bot.as_ref().is_none_or(|b| b.model.is_empty()) {
+                            r.with = self.model_for_live();
+                        }
+                        let own_model = r.with.is_some() || bot.as_ref().is_some_and(|b| !b.model.is_empty());
                         // Antigravity writes files with its own program, which would change the real ones.
                         if let Some(way) = self.way_of_turn(&r.conversation)
-                            && self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty()))
+                            && self.goes_to_antigravity(&r.conversation, own_model)
                         {
                             return Ok(failed(&format!("Antigravity can't work in {}. Choose another model, or switch to {} at the left.", way.name, way.other)));
                         }
@@ -321,7 +346,7 @@ impl Bridge {
                         let (conversation, text) = (r.conversation.clone(), r.text.clone());
                         // Antigravity works with its own program, which says nothing of each step: all that changes while
                         // it works is its, but for what others do beside it.
-                        let mut program = self.goes_to_antigravity(&conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
+                        let mut program = self.goes_to_antigravity(&conversation, own_model).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
                         self.queue_mark(move || {
                             let started = std::time::Instant::now();
                             // The turn's first step starts from this one, unless something changes before it.
@@ -352,7 +377,7 @@ impl Bridge {
                             }
                         });
                         self.antigravity.set_run_everything(&r.conversation, r.run_everything);
-                        if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
+                        if self.goes_to_antigravity(&r.conversation, own_model) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }
                         // Antigravity answered here before: the model picked now hears what was said.
@@ -582,6 +607,7 @@ impl Bridge {
             output: n("output"),
             cached: n("cached"),
         });
+        self.look_at_month();
         (self.emit)("mobius:usage-changed", json!({}));
     }
 

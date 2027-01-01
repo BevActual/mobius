@@ -49,16 +49,30 @@ impl Progress {
 pub struct Options {
     /// Free space to assume instead of asking the disk (tests use this).
     pub available_space: Option<u64>,
+    /// The version of the repository to fetch from, by its commit, in place of the newest. With it a model's own files
+    /// may be fetched too (`.safetensors` and the `.json` beside it), each with the hash it must have.
+    pub revision: Option<String>,
 }
 
 fn io(error: &std::io::Error) -> DownloadError {
     DownloadError::Io(error.to_string())
 }
 
-fn free_space(path: &Path) -> Option<u64> {
-    let path = fs::canonicalize(path).ok()?;
+/// What is free on the disk that holds `path`; `None` when nothing says.
+#[must_use]
+pub fn free_space(path: &Path) -> Option<u64> {
+    let path = plain(&fs::canonicalize(path).ok()?);
     let disks = sysinfo::Disks::new_with_refreshed_list();
     disks.iter().filter(|d| path.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len()).map(sysinfo::Disk::available_space)
+}
+
+/// A full path as Windows lists its disks: resolved, `D:\Mobius` is `\\?\D:\Mobius`, which is under no disk called `D:\`.
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    text.strip_prefix(r"\\?\").map_or_else(|| path.to_path_buf(), PathBuf::from)
 }
 
 fn sha256_of(path: &Path) -> Result<String, DownloadError> {
@@ -83,13 +97,19 @@ fn part_path(final_path: &Path) -> PathBuf {
 
 /// Fetches the files of one model (every part, when split) into `dest_root`, in the layout Hugging Face's own tools use.
 pub fn download(client: &HubClient, repo: &str, files: &[RepoFile], dest_root: &Path, progress: &Progress, cancel: &AtomicBool, options: &Options) -> Result<Vec<PathBuf>, DownloadError> {
-    if !valid_repo_id(repo) || files.iter().any(|f| !safe_file_path(&f.path) || !f.path.to_ascii_lowercase().ends_with(".gguf")) {
+    let revision = options.revision.as_deref();
+    let allowed = |f: &RepoFile| {
+        let ends = |with: &str| f.path.to_ascii_lowercase().ends_with(with);
+        ends(".gguf") || (revision.is_some() && f.sha256.is_some() && (ends(".safetensors") || ends(".json")))
+    };
+    if !valid_repo_id(repo) || revision.is_some_and(|r| r.len() != 40 || !r.bytes().all(|b| b.is_ascii_hexdigit())) || files.iter().any(|f| !safe_file_path(&f.path) || !allowed(f)) {
         return Err(DownloadError::BadName);
     }
+    let version = revision.unwrap_or("main");
     if files.is_empty() {
         return Err(DownloadError::Empty);
     }
-    let folder = dest_root.join(format!("models--{}", repo.replace('/', "--"))).join("snapshots").join("main");
+    let folder = dest_root.join(format!("models--{}", repo.replace('/', "--"))).join("snapshots").join(version);
     let target = |file: &RepoFile| folder.join(&file.path);
 
     let total: u64 = files.iter().map(|f| f.size).sum();
@@ -126,16 +146,16 @@ pub fn download(client: &HubClient, repo: &str, files: &[RepoFile], dest_root: &
         if let Some(parent) = final_path.parent() {
             fs::create_dir_all(parent).map_err(|e| io(&e))?;
         }
-        fetch_one(&agent, client.base(), repo, file, &final_path, progress, cancel)?;
+        fetch_one(&agent, &format!("{}/{repo}/resolve/{version}", client.base()), file, &final_path, progress, cancel)?;
         paths.push(final_path);
     }
     Ok(paths)
 }
 
-fn fetch_one(agent: &ureq::Agent, base: &str, repo: &str, file: &RepoFile, final_path: &Path, progress: &Progress, cancel: &AtomicBool) -> Result<(), DownloadError> {
+fn fetch_one(agent: &ureq::Agent, base: &str, file: &RepoFile, final_path: &Path, progress: &Progress, cancel: &AtomicBool) -> Result<(), DownloadError> {
     let part = part_path(final_path);
     let encoded: Vec<String> = file.path.split('/').map(percent_encode).collect();
-    let url = format!("{base}/{repo}/resolve/main/{}", encoded.join("/"));
+    let url = format!("{base}/{}", encoded.join("/"));
     let mut have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     if have > file.size {
         fs::remove_file(&part).ok();
@@ -198,4 +218,17 @@ fn fetch_one(agent: &ureq::Agent, base: &str, repo: &str, file: &RepoFile, final
         }
     }
     fs::rename(&part, final_path).map_err(|e| io(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_resolved_windows_path_is_found_under_its_disk() {
+        assert_eq!(plain(Path::new(r"\\?\D:\Mobius\models")), PathBuf::from(r"D:\Mobius\models"));
+        assert_eq!(plain(Path::new(r"\\?\UNC\nas\share\models")), PathBuf::from(r"\\nas\share\models"));
+        assert_eq!(plain(Path::new("/home/someone")), PathBuf::from("/home/someone"));
+        assert!(free_space(&std::env::temp_dir()).is_some(), "what is free is told on every system");
+    }
 }

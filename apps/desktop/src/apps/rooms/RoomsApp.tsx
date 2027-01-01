@@ -12,6 +12,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import { exampleStart } from '../../common/library/examples';
 import { SvgPreview } from '../../common/library/StartChoices';
 import { HOME_STARTS } from './home-starts';
+import { useTurn } from '../../common/basics/motion';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, Dialog, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarUndoFrom, useShowPanelTab, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
@@ -152,7 +153,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const [placing, setPlacing] = useState<FurnitureKind>('sofa');
   /** How the Stairs tool turns them. */
   const [stairTurn, setStairTurn] = useState(0);
-  const [show, setShow] = useState<'plan' | '3d'>('plan');
+  const [show, setShow] = useState<'plan' | '3d'>('plan'), stage = useRef<HTMLDivElement>(null);
+  useTurn(stage, show);
   const [chosen, setChosen] = useState<Chosen>(null);
   const [view, setView] = useState<PlanView | null>(null);
   const [size, setSize] = useState<[number, number]>([800, 600]);
@@ -747,7 +749,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
           ], ...(look3d.inside && levels.length > 1 ? [[levelTool()]] : [])]} />
         {show === 'plan' && <OneBarEnd><OneTool align="end" tool={measureTool} /></OneBarEnd>}
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
-      <div className="rooms-body" style={covered ? { paddingRight: covered } : undefined}>
+      <div ref={stage} className="rooms-body" style={covered ? { paddingRight: covered } : undefined}>
         {show === 'plan' ? (
           <div className="rooms-stage" data-tool={tool} data-desk data-gesture={gesture?.moved ? gesture.kind : undefined}>
             <svg ref={svg} className="rooms-plan" role="application" aria-label="Plan" data-view={`${r3(v.x)} ${r3(v.y)} ${r3(v.k)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { if (!gesture) setHover(null); }} onContextMenu={(e) => e.preventDefault()}>

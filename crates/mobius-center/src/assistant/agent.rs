@@ -158,6 +158,10 @@ pub struct SendRequest {
     pub images: Vec<String>,
     /// Best fit chose the quick model for this message (a short question): the core uses it when one is set.
     pub quick: bool,
+    /// Said while Live listens: the model chosen for Live answers, where there is one.
+    pub live: bool,
+    /// The model that answers this message in place of the chat's, put there by the bridge.
+    pub with: Option<QuickModel>,
     /// The project the conversation belongs to: its rules count for the turn. Set by the host, never by the window.
     pub project: Option<String>,
     /// An app's own mode (Mail's Triage, say), from its card, with instructions the host holds; the window only names it.
@@ -212,6 +216,10 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => false,
         Some(q) => q.as_bool()?,
     };
+    let live = match v.get("live") {
+        None | Some(Value::Null) => false,
+        Some(l) => l.as_bool()?,
+    };
     let mode = match v.get("mode") {
         None | Some(Value::Null) => None,
         Some(m) => Some(mobius_apps::mode(m.as_str()?)?),
@@ -252,7 +260,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
     let code_beside = v.get("codeBeside").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|c| !c.is_empty() && c.len() <= 120).take(12).map(str::to_owned).collect()).unwrap_or_default();
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, live, with: None, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).
@@ -313,6 +321,7 @@ pub struct AgentService {
     quick: Mutex<Option<QuickModel>>,
     /// The person's rule that only models on this computer are asked (model/only_here.rs).
     only_here: std::sync::OnceLock<Arc<AtomicBool>>,
+    month_used: std::sync::OnceLock<Arc<AtomicBool>>,
 }
 
 fn ok() -> Value {
@@ -324,7 +333,7 @@ fn failed(message: impl Into<String>) -> Value {
 
 impl AgentService {
     pub fn new(core: Arc<CoreProcess>, settings_path: PathBuf, secrets: Arc<dyn Secrets>) -> AgentService {
-        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default(), only_here: std::sync::OnceLock::new() };
+        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default(), only_here: std::sync::OnceLock::new(), month_used: std::sync::OnceLock::new() };
         service.load();
         service
     }
@@ -336,6 +345,15 @@ impl AgentService {
 
     pub fn is_only_here(&self) -> bool {
         self.only_here.get().is_some_and(|on| on.load(Ordering::SeqCst))
+    }
+
+    /// Follow the month's limit: while it is reached, nothing that is paid for is asked.
+    pub fn keep_within(&self, used: Arc<AtomicBool>) {
+        let _ = self.month_used.set(used);
+    }
+
+    pub fn is_month_used(&self) -> bool {
+        self.month_used.get().is_some_and(|used| used.load(Ordering::SeqCst))
     }
 
     /// Tells the core the rule. It counts at once, for what is being answered too.
@@ -377,7 +395,7 @@ impl AgentService {
         let s = lock(&self.saved);
         json!({
             "baseUrl": s.base_url, "model": s.model, "system": s.system,
-            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "onlyHere": self.is_only_here(), "chatHere": mobius_agent::only_here::is_here(&s.base_url) && !mobius_agent::only_here::is_passed_on(&s.model), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
+            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "onlyHere": self.is_only_here(), "monthUsed": self.is_month_used() && mobius_agent::only_here::is_paid(&s.base_url), "chatHere": mobius_agent::only_here::is_here(&s.base_url) && !mobius_agent::only_here::is_passed_on(&s.model), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
             "keyStorage": if s.key.is_none() { "none" } else if s.persisted { "keychain" } else { "session" },
             "fallbackBaseUrl": s.fallback.as_ref().map_or("", |f| f.base_url.as_str()),
             "fallbackModel": s.fallback.as_ref().map_or("", |f| f.model.as_str()),
@@ -542,6 +560,7 @@ impl AgentService {
     fn params(&self, s: &Saved) -> Result<Value, String> {
         let mut p = core_params(s);
         p["only_here"] = json!(self.is_only_here());
+        p["month_used"] = json!(self.is_month_used());
         if let Some(quick) = lock(&self.quick).clone() {
             p["quick"] = self.model_params(quick);
         }
@@ -601,6 +620,9 @@ impl AgentService {
         // Best fit's quick model, unless the conversation is an agent's with its own model.
         if request.quick && !params.contains_key("model") {
             params.insert("quick".into(), json!(true));
+        }
+        if let Some(with) = request.with.clone().filter(|_| !params.contains_key("model")) {
+            params.insert("with".into(), self.model_params(with));
         }
         if !request.images.is_empty() {
             params.insert("images".into(), json!(request.images));

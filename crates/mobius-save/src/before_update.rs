@@ -70,7 +70,7 @@ pub fn look(data: &Path, version: &str) -> io::Result<Found> {
 }
 
 /// The files to copy, by their paths in the data folder. None when no Mobius has kept anything there.
-fn what_to_copy(data: &Path) -> Vec<PathBuf> {
+pub(crate) fn what_to_copy(data: &Path) -> Vec<PathBuf> {
     let files = |folder: &Path| -> Vec<PathBuf> {
         let Ok(read) = fs::read_dir(data.join(folder)) else { return Vec::new() };
         read.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| folder.join(e.file_name())).filter(|f| !left_out(f)).collect()
@@ -118,8 +118,8 @@ fn copy(data: &Path, files: &[PathBuf], last: Option<&str>, version: &str, late:
         let _ = fs::remove_dir_all(&part);
         return Err(e);
     }
-    let mut all: Vec<PathBuf> = fs::read_dir(&backups)?.flatten().filter(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.')).map(|e| e.path()).collect();
-    // Their names begin with when they were made.
+    let mut all: Vec<PathBuf> = fs::read_dir(&backups)?.flatten().filter(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.') && !e.file_name().to_string_lossy().contains(crate::backup::REPLACED)).map(|e| e.path()).collect();
+    // Their names begin with when they were made. What a going back replaced is not one of them, and stays.
     all.sort();
     for old in all.iter().rev().skip(KEPT) {
         let _ = fs::remove_dir_all(old);
@@ -254,8 +254,13 @@ mod tests {
         for old in ["2025-01-01 10.00.00 before 0.1.1", "2025-02-01 10.00.00 before 0.1.2", "2025-03-01 10.00.00 before 0.1.3"] {
             put(data, &format!("{FOLDER}/{old}/preferences.json"), "{}");
         }
+        // What going back to a backup replaced can be the only copy of it: older than all, and it stays.
+        let replaced = data.join(FOLDER).join("2024-12-01 10.00.00 before going back");
+        put(data, &format!("{FOLDER}/2024-12-01 10.00.00 before going back/Files/Plan.md"), "mine");
         let Found::Kept(to) = look(data, "0.1.50").unwrap() else { panic!("nothing was kept") };
         assert!(fs::read_to_string(to.join("READ ME.txt")).unwrap().contains("version 0.1.49"));
+        assert!(replaced.join("Files/Plan.md").is_file());
+        fs::remove_dir_all(replaced).unwrap();
         let mut left: Vec<String> = fs::read_dir(data.join(FOLDER)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         left.sort();
         assert_eq!(left.len(), KEPT);

@@ -145,6 +145,8 @@ pub(crate) struct State {
     active: Option<String>,
     counter: u64,
     bounds: Option<Bounds>,
+    /// Mobius is locked: no page shows, wherever the window says its place is.
+    covered: bool,
     closed: Vec<String>,
     /// Split view: the tab in the first place and the tab beside it. The active tab is one of the two.
     split: Option<(String, String)>,
@@ -172,6 +174,9 @@ impl State {
     /// The pages to show and where: the active one, or both halves of a split once the second has its place.
     /// Nothing while the page area is hidden (an overlay is up), so the second page hides with the first.
     pub(crate) fn pages(&self) -> Vec<(String, Bounds)> {
+        if self.covered {
+            return Vec::new();
+        }
         let Some(bounds) = roomy(self.bounds) else { return Vec::new() };
         // A peek shows alone, in its card: the window draws a picture of the pages under it.
         if let (Some(peek), Some(card)) = (&self.peek, roomy(self.peek_bounds)) {
@@ -559,6 +564,12 @@ impl Browser {
     /// `None` hides the page, which is how overlays (launcher, menus) get drawn above the native view.
     pub fn set_bounds(&self, bounds: Option<Bounds>) {
         lock(&self.state).bounds = bounds;
+        self.layout();
+    }
+
+    /// Takes every page out of sight, and back where it was.
+    pub fn cover(&self, on: bool) {
+        lock(&self.state).covered = on;
         self.layout();
     }
 

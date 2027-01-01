@@ -1,8 +1,8 @@
 # AI models and services
 
 Mobius does not come with its own AI. You choose where its answers come from, and you can use a different model for
-each job. All of it is in **Settings › AI model**: which model answers, what to use when it can't, and rows that lead to
-**AI services**, **Models on this computer** and **Usage**.
+each job. All of it is in **Settings › Models**: a card for each job with the model that does it, how Mobius picks among them,
+the models on this computer, and rows that lead to **AI services** and **Usage**.
 
 ## AI services
 
@@ -18,7 +18,7 @@ each job. All of it is in **Settings › AI model**: which model answers, what t
 
 ### Paste an API key
 
-**Settings › AI model › AI services** connects Mobius to a plan, a key or a server. It has a row for each service. Paste a key once; it is kept in the Windows credential
+**Settings › Models › AI services** connects Mobius to a plan, a key or a server. It has a row for each service. Paste a key once; it is kept in the Windows credential
 store, never shown again, and only ever sent to its own service.
 
 Services with a ready-made entry: OpenAI, Anthropic, Google Gemini, OpenRouter, DeepSeek, Groq, Together AI, Mistral,
@@ -44,14 +44,15 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 
 ## A model for each job
 
-**Settings › AI model** has these rows, and **Settings › Voice** has the last two:
+**Settings › Models** has a card for each job (**Change** on it picks another model), and rows for how Mobius picks.
+**Settings › Voice** has the last two:
 
-| Row | What it is for |
+| Card or row | What it is for |
 | --- | --- |
-| **Model Mobius uses** | The model Mobius talks to. Also switchable from the message box. |
+| **Talk and work** | The model Mobius talks to. Also switchable from the message box. |
 | **Only this computer** | No AI model online is asked anything. See [Only this computer](#only-this-computer). |
 | **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
-| **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
+| **Quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
 | **Pictures** | Makes pictures for Photo, Design and Slides when you ask, with a service or, for free, on this computer. Pictures are saved to Photo. |
 | **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen: MOSS-Music on this computer (Windows, free, one download of about 7 GB, for music rather than speech), Gemini, GPT Audio, Qwen Omni, any model on OpenRouter or in a running llama.cpp server that takes sound, or another you name, on a service you have a key for or on your own server. **Try it** plays it three beeps and shows what it says it heard. Off until you choose one. |
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. On **Default**, a model on this computer answers straight away, about twice as fast; choose Low, Medium or High to have it think first. |
@@ -89,7 +90,7 @@ App modes such as Triage always use the chat model. Each reply names the model t
 
 ### A quick model on this computer
 
-**For quick jobs** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
+**Quick jobs** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
 it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets ready, or when a question is
 too long for it, your chat model answers. It [rests when nobody uses it](#when-a-model-rests), and your chat model answers while
 it loads again. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
@@ -97,12 +98,12 @@ your thread uses one too, both have to be the same one.
 
 ## What it costs
 
-**Settings › AI model › Usage** counts the tokens each model call uses and estimates what it cost, by day and by model, service or
-app, with a CSV export. See [Settings › AI model › Usage](settings.md#usage).
+**Settings › Models › Usage** counts the tokens each model call uses and estimates what it cost, by day and by model, service or
+app, with a CSV export. See [Settings › Models › Usage](settings.md#usage).
 
 ## Models on this computer
 
-**Settings › AI model › Models on this computer** runs models locally with [llama.cpp](https://github.com/ggml-org/llama.cpp), so
+**Settings › Models › Models on this computer** runs models locally with [llama.cpp](https://github.com/ggml-org/llama.cpp), so
 nothing you ask leaves your computer.
 
 - **Set up a local model** does everything in one step: installs the engine in the build for your graphics card,

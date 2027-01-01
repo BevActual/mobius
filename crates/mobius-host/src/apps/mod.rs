@@ -10,6 +10,7 @@ pub mod docs;
 pub mod files;
 pub mod forms;
 pub mod health;
+pub mod lab;
 pub mod looked;
 pub mod made;
 pub mod maps;

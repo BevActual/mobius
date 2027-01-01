@@ -44,11 +44,11 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 if (stage !== 'bundle') {
   console.log('› the interface');
   run('npm', ['run', 'build', '-w', '@mobius/desktop']);
-  console.log('› the core, the inert tool server the Claude Code and Copilot connections start beside it, and the program CAD’s kernel runs in');
-  run('cargo', ['build', '--release', '-p', 'mobius-cored', '--bin', 'mobius-cored', '-p', 'mobius-claude', '--bin', 'mobius-inert-mcp', '-p', 'mobius-occt', '--bin', 'mobius-cad']);
+  console.log('› the core, the inert tool server the Claude Code and Copilot connections start beside it, and the programs CAD’s kernel and Lab’s model run in');
+  run('cargo', ['build', '--release', '-p', 'mobius-cored', '--bin', 'mobius-cored', '-p', 'mobius-claude', '--bin', 'mobius-inert-mcp', '-p', 'mobius-occt', '--bin', 'mobius-cad', '-p', 'mobius-lab', '--bin', 'mobius-lab']);
   fs.mkdirSync(path.join(shell, 'binaries'), { recursive: true });
   // Together in one folder, where the release workflow signs them and the bundle stage takes them from.
-  for (const bin of ['mobius-cored', 'mobius-inert-mcp', 'mobius-cad']) {
+  for (const bin of ['mobius-cored', 'mobius-inert-mcp', 'mobius-cad', 'mobius-lab']) {
     fs.copyFileSync(path.join(root, 'target', 'release', `${bin}${exe}`), path.join(shell, 'binaries', `${bin}${exe}`));
   }
   // The plug-in host (docs/design/plugins.md): its own workspace, so it builds into its own target folder.
@@ -154,7 +154,7 @@ const sandboxShell = async () => {
   console.log('› the sandboxed shell: bootstrap.exe as mobius-shell.exe, the shell as mobius-shell.dll');
 };
 
-// The shell's program alone; the core, mobius-inert-mcp, mobius-cad and mobius-plugins are already in binaries/, where the bundle stage takes them from.
+// The shell's program alone; the core, mobius-inert-mcp, mobius-cad, mobius-lab and mobius-plugins are already in binaries/, where the bundle stage takes them from.
 if (stage === 'build' || stage === 'all') {
   run('cargo', ['build', '--release', '-p', 'mobius-shell', process.platform === 'win32' ? '--lib' : '--bins']);
   stageChromium();

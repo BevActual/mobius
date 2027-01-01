@@ -1,0 +1,15 @@
+{
+  "id": "lab",
+  "name": "Lab",
+  "group": "Software and data",
+  "also": "AI Model Models Neural network LLM Look inside Interpretability Layers Attention Qwen Hugging Face LM Studio Microscope",
+  "things": [
+    { "kind": "lab", "label": "Lab", "one": "page", "many": "pages", "folder": "lab", "ends": [".json"], "page": true, "calls": "lab", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "lab/*" }],
+    "change": [{ "can": "files.write", "in": "lab/*" }],
+    "tools": { "own": [], "with": [] },
+    "checksNone": "A change that can't be made is left out when the page is shown, and the page says so"
+  }
+}

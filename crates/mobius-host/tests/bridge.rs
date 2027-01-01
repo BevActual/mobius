@@ -13,6 +13,8 @@ mod checked;
 mod drives;
 #[path = "bridge/made.rs"]
 mod made;
+#[path = "bridge/models_for_jobs.rs"]
+mod models_for_jobs;
 #[path = "bridge/together.rs"]
 mod together;
 
@@ -238,7 +240,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -776,7 +778,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             false
         }
-        fn show_notice(&self, _: &mobius_host::notify::Notice) {}
+        fn show_notice(&self, _: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {}
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
             Box::new(NoBlock)
         }
@@ -903,7 +905,7 @@ mod browser {
         fn window_focused(&self) -> bool {
             self.0.focused.load(std::sync::atomic::Ordering::SeqCst)
         }
-        fn show_notice(&self, notice: &mobius_host::notify::Notice) {
+        fn show_notice(&self, notice: &mobius_host::notify::Notice, _: Box<dyn Fn() + Send>) {
             self.0.shown.lock().unwrap().push(notice.title.clone());
         }
         fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
@@ -1999,30 +2001,6 @@ fn the_quick_model_comes_from_a_gateway_and_goes_with_its_key() {
 }
 
 /// A thread started in a project tells the model which project it is in; other conversations say nothing of it.
-/// A model on this computer as the quick one: it runs without taking over the chat, and goes when it is not chosen.
-#[test]
-fn a_model_on_this_computer_can_be_the_quick_model_and_the_chat_keeps_its_own() {
-    let (b, c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-    let b = Arc::new(b);
-    b.enable_test_hooks();
-    b.start_models();
-    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:9/v1", "model": "first" }]));
-    let last = || c.call("test.last_configure", json!({}), Duration::from_secs(5)).unwrap();
-    assert_eq!(call(&b, "providers", "useQuick", json!(["local", "m"]))["ok"], true);
-    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "local|m");
-    assert_eq!(last()["quick"], json!({ "base_url": "http://127.0.0.1:1/v1", "model": "x", "here": true }));
-    assert_eq!(last()["model"], "first", "the chat model stays");
-    assert_eq!(call(&b, "providers", "useQuick", json!(["none"]))["ok"], true);
-    assert!(last().get("quick").is_none(), "{}", last());
-
-    // The chat's own model on this computer is not swapped for another one.
-    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:1/v1", "model": "x" }]));
-    let refused = call(&b, "providers", "useQuick", json!(["local", "another"]));
-    assert_eq!(refused["ok"], false);
-    assert!(refused["error"].as_str().unwrap().contains("only one runs at a time"), "{refused}");
-    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "");
-}
-
 #[test]
 fn a_project_thread_tells_the_model_its_project() {
     let (b, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
@@ -2410,7 +2388,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
     let tool = |args: serde_json::Value| b.host_request("host.tool", &json!({ "tool": "images.generate", "arguments": args }));
-    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, AI model, Pictures"));
+    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "imageModels", json!([]))["choices"], json!([]));
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
@@ -2742,7 +2720,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
-    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "another-model"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));

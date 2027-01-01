@@ -69,6 +69,8 @@ fn main() {
     bridge.watch_tasks();
     bridge.start_models();
     bridge.start_schedules();
+    bridge.start_backups();
+    bridge.start_lock();
     bridge.on_core_status(core.status());
     if test_mode {
         mobius_host::start::ready_for_tests(&bridge, &core);

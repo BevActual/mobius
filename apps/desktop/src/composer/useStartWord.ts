@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { encodeWav, LISTENING_RATE } from '../bridge/wav';
 import { PAUSE_MS, PRE_ROLL_MS, SPEAKING_LEVEL } from './talk';
 import { afterStartWord, LONGEST_START_MS, SHORTEST_START_MS } from './start-word';
+import { heardFrom } from '../common/media/sound-devices';
 
 const TICK_MS = 50;
 const BLOCK = 1024;
@@ -25,7 +26,7 @@ export function useStartWord(on: boolean, onStart: (after: string) => void): voi
     void (async () => {
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: heardFrom({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }) });
       } catch { return; }
       if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
       let context: AudioContext;

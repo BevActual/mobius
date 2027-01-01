@@ -65,7 +65,6 @@
 .nwall-none > p { margin: 0 0 var(--sp-6); text-align: center; }
 
 /* What goes from a note to its card. */
-.nwall-sheet { position: fixed; z-index: 3; pointer-events: none; background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 
 /* With the tools at the foot, the last line of a note ends above them. */
 .note-editor:has(> .ui-foot-tools) > .note-scroll { padding-bottom: var(--foot-room); }

@@ -124,9 +124,18 @@ impl UsageBook {
     /// at `UNKNOWN_PRICE`, dearer than most, so a limit in dollars still holds; `guessed` says there were some. A plan's
     /// calls and this computer's own cost nothing more.
     pub fn spent(&self, app: &str, from: &str, to: &str, prices: &Prices) -> Spent {
+        self.spent_by(Some(app), from, to, prices)
+    }
+
+    /// The same for everything Mobius asked, whichever app it was for.
+    pub fn spent_in_all(&self, from: &str, to: &str, prices: &Prices) -> Spent {
+        self.spent_by(None, from, to, prices)
+    }
+
+    fn spent_by(&self, app: Option<&str>, from: &str, to: &str, prices: &Prices) -> Spent {
         let rows = lock(&self.rows);
         let mut out = Spent::default();
-        for ((_, gateway, model, _, _), t) in rows.iter().filter(|(k, _)| k.3 == app && k.0.as_str() >= from && k.0.as_str() <= to) {
+        for ((_, gateway, model, _, _), t) in rows.iter().filter(|(k, _)| app.is_none_or(|a| k.3 == a) && k.0.as_str() >= from && k.0.as_str() <= to) {
             out.requests += t.requests;
             if is_plan(gateway) {
                 continue;
@@ -196,11 +205,12 @@ pub fn gateway_of(endpoint: &str, gateways: &Providers) -> String {
     if host == "localhost" || host == "[::1]" || host.starts_with("127.") || host.is_empty() {
         return "local".to_owned();
     }
-    host
+    // A name with no dot is a computer on the person's own network, and is written so that it isn't taken for a service.
+    if host.contains('.') { host } else { format!("{host}.local") }
 }
 
 fn is_local_gateway(gateway: &str) -> bool {
-    gateway == "local" || providers::CATALOG.iter().any(|p| p.id == gateway && !p.needs_key)
+    gateway == "local" || (gateway.contains('.') && mobius_agent::only_here::is_own_network(gateway)) || providers::CATALOG.iter().any(|p| p.id == gateway && !p.needs_key)
 }
 
 /// Whether a gateway's calls are paid for by the token.
@@ -423,6 +433,9 @@ mod tests {
         let t = Tally { requests: 1, input: 1_000_000, output: 100_000, cached: 500_000 };
         assert_eq!(prices.cost("ollama", "gpt-5", &t), json!(0.0));
         assert_eq!(prices.cost("local", "anything", &t), json!(0.0));
+        // Another computer on the same network asks for no money either.
+        assert_eq!(prices.cost("192.168.1.20", "anything", &t), json!(0.0));
+        assert_eq!(prices.cost("mypc.local", "anything", &t), json!(0.0));
         assert_eq!(prices.cost("chatgpt", "gpt-5", &t), Value::Null);
         // 500k fresh at $1/M + 500k cached at $0.10/M + 100k out at $10/M.
         assert_eq!(prices.cost("openai", "gpt-5", &t), json!(1.55));

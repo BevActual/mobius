@@ -9,7 +9,7 @@ import { PointMenu, UndoToast, useSideList, type MenuEntry } from '../../ui';
 import { bookOf, inPlace, placeStill, placesOf, type NotesPlace, type PlacesList } from './notes-places';
 import { wallThings, type WallThing } from './wall-card';
 import { wallWay } from './wall-back';
-import { calm, ms, token } from './wall-motion';
+import { calm, ms, token } from '../../common/library/wall-motion';
 import './notes-places.css';
 
 const svg = (d: string) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;

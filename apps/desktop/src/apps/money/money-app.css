@@ -149,7 +149,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-odd-row[data-kind="twice"] .money-odd-why { color: var(--danger, #c4314b); }
 .money-odd-amount { text-align: right; font-variant-numeric: tabular-nums; }
 .money-link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.money-link:hover { text-decoration: underline; }
+.money-link:hover:not(:disabled) { background: none; text-decoration: underline; }
 .money-year-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .money-year-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }
 .money-year-table td { padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }

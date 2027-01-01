@@ -103,7 +103,7 @@ export function DesignEditor(props: DesignProps) {
       <section className="design-page empty" data-wall={hasWork(designs) || undefined} aria-label="Design">
         {hasWork(designs)
           ? <WorkWall notes={designs} app="design" item="design" items="designs" onNew={() => newItemIn(designs, null, DESIGN_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void designs.open(f.path, f.title); }} cover="designs" />
-          : <EmptyState waiting={!designs.loaded} icon={<path d={ICON.frame} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />} title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} />}
+          : <EmptyState waiting={!designs.loaded} app="design" title="No designs yet" line="A design is frames and their layers, kept as a file Mobius can read and change too." action={{ label: 'New design', run: () => newItemIn(designs, null, DESIGN_WORDS.defaultGroup) }} />}
       </section>
     </PanelLayout>
   );

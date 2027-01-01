@@ -106,10 +106,11 @@ export function applyOptions(read: ReadBackup): void {
 
 /**
  * The preferences Reset settings puts back. What is the person's own content rather than a setting stays: which apps
- * are installed, mail signatures, senders whose pictures show, mail's split inboxes, and the
+ * are installed, mail signatures, senders whose pictures show, mail's split inboxes, what they told Mobius about how to
+ * work, where everything is backed up, and the
  * websites with a rule of their own: putting the looks back must not open a site the person closed.
  */
-export const KEPT_ON_RESET = ['installedApps', 'mailSignatures', 'mailImagesFrom', 'mailSplits', 'websiteRules'] as const satisfies readonly (keyof PreferencesSettings)[];
+export const KEPT_ON_RESET = ['installedApps', 'mailSignatures', 'mailImagesFrom', 'mailSplits', 'websiteRules', 'ownInstructions', 'appInstructions', 'monthLimit', 'monthTellAt', 'backupWhen', 'backupTo'] as const satisfies readonly (keyof PreferencesSettings)[];
 
 export function resetPreferences(): Partial<PreferencesSettings> {
   const reset: Partial<PreferencesSettings> = { ...DEFAULT_PREFERENCES };

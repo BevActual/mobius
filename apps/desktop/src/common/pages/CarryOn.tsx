@@ -5,6 +5,7 @@ import { isTemplate } from './docs-view';
 import { isLockedNote } from '../library/note-lock';
 import { Starts, PagePreview, type Start } from '../library/StartChoices';
 import { useOwnWork } from '../library/own-work';
+import { opensFrom, useOpens } from '../library/use-opens';
 import type { NotesState } from '../library/useNotes';
 
 const MOST = 6;
@@ -28,6 +29,7 @@ export function CarryOn({ notes, label, action, starts }: { notes: NotesState; /
       .then((read) => { if (!gone) setWords(new Map(read)); });
     return () => { gone = true; };
   }, [key, kind]);
+  useOpens(() => null);
   const now = new Date();
   return (
     <section className="carry-on" aria-label={label}>
@@ -42,7 +44,7 @@ export function CarryOn({ notes, label, action, starts }: { notes: NotesState; /
             // A locked note keeps its words to itself here too.
             const face = isLockedNote(content) ? 'Locked' : content;
             return (
-              <button key={p.path} type="button" className="starts-item" aria-label={`${p.title}, ${agoLabel(p.modified, now)}`} onClick={() => void notes.open(p.path, p.title)}>
+              <button key={p.path} type="button" className="starts-item" aria-label={`${p.title}, ${agoLabel(p.modified, now)}`} onClick={(e) => { opensFrom(e.currentTarget.querySelector('.starts-item-face')); void notes.open(p.path, p.title); }}>
                 <span className="starts-item-face" aria-hidden="true"><PagePreview markdown={face} /></span>
                 <span className="starts-item-name">{p.title}</span>
                 <span className="carry-on-when">{agoLabel(p.modified, now)}</span>

@@ -1202,7 +1202,7 @@ impl DeviceSound {
         match self.stand_ins() {
             Some((p, m)) => self.listen_with(&p, [&m, &m], true, asks),
             None if self.ready() => self.listen_with(&self.server_path(), [&self.extra_path(LISTEN_EARS.0), &self.model_path(&self.sources.models[0])], false, asks),
-            None => Err("Listening on this computer isn't set up yet. The person can set it up in Settings, AI model, Hearing.".into()),
+            None => Err("Listening on this computer isn't set up yet. The person can set it up in Settings, Models, Hearing.".into()),
         }
     }
 

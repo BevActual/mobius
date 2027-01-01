@@ -14,7 +14,7 @@ export type KeyBindings = Record<ShortcutAction, string>;
 /** What each action is called, and whether it works from anywhere on the computer. */
 export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: boolean }> = {
   launcher: { label: 'Find apps, pages and commands', global: false },
-  desk: { label: 'Go Home, and back to where you were', global: false },
+  desk: { label: 'Go to the Desk, and back to where you were', global: false },
   address: { label: 'Go to the address bar', global: false },
   newTab: { label: 'Open a new tab', global: false },
   closeTab: { label: 'Close the current tab', global: false },

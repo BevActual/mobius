@@ -31,9 +31,8 @@
 [data-over] { position: relative; z-index: 4; }
 .dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
 .dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
-:is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
-/* With widgets under them they are as tall as what they hold, so Carry on stays in sight. */
-.dk-overview[data-close] > :is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
+/* As tall as what they hold, so no card stands half empty and Carry on stays in sight. */
+:is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
 .dk-needs, .dk-day[data-wide] { grid-column: span 2; }
 .dk-carry { grid-column: span 3; min-width: 0; }
 .dk-carry[data-wide] { grid-column: 1 / -1; }
@@ -66,7 +65,8 @@
 
 .dk-rows { margin-top: 6px !important; }
 /* All of a long list scrolls in its own panel, so what is under it stays in sight. */
-.dk-rows[data-all] { max-height: min(420px, 48vh); overflow-y: auto; }
+/* Room at the sides, so a row's light under the pointer is not cut where the list scrolls. */
+.dk-rows[data-all] { margin-inline: -10px; padding-inline: 10px; max-height: min(420px, 48vh); overflow-y: auto; }
 .dk-needs .dk-rows > li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
 .dk-need { display: flex; align-items: center; gap: 6px; }
 .dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0; border: 0; border-radius: 8px; background: none; }
@@ -87,7 +87,7 @@
 .dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
 .dk-quiet:hover { color: var(--ink); }
 
-.dk-time { display: flex; gap: 14px; width: 100%; min-width: 0; padding: 9px 0; border: 0; border-radius: 8px; background: none; line-height: 20px; }
+.dk-time { display: flex; gap: 14px; box-sizing: border-box; width: calc(100% + 20px); min-width: 0; margin-inline: -10px; padding: 9px 10px; border: 0; border-radius: 8px; background: none; line-height: 20px; }
 .dk-time > span:first-child:not(.dk-two) { flex: none; width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dk-due { display: flex; align-items: center; gap: 12px; }
 .dk-due .dk-time { flex: 1; }
@@ -136,6 +136,8 @@ div.dk-doing { position: relative; min-width: 0; }
 :is(.dk-card, .dk-start-face) .files-recent-look { width: 100%; height: 100%; margin: 0; }
 .dk-card .files-recent-page { inset: 0; width: 125%; height: 125%; margin: 0; padding: 22px 26px; border-radius: 0; background: none; box-shadow: none; transform: scale(0.8); }
 :is(.dk-card, .dk-start-face) .files-recent-look > .wall-cover { width: auto; min-width: 100%; height: 100%; }
+/* A deck shows its whole first slide. */
+.dk-start-face .files-recent-look[data-kind="deck"] > .wall-cover { width: 100%; min-width: 0; height: auto; }
 :is(.dk-card, .dk-start-face) .files-recent-look:has(> .files-recent-page) { background: var(--raised); }
 :is(.dk-card, .dk-start-face) .files-recent-page[data-cells] { padding: 0; }
 .dk-card .files-recent-look[data-kind="pdf"] > img { width: 60%; }
@@ -323,12 +325,13 @@ html[data-leaving] { view-transition-name: none; }
 /* The list at the left names the space already, and what is open needs the room. */
 .dk-back-to > i { flex: none; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--ink); }
 .dk-back-list { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0 4px 0 0; border-radius: 0 16px 16px 0; }
-.dk-back[data-page] { border-radius: var(--radius-pill); }
-.dk-back[data-page] .dk-back-to { position: relative; justify-content: center; width: 34px; height: 36px; padding: 0; border-radius: 18px 0 0 18px; }
-.dk-back[data-page] .dk-back-to > i { position: absolute; top: 7px; right: 6px; margin: 0; }
-.one-page { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 9px 0 10px; border-radius: 0 18px 18px 0; box-shadow: inset 0.500px 0 0 color-mix(in srgb, var(--ink) 16%, transparent); }
-/* A window with one document has no way back beside it. */
-.dk-back > .one-page:first-child { border-radius: 18px; box-shadow: none; }
+/* In an app: two buttons of their own, the way back and the app's icon with its menu. */
+.dk-back[data-page] { gap: 8px; height: auto; border-radius: 0; background: none; }
+.dk-back[data-page] > button { box-sizing: border-box; height: 38px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.dk-back[data-page] > button:is(:hover, [aria-expanded="true"]) { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--glass); }
+.dk-back[data-page] .dk-back-to { position: relative; flex: none; justify-content: center; width: 38px; padding: 0; }
+.dk-back[data-page] .dk-back-to > i { position: absolute; top: 7px; right: 7px; margin: 0; }
+.dk-back .one-page { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; }
 .dk-back button:is(:hover, [aria-expanded="true"]) { background: var(--fill-hover); }
 .dk-back button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .dk-back svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

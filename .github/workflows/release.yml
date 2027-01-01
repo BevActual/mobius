@@ -147,7 +147,7 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then echo "::error::Not a version: $version"; exit 1; fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
 
-      # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-plugins), so they are signed before the installer packs them.
+      # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-lab, mobius-plugins), so they are signed before the installer packs them.
       # No updater key here, so package.mjs makes no updater files from the unsigned build.
       # The services' app ids (docs/reference/drive-sign-in.md). Empty until set: the build then says that service isn't set up.
       - name: Build the programs
@@ -197,7 +197,7 @@ jobs:
 
       # ---- Code signing (Windows), through Azure Artifact Signing; skipped until AZURE_SIGNING_ACCOUNT is set --------
       # Signs the programs, then the installer: Windows, its firewall and Defender then see Mobius's publisher on every
-      # program it runs, not only on the installer. The core, mobius-inert-mcp, mobius-cad and mobius-plugins are signed here; the shell, the uninstaller
+      # program it runs, not only on the installer. The core, mobius-inert-mcp, mobius-cad, mobius-lab and mobius-plugins are signed here; the shell, the uninstaller
       # and the installer's plug-ins as the installer is made (scripts/package.mjs); the installer last. Signing in through OpenID Connect: no password is stored,
       # Azure trusts this repository's `release` environment (see docs/reference/code-signing-options.md for the setup).
       - name: Sign in to Azure
@@ -213,10 +213,10 @@ jobs:
         if: env.SIGNED == 'true'
         shell: pwsh
         run: |
-          # The core, mobius-inert-mcp, mobius-cad and mobius-plugins, where the installer takes them from (crates/mobius-shell/binaries).
+          # The core, mobius-inert-mcp, mobius-cad, mobius-lab and mobius-plugins, where the installer takes them from (crates/mobius-shell/binaries).
           # The shell is signed as the installer is made, through scripts/sign-windows.ps1, and so is anything missed here.
           $files = @(Get-ChildItem 'crates\mobius-shell\binaries' -Filter '*.exe' | ForEach-Object FullName)
-          if ($files.Count -lt 4) { throw "Expected the core, mobius-inert-mcp, mobius-cad and mobius-plugins, found: $($files -join ', ')" }
+          if ($files.Count -lt 5) { throw "Expected the core, mobius-inert-mcp, mobius-cad, mobius-lab and mobius-plugins, found: $($files -join ', ')" }
           # Chromium's libraries (scripts/package.mjs staged them in target\cef-bundle): those not already signed by their maker.
           if (-not (Test-Path 'target\cef-bundle\libcef.dll')) { throw 'libcef.dll is not in target\cef-bundle' }
           $cef = @(Get-ChildItem 'target\cef-bundle' -Filter '*.dll' | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } | ForEach-Object FullName)
@@ -322,7 +322,7 @@ jobs:
           7z x $env:SETUP "-o$out" -y | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $env:SETUP" }
           $signers = @{}
-          foreach ($name in 'mobius-shell.exe', 'mobius-shell.dll', 'mobius-cored.exe', 'mobius-inert-mcp.exe', 'mobius-cad.exe', 'mobius-plugins.exe', 'libcef.dll') {
+          foreach ($name in 'mobius-shell.exe', 'mobius-shell.dll', 'mobius-cored.exe', 'mobius-inert-mcp.exe', 'mobius-cad.exe', 'mobius-lab.exe', 'mobius-plugins.exe', 'libcef.dll') {
             $file = Get-ChildItem $out -Recurse -Filter $name | Select-Object -First 1
             if (-not $file) { throw "$name is not in the installer" }
             $check = Get-AuthenticodeSignature $file.FullName

@@ -25,7 +25,7 @@ export function useOpenApp(w: WithPanes) {
       m.boards?.onChanged(said('board')), m.publish?.onChanged(said('publish')), m.motion?.onChanged(said('motion')),
       m.cad?.onChanged(said('cad')), m.scene?.onChanged(said('scene')), m.rooms?.onChanged(said('rooms')),
       m.circuits?.onChanged(said('circuits')), m.notebooks?.onChanged(said('notebook')),
-      m.money?.onChanged(said('money')), m.health?.onChanged(said('health')), m.maps?.onChanged(said('maps')), m.forms?.onChanged(said('forms')),
+      m.money?.onChanged(said('money')), m.health?.onChanged(said('health')), m.lab?.onChanged(said('lab')), m.maps?.onChanged(said('maps')), m.forms?.onChanged(said('forms')),
       m.cards?.onChanged(said('cards')), m.pdf?.onChanged(said('pdf')), m.type?.onChanged(said('type')),
       m.views?.onChanged(said('views')), m.research?.onChanged(said('research')),
       m.databases?.onChanged(said('database')), m.reading?.onChanged(said('reader')), m.docs?.onChanged(said('docs')),

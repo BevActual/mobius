@@ -11,7 +11,7 @@ import type { Later } from './later';
 
 export function usePointing(w: WithTyping, later: Later) {
   const {
-    content, doc, geo, LINE, cw, TAB, hintsRef, hoverTimer, setHover, complete, completeAsk, setComplete, sig, sigAsk,
+    content, doc, geo, LINE, cw, TAB, hintsRef, hoverTimer, setHover, complete, completeAsk, setComplete, sig, sigAsk, sigTimer,
     setSig, smart, input, place, foldAt, primary, setFound, redraw, reveal, apply, setBar, history, openAround, jump,
     lsp, path,
   } = w;
@@ -45,6 +45,7 @@ export function usePointing(w: WithTyping, later: Later) {
     window.clearTimeout(hoverTimer.current);
     setHover(null);
     if (complete) { completeAsk.current += 1; setComplete(null); }
+    window.clearTimeout(sigTimer.current);
     if (sig) { sigAsk.current += 1; setSig(null); }
     // Ctrl+click (⌘-click on a Mac) goes to where the word is defined, as in VS Code.
     if ((IS_MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && smart) { input.current?.focus({ preventScroll: true }); const at = posAt(e.clientX, e.clientY); place({ ...doc.current, sels: [cursor(at)], primary: 0 }); void goDefinition(at); return; }

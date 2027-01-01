@@ -38,7 +38,7 @@ impl Bridge {
         (order, left_out)
     }
 
-    /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
+    /// The listening model chosen in Settings, Models, Hearing: its gateway's address, key and the model.
     pub(super) fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let kept = lock(&self.preferences).get();
         let (id, model) = kept["hearingModel"].as_str().and_then(|c| c.split_once('|')).ok_or(crate::sound::hearing::NO_LISTENER)?;

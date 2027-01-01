@@ -17,6 +17,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub mod backup;
 pub mod before_update;
 
 /// What a file being written is called until it has its name: hidden, so no list shows it, and left out of syncing,
@@ -158,7 +159,7 @@ fn unfinished(name: &std::ffi::OsStr) -> OsString {
 }
 
 /// On Windows a virus scanner or a search index holds a file for a moment after it changes: asked again for a while.
-fn patiently<T>(mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(crate) fn patiently<T>(mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     for wait in [5, 10, 20, 40, 80, 160] {
         match act() {
             Err(e) if cfg!(windows) && held(&e) => std::thread::sleep(Duration::from_millis(wait)),

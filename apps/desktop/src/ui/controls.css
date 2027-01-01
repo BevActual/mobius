@@ -416,3 +416,8 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
 .ui-value-input::placeholder { color: var(--faint); }
 .ui-value-input::selection { background: var(--sel); color: var(--ink); }
 .ui-value-unit { flex: none; color: var(--muted); }
+
+/* The ground under the chosen one, on its way to a new choice (slide-choice.ts): under the words, over the row. */
+:is(.ui-segmented, .ui-views, .one-modes)[data-sliding] { position: relative; isolation: isolate; }
+:root :is(.ui-segmented, .ui-views, .one-modes)[data-sliding][data-sliding] [role="radio"][aria-checked="true"] { background: none; box-shadow: none; }
+.ui-choice-ground { position: absolute; z-index: -1; pointer-events: none; }

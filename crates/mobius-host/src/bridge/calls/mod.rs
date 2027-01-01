@@ -1,5 +1,9 @@
 //! What answers a call from the window, by area. `Bridge::call` picks the area.
 mod assistant;
+mod away;
+pub use away::Who;
+mod backup;
+mod month;
 mod browser;
 mod cad;
 mod cards;
@@ -9,6 +13,7 @@ mod design;
 mod files;
 mod forms;
 mod health;
+pub(super) mod lab;
 mod maps;
 mod money;
 mod music;
@@ -16,5 +21,6 @@ mod notebooks;
 mod open_documents;
 mod pdf;
 mod sound;
+mod space;
 mod three_d;
 mod window;

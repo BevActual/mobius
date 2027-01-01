@@ -17,7 +17,7 @@ import { ListenButton, PanelTab, PointMenu, type MenuEntry, UndoToast, useInspec
 import { NoteMarks, NotesBar } from './NotesBar';
 import { NotesWall, toWall } from './NotesWall';
 import { NotesWithPlaces } from './NotesPlaces';
-import { arrived } from './wall-motion';
+import { arrived } from '../../common/library/wall-motion';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';

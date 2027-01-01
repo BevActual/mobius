@@ -161,7 +161,7 @@ pub fn find(gateway: &str, id: &str) -> Option<&'static ShotModel> {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": TOOL,
-        "description": "Make a new shot for a Video project from a description, with the video model chosen in Settings, AI model, Video. It costs money on the person's account, by the second, unless the model chosen runs on this computer (free, 3 or 5 seconds, no sound). It takes a minute or more: this answers as soon as the shot is being made, and the finished clip arrives in the project's footage (see video.clips), where a cut can use it.",
+        "description": "Make a new shot for a Video project from a description, with the video model chosen in Settings, Models, Video. It costs money on the person's account, by the second, unless the model chosen runs on this computer (free, 3 or 5 seconds, no sound). It takes a minute or more: this answers as soon as the shot is being made, and the finished clip arrives in the project's footage (see video.clips), where a cut can use it.",
         "capability": "video.generate",
         "input_schema": { "type": "object", "properties": {
             "project": { "type": "string", "description": "The Video project." },

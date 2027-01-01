@@ -5,6 +5,7 @@ import type { AgentEvent, ConversationInfo, Duration, Message } from '../generat
 import type { MobiusBridge } from '../ipc';
 import type { SavedServer } from './browser';
 import { isCount, isModelName, isObject, isString } from './checks';
+import type { NoticeApp } from './settings';
 import { parseFallback, type FallbackRequest } from './models';
 import type { NotesFailure } from './notes';
 
@@ -113,6 +114,8 @@ export interface AgentSettings {
   hasFallbackKey: boolean;
   /** Only models on this computer are asked anything. Kept and enforced by the engine. */
   onlyHere?: boolean;
+  /** The month's spending limit is reached and the main model is paid for by what it is asked, so it is not asked. */
+  monthUsed?: boolean;
   /** The main model is on this computer. */
   chatHere?: boolean;
 }
@@ -375,7 +378,7 @@ export interface AgentBridge {
   agent: {
     /** `plan` asks the agent for a plan only: it proposes the steps and does nothing until the person starts it. */
     /** `options.images` attaches pictures, as `data:` URLs, for models that read them. `options.app` is the app it was sent from (Settings, Usage). */
-    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
+    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; /** Said while Live listens: the model chosen for Live answers. */ live?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
     /** The models the server offers, for the switcher. */
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */
@@ -436,8 +439,8 @@ export interface AgentBridge {
     renewToken(): Promise<AgentResult>;
   };
   /** The Calendar app. Only the Tauri shell has it. */
-  /** A reminder the person set (a task's time, an event's alert), told by the system while Mobius is in the background. */
-  notices?: { remind(title: string, body: string): Promise<{ ok: true; shown: boolean } | NotesFailure> };
+  /** What an app has to say, told by the system while Mobius is in the background, as chosen for that app. */
+  notices?: { remind(title: string, body: string, app?: NoticeApp, /** What it is about (the window's own `HubTarget`), given back to `onOpen`. */ open?: object): Promise<{ ok: true; shown: boolean } | NotesFailure>; /** An app's notice was clicked. */ onOpen(listener: (open: object) => void): () => void };
   /** The Skills app. Only the Tauri shell has it. */
   skills?: {
     list(): Promise<SkillInfo[] | NotesFailure>;
