@@ -33,7 +33,7 @@ test('opens one window with a single visible page glued to the slot', { tag: '@s
 test('the page stays glued to the slot when the window resizes and the panel toggles', async () => {
   await expectVisibleView(mobius.app);
   // Hide the tabs while the window is wide: below 1200 px with Mobius docked the list already starts folded.
-  await mobius.shell.getByRole('button', { name: 'Hide Tabs' }).click();
+  await mobius.shell.getByRole('button', { name: 'Hide the list' }).click();
   await resizeWindow(mobius.app, 1000, 700);
   await expect.poll(async () => {
     const slot = (await mobius.shell.getByTestId('surface-slot').boundingBox())!;

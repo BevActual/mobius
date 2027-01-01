@@ -22,14 +22,8 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
-/** The Browser's list, by its key, with Read later and the feeds in it. It goes when the page is pressed. */
-const openList = async (shell: Page) => {
-  const list = shell.getByRole('dialog', { name: 'Tabs' });
-  if (!(await list.isVisible())) await shell.keyboard.press('Control+Shift+a');
-  await expect(list).toBeVisible();
-};
-/** The list kept at the side, beside the posts. */
-const keepList = async (shell: Page) => { await openList(shell); await shell.getByRole('button', { name: 'Keep it open at the side' }).click(); };
+/** The Browser's list, with Read later and the feeds in it: it stands at the left, beside the posts. */
+const listStands = (shell: Page) => expect(shell.getByRole('complementary', { name: 'Tabs' })).toBeVisible();
 
 test('a link is kept as just its words, read with Mobius, and archived when done', async () => {
   model = await startModel([says(['Casa Amora: nine rooms in Príncipe Real, breakfast included.'])]);
@@ -138,7 +132,7 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await shell.keyboard.press('Enter');
 
   // Feeds sit under Read later in the tabs panel; + follows a site, and Reader finds the feed its page names.
-  await keepList(shell);
+  await listStands(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await page.getByRole('textbox', { name: 'Site or feed to follow' }).fill(`${fixture.origin}/blog`);
@@ -185,7 +179,7 @@ test('feeds come in from another reader\'s OPML file and go out as one', async (
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
-  await keepList(shell);
+  await listStands(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await expect(page.getByRole('textbox', { name: 'Site or feed to follow' })).toBeVisible();
@@ -252,7 +246,7 @@ test('Read later lists every page saved in an earlier version, and leaves out th
   await shell.keyboard.press('Enter');
   // The newest opens by itself, and the panel lists the rest: twelve at first, then all of them.
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Saved page 1.');
-  await keepList(shell);
+  await listStands(shell);
   const later = shell.getByRole('list', { name: 'Read later' });
   await expect(later.getByRole('listitem')).toHaveCount(12);
   await shell.getByRole('button', { name: 'Show all 14' }).click();
@@ -270,7 +264,7 @@ test('with nothing left in the Reading list, a page saved in another list still 
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
-  await keepList(shell);
+  await listStands(shell);
   await expect(shell.getByRole('list', { name: 'Read later' })).toContainText('Made-up reading');
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
 });
