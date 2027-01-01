@@ -78,6 +78,7 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
               <input type="date" aria-label="Start day" value={project.start ?? ''} onChange={(e) => void projects.setDetails(project.id, { start: e.target.value })} />
             </label>
             {!posting && <button type="button" className="link-btn tasks-goal-add" onClick={() => setPosting(true)}>Post update</button>}
+            <button type="button" className="link-btn tasks-goal-add" title={`The list stays in Tasks. ${project.name} keeps its goal, and can use another list`} onClick={() => void projects.setDetails(project.id, { list: '' })}>Take this list out of {project.name}</button>
           </div>
           {latest && <p className="tasks-goal-update"><span className="tasks-goal-health" data-health={latest.health}>{healthName(latest.health)}</span> {latest.text}</p>}
           {earlier.length > 0 && (

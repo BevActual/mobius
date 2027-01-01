@@ -439,8 +439,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       const hit = panels.find((p) => p.keys && pressIs(p.keys, e, mac()));
       if (hit) { e.preventDefault(); toggle(hit.id); }
     };
-    // A command the list answers, sent while the list is put away.
-    const onWanted = () => { const list = panels.find((p) => p.over !== undefined); if (list && !isShown(list)) toggle(list.id); };
+    // A command the list answers, sent while the list is put away: one that opens over the page, or one that stands and is folded.
+    const onWanted = () => { const list = panels.find((p) => p.over !== undefined || p.stands); if (list && !isShown(list)) toggle(list.id); };
     window.addEventListener(LIST_WANTED, onWanted);
     window.addEventListener('keydown', onDock, true);
     window.addEventListener('keydown', onKey);

@@ -10,7 +10,10 @@
 .tasks-page[data-desk] .tasks-title { align-items: baseline; gap: 14px; padding-inline: 0; font-size: 40px; line-height: 48px; font-weight: 700; letter-spacing: -0.03em; }
 .tasks-page[data-desk] .tasks-title :is(.tasks-ring, .smart-icon) { display: none; }
 .tasks-page[data-desk] .tasks-title .tasks-title-count { padding: 0; font-size: 16px; }
-.tasks-page[data-desk] > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); }
+/* What was just done is said over the field, never on it: the page's own lines, and the window's (MadeTasksToast). Higher
+   while the field is taller, with what was typed said over it. */
+:is(.tasks-page[data-desk], .stage:has(.tasks-page[data-desk])) > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); transition: bottom var(--dur-med) var(--ease); }
+:is(.tasks-page[data-desk], .stage):has(.task-foot-said) > .ui-undo { bottom: calc(var(--foot-room) + 36px); }
 
 /* Rows: the words, and under them where the task is from. A chosen row's ground reaches as far out as an event's does, with the circle in line with the name above. */
 .tasks-page[data-desk] .task-line { height: auto; min-height: 47px; margin-inline: calc(-1 * var(--row-out)); padding: 12px calc(var(--sp-2) + var(--row-out)) 12px var(--row-out); border-radius: 12px; box-sizing: border-box; align-items: flex-start; }
@@ -54,7 +57,7 @@
 .day-event time { flex: none; min-width: 44px; color: color-mix(in srgb, var(--event) 55%, var(--ink)); font-variant-numeric: tabular-nums; }
 .day-event > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-part + .day-event { margin-top: var(--sp-3); }
-.tasks-page[data-desk] .tasks-empty { margin: 0; padding: var(--sp-6) 0; text-align: left; }
+.tasks-page[data-desk] .tasks-empty { margin-block: 0; padding: var(--sp-6) 0; text-align: left; }
 
 /* Beside today: what is next, and what has no day. */
 .tasks-next { min-width: 0; padding-top: 12px; }
@@ -95,7 +98,7 @@
   .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-day] > .tasks-main > .tasks-day-page { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); max-width: 620px; }
 }
 @container tasks-desk (max-width: 560px) { .tasks-page[data-desk] > .tasks-main { padding-inline: var(--sp-5); } }
-@media (prefers-reduced-motion: reduce) { .tasks-goal-bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tasks-goal-bar i, :is(.tasks-page, .stage) > .ui-undo { transition: none; } }
 
 /* Late says so on a soft red ground, not only in red words. */
 .tasks-page[data-desk] .task-items .task-due[data-tone="late"] { padding: 2px 10px; border-radius: var(--radius-pill); background: var(--danger-wash); }

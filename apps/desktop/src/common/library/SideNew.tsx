@@ -20,6 +20,8 @@ interface Props {
   /** Mobius's starts under the row; nothing is sent until the person sends it. */
   starts?: readonly Start[];
   onStart?: (prompt: string) => void;
+  /** False where Ctrl+N makes something else (in Tasks it is a task, not a list). */
+  keys?: boolean;
   /** Other things this list keeps (guest-pages.ts), made from the arrow at the row's end. */
   others?: readonly { label: string; icon: ReactNode; run: () => void; separated?: boolean }[];
 }
@@ -29,14 +31,14 @@ interface Props {
  * suggestions): the panel's empty chat offers what is worth asking. `starts` and `onStart` are still accepted, so
  * sidebars that pass them need no change.
  */
-export function SideNew({ item, onNew, disabled = false, title, others }: Props) {
+export function SideNew({ item, onNew, disabled = false, title, keys = true, others }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   return (
     <div className="side-new" data-others={others ? true : undefined}>
       <button type="button" className="side-new-row" title={title ?? `New ${item}`} disabled={disabled} onClick={onNew}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
         <span>New {item}</span>
-        {!others && <kbd className="side-keys" aria-hidden="true">{newKeys()}</kbd>}
+        {keys && !others && <kbd className="side-keys" aria-hidden="true">{newKeys()}</kbd>}
       </button>
       {others && (
         <button type="button" className="strip-btn side-new-others" aria-label="New, something else" title="Something else" aria-haspopup="menu" aria-expanded={menu !== null}

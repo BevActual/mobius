@@ -1,3 +1,4 @@
+import { sendCommand } from '../../common/basics/commands';
 import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
@@ -7,6 +8,7 @@ import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useOneBarShe
  */
 const ICONS = {
   heading: barIcon('M4 5v10M12 5v10M4 10h8M15 9.500h2.500M16.200 8.300v2.400'),
+  list: barIcon('M4 6h12M4 10h12M4 14h5M14.500 12v5M12 14.500h5'),
   date: barIcon('M3.500 8h13M7 3.500v2.500M13 3.500v2.500', <rect x="3.5" y="4.5" width="13" height="11.5" rx="1.5" />),
 };
 
@@ -67,9 +69,11 @@ export function TasksBar({ onAdd, look: { onHeading, filter, sort }, looks, days
   lists: readonly string[];
   picked: TasksPicked | null;
 }) {
-  const head: MenuEntry[] = onHeading ? [{ label: 'New heading', icon: ICONS.heading, run: onHeading }] : [];
+  // The lists come into view by themselves for it, also while they are folded away.
+  const newList: MenuEntry = { label: 'New list', icon: ICONS.list, run: () => sendCommand('new-list') };
+  const head: MenuEntry[] = [newList, ...(onHeading ? [{ label: 'New heading', icon: ICONS.heading, run: onHeading }] : [])];
   const tools: ToolList[] = [
-    { label: 'List', entries: [{ label: 'New task', keys: 'N', run: onAdd }] },
+    { label: 'List', entries: [{ label: 'New task', keys: 'N', run: onAdd }, newList] },
     { label: 'Show', entries: [...filter] }, { label: 'Sort by', entries: [...sort] },
   ];
   const shell = useOneBarShell();

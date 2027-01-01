@@ -43,7 +43,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
     setNotice, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
-    listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
+    listSpace, spaceInfo, projects, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
     formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, media, recorder, pw, faces,
     contacts, books, health, lab, maps, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
@@ -105,7 +105,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'calendar':
           return <CalendarSidebar calendar={calendar} pin={null} changed={liveMarks.calendars} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} onNew={createFor('calendar')!.run} starts={later.current.startsFor('calendar')} onStart={later.current.startWithMobius} />;
         case 'tasks':
-          return <TasksSidebar tasks={tasks} pin={null} changed={liveMarks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
+          // `onMade`: the first list made in a space is that space's (docs/design/tasks.md).
+          return <TasksSidebar tasks={tasks} pin={null} onMade={spaceInfo && !spaceInfo.list ? (list) => void projects.setDetails(spaceInfo.id, { list }) : undefined} changed={liveMarks.lists} pinned={pinnedLists} onPin={(name) => later.current.togglePin({ kind: 'list', id: name, title: name })} starts={later.current.startsFor('tasks')} onStart={later.current.startWithMobius} />;
         case 'skills':
           return <ExtensionsSidebar place={extPlace} onPlace={setExtPlace} skills={skills} pin={null} changed={liveMarks.skills} />
         case 'video':
