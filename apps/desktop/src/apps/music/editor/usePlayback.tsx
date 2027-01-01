@@ -1,13 +1,13 @@
 /** Playing: the arrangement, the Session, Perform, and the takes made from them. */
 import { type Song, barBeats, sceneCount, type SongNote, CLIP_BARS } from '../song-format';
 import { useCallback, useRef, useState, useEffect } from 'react';
-import { type SessionQueued, playSession, play, recordInput, engineReady, watchDevice, meterChain } from '../studio-engine';
-import { type PadKind, type MoveAt, AT_REST } from '../studio-perform';
-import { lastPhrase, PHRASE_GAP_BARS, capturedClip } from '../studio-capture';
-import { type SessionTake, recordsIntoSlots, recordsAudio, startSessionTake, takeNote, finishSessionTake, sessionRecordTarget, recordsNotes } from '../studio-session-record';
-import { withPlayed } from '../studio-played-expression';
-import { type Jam, startJam, hearJam, writeJam } from '../studio-moves';
-import { type Cycle, cycleOf, recordOver, followScroll } from '../studio-view';
+import { type SessionQueued, playSession, play, recordInput, engineReady, watchDevice, meterChain } from '../music-engine';
+import { type PadKind, type MoveAt, AT_REST } from '../music-perform';
+import { lastPhrase, PHRASE_GAP_BARS, capturedClip } from '../music-capture';
+import { type SessionTake, recordsIntoSlots, recordsAudio, startSessionTake, takeNote, finishSessionTake, sessionRecordTarget, recordsNotes } from '../music-session-record';
+import { withPlayed } from '../music-played-expression';
+import { type Jam, startJam, hearJam, writeJam } from '../music-moves';
+import { type Cycle, cycleOf, recordOver, followScroll } from '../music-view';
 import { apartId } from '../../../common/basics/apart-id';
 import { HEAD_W } from './parts';
 import type { WithSongChanges } from './useSongChanges';

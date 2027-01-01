@@ -1,14 +1,14 @@
 /** Samples, presets and plugins put on a track, by a press or a drop. */
 import { barBeats, type Song, freshTrackId, nextColour, newEffect, freshEffectId } from '../song-format';
 import type { DragEvent as ReactDragEvent } from 'react';
-import { loadPeaks } from '../studio-wave';
-import { sampleName, withFile } from '../StudioSample';
-import { takeClip } from '../studio-engine';
-import { dropLibraryItem, putInstrument, DEVICE_DRAG, LIBRARY_DRAG, libraryItem, readDeviceDrag, moveDevice } from '../studio-device-drops';
-import type { LibraryItem } from '../studio-library';
-import { makeClipOf, type MakeArrange, putPart, putRework } from '../studio-make';
-import { recordOver } from '../studio-view';
-import { type FoundPlugin, isInstrument, newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument, PLUGIN_DRAG, draggedPlugin } from '../StudioPlugin';
+import { loadPeaks } from '../music-wave';
+import { sampleName, withFile } from '../MusicSample';
+import { takeClip } from '../music-engine';
+import { dropLibraryItem, putInstrument, DEVICE_DRAG, LIBRARY_DRAG, libraryItem, readDeviceDrag, moveDevice } from '../music-device-drops';
+import type { LibraryItem } from '../music-library';
+import { makeClipOf, type MakeArrange, putPart, putRework } from '../music-make';
+import { recordOver } from '../music-view';
+import { type FoundPlugin, isInstrument, newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument, PLUGIN_DRAG, draggedPlugin } from '../MusicPlugin';
 import { apartId } from '../../../common/basics/apart-id';
 import type { WithLaneActions } from './laneActions';
 

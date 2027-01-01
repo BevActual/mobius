@@ -316,7 +316,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .slider { display: flex; align-items: center; gap: 12px; width: 100%; }
 .slider input { flex: 1; accent-color: var(--accent); }
 .slider output { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
-/* Shared with other apps (Canvas, Views, Research, Database, Skills, Terminal): a panel title, a hint, a review bar, a zoom readout. Design styles its own in design.css. */
+/* Shared with other apps (Whiteboard, Views, Research, Database, Store, Terminal): a panel title, a hint, a review bar, a zoom readout. Design styles its own in design.css. */
 .design-zoom { min-width: 44px; text-align: center; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .design-panel-title { padding: 4px 6px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .design-review { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: var(--radius-panel); border: 1px dashed color-mix(in srgb, var(--mobius) 45%, var(--line)); background: var(--bg); box-shadow: var(--shadow-2); font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
@@ -1605,7 +1605,7 @@ path.canvas-sketch { fill: none; }
 /* Studio: transport, tracks laid out by bar, and the chosen track's notes as a piano roll. */
 .stage .studio-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .studio-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
-/* Music (marked): the rest of Music's look is in studio.css. */
+/* Music (marked): the rest of Music's look is in music.css. */
 
 /* Earlier turns' changes, under the review strip. */
 .turn-history { margin: 4px 0 0; }
@@ -2177,7 +2177,7 @@ path.canvas-sketch { fill: none; }
 
 /* Search: each result and each scope wears the icon of the app that keeps it; the field has one focus ring. */
 
-/* The Agent home: the greeting takes the message box's width, centred with it. The desk's own styles are in desk.css. */
+/* The Agent home: the greeting takes the message box's width, centred with it. The desk's own styles are in home.css. */
 .chat.full[data-empty] .empty { width: 100%; padding: 0; }
 
 /* ---- Floating surfaces ------------------------------------------------------------------------------------------------

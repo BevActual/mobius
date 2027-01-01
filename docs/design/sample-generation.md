@@ -91,8 +91,8 @@ WebGPU-only today, so the GGML route is the one to build on.
    `audio` (`sound_loop.rs` `rework`, bridge `music.reworkClip`). The whole sound comes back and is kept in
    `Samples/Made` as "<name> repainted" or "<name> extended"; the clip plays it, longer by what was added, up to the
    next clip. Everything Make puts in the arrangement is dashed with Keep and Discard until one is chosen
-   (`studio-make.ts`). A looped clip is not reworked.
-6. **Whole songs with singing** (`song_make.rs`, `bridge/songs.rs`; `StudioSung.tsx`, `song-made.ts`). On this computer
+   (`music-make.ts`). A looped clip is not reworked.
+6. **Whole songs with singing** (`song_make.rs`, `bridge/songs.rs`; `MusicSung.tsx`, `song-made.ts`). On this computer
    the same `ace-server` makes them: `/lm` with the words as `lyrics`, or empty for the planner to write them, and only
    the tempo, key, time and length that were asked for. A connected service can make them for money: Lyria 4 through
    OpenRouter (streamed chat completions with sound out) or Google Gemini (a background interaction). The WAV is saved

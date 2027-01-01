@@ -1,9 +1,9 @@
 // Sizes, choices and small pieces that several parts of Music's editor use.
-import { type ExportFormat, EXPORT_FORMAT, EXPORT_FORMATS } from '../studio-export';
+import { type ExportFormat, EXPORT_FORMAT, EXPORT_FORMATS } from '../music-export';
 import { type Instrument, type ExpressionName, type SongNote, CLIP_BARS, DRUMS, SIGNATURE_UNITS, KEYS, FOLLOW_ACTIONS, FOLLOW_NAMES } from '../song-format';
 import { type TransformId, type TransformSettings, runTransform, type ArpStyle } from '../../notes/note-transform';
-import { loadTransformSettings } from '../StudioTransform';
-import { GRIDS, type Picked } from '../studio-view';
+import { loadTransformSettings } from '../MusicTransform';
+import { GRIDS, type Picked } from '../music-view';
 import type { MenuEntry } from '../../../ui';
 
 
@@ -74,7 +74,7 @@ export const ICONS = {
 
 /**
  * The notes editor's Transform menu, Quantize first: each row changes the picked notes, or all of them when none are
- * picked, with the settings last set in the Transform panel (StudioTransform.tsx), which the last row opens.
+ * picked, with the settings last set in the Transform panel (MusicTransform.tsx), which the last row opens.
  */
 export function transformEntries(drums: boolean, apply: (fn: (n: SongNote[], picked: ReadonlySet<number>) => { notes: SongNote[]; picked: Set<number> }) => void, grid: number, span: number, key: string, edges: readonly number[], openPanel: () => void): MenuEntry[] {
   const place = { grid, total: span, key, drums, edges };

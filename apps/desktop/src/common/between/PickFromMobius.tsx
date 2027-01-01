@@ -6,7 +6,7 @@ import { goesAs, MOST_BYTES, offered, workbookOf, workspaceFile, type Accept } f
 import { shownName } from '../library/files-view';
 import { appName } from '../../apps';
 import { ownerOf } from '../../review/review-view';
-import { agoLabel } from '../time/desk-view';
+import { agoLabel } from '../time/home-view';
 import './pick-from-mobius.css';
 
 /** What an app asks for: anything or only pictures, one or several, and the most each may weigh. */

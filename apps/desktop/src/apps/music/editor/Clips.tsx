@@ -1,7 +1,7 @@
 // A track's clips in Arrange, and the takes under them.
 import { type Track, type Take, type ArrangeClip, playedNotes, BEATS_PER_BAR, firstPass } from '../song-format';
 import { useState } from 'react';
-import { ClipWave } from '../studio-wave';
+import { ClipWave } from '../music-wave';
 import { fileName } from './parts';
 
 /** How a clip opens is said on it until the person has opened clips a few times; after that the tip only gets in the way. */

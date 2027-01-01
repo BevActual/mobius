@@ -1,9 +1,9 @@
 /** Drawing, moving and stretching notes in the notes editor, and how hard each is played. */
 import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { previewOn } from '../studio-engine';
+import { previewOn } from '../music-engine';
 import { runTransform } from '../../notes/note-transform';
-import { loadTransformSettings } from '../StudioTransform';
-import { removeNotes, stretchNotes, notesIn, addNote, snap, moveNotes, duplicateNotes, pasteNotes, splitNotes, joinNotes, nudgeVelocity } from '../studio-view';
+import { loadTransformSettings } from '../MusicTransform';
+import { removeNotes, stretchNotes, notesIn, addNote, snap, moveNotes, duplicateNotes, pasteNotes, splitNotes, joinNotes, nudgeVelocity } from '../music-view';
 import { type Gesture, VEL_H } from './parts';
 import type { WithTrackMenus } from './trackMenus';
 

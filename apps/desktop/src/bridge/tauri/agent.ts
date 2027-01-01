@@ -8,7 +8,7 @@ export function agentCalls(): AgentBridge {
   const lastTurn = coalesced((conversation: string) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })));
   // So are a turn's steps and the list of turns (the panel's step Undo, every review bar's ask, the review strip): each
   // read snapshots the workspace under the host's checkpoint lock, so a pile of them held the next turn's own checkpoint
-  // back for 13 s on a slow runner (studio.spec's demo ask, docs/developers/testing.md).
+  // back for 13 s on a slow runner (music.spec's demo ask, docs/developers/testing.md).
   const steps = coalesced((conversation: string) => call('changes', 'steps', [conversation], () => ({ ok: true as const, steps: [] })));
   const turns = coalesced((conversation: string) => call('changes', 'turns', [conversation], () => ({ ok: true as const, turns: [] })));
   return {

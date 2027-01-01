@@ -1,11 +1,11 @@
 /** Exports, templates, and finishing a song. */
-import { EXPORT_FORMATS, EXPORT_FORMAT } from '../studio-export';
+import { EXPORT_FORMATS, EXPORT_FORMAT } from '../music-export';
 import { parseSong, writeSong } from '../song-format';
-import { MAX_MIDI_BYTES, readMidiFile, addMidiTracks, songToMidi } from '../studio-midi-file';
-import { engineReady } from '../studio-engine';
-import { balanceParts, applyBalance, FINISHES, readyToFinish, FINISH_PEAK, FINISH_RELEASE, applyFinish, lufsText } from '../studio-mix';
-import { type SongSize, cannotBuild, buildSong, songBars } from '../studio-build';
-import { type OwnTemplate, OWN_TEMPLATES_KEY, saveOwnTemplate, applyOwnTemplate, applyTemplate, TEMPLATES } from '../studio-templates';
+import { MAX_MIDI_BYTES, readMidiFile, addMidiTracks, songToMidi } from '../music-midi-file';
+import { engineReady } from '../music-engine';
+import { balanceParts, applyBalance, FINISHES, readyToFinish, FINISH_PEAK, FINISH_RELEASE, applyFinish, lufsText } from '../music-mix';
+import { type SongSize, cannotBuild, buildSong, songBars } from '../music-build';
+import { type OwnTemplate, OWN_TEMPLATES_KEY, saveOwnTemplate, applyOwnTemplate, applyTemplate, TEMPLATES } from '../music-templates';
 import type { MenuEntry } from '../../../ui';
 import type { RenderStems } from './parts';
 import type { WithRecordingKeys } from './recordingKeys';

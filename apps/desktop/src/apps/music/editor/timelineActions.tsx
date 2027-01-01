@@ -1,9 +1,9 @@
 /** The ruler above the song: the loop, places marked in it, and its sections. */
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { sectionsOf, deleteSection, moveSection, sectionName, copySection, addSection } from '../studio-sections';
-import { pasteTime, copyTime, type TimePiece, cutTime, insertSilence, deleteTime, duplicateTime } from '../studio-time';
-import { addLocator, previousLocator, nextLocator, renameLocator, loopToNext, removeLocator } from '../studio-locators';
-import { cycleOf } from '../studio-view';
+import { sectionsOf, deleteSection, moveSection, sectionName, copySection, addSection } from '../music-sections';
+import { pasteTime, copyTime, type TimePiece, cutTime, insertSilence, deleteTime, duplicateTime } from '../music-time';
+import { addLocator, previousLocator, nextLocator, renameLocator, loopToNext, removeLocator } from '../music-locators';
+import { cycleOf } from '../music-view';
 import type { WithTrackActions } from './trackActions';
 import type { Later } from './later';
 
@@ -75,7 +75,7 @@ export function timelineActions(w: WithTrackActions, later: Later) {
     const to = back ? previousLocator(song.locators, beat, playing) : nextLocator(song.locators, beat);
     if (to) jumpTo(to.beat);
   };
-  // Its sections run from one named place to the next (studio-sections.ts).
+  // Its sections run from one named place to the next (music-sections.ts).
   const sections = sectionsOf(song);
   const sectionAt = Math.max(0, sections.findLastIndex((x) => x.from <= beat + 1e-6));
   const goToSection = (i: number) => {

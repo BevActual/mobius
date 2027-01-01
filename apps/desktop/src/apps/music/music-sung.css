@@ -1,0 +1,24 @@
+/* A whole song made from words (MusicSung.tsx): the form in Make, the card's additions, and the words at the right. */
+.studio-song-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.studio-song-form label { display: grid; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+.studio-song-form textarea, .studio-words textarea { box-sizing: border-box; width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.45; resize: none; field-sizing: content; max-height: 16lh; }
+.studio-song-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h); font-size: var(--fs-md); color: var(--ink); }
+.studio-song-row > span:first-child { flex: none; }
+.studio-song-form > .ui-button { justify-content: center; }
+.studio-song-card { width: min(470px, 100%); }
+.studio-song-split { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--body); font-size: var(--fs-sm); }
+.studio-song-split p { flex: 1 1 200px; line-height: 1.4; }
+.studio-song-split progress { width: 100%; }
+.studio-words { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); }
+.studio-words section { padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); border-left: 4px solid transparent; }
+.studio-words section[aria-current] { border-left-color: var(--c-pink); background: color-mix(in srgb, var(--c-pink) 14%, transparent); }
+.studio-words header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.studio-words header button { padding: 0; border: 0; background: none; font-size: var(--fs-sm); color: var(--muted); }
+.studio-words header button:hover { color: var(--ink); }
+.studio-words-change { opacity: 0; }
+.studio-words section:hover .studio-words-change, .studio-words section:focus-within .studio-words-change, .studio-words section[aria-current] .studio-words-change { opacity: 1; }
+.studio-words section > p { margin: 0; white-space: pre-line; color: var(--ink); font-size: var(--fs-md); line-height: 1.7; }
+.studio-words form { display: grid; gap: var(--sp-2); }
+.studio-words form p { margin: 0; color: var(--body); font-size: var(--fs-sm); line-height: 1.4; }
+.studio-words form > div:last-child { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+@media (hover: none) { .studio-words-change { opacity: 1; } }

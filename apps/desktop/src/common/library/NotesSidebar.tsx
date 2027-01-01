@@ -242,7 +242,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     const date = made ? createdOf(pg) : pg.modified;
     const when = relativeTime(date, Math.max(now, date));
     // The title with its date at the end (as Mail dates a message: "9:02" today, "Tue", "3 Nov"). Notes adds one grey
-    // line of how it starts, so every note is one height; other apps (Design, Canvas, Research) are one line unless
+    // line of how it starts, so every note is one height; other apps (Design, Whiteboard, Research) are one line unless
     // there is a notebook or a start to show.
     const notesRow = words === NOTES_WORDS;
     const second = [where, pg.from ? cap(pg.from.words.item) : pg.preview].filter(Boolean).join(' · ');
@@ -383,7 +383,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
             </SidebarSection>
           ))}
           {inside}
-          {/* Design, Canvas and Research: New folder waits until there is something to put in one. Notes keeps New
+          {/* Design, Whiteboard and Research: New folder waits until there is something to put in one. Notes keeps New
               notebook, where making a notebook first is a common start. */}
           {!naming && (words === NOTES_WORDS || notes.notebooks.some((nb) => nb.pages.length > 0)) && (
             // An action, not a folder: muted, with + in the leading slot, so it never reads as a folder called New folder.

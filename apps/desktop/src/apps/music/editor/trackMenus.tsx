@@ -1,13 +1,13 @@
 /** A track's menus and its row, frozen tracks, and what each changed track says. */
-import { flattenTrack } from '../studio-clip-edit';
+import { flattenTrack } from '../music-clip-edit';
 import { type Track, trackNotes, type GroupTrack, heard as isHeard, meterOf } from '../song-format';
 import type { CSSProperties } from 'react';
-import { addTake } from '../studio-takes';
-import { soundInputs, chooseInput, engineReady } from '../studio-engine';
-import { leaveGroup, tracksIn, soloInside } from '../studio-groups';
-import { clipsOf, notesDiffer, soundChanges, position } from '../studio-view';
-import { tempoChanges, secondsAt } from '../studio-tempo';
-import { reEnable } from '../studio-auto';
+import { addTake } from '../music-takes';
+import { soundInputs, chooseInput, engineReady } from '../music-engine';
+import { leaveGroup, tracksIn, soloInside } from '../music-groups';
+import { clipsOf, notesDiffer, soundChanges, position } from '../music-view';
+import { tempoChanges, secondsAt } from '../music-tempo';
+import { reEnable } from '../music-auto';
 import type { FreezeTrack } from './parts';
 import type { WithTimelineActions } from './timelineActions';
 

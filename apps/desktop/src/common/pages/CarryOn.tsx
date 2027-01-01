@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { agoLabel } from '../time/desk-view';
+import { agoLabel } from '../time/home-view';
 import { isTemplate } from './docs-view';
 import { isLockedNote } from '../library/note-lock';
 import { Starts, PagePreview, type Start } from '../library/StartChoices';

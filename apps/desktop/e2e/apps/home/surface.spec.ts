@@ -338,7 +338,7 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   await ability.click({ timeout: 15_000 });
   // Its row is gone to its chat, where the Ability waits for Keep.
   await expect(shell().getByRole('region', { name: 'Agent conversation' })).toContainText('as an Ability');
-  // Back on the Desk (a new chat), the job it came from still offers nothing.
+  // Back on Home (a new chat), the job it came from still offers nothing.
   await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
   await expect(ability).toHaveCount(0);
   await expect(inbox.getByRole('button', { name: /^Open Fix the tap/ })).toBeVisible();
