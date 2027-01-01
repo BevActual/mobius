@@ -32,19 +32,25 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
+/** Stands in for the shell: what the page asks of it for the Desk over the screen is kept. `cut`: when the cards it is told can be seen. */
+async function standIn(cut: () => Promise<void> = () => Promise.resolve()): Promise<{ method: string; args: unknown[] }[]> {
+  const asked: { method: string; args: unknown[] }[] = [];
+  await mobius!.shell.route(/\/bridge\?t=/, async (route) => {
+    const call = route.request().postDataJSON() as { namespace: string; method: string; args: unknown[] };
+    if (call.namespace !== 'deskOver') return route.fallback();
+    asked.push(call);
+    if (call.method === 'cards') await cut();
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: null }) });
+  });
+  return asked;
+}
+const emit = (event: string, payload: unknown) => mobius!.shell.evaluate(([e, p]) => (window as unknown as { __mobiusEmit: (event: unknown, payload: unknown) => void }).__mobiusEmit(e, p), [event, payload] as const);
+
 test('what is pressed on the Desk over a program is done in Mobius, and a question goes to the floating Mobius', async () => {
   mobius = await launch(fixture.origin + '/', { userData, desk: true, stored: { 'mobius.home.view': 'Views/Widgets.json' } });
   const { shell } = mobius;
   await resizeWindow(mobius.app, 1440, 900);
-  // What the page asks of the shell for the Desk over the screen is kept here in its place.
-  const asked: { method: string; args: unknown[] }[] = [];
-  await shell.route(/\/bridge\?t=/, async (route) => {
-    const call = route.request().postDataJSON() as { namespace: string; method: string; args: unknown[] };
-    if (call.namespace !== 'deskOver') return route.fallback();
-    asked.push(call);
-    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: null }) });
-  });
-  const emit = (event: string, payload: unknown) => shell.evaluate(([e, p]) => (window as unknown as { __mobiusEmit: (event: unknown, payload: unknown) => void }).__mobiusEmit(e, p), [event, payload] as const);
+  const asked = await standIn();
   type Sent = { due: { key: string; title: string }[]; widgets: { title: string }[]; undo: unknown };
   const sent = () => asked.filter((c) => c.method === 'send').at(-1)?.args[0] as Sent | undefined;
 
@@ -66,13 +72,15 @@ test('what is pressed on the Desk over a program is done in Mobius, and a questi
   await expect(over.getByRole('region', { name: 'Needs you' })).toBeVisible();
   // The window is cut to its cards, and every one of them is on the screen.
   const cards = () => (asked.filter((c) => c.method === 'cards').at(-1)?.args[0] ?? []) as number[][];
-  await expect.poll(() => cards().length).toBe(6);
+  await expect.poll(() => cards().length).toBe(7);
   for (const [x, y, w, h] of cards()) expect(x! >= 0 && y! >= 0 && x! + w! <= 1440 && y! + h! <= 900, JSON.stringify(cards())).toBe(true);
   if (process.env.MOBIUS_SCREENS) for (const colorScheme of ['light', 'dark'] as const) {
     await shell.emulateMedia({ colorScheme });
     await shell.waitForTimeout(500);
     await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `desk-over-${colorScheme}.png`), omitBackground: true });
   }
+  // Its cards take a press half a second after they can be seen (the test below).
+  await shell.waitForTimeout(700);
   await over.getByRole('button', { name: 'Complete Film cut' }).click();
   await over.getByRole('checkbox', { name: 'Charge the camera' }).click();
   await expect.poll(() => asked.filter((c) => c.method === 'press').length).toBe(2);
@@ -97,4 +105,44 @@ test('what is pressed on the Desk over a program is done in Mobius, and a questi
   await expect.poll(() => fs.readFileSync(at('tasks/Launch.md'), 'utf8')).toContain('- [x] Film cut');
   await expect.poll(() => sent()?.due.length).toBe(0);
   await emit('mobius:desk-over-open', false);
+});
+
+test('a hand that was clicking when the cards came up allows nothing, nor when another row takes the place of one', async () => {
+  mobius = await launch(fixture.origin + '/', { userData, desk: true });
+  const { shell } = mobius;
+  await resizeWindow(mobius.app, 1440, 900);
+  let show = () => undefined as void, seen = Promise.resolve();
+  const unseen = () => { seen = new Promise((go) => { show = go; }); };
+  const asked = await standIn(() => seen);
+  const presses = () => asked.filter((c) => c.method === 'press').map((c) => (c.args[0] as { key: string }).key);
+  const allow = (key: string, title: string) => ({ needs: [{ key, app: 'agent', title, line: 'In Files', verb: 'Allow', here: true }], more: 0, events: [], due: [], widgets: [], tasks: {}, busy: [], undo: null, keys: 'Alt+Home' });
+  await shell.goto(`${LOCAL_URL}?view=desk-over`);
+  await expect(shell.getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeFocused();
+  for (const [key, title] of [['one', 'Save 12 invoices'], ['two', 'Delete 12 invoices']] as const) {
+    unseen();
+    const before = presses().length;
+    await emit('mobius:desk-over-data', allow(key, title));
+    const button = shell.getByRole('button', { name: `Allow: ${title}` });
+    const { x, y, width, height } = (await button.boundingBox())!;
+    const click = () => shell.mouse.click(x + width / 2, y + height / 2);
+    await click();
+    await shell.waitForTimeout(700);
+    await click();
+    expect(presses().length, 'not on the screen yet').toBe(before);
+    const from = Date.now();
+    show();
+    while (presses().length === before && Date.now() - from < 10_000) await click();
+    expect(Date.now() - from, 'half a second after it can be seen').toBeGreaterThanOrEqual(500);
+    expect(presses().at(-1)).toBe(key);
+  }
+  // Opened again, the same row takes no press until it can be seen again.
+  unseen();
+  const before = presses().length;
+  await emit('mobius:desk-over-shown', null);
+  await shell.getByRole('button', { name: 'Allow: Delete 12 invoices' }).click();
+  expect(presses().length).toBe(before);
+  // The keys mean what they press.
+  await shell.getByRole('button', { name: 'Allow: Delete 12 invoices' }).press('Enter');
+  await expect.poll(() => presses().length).toBe(before + 1);
+  show();
 });

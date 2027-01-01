@@ -74,7 +74,7 @@ function useCards(root: React.RefObject<HTMLElement | null>): (then: () => void)
 }
 
 /** What lies where: when it changes, something else is under the pointer. A tick or the minutes of an event don't. */
-const layoutOf = (d: OverData | null) => d && JSON.stringify([d.needs.map((n) => [n.key, saidOf(n)]), d.events.map((e) => e.key), d.due.map((t) => [t.key, saidOf(t)]), d.widgets.map(({ tile }) => [tile.id, tile.card?.rows.map((r) => r.text), tile.card?.buttons]), d.undo?.text]);
+const layoutOf = (d: OverData | null) => d && JSON.stringify([d.needs.map((n) => [n.key, saidOf(n)]), d.events.map((e) => e.key), d.due.map((t) => [t.key, saidOf(t)]), d.widgets.map(({ tile }) => [tile.id, tile.card?.rows?.map((r) => r.text), tile.card?.buttons]), d.undo?.text]);
 
 /** Takes no press of the mouse from when the Desk opens, or a row takes another's place, until SETTLES after it shows. */
 function useHeld(tellCards: (then: () => void) => void, opened: number, layout: string | null) {

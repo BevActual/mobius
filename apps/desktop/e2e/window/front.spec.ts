@@ -154,6 +154,8 @@ test('the Desk comes over the program you are in, and Escape or a press beside i
       await expect(page.getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeFocused();
       await expect.poll(over).toEqual({ visible: true, front: true });
       expect((await windowsOnScreen(mobius.app))['desk-over-dim']?.visible).toBe(true);
+      // A press in the first half second was meant for the program.
+      await new Promise((next) => setTimeout(next, 700));
       leave();
       await expect.poll(async () => (await over())!.visible).toBe(false);
       expect((await windowsOnScreen(mobius.app))['desk-over-dim']?.visible).toBe(false);

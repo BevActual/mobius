@@ -31,9 +31,12 @@ const UNLOAD_AFTER: Duration = Duration::from_secs(5 * 60);
 static ON: AtomicBool = AtomicBool::new(false);
 /// Counts the times it was opened or put away, so a wait begun before the last of them ends nothing.
 static TURN: AtomicU64 = AtomicU64::new(0);
-/// When it was opened: a press that soon after was meant for the program, and doesn't put it away.
-static OPENED: Mutex<Option<Instant>> = Mutex::new(None);
+/// When it was opened, and when its cards could first be seen: a press before that, or just after, was meant for the
+/// program, and doesn't put it away.
+static OPENED: Mutex<Option<(Instant, Option<Instant>)>> = Mutex::new(None);
 const SETTLES: Duration = Duration::from_millis(500);
+/// A page that shows nothing for this long can be put away all the same.
+const COMES: Duration = Duration::from_secs(3);
 /// What the main window sent last, for a page that is only now being made.
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
 
@@ -83,7 +86,7 @@ pub fn open(app: &App) -> Result<Value, Value> {
         let _ = window.set_size(PhysicalSize::new(screen.size.width, screen.size.height));
     }
     ON.store(true, Ordering::SeqCst);
-    *OPENED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+    *OPENED.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), None));
     // Nothing of it shows until its page says where its cards are, each time: an empty page would cover the program, and
     // the cards of last time could be pressed before the page knows it is open.
     cut(&desk, &[]);
@@ -177,7 +180,7 @@ fn goes_behind(app: &App, window: &Window) {
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(50));
                 let is = |label: &str| app.window(label).is_some_and(|w| front::is(&w));
-                let early = OPENED.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|at| at.elapsed() < SETTLES + Duration::from_millis(50));
+                let early = OPENED.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|(opened, seen)| seen.map_or(opened.elapsed() < COMES, |at| at.elapsed() < SETTLES + Duration::from_millis(50)));
                 if is(DIM) && early {
                     if let Some(desk) = app.window(LABEL) {
                         crate::float::forward(&app, &desk);
@@ -269,6 +272,11 @@ pub fn call(app: &App, label: &str, method: &str, args: &[Value]) -> Result<Valu
             let Some(cards) = cards_of(arg(0)) else { return Err(invalid("Not cards.")) };
             if let Some(window) = app.window(LABEL) {
                 cut(&window, &cards);
+            }
+            if !cards.is_empty()
+                && let Some((_, seen)) = OPENED.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+            {
+                seen.get_or_insert_with(Instant::now);
             }
             Ok(Value::Null)
         }
