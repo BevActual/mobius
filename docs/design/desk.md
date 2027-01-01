@@ -46,6 +46,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   list under the name. A photo looked at is not the space's until it is changed, pinned or put there, as with a note.
   A thing given another name or moved stays in its spaces.
   An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
+- **A list of tasks is a space's** when it is the space's own list or among the things it holds (`listsOf`): what is due
+  in it is on that space's Desk as well as on the whole one.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming

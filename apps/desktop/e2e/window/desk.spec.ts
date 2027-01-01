@@ -1343,6 +1343,26 @@ test('the window’s own buttons answer the first press with a dialog or Ctrl+K 
   await expect(shell().locator('html')).toHaveAttribute('data-top-edge', '');
 });
 
+test('a task due today is on the Desk of the space that holds its list, as on the whole Desk', async () => {
+  const today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  put('tasks/Beds.md', `# Beds\n\n- [ ] Order the slats (due ${day})\n`);
+  await start();
+  await shell().evaluate(async () => {
+    const made = await window.mobius.projects!.create('Alder Cafe');
+    if ('id' in made) await window.mobius.projects!.addItem!(made.id, 'tasks', JSON.stringify({ app: 'tasks', list: 'Beds' }), 'Beds');
+  });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await expect(desk().getByRole('region', { name: 'Today' })).toContainText('Order the slats');
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+  await desk().getByRole('radio', { name: 'Overview' }).click();
+  await expect(desk().getByRole('region', { name: 'Coming up' })).toContainText('Order the slats');
+  await shot('due-in-space');
+  await desk().getByRole('button', { name: 'Complete Order the slats' }).click();
+  await expect(desk().getByRole('region', { name: 'Coming up' })).not.toContainText('Order the slats');
+});
+
 test('a change waits on its card and in its app after its thread is put away, and once kept it is gone from both', async () => {
   put('tasks/Round 1.md', '# Round 1\n\n- [ ] Track findings\n- [ ] Count them\n');
   put('docs/Documents/Plan files/Frame 1.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#7480ff"/></svg>');

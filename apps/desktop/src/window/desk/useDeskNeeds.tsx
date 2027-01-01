@@ -3,6 +3,7 @@ import { MAIN_BOT_ID, botOfConversation, isNotesFailure, type AgentWaiting, type
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { appOf } from '../../things';
+import { listsOf } from '../../common/work/projects-view';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { describeAction } from '../../common/work/actions';
 import { memoryPage } from '../../common/work/Projects';
@@ -125,7 +126,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   // ---- The inbox: mail to answer, invitations, updates due, suggested changes; tasks due go under Today.
   const { inbox } = w;
   const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting.filter((c) => !learnedIn(c.page)), learned: learnedMemory, mail: inbox, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
-  const spaceOf = (i: InboxItem) => (i.project ?? (i.task ? projects.list.find((p) => p.list === i.task!.list)?.id : undefined)) ?? null;
+  // A task is its list's: of the space whose list it is, or that holds it among its things, this one first.
+  const taskIn = (list: string) => { const its = projects.list.filter((p) => listsOf(p).includes(list)); return (its.find((p) => p.id === space) ?? its.find((p) => p.list === list) ?? its[0])?.id; };
+  const spaceOf = (i: InboxItem) => i.project ?? (i.task && taskIn(i.task.list)) ?? null;
   const foresight = !space && preferences.value.foresight === 'on';
   const answered = new Set(foresight ? ready.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])) : []);
   const { shown, later } = sortInbox(items.filter((i) => ours(spaceOf(i)) && !answered.has(i.key)), kept.kept, kept.now);
