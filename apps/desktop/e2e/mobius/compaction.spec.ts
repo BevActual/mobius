@@ -31,13 +31,15 @@ test('when the model says the conversation is too long, earlier messages are sum
   ]);
   mobius = await launch(fixture.origin + '/', { openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
-  await say('First question');
+  // A few lines would not be summed up: it would save nothing.
+  const first = `First question ${'and a little more of it '.repeat(300)}`.trim();
+  await say(first);
   await expect(log().locator('.msg.assistant')).toHaveText('First answer.');
   await say('Second question');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Second answer.');
   await expect(log()).toContainText('Earlier messages were summarized to make room for the model.');
   // Everything stays on screen, and the summary itself is never shown as an answer.
-  await expect(log().locator('.msg.user')).toHaveText(['First question', 'Second question']);
+  await expect(log().locator('.msg.user')).toHaveText([first, 'Second question']);
   await expect(log()).not.toContainText('SECRET-SUMMARY-TEXT');
   // The summary request offered no tools; the retried request carried the summary.
   expect(model.requests).toHaveLength(4);
