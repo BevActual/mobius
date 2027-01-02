@@ -87,14 +87,14 @@ export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip 
 }
 
 export function MusicCapsule({ w }: { w: WithEditorPanels }) {
-  const { song, beat, view, playing, playOrStop, stopOrRewind, seek, pos, full, click, setClick, loop, setLoop, counts, setCounts, tempoField, meterField, keyField, tapTempo, speedAsked, setSpeedAsked } = w;
+  const { song, beat, view, playing, playOrStop, stopOrRewind, seek, pos, full, click, setClick, loop, setLoop, counts, setCounts, tempoField, meterField, keyField, tapTempo, speedAsked, setSpeedAsked, page } = w;
   const record = recording(w), capture = capturing(w), floating = capsuleFloats(w);
   const tempo = Math.round(view === 'arrange' ? tempoAt(song, beat) : song.tempo);
   const meter = meterOf(song).join('/');
   return (
     <div className="studio-capsule" role="group" aria-label="Playing" data-floating={floating || undefined}>
       <IconButton label="To the start" title="To the start" icon={ICON.start} onClick={() => { if (view === 'session') stopOrRewind(); else seek(0); }} />
-      <button type="button" className="studio-capsule-play" aria-label={playing ? 'Pause' : 'Play'} title={`${playing ? 'Pause' : 'Play'} (Space)`} onPointerDown={(e) => e.preventDefault()} onClick={playOrStop}>{playing ? SONG_ICONS.pause : SONG_ICONS.play}</button>
+      <button type="button" className="studio-capsule-play" aria-label={playing ? 'Pause' : 'Play'} title={`${playing ? 'Pause' : 'Play'} (Space)`} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { if (e.detail) page.current?.focus({ preventScroll: true }); playOrStop(); }}>{playing ? SONG_ICONS.pause : SONG_ICONS.play}</button>
       <IconButton className="studio-capsule-record" label="Record" title="Record (F9)" pressed={record.pressed} disabled={record.disabled} icon={SONG_ICONS.record} onClick={record.run!} />
       {!capture.disabled && !record.pressed && <IconButton label="Capture" title={capture.title} icon={SONG_ICONS.capture} onClick={capture.run!} />}
       <span className="studio-capsule-at" role="status" aria-label="Position" title={pos.time}>{pos.bars.split('.').slice(0, 2).join('.')}</span>
