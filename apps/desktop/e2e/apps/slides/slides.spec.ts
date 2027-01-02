@@ -966,6 +966,8 @@ test('a drawing (SVG) on a slide shows when its deck is opened, and goes to Powe
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   await expect.poll(() => page().locator('.slides-canvas img.slide-picture').evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
+  // Twice as wide as tall, as a diagram is: whole beside the words, where the 4:3 place would cut its ends off.
+  await expect.poll(() => page().locator('.slides-canvas img.slide-picture').evaluate((e: HTMLImageElement) => Math.round((e.clientWidth / e.clientHeight) * 10))).toBe(20);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-svg.png') });
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();

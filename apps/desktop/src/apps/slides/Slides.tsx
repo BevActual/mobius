@@ -164,10 +164,11 @@ function isCutOut(img: HTMLImageElement): boolean {
   const { data } = ctx.getImageData(0, 0, 16, 16);
   return [0, 15, 240, 255].filter((i) => data[i * 4 + 3]! < 40).length >= 2;
 }
-/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. */
+/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. So does one twice as wide as it is tall, such as a diagram, beside the slide's words (pptx.rs does the same). */
 function SlidePicture({ src }: { src: string }) {
   const [cut, setCut] = useState(false);
-  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} onLoad={(e) => setCut(isCutOut(e.currentTarget))} />;
+  const [wide, setWide] = useState(false);
+  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} data-wide={wide || undefined} onLoad={({ currentTarget: img }) => { setCut(isCutOut(img)); setWide(img.naturalWidth >= img.naturalHeight * 2); }} />;
 }
 
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
