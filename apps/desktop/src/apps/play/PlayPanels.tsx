@@ -3,16 +3,18 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, TextField, ValueRow, type MenuEntry } from '../../ui';
 import { canDrive } from './play-drive';
 import { KEYS, canOf } from './play-fight';
-import { keyName, AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, partsOf, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
+import { surfaceOf } from './play-surfaces';
+import { keyName, AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 
 const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
 
 /** A kind's own colour, to know it by in a list: that of its largest part. */
 export function colourOf(g: Game, kind: string): string | null {
-  const parts = (g.kinds.get(kind)?.look?.objects ?? []) as { material?: { colour?: string }; scale?: V3 }[];
+  const parts = (g.kinds.get(kind)?.look?.objects ?? []) as { material?: { colour?: string; made_of?: string }; scale?: V3 }[];
   const size = (o: (typeof parts)[number]) => (o.scale ?? [1, 1, 1]).reduce((a, b) => a * Math.max(b, 0.01), 1);
-  return [...parts].sort((a, b) => size(b) - size(a)).find((o) => o.material?.colour)?.material?.colour ?? null;
+  const largest = [...parts].sort((a, b) => size(b) - size(a)).find((o) => o.material?.colour || o.material?.made_of)?.material;
+  return surfaceOf(largest?.made_of)?.colour ?? largest?.colour ?? null;
 }
 
 /** What is in the game: who you play, what the rules are about, and the rest of the world. */
@@ -148,33 +150,6 @@ export function PlaceRows({ game: g, thing: t, onSet }: { game: Game; thing: Thi
       {!flat && <>{turned(2, 'Turned')}{turned(1, 'Tilted ahead')}{turned(0, 'Tilted aside')}</>}
       <div className="play-group"><h3>Where it stands</h3>{spot(0, 'Across')}{!flat && spot(1, 'Along')}{spot(2, 'Height')}</div>
     </>
-  );
-}
-
-/** A picture that repeats over each part of a kind: bricks on a wall, sand on the ground. */
-export function Surfaces({ game: g, kind, files, onPaper, onColour, onPicture }: { game: Game; kind: string; /** A part has another color. */ onColour: (part: string, colour: string) => void; /** The pictures the game has. */ files: readonly string[]; onPaper: (part: string, to: { picture?: string | null; across?: number }) => void; /** One from Mobius or this computer is chosen for it. */ onPicture: (part: string, from: 'mobius' | 'computer') => void }) {
-  const parts = partsOf(g, kind).slice(0, 8);
-  if (!parts.length) return null;
-  const named = (path: string) => soundName(path.slice(path.lastIndexOf('/') + 1).replace(/\.[a-z]+$/i, ''));
-  return (
-    <div className="play-group play-surfaces">
-      <h3>What it is made of</h3>
-      {parts.map((p) => {
-        const name = p.name || nameOf(g, kind);
-        return (
-          <div key={p.name} className="play-surface">
-            <span>{name}</span>
-            {/* In a place of its own: an open menu puts more beside its button, which would push it to the next row. */}
-            <div>{!p.picture && <ColourOf label={`Color of ${name.toLowerCase()}`} value={p.colour} onSet={(c) => onColour(p.name, c)} />}<Menu label={`Picture on ${name.toLowerCase()}`} entries={[
-              ...files.filter((f) => f !== p.picture).map((f) => ({ label: named(f), run: () => onPaper(p.name, { picture: f }) })),
-              { label: 'A picture from Mobius…', run: () => onPicture(p.name, 'mobius'), separated: files.length > 0 }, { label: 'From this computer…', run: () => onPicture(p.name, 'computer') },
-              ...(p.picture ? [{ label: 'Plain color', run: () => onPaper(p.name, { picture: null }), separated: true }] : []),
-            ]} trigger={<button type="button" className="play-pick" aria-label={`Picture on ${name.toLowerCase()}: ${p.picture ? named(p.picture) : 'plain color'}`}>{p.picture ? named(p.picture) : 'Plain color'}</button>} /></div>
-            {p.picture && <Amount label="One is" value={p.across} min={0.1} max={20} step={0.1} scale="log" format={(v) => `${rounded(v)} m`} onSet={(v) => onPaper(p.name, { across: rounded(v) })} />}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 

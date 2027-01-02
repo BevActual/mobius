@@ -24,7 +24,8 @@ import { pictureFor, pictureHere } from './play-picture';
 import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
-import { GamePanel, InThisGame, RulesPanel, Surfaces, colourOf, type GamePart } from './PlayPanels';
+import { Surfaces } from './PlaySurfaces';
+import { GamePanel, InThisGame, RulesPanel, colourOf, type GamePart } from './PlayPanels';
 import { KindCard, ThingCard, type Part } from './PlayThing';
 import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
 import { CanPanel, FeelsPanel, HeartsPanel } from './PlayFight';
@@ -374,8 +375,10 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   chosenNow.current = { chosen, also };
   const gameNow = useRef(game);
   gameNow.current = game;
+  /** What is only looked at, on the thing itself, before it is taken. */
+  const [tried, setTried] = useState<Patch | null>(null), seen = useMemo(() => (texts && tried ? apply(texts, tried) : texts), [texts, tried]);
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, resting: away, covered: filled ? 0 : bar,
+    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, resting: away, covered: filled ? 0 : bar,
     hears: {
       chosen: (id, more) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); setAlso(t ? more : []); setKindShown(null); },
       placed: (all) => { const g = gameNow.current; if (g) change(placeAll(g, all)); },
@@ -569,7 +572,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   };
   const { layers, layer, setLayer, onDrawn, onGround, onLayer, newLayer, newDrawn } = usePlayDrawn({ path, title, game, texts, thing, latest, depths, away, openPaint, onLayers: (n) => setDepths({ layer: n }), onAdded: (made) => { setAsking(false); chooseMode('build'); setChosen(made); }, onSaid: setNote });
   const drawings = (kind: string) => game && texts && <Drawings game={game} data={data} kind={kind} onFrom={(move, from) => void onDrawn(kind, move, from)} onStrip={(move, to) => change(setStrip(texts, kind, move, to))} />;
-  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces game={game} kind={kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => change(paper(texts, kind, part, to))} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
+  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces key={kind} game={game} kind={kind} data={files.data} onTry={(part, to) => setTried(to && paper(texts, kind, part, to))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => { setTried(null); change(paper(texts, kind, part, to)); }} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
   /** What all of a kind look like and are, with what makes one of them another. */
   const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
     {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
@@ -597,7 +600,9 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (!root.current?.isConnected || e.defaultPrevented) return;
-      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
+      // Undo is the game's on a slider too, which has nothing of its own to undo.
+      const undoes = (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && (el as HTMLInputElement | null)?.type === 'range';
+      if (!undoes && el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
       if (el && el !== document.body && !root.current.contains(el) && !el.closest('.play-inspector, .play-list')) return;
       const k = e.key.toLowerCase(), does = (fn: () => void) => { e.preventDefault(); fn(); };
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {

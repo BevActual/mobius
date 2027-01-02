@@ -7,6 +7,7 @@
 //! squares/<x>_<y>.json  what stands in one square of the world
 //! flat.json             in a flat game: its painted ground, and what lies behind and before it
 //! rules.json            what happens when
+//! surfaces/<name>/      a surface of its own: colour, bumps and shine, a picture each (surfaces.rs)
 //! levels/<level>/       more places to go on to, each with a level.json and squares of its own
 //! models/ sounds/       what it looks and sounds like, made in 3D and Music
 //! ```
@@ -64,7 +65,7 @@ impl Files for Held {
 pub fn names(files: &dyn Files) -> Vec<String> {
     let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
     let levels = files.list("levels").into_iter().flat_map(|l| [format!("levels/{l}/level.json"), format!("levels/{l}/flat.json")].into_iter().chain(inside(format!("levels/{l}/squares"))));
-    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
+    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(files.list("surfaces").into_iter().flat_map(|s| inside(format!("surfaces/{s}")))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -517,11 +518,20 @@ pub struct Material {
     /// A picture that repeats over it, by its file in the game (`pictures/bricks.png`), in its own colours. `colour` is what it is
     /// without one.
     pub picture: Option<String>,
-    /// How many metres one picture covers before it comes again.
-    pub across: f64,
+    /// How many metres one picture covers before it comes again: 1, or what the surface was photographed at.
+    pub across: Option<f64>,
+    /// A surface it is made of, by its name (surfaces.rs): how it looks, how it catches the light and how rough it is, all
+    /// from pictures. It goes before `picture`, `metal` and `rough`.
+    pub made_of: Option<String>,
+    /// How deep that surface's bumps look and how much it shines, each 1 as it was photographed, up to 2; and a colour it is
+    /// tinted with.
+    pub bumps: f64, pub shine: f64, pub tint: Option<String>,
+}
+impl Material {
+    pub fn covers(&self) -> f64 { self.across.or_else(|| Some(crate::surfaces::named(self.made_of.as_deref()?)?.across)).unwrap_or(1.0).max(0.01) }
 }
 impl Default for Material {
-    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0, picture: None, across: 1.0 } }
+    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0, picture: None, across: None, made_of: None, bumps: 1.0, shine: 1.0, tint: None } }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -549,6 +559,8 @@ pub fn turned(turn: V3) -> Rotation {
 impl Kind {
     /// Made of shapes of its own, with no model and no drawing in their place.
     pub fn is_shapes(&self) -> bool { self.look.model.is_none() && self.look.drawn.is_none() && !self.look.objects.is_empty() }
+    /// The surfaces it is made of.
+    pub fn surfaces(&self) -> impl Iterator<Item = &str> { self.look.objects.iter().filter_map(|o| o.material.made_of.as_deref()) }
     /// The pictures on it and on what grows on it.
     pub fn pictures(&self) -> impl Iterator<Item = &str> {
         let drawn = self.look.drawn.iter().flat_map(|d| d.moves.values()).map(|s| &*s.picture).chain(self.look.ground.iter().map(|t| &*t.picture));
@@ -830,6 +842,7 @@ impl Pack {
         for (kind, path) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].pictures().map(move |p| (n, p))) {
             if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
         }
+        for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {
             let Some(stem) = name.strip_suffix(".js") else { continue };
             let text = files.read(&format!("scripts/{name}")).and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| format!("scripts/{name} could not be read."))?;
@@ -898,6 +911,8 @@ impl Pack {
     }
     /// Every picture it has on something, in any of its levels.
     pub fn pictures(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::pictures).chain(self.levels.values().flat_map(|l| &l.sheet.layers).map(|l| &*l.picture)).collect() }
+    /// Every surface something in it is made of.
+    pub fn surfaces(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::surfaces).collect() }
     /// Everything that stands in the game.
     pub fn stands(&self) -> impl Iterator<Item = &Stands> { self.squares.values().flatten() }
     /// The square a place is in.

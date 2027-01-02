@@ -321,3 +321,22 @@
 .play-small-map i:nth-child(2) { left: 70%; top: 26%; }
 .play-small-map i:nth-child(3) { left: 62%; top: 72%; background: #f4c350; }
 .play-in-line { display: inline; min-height: 0; }
+
+/* What a part is made of: small balls of each surface, and how the one it has lies on it. */
+.play-ball { width: 26px; height: 26px; }
+.play-ball[data-flat], .play-balls img[data-flat] { border-radius: 8px; object-fit: cover; }
+.play-surface-set { display: grid; gap: 10px; }
+.play-surface-set h3 { margin: 4px 0 0; }
+/* Over the card it is opened from, so that the thing itself stays in sight. */
+.ui-popover.play-gallery { display: grid; grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; width: 322px; max-width: none; max-height: min(720px, var(--available-height, 80vh)); margin-right: calc(-22px - var(--anchor-width, 0px)); padding: 12px 14px; background: var(--raised); }
+.play-balls { display: grid; gap: 8px; overflow: auto; }
+.play-balls h3 { margin: 0 0 2px 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.play-balls section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+.play-balls button { display: grid; align-content: start; justify-items: center; gap: 4px; min-height: 0; padding: 6px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); line-height: 1.2; text-align: center; }
+.play-balls button:hover { background: var(--soft); }
+.play-balls button[aria-pressed="true"] { background: color-mix(in srgb, var(--app-play) 20%, transparent); font-weight: var(--fw-medium); }
+.play-balls img { width: 48px; height: 48px; }
+.play-gallery > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; margin-top: 10px; }
+.play-gallery > footer > :first-child { flex: 1 0 100%; }
+.play-gallery > footer > button { flex: none; padding: 5px 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; }
+.play-gallery > footer > button:hover { background: var(--soft); }

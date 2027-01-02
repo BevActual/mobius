@@ -122,6 +122,12 @@ model can read and write a level as it looks (`world/src/flat.rs`).
 jump from the nearest edge, worked out from how it really moves. *Near and far*, in the bar, turns the layers to the side, one behind the other; pressed, one has a card that says how far it is and so how fast it goes by.
 What one that is drawn does has a strip of drawings each. *Draw in Paint* makes an animation of them there, and what is painted is in the game as soon as it is kept: the game's files hold the painting's name.
 
+**Things can be made of real surfaces.** A material's `made_of` names one of 31 photographed surfaces (`crates/mobius-play/surfaces`, from Poly Haven, CC0), each three
+pictures: colour, bumps, and shine (packed as glTF does). They lie beside the engine's page and not in the games, are read when a game first uses one, and stand as their plain colour until
+then; a shared page holds the ones its game uses. A game can have its own in `surfaces/<name>/`, which is how a material made in 3D comes in. They are laid by metres, upright on walls, with
+the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
+mouse rests on it, and nothing is changed until one is pressed.
+
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly
@@ -153,7 +159,7 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
-| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or a glTF model), its light, and its body: nothing, stays, or falls |
+| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or made of a surface, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
 | `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below, every so often; then light, play, count, say, vanish, hearts, wait, choose, go back, go to a level, win |
 | `scripts/<name>.js` | What a rule does, as code |
