@@ -163,6 +163,10 @@ sky is, a sixteenth of its dots at a time, over some seconds, so everything that
 colour and how strong it is come from the same air, so a low sun is red and a covered one casts no shadow. In the app it is *Make your own sky* in *Light*: one begins from one of eight, sets the time of day, or drags the sun on the
 picture, and changes the clouds. `time` decides how high the sun stands, unless the game's `sun` says a `height`.
 
+**A slow card gives up what costs most.** Play counts how long its pictures take (`src/eases.rs`). Where sixty of them in a row come slower than 34 a second, it leaves something out and counts again: first the light that bounces, which
+costs most, above all while one moves, then the fine shade in corners and under things, then edges made fine from several pictures, with smaller shadow maps. It never takes anything back while a game goes on, so the look does not flicker between two, but for one case: where all three together did not make a picture at least 15 percent
+quicker, the card was not what was slow (a screen that shows thirty pictures a second, or a great many things), and all of it comes back for good. A card that is fast enough keeps everything.
+
 **Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
 is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
 rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
