@@ -34,6 +34,7 @@ mod look;
 mod measure;
 mod model;
 mod paint;
+mod rest;
 mod roads;
 mod ropes;
 mod screen;
@@ -170,7 +171,7 @@ fn start(asked: Asked) -> Result<(), String> {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / asked.fps)));
     } else {
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
-        app.add_plugins((sound::plugin, drive::sounds));
+        app.add_plugins((sound::plugin, drive::sounds, rest::plugin));
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
