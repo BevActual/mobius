@@ -35,7 +35,9 @@ export function usePhotos(active = true) {
   const setSort = useCallback((s: PhotoSort) => { setSortState(s); try { window.localStorage.setItem(SORT_KEY, s); } catch { /* Not kept. */ } }, []);
   const [edits, setEdits] = useState<PhotoEdits>({ version: 1, adjustments: [] });
   const [saved, setSaved] = useState(true);
-  const [message, setMessage] = useState('');
+  const [message, say] = useState('');
+  // The computer's own reasons come in small letters ("that photo is too big"); here they stand as a line of their own.
+  const setMessage = useCallback((words: string) => say(words.charAt(0).toUpperCase() + words.slice(1)), []);
   const [selected, setSelected] = useState<string | null>(null);
   /** The photo in words (size, average colours), for the agent: it reads the edits but cannot see the picture. */
   const [described, setDescribed] = useState('');
@@ -193,6 +195,7 @@ export function usePhotos(active = true) {
   const createAlbum = useCallback(async (name: string) => {
     const made = await api?.createAlbum(name);
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
+    setMessage('');
     await refresh();
     return made.name;
   }, [api, refresh]);
@@ -303,7 +306,7 @@ export function usePhotos(active = true) {
   /** Deletes a layer that was not kept (`album/.layers/<name>`). */
   const deleteLayer = useCallback(async (path: string) => { await api?.deleteLayer?.(path).catch(() => null); }, [api]);
 
-  const showAlbum = useCallback((name: string) => { leaveMaking(false); setAlbum(name); setBrowsing(true); }, [leaveMaking]);
+  const showAlbum = useCallback((name: string) => { leaveMaking(false); setMessage(''); setAlbum(name); setBrowsing(true); }, [leaveMaking]);
 
   // Smart albums: rules kept in one hidden file, matched against the library here.
   const [smart, setSmart] = useState<SmartAlbum[]>([]);

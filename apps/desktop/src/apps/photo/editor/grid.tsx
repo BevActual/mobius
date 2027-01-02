@@ -9,7 +9,7 @@ import { PicturePreview } from '../../../common/library/StartChoices';
 import { useState, useRef, useEffect, type DragEvent, useMemo, type KeyboardEvent as ReactKeyboardEvent, Fragment } from 'react';
 import { type Label, LABELS, parseEdits, copyEdits } from '../photo-edit';
 import { type SmartAlbum, type SmartRule, inSmartAlbum, SMART_FIELDS, type SmartField, smartDefault, MAX_RULES, type Showing, SHOWING, keywordsIn, shows, hasKeyword, zoomStep, exportMax, surveyPick, markKey, PHOTO_ACCEPT, SORTS, GRID_SIZES, exportWords, monthOf, takenWords } from '../photo-view';
-import { type PhotosState, SMART_PREFIX, RECENTLY_DELETED, spansLibrary, albumTitle } from '../usePhotos';
+import { type PhotosState, ALL_PHOTOS, SMART_PREFIX, RECENTLY_DELETED, spansLibrary, albumTitle } from '../usePhotos';
 import { Menu, Dialog, Button, TextField, Select, type MenuEntry, OverMenu } from '../../../ui';
 import { ExportDialog } from '../PhotoExport';
 import { loadImage, placedFor, render, EXPORT_MAX, copyPicture, drawPhoto, COPY_MAX } from '../photo-file';
@@ -129,12 +129,16 @@ export function useThumbs(read: PhotosState['read'], paths: readonly { path: str
 }
 export const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.startsWith(`${path}@`)) THUMBS.delete(k); };
 
-/** Photos chosen or dropped before there is any album: the first one is made for them. */
-export async function addToFirstAlbum(photos: PhotosState, files: readonly File[], edits?: string): Promise<void> {
-  const made = await photos.createAlbum('Photos');
-  if (!made) return;
-  photos.showAlbum(made);
-  await photos.addFiles(made, files, edits);
+const FIRST_ALBUM = 'Photos';
+/** Photos chosen or dropped: into the album shown, or, where no one album is (All Photos, a smart album, nothing made yet),
+ * into the album called Photos, which is made for them the first time. */
+export async function addPhotos(photos: PhotosState, files: readonly File[], edits?: string): Promise<void> {
+  if (!files.length) return;
+  const here = photos.albums.find((a) => a.name === photos.album) ?? photos.albums.find((a) => a.name === FIRST_ALBUM);
+  const to = here?.name ?? await photos.createAlbum(FIRST_ALBUM);
+  if (!to) return;
+  if (!photos.albums.length) photos.showAlbum(to);
+  await photos.addFiles(to, files, edits);
 }
 
 /** The album's photos as a grid of square pictures, as Photos shows a library. */
@@ -261,12 +265,15 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
     e.preventDefault();
     tiles[Math.max(0, Math.min(tiles.length - 1, to))]?.focus();
   };
-  if (!album && !bin && !everything) {
+  const choose = <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addPhotos(photos, files); }} />;
+  const said = photos.message && <p className="tasks-message" role="alert">{photos.message}</p>;
+  if (!album && !bin && (!everything || (photos.album === ALL_PHOTOS && !photos.albums.length))) {
     return (
       <section className="photo-page empty" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <EmptyState app="photo" title="No photos yet" line="Choose pictures, or drop them on the window. They are copied into an album; the ones you chose are never changed." action={{ label: 'Add photos', run: () => picker.current?.click() }} also={{ label: 'New empty album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }}
-          startsLabel={EXAMPLE_LABEL} starts={[{ id: 'make', name: 'Make pictures from words', preview: <span className="photo-start-make" aria-hidden="true">{PHOTO_ICONS.make}</span>, run: () => photos.maker.setOpen(true) }, { id: 'clouds', name: PHOTO_EXAMPLE.name, preview: <PicturePreview src={PHOTO_EXAMPLE.picture} />, run: () => void PHOTO_EXAMPLE.open().then((e) => addToFirstAlbum(photos, [e.file], e.edits)) }]} />
-        <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addToFirstAlbum(photos, files); }} />
+          startsLabel={EXAMPLE_LABEL} starts={[{ id: 'make', name: 'Make pictures from words', preview: <span className="photo-start-make" aria-hidden="true">{PHOTO_ICONS.make}</span>, run: () => photos.maker.setOpen(true) }, { id: 'clouds', name: PHOTO_EXAMPLE.name, preview: <PicturePreview src={PHOTO_EXAMPLE.picture} />, run: () => void PHOTO_EXAMPLE.open().then((e) => addPhotos(photos, [e.file], e.edits)) }]} />
+        {said}
+        {choose}
       </section>
     );
   }
@@ -295,7 +302,7 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
   );
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} onMake={bin ? null : () => photos.maker.setOpen(true)} show={showEntries} sort={sortEntries}
+      <PhotoLibraryBar onAdd={album || photos.album === ALL_PHOTOS ? () => picker.current?.click() : null} onMake={bin ? null : () => photos.maker.setOpen(true)} show={showEntries} sort={sortEntries}
         picked={!bin && forSurvey.length ? {
           count: forSurvey.length, onCompare: survey, onClear: () => setForSurvey([]),
           onRate: (rating) => void withPicked(async (path) => { await photos.mark(path, { rating }); }),
@@ -316,8 +323,8 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
       {surveying && <Survey photos={photos} items={surveying.map((path) => all.find((p) => p.path === path)).filter((p) => !!p)} onLeaveOut={(path) => setSurveying((s) => (s && s.length > 2 ? s.filter((x) => x !== path) : s))} onOpen={(path) => { setSurveying(null); setForSurvey([]); void photos.openPhoto(path); }} onClose={() => setSurveying(null)} />}
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
-      {album && <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
-      {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
+      {choose}
+      {said}
       {list.length === 0 && all.length > 0 ? (
         <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); setPerson(null); } }} />
       ) : list.length === 0 ? (

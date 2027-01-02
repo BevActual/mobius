@@ -47,7 +47,7 @@ export function useExportSettings(): [ExportSettings, (s: ExportSettings) => voi
 }
 /** Saves a drawn photo where the export settings say, and answers with what to tell the person; null when it was not saved. */
 export async function saveExport(photos: PhotosState, path: string, drawn: HTMLCanvasElement, s: ExportSettings, quiet = false): Promise<string | null> {
-  const { data, ext } = encode(drawn, s);
+  const { data, ext } = encode(drawn, s, path);
   if (s.to === 'folder' && photos.exportFolder && photos.chooseExportFolder) {
     const file = await photos.exportOut('folder', path, data, ext);
     return file && `Saved as ${file} in ${folderName(photos.exportFolder)}`;
@@ -57,7 +57,7 @@ export async function saveExport(photos: PhotosState, path: string, drawn: HTMLC
 }
 /** Puts a drawn photo on a new message in Mail, made as the export settings say. Nothing is sent. */
 export async function emailDrawn(photos: PhotosState, path: string, drawn: HTMLCanvasElement, s: ExportSettings): Promise<void> {
-  const { data, ext } = encode(drawn, s);
+  const { data, ext } = encode(drawn, s, path);
   const file = await photos.exportOut('send', path, data, ext);
   if (file) emailFile({ file, title: photoFileName(path, 'image/jpeg').replace(/\.[^.]+$/, '') });
 }
