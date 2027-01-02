@@ -91,7 +91,7 @@ export function DeskOverview({ w, space, needs, carry, made, kept, add, open, on
 
   const showing = (e: { calendar: string }) => !calendar.hidden.has(e.calendar);
   const events = space ? [] : restOfToday(calendar.events.filter(showing), now).filter((e) => !needs.invited.has(`invite:${e.id}:${e.start}`));
-  const coming = space && spaceInfo ? comingUp(spaceInfo, tasks.all[spaceInfo.list ?? ''] ?? [], ahead.filter(showing), now) : [];
+  const coming = space && spaceInfo ? comingUp(spaceInfo, tasks.all, ahead.filter(showing), now) : [];
   const day = [
     ...events.map((e) => (
       <li key={`${e.id}:${e.start}`}><button type="button" className="dk-time" onClick={() => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })}>

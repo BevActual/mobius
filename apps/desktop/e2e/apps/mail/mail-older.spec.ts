@@ -100,6 +100,30 @@ test('a search finds an old email by a word far into it, and says when there is 
   await expect(older()).toHaveCount(0);
 });
 
+test('the arrows go on from email to email from a row, and scroll the one being read', async () => {
+  await page().getByRole('button', { name: 'Show older email' }).click();
+  const first = older().getByRole('option', { name: /Bench photos 0/ });
+  const reading = (name: string) => expect(page().getByRole('article', { name, exact: true })).toBeVisible();
+  const at = (name: RegExp) => expect(older().getByRole('option', { name })).toBeFocused();
+  await first.focus();
+  await shell().keyboard.press('ArrowDown');
+  await reading('Terrace plan');
+  await shell().keyboard.press('ArrowDown');
+  await reading('Bench photos 0');
+  await at(/Bench photos 0/);
+  await shell().keyboard.press('ArrowDown');
+  await reading('Parts list 1');
+  await at(/Parts list 1 /);
+  await shell().keyboard.press('ArrowUp');
+  await reading('Bench photos 0');
+  await at(/Bench photos 0/);
+  // Opened with a press, it has the keyboard itself.
+  await older().getByRole('option', { name: /Load figures 3 / }).click();
+  await expect(page().getByRole('article', { name: 'Load figures 3' })).toBeFocused();
+  await shell().keyboard.press('j');
+  await expect(page().getByRole('article', { name: 'Workshop keys 4' })).toBeFocused();
+});
+
 test('a server that does not answer is said, and asked again', async () => {
   servers.newPassword('another');
   await page().getByRole('button', { name: 'Show older email' }).click();

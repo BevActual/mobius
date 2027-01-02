@@ -653,6 +653,8 @@ pub struct Bridge {
     ways: mobius_workspace::ways::Ways,
     way_showing: Mutex<Option<String>>,
     turn_ways: Mutex<std::collections::HashMap<String, String>>,
+    /// The way a chat's turn was given before it began ("Try it another way…"), until Mobius names it itself.
+    given_ways: Mutex<std::collections::HashMap<String, String>>,
     way_sheets: Mutex<Option<(String, Arc<mobius_workspace::sheets::Sheets>)>>,
     /// One live copy of each document open in some tab or window (live_docs.rs).
     live: crate::sync::live_docs::LiveDocs,
@@ -1059,6 +1061,7 @@ impl Bridge {
             went: Mutex::default(),
             way_showing: Mutex::new(None),
             turn_ways: Mutex::new(std::collections::HashMap::new()),
+            given_ways: Mutex::new(std::collections::HashMap::new()),
             way_sheets: Mutex::new(None),
             live: crate::sync::live_docs::LiveDocs::new(),
             databases: crate::apps::database::database::Databases::new(&data_dir.join("workspace")),

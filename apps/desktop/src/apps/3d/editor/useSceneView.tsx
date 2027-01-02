@@ -11,7 +11,7 @@ import type { Later } from './later';
 
 export function useSceneView(had: WithShownScene, later: Later) {
   const {
-    geometry, doc, size, chosen, editing, picked, world, viewCam, setThrough, setCam, setNote, canvas, path, setLook,
+    geometry, doc, size, chosen, editing, picked, world, viewCam, setThrough, setCam, setFacing, setNote, canvas, path, setLook,
     viewFov,
   } = had;
   const boxOf = (objects: readonly SceneObject[]): { min: Vec3; max: Vec3 } | null => {
@@ -38,6 +38,16 @@ export function useSceneView(had: WithShownScene, later: Later) {
     // One thing alone, as in a new scene, gets room round it to work in.
     const alone = all && pick.length === 1 ? 0.45 * Math.hypot(...box.max.map((v, k) => v - box.min[k]!)) : 0;
     setCam(framing(box.min.map((v, k) => (k < 2 ? v - alone : v)) as Vec3, box.max.map((v, k) => (k < 2 ? v + alone : v)) as Vec3, from, w / h, all || !pick.length ? 0.5 : 0.05));
+  };
+  /** A person's face seen from in front of it; all of the person again with `whole`. */
+  const faceOf = (name: string, whole: boolean) => {
+    const things = doc?.objects.filter((o) => o.person && o.group === name) ?? [], box = boxOf(whole ? things : things.filter((o) => o.person!.part === 'lashes' || o.person!.part === 'mouth' || o.person!.part === 'brows'));
+    if (!box) return;
+    const { w, h } = size(), room = whole ? 0 : 0.055;
+    setThrough(null);
+    following.current = false;
+    setFacing(!whole);
+    setCam(framing(box.min.map((v) => v - room) as Vec3, box.max.map((v) => v + room) as Vec3, { yaw: VIEWS.front.yaw + (things[0]!.turn[2] * Math.PI) / 180, pitch: VIEWS.front.pitch }, w / h, 0.05));
   };
   const turnTo = (name: ViewName) => {
     const from = VIEWS[name];
@@ -87,7 +97,7 @@ export function useSceneView(had: WithShownScene, later: Later) {
     return { own, others: [...sets.values()].map((l) => ({ ...boxOf(l)!, name: l[0]!.group ?? l[0]!.name })) };
   };
   return {
-    boxOf, frame, turnTo, lookThrough, following, frameNow, rayFor, local, nearTo,
+    boxOf, frame, faceOf, turnTo, lookThrough, following, frameNow, rayFor, local, nearTo,
   };
 }
 

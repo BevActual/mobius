@@ -50,6 +50,15 @@ pub enum RuntimeError {
     Spawn(String),
 }
 
+/// How many questions are answered at once: the chat's, and a quick job beside it. Left alone the server makes room for
+/// four, and keeps what each of them read in ordinary memory.
+const AT_ONCE: u32 = 2;
+/// Told the number, the server would cut the context size in that many parts; this has them share the whole of it. Given
+/// as a variable, which a server too old to know it passes over.
+const SHARE_THE_WINDOW: (&str, &str) = ("LLAMA_ARG_KV_UNIFIED", "1");
+/// The most memory for prompts kept from other conversations (`fit::kept_prompts`), passed over by an old server too.
+pub const KEPT_PROMPTS: &str = "LLAMA_ARG_CACHE_RAM";
+
 /// The command line. The server only listens on this computer, and tool calls are switched on.
 pub fn build_args(spec: &LaunchSpec) -> Vec<String> {
     let mut args = vec![
@@ -61,6 +70,8 @@ pub fn build_args(spec: &LaunchSpec) -> Vec<String> {
         spec.port.to_string(),
         "-c".to_owned(),
         spec.context.to_string(),
+        "-np".to_owned(),
+        AT_ONCE.to_string(),
         "--jinja".to_owned(),
         "--no-webui".to_owned(),
     ];
@@ -200,7 +211,7 @@ impl Runtime {
     pub fn start(spec: LaunchSpec) -> Result<Self, RuntimeError> {
         validate(&spec)?;
         let mut command = Command::new(&spec.binary);
-        command.args(build_args(&spec)).envs(spec.extra_env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.args(build_args(&spec)).env(SHARE_THE_WINDOW.0, SHARE_THE_WINDOW.1).envs(spec.extra_env.iter().map(|(k, v)| (k, v))).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

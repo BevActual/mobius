@@ -763,6 +763,11 @@ fn a_missing_folder_says_where_one_of_that_name_is_and_a_listing_says_what_its_f
     assert_eq!(ws.run("files.read", &json!({ "path": "docs/img_2" })).unwrap_err(), "that file is not there; a file of that name is at: Lisbon trip/IMG_2.jpg");
     ws.run("files.write", &json!({ "path": "notes/Work/Offsite plan.md", "content": "x" })).unwrap();
     assert_eq!(ws.run("files.read", &json!({ "path": "notes/Offsite.md" })).unwrap_err(), "that file is not there; the nearest file by name is at: notes/Work/Offsite plan.md");
+    // By its title, and with the space in front as the window shows it.
+    ws.run("files.write", &json!({ "path": "docs/Untitled.md", "content": "# Round 1 plan\n\nx" })).unwrap();
+    for path in ["Mobius work > Round 1 plan", "docs/Mobius work › Round 1 plan.md"] {
+        assert_eq!(ws.run("files.read", &json!({ "path": path })).unwrap_err(), "that file is not there; a file of that name is at: docs/Documents/Untitled.md", "{path}");
+    }
     assert_eq!(ws.run("files.read", &json!({ "path": "notes/Budget plan.md" })).unwrap_err(), "that file is not there");
     assert_eq!(ws.run("files.list", &json!({ "path": "nowhere" })).unwrap_err(), "that folder is not there");
     let got: Value = serde_json::from_str(&ws.run("files.list", &json!({})).unwrap()).unwrap();

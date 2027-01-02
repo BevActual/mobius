@@ -77,7 +77,9 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const read = (name: string) => JSON.parse(fs.readFileSync(path.join(folder(), name), 'utf8')) as { moves: { jump: number }; rules: { do: unknown[] }[]; things: Thing[] };
-const thing = (id: string): Thing | undefined => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).find((t) => t.id === id);
+/** The files in a folder, without the one a save is being written to: it is gone a moment later. */
+const filesIn = (at: string): string[] => fs.readdirSync(at).filter((f) => !f.endsWith('.mobius-tmp'));
+const thing = (id: string): Thing | undefined => filesIn(path.join(folder(), 'Lantern Island files', 'squares')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).find((t) => t.id === id);
 const inspector = (): Locator => shell().locator('.play-inspector');
 const list = (): Locator => shell().locator('.play-list');
 /** What is in the game, which opens over it. */
@@ -188,7 +190,7 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await shell().getByRole('button', { name: /^Open ground/ }).click();
   await mode('Build').click();
   const files = path.join(folder(), 'Open ground files'), json = (name: string) => JSON.parse(fs.readFileSync(path.join(files, name), 'utf8')) as Record<string, unknown>;
-  const all = () => fs.readdirSync(path.join(files, 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => json(`squares/${f}`).things as Thing[]), now = () => JSON.parse(fs.readFileSync(path.join(folder(), 'Open ground.json'), 'utf8')) as { hearts?: number; screen?: unknown[]; start: number[] };
+  const all = () => filesIn(path.join(files, 'squares')).flatMap((f) => json(`squares/${f}`).things as Thing[]), now = () => JSON.parse(fs.readFileSync(path.join(folder(), 'Open ground.json'), 'utf8')) as { hearts?: number; screen?: unknown[]; start: number[] };
   const piece = async (name: string) => { await shell().getByRole('button', { name: 'Something new' }).click(); await shell().getByRole('group', { name: 'Ready to put in' }).getByRole('button', { name, exact: true }).click(); };
   const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
 
@@ -330,9 +332,15 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   const grass = inspector().getByRole('button', { name: /^Grass is made of/ });
   await expect(grass).toHaveText('Plain color');
   const gallery = () => shell().getByRole('dialog', { name: 'What grass is made of' });
-  const fromHere = async () => { await gallery().getByRole('button', { name: 'A picture of mine…' }).click(); await shell().getByRole('menuitem', { name: 'From this computer…' }).click(); };
   await grass.click();
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), fromHere()]);
+  await gallery().getByRole('button', { name: 'Old pine' }).click({ trial: true });
+  const stood = await gallery().boundingBox();
+  await gallery().getByRole('button', { name: 'A picture of mine…' }).click({ timeout: 15_000 });
+  const fromHere = shell().getByRole('menuitem', { name: 'From this computer…' });
+  await expect(fromHere).toBeVisible();
+  // The gallery stays where it stands while a menu is open in it: it went down a little, and a press in the menu missed.
+  expect(await gallery().boundingBox()).toEqual(stood);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser', { timeout: 20_000 }), fromHere.click({ timeout: 15_000 })]);
   await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
   await expect(grass).toHaveText('Warm sand');
   const beside = path.join(folder(), 'Lantern Island files');
@@ -451,7 +459,7 @@ test('a rule is read as steps, asks something, and shows which way it went', asy
   await expect(code).toHaveValue("light(it)\nwait(2)\nfor (let i = 0; i < 3; i++) {\n  say('Light ' + i);\n}");
   await expect.poll(() => rules()[0]!.do).toEqual([{ run: expect.stringMatching(/^when-the-explorer-first-touches/) }]);
   const scripts = path.join(folder(), 'Lantern Island files', 'scripts');
-  await expect.poll(() => fs.readdirSync(scripts).map((f) => fs.readFileSync(path.join(scripts, f), 'utf8'))).toEqual([await code.inputValue()]);
+  await expect.poll(() => filesIn(scripts).map((f) => fs.readFileSync(path.join(scripts, f), 'utf8'))).toEqual([await code.inputValue()]);
   await expect(asked().filter({ hasText: 'scripts/when-the-explorer' }).first()).toBeAttached();
   await shot('play-15-code.png');
   await steps.getByRole('radio', { name: 'Steps' }).click();
@@ -459,7 +467,7 @@ test('a rule is read as steps, asks something, and shows which way it went', asy
   await shell().getByRole('button', { name: 'Show the code' }).click();
   await code.fill('shake()');
   await expect.poll(() => rules()[0]!.do).toEqual(['shake']);
-  await expect.poll(() => fs.readdirSync(scripts)).toEqual([]);
+  await expect.poll(() => filesIn(scripts)).toEqual([]);
   await steps.getByRole('button', { name: 'Close' }).click();
   await expect(steps).toHaveCount(0);
 });
@@ -542,7 +550,7 @@ async function openTrail(): Promise<void> {
 
 test('one goes back to before a fall, makes the gap smaller, and plays on from there', async () => {
   await island();
-  const kinds = () => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
+  const kinds = () => filesIn(path.join(folder(), 'Lantern Island files', 'squares')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
   const was = kinds()[0]!.at;
   await expect(asked().filter({ hasText: '{"do":"remember","on":true}' })).toBeAttached();
   await barTools(shell()).getByRole('button', { name: 'Go back' }).click();
@@ -591,7 +599,7 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect.poll(() => mind().sees).toBe(9.5);
   await expect(inspector().getByRole('slider', { name: 'Sees' })).toHaveAttribute('aria-valuetext', '9.5 m');
   await game().getByRole('button', { name: 'Round' }).click();
-  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + filesIn(path.join(folder(), 'Lantern Trail files', 'squares')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
   await part('Place');
   await expect(inspector().getByRole('slider', { name: 'Size' })).toBeVisible();
 

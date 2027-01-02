@@ -317,7 +317,7 @@ fn a_model_is_started_ready_to_talk_to_and_stopped() {
     // The assistant pointed at this server plans for the window it was started with.
     let configured = d.call(40, "agent.configure", json!({ "base_url": base, "model": "tiny-Q4_K_M" }));
     assert_eq!(configured["result"], json!({}), "{configured}");
-    assert_eq!(d.call(41, "agent.status", json!({}))["result"]["context_tokens"], 16_384);
+    assert_eq!(d.call(41, "agent.status", json!({}))["result"]["context_tokens"], 32_768, "the larger size, as the card has room");
 
     d.call(4, "models.stop", json!({}));
     assert!(d.call(5, "models.status", json!({}))["result"]["runtime"].is_null());

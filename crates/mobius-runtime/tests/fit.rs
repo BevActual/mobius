@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use mobius_runtime::fit::{Assessment, Candidate, Fit, Hardware, assess, recommend};
+use mobius_runtime::fit::{Assessment, Candidate, Fit, Hardware, assess, recommend, ROOMY_CONTEXT, USUAL_CONTEXT, context_for, kept_prompts};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
@@ -166,4 +166,23 @@ fn a_file_with_no_quantisation_label_is_judged_by_how_many_bits_it_really_has() 
 fn a_size_that_agrees_with_the_name_keeps_the_name() {
     let picks = recommend(vec![candidate("b/Mid-9B-GGUF", "m-Q4_K_M.gguf", "Q4_K_M", 5.6, Some(9.0), 100)], &laptop(), 10);
     assert_eq!(picks[0].params_b, 9.0);
+}
+
+#[test]
+fn a_model_gets_the_larger_size_only_where_all_of_it_still_fits_the_card() {
+    let card = |free: u64| Hardware { gpu_name: Some("Test".into()), vram_total: 12 << 30, vram_free: free, ram_total: 32 << 30, ram_free: 20 << 30 };
+    // Qwen3.5 9B with its picture part (6.6 GB) on a 12 GB card with 10.9 GB free, and with a game open.
+    assert_eq!(context_for(6_600_000_000, &card(10_900_000_000)), ROOMY_CONTEXT);
+    assert_eq!(context_for(6_600_000_000, &card(8_000_000_000)), USUAL_CONTEXT);
+    // One that fills the card by itself (Muse Glimmer, 11 GB), and a computer with no known card.
+    assert_eq!(context_for(10_990_000_000, &card(11_500_000_000)), USUAL_CONTEXT);
+    assert_eq!(context_for(6_600_000_000, &Hardware { gpu_name: None, vram_total: 0, ..card(0) }), USUAL_CONTEXT);
+}
+
+#[test]
+fn prompts_kept_from_other_conversations_take_a_small_part_of_the_memory() {
+    assert_eq!(kept_prompts(32 << 30), 1_024);
+    assert_eq!(kept_prompts(8 << 30), 512);
+    assert_eq!(kept_prompts(64 << 30), 2_048);
+    assert_eq!(kept_prompts(1 << 40), 8_192, "never more than the server takes by itself");
 }

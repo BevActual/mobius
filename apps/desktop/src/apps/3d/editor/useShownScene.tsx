@@ -2,8 +2,8 @@
 import { useMemo, useEffect, useCallback, useRef } from 'react';
 import { warmTracer } from '../scene-trace-gl';
 import { useDraw } from '../../../common/basics/useDraw';
-import { lookOf, pickObject, hitObject, type Vec3 } from '../scene-format';
-import { eyeOf, FOV } from '../../cad/cad-view';
+import { lookOf, pickObject, hitObject, type SceneObject, type Vec3 } from '../scene-format';
+import { eyeOf, FOV, type Camera } from '../../cad/cad-view';
 import { throughCamera, cameraFrame, type EditOverlay, SceneRenderer } from '../scene-view';
 import { toEditable, type Topology, topologyOf, worldCorners, trianglesOfFaces, chosenFaces, chosenEdges } from '../scene-edit';
 import { intoScene } from '../scene-model';
@@ -11,11 +11,17 @@ import { applyModal, sub3 } from './modal';
 import type { WithSceneFile } from './useSceneFile';
 import type { Later } from './later';
 
+/** What a face is seen in while it is made: a soft light over one shoulder of whoever looks, and a weaker one over the other. */
+function faceLights(cam: Camera): SceneObject[] {
+  const eye = eyeOf(cam), way = sub3(eye, cam.target), far = Math.hypot(...way) || 1, side = [-way[1] / far, way[0] / far];
+  const lamp = (id: string, aside: number, up: number, power: number, colour: string): SceneObject => ({ id, name: '', kind: 'light', at: [eye[0] + side[0]! * aside * far, eye[1] + side[1]! * aside * far, eye[2] + up * far], turn: [0, 0, 0], scale: [1, 1, 1], light: { type: 'point', power: power * far * far, colour } });
+  return [lamp('face-key', -0.8, 0.5, 46, '#fff3e6'), lamp('face-fill', 0.9, 0.1, 16, '#e6eeff')];
+}
 export function useShownScene(had: WithSceneFile, later: Later) {
   const {
     doc, through, geometry, cam, size, saved, finish, setThrough, trial, trialAt, editing, sculpting, filming, taking,
     stroke, modal, drawn, picked, setCutting, setEditing, setPicked, setSculpting, editMode, canvas, view, setGlFailed,
-    path, look, rendered, chosen, pictureOf, picturesIn, solids,
+    path, facing, look, rendered, chosen, pictureOf, picturesIn, solids,
   } = had;
   const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
   // Turned from there, the view goes round what the camera looks at, near or far.
@@ -100,12 +106,12 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     const ink = rgb(getComputedStyle(el).color);
     if (ink.length === 3) v.ink = ink as Vec3;
     v.look = look === 'rendered' && !rendered ? 'lit' : look;
-    v.chosen = editing ? [] : chosen;
+    v.chosen = editing || facing ? [] : chosen;
     v.overlay = overlay;
     v.looking = camObject?.id ?? standing;
     v.pictures = pictureOf;
-    v.draw(shown, geometry, viewCam, viewFov);
-  }, [shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, standing, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
+    v.draw(facing ? { ...shown, objects: [...shown.objects, ...faceLights(viewCam)] } : shown, geometry, viewCam, viewFov);
+  }, [facing, shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, standing, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useDraw(draw);

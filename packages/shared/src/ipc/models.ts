@@ -155,10 +155,11 @@ export interface ModelGroup {
 export interface ModelCatalog { current: string; groups: ModelGroup[] }
 /** The context sizes offered for local models. */
 export const CONTEXT_SIZES: readonly number[] = [4096, 8192, 16384, 32768, 65536];
-export const DEFAULT_CONTEXT = 16384;
-/** A chosen context size: one from the list, undefined for 'the default', or null when it is not acceptable. */
+/** Left to Mobius: 32,768 tokens where the graphics card has room, 16,384 otherwise. */
+export const AUTOMATIC_CONTEXT = 0;
+/** A chosen context size: one from the list, undefined for 'Automatic', or null when it is not acceptable. */
 export function parseContextSize(value: unknown): number | undefined | null {
-  if (value === undefined) return undefined;
+  if (value === undefined || value === AUTOMATIC_CONTEXT) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
 
@@ -193,7 +194,8 @@ export interface ModelsBridge {
     cancelDownload(): Promise<void>;
     /**
      * Run a model on this computer, and point the agent at it once it is ready. `context` is one of CONTEXT_SIZES; leave it
-     * out for the default. With `standIn`, an online model the chat has stays chosen while Only this computer is on.
+     * out, or give AUTOMATIC_CONTEXT, for Mobius to pick. With `standIn`, an online model the chat has stays chosen while
+     * Only this computer is on.
      */
     start(id: string, context?: number, standIn?: boolean): Promise<ModelsResult>;
     stop(): Promise<ModelsResult>;

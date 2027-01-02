@@ -51,6 +51,11 @@ export function marksOf(files: readonly string[]): TurnMarks {
  * review whenever its own file is named here shows Mobius's changes as they are made.
  */
 export const TURN_FILES_EVENT = 'mobius:turn-files';
+/**
+ * Said the same way each time the marks themselves were read: when the turn ends, and after anything is put back. The
+ * last call's own word is not said when the turn ends right after it, so what shows the whole of a change reads it here.
+ */
+export const TURN_READ_EVENT = 'mobius:turn-read';
 export interface TurnFiles { conversation: string; files: readonly string[] }
 
 /** Calls `then` when the person, or an Undo, changes something in any app that keeps files. */
@@ -101,6 +106,7 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     if (result && 'files' in result) turnRead(conversation, result.checkpoint, result.files);
     // One app's Keep takes only its own files' dashed edges away.
     setMarks(result && 'files' in result && !(id && keptTurns().includes(id)) ? { ...marksOf(result.files.filter((f) => !(id && fileKept(id, f)))), conversation } : NONE);
+    if (result && 'files' in result) window.dispatchEvent(new CustomEvent<TurnFiles>(TURN_READ_EVENT, { detail: { conversation, files: result.files } }));
   }, [conversation, reading]);
   const readNow = useRef(readOnce);
   readNow.current = readOnce;

@@ -45,7 +45,8 @@ export function useTurnInDatabase(conversation: string | null, file: string | nu
   const [change, setChange] = useState<DbTurnChange | null>(null);
   const [asked, setAsked] = useState(0);
   const again = () => setAsked((n) => n + 1);
-  useTurnFileChanged(conversation, file, again);
+  // At the turn's end as well: read after an earlier call, it is not yet all the turn did.
+  useTurnFileChanged(conversation, file, again, true);
   useEffect(() => { window.addEventListener(TURN_SHOWN_EVENT, again); return () => window.removeEventListener(TURN_SHOWN_EVENT, again); }, []);
   useEffect(() => { setChange(null); }, [conversation, file]);
   useEffect(() => {

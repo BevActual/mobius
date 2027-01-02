@@ -4,6 +4,7 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
+import { MOST_FACES, bodyPicture, faceOn, facePictures, pictureMade, strandsOn, type Real } from './scene-face';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
 import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
@@ -23,8 +24,12 @@ export interface Person {
   weight: number; muscle: number;
   /** How tall, in metres, without shoes and hair. */
   height: number;
-  /** Its features (`FACE`), -1 to 1 each; 0 when missing. */
+  /** Its features (`FACE` and the finer ones in `PARTS`), -1 to 1 each; 0 when missing. One that has two sides can be said for one alone: `earsOut:l`, `earsOut:r`. */
   face?: Record<string, number>;
+  /** The same for the parts of its body. */
+  build?: Record<string, number>;
+  /** A lifelike head, a mix of scanned ones (scene-face.ts), in place of the body's own. */
+  real?: Real;
   /** How it looks: smiling, surprised and so on. */
   mood?: Mood;
   eyes: EyeColour;
@@ -34,6 +39,32 @@ export interface Person {
   wear: { what: string; colour?: string }[];
 }
 export const FACE = { noseWide: 'Nose width', noseLong: 'Nose length', noseOut: 'Nose depth', noseHump: 'Nose bridge', mouthWide: 'Mouth width', lips: 'Lips', chinLong: 'Chin length', chinWide: 'Chin width', jaw: 'Jaw', headWide: 'Head width', headLong: 'Head length', cheeks: 'Cheeks', eyesBig: 'Eye size', eyesTurn: 'Eye tilt', eyesApart: 'Eyes apart', ears: 'Ears' } as const;
+/** Every part of a person that is shaped by hand, as it is looked for: its sliders by name, one that only goes one way with `up`, one with a left and a right with `sides`. */
+type Shaping = { name: string; up?: true; sides?: true };
+const two = (name: string): Shaping => ({ name, sides: true }), one = (name: string): Shaping => ({ name });
+export const PARTS: Record<string, { name: string; on: 'build' | 'face'; has: Record<string, Shaping> }> = {
+  chest: { name: 'Shoulders and chest', on: 'build', has: { shoulders: one('Shoulders'), chest: one('Chest'), chestDeep: one('Chest depth'), pecs: one('Chest muscle'), bust: one('Bust'), back: one('Back muscle'), taper: one('Taper'), torsoLong: one('Torso length') } },
+  waist: { name: 'Waist and hips', on: 'build', has: { waist: one('Waist'), waistHigh: one('Waist height'), belly: one('Belly'), pregnant: { name: 'Pregnant', up: true }, hips: one('Hips'), hipsWide: one('Hip width'), seat: one('Seat') } },
+  arms: { name: 'Arms', on: 'build', has: { upperArmLong: one('Upper length'), foreArmLong: one('Lower length'), deltoids: two('Shoulders'), upperArmMuscle: two('Upper muscle'), upperArmThick: two('Upper size'), foreArmMuscle: two('Lower muscle'), foreArmThick: two('Lower size') } },
+  hands: { name: 'Hands', on: 'build', has: { wrists: one('Wrists'), handsBig: two('Hand size'), fingersLong: two('Finger length'), fingersThick: two('Finger size') } },
+  legs: { name: 'Legs', on: 'build', has: { thighLong: one('Thigh length'), shinLong: one('Shin length'), thighMuscle: two('Thigh muscle'), thighThick: two('Thigh size'), knees: one('Knees'), calfMuscle: two('Calf muscle'), calfThick: two('Calf size'), legsBow: two('Knock knees') } },
+  feet: { name: 'Feet', on: 'build', has: { ankles: one('Ankles'), feetBig: two('Foot size'), feetWide: two('Foot width') } },
+  neck: { name: 'Neck', on: 'build', has: { neckLong: one('Neck length'), neckThick: one('Neck size'), doubleChin: one('Under chin') } },
+  head: { name: 'Head and forehead', on: 'face', has: { headWide: one('Head width'), headLong: one('Head length'), headDeep: one('Head depth'), faceFull: one('Fullness'), foreheadHigh: one('Brow to hair'), foreheadOut: one('Slope'), temples: one('Temples') } },
+  eyes: { name: 'Eyes and brows', on: 'face', has: { eyesBig: one('Eye size'), eyesApart: one('Eyes apart'), eyesTurn: one('Eye tilt'), eyesOpen: two('Eyes open'), eyesHigh: two('Eye height'), eyesInner: two('Inner corners'), lidFold: two('Lid fold'), eyeBags: two('Eye bags'), browsHigh: one('Brow height'), browsTilt: one('Brow tilt'), browsOut: one('Brow ridge') } },
+  nose: { name: 'Nose', on: 'face', has: { noseWide: one('Nose width'), noseLong: one('Nose length'), noseOut: one('Nose depth'), noseHump: one('Nose bridge'), bridgeWide: one('Bridge width'), noseCurve: one('Nose curve'), noseTip: one('Tip height'), noseTipWide: one('Tip width'), nostrils: one('Nostrils'), noseHigh: one('Position') } },
+  mouth: { name: 'Mouth', on: 'face', has: { mouthWide: one('Mouth width'), lips: one('Lips'), upperLip: one('Upper lip'), lowerLip: one('Lower lip'), cupidsBow: one('Cupid’s bow'), mouthCorners: one('Corners'), mouthHigh: one('Position'), mouthOut: one('Forward'), laughLines: one('Laugh lines') } },
+  jaw: { name: 'Cheeks, jaw and chin', on: 'face', has: { cheeks: one('Cheeks'), cheekBones: two('Cheekbones'), cheeksHigh: two('Cheek height'), cheeksHollow: two('Hollow cheeks'), jaw: one('Jaw'), jawOut: one('Jaw forward'), jawDrop: one('Jaw height'), chinLong: one('Chin length'), chinWide: one('Chin width'), chinOut: one('Chin forward'), chinCleft: one('Chin cleft') } },
+  ears: { name: 'Ears', on: 'face', has: { ears: one('Ears'), earsOut: two('Stand out'), earLobes: two('Ear lobes'), earsHigh: two('Ear height'), earsPointed: { name: 'Pointed', up: true, sides: true } } },
+};
+const SHAPINGS = new Map(Object.values(PARTS).flatMap((g) => Object.entries(g.has).map(([k, v]) => [k, { ...v, on: g.on }] as const)));
+/** One person's shaping by name, of its body or its face, as shares of the shapes in the files. */
+function shaped(of: Record<string, number> | undefined, add: (name: string, v: number) => void): void {
+  for (const k of new Set(Object.keys(of ?? {}).map((x) => x.replace(/:[lr]$/, '')))) {
+    const s = SHAPINGS.get(k), way = (v: number, side = '') => { if (v > 0 || !s!.up) add(`${k}${v < 0 ? '-' : '+'}${side}`, clamp(Math.abs(v))); };
+    if (s?.sides) for (const side of ['l', 'r']) way(of![`${k}:${side}`] ?? of![k] ?? 0, side); else if (s) way(of![k] ?? 0);
+  }
+}
 /** Each look, from the small moves of a face. */
 export const MOODS = {
   smile: { name: 'Smile', units: { 'mouth-corner-puller': 0.75, 'mouth-elevation': 0.12, 'eye-left-slit': 0.25, 'eye-right-slit': 0.25 } },
@@ -43,24 +74,47 @@ export const MOODS = {
   asleep: { name: 'Eyes closed', units: { 'eye-left-closure': 1, 'eye-right-closure': 1 } },
 } as const;
 export type Mood = keyof typeof MOODS;
+/** What a lifelike face has of its own. */
+const FACE_PARTS: Record<string, string> = { face: 'Face', mouth: 'Mouth' };
 type Kind = 'top' | 'bottom' | 'outfit' | 'shoes' | 'hat' | 'hair' | 'eyes' | 'brows' | 'lashes';
 export const WORN = WORN_LIST as Record<string, { kind: Kind; name: string; /** What it is made in, for a thing of one color that takes any other. */ colour?: string }>;
 export const wornOf = (kind: Kind): string[] => Object.keys(WORN).filter((k) => WORN[k]!.kind === kind);
 
 export const NEW_PERSON: Person = { sex: 1, age: 30, tone: 'tan', weight: 0.5, muscle: 0.55, height: 1.78, eyes: 'brown', hair: { style: 'short', colour: '#4a3527' }, wear: [{ what: 'sweater', colour: '#3f6f8f' }, { what: 'trousers' }, { what: 'ankle-boots' }] };
 
+export const STRANDS = 'strands';
+/** The body's own shapes go by three skins; a lifelike one has every color between. */
+export const toneOf = (skin: number): Tone => (skin < 0.3 ? 'light' : skin < 0.62 ? 'tan' : 'dark');
+const strands = (long: number, more: Partial<Omit<Hair, 'colour'>> = {}): Omit<Hair, 'colour'> => ({ many: 16_000, long, thick: 0.0009, curl: 0.12, tuft: long > 0.1 ? 0.45 : 0.2, hang: long > 0.1 ? 0.85 : 0.2, vary: long > 0.1 ? 0.12 : 0.3, flat: long > 0.1 ? 0.95 : 0.7, ...more });
+type Starter = Pick<Person, 'sex' | 'age' | 'tone' | 'eyes' | 'hair' | 'real'>;
+const starter = (name: string, face: number, sex: number, age: number, skin: number, eyes: EyeColour, colour: string, hair: Omit<Hair, 'colour'>, freckles?: number): { name: string; person: Starter } =>
+  ({ name, person: { sex, age, tone: toneOf(skin), eyes, hair: { style: STRANDS, colour, strands: hair }, real: { faces: [{ face, share: 1 }], skin, ...(freckles ? { freckles } : {}) } } });
+/** Faces to start from, each with a picture of it (`start-1` and on). None of them is anybody. */
+export const STARTERS: readonly { name: string; person: Starter }[] = [
+  starter('Short black hair, 32', 13, 1, 32, 0.34, 'brown', '#17110e', strands(0.03)),
+  starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#55301c', strands(0.24), 0.7),
+  starter('Cropped black hair, 27', 2, 0, 27, 0.8, 'brown', '#100c0a', strands(0.012, { curl: 0.8 })),
+  starter('Short gray hair, 65', 3, 1, 65, 0.14, 'blue', '#6f6a63', strands(0.024)),
+  starter('Long black hair, 41', 6, 0, 41, 0.52, 'brown', '#15100d', strands(0.3)),
+  starter('Short brown hair, 38', 1, 1, 38, 0.24, 'green', '#3a281c', strands(0.022)),
+  starter('Shaved head, 45', 9, 1, 45, 0.9, 'brown', '#0e0b09', strands(0.005, { thick: 0.0004 })),
+  starter('Silver hair, 72', 10, 0, 72, 0.12, 'grey', '#8c8882', strands(0.15)),
+];
+/** This person with one of those heads: its clothes, its height and its build stay. */
+export const startFrom = (p: Person, s: Starter): Person => { const { face: _face, mood: _mood, ...rest } = p; return { ...rest, ...s }; };
+
 // ---- The files ----
 // Asked for when a file is wanted, so that this module can be read outside Vite too (the e2e specs read the sample files).
 let found: Record<string, string> | undefined;
 const urls = () => (found ??= import.meta.glob<string>('../../assets/people/*.{bin,webp}', { eager: true, query: '?url', import: 'default' }));
-type Parts = Record<string, [kind: 'f32' | 'u16' | 'i16' | 'u32' | 'u8', at: number, count: number]>;
-interface File { head: Record<string, unknown> & { parts: Parts }; get: (name: string) => Float32Array | Uint16Array | Int16Array | Uint32Array | Uint8Array }
-const VIEWS = { f32: Float32Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, u8: Uint8Array };
-export function readParts(file: ArrayBuffer): File {
-  const size = new DataView(file).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as File['head'];
+type Parts = Record<string, [kind: 'f32' | 'u16' | 'i16' | 'u32' | 'u8' | 'i8', at: number, count: number]>;
+export interface PersonFile { head: Record<string, unknown> & { parts: Parts }; get: (name: string) => Float32Array | Uint16Array | Int16Array | Uint32Array | Uint8Array | Int8Array }
+const VIEWS = { f32: Float32Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, u8: Uint8Array, i8: Int8Array };
+export function readParts(file: ArrayBuffer): PersonFile {
+  const size = new DataView(file).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))) as PersonFile['head'];
   return { head, get: (name) => { const [kind, at, count] = head.parts[name]!; return new VIEWS[kind](file, 4 + size + at, count); } };
 }
-const files = new Map<string, File>();
+const files = new Map<string, PersonFile>();
 /** For tests: a file as read from the disk. */
 export const setPart = (name: string, file: ArrayBuffer) => { files.set(name, readParts(file)); };
 const need = async (name: string) => {
@@ -71,11 +125,14 @@ const need = async (name: string) => {
 };
 /** Whether its hair is grown strand by strand. */
 export const grown = (p: Person): boolean => p.hair?.style === STRANDS;
-export const STRANDS = 'strands';
 /** Shoulder-long hair, to begin with. */
 export const NEW_STRANDS: Omit<Hair, 'colour'> = { many: 14_000, long: 0.24, thick: 0.0009, curl: 0.15, tuft: 0.55, hang: 0.85, vary: 0.2, flat: 0.95 };
 const wearing = (p: Person): string[] => ['eyes', 'brows', 'lashes', ...(p.hair && !grown(p) ? [p.hair.style] : []), ...p.wear.map((w) => w.what)];
-const allOf = (p: Person) => ['body', ...wearing(p)];
+const OWN = ['eyes', 'brows', 'lashes'];
+/** Its files: a lifelike face brings its own eyes, brows and lashes. */
+const finer = (p: Person) => Object.keys({ ...p.face, ...p.build }).some((k) => !(k in FACE));
+const allOf = (p: Person) => [...(finer(p) ? ['shapes'] : []), ...(p.real ? ['body', 'face', ...wearing(p).filter((n) => n === 'eyes' || !OWN.includes(n))] : ['body', ...wearing(p)])];
+const itsParts = (p: Person) => (p.real ? ['body', 'face', 'mouth', ...wearing(p)] : ['body', ...wearing(p)]);
 export const peopleReady = async (people: readonly Person[]): Promise<void> => { await Promise.all([...new Set(people.flatMap(allOf))].map(need)); };
 /** How many files have been read: a scene with people in it is read again when more have. */
 export const peopleVersion = () => files.size;
@@ -87,7 +144,8 @@ function here(p: Person): boolean {
 }
 
 /** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
-export const ourPicture = (ref: string): string | null => (ref.startsWith('people:') ? urls()[`../../assets/people/${ref.slice(7)}.webp`] ?? null : groundPicture(ref));
+const fileOf = (name: string) => urls()[`../../assets/people/${name}.webp`];
+export const ourPicture = (ref: string): string | Promise<string> | null => (ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {
@@ -113,8 +171,8 @@ export function sharesOf(p: Person, taller = 0): Map<string, number> {
     for (const [m, mv] of three(clamp(p.muscle))) for (const [w, wv] of three(clamp(p.weight))) add(`${sex}-${age}-${m}-${w}`, k * mv * wv);
     if (taller) add(`${sex}-${age}-${taller < 0 ? 'min' : 'max'}height`, k * Math.abs(taller));
   }
-  for (const [name, v] of Object.entries(p.face ?? {})) if (name in FACE) add(`${name}${v < 0 ? '-' : '+'}`, clamp(Math.abs(v)));
-  if (p.mood) for (const [unit, v] of Object.entries(MOODS[p.mood].units)) add(`face:${unit}`, v);
+  shaped(p.face, add); shaped(p.build, add);
+  if (p.mood && !p.real) for (const [unit, v] of Object.entries(MOODS[p.mood].units)) add(`face:${unit}`, v);
   return out;
 }
 
@@ -132,16 +190,18 @@ const made = new Map<string, Body>();
 const KEEP = 24;
 
 /** What its shape depends on, and which of its files are there. */
-export const personKey = (p: Person): string => JSON.stringify([p.sex, p.age, p.tone, p.weight, p.muscle, p.height, p.face, p.mood, grown(p), allOf(p).filter((n) => files.has(n))]);
+export const personKey = (p: Person): string => JSON.stringify([p.sex, p.age, p.tone, p.weight, p.muscle, p.height, p.face, p.build, p.real?.faces, p.mood, grown(p), allOf(p).filter((n) => files.has(n))]);
 /** Its bones and its parts as built, standing at 0, 0, 0 on its soles; null while the body is read; what it wears is there once that is read too. */
 export function bodyFor(p: Person): Body | null {
   const key = personKey(p), had = made.get(key);
   if (had) { made.delete(key); made.set(key, had); return had; }
   if (!here(p)) return null;
   const f = files.get('body')!, at = Float32Array.from(f.get('base')), most = f.head.shapes as Record<string, number>;
+  const more = files.get('shapes'), mostMore = (more?.head.shapes ?? {}) as Record<string, number>;
   const give = (shares: Map<string, number>, to: Float32Array) => { for (const [name, share] of shares) {
-    if (!(name in most)) continue;
-    const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = (share * most[name]!) / 32767;
+    const from = name in most ? f : name in mostMore ? more : undefined;
+    if (!from) continue;
+    const I = from.get(`${name}.i`), D = from.get(`${name}.d`), k = (share * (most[name] ?? mostMore[name]!)) / 32767;
     for (let n = 0; n < I.length; n++) { const i = I[n]! * 3; to[i]! += D[n * 3]! * k; to[i + 1]! += D[n * 3 + 1]! * k; to[i + 2]! += D[n * 3 + 2]! * k; }
   } };
   const plain = sharesOf(p);
@@ -152,7 +212,9 @@ export function bodyFor(p: Person): Body | null {
   give(only(way), whole);
   give(only(way * clamp((p.height - now) / (tallOf(whole) - now || 1), 0, 1.3)), at);
   const shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[] = [], hidden = new Set<number>();
+  const life = p.real ? files.get('face') : undefined, face = life && faceOn(life, p.real!, p.mood, at, middling(f));
   for (const name of wearing(p)) {
+    if (face && OWN.includes(name)) continue;
     const g = files.get(name);
     if (!g) continue;
     const ref = g.get('ref'), part = g.get('part'), off = g.get('off'), n = ref.length / 3, own = new Float32Array(n * 3);
@@ -166,6 +228,7 @@ export function bodyFor(p: Person): Body | null {
     if (g.head.parts.hide) for (const i of g.get('hide')) hidden.add(i);
     shapes.push({ name, at: own, of: g.get('of'), uv: g.get('uv'), tri: g.get('tri'), bone: g.get('bone'), hold: g.get('hold') });
   }
+  const scalp = face && life ? addFace(life, face, f, at, hidden, shapes) : null;
   // A shirt is worn over what is on the legs: that ends under its hem, a little nearer the body.
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
@@ -178,7 +241,7 @@ export function bodyFor(p: Person): Body | null {
   for (const s of shapes) for (const i of s.tri) floor = Math.min(floor, s.at[s.of[i]! * 3 + 2]!);
   const mean = (list: readonly number[]): Vec3 => [0, 1, 2].map((k) => list.reduce((n, i) => n + at[i * 3 + k]!, 0) / list.length - (k === 2 ? floor : 0)) as Vec3;
   const bones = (f.head.bones as { name: string; on: number; from: number[]; to: number[] }[]).map((b): Bone => ({ name: b.name, on: b.on, from: mean(b.from), to: mean(b.to) }));
-  const bald = grown(p) ? hairless(at, shapes.find((s) => s.name === 'eyes')?.at) : null;
+  const bald = grown(p) && !scalp ? hairless(at, shapes.find((s) => s.name === 'eyes')?.at) : grown(p) && scalp ? Float32Array.from(scalp, (v) => 1 - v / 255) : null, hairy = scalp ? 'face' : 'body';
   const parts = new Map(shapes.map((s): [string, Shaped] => {
     // Only the corners that are drawn.
     const go = new Map<number, number>(), indices: number[] = [];
@@ -194,7 +257,7 @@ export function bodyFor(p: Person): Body | null {
       for (let k = 0; k < 4; k++) sum += s.hold[c * 4 + k]!;
       for (let k = 0; k < 4; k++) { b[n * 4 + k] = s.bone[c * 4 + k]!; h[n * 4 + k] = s.hold[c * 4 + k]! / (sum || 1); }
     }
-    const masked = bald && s.name === 'body' ? Array.from(go.keys(), (i) => bald[s.of[i]!]!) : null;
+    const masked = bald && s.name === hairy ? Array.from(go.keys(), (i) => bald[s.of[i]!]!) : null;
     return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h }];
   }));
   const named = new Map(bones.map((b) => [b.name, b]));
@@ -202,6 +265,35 @@ export function bodyFor(p: Person): Body | null {
   made.set(key, body);
   if (made.size > KEEP) made.delete(made.keys().next().value!);
   return body;
+}
+
+/** The body a lifelike head was laid over: neither a man nor a woman, neither young nor old. */
+let middle: Float32Array | undefined;
+function middling(f: PersonFile): Float32Array {
+  if (middle) return middle;
+  const at = Float32Array.from(f.get('base'));
+  for (const sex of ['male', 'female']) for (const name of [`${sex}-young-tan`, `${sex}-young-average-average`]) { const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = (0.5 * (f.head.shapes as Record<string, number>)[name]!) / 32767; for (let n = 0; n < I.length; n++) for (let c = 0; c < 3; c++) at[I[n]! * 3 + c]! += D[n * 3 + c]! * k; }
+  return (middle = at);
+}
+/** A lifelike face with its eyes, mouth, brows and lashes, hung on the body's bones as the skin under it is. Gives where hair grows on it. */
+function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Float32Array, hidden: Set<number>, shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[]): ArrayLike<number> {
+  const n = face.length / 3, near = life.get('near'), part = life.get('nearPart'), B = body.get('bone'), H = body.get('hold'), bone = new Uint8Array(n * 4), hold = new Float32Array(n * 4), by = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    by.clear();
+    for (let c = 0; c < 3; c++) { const b = near[i * 3 + c]! * 4; for (let k = 0; k < 4; k++) { const v = H[b + k]! * part[i * 3 + c]!; if (v) by.set(B[b + k]!, (by.get(B[b + k]!) ?? 0) + v); } }
+    [...by].sort((x, y) => y[1] - x[1]).slice(0, 4).forEach(([b, v], k) => { bone[i * 4 + k] = b; hold[i * 4 + k] = v; });
+  }
+  for (const name of ['face', 'eyes', 'mouth']) shapes.push({ name, at: face, of: life.get(`${name}.of`), uv: life.get(`${name}.uv`), tri: life.get(`${name}.tri`), bone, hold });
+  for (const name of ['brows', 'lashes'] as const) {
+    const s = strandsOn(life, face, name), m = s.root.length, b = new Uint8Array(m * 4), h = new Float32Array(m * 4);
+    for (let i = 0; i < m; i++) for (let k = 0; k < 4; k++) { b[i * 4 + k] = bone[s.root[i]! * 4 + k]!; h[i * 4 + k] = hold[s.root[i]! * 4 + k]!; }
+    shapes.push({ name, at: s.at, of: Uint32Array.from({ length: m }, (_, i) => i), uv: s.uv, tri: s.tri, bone: b, hold: h });
+  }
+  // The body's own head is not there, and what is left of it at the neck goes in under the face.
+  let x = 0, y = 0, c = 0;
+  for (const i of life.get('hide')) { hidden.add(i); x += at[i * 3]!; y += at[i * 3 + 1]!; c++; }
+  for (const i of life.get('hide')) { at[i * 3]! += (x / c - at[i * 3]!) * 0.08; at[i * 3 + 1]! += (y / c - at[i * 3 + 1]!) * 0.08; }
+  return life.get('scalp');
 }
 
 /** How much each corner of the body is kept free of hair: all but the scalp, from the forehead over the ears to the nape. */
@@ -254,19 +346,27 @@ export function partsOf(p: Person, name: string, stands: Stands, taken: Set<stri
     let id = partId(name, part);
     while (taken.has(id)) id += '+';
     taken.add(id);
-    return { id, name: called, kind: 'person', at: [...stands.at], turn: [...stands.turn], scale: [...stands.scale], material, smooth: true, group: name, person: { who: p, part }, ...(part === 'body' && grown(p) ? { hair: { ...NEW_STRANDS, ...p.hair!.strands, colour: p.hair!.colour } } : {}), ...(stands.hidden ? { hidden: true } : {}) };
+    return { id, name: called, kind: 'person', at: [...stands.at], turn: [...stands.turn], scale: [...stands.scale], material, smooth: true, group: name, person: { who: p, part }, ...(part === (p.real ? 'face' : 'body') && grown(p) ? { hair: { ...NEW_STRANDS, ...p.hair!.strands, colour: p.hair!.colour } } : {}), ...(stands.hidden ? { hidden: true } : {}) };
   };
-  return ['body', ...wearing(p)].map((part) => one(part, part === 'body' ? 'Skin' : WORN[part]!.name, lookOfPart(p, part)));
+  return itsParts(p).map((part) => one(part, part === 'body' ? 'Skin' : FACE_PARTS[part] ?? WORN[part]!.name, lookOfPart(p, part)));
 }
 /** What a part is made of when nobody has changed it. */
 function lookOfPart(p: Person, part: string): Material {
   const kind = WORN[part]?.kind, look = (rough: number, colour = AS_MADE, texture = part, cut = false): Material => ({ colour, metal: 0, rough, texture: `people:${texture}`, ...(cut ? { cut: true as const } : {}) });
+  if (p.real) {
+    if (part === 'body') return { ...look(0.5, AS_MADE, bodyPicture(p.real, skinOf(p)).slice(7)), soft: 0.35, relief: 0.3 };
+    if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair?.colour), soft: 0.35 };
+    if (part === 'eyes') return { ...look(0.35, AS_MADE, `face-eyes-${p.eyes}`), coat: 1, soft: 0.05 };
+    if (part === 'mouth') return { ...look(0.3, AS_MADE, 'face-mouth'), soft: 0.1 };
+    if (part === 'brows' || part === 'lashes') { const { texture: _none, ...plain } = look(0.35, part === 'lashes' ? '#120d0b' : darker(p.hair?.colour ?? '#4a3527')); return { ...plain, strands: true }; }
+  }
   if (part === 'body') return { ...look(0.5, AS_MADE, skinOf(p)), soft: 0.2, relief: 0.3 };
   if (kind === 'eyes') return look(0.1, AS_MADE, `eyes-${p.eyes}`, true);
   if (kind === 'lashes') return look(0.8, '#1c1512', part, true);
   if (kind === 'brows' || kind === 'hair') return look(kind === 'hair' ? 0.7 : 0.8, p.hair?.colour ?? '#4a3527', part, true);
   return { ...look(kind === 'shoes' ? 0.5 : 0.85, p.wear.find((w) => w.what === part)?.colour ?? asMade(part)), relief: kind === 'shoes' ? 0.2 : 0.4 };
 }
+const darker = (c: string) => `#${[1, 3, 5].map((k) => Math.round(parseInt(c.slice(k, k + 2), 16) * 0.7).toString(16).padStart(2, '0')).join('')}`;
 const asMade = (part: string) => WORN[part]?.colour ?? AS_MADE;
 
 const num = (v: unknown, d: number, lo = 0, hi = 1) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
@@ -275,18 +375,27 @@ const uncoloured = ({ colour: _colour, ...rest }: Hair): Omit<Hair, 'colour'> =>
 /** A person from the file's numbers. Someone with too little on is given a T-shirt or trousers. */
 export function readPerson(v: unknown): Person | null {
   if (!v || typeof v !== 'object') return null;
-  const r = v as Record<string, unknown>, one = <T extends string>(x: unknown, list: readonly T[], d: T): T => (list.includes(x as T) ? (x as T) : d);
+  const r = v as Record<string, unknown>, oneOf = <T extends string>(x: unknown, list: readonly T[], d: T): T => (list.includes(x as T) ? (x as T) : d);
   const wear = (Array.isArray(r.wear) ? r.wear : []).flatMap((w: unknown): Person['wear'] => {
     const what = typeof w === 'string' ? w : (w as { what?: unknown } | null)?.what, c = hex((w as { colour?: unknown } | null)?.colour);
     return typeof what === 'string' && what in WORN && !['hair', 'eyes', 'brows', 'lashes'].includes(WORN[what]!.kind) ? [{ what, ...(c && c !== asMade(what) ? { colour: c } : {}) }] : [];
   });
   const hair = r.hair as { style?: unknown; colour?: unknown } | null | undefined, style = typeof hair?.style === 'string' && (hair.style === STRANDS || WORN[hair.style]?.kind === 'hair') ? hair.style : null, strands = style === STRANDS ? readHair({ ...NEW_STRANDS, ...(hair as { strands?: object }).strands }) : undefined;
-  const face = Object.fromEntries(Object.entries((r.face ?? {}) as Record<string, unknown>).filter(([k, x]) => k in FACE && typeof x === 'number' && x !== 0).map(([k, x]) => [k, num(x, 0, -1, 1)]));
+  const shaping = (v: unknown, on: 'face' | 'build') => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([k, x]) => { const s = SHAPINGS.get(k.replace(/:[lr]$/, '')); return s?.on === on && (!k.includes(':') || s.sides) && typeof x === 'number' && (x !== 0 || k.includes(':')); }).map(([k, x]) => [k, num(x, 0, -1, 1)]));
+  const face = shaping(r.face, 'face'), build = shaping(r.build, 'build');
+  const real = readReal(r.real);
   return {
-    sex: num(r.sex, 0.5), age: num(r.age, 30, 18, 90), tone: one(r.tone, ['light', 'tan', 'dark'] as const, 'tan'), weight: num(r.weight, 0.5), muscle: num(r.muscle, 0.5), height: num(r.height, num(r.sex, 0.5) >= 0.5 ? 1.76 : 1.64, 1.3, 2.2),
-    ...(Object.keys(face).length ? { face } : {}), ...(typeof r.mood === 'string' && r.mood in MOODS ? { mood: r.mood as Mood } : {}), eyes: one(r.eyes, ['blue', 'brown', 'green', 'grey'] as const, 'brown'),
+    sex: num(r.sex, 0.5), age: num(r.age, 30, 18, 90), tone: oneOf(r.tone, ['light', 'tan', 'dark'] as const, 'tan'), weight: num(r.weight, 0.5), muscle: num(r.muscle, 0.5), height: num(r.height, num(r.sex, 0.5) >= 0.5 ? 1.76 : 1.64, 1.3, 2.2),
+    ...(Object.keys(face).length ? { face } : {}), ...(Object.keys(build).length ? { build } : {}), ...(real ? { real } : {}), ...(typeof r.mood === 'string' && r.mood in MOODS ? { mood: r.mood as Mood } : {}), eyes: oneOf(r.eyes, ['blue', 'brown', 'green', 'grey'] as const, 'brown'),
     ...(style ? { hair: { style, colour: hex(hair?.colour) ?? '#4a3527', ...(strands ? { strands: uncoloured(strands) } : {}) } } : {}), wear: dressed(wear),
   };
+}
+function readReal(v: unknown): Real | null {
+  const r = v as { faces?: unknown; skin?: unknown; freckles?: unknown } | null | undefined, faces = (Array.isArray(r?.faces) ? r.faces : []).flatMap((x: unknown): Real['faces'] => {
+    const face = typeof x === 'number' ? x : (x as { face?: unknown } | null)?.face;
+    return typeof face === 'number' && Number.isInteger(face) && Math.abs(face) < 2 ** 31 ? [{ face, share: num((x as { share?: unknown }).share, 1, 0.01) }] : [];
+  }).slice(0, MOST_FACES);
+  return faces.length ? { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}) } : null;
 }
 /** One of each kind; an outfit in place of a top and a bottom, and never without either. */
 export function dressed(wear: Person['wear']): Person['wear'] {
@@ -307,7 +416,7 @@ export function writePerson(things: readonly SceneObject[]): Record<string, unkn
   const now: Person = { ...rest, ...(hair && style ? { hair: grown(p) ? hair : { style: hair.style, colour: colour(hair.style) ?? hair.colour } } : {}), wear: wear.filter((w) => by.has(w.what)).map((w) => { const c = colour(w.what); return { what: w.what, ...(c && c !== asMade(w.what) ? { colour: c } : {}) }; }) };
   for (const [part, o] of by) {
     const is = o.material, was = lookOfPart(now, part);
-    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, ...own } = is; looks[part] = own; }
+    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, bumps: _bumps, shine: _shine, strands: _strands, ...own } = is; looks[part] = own; }
   }
   const still = (v: Vec3, or: number) => v.every((x) => x === or), scale = tidy(body.scale), turn = tidy(body.turn);
   return { person: now, at: tidy(body.at), ...(still(turn, 0) ? {} : { turn }), ...(still(scale, 1) ? {} : { scale }), ...(body.hidden ? { hidden: true } : {}), ...(Object.keys(looks).length ? { looks } : {}) };
@@ -319,7 +428,9 @@ export function newPerson(objects: readonly SceneObject[], at: Vec3): { name: st
   const names = new Set(objects.map((o) => o.group));
   let name = 'Person';
   for (let n = 2; names.has(name); n++) name = `Person ${n}`;
-  return { name, objects: partsOf(NEW_PERSON, name, { at, turn: [0, 0, 0], scale: [1, 1, 1] }) };
+  // Each new one starts from another face.
+  const many = new Set(objects.flatMap((o) => (o.person ? [o.group] : []))).size;
+  return { name, objects: partsOf(startFrom(NEW_PERSON, STARTERS[many % STARTERS.length]!.person), name, { at, turn: [0, 0, 0], scale: [1, 1, 1] }) };
 }
 /** The scene's things with a character made into this person: its parts are new, where it stands and what else it has stay. */
 export function withPerson(objects: readonly SceneObject[], name: string, p: Person): SceneObject[] {

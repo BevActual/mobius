@@ -55,6 +55,7 @@ void main() { vec4 w = model * vec4(stood(p), 1.0); wp = w.xyz; wq = bent > 0.5 
 const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 wq; uniform float bent; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
+uniform sampler2D bumps; uniform sampler2D shine; uniform float bumped; uniform float shined;
 uniform sampler2D tex; uniform float textured; uniform float cut;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist; uniform float soft; uniform sampler2D air; uniform float day;
@@ -99,6 +100,15 @@ void main() {
     ln = s_felt(skind, q, g, ln, sbig.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach); n = normalize(r0 * ln.x + r1 * ln.y + r2 * ln.z);
   }
 #endif
+  if (shined > 0.5) { vec3 q = texture2D(shine, vuv).rgb; rough_ = clamp(rough * q.g, 0.0, 1.0); metal_ = metal * q.b; }
+  if (bumped > 0.5) {
+    // Which way its picture lies here: along u and up it, from how both change over this bit of the screen.
+    vec3 dx = dFdx(wp), dy = dFdy(wp), q = texture2D(bumps, vuv).xyz * 2.0 - 1.0; vec2 ux = dFdx(vuv), uy = dFdy(vuv); float det = ux.x * uy.y - uy.x * ux.y;
+    if (abs(det) > 1e-14) {
+      vec3 tu = (dx * uy.y - dy * ux.y) / det, tv = (dy * ux.x - dx * uy.x) / det;
+      tu = normalize(tu - dot(tu, n) * n); tv = normalize(tv - dot(tv, n) * n); n = normalize(tu * q.x - tv * q.y + n * max(q.z, 0.05));
+    }
+  }
   if (solid > 0.5) {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.75))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.25))), 0.0);
@@ -626,6 +636,13 @@ export class SceneRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u('tex'), 0);
+      for (const [i, k, on] of [[2, 'bumps', 'bumped'], [3, 'shine', 'shined']] as const) {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        const it = lit && mat[k] ? this.textureFor(mat[k]) : null;
+        gl.uniform1f(u(on), it ? 1 : 0);
+        gl.bindTexture(gl.TEXTURE_2D, it); gl.uniform1i(u(k), i);
+      }
+      gl.activeTexture(gl.TEXTURE0);
       gl.uniform1f(u('metal'), mat.metal);
       gl.uniform1f(u('rough'), mat.rough);
       gl.uniform1f(u('glass'), clear(o));

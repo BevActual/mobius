@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { fileInSpace, MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -540,5 +540,19 @@ describe('an app only looked at', () => {
     s = pinned(s, s.active!, true);
     s = withoutLookedAt(showing(s, 'mail', 'Inbox'));
     expect(labels(s).sort()).toEqual(['Files', 'Inbox', 'Plan', 'Sheets']);
+  });
+});
+
+describe('a file is a space’s', () => {
+  const ref = (path: string) => JSON.stringify({ app: 'docs', path, title: 'x' });
+  const house = { id: 'h', name: 'House', list: 'Paint', items: [{ id: 'i', app: 'docs', ref: ref('Work/Plan.md'), label: 'Plan' }] };
+  const other = { id: 'o', name: 'Other' };
+  const its = (file: string, tabs: { app: string; ref: string; group?: string }[] = []) => [house, other].filter((p) => fileInSpace(file, p, tabs, [house, other])).map((p) => p.id);
+  it('when it holds it, when it is its list, and when it is open in it', () => {
+    expect(its('docs/Work/Plan.md')).toEqual(['h']);
+    expect(its('tasks/Paint.md')).toEqual(['h']);
+    expect(its('docs/Work/Costs.md')).toEqual([]);
+    expect(its('docs/Work/Costs.md', [{ app: 'docs', ref: ref('Work/Costs.md'), group: 'o' }])).toEqual(['o']);
+    expect(its('docs/Work/Costs.md', [{ app: 'docs', ref: ref('Work/Costs.md') }])).toEqual([]);
   });
 });

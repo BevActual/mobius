@@ -977,3 +977,62 @@ test('a list as a timeline: a bar is dragged, what waits for it moves too, and o
   await shell().keyboard.press('n');
   await expect(page().getByRole('textbox', { name: 'New task', exact: true })).toBeFocused();
 });
+
+test('a long list opens at the change that waits in it, clear of the field, and after that where it was left', async () => {
+  fs.mkdirSync(path.dirname(file('Errands')), { recursive: true });
+  fs.writeFileSync(file('Errands'), `# Errands\n\n${Array.from({ length: 30 }, (_, i) => `- [ ] Errand ${i + 1}`).join('\n')}\n`);
+  await start([callsTool('tasks-add', { list: 'Errands', text: 'Buy stamps' }), says(['Added it to Errands.'])]);
+  await lists().getByRole('button', { name: /^Errands/ }).click();
+  await expect(todo().getByRole('checkbox', { name: 'Errand 1', exact: true })).toBeInViewport();
+  await lists().getByRole('button', { name: /^Today/ }).click();
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Remind me to buy stamps');
+  await composer.press('Enter');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('Added it to Errands.', { timeout: 15_000 });
+
+  await lists().getByRole('button', { name: /^Errands/ }).click();
+  const added = todo().getByRole('checkbox', { name: 'Buy stamps' }), keep = page().locator('.task-change .change-float-bar');
+  const box = async (at: Locator) => (await at.boundingBox())!;
+  await expect.poll(async () => { const bar = await box(keep); return (await box(page().locator('.ui-foot-field'))).y - (bar.y + bar.height); }).toBeGreaterThanOrEqual(0);
+  await expect(added).toBeInViewport({ ratio: 1 });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'list-at-change.png') }); }
+
+  // Scrolled away from it, the list stays there, also after another list and another app.
+  const scroller = page().locator('.tasks-main');
+  await scroller.hover();
+  await shell().mouse.wheel(0, -5000);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+  await shell().mouse.wheel(0, 200);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(200);
+  await lists().getByRole('button', { name: /^Today/ }).click();
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Today');
+  await lists().getByRole('button', { name: /^Errands/ }).click();
+  await expect(keep).toBeAttached();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(200);
+  for (const app of ['Notes', 'Tasks']) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+    await (app === 'Notes' ? expect(page()).toBeHidden() : expect(page()).toBeVisible());
+  }
+  await expect(keep).toBeAttached();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(200);
+  // Look on the Desk goes to the change every time; scrolled away after it, the list is left there again.
+  for (let i = 0; i < 2; i++) {
+    await shell().keyboard.press('Alt+Home');
+    const desk = shell().getByRole('region', { name: 'The Desk' });
+    await desk.getByRole('radio', { name: 'Overview', exact: true }).click();
+    await desk.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^Errands: / }).first().click();
+    await expect(added).toBeInViewport({ ratio: 1 });
+    await scroller.hover();
+    await shell().mouse.wheel(0, -5000);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+  }
+  await lists().getByRole('button', { name: /^Today/ }).click();
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Today');
+  await lists().getByRole('button', { name: /^Errands/ }).click();
+  await expect(keep).toBeAttached();
+  await shell().waitForTimeout(400);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0);
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { geometryOf, parseScene, type Vec3 } from './scene-format';
-import { SKY, buildBoxes, dayLight, focusOf, meet, skyPicture, partsOf, traceFinish, traceLights, traceMaterials, traceScene, traceShapes } from './scene-trace';
+import { MAT, SKY, buildBoxes, dayLight, focusOf, meet, skyPicture, partsOf, traceFinish, traceLights, traceMaterials, traceScene, traceShapes } from './scene-trace';
 import { pickTable } from './scene-trace-gl';
 import { nearness, shapesKey } from './scene-render';
 
@@ -85,7 +85,7 @@ describe('what is prepared again', () => {
   it('gives each picture one number, however many shapes show it', () => {
     const m = traceMaterials(scene([ball('a', [0, 0, 0], { texture: 'x.png' }), ball('b', [0, 0, 0]), ball('c', [0, 0, 0], { texture: 'x.png' })]));
     expect(m.pictures).toEqual(['x.png']);
-    expect([m.materials[8], m.materials[20], m.materials[32]]).toEqual([1, 0, 1]);
+    expect([m.materials[8], m.materials[MAT * 4 + 8], m.materials[2 * MAT * 4 + 8]]).toEqual([1, 0, 1]);
   });
 
   it('marks what is set aside, and says how near things are as greys', () => {
