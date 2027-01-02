@@ -252,9 +252,16 @@ async function faceSkin(f: FaceSkin, url: (file: string) => string, skinOf: (on:
   const on_ = f.marks && await skinOf('face'); if (on_) layMarks(f.marks!, on_, out, SIZE, skinColour(s), 'colour');
   return [out, SIZE, 0.95];
 }
+/** Skin is small cells, each a little higher in its middle than at its edges: how high it is here, for cells of `wide` pixels. */
+function cellAt(x: number, y: number, wide: number): number {
+  const cx = (x / wide) | 0, cy = (y / wide) | 0; let one = 9, two_ = 9;
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const r = scattered(cx + a, cy + b), e = Math.hypot((cx + a + r) * wide - x, (cy + b + ((r * 71) % 1)) * wide - y) / wide; if (e < one) { two_ = one; one = e; } else if (e < two_) two_ = e; }
+  return Math.min(0.35, two_ - one);
+}
 async function bumpsAt(f: Bumps, url: (file: string) => string, skinOf: (on: 'face') => Promise<Surface | null>): Promise<Made> {
-  const [a, b, blood, marks, dark] = await Promise.all(['face-bumps', 'face-bumps-old', 'face-blood', 'face-marks', 'face-dark'].map((n) => pixels(url(n), SIZE))), out = new Uint8ClampedArray(SIZE * SIZE * 4), open = f.pores ?? USUAL.pores, deep = 0.3 + open * 1.4;
-  for (let p = 0; p < out.length; p += 4) { for (const k of [0, 1]) { const young = a![p + k]!; out[p + k] = 127.5 + (young - 127.5) * deep + (b![p + k]! - young) * f.old; } if (marks![p]! < 60 && dark![p + 2]! < 20) { const i = p >> 2, h = poreAt(i % SIZE, (i / SIZE) | 0), v = h.in * (0.3 + 0.7 * (blood![p + 1]! / 255)) * open * 84; out[p] = out[p]! + h.x * v; out[p + 1] = out[p + 1]! - h.y * v; } out[p + 2] = a![p + 2]! + (b![p + 2]! - a![p + 2]!) * f.old; out[p + 3] = 255; }
+  const [a, b, blood, marks, dark] = await Promise.all(['face-bumps', 'face-bumps-old', 'face-blood', 'face-marks', 'face-dark'].map((n) => pixels(url(n), SIZE))), out = new Uint8ClampedArray(SIZE * SIZE * 4), open = f.pores ?? USUAL.pores, deep = (0.3 + open * 1.4) * 2, cells = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < cells.length; i++) if (dark![i * 4 + 2]! < 20) cells[i] = cellAt(i % SIZE, (i / SIZE) | 0, 5);
+  for (let p = 0; p < out.length; p += 4) { for (const k of [0, 1]) { const young = a![p + k]!; out[p + k] = 127.5 + (young - 127.5) * deep + (b![p + k]! - young) * f.old; } if (marks![p]! < 60 && dark![p + 2]! < 20) { const i = p >> 2, h = poreAt(i % SIZE, (i / SIZE) | 0), v = h.in * (0.3 + 0.7 * (blood![p + 1]! / 255)) * open * 84; out[p] = out[p]! + h.x * v; out[p + 1] = out[p + 1]! - h.y * v; const c = open * 68 * (1 - (blood![p + 1]! / 255) * 0.5); out[p] = out[p]! + (cells[i - 1]! - cells[i + 1]!) * c; out[p + 1] = out[p + 1]! + (cells[i + SIZE]! - cells[i - SIZE]!) * c; } out[p + 2] = a![p + 2]! + (b![p + 2]! - a![p + 2]!) * f.old; out[p + 3] = 255; }
   const on = f.marks && await skinOf('face'); if (on) layMarks(f.marks!, on, out, SIZE, '#ffffff', 'bumps');
   return [out, SIZE, 0.95];
 }
@@ -282,8 +289,7 @@ async function bodySkin(f: BodySkin, url: (file: string) => string, skinOf: (on:
 async function grainAt(f: Grain, url: (file: string) => string, skinOf: (on: 'body') => Promise<Surface | null>): Promise<Made> {
   const WIDE = 2048, d = await pixels(url(f.of), WIDE), high = new Float32Array(WIDE * WIDE), out = new Uint8ClampedArray(WIDE * WIDE * 4), deep = (f.pores ?? USUAL.pores) * 2;
   for (let i = 0; i < high.length; i++) high[i] = (d[i * 4]! + d[i * 4 + 1]! * 2 + d[i * 4 + 2]!) * 0.0011;
-  // Small cells, each a little higher in its middle than at its edges.
-  const CELL = 4; for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) { const cx = (x / CELL) | 0, cy = (y / CELL) | 0; let one = 9, two_ = 9; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const r = scattered(cx + a, cy + b), e = Math.hypot((cx + a + r) * CELL - x, (cy + b + ((r * 71) % 1)) * CELL - y) / CELL; if (e < one) { two_ = one; one = e; } else if (e < two_) two_ = e; } high[y * WIDE + x]! += Math.min(0.35, two_ - one) * 0.13 * deep; }
+  for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) high[y * WIDE + x]! += cellAt(x, y, 4) * 0.13 * deep;
   for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) { const i = y * WIDE + x, a = high[x ? i - 1 : i]! - high[x < WIDE - 1 ? i + 1 : i]!, b = high[y < WIDE - 1 ? i + WIDE : i]! - high[y ? i - WIDE : i]!, l = Math.hypot(a, b, 1); out[i * 4] = (a / l) * 127.5 + 127.5; out[i * 4 + 1] = (b / l) * 127.5 + 127.5; out[i * 4 + 2] = (1 / l) * 127.5 + 127.5; out[i * 4 + 3] = 255; }
   const on = f.marks && await skinOf('body'); if (on) layMarks(f.marks!, on, out, WIDE, '#ffffff', 'bumps');
   return [out, WIDE, 0.93];
