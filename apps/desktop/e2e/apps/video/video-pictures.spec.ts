@@ -126,6 +126,12 @@ test('a picture dropped on the timeline is a shot where it was dropped, its titl
   await shell().keyboard.press('t');
   await expect.poll(() => shots().map((s) => s.title)).toEqual(['Title', 'One', 'The terrace', 'Two']);
   // The film has the picture, as light as it is, with dark words on it.
+  // Made as WebM: a computer without a graphics card, as Windows CI is, can't play an MP4 back in the window.
+  await shell().evaluate(() => {
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+  });
   await shell().getByRole('button', { name: 'Export', exact: true }).click();
   const done = shell().getByRole('status').filter({ hasText: 'Saved the film as' });
   await expect(done).toBeVisible({ timeout: 40_000 });
@@ -134,7 +140,7 @@ test('a picture dropped on the timeline is a shot where it was dropped, its titl
     const v = document.createElement('video'), c = document.createElement('canvas');
     v.muted = true;
     v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(bytes), (x) => x.charCodeAt(0))]));
-    await new Promise((ok) => { v.onloadeddata = ok; });
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
     v.currentTime = 4.1;
     await new Promise((ok) => { v.onseeked = ok; });
     c.width = v.videoWidth; c.height = v.videoHeight;
