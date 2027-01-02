@@ -324,6 +324,7 @@ fn work(mut given: ResMut<Given>, work: Option<Res<Work>>, cache: Res<PipelineCa
         queue.write_buffer(cells, slot as u64 * size * 4, &bytes);
         if new { ctx.command_encoder().clear_buffer(light, slot as u64 * size * 48, Some(size * 48)) }
     }
+    if crate::live::making() { return }
     let (Some(bounce), Some(whole)) = (cache.get_compute_pipeline(work.bounce), cache.get_compute_pipeline(work.whole)) else { return };
     let (Some(seen), Some(sky)) = (given.seen.as_ref().and_then(|h| images.get(h)), given.now.sky.as_ref().and_then(|h| images.get(h))) else { return };
     let layout = cache.get_bind_group_layout(&work.layout);

@@ -140,6 +140,7 @@ fn said(now: &Now, wide: u32, go: u32, first: bool, disc: bool) -> Vec<u8> {
 }
 fn work(mut given: ResMut<Given>, work: Option<Res<Work>>, cache: Res<PipelineCache>, device: Res<RenderDevice>, images: Res<RenderAssets<GpuImage>>, mut ctx: RenderContext) {
     let given = &mut *given;
+    if crate::live::making() { return }
     let (Some(work), Some(made), true) = (work, given.made.clone(), given.asks > 0) else { return };
     let [Some(first), Some(second), Some(grains), Some(draw)] = [work.first, work.second, work.grains, work.draw].map(|p| cache.get_compute_pipeline(p)) else { return };
     let (Some(seen), Some(light), Some(grain)) = (images.get(&made.seen), images.get(&made.light), images.get(&made.grain)) else { return };
