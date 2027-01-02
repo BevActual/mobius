@@ -384,6 +384,48 @@ test('a part is made of a real surface, seen on it before it is taken', async ()
   await expect.poll(() => made().made_of).toBeUndefined();
 });
 
+test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
+  test.slow();
+  await island([callsTool('files-write', { path: 'play/Games/Lantern Island files/surfaces/old-wall/recipe.json', content: JSON.stringify({ name: 'Old wall', metres: 2, made: { from: 'Brick' } }) }), says(['There is an old wall now.'])]);
+  await mode('Build').click();
+  await openList();
+  await list().getByRole('button', { name: /^First island/ }).first().click();
+  const files = path.join(folder(), 'Lantern Island files'), file = path.join(files, 'kinds/start-island.json'), grass = inspector().getByRole('button', { name: /^Grass is made of/ });
+  const made = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { look: { objects: { name: string; material: { made_of?: string; across?: number } }[] } }).look.objects.find((o) => o.name === 'Grass')!.material;
+  await grass.click();
+  await shell().getByRole('dialog', { name: 'What grass is made of' }).getByRole('button', { name: 'Make a new one…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' });
+  await maker.getByRole('button', { name: 'Mossy rock' }).click();
+  await shot('play-17-material-maker.png');
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect.poll(made, { timeout: 60_000 }).toMatchObject({ made_of: 'mossy-rock', across: 2 });
+  await expect(grass).toHaveText('Mossy rock');
+  expect(fs.readdirSync(path.join(files, 'surfaces/mossy-rock')).sort()).toEqual(['bumps.jpg', 'colour.jpg', 'recipe.json', 'shine.jpg']);
+  await expect(asked().filter({ hasText: 'surfaces/mossy-rock/colour.jpg' })).not.toHaveCount(0);
+  await shot('play-18-made-surface.png');
+  // Changed, it is another, and one step puts the one before back.
+  await inspector().getByRole('button', { name: 'Change mossy rock…' }).click();
+  await maker.getByRole('button', { name: 'Another one' }).click();
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect.poll(made, { timeout: 60_000 }).toMatchObject({ made_of: 'mossy-rock-2', across: 2 });
+  await grass.click();
+  await expect(shell().getByRole('region', { name: 'In this game' }).getByRole('button')).toHaveCount(1);
+  await shell().keyboard.press('Escape');
+  await inspector().getByRole('slider', { name: 'Shine' }).focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => made().made_of).toBe('mossy-rock');
+  // Said in words, Mobius writes what it is made of, and its pictures are made here.
+  await grass.click();
+  await shell().getByRole('button', { name: 'Make a new one…' }).click();
+  await maker.getByRole('textbox', { name: 'Describe a material' }).fill('an old brick wall');
+  await shell().keyboard.press('Enter');
+  await expect(maker).toHaveCount(0);
+  await shell().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect.poll(() => fs.existsSync(path.join(files, 'surfaces/old-wall/shine.jpg')), { timeout: 60_000 }).toBe(true);
+  expect(JSON.stringify(model!.requests[0])).toContain('Its grass should be made of a surface made by rule: an old brick wall');
+});
+
 test('a real sky is seen in the game before it is taken, and its sun is dragged', async () => {
   await island();
   await mode('Build').click();

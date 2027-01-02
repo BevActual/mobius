@@ -63,10 +63,11 @@ function Balls({ recipes, names, pressed, onPick }: { recipes: readonly Recipe[]
   return <div className="maker-eight">{scenes.map((_, i) => <button key={i} type="button" aria-label={names[i]} aria-pressed={pressed.has(i)} onClick={() => onPick(i)}><canvas ref={(el) => { slots.current[i] = el; }} width={360} height={360} /></button>)}</div>;
 }
 
-export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave }: {
+export function MaterialMaker({ start, own, here, home = 'Scene', onUse, onClose, onSay, onSave }: {
   /** The one to change; without it, a start is picked first. */ start: Recipe | null;
   /** What it is for, to be shown on. */ own: SceneObject | null;
-  /** Those already in the scene. */ here: readonly Recipe[];
+  /** Those already there. */ here: readonly Recipe[];
+  /** Where one came from and goes back to: Play says "Game". */ home?: string;
   onUse: (r: Recipe) => void; onClose: () => void;
   /** Words on what it should be, for Mobius. */ onSay?: ((words: string, now: Recipe | null) => void) | undefined;
   onSave?: ((r: Recipe) => Promise<string>) | undefined;
@@ -104,7 +105,7 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
   else if (!now) body = (
     <div className="maker-page">
       <h1>What would you like to make?</h1><p>Start from any of these. Everything about it can change.</p>
-      {here.length > 0 && <div className="maker-here"><span>In this scene</span>{here.map((r, i) => <button key={i} type="button" onClick={() => setNow(r)}><i style={ballOf(startOf(r))} aria-hidden="true" />{madeName(r)}</button>)}</div>}
+      {here.length > 0 && <div className="maker-here"><span>In this {home.toLowerCase()}</span>{here.map((r, i) => <button key={i} type="button" onClick={() => setNow(r)}><i style={ballOf(startOf(r))} aria-hidden="true" />{madeName(r)}</button>)}</div>}
       <div className="maker-starts">{STARTS.map((s, i) => <button key={s.name} type="button" onClick={() => { setNow(s.recipe); setLayer(s.recipe.over.length - 1); }}><i style={ballOf(i)} aria-hidden="true" />{s.name}</button>)}</div>
       {Field('Or describe it: an old harbor wall, salt stains, moss near the bottom')}
     </div>
@@ -161,7 +162,7 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
       }}>
       {body}
       <div className="maker-bar" data-tauri-drag-region>
-        <button type="button" className="maker-back" onClick={back}>{barIcon('M12 5l-5 5 5 5')}{eight ? madeName(eight.of) : now && !start ? 'Materials' : 'Scene'}</button>
+        <button type="button" className="maker-back" onClick={back}>{barIcon('M12 5l-5 5 5 5')}{eight ? madeName(eight.of) : now && !start ? 'Materials' : home}</button>
         {now && !eight && <><input className="maker-name" type="text" aria-label="Name" key={madeName(now)} defaultValue={madeName(now)} maxLength={60} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== madeName(now)) change({ name }); }} />
           <IconButton label="Undo" disabled={!past.current.length} onClick={() => step(past.current, ahead.current)} icon={barIcon('M7 5 3.500 8.500 7 12M3.500 8.500H12a4 4 0 0 1 0 8H9')} /><IconButton label="Redo" disabled={!ahead.current.length} onClick={() => step(ahead.current, past.current)} icon={barIcon('M13 5l3.500 3.500L13 12M16.500 8.500H8a4 4 0 0 0 0 8h3')} />
           {onSave && <Button kind="quiet" onClick={() => { setNote('Saving its pictures…'); void onSave(now).then(setNote, (e: unknown) => setNote(e instanceof Error ? e.message : String(e))); }}>Save its pictures</Button>}</>}
