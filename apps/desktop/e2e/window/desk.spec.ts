@@ -1402,10 +1402,24 @@ test('a change waits on its card and in its app after its thread is put away, an
   await shot('waits-tasks');
   await shell().keyboard.press('Alt+Home');
   await expect(card('Round 1')).toContainText('Needs you');
-  await card('Round 1').getByRole('button', { name: /Round 1/ }).first().click();
+  // Mobius is started again, as after an update: it waits all the same, on its card and under Needs you.
+  await mobius!.close({ keepUserData: true });
+  await start();
+  const view = (name: string) => desk().getByRole('radio', { name, exact: true }).click();
+  const needs = desk().getByRole('region', { name: 'Needs you' }), row = needs.getByRole('button', { name: 'Round 1: 1 change to keep' });
+  await view('Overview');
+  await expect(row).toBeVisible();
+  await shot('waits-restarted');
+  await view('Open');
+  await expect(card('Round 1')).toContainText('Needs you');
+  await view('Overview');
+  await row.click();
   await said.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(said).toHaveCount(0);
   await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await expect(needs).not.toContainText('Round 1');
+  await view('Open');
   await expect(card('Round 1')).toBeVisible();
   await expect(card('Round 1')).not.toContainText('Needs you');
   // Threads that began alike are told apart by when each was last used.

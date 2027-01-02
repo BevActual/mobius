@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
+import type { AppId } from '../apps';
 import { appOf } from '../things';
 import { KEPT_EVENT, fileKept, reviewable, turnId } from '../review/ReviewStrip';
 import { NONE, marksOf, onPutRight, type TurnMarks } from './useTurnChanges';
@@ -21,6 +22,16 @@ export interface Waits {
   calendars: { conversation: string; calendars: string[] } | null;
   /** Whether what waits in an app is all another thread's: Try another asks in the thread in hand, so it isn't offered. */
   elsewhere(app: string): boolean;
+}
+
+/** The files that wait for Keep or Discard, by the app that shows them; those said elsewhere already (`said`) are left out. */
+export function waitingByApp(files: readonly string[], said: readonly string[] = []): Map<AppId, string[]> {
+  const out = new Map<AppId, string[]>();
+  for (const file of files) {
+    const app = said.includes(file) || !reviewable(file) ? null : appOf(file);
+    if (app) out.set(app, [...(out.get(app) ?? []), file]);
+  }
+  return out;
 }
 
 interface Waiting { path: string; conversation: string }

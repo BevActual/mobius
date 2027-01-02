@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, isNotesFailure, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
-import { appOf } from '../../things';
+import { folderOf, keyOfFile } from '../../things';
+import { waitingByApp } from '../../mobius/useWaiting';
+import { targetLabel } from '../../common/work/search-hub';
 import { listsOf } from '../../common/work/projects-view';
 import { APP_ICONS } from '../../common/basics/Rail';
-import { describeAction } from '../../common/work/actions';
+import { changeTarget, describeAction } from '../../common/work/actions';
 import { memoryPage } from '../../common/work/Projects';
 import { whenLabel } from '../../common/time/home-view';
 import { FORESIGHT, KIND_APP, changeForesight, discard, edited, kept as keptReady, leave, putBack, reasons, foresightState, useForesightState, type Ready } from '../../apps/home/foresight';
@@ -19,7 +21,7 @@ import { useWatches } from '../../common/watch/watches';
 import { useCallsWaiting } from '../../apps/messages/calls-waiting';
 import { openTold, WATCHING } from '../../common/watch/open-told';
 import { appForFile } from '../../common/between/open-file';
-import { doneText, type BackgroundDone } from '../../mobius/background';
+import { changesText, doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
 import { smartView } from '../../common/time/tasks-view';
 import { codeTaskOf } from '../../apps/code/code-task';
@@ -209,9 +211,18 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   /** One of the person's own agents did it, when it was not Mobius itself. */
   const agentOf = (run: BackgroundDone) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; };
   const onlyDone = (run: BackgroundDone) => run.files.length === 0 && !run.failed && !codeReview(run);
-  // Apps Mobius changed something in while the person was elsewhere. Not one that finished work, or a job, has a row of its own for: each thing is said once.
+  // What waits to be kept or discarded, an app at a time, whichever thread made it and also after Mobius was started
+  // again: asked of the engine, never remembered by this window. Not what finished work, or a job, has a row of its own
+  // for: each thing is said once.
   const listed = [...handoffs.done.filter((r) => r.kind !== 'brief'), ...jobs.jobs.filter(jobWaits).map((job) => ({ files: job.changed ?? [] }))].flatMap((r) => r.files);
-  const changedApps = [...mobiusChanged].filter((app) => !listed.some((f) => appOf(f) === app));
+  const toKeep = waitingByApp(w.waits.marks.files, listed);
+  // An app that keeps no files has nothing to say so by: it was changed while the person was elsewhere.
+  const changedApps = [...toKeep.keys(), ...[...mobiusChanged].filter((app) => !folderOf(app))];
+  const changedNeed = (app: AppId): Need => {
+    const files = toKeep.get(app), target = files && new Set(files.map(keyOfFile)).size === 1 ? changeTarget(files[0]!) : null;
+    const open = () => (target ? openTarget(target) : openApp(app));
+    return { key: `changed:${app}`, app, title: target && target.app !== 'calendar' ? targetLabel(target) : appName(app), line: files ? changesText(files.length) : 'Changed by Mobius while you were away', verb: 'Look', open, act: open, more: [] };
+  };
   const runNeed = (run: BackgroundDone): Need => {
     const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
     const at = conversation.list.find((c) => c.id === run.conversation)?.updated_ms;
@@ -275,7 +286,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       key: `job:${job.id}`, at: job.updated, yes: true, away: 'See', look: { files: job.changed ?? [], ...(job.result ? { words: job.result } : {}), acts: [{ label: 'Keep', run: () => jobs.keep(job) }, { label: 'Discard', run: () => jobs.discard(job) }] }, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
     })),
-    ...(space ? [] : changedApps).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
+    ...(space ? [] : changedApps).map(changedNeed),
     ...(!space && mail.counts.suggested > 0 ? [((open: () => void): Need => ({ key: 'drafted', app: 'mail', title: mail.counts.suggested === 1 ? '1 suggested reply' : `${mail.counts.suggested} suggested replies`, line: 'Drafted by Mobius, not sent', verb: 'Read', open, act: open, more: [] }))(() => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); })] : []),
     ...(space ? [] : follow.due).map((f): Need => {
       const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
