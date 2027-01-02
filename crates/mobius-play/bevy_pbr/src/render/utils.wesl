@@ -47,6 +47,20 @@ fn interleaved_gradient_noise(pixel_coordinates: vec2<f32>, frame: u32) -> f32 {
     return fract(52.9829189 * fract(0.06711056 * xy.x + 0.00583715 * xy.y));
 }
 
+/// PLAY: how much there must be of a hair at a dot of the picture for it to be drawn. Where pictures are taken from a little
+/// beside one another and mixed, it is another number each time, so that a hair half there is half seen. Without that it is
+/// the material's own number.
+fn hair_cutoff(material_flags: u32, cutoff: f32, spot: vec2<f32>, clip_from_view: mat4x4<f32>, viewport: vec4<f32>) -> f32 {
+    let beside = clip_from_view[2].xy * viewport.zw;
+    if (((material_flags >> 21u) & 3u) != 2u || (beside.x == 0.0 && beside.y == 0.0)) { return cutoff; }
+    // Counted in whole numbers, so that two shaders that ask get the same to the last bit.
+    let time = vec2<u32>(vec2<i32>(round(beside * 96.0)) + 4096);
+    var n = (u32(spot.x) * 73856093u) ^ (u32(spot.y) * 19349663u) ^ (time.x * 83492791u) ^ (time.y * 2654435761u);
+    n = (n ^ (n >> 15u)) * 2246822507u;
+    n = (n ^ (n >> 13u)) >> 16u;
+    return clamp(cutoff * (0.2 + 1.6 * f32(n) / 65536.0), 0.04, 0.96);
+}
+
 /// Hammersley sequence for quasi-random points
 fn hammersley_2d(i: u32, n: u32) -> vec2f {
     let inv_n = 1.0 / f32(n);

@@ -769,7 +769,7 @@ fn apply_pbr_lighting(
     }
     indirect_light += environment_light.diffuse * diffuse_occlusion * (1.0 - volume_light.a);
     if (!use_ssr) {
-        indirect_light += environment_light.specular * specular_occlusion * mirrored * array(1.0, 0.55, 0.2, 1.0)[lighting_input.alive];
+        indirect_light += environment_light.specular * specular_occlusion * mirrored * array(1.0, 0.55, 0.07, 1.0)[lighting_input.alive];
     }
 }
 
@@ -781,7 +781,8 @@ fn apply_pbr_lighting(
     @else   // LIGHTMAP
     let enable_ambient = true;
     if (enable_ambient) {
-        indirect_light += ambient::ambient_light(in.world_position, in.N, in.V, NdotV, diffuse_color, F0, perceptual_roughness, diffuse_occlusion);
+        // PLAY: nor is the even light that stands for a sky's, by a hair.
+        indirect_light += ambient::ambient_light(in.world_position, in.N, in.V, NdotV, diffuse_color, F0 * array(1.0, 0.55, 0.0, 1.0)[lighting_input.alive], perceptual_roughness, diffuse_occlusion);
     }
 
     // we'll use the specular component of the transmitted environment

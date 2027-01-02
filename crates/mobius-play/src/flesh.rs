@@ -14,6 +14,9 @@ const HAIR: u8 = 2;
 /// in metres.
 const FAR: [(u32, f32, usize, f32, f32); 3] = [(1, 1.2, 3, 0.0, 1.8), (2, 2.4, 1, 1.8, 5.0), (5, 5.5, 1, 5.0, f32::INFINITY)];
 
+/// The same for hair in locks, each a strip with many fine hairs drawn on it.
+const FAR_LOCKS: [(u32, f32, usize, f32, f32); 3] = [(1, 1.0, 2, 0.0, 1.8), (2, 1.7, 1, 1.8, 5.0), (5, 3.4, 1, 5.0, f32::INFINITY)];
+
 /// How much wider strands are that are the same from near and far, and how many make hair.
 const NEAR: f32 = 1.7;
 const LEAST: usize = 100;
@@ -72,6 +75,9 @@ fn middle(mesh: &Mesh) -> Vec3 {
 fn combed(mesh: &Mesh, strands: &[(u32, u32)], every: u32, wider: f32, parts: usize) -> Option<Mesh> {
     let Some(VertexAttributeValues::Float32x3(was)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { return None };
     let Some(VertexAttributeValues::Float32x3(out)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else { return None };
+    // A lock has its picture, whose first row is at the root.
+    let drawn = match mesh.attribute(Mesh::ATTRIBUTE_UV_0) { Some(VertexAttributeValues::Float32x2(uv)) => Some(uv), _ => None };
+    let mut picture = Vec::new();
     let (mut at, mut faces, mut ways, mut colours, mut sides, mut from) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (n, (first, pairs)) in strands.iter().enumerate().filter(|(n, _)| (*n as u32).is_multiple_of(every)) {
         // The middle of each pair, and how far its second corner is from there.
@@ -87,6 +93,11 @@ fn combed(mesh: &Mesh, strands: &[(u32, u32)], every: u32, wider: f32, parts: us
             for (end, c) in [(0, *middle - *side), (1, *middle + *side)] {
                 let near = first + ((i + parts / 2) / parts) as u32 * 2 + end;
                 from.push(near as usize);
+                if let Some(uv) = drawn {
+                    let (part, over) = ((i / parts) as u32, (i % parts) as f32 / parts as f32);
+                    let (here, next) = (Vec2::from(uv[(first + part * 2 + end) as usize]), Vec2::from(uv[(first + (part + 1).min(pairs - 1) * 2 + end) as usize]));
+                    picture.push(here.lerp(next, over).to_array());
+                }
                 at.push(c.to_array());
                 faces.push(out[near as usize]);
                 ways.push(way.extend(1.0).to_array());
@@ -105,6 +116,7 @@ fn combed(mesh: &Mesh, strands: &[(u32, u32)], every: u32, wider: f32, parts: us
     }
     made.insert_attribute(Mesh::ATTRIBUTE_POSITION, at);
     made.insert_attribute(Mesh::ATTRIBUTE_NORMAL, faces);
+    if drawn.is_some() { made.insert_attribute(Mesh::ATTRIBUTE_UV_0, picture); }
     made.insert_attribute(Mesh::ATTRIBUTE_TANGENT, ways);
     made.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
     made.insert_indices(Indices::U32(sides));
@@ -114,7 +126,8 @@ fn combed(mesh: &Mesh, strands: &[(u32, u32)], every: u32, wider: f32, parts: us
 /// Whether it is strands that were not combed yet.
 pub fn is_hair(mesh: &Mesh) -> bool { mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_none() && strands(mesh).len() >= LEAST }
 /// Hair that moves with a face, combed as it comes: once, and the same from wherever one sees it.
-pub fn beard(mesh: &Mesh) -> Option<Mesh> { combed(mesh, &strands(mesh), 1, NEAR, 1) }
+pub fn beard(mesh: &Mesh) -> Option<Mesh> { combed(mesh, &strands(mesh), 1, if in_locks(mesh) { 1.0 } else { NEAR }, 1) }
+fn in_locks(mesh: &Mesh) -> bool { mesh.contains_attribute(Mesh::ATTRIBUTE_UV_0) }
 
 pub fn plugin(app: &mut App) { app.init_resource::<Combed>().add_systems(Update, know); }
 
@@ -147,7 +160,8 @@ fn know(mut commands: Commands, mut combed_: ResMut<Combed>, mut meshes: ResMut<
                     let all = strands(m);
                     if all.len() < LEAST { return None }
                     let middle = if bones { Vec3::ZERO } else { middle(m) };
-                    Some((middle, FAR.iter().take(if bones { 1 } else { FAR.len() }).filter_map(|(every, wider, parts, ..)| Some(combed(m, &all, *every, if bones { NEAR } else { *wider }, *parts)?.translated_by(-middle))).collect::<Vec<_>>()))
+                    let (far, near) = if in_locks(m) { (FAR_LOCKS, 1.0) } else { (FAR, NEAR) };
+                    Some((middle, far.iter().take(if bones { 1 } else { far.len() }).filter_map(|(every, wider, parts, ..)| Some(combed(m, &all, *every, if bones { near } else { *wider }, *parts)?.translated_by(-middle))).collect::<Vec<_>>()))
                 });
                 let (middle, made) = made.unwrap_or_default();
                 let made: (Vec3, Vec<Handle<Mesh>>) = (middle, made.into_iter().map(|m| meshes.add(m)).collect());
@@ -156,9 +170,10 @@ fn know(mut commands: Commands, mut combed_: ResMut<Combed>, mut meshes: ResMut<
             }
         };
         if bones { if let Some(one) = levels.first() { commands.entity(e).insert(Mesh3d(one.clone())); } continue }
+        let far = if levels.first().and_then(|l| meshes.get(l)).is_some_and(in_locks) { FAR_LOCKS } else { FAR };
         // How far off it is counts from where its middle is.
         let there = *stands * Transform::from_translation(middle);
-        for (n, (level, (_, _, _, from, to))) in levels.iter().zip(FAR).enumerate() {
+        for (n, (level, (_, _, _, from, to))) in levels.iter().zip(far).enumerate() {
             let range = VisibilityRange { start_margin: if n == 0 { -2.0..-1.0 } else { from * 0.9..from * 1.1 }, end_margin: if to.is_finite() { to * 0.9..to * 1.1 } else { 1.0e6..1.1e6 }, use_aabb: false };
             if n == 0 { commands.entity(e).insert((Mesh3d(level.clone()), range, there)); } else { commands.spawn((Mesh3d(level.clone()), MeshMaterial3d(material.0.clone()), range, there, ChildOf(on.0))); }
         }
