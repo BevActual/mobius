@@ -117,6 +117,7 @@ fn act(state: Res<State>, playing: Res<Playing>, models: Res<Models>, still: (Re
             Some(Moving::Stands) if *state == State::Won => CHEER,
             Some(Moving::Stands) => STAND,
             Some(Moving::Runs) => goes,
+            Some(Moving::Climbs) => WALK,
             None => if speed > 0.1 { goes } else { STAND },
         };
         // What it has no move for, it does as the nearest it has.

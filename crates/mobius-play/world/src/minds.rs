@@ -75,6 +75,7 @@ pub struct Mind {
 /// How wide and tall a kind is, from what it is solid as, or how it looks.
 fn measure(kind: &Kind, size: f64) -> (f64, f64) {
     let (mut wide, mut tall) = (0.0f64, 0.0f64);
+    if kind.body.solid.is_none() && kind.look.objects.is_empty() && let Some(d) = &kind.look.drawn { (wide, tall) = (d.wide * 0.4, d.high * 0.92) }
     for o in kind.body.solid.as_ref().unwrap_or(&kind.look.objects) {
         let s = o.scale.map(f64::abs);
         wide = wide.max((o.at[0].abs() + s[0]).min(o.at[1].abs() + s[1]));
@@ -87,13 +88,13 @@ fn measure(kind: &Kind, size: f64) -> (f64, f64) {
 }
 
 impl Mind {
-    pub fn new(what: &files::Mind, kind: &Kind, stands: &Stands, at: Place) -> Mind {
+    pub fn new(what: &files::Mind, kind: &Kind, stands: &Stands, at: Place, flat: bool) -> Mind {
         let (wide, tall) = measure(kind, stands.size);
         let home = Vector::from(stands.at);
         let mut round = vec![home];
         round.extend(stands.round.iter().map(|p| home + Vector::from(*p)));
         // With no round of its own it goes about its place.
-        if round.len() == 1 && what.alone == Alone::Round { round.extend([[1.6, 0.0, 0.0], [1.6, 1.6, 0.0], [0.0, 1.6, 0.0]].map(|p| home + Vector::from(p))) }
+        if round.len() == 1 && what.alone == Alone::Round { if flat { round.push(home + Vector::X * 2.4) } else { round.extend([[1.6, 0.0, 0.0], [1.6, 1.6, 0.0], [0.0, 1.6, 0.0]].map(|p| home + Vector::from(p))) } }
         let ahead = at.turn * Vector::X;
         Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, scared: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
     }
@@ -208,9 +209,11 @@ enum Wish { Says(Arc<str>, String), Calls(usize, Vector), Throws { from: Vector,
 pub fn go(world: &mut World) {
     if world.query::<&Mind>().iter(world).next().is_none() { return }
     if world.resource::<Ways>().stale { return }
-    let Some((you, middle)) = world.query_filtered::<&Place, With<Player>>().iter(world).next().map(|p| (p.at, p.at + Vector::Z * (player::TALL * 0.6))) else { return };
+    let tall = world.resource::<crate::flat::Figure>().tall;
+    let Some((you, middle)) = world.query_filtered::<&Place, With<Player>>().iter(world).next().map(|p| (p.at, p.at + Vector::Z * (tall * 0.6))) else { return };
     let playing = *world.resource::<State>() == State::Going && world.resource::<Leaving>().0.is_none();
     let tick = world.resource::<Clock>().tick;
+    let on_sheet = world.resource::<Playing>().0.game.flat.is_some();
     let mut wishes = Vec::new();
     world.resource_scope(|world, mut physics: Mut<Physics>| world.resource_scope(|world, mut ways: Mut<Ways>| {
         let mut all = world.query::<(Entity, &Thing, &mut Mind, &mut Place, Option<&Solid>)>();
@@ -270,7 +273,7 @@ pub fn go(world: &mut World) {
                         let mix = (tick ^ (n as u64) << 20).wrapping_mul(0x9e37_79b9_7f4a_7c15);
                         let (way, off) = ((mix >> 40 & 1023) as f64 / 1023.0 * std::f64::consts::TAU, 1.0 + (mix >> 52 & 255) as f64 / 255.0 * 3.5);
                         let home = m.round[0];
-                        m.round.push(home + Vector::new(libm::cos(way) * off, libm::sin(way) * off, 0.0));
+                        m.round.push(home + Vector::new(libm::cos(way) * off, if on_sheet { 0.0 } else { libm::sin(way) * off }, 0.0));
                         m.next = 1;
                     }
                 }
@@ -319,11 +322,12 @@ pub fn go(world: &mut World) {
                 } else if m.way.len() == 1 && m.doing == Doing::Acts && ground.clear(place.at, to) { m.way[0] = to }
             } else { m.way.clear() }
             if wander && m.doing == Doing::Alone && m.next > 1 { m.round.truncate(1); m.next = 1; m.stands = STANDS * 2.0 }
+            if on_sheet { for p in &mut m.way { p.y = 0.0 } }
             // Straight to the furthest place of the way that can be walked to.
             while m.way.len() > 1 && (flat(m.way[0] - place.at) < 0.25 || ground.clear(place.at, m.way[1])) { m.way.remove(0); }
             let mut go = Vector::ZERO;
             if let Some(next) = m.way.first() {
-                let by = Vector::new(next.x - place.at.x, next.y - place.at.y, 0.0);
+                let by = Vector::new(next.x - place.at.x, if on_sheet { 0.0 } else { next.y - place.at.y }, 0.0);
                 let long = by.length();
                 if long > 0.05 { go = by / long * pace.min(long / DT) } else { m.way.remove(0); }
             }
@@ -345,6 +349,7 @@ pub fn go(world: &mut World) {
             m.grounded = moved.grounded;
             m.speed = flat(moved.translation) / DT;
             place.at = from + moved.translation;
+            if on_sheet { place.at.y = 0.0 }
             place.turn = Rotation::from_rotation_z(m.facing);
             if let Some(body) = solid.and_then(|s| physics.0.bodies.get_mut(s.0)) { body.set_next_kinematic_position(Pose::from_parts(place.at, place.turn)); body.set_linvel(Vector::ZERO, false) }
         }

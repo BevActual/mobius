@@ -11,7 +11,9 @@ change its files with the file tools. When it is open, what you write is in the 
 | `…/rules.json` | What happens when |
 | `…/scripts/<name>.js` | What a rule does, as code, where words can't say it |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
-| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. `…/pictures/*.png` and `*.jpg` lie over things. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
+| `…/flat.json`, `…/levels/<level>/flat.json` | In a flat (2D) game: its painted ground, and what lies behind and before it |
+| `…/pictures/*.svg` | Pictures you write yourself, for a flat game or over things |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. Pictures can be `*.png` and `*.jpg` too. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
 Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
 file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
@@ -122,7 +124,7 @@ falls more than about five times is too hard.
   build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
 - **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
 - A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
-  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named; a person puts one
+  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named: an `.svg` you write, or one a person puts
   there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
 - **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
   many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
@@ -176,6 +178,45 @@ A road is a stroke of the ground (`do` is `road`), on one wide, flat thing:
 - `race` begins at its first point, toward the second, when the person drives: `others` are kinds with `drive` to race against. Everybody is put in their place at the start.
   Coming in ends the game, unless a rule has `finishes`: `{"when":{"finishes":1},"do":["win"]}` is won only by coming first.
 - To change a road that is there, change its stroke; the game to start from is `coast-road`.
+
+## Flat games
+
+Asked for a 2D game, a platformer or anything seen from the side, start from `acorn-wood`. `"flat":{}` in the game makes it one: all that counts is on
+one upright sheet. x is to the right, z up, and **y is always 0**. Rules, minds, hearts, levels and sounds are as everywhere. `"moves":{"speed":6.4,"jump":2.3,"jumps":2}`: `jumps` is how often one jumps before landing. The camera needs nothing (`{"back":17}` is how far off it is).
+
+**The ground is drawn with letters** in `flat.json`, a letter for each square of 1 m, as the level looks:
+
+```json
+{"version":1,"letters":{"#":"meadow","=":"ledge","H":"ladder"},"left":0,"low":-2,
+ "rows":["......===......H####",
+         "...............H####",
+         "#######...##########",
+         "#######...##########",
+         "#######...##########"],
+ "layers":[{"name":"Sky","picture":"pictures/sky.svg","away":900,"high":15,"low":-2},
+           {"name":"Hills","picture":"pictures/hills.svg","away":18,"high":6,"low":-2}]}
+```
+
+- `.` is nothing. The lowest row is at z = `low`, its first letter at x = `left`. So here the meadow's top is at z = 1, and what stands on it has `"at":[x,0,1]`; the top right is at z = 3.
+- With speed 6.4, jump 2.3 and two jumps, gaps of 4 squares and steps 3 up are sure. With one jump, 3 across and 1 up. A dead end one falls into needs a ladder, or a `falls_below` rule.
+- A kind of ground looks as a picture of a patch: `"look":{"ground":{"picture":"pictures/meadow.svg","squares":[3,3]}}`. Its outer squares are the edges and corners, its middle goes on and on: 3 by 3 squares of 60 in
+  a viewBox of 180 by 180, with grass along the top and rounded corners. The engine picks the right part for every square. `"from_below":true` in its body is a ledge one jumps up through (`"squares":[3,1]`),
+  and `"climb":true` a ladder (`[1,1]`).
+- `layers` are what lies behind (`away` in metres; the further the slower it goes by) or before it (`away` -5). `high` and `low` are how high it is seen and where its foot is. Each goes on and on to both sides, so its left edge must fit its right; `"once":true` with `along` is there once, as a sun.
+
+**What is drawn** is a kind with `drawn` in place of `objects`, `wide` and `high` in metres, looking to the **right**, its feet at the bottom edge of the picture:
+
+```json
+{"version":1,"name":"Fox","look":{"drawn":{"wide":2,"high":1.3,"moves":{
+  "stand":{"picture":"pictures/fox-stand.svg"},
+  "run":{"picture":"pictures/fox-run.svg","drawings":6,"a_second":12},
+  "jump":{"picture":"pictures/fox-jump.svg"}}}}}
+```
+
+- A strip has its `drawings` side by side in one picture, each the same size. What one plays needs `stand` and `run`; `jump`, `fall`, `climb` and `cheer` if you draw them. Somebody with a mind has `stand` and `walk`, and a lantern `lit`. Things only need `stand`.
+- **Write the pictures as SVG**: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 78">`, in the shape of `wide` by `high` (a strip so many times as wide). Paths, circles, gradients and `<g transform>` all work; words, scripts and other files don't.
+  Few large shapes in two or three tones of a color look best, no outlines, with the same light in every picture. For a strip, draw the body once in `<defs>` and `<use>` it in each drawing, with the legs in other places. Nothing behind a figure: where nothing is drawn one sees through.
+- New places want new pictures. Do not keep Acorn Wood's forest for a game about the sea.
 
 ## Scripts
 

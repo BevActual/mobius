@@ -4,7 +4,7 @@ Play is Mobius's game engine, and the app over it. The aim is an engine that can
 Unreal, so the first game is small and what it stands on is not. This page says what is built, how a game is kept, and
 why it is built this way.
 
-**State:** the engine and three games, Lantern Island, Lantern Trail (three levels, and others who move by themselves) and Coast Road (a race of cars), in `crates/mobius-play`; and the app, where a game is made from
+**State:** the engine and four games, Lantern Island, Lantern Trail (three levels, and others who move by themselves), Coast Road (a race of cars) and Acorn Wood (flat, made of drawings), in `crates/mobius-play`; and the app, where a game is made from
 words or from one that plays, changed while it runs, and shared as a web page.
 
 ## What is where
@@ -14,11 +14,11 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
 | `crates/mobius-play/world/games` | The games' files (the others hold only what Lantern Island has not), also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, or the first island alone |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
-| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the cards of cars and roads in `PlayDrive.tsx`, the game's files in `play-format.ts` and `play-drive.ts` |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the cards of cars and roads in `PlayDrive.tsx`, those of flat games in `PlayFlat.tsx` with `play-flat.ts` and the way to Paint and back in `play-paint.ts`, the game's files in `play-format.ts` and `play-drive.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -84,6 +84,16 @@ is made of, how wide it is, and its race in a sentence.
 
 **A car is a sentence too**: who drives it, and how it goes. "You drive it" makes it the one you play, and the level starts where
 it stood. "You can get in and out" leaves you on foot, with F beside its door.
+
+**A flat game is the same world seen from one side.** It is not a second engine: the sheet stands at y = 0 in the world every game has, so rules, minds, levels, going back in
+time and Mobius's own player work in it unchanged, and something solid from 3D can stand in it. Its ground is rows of letters in `flat.json`, because a person's change of a square is then one letter, and a
+model can read and write a level as it looks (`world/src/flat.rs`).
+
+*Ground*, at the foot, paints squares; drawing over the same again takes them away. Edges and corners fit by themselves, each quarter of a square by what is beside it. While one paints, a dotted line shows how far the one you play can
+jump from the nearest edge, worked out from how it really moves. *Near and far*, in the bar, turns the layers to the side, one behind the other; pressed, one has a card that says how far it is and so how fast it goes by.
+What one that is drawn does has a strip of drawings each. *Draw in Paint* makes an animation of them there, and what is painted is in the game as soon as it is kept: the game's files hold the painting's name.
+
+**Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly
 

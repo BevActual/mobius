@@ -20,7 +20,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use play_world::drive::Car;
 use play_world::files::View;
 use play_world::rules::What;
-use play_world::{Game, Physics, Place, Player, Playing, State, Thing, Vector, Was};
+use play_world::{Game, Pack, Physics, Place, Player, Playing, State, Thing, Vector, Was};
 use rapier::{QueryFilter, Ray};
 use play_world::physics::rapier;
 
@@ -56,10 +56,24 @@ impl Eye {
 /// Which way a game is looked at, in radians, when the one you play faces `facing`. From above, up on the screen is the way
 /// it faces at the start, and from the side that way is to the right.
 pub fn way(game: &Game, facing: f64) -> f64 {
+    // A flat game is drawn to be seen from one side.
+    if game.flat.is_some() { return std::f64::consts::FRAC_PI_2 }
     match game.camera.view { View::Behind | View::Eyes => facing, View::Above => game.facing.to_radians(), View::Side => game.facing.to_radians() + std::f64::consts::FRAC_PI_2 }
 }
+/// What a flat game is seen about when one stands there: a little over it, and not past the ends of its ground.
+pub fn over_sheet(pack: &Pack, feet: Vector, aspect: f64) -> Vector {
+    let high = pack.game.camera.back * (pack.game.camera.wide.to_radians() / 2.0).tan();
+    let (wide, mut at) = (high * aspect, Vector::new(feet.x, 0.0, feet.z + high * 0.38));
+    let (Some(flat), Some((low, far))) = (pack.game.flat, pack.painted.ends()) else { return at };
+    let (left, right, foot) = (f64::from(low.0) * flat.square + wide, f64::from(far.0 + 1) * flat.square - wide, f64::from(low.1) * flat.square + high);
+    at.x = if left > right { (left + right) / 2.0 } else { at.x.clamp(left, right) };
+    at.z = at.z.max(foot);
+    at
+}
 /// Where the camera stands when a level begins, and which way it looks.
-pub fn first(game: &Game) -> (Vector, f64, f64) {
+pub fn first(pack: &Pack) -> (Vector, f64, f64) {
+    let game = &pack.game;
+    if game.flat.is_some() { let way = way(game, 0.0); return (over_sheet(pack, Vector::from(game.start), 1.6) - looks(way, 0.0) * game.camera.back, way, 0.0) }
     let (way, down) = (way(game, game.facing.to_radians()), game.camera.down.to_radians());
     let look = looks(way, down);
     let feet = Vector::from(game.start);
@@ -74,19 +88,22 @@ pub fn inside(game: &Game, building: &Building, eye: Option<&Eye>, glances: &Gla
 
 fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sees>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
     let game = &playing.0.game;
-    if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach)) { return }
+    if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach, p.game.flat)) { return }
     for e in &old { commands.entity(e).despawn() }
     // Seen from where it was, unless how it is seen is what changed.
     if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: way(game, game.facing.to_radians()) as f32, down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None, shakes: 0.0 }); }
     let far = seen(&game.sky, Vec3::new(0.6, 0.0, 0.8));
     let mut camera = commands.spawn((
         Sees, Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
-        Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: (game.reach as f32 * 2.0).max(500.0), ..default() }),
+        Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: if game.flat.is_some() { 5000.0 } else { (game.reach as f32 * 2.0).max(500.0) }, ..default() }),
         Skybox { image: Some(sky.0.clone()), brightness: BRIGHT * 1.7, ..default() },
         GeneratedEnvironmentMapLight { environment_map: sky.0.clone(), intensity: BRIGHT * game.sky.strength as f32, ..default() },
         DistanceFog { color: Color::linear_rgb(far.x, far.y, far.z), directional_light_color: colour(&game.sky.sun.colour).with_alpha(0.35), directional_light_exponent: 10.0, falloff: FogFalloff::from_visibility_squared(game.sky.clear as f32 * 1.6) },
     ));
-    if !asked.plain { camera.insert((Bloom { intensity: 0.12, ..Bloom::NATURAL }, ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
+    if game.flat.is_some() {
+        // Its pictures are seen in the colours they were drawn in, and behind them is the sky's own.
+        camera.remove::<(Skybox, DistanceFog)>().insert((Tonemapping::None, Camera { clear_color: bevy::camera::ClearColorConfig::Custom(colour(&game.sky.middle)), ..default() }));
+    } else if !asked.plain { camera.insert((Bloom { intensity: 0.12, ..Bloom::NATURAL }, ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
     if asked.film.is_some() {
         let mut image = Image::new_target_texture(asked.size.0, asked.size.1, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
         image.asset_usage = bevy::asset::RenderAssetUsages::RENDER_WORLD;
@@ -118,11 +135,27 @@ fn turn(mut eye: ResMut<Eye>, windows: Query<&Window, With<PrimaryWindow>>, time
     eye.by_hand = if by == Vec2::ZERO { eye.by_hand + time.delta_secs() } else { 0.0 };
 }
 
-fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player, Option<&Car>)>, mut camera: Query<&mut Transform, With<Sees>>) {
+fn follow(windows: Query<&Window, With<PrimaryWindow>>, mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player, Option<&Car>)>, mut camera: Query<&mut Transform, With<Sees>>) {
     let (Some((place, was, p, car)), Ok(mut camera)) = (who.iter().next(), camera.single_mut()) else { return };
     let dt = time.delta_secs();
     let view = playing.0.game.camera.view;
     let eyes = view == View::Eyes;
+    if playing.0.game.flat.is_some() {
+        let aspect = windows.iter().next().map_or(1.6, |w| f64::from(w.width() / w.height().max(1.0)));
+        let feet = between(&was.0, place, part.part).at;
+        // Up and down it follows once one stands there, so a jump does not move everything.
+        let high = eye.at.filter(|a| (a.z - feet.z).abs() < 12.0).map_or(feet.z, |a| { let want = if p.grounded || p.moving == play_world::Moving::Climbs || feet.z < a.z { feet.z } else { a.z.max(feet.z - 2.6) }; a.z + (want - a.z) * f64::from(1.0 - (-dt * 5.0).exp()) });
+        // A little ahead of where one goes.
+        let ahead = eye.at.map_or(0.0, |a| a.y) ;
+        let ahead = ahead + ((p.speed.x / playing.0.game.moves.speed.max(0.1)).clamp(-1.0, 1.0) * 1.6 - ahead) * f64::from(1.0 - (-dt * 1.6).exp());
+        eye.at = Some(Vector::new(feet.x, ahead, high));
+        if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = 0.5 }
+        eye.shakes = (eye.shakes - dt).max(0.0);
+        let (hard, t) = (f64::from(eye.shakes * eye.shakes) * 0.9, time.elapsed_secs_f64());
+        let from = over_sheet(&playing.0, Vector::new(feet.x + ahead, 0.0, high), aspect) - Vector::Y * playing.0.game.camera.back + Vector::new((t * 61.0).sin(), 0.0, (t * 53.0).sin()) * hard - origin.0;
+        *camera = Transform::from_translation(gl(Vec3::new(from.x as f32, from.y as f32, from.z as f32))).looking_to(Vec3::NEG_Z, Vec3::Y);
+        return;
+    }
     let now = between(&was.0, place, part.part).at + Vector::Z * match car { Some(c) if eyes => c.build.eyes(), Some(c) => c.build.eyes() * 0.85, None if eyes => EYES, None => HEAD };
     // Along the ground it keeps up; up and down it follows softly, so a jump is seen and not ridden.
     let mut at = eye.at.filter(|a| a.distance(now) < 6.0).unwrap_or(now);
@@ -232,10 +265,12 @@ impl Glances {
 
 fn glance(mut commands: Commands, mut g: ResMut<Glances>, playing: Res<Playing>, origin: Res<Origin>, main: Query<(&Tonemapping, &DistanceFog, &Skybox, Option<&bevy::light::EnvironmentMapLight>), With<Sees>>, mut images: ResMut<Assets<Image>>, mut own: Query<(&mut Transform, &mut Projection), Without<Sees>>) {
     let (Some(view), Some((tones, fog, sky, light))) = (g.left.first().copied(), main.iter().next()) else { return };
-    let mut game = playing.0.game.clone();
+    let mut pack = Pack::clone(&playing.0);
+    let game = &mut pack.game;
     // The one it has is as it was set; the others are as usual.
     if view != game.camera.view { game.camera = view.usual() }
-    let (from, way, down) = first(&game);
+    let (from, way, down) = first(&pack);
+    let game = &pack.game;
     let (from, look) = (from - origin.0, looks(way, down));
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));
     let stands = Transform::from_translation(small(from)).looking_to(small(look), Vec3::Y);
@@ -284,10 +319,10 @@ mod tests {
     #[test]
     fn each_view_begins_where_it_should() {
         let pack = play_world::Pack::read(&play_world::Folder(concat!(env!("CARGO_MANIFEST_DIR"), "/world/games/lantern-island").into())).unwrap();
-        let mut game = pack.game.clone();
+        let game = pack.game.clone();
         let ahead = looks(game.facing.to_radians(), 0.0);
         let feet = Vector::from(game.start);
-        let mut seen = |view: View| { game.camera = view.usual(); first(&game) };
+        let seen = |view: View| { let mut pack = pack.clone(); pack.game.camera = view.usual(); first(&pack) };
         let (behind, ..) = seen(View::Behind);
         assert!((behind - feet).dot(ahead) < -6.0 && behind.z > feet.z + 3.0);
         let (above, ..) = seen(View::Above);

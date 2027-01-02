@@ -83,54 +83,74 @@ pub struct Finishes(BTreeMap<Finish, Handle<StandardMaterial>>);
 
 /// The pictures laid on things, by their files in the game.
 #[derive(Resource, Default)]
-pub struct Pictures(HashMap<Arc<str>, Handle<Image>>);
+pub struct Pictures(HashMap<(Arc<str>, Lies), Handle<Image>>);
+/// How a picture lies: again and again both ways, again and again along only, once, or once with its dots as they are.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Lies { Over, Along, Once, Dots }
 impl Pictures {
-    pub fn get(&mut self, path: &Arc<str>, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> {
-        if let Some(had) = self.0.get(path) { return Some(had.clone()) }
-        let made = images.add(picture(from, path)?);
-        self.0.insert(path.clone(), made.clone());
+    pub fn get(&mut self, path: &Arc<str>, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> { self.lying(path, Lies::Over, from, images) }
+    pub fn lying(&mut self, path: &Arc<str>, lies: Lies, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>) -> Option<Handle<Image>> {
+        let key = (path.clone(), lies);
+        if let Some(had) = self.0.get(&key) { return Some(had.clone()) }
+        let made = images.add(picture(from, path, lies)?);
+        self.0.insert(key, made.clone());
         Some(made)
     }
     /// One whose file is another now is that wherever it is.
     pub fn again(&self, path: &str, from: &bevy::asset::io::memory::Dir, images: &mut Assets<Image>, finishes: &Finishes, materials: &mut Assets<StandardMaterial>) {
-        let (Some(had), Some(now)) = (self.0.get(path), picture(from, path)) else { return };
-        let _ = images.insert(had, now);
+        for ((_, lies), had) in self.0.iter().filter(|((p, _), _)| **p == *path) { if let Some(now) = picture(from, path, *lies) { let _ = images.insert(had, now); } }
         // What is drawn with it takes it up when the finish is looked at again.
         for (_, m) in finishes.0.iter().filter(|(f, _)| f.picture.as_deref() == Some(path)) { if let Some(mut m) = materials.get_mut(m) { m.double_sided = false } }
     }
 }
 /// A picture that repeats, with smaller ones of itself for further away, or it would shimmer there.
-fn picture(from: &bevy::asset::io::memory::Dir, path: &str) -> Option<Image> {
+fn picture(from: &bevy::asset::io::memory::Dir, path: &str, lies: Lies) -> Option<Image> {
     use bevy::image::{CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType};
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     let file = from.get_asset(std::path::Path::new(path))?;
     let end = path.rsplit('.').next()?;
-    let read = Image::from_buffer(file.value(), ImageType::Extension(end), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::RENDER_WORLD)
-        .inspect_err(|e| warn!("{path} could not be read: {e}")).ok()?.convert(TextureFormat::Rgba8UnormSrgb)?;
+    let read = if end == "svg" { drawn(file.value(), if lies == Lies::Over { MOST_PICTURE } else { MOST_PICTURE * 2 }).inspect_err(|e| warn!("{path} could not be drawn: {e}")).ok()? } else { Image::from_buffer(file.value(), ImageType::Extension(end), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::RENDER_WORLD)
+        .inspect_err(|e| warn!("{path} could not be read: {e}")).ok()?.convert(TextureFormat::Rgba8UnormSrgb)? };
     let (mut wide, mut high) = (read.width() as usize, read.height() as usize);
-    let mut level = read.data?;
-    let mut all = Vec::with_capacity(level.len() * 4 / 3);
-    let mut levels = 0;
-    loop {
-        // Larger than this nobody sees on a surface, and small computers cannot hold many.
-        if wide.max(high) <= MOST_PICTURE { all.extend_from_slice(&level); levels += 1 }
-        if wide == 1 && high == 1 { break }
-        (level, wide, high) = half(&level, wide, high);
+    // Larger than this nobody sees on a surface, and small computers cannot hold many. Many drawings side by side may be wider.
+    let most = if lies == Lies::Over { MOST_PICTURE } else { MOST_PICTURE * 2 };
+    let mut smaller = vec![(read.data?, wide, high)];
+    while wide > 1 || high > 1 { let next = smaller.last().map(|(l, w, h)| half(l, *w, *h))?; (wide, high) = (next.1, next.2); smaller.push(next) }
+    // Where nothing is seen it has the colour of what is next to it, or dark would show along every edge.
+    for i in (0..smaller.len() - 1).rev() {
+        let (fine, rough) = smaller.split_at_mut(i + 1);
+        let (Some((to, w, h)), Some((of, rw, rh))) = (fine.last_mut(), rough.first()) else { break };
+        for y in 0..*h { for x in 0..*w { let at = (y * *w + x) * 4; if to[at + 3] == 0 { let o = ((y / 2).min(rh - 1) * rw + (x / 2).min(rw - 1)) * 4; to[at..at + 3].copy_from_slice(&of[o..o + 3]) } } }
     }
+    let kept: Vec<_> = smaller.into_iter().filter(|(_, w, h)| *w.max(h) <= most).take(if lies == Lies::Dots { 1 } else { usize::MAX }).collect();
+    let (levels, all) = (kept.len() as u32, kept.into_iter().flat_map(|l| l.0).collect::<Vec<u8>>());
     let first = (read.texture_descriptor.size.width as usize, read.texture_descriptor.size.height as usize);
-    let shrunk = (0..).map(|k| ((first.0 >> k).max(1), (first.1 >> k).max(1))).find(|(w, h)| *w.max(h) <= MOST_PICTURE)?;
+    let shrunk = (0..).map(|k| ((first.0 >> k).max(1), (first.1 >> k).max(1))).find(|(w, h)| *w.max(h) <= most)?;
     let mut made = Image::new_uninit(Extent3d { width: shrunk.0 as u32, height: shrunk.1 as u32, depth_or_array_layers: 1 }, TextureDimension::D2, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
     made.texture_descriptor.mip_level_count = levels;
     made.data = Some(all);
     made.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat, address_mode_v: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Linear, min_filter: ImageFilterMode::Linear, mipmap_filter: ImageFilterMode::Linear,
+        address_mode_u: if matches!(lies, Lies::Over | Lies::Along) { ImageAddressMode::Repeat } else { ImageAddressMode::ClampToEdge }, address_mode_v: if lies == Lies::Over { ImageAddressMode::Repeat } else { ImageAddressMode::ClampToEdge },
+        mag_filter: if lies == Lies::Dots { ImageFilterMode::Nearest } else { ImageFilterMode::Linear }, min_filter: if lies == Lies::Dots { ImageFilterMode::Nearest } else { ImageFilterMode::Linear }, mipmap_filter: ImageFilterMode::Linear,
         // Ground seen along itself stays sharp.
-        anisotropy_clamp: 8, ..default()
+        anisotropy_clamp: if lies == Lies::Dots { 1 } else { 8 }, ..default()
     });
     Some(made)
 }
 const MOST_PICTURE: usize = 2048;
+/// How high a drawing that has no dots of its own is made.
+const DRAWN_HIGH: f32 = 768.0;
+/// An SVG as dots, as large as it is ever seen.
+fn drawn(svg: &[u8], most: usize) -> Result<Image, String> {
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let tree = play_world::files::drawing(svg)?;
+    let (w, h) = (tree.size().width(), tree.size().height());
+    let by = (DRAWN_HIGH / h).min(most as f32 / w).max(1e-3);
+    let (wide, high) = (((w * by).round() as u32).max(1), ((h * by).round() as u32).max(1));
+    let mut on = resvg::tiny_skia::Pixmap::new(wide, high).ok_or("it is too large")?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(wide as f32 / w, high as f32 / h), &mut on.as_mut());
+    Ok(Image::new(Extent3d { width: wide, height: high, depth_or_array_layers: 1 }, TextureDimension::D2, on.take_demultiplied(), TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD))
+}
 /// Each four dots as one, mixed as light is.
 fn half(from: &[u8], wide: usize, high: usize) -> (Vec<u8>, usize, usize) {
     let light: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.0).powf(2.2));
@@ -138,8 +158,11 @@ fn half(from: &[u8], wide: usize, high: usize) -> (Vec<u8>, usize, usize) {
     let mut out = Vec::with_capacity(w * h * 4);
     for y in 0..h { for x in 0..w {
         let of = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| ((y * 2 + b).min(high - 1) * wide + (x * 2 + a).min(wide - 1)) * 4);
-        for c in 0..3 { out.push(((of.iter().map(|i| light[from[i + c] as usize]).sum::<f32>() / 4.0).powf(1.0 / 2.2) * 255.0).round() as u8) }
-        out.push((of.iter().map(|i| u32::from(from[i + 3])).sum::<u32>() / 4) as u8);
+        // What is not seen does not count for the colour.
+        let much = of.map(|i| f32::from(from[i + 3]));
+        let whole: f32 = much.iter().sum();
+        for c in 0..3 { out.push(if whole > 0.0 { ((of.iter().zip(much).map(|(i, m)| light[from[i + c] as usize] * m).sum::<f32>() / whole).powf(1.0 / 2.2) * 255.0).round() as u8 } else { 0 }) }
+        out.push((whole / 4.0) as u8);
     } }
     (out, w, h)
 }
@@ -166,7 +189,14 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes:
         whole.at.extend(&t.at);
         whole.sides.extend(t.sides.iter().map(|s| s.map(|i| i + n)));
     }
+    if let Some(d) = &kind.look.drawn {
+        // A picture is taken hold of anywhere on it.
+        let (w, h, n) = (d.wide as f32 / 2.0, d.high as f32, whole.at.len() as u32);
+        whole.at.extend([Vec3::new(-w, 0.0, 0.0), Vec3::new(w, 0.0, 0.0), Vec3::new(w, 0.0, h), Vec3::new(-w, 0.0, h)]);
+        whole.sides.extend([[n, n + 1, n + 2], [n, n + 2, n + 3]]);
+    }
     (drawn.low, drawn.high) = whole.at.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(*p), b.max(*p)));
+    if kind.look.drawn.is_some() { drawn.low.y -= 0.05; drawn.high.y += 0.05 }
     drawn.shape = std::sync::Arc::new(whole);
     for (o, t) in kind.look.objects.iter().zip(&all) {
         if let Some(lit) = &o.lit {

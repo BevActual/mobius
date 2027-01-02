@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "name": "Pine",
+ "look": {
+  "drawn": {
+   "wide": 2.3,
+   "high": 5.35,
+   "moves": {
+    "stand": {
+     "picture": "pictures/pine.png"
+    }
+   }
+  }
+ }
+}

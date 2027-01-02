@@ -20,6 +20,8 @@ libm = "0.2"
 glam = { version = "0.33.12", default-features = false, features = ["std"] }
 # The threads bevy_ecs works on (MIT OR Apache-2.0).
 bevy_tasks = { version = "=0.20.1", default-features = false, features = [] }
+# Reads pictures written as SVG (Apache-2.0 OR MIT), without fonts.
+usvg = { version = "0.51", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

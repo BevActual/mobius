@@ -9,7 +9,7 @@ use crate::gl;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use play_world::{Place, Player, Playing, Size, Thing, Vector, Was};
+use play_world::{Pack, Place, Player, Playing, Size, Thing, Vector, Was};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ const DRAG: f32 = 4.0;
 pub struct Building {
     pub on: bool,
     /// What the camera goes round, which way it looks, how far down, and from how far.
-    pub about: Vector, way: f64, down: f64, far: f64,
+    pub about: Vector, way: f64, down: f64, pub far: f64,
     chosen: Option<Arc<str>>,
     press: Option<Press>,
     /// Where the thing that is dragged goes in this frame.
@@ -51,23 +51,33 @@ pub fn plugin(app: &mut App) {
 }
 
 pub fn turn(world: &mut World, on: bool) {
-    let start = world.resource::<Playing>().0.game.clone();
+    let pack = world.resource::<Playing>().0.clone();
+    let start = pack.game.clone();
     let mut b = world.resource_mut::<Building>();
     if on && b.far == 0.0 { (b.about, b.way, b.down, b.far) = (Vector::from(start.start), start.facing.to_radians(), 0.5, (start.camera.back * 2.6).max(4.0)) }
     (b.on, b.press) = (on, None);
+    if on && start.flat.is_some() { square_on(world, &pack) }
+}
+/// A flat game is looked at straight on, from where one is in it.
+fn square_on(world: &mut World, pack: &Pack) {
+    let mut b = world.resource_mut::<Building>();
+    (b.about, b.way, b.down, b.far) = (crate::camera::over_sheet(pack, Vector::from(pack.game.start), 1.6), std::f64::consts::FRAC_PI_2, 0.0, pack.game.camera.back * 1.15);
 }
 
 /// Another level is looked at from where one starts in it.
 pub fn go_to_start(world: &mut World) {
-    let game = world.resource::<Playing>().0.game.clone();
+    let pack = world.resource::<Playing>().0.clone();
+    let game = &pack.game;
     let mut b = world.resource_mut::<Building>();
     (b.about, b.way, b.chosen, b.press) = (Vector::from(game.start), game.facing.to_radians(), None, None);
     b.far = (game.camera.back * 2.6).max(4.0);
+    if game.flat.is_some() { square_on(world, &pack) }
 }
 /// The level as one sees it who begins it: how it is seen was changed, and that shows.
 pub fn as_seen(world: &mut World) {
-    let game = world.resource::<Playing>().0.game.clone();
-    let (from, way, down) = crate::camera::first(&game);
+    let pack = world.resource::<Playing>().0.clone();
+    let (from, way, down) = crate::camera::first(&pack);
+    let game = &pack.game;
     let far = game.camera.back.max(4.0);
     let mut b = world.resource_mut::<Building>();
     (b.about, b.way, b.down, b.far) = (from + crate::camera::looks(way, down) * far, way, down, far);
@@ -76,6 +86,14 @@ pub fn as_seen(world: &mut World) {
 pub fn over(world: &mut World) {
     let Playing(pack) = world.resource::<Playing>().clone();
     let start = Vector::from(pack.game.start);
+    if let (Some(flat), Some((low, high))) = (pack.game.flat, pack.painted.ends()) {
+        let at = |x: i32, z: i32| Vector::new(f64::from(x), 0.0, f64::from(z)) * flat.square;
+        let (low, high) = (at(low.0, low.1), at(high.0 + 1, high.1 + 1));
+        let tall = ((high.x - low.x) / 1.6).max(high.z - low.z + 4.0) * 1.08;
+        let mut b = world.resource_mut::<Building>();
+        (b.about, b.far) = ((low + high) * 0.5, (tall / 2.0 / (pack.game.camera.wide.to_radians() / 2.0).tan()).min(600.0));
+        return;
+    }
     // Where the rules are about something, and where somebody moves by themselves, is where one goes.
     let about: Vec<&str> = pack.rules.iter().filter_map(|r| match &r.when { play_world::files::When::Touches { what, .. } => Some(&**what), play_world::files::When::AllLit(k) => Some(&**k), _ => None }).collect();
     let (mut low, mut high) = (start, start);
@@ -109,6 +127,7 @@ pub fn choose(world: &mut World, id: Option<&str>, see: bool) {
 /// The way to look at a place from so far off with nothing before it: the nearest to how the camera looks now.
 fn clear_way(world: &mut World, id: Option<&str>, middle: Vector, far: f64) -> f64 {
     let (way, down) = { let b = world.resource::<Building>(); (b.way, b.down) };
+    if world.resource::<Playing>().0.game.flat.is_some() { return way }
     let player = world.query_filtered::<&Place, With<Player>>().iter(world).next().map(|p| p.at);
     let mut state = bevy::ecs::system::SystemState::<(Things, Res<Kinds>)>::new(world);
     let Ok((things, kinds)) = state.get(world) else { return way };
@@ -170,10 +189,10 @@ pub fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, counts
 }
 
 /// Presses, drags and lets go: what is chosen, and where a thing that is dragged goes.
-fn hold(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things) {
+fn hold(playing: Res<Playing>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, you: Query<&Place, With<Player>>, figure: Res<play_world::flat::Figure>) {
     let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
     // A handle on the ground is dragged, and nothing else.
-    if handles.by.is_some() || brush.on() { (b.press, b.put) = (None, None); return }
+    if handles.by.is_some() || brush.on() || paint.on() || depths.part > 0.0 { (b.press, b.put) = (None, None); return }
     let (cursor, ray) = (window.cursor_position(), line(window, camera, *origin));
     if mouse.just_pressed(MouseButton::Left) && let (Some(at), Some((from, way))) = (cursor, ray) {
         let hit = nearest(&things, &kinds, from, way, &|_, _, _| true);
@@ -191,16 +210,27 @@ fn hold(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature
         } else {
             b.chosen = press.on.and_then(|e| things.get(e).ok()).map(|(_, t, ..)| t.id.clone());
             say(&json!({ "chosen": b.chosen.as_deref() }));
+            // In a flat game the one you play is a drawing like the others, and has a card.
+            if playing.0.game.flat.is_some() && b.chosen.is_none() && let (Some((from, way)), Ok(p)) = (ray, you.single()) {
+                let to = from + way * ((p.at.y - from.y) / way.y) - p.at;
+                if to.x.abs() < figure.wide * 2.0 && (0.0..figure.tall * 1.1).contains(&to.z) { say(&json!({ "you": true })) }
+            }
         }
     }
     b.put = None;
     if let (Some(Press { went: true, holds: Some((e, off)), .. }), Some((from, way))) = (&b.press, ray) && let Ok((_, _, place, _)) = things.get(*e) {
         // On what is under the pointer, when that is ground to stand on; or along at the height it has.
         let level = |z: f64| { let far = (z - from.z) / way.z; (way.z < -1e-3 && far > 0.0 && far < 2000.0).then(|| from + way * far) };
-        let to = match nearest(&things, &kinds, from, way, &|x, _, _| x != *e) {
+        let to = if let Some(flat) = playing.0.game.flat {
+            // Along its own sheet, to the nearest half square; with Ctrl or Alt just where it is put.
+            let far = (place.at.y - from.y) / way.y;
+            let to = from + way * far + *off;
+            let round = |v: f64| if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::AltLeft, KeyCode::AltRight]) { v } else { (v / flat.square * 2.0).round() / 2.0 * flat.square };
+            Some(Vector::new(round(to.x), place.at.y, round(to.z)))
+        } else { match nearest(&things, &kinds, from, way, &|x, _, _| x != *e) {
             Some((_, far, out)) if out.z > 0.7 => Some(from + way * far),
             _ => level(place.at.z - off.z).map(|p| Vector::new(p.x + off.x, p.y + off.y, place.at.z)),
-        };
+        } };
         b.put = to.map(|to| (*e, to));
     }
 }
@@ -213,12 +243,19 @@ fn carry(b: Res<Building>, origin: Res<Origin>, mut things: Query<(&mut Place, &
     *seen = placed(&place, *origin).with_scale(Vec3::splat(size.0 as f32));
 }
 
-fn look_round(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
+fn look_round(playing: Res<Playing>, windows: Query<&Window, With<PrimaryWindow>>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
     let along = mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) || (mouse.pressed(MouseButton::Left) && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     let holds = brush.works() || handles.by.is_some() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
     let by = moved.delta;
     let (ahead, right) = (Vector::new(b.way.cos(), b.way.sin(), 0.0), Vector::new(b.way.sin(), -b.way.cos(), 0.0));
-    if along {
+    if playing.0.game.flat.is_some() {
+        // It is gone along, and never round: what was under the pointer stays there.
+        let drags = along || (mouse.pressed(MouseButton::Left) && !holds && !paint.on());
+        if drags && depths.part == 0.0 && let Ok(window) = windows.single() {
+            let much = b.far * (playing.0.game.camera.wide.to_radians() / 2.0).tan() * 2.0 / f64::from(window.height().max(1.0));
+            b.about += Vector::new(-f64::from(by.x), 0.0, f64::from(by.y)) * much;
+        }
+    } else if along {
         let much = b.far * 0.0014;
         b.about = b.about - right * (f64::from(by.x) * much) + ahead * (f64::from(by.y) * much);
     } else if mouse.pressed(MouseButton::Left) && !holds {
@@ -232,13 +269,17 @@ fn look_round(mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::cr
     let one = |a: KeyCode, b: KeyCode| f64::from(u8::from(keys.any_pressed([a, b])));
     if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]) { return }
     let much = b.far * time.delta_secs_f64() * 0.8;
+    if depths.part > 0.0 { return }
+    let ahead = if playing.0.game.flat.is_some() { Vector::Z } else { ahead };
     b.about = b.about + ahead * ((one(KeyCode::KeyW, KeyCode::ArrowUp) - one(KeyCode::KeyS, KeyCode::ArrowDown)) * much) + right * ((one(KeyCode::KeyD, KeyCode::ArrowRight) - one(KeyCode::KeyA, KeyCode::ArrowLeft)) * much);
 }
 
-fn stand_at(b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transform, With<crate::camera::Sees>>) {
+fn stand_at(depths: Res<crate::flat::Depths>, b: Res<Building>, origin: Res<Origin>, mut camera: Query<&mut Transform, With<crate::camera::Sees>>) {
     let Ok(mut camera) = camera.single_mut() else { return };
-    let look = crate::camera::looks(b.way, b.down);
-    let from = b.about - look * b.far - origin.0;
+    // From aside the sheets of a flat game are seen one behind the other, from further off.
+    let t = f64::from(depths.part); let t = t * t * (3.0 - 2.0 * t);
+    let look = crate::camera::looks(b.way + 0.82 * t, b.down + 0.16 * t);
+    let from = b.about + Vector::new(0.0, b.far * 0.35, 0.0) * t - look * (b.far * (1.0 + 1.1 * t)) - origin.0;
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));
     *camera = Transform::from_translation(small(from)).looking_to(small(look), Vec3::Y);
 }

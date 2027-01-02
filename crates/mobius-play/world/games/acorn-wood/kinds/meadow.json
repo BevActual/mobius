@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "name": "Meadow",
+ "look": {
+  "ground": {
+   "picture": "pictures/meadow.png",
+   "squares": [
+    5,
+    5
+   ]
+  }
+ },
+ "body": {
+  "ground": "grass"
+ }
+}

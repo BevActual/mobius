@@ -12,7 +12,7 @@ import { callsTool, says, startModel, type ModelFixture, type ModelReply } from 
  */
 const STAND_IN = `<!doctype html><meta charset="utf-8"><title>Play</title><!--game-->
 <style>body { margin: 0; height: 100vh; background: #46559a } </style>
-<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button><button id="road">Draw road</button>
+<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button><button id="road">Draw road</button><button id="paint">Paint squares</button><button id="layer">Layer</button><button id="you">You</button>
 <script type="module" src="play.js"></script>`;
 const STAND_IN_JS = `
 const tell = (what) => parent.postMessage(what, '*');
@@ -42,6 +42,9 @@ document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2',
 document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
 document.querySelector('#sees').onclick = () => tell({ sees: { kind: 'shade', to: 9.5 } });
 document.querySelector('#round').onclick = () => tell({ round: { id: 'shade-1', to: [[1, 2, 0], [3.00049, 0, 0]] } });
+document.querySelector('#paint').onclick = () => tell({ painted: { kind: 'stone', squares: [[9, 0], [10, 0]] } });
+document.querySelector('#layer').onclick = () => tell({ layer: 2 });
+document.querySelector('#you').onclick = () => { tell({ chosen: null }); tell({ you: true }); };
 const LINE = { do: 'road', along: [[0, 0], [20, 0], [20, 20]], wide: 8, by: 0.5, round: true };
 document.querySelector('#road').onclick = () => { tell({ paved: { id: 'start-island-1', n: null, stroke: LINE, moved: [{ id: 'lantern-1', at: [1, 2, 3] }], start: null, cleared: ['tree-1'] } }); tell({ road: { id: 'start-island-1', n: 0 } }); };
 addEventListener('pointerdown', () => tell({ pressed: true }), true);
@@ -570,4 +573,66 @@ test('a game is made from words, and opens as Mobius starts it', async () => {
   await expect(shell().locator('.play-kept')).toContainText('A new game', { timeout: 15_000 });
   await shell().locator('.play-kept').getByRole('button', { name: 'Keep' }).click();
   await expect(shell().locator('.play-kept')).toHaveCount(0);
+});
+
+test('a flat game is painted square by square, its layers are moved nearer, and a run is drawn in Paint', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Acorn Wood/ }).click();
+  await expect(asked().first()).toHaveText('{"do":"open"}');
+  const beside = path.join(folder(), 'Acorn Wood files'), read = <T,>(file: string) => JSON.parse(fs.readFileSync(path.join(beside, file), 'utf8')) as T;
+  type Sheet = { rows: string[]; layers: { name: string; away: number }[] };
+  await mode('Build').click();
+  const foot = (name: string) => shell().getByRole('toolbar', { name });
+
+  // Ground: what it is painted with is in the card, and what was painted is a row of the level.
+  await foot('Add to the game').getByRole('button', { name: 'Ground' }).click();
+  await expect(asked().last()).toHaveText('{"do":"paint","with":"meadow"}');
+  await inspector().getByRole('radio', { name: 'Stone' }).click();
+  await expect(asked().last()).toHaveText('{"do":"paint","with":"stone"}');
+  await shot('play-flat-01-ground.png');
+  const was = read<Sheet>('flat.json').rows;
+  await game().getByRole('button', { name: 'Paint squares' }).click();
+  await expect.poll(() => read<Sheet>('flat.json').rows.at(-5)?.slice(8, 12)).toBe('#%%#');
+  await expect(asked().last()).toHaveText('{"do":"change"} flat.json');
+  await shell().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => read<Sheet>('flat.json').rows).toEqual(was);
+  await shell().keyboard.press('Escape');
+  await expect(asked().filter({ hasText: '{"do":"paint","with":null}' })).toHaveCount(1);
+
+  // Near and far: one is pressed and comes nearer.
+  await barTools(shell()).getByRole('button', { name: 'Near and far' }).click();
+  await expect(asked().last()).toHaveText('{"do":"depths","on":true,"layer":null}');
+  await expect(foot('Near and far').getByRole('button')).toHaveText(['New…', 'Sky', 'Sun', 'Mountains', 'Hills', 'The game', 'Leaves']);
+  await game().getByRole('button', { name: 'Layer' }).click();
+  await expect(foot('Near and far').getByRole('button', { name: 'Mountains' })).toHaveAttribute('aria-pressed', 'true');
+  await inspector().getByRole('button', { name: /^It is/ }).click();
+  await shell().getByRole('menuitemradio', { name: 'Close behind the game' }).click();
+  await expect.poll(() => read<Sheet>('flat.json').layers[2]).toMatchObject({ name: 'Mountains', away: 8 });
+  await shot('play-flat-02-far.png');
+  await barTools(shell()).getByRole('button', { name: 'Near and far' }).click();
+
+  // The one you play says how it moves, and has its drawings.
+  await game().getByRole('button', { name: 'You' }).click();
+  await inspector().getByRole('button', { name: /^In the air it/ }).click();
+  await shell().getByRole('menuitemradio', { name: /three times/i }).click();
+  await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(folder(), 'Acorn Wood.json'), 'utf8')) as { moves: unknown }).moves).toEqual({ speed: 6.4, jump: 2.3, jumps: 3 });
+  const strip = inspector().getByRole('button', { name: 'Runs: 8 drawings, 14 a second' });
+  await strip.click();
+  await expect(strip.locator('.play-cell')).toHaveCount(6);
+  await shot('play-flat-03-fox.png');
+  await inspector().getByRole('button', { name: 'Draw in Paint' }).click();
+
+  // There it is an animation with a frame for each drawing. One more there is one more in the game.
+  const timeline = shell().getByRole('group', { name: 'Timeline' });
+  await expect(timeline.getByRole('button', { name: /^Frame/ })).toHaveText('Frame 1 of 8');
+  await expect.poll(() => read<{ look: { drawn: { moves: { run: { paint?: string } } } } }>('kinds/fox.json').look.drawn.moves.run.paint).toBe('Acorn Wood, Fox run');
+  await shot('play-flat-04-paint.png');
+  await timeline.getByRole('button', { name: 'New drawing' }).click();
+  await expect(timeline.getByRole('button', { name: /^Frame/ })).toContainText('of 9');
+  await shell().waitForTimeout(1500);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Play');
+  await shell().getByRole('option', { name: /^Play/ }).first().click({ timeout: 5000 });
+  await shot('play-flat-05-back.png');
+  await expect.poll(() => read<{ look: { drawn: { moves: { run: { drawings: number } } } } }>('kinds/fox.json').look.drawn.moves.run.drawings, { timeout: 15_000 }).toBe(9);
 });

@@ -23,7 +23,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": START, "capability": "files.write", "resource_arg": "path", "resource_folder": "play/",
             "description": "Make a new game in Play from a finished one that plays, to change into what was asked for. Afterwards change its files with the file tools: skills.read app:play says what they are.",
-            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. lantern-trail: three levels, with hearts, shades that chase you, a snowman that throws and a keeper who talks; the one to start from when somebody else is to be in the game, or it has levels. coast-road: cars, a road and a race of three laps against two others; the one to start from when something is driven. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. lantern-trail: three levels, with hearts, shades that chase you, a snowman that throws and a keeper who talks; the one to start from when somebody else is to be in the game, or it has levels. coast-road: cars, a road and a race of three laps against two others; the one to start from when something is driven. acorn-wood: a flat game seen from the side, made of pictures, its ground painted as rows of letters: jump and climb, find acorns and bring them to an owl; the one to start from for anything flat or 2D. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
         json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Read a game as Play's engine does and say what is wrong with its files, naming the file and the word; or, when nothing is, where its files are, how many of each kind of thing it has and where they stand.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
@@ -67,12 +67,12 @@ impl Kept {
         let _turn = mobius_workspace::saving::turn();
         for name in files.keys() {
             let good = match name.split('/').collect::<Vec<_>>()[..] {
-                ["rules.json"] => true,
+                ["rules.json" | "flat.json"] => true,
                 ["kinds" | "squares", file] => file.ends_with(".json") && plain(file),
                 ["models", file] => file.ends_with(".glb") && plain(file),
                 ["scripts", file] => file.ends_with(".js") && plain(file),
                 ["pictures", file] => [".png", ".jpg"].iter().any(|e| file.ends_with(e)) && plain(file),
-                ["levels", level, "level.json"] => plain(level),
+                ["levels", level, "level.json" | "flat.json"] => plain(level),
                 ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
                 _ => false,
             };
@@ -270,6 +270,8 @@ mod tests {
         assert_eq!((&one["won"], one["levels"].as_array().unwrap().len()), (&json!(true), 1), "{one}");
         assert!(try_out(&game, Some("moon")).is_err());
         let put = |v: Value| game.put(v.as_object().unwrap());
+        put(json!({ "flat.json": "{}", "levels/snow-harbor/flat.json": "{}" })).unwrap();
+        put(json!({ "flat.json": null, "levels/snow-harbor/flat.json": null })).unwrap();
         put(json!({ "levels/snow-harbor/level.json": "{\"version\":1,\"name\":\"Ice\",\"start\":[0,0,0.05]}" })).unwrap();
         assert_eq!(check(&game)["levels"]["snow-harbor"]["name"], "Ice");
         for bad in ["levels/level.json", "levels/../level.json", "levels/a/kinds/b.json", "levels/a/squares/../x.json"] { assert!(put(json!({ bad: "{}" })).is_err(), "{bad}") }

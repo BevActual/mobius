@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "name": "Fox",
+ "look": {
+  "drawn": {
+   "wide": 2.05,
+   "high": 1.32,
+   "moves": {
+    "stand": {
+     "picture": "pictures/fox-stand.png",
+     "drawings": 2,
+     "a_second": 1.6
+    },
+    "run": {
+     "picture": "pictures/fox-run.png",
+     "drawings": 8,
+     "a_second": 14
+    },
+    "jump": {
+     "picture": "pictures/fox-jump.png"
+    },
+    "fall": {
+     "picture": "pictures/fox-fall.png"
+    }
+   }
+  }
+ }
+}
