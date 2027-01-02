@@ -1,0 +1,32 @@
+/* The person maker: the person fills the window; what to change at the left, how it is at the right. */
+.person { background: #33353a; }
+.person-stage { cursor: grab; }
+.person-stage[data-on] { cursor: pointer; }
+.person-rail { position: absolute; top: 60px; left: 12px; display: grid; gap: 4px; padding: 4px; border-radius: 24px; background: #3c3c3ecc; }
+.person-rail button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; color: #f4f4f4; }
+.person-rail button:hover { background: #ffffff1f; }
+.person-rail button[aria-checked='true'] { background: #fff; color: #1c1c1e; }
+.person-rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.person-spot { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0006, 0 2px 6px #0006; pointer-events: none; }
+.person-spot[data-held] { scale: 1.25; }
+.person-spot span { position: absolute; top: -8px; left: 24px; padding: 5px 11px; border-radius: 12px; background: #1c1c1ed9; color: #fff; font-size: var(--fs-sm); white-space: nowrap; }
+.person .maker-turns { bottom: auto; width: 324px; max-height: calc(100% - 140px); }
+.person .scene-faces { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.person .scene-faces button { padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: none; }
+.person .scene-faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.person-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.person-chips button, .person-moods button { height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: var(--soft); color: inherit; font: inherit; font-size: var(--fs-sm); }
+.person-chips button[aria-checked='true'], .person-moods button[aria-checked='true'] { background: var(--ink); color: var(--bg); }
+.person-chips button[data-touched]::after { display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%; background: currentColor; content: ''; vertical-align: middle; }
+.person-moods { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-mix { position: relative; height: 168px; }
+.person-mix svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.person-mix path { fill: var(--soft); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.person-corner { position: absolute; translate: -50% -50%; }
+.person-corner button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 3px solid var(--bg); border-radius: 14px; overflow: hidden; background: var(--soft); color: inherit; font: inherit; }
+.person-corner img { width: 100%; height: 100%; object-fit: cover; }
+.person-tiny { width: 20px; height: 20px; border-radius: 6px; object-fit: cover; }
+.person-dot { position: absolute; z-index: 1; width: 22px; height: 22px; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #1c1c1e; box-shadow: 0 2px 8px #0006; translate: -50% -50%; cursor: grab; touch-action: none; }
+.person-dot:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
+.maker-foot .person-both { padding-left: 12px; }
+.person-hint { pointer-events: none; }
