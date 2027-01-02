@@ -35,7 +35,7 @@ impl Shape {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Grips>().add_systems(Update, (find, take).chain().in_set(Do::Keys).before(crate::build::Hands).run_if(|b: Res<Building>| b.on))
+    app.init_resource::<Grips>().add_systems(Update, (find, take).chain().in_set(Do::Keys).before(crate::build::Hands).after(crate::holds::Takes).run_if(|b: Res<Building>| b.on))
         .add_systems(Update, draw.in_set(Do::Show).run_if(|b: Res<Building>| b.on));
 }
 
@@ -53,7 +53,7 @@ fn find(b: Res<Building>, mut grips: ResMut<Grips>, playing: Res<Playing>, kinds
 
 fn round_to(v: f64, step: f64) -> f64 { (v / step).round() * step }
 
-fn take(mut b: ResMut<Building>, mut grips: ResMut<Grips>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, playing: Res<Playing>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, mut things: Query<(&Thing, &mut Place, &mut Size, &mut Transform, Option<&mut Was>)>) {
+fn take(mut b: ResMut<Building>, mut grips: ResMut<Grips>, holds: Res<crate::holds::Holding>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, playing: Res<Playing>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, mut things: Query<(&Thing, &mut Place, &mut Size, &mut Transform, Option<&mut Was>)>) {
     let (Some(at), Ok(window), Ok(camera)) = (grips.at, windows.single(), cameras.single()) else { grips.by = None; return };
     let (Some(cursor), Some((from, way))) = (window.cursor_position(), line(window, camera, *origin)) else { return };
     if grips.by.is_none() { grips.over = [By::Turn, By::Size, By::Lift].into_iter().filter_map(|by| Some((by, on_screen(at.place(by), *origin, camera)?.distance(cursor)))).filter(|(_, far)| *far < TAKES).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(by, _)| by) }
@@ -71,6 +71,8 @@ fn take(mut b: ResMut<Building>, mut grips: ResMut<Grips>, mouse: Res<ButtonInpu
             (way.z.abs() > 1e-3 && far > 0.0 && far < 3000.0).then(|| from + way * far)
         }
     };
+    // A handle of what holds it lies over these.
+    if holds.held() && grips.by.is_none() { grips.over = None; return }
     if mouse.just_pressed(MouseButton::Left) && let Some(by) = grips.over && let Some(p) = point(by) {
         let all = b.all();
         (grips.by, grips.from, grips.much) = (Some(by), p, 0.0);

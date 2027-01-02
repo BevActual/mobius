@@ -4,7 +4,7 @@ use crate::DT;
 use crate::drive::{self, Car};
 use crate::files::Pack;
 use crate::flat::{self, Figure};
-use crate::physics::{Physics, Pose, Rotation, Solid, Travelling, Vector};
+use crate::physics::{GRAVITY, Physics, Pose, Rotation, Solid, Travelling, Vector};
 use crate::rules::{Happened, What};
 use crate::things::{Clock, Place, Playing, State, Was};
 use bevy_ecs::prelude::*;
@@ -136,7 +136,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let more = go * moves.speed - flat;
         let most = if p.grounded { QUICK } else { QUICK_IN_AIR } * DT;
         let flat = flat + if more.length() > most { more.normalize() * most } else { more };
-        let flat = if dashes { p.feats.dash.1 } else if flat.length() > moves.speed * 1.6 && !p.thrown && p.safe <= 0.0 { flat.normalize() * moves.speed } else { flat };
+        let mut flat = if dashes { p.feats.dash.1 } else if flat.length() > moves.speed * 1.6 && !p.thrown && p.safe <= 0.0 { flat.normalize() * moves.speed } else { flat };
         // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
         let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump || p.thrown { RISING } else { CUT } }.max(-FASTEST_DROP);
         if dashes { up = 0.0 }
@@ -159,7 +159,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let world = &mut physics.0;
         let (feet, down) = (place.at.z, on_sheet && keys.drive[1] < -0.5);
         let solid_now = move |_: ColliderHandle, c: &Collider| !flat::lets(c.user_data, c.compute_aabb().maxs.z, feet, down);
-        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().predicate(&solid_now);
+        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().groups(crate::held::stands()).predicate(&solid_now);
         // What it stands on may travel, and takes it along.
         let mut carried = Vector::ZERO;
         let mut firm = false;
@@ -167,9 +167,20 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
             let under = &world.colliders[under];
             firm = under.parent().is_some_and(|b| world.bodies[b].is_fixed());
             if let Some(t) = Entity::try_from_bits(under.user_data as u64).and_then(|e| travelling.get(e).ok()) { carried = t.at(clock.tick) - t.at(clock.tick.saturating_sub(1)) }
+            // So does what hangs or turns, which feels one's weight as well.
+            else if let Some(b) = under.parent().filter(|b| world.impulse_joints.attached_joints(*b).next().is_some()) {
+                let b = &mut world.bodies[b];
+                carried = b.velocity_at_point(place.at) * DT;
+                b.apply_impulse_at_point(-Vector::Z * KG * GRAVITY * DT, place.at, true);
+            }
         }
 
         let shape = figure.shape(0.0);
+        // And what swings into one pushes one along, or throws one.
+        if let Some(push) = crate::held::pushes(world, solid.0, &figure.shape(0.03), place.at) {
+            let (along, throws) = (Vector::new(push.along.x, push.along.y, 0.0), push.throws);
+            if throws && !p.thrown { flat = along * 1.15; up = UP * 0.7; (p.thrown, p.grounded, p.off) = (true, false, 1.0) } else { carried += along * DT }
+        }
         // A hair off the ground, which it is put back on: from right on it, the controller now and then takes the ground it
         // slides along for a wall.
         let from = place.at + carried + if p.grounded { Vector::Z * 0.002 } else { Vector::ZERO };

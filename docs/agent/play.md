@@ -97,11 +97,28 @@ What the one you play can do besides running and jumping is in its kind: `"can":
 - `to` is `throw` (`what`, a kind; `"at":"ahead"` goes the way one faces, else where the mouse is; `"drops":true` falls as it flies), `swing` (`reach`, `takes`), `dash` (`far`), `"block"`
   (while held, what comes from ahead does not hurt), `"carry"` (picks up what `falls`), or `make` (`{"what":"wall"}`). `rest` is how many seconds until it can be done again.
 - Keys: `left click`, `right click`, `shift`, `ctrl`, `tab`, `enter`, `1` to `9`, and letters except w a s d r. Use each once.
-- Anything can have hearts: `"hearts":{"has":2,"takes":{"spark":1},"then":"bursts","leaves":"coin"}`. `takes` is how many each thrown kind takes (none named: one each); `then` is `bursts`, `vanishes` or
-  `stays`; `leaves` a kind where it was. The game's own `"hearts":5` are those of the one you play.
+- Anything can have hearts: `"hearts":{"has":2,"takes":{"spark":1},"then":"bursts","leaves":"coin"}`. `takes` is how many each thrown kind takes (none named: one each); `then` is `bursts`, `vanishes`,
+  `stays` or `goes_limp` (falls over like a body and lies there for `"lies":6` seconds); `leaves` a kind where it was. The game's own `"hearts":5` are those of the one you play.
 - More come while one plays: `{"when":{"every":4},"do":[{"make":{"what":"slime","at":"gate","most":8}}]}`. `at` is `"it"`, `"you"` or a kind, any one of them; `most` is how many there may be at once.
 - **When** also: `hits` a kind (you hit one), `runs_out` a kind (it has no hearts left), `pressed` a key. **Do** also: `make`, and `hurt` a kind or `"it"`.
 - To start from one that has all this: `ember-court`.
+
+## What holds a thing
+
+A thing in a square can be held, and then it moves freely whatever its kind says, and pushes or throws whoever is in its way. `kg` in its kind's `body` says how heavy it is.
+
+```json
+{"id":"door","kind":"door","at":[9,0,0],"held":{"by":"hinge","to":"frame","at":[0,0.5,1],"opens":[-100,100],"shuts":true}},
+{"id":"ball","kind":"ball","at":[14,0,0.5],"held":{"by":"rope","to":"stand","at":[0,0,1.2],"from":[0,0,4.3],"swings":50}}
+```
+
+- `by` is `hinge`, `rope` or `fixed`. `to` is the id of what holds it; without it, the world does. When that vanishes, the thing falls.
+- `at` is where on the thing it is held, from its own place. A hinge turns round `axis` (`[0,0,1]`, upright as a door; `[1,0,0]` as a mill's sails; `[0,1,0]` as a seesaw).
+- A hinge: `opens` how far both ways in degrees; `shuts` by itself; or `spins` so many times a minute, or `swings` to and fro so many degrees. `hard` from 0 to 1, how stiff it is.
+- A rope: `from` where it is tied above, from the thing's place; `long` in metres (else just tight); `thick`, `colour`; `swings` keeps it going, along the way the thing faces.
+- A thing on a hinge goes through what never moves: a door does not catch on its frame, and a wall does not stop it, so `opens` has to.
+- Turning bars, swinging balls and doors only push. To cost a heart, say so in a rule: `{"when":{"touches":{"what":"ball"}},"do":["lose_heart"]}`.
+- To start from one that has all this: `windmill-run`.
 
 What is on the screen is the game's `screen`; without it, hearts and what is to be lit are shown:
 

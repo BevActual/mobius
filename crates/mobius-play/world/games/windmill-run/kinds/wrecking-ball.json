@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "name": "Wrecking ball",
+ "look": {
+  "objects": [
+   {
+    "name": "Ball",
+    "kind": "sphere",
+    "at": [0,0,0.6],
+    "scale": [0.6,0.6,0.6],
+    "smooth": true,
+    "material": {
+     "colour": "#3a3742",
+     "rough": 0.4,
+     "metal": 0.6
+    }
+   },
+   {
+    "name": "Ring",
+    "kind": "torus",
+    "at": [0,0,1.2],
+    "scale": [0.1,0.1,0.1],
+    "smooth": true,
+    "material": {
+     "colour": "#6f6a78",
+     "rough": 0.4,
+     "metal": 0.6
+    },
+    "turn": [90,0,0]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "kg": 250,
+  "solid": [
+   {
+    "kind": "sphere",
+    "at": [0,0,0.6],
+    "scale": [0.6,0.6,0.6]
+   }
+  ]
+ }
+}

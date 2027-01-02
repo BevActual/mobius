@@ -121,6 +121,11 @@ pub fn ends(world: &mut World) {
         let Some(h) = &pack.kinds[kind].hearts else { continue };
         if let Some(k) = h.leaves.as_ref().and_then(|l| pack.kind(l)) { make(world, k, at.at, 0.0); }
         if h.then == Ends::Stays { continue }
+        if h.then == Ends::GoesLimp {
+            crate::fallen::fall(world, e, h.lies);
+            gone(world, &id, None);
+            continue;
+        }
         tell(world, What::Ended { what: id.clone(), kind, at: at.at, bursts: h.then == Ends::Bursts });
         gone(world, &id, Some(e));
     }
@@ -249,7 +254,7 @@ pub fn fly(world: &mut World) {
             (flat(near - *mid) < wide + 0.18 && (near.z - mid.z).abs() < tall * 0.5 + 0.18).then_some((t, *o, near))
         }).min_by(|a, b| a.0.total_cmp(&b.0));
         let physics = &mut world.resource_mut::<Physics>().0;
-        let mut filter = QueryFilter::default().exclude_sensors();
+        let mut filter = QueryFilter::default().exclude_sensors().groups(crate::held::stands());
         if let Some(you) = you { filter = filter.exclude_rigid_body(you) }
         let wall = physics.query_pipeline_with_filter(filter).cast_ray(&Ray::new(at, by), 1.0, true);
         let first = met.filter(|m| wall.is_none_or(|(_, t)| m.0 <= t + 0.3));
@@ -285,7 +290,7 @@ fn carry(world: &mut World, _: Entity, at: &Place, p: &mut Player) {
         return;
     }
     let ahead = at.at + Vector::new(libm::cos(p.facing), libm::sin(p.facing), 0.0) * 0.7;
-    let near = world.query_filtered::<(Entity, &Thing, &Place), (With<Falls>, Without<crate::drive::Car>)>().iter(world).filter(|(_, _, o)| flat(o.at - ahead) < REACH && (o.at.z - at.at.z).abs() < REACH).min_by(|a, b| a.2.at.distance(ahead).total_cmp(&b.2.at.distance(ahead))).map(|(e, t, _)| (e, t.id.clone()));
+    let near = world.query_filtered::<(Entity, &Thing, &Place), (With<Falls>, Without<crate::drive::Car>, Without<crate::held::Hung>)>().iter(world).filter(|(_, _, o)| flat(o.at - ahead) < REACH && (o.at.z - at.at.z).abs() < REACH).min_by(|a, b| a.2.at.distance(ahead).total_cmp(&b.2.at.distance(ahead))).map(|(e, t, _)| (e, t.id.clone()));
     let Some((e, id)) = near else { return };
     let Some(Solid(body)) = world.get::<Solid>(e).copied() else { return };
     let physics = &mut world.resource_mut::<Physics>().0;

@@ -1,0 +1,1 @@
+{"version": 1, "name": "Post", "look": {"objects": [{"name": "Cylinder", "kind": "cylinder", "at": [0, 0, 0.22], "scale": [0.16, 0.16, 0.24], "smooth": true, "material": {"colour": "#6f6a78", "rough": 0.8}, "modifiers": [{"type": "bevel", "width": 0.03, "segments": 3}]}]}, "body": {"as": "stays"}}

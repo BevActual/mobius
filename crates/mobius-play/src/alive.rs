@@ -25,11 +25,13 @@ struct Leg { thigh: Entity, shin: Entity, foot: Entity }
 /// The bones of someone, and how they are held now.
 #[derive(Component, Clone, Debug)]
 pub struct Bones {
-    whose: Entity,
+    pub whose: Entity,
     /// The lowest bone of the back that is not the hips.
     pub back: Option<Entity>,
     head: Option<Entity>,
     arm: Option<Entity>,
+    /// What it hangs together by: the hips, and each arm with its elbow and hand.
+    hips: Option<Entity>, arms: [Option<[Entity; 3]>; 2],
     legs: [Option<Leg>; 2],
     /// Each bone that was turned last time: as its move had it, and as it was left.
     had: Vec<(Entity, Quat, Quat)>,
@@ -56,12 +58,18 @@ impl Bones {
         let all: Vec<(Entity, String, Option<usize>)> = named.iter().map(|(e, n)| { let (n, side) = plain(n); (*e, n, side) }).collect();
         let find = |side: Option<usize>, called: &[&str]| called.iter().find_map(|c| all.iter().find(|(_, n, s)| n == c && *s == side)).map(|(e, ..)| *e);
         let leg = |side: usize| Some(Leg { thigh: find(Some(side), &["upleg", "thigh", "upperleg", "legupper"])?, shin: find(Some(side), &["leg", "calf", "shin", "lowerleg", "leglower"])?, foot: find(Some(side), &["foot", "ankle"])? });
+        let arm = |side: usize| Some([find(Some(side), &["arm", "upperarm", "uparm", "armupper"])?, find(Some(side), &["forearm", "lowerarm", "elbow", "armlower"])?, find(Some(side), &["hand", "wrist"])?]);
         let found = Bones {
-            whose, back: find(None, &["spine", "spine01", "spine1", "chest", "torso", "abdomen"]), head: find(None, &["head", "neck"]),
+            whose, hips: find(None, &["hips", "pelvis", "hip"]), arms: [arm(0), arm(1)], back: find(None, &["spine", "spine01", "spine1", "chest", "torso", "abdomen"]), head: find(None, &["head", "neck"]),
             arm: find(Some(1), &["arm", "upperarm", "uparm", "armupper"]), legs: [leg(0), leg(1)], had: Vec::new(),
             facing: 0.0, speed: 0.0, height: 0.0, new: true, lean: 0.0, pitch: 0.0, behind: 0.0, hips_down: 0.0, feet: [0.0; 2], looks: [0.0; 2], once: [f32::INFINITY; 3],
         };
         (found.head.is_some() || found.legs.iter().any(Option::is_some)).then_some(found)
+    }
+    /// The hips, and all that hangs on them in the order of `limp.rs`; none for who has not all of them.
+    pub fn limbs(&self) -> Option<(Entity, [Entity; 13])> {
+        let ([l, r], [a, b]) = ([self.legs[0]?, self.legs[1]?], [self.arms[0]?, self.arms[1]?]);
+        Some((self.hips?, [l.thigh, r.thigh, l.shin, r.shin, l.foot, r.foot, a[0], b[0], a[1], b[1], a[2], b[2], self.head?]))
     }
 }
 
@@ -80,21 +88,21 @@ fn over_arm(t: f32) -> f32 { if t < 0.28 { -(t / 0.28) * 0.9 } else { let u = ((
 
 pub fn plugin(app: &mut App) { app.add_systems(PostUpdate, live.after(AnimationSystems).before(TransformSystems::Propagate)); }
 
-type Every<'w, 's> = Query<'w, 's, (&'static mut Transform, Option<&'static ChildOf>), Without<Bones>>;
+pub type Every<'w, 's> = Query<'w, 's, (&'static mut Transform, Option<&'static ChildOf>), Without<Bones>>;
 /// Where a bone is now, in the picture's own space, with all it hangs on.
-fn stands(e: Entity, all: &Every, body: (Entity, Transform)) -> Transform {
+pub fn stands(e: Entity, all: &Every, body: (Entity, Transform)) -> Transform {
     if e == body.0 { return body.1 }
     let Ok((t, on)) = all.get(e) else { return body.1 };
     on.map_or(*t, |on| stands(on.0, all, body) * *t)
 }
-fn turn(e: Entity, all: &mut Every, body: (Entity, Transform), to: Quat) {
+pub fn turn(e: Entity, all: &mut Every, body: (Entity, Transform), to: Quat) {
     let Some(on) = all.get(e).ok().and_then(|(_, on)| on.map(|o| o.0)) else { return };
     let under = stands(on, all, body).rotation;
     if let Ok((mut t, _)) = all.get_mut(e) { t.rotation = (under.inverse() * to).normalize() }
 }
 
 #[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "one look at who is there")]
-fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), playing: Res<Playing>, origin: Res<Origin>, physics: Res<Physics>, news: Res<News>, mut bones: Query<(Entity, &mut Bones, &mut Transform)>, mut all: Every, who: Query<(Entity, Option<&Player>, Option<&Mind>, Option<&Thing>, Option<&Dressed>)>, models: Res<Models>, eyes: Query<Entity, With<Camera3d>>) {
+pub fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), playing: Res<Playing>, origin: Res<Origin>, physics: Res<Physics>, news: Res<News>, mut bones: Query<(Entity, &mut Bones, &mut Transform)>, mut all: Every, who: Query<(Entity, Option<&Player>, Option<&Mind>, Option<&Thing>, Option<&Dressed>)>, models: Res<Models>, eyes: Query<Entity, With<Camera3d>>) {
     let dt = time.delta_secs().min(0.1);
     let still = still.0.on || still.1.0;
     let ease = |quick: f32| 1.0 - (-dt * quick).exp();

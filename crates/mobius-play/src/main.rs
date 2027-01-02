@@ -21,13 +21,16 @@ mod drive;
 mod feel;
 mod flat;
 mod input;
+mod limp;
 mod live;
 mod grips;
+mod holds;
 mod look;
 mod measure;
 mod model;
 mod paint;
 mod roads;
+mod ropes;
 mod screen;
 mod show;
 mod sky;
@@ -165,7 +168,7 @@ fn start(asked: Asked) -> Result<(), String> {
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
-    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, screen::plugin));
+    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin));
     app.run();
     Ok(())
 }

@@ -1,0 +1,62 @@
+{
+ "version": 1,
+ "name": "Swing",
+ "look": {
+  "objects": [
+   {
+    "name": "Seat",
+    "kind": "cube",
+    "at": [0,0,0.5],
+    "scale": [0.2,0.42,0.04],
+    "smooth": true,
+    "material": {
+     "colour": "#e4572e",
+     "rough": 0.7,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Rope",
+    "kind": "cylinder",
+    "at": [0,0.36,1.5],
+    "scale": [0.02,0.02,1],
+    "smooth": true,
+    "material": {
+     "colour": "#cdb592",
+     "rough": 0.9,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Rope",
+    "kind": "cylinder",
+    "at": [0,-0.36,1.5],
+    "scale": [0.02,0.02,1],
+    "smooth": true,
+    "material": {
+     "colour": "#cdb592",
+     "rough": 0.9,
+     "metal": 0
+    }
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "kg": 12,
+  "solid": [
+   {
+    "kind": "cube",
+    "at": [0,0,0.5],
+    "scale": [0.2,0.42,0.04]
+   }
+  ]
+ }
+}

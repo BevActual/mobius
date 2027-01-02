@@ -270,6 +270,33 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await expect(mode('Play')).toBeChecked();
 });
 
+test('a door comes with its frame, and how it opens is pressed in words or dragged, and one more brings a frame of its own', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files');
+  type Hung = Thing & { kind: string; held?: { by: string; to?: string; at?: number[]; opens?: number[]; shuts?: boolean; spins?: number } };
+  const all = () => fs.readdirSync(path.join(files, 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => (JSON.parse(fs.readFileSync(path.join(files, 'squares', f), 'utf8')) as { things: Hung[] }).things), doors = () => all().filter((t) => t.kind === 'swing-door');
+  const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  await shell().getByRole('group', { name: 'Ready to put in' }).getByRole('button', { name: 'Swinging door', exact: true }).click();
+  await expect.poll(() => doors().map((d) => all().find((t) => t.id === d.held?.to)?.kind)).toEqual(['door-frame']);
+  await inspector().getByRole('radio', { name: 'Does', exact: true }).click();
+  const card = inspector().getByRole('group', { name: 'What holds it' }), pick = async (name: string, to: string | RegExp) => { await card.getByRole('button', { name }).click(); await shell().getByRole('menuitemradio', { name: to }).click(); };
+  await pick('How far it opens', '45°');
+  await expect.poll(() => doors()[0]!.held!.opens).toEqual([-45, 45]);
+  await shot('play-24-what-holds-it.png');
+  // The handle on the picture says where the door goes to.
+  await say({ held: { id: doors()[0]!.id, opens: [-45, 80] } });
+  await expect.poll(() => doors()[0]!.held!.opens).toEqual([-45, 80]);
+  await inspector().getByRole('button', { name: 'One more' }).click();
+  await expect.poll(() => new Set(doors().map((d) => d.held?.to)).size).toBe(2);
+  // The door is what is chosen, not its frame as well.
+  await expect(shell().getByRole('heading', { name: 'Swinging door', exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => all().filter((t) => t.kind === 'door-frame').length).toBe(1);
+});
+
 test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
   const scenes = path.join(userData, 'workspace', 'scene', 'Places');
   fs.mkdirSync(scenes, { recursive: true });

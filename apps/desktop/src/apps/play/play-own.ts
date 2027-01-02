@@ -1,5 +1,5 @@
 /** Changing what a kind is (its name, its colors, its measures, how solid it is), and several things of a game at once. */
-import { addThing, apply, bare, changeKind, inPlace, readGame, squares, tidy, type Game, type Kind, type Patch, type Texts, type Thing, type V3 } from './play-format';
+import { GROUND, addThing, apply, bare, changeKind, inPlace, readGame, squares, tidy, type Game, type Kind, type Patch, type Texts, type Thing, type V3 } from './play-format';
 
 export const rename = (texts: Texts, kind: string, name: string): Patch => changeKind(texts, kind, (k) => { k.name = name; });
 export const colourPart = (texts: Texts, kind: string, part: string, colour: string): Patch => changeKind(texts, kind, (k) => { for (const o of k.look?.objects ?? []) if ((o.name ?? '') === part) o.material = { ...o.material, colour }; });
@@ -42,20 +42,34 @@ export function placeAll(g: Game, all: readonly Placed[]): Patch {
 }
 export const removeAll = (g: Game, ids: readonly string[]): Patch => squares(g, g.things.filter((t) => !ids.includes(t.id)).map(bare), inPlace(g));
 const middle = (all: readonly Thing[]): V3 => [0, 1, 2].map((i) => all.reduce((a, t) => a + t.at[i as 0], 0) / (all.length || 1)) as V3;
+/** A thing with what is there only to hold it, such as a door's frame: those belong together, and one more is one more of both. What holds others too, or is ground, stays as it is. */
+export function withHolder(g: Game, t: Thing): Thing[] {
+  const all = [t];
+  for (let on = t.held?.to; on && all.length < 20;) {
+    const h = g.things.find((x) => x.id === on), k = h && g.kinds.get(h.kind);
+    if (!h || !k || all.includes(h) || GROUND.test(h.kind) || k.body?.ground || reach(k) * (h.size ?? 1) > 5 || g.things.filter((x) => x.held?.to === on).length > 1) break;
+    all.push(h);
+    on = h.held?.to;
+  }
+  return all;
+}
 /** More of the same, standing to each other as they do: around a place, or a little beside those they are of. */
-export function copyAll(texts: Texts, g: Game, all: readonly Thing[], to: V3 | null): { ids: string[]; patch: Patch } {
+export function copyAll(texts: Texts, g: Game, all: readonly Thing[], to: V3 | null): { ids: string[]; /** The new one of each. */ own: ReadonlyMap<string, string>; patch: Patch } {
   const kinds = all.filter((t) => g.kinds.has(t.kind)), mid = middle(kinds), low = Math.min(...kinds.map((t) => t.at[2])), flat = g.file.flat !== undefined, ids: string[] = [];
   let patch: Patch = {}, now = g;
-  for (const t of kinds) {
+  // What holds another comes before it, so that the new one hangs on the new one.
+  const own = new Map<string, string>(), deep = (t: Thing, n = 0): number => { const on = kinds.find((x) => x.id === t.held?.to); return on && n < 20 ? deep(on, n + 1) : n; };
+  for (const t of [...kinds].sort((a, b) => deep(a) - deep(b))) {
     const at: V3 = to ? [t.at[0] - mid[0] + to[0], flat ? 0 : t.at[1] - mid[1] + to[1], t.at[2] - low + to[2]] : [t.at[0] + 1.5, t.at[1], t.at[2]];
-    const { id: _, ground: _g, ...rest } = bare(t as Thing & { in?: string }), more = addThing(now, { ...rest, at });
+    const { id: _, ground: _g, ...rest } = bare(t as Thing & { in?: string }), more = addThing(now, { ...rest, ...(rest.held?.to && { held: { ...rest.held, to: own.get(rest.held.to) ?? rest.held.to } }), at });
     ids.push(more.id);
+    own.set(t.id, more.id);
     patch = { ...patch, ...more.patch };
     const next = readGame(apply(texts, patch), [], g.level);
     if ('problem' in next) break;
     now = next;
   }
-  return { ids, patch };
+  return { ids, own, patch };
 }
 export type Order = 'across' | 'along' | 'height' | 'even';
 export const ORDERS: readonly { id: Order; words: string }[] = [{ id: 'even', words: 'Space them evenly' }, { id: 'across', words: 'Line up across' }, { id: 'along', words: 'Line up along' }, { id: 'height', words: 'To one height' }];

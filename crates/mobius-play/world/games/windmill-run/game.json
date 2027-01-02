@@ -1,0 +1,48 @@
+{
+ "version": 1,
+ "name": "Windmill Run",
+ "play": "explorer",
+ "start": [
+  -0.5,
+  0,
+  0.05
+ ],
+ "facing": 0,
+ "hearts": 4,
+ "moves": {
+  "speed": 4.6,
+  "jump": 1.25
+ },
+ "camera": {
+  "back": 7.5,
+  "down": 20,
+  "wide": 48
+ },
+ "music": "evening",
+ "screen": [
+  {
+   "show": "hearts",
+   "at": "top left"
+  },
+  {
+   "show": {
+    "number": "coins"
+   },
+   "at": "top left"
+  }
+ ],
+ "sky": {
+  "top": "#3f83d6",
+  "middle": "#8fc3ee",
+  "horizon": "#f4ead2",
+  "below": "#9fc4dc",
+  "strength": 0.95,
+  "clear": 230,
+  "sun": {
+   "from": 125,
+   "height": 42,
+   "colour": "#fff0d2",
+   "strength": 1.1
+  }
+ }
+}

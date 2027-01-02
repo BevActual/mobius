@@ -303,10 +303,13 @@ pub struct Health {
     pub then: Ends,
     #[serde(default)]
     pub leaves: Option<String>,
+    #[serde(default = "a_while")]
+    pub lies: f64,
 }
+fn a_while() -> f64 { 6.0 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Ends { #[default] Bursts, Vanishes, /** Only what the rules say. */ Stays }
+pub enum Ends { #[default] Bursts, Vanishes, /** Falls over limp, and lies there for `lies` seconds. */ GoesLimp, /** Only what the rules say. */ Stays }
 /// Something one can do by pressing a key, and how long it rests before it can be done again, in seconds.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -610,11 +613,59 @@ pub struct Stands {
     /// What was shaped of it by hand, stroke by stroke (ground.rs).
     #[serde(default)]
     pub ground: Vec<crate::ground::Stroke>,
+    /// What holds it (held.rs).
+    #[serde(default)]
+    pub held: Option<HeldBy>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Holds { Hinge, Rope, Fixed }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldBy {
+    pub by: Holds,
+    /// The thing that holds it; without one, the world does.
+    #[serde(default)]
+    pub to: Option<String>,
+    /// Where on it, from its own place in its own metres, before it is turned or made larger.
+    #[serde(default)]
+    pub at: V3,
+    /// A hinge: the line it turns round, as it lies in the thing.
+    #[serde(default = "upright")]
+    pub axis: V3,
+    /// A hinge: how far it opens to each side, in degrees from how it stands. Without it, all the way round.
+    #[serde(default)]
+    pub opens: Option<[f64; 2]>,
+    /// A hinge: it goes back to how it stands.
+    #[serde(default)]
+    pub shuts: bool,
+    /// A hinge: it turns by itself, so many times a minute.
+    #[serde(default)]
+    pub spins: Option<f64>,
+    /// It keeps swinging by itself, so many degrees to each side.
+    #[serde(default)]
+    pub swings: Option<f64>,
+    /// How hard a hinge is to move, from 0 to 1.
+    #[serde(default)]
+    pub hard: f64,
+    /// A rope: where it hangs from, from where the thing stands.
+    #[serde(default)]
+    pub from: V3,
+    /// A rope: how long it is, when that is longer than it is from there to the thing.
+    #[serde(default)]
+    pub long: Option<f64>,
+    /// A rope: how thick, in metres, and its colour.
+    #[serde(default = "a_rope")]
+    pub thick: f64,
+    #[serde(default)]
+    pub colour: Option<String>,
+}
+fn a_rope() -> f64 { 0.05 }
+fn upright() -> V3 { [0.0, 0.0, 1.0] }
 fn single() -> f64 { 1.0 }
 impl Stands {
     /// One of a kind with nothing of its own.
-    pub fn new(id: &str, kind: &str, at: Vector) -> Stands { Stands { id: id.to_owned(), kind: kind.to_owned(), at: at.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new() } }
+    pub fn new(id: &str, kind: &str, at: Vector) -> Stands { Stands { id: id.to_owned(), kind: kind.to_owned(), at: at.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new(), held: None } }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -910,6 +961,7 @@ impl Pack {
             let wrong = |why: String| Err(format!("kinds/{name}.json: {why}"));
             let no = |k: &String| self.kind(k).is_none();
             if let Some(h) = &kind.hearts {
+                if !(0.5..=600.0).contains(&h.lies) { return wrong("who goes limp lies there from 0.5 to 600 seconds.".into()) }
                 if !(1..=1000).contains(&h.has) { return wrong("it has from 1 to 1000 hearts.".into()) }
                 if let Some(k) = h.takes.keys().chain(&h.leaves).find(|k| no(k)) { return wrong(format!("its hearts name “{k}”, and there is no such kind.")) }
             }
@@ -954,6 +1006,7 @@ impl Pack {
                 let mind = self.kind(&t.kind).is_some_and(|k| self.kinds[k].mind.is_some());
                 if !t.round.is_empty() && !mind { return Err(format!("{file}: “{}” walks a round, and a {} has no “mind” in kinds/{}.json.", t.id, t.kind, t.kind)) }
                 if t.travels.is_some() && mind { return Err(format!("{file}: “{}” goes by its own mind, so it cannot travel as well; give it a round.", t.id)) }
+                if let Some(why) = crate::held::wrong(self, t) { return Err(format!("{file}: “{}” {why}.", t.id)) }
                 if !t.round.iter().all(|p| fine(p)) { return Err(format!("{file}: the round of “{}” has a number that is not one.", t.id)) }
                 if !t.ground.is_empty() {
                     if !self.kind(&t.kind).is_some_and(|k| crate::ground::can(&self.kinds[k])) || t.travels.is_some() { return Err(format!("{file}: the ground of “{}” is shaped, and only what stays where it is and is made of objects can be.", t.id)) }
