@@ -993,7 +993,14 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             && resize_window.is_minimized()
             && tray_bridge.call("preferences", "get", &[]).ok().is_some_and(|p| p["minimizeToTray"].as_bool() == Some(true))
         {
-            let _ = resize_window.hide();
+            // From the taskbar this is said in the middle of the minimizing, and Windows then shows again what was
+            // hidden here. Asked from another thread, it is hidden once that is over, if it still is minimized.
+            let minimized = resize_window.clone();
+            std::thread::spawn(move || {
+                if minimized.is_minimized() {
+                    let _ = minimized.hide();
+                }
+            });
             return;
         }
         // The window's place is kept as it moves and resizes; while maximised only that is noted, so the size
