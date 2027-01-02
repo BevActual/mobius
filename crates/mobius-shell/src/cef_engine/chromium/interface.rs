@@ -311,7 +311,7 @@ wrap_client! {
             Some(InterfacePermissions::new())
         }
         fn load_handler(&self) -> Option<LoadHandler> {
-            Some(InterfaceLoad::new())
+            Some(InterfaceLoad::new(self.shared.clone(), self.label.clone()))
         }
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(InterfaceFocus::new(self.label.clone(), self.stays_behind))
@@ -326,12 +326,20 @@ wrap_client! {
 // switch for that would let every web page do so too, so the interface's page is told it has been pressed instead.
 wrap_load_handler! {
     struct InterfaceLoad {
+        shared: Arc<Shared>,
+        label: String,
     }
     impl LoadHandler {
         fn on_load_end(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, _http_status_code: i32) {
             if frame.is_some_and(|f| f.is_main() != 0) && let Some(host) = browser.and_then(|b| b.host()) {
                 let message = r#"{"id":1999999999,"method":"Runtime.evaluate","params":{"expression":"0","userGesture":true}}"#;
                 host.send_dev_tools_message(Some(message.as_bytes()));
+                // A window opened by a key to be typed in at once gave the keyboard to the empty page it began with.
+                // The one that loaded in its place is given it too.
+                let typed_in = [crate::float::LABEL, crate::desk_over::LABEL].contains(&self.label.as_str());
+                if typed_in && browser_of(&self.shared, &self.label).is_some_and(|(_, window)| crate::front::shows_in_front(window)) {
+                    host.set_focus(1);
+                }
             }
         }
     }
