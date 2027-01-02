@@ -1,0 +1,152 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 4,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Door",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "plate",
+    "decay": 0.28,
+    "material": 0.2,
+    "hardness": 0.3,
+    "position": 0.3,
+    "noise": 0.3,
+    "noiseTone": 0.2,
+    "noiseLength": 0.04,
+    "vary": 0
+   },
+   "volume": 0.9,
+   "fx": [
+    {
+     "id": "r",
+     "kind": "reverb",
+     "on": true,
+     "size": 0.5,
+     "damp": 0.5,
+     "mix": 0.15
+    }
+   ],
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Door",
+     "notes": [
+      {
+       "pitch": 38,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.95
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Thump",
+   "instrument": "drums",
+   "pads": {
+    "36": {
+     "tune": 0,
+     "decay": 1,
+     "level": 1,
+     "pan": 0,
+     "synth": {
+      "type": "kick",
+      "pitch": 62,
+      "env": 0.2,
+      "drive": 0.2,
+      "ot": 0.2,
+      "attack": 0,
+      "click": false,
+      "decay": 0.2,
+      "volume": 0.9
+     }
+    }
+   },
+   "volume": 0.3,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Thump",
+     "notes": [
+      {
+       "pitch": 36,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t3",
+   "color": "green",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Latch",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "beam",
+    "decay": 0.05,
+    "material": 0.3,
+    "hardness": 0.8,
+    "position": 0.3,
+    "noise": 0,
+    "noiseTone": 0.5,
+    "noiseLength": 0.05,
+    "vary": 0
+   },
+   "volume": 0.6,
+   "clips": [
+    {
+     "id": "c3",
+     "start": 0,
+     "length": 4,
+     "name": "Latch",
+     "notes": [
+      {
+       "pitch": 72,
+       "start": 0.09,
+       "length": 0.03,
+       "velocity": 0.6
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

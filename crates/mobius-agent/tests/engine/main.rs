@@ -13,6 +13,7 @@ use mobius_core::permissions::ApprovalMode;
 use serde_json::{Value, json};
 
 mod answers;
+mod named;
 mod reviews;
 
 fn agent() -> Principal {
@@ -1134,6 +1135,48 @@ fn on_a_small_window_the_tools_leave_the_conversation_room() {
 }
 
 #[test]
+fn when_the_window_gets_tight_the_tools_nobody_needed_go_before_a_summary_is_written() {
+    let mut w = world(10);
+    for (name, chars) in [("calendar.list", 9_700), ("files.read", 7_400), ("look.check", 1_900), ("mail.search", 2_800), ("notes.search", 1_000), ("tasks.add", 6_000), ("web.search", 3_600)] {
+        w.core.register_tool(ToolSpec::new(name, &"x".repeat(chars), &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!("word ".repeat(1_200))))).unwrap();
+    }
+    w.core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+    w.engine.set_context_window(Some(16_384));
+    let has = |r: &ChatRequest, name: &str| r.tools.iter().any(|t| t.name == name);
+    let setup = TurnSetup { system: Some("s".repeat(6_500)), ..TurnSetup::default() };
+    let (mut turn, mut step) = w.engine.start_with(&w.core, vec![], "Draw the flat in my note, and put its jobs in my tasks", 1, setup);
+    assert!(has(&request_of(&step), "calendar.list"));
+    for i in 0..3 {
+        step = w.engine.on_model(&mut turn, &mut w.core, calls("", vec![call(&format!("c{i}"), "files.read", json!({ "part": i }))]));
+    }
+    let r = request_of(&step);
+    assert!(!has(&r, "calendar.list") && !has(&r, "web.search") && has(&r, "tasks.add") && has(&r, "files.read"));
+    assert!(r.tools.iter().any(|t| t.name == "tools.add" && t.description.contains("calendar")), "they can still be asked for");
+    assert!(turn.compaction().is_none(), "nothing of the work had to go");
+}
+
+#[test]
+fn a_tight_window_puts_away_no_more_tools_than_it_takes() {
+    let mut w = world(10);
+    for (name, chars) in [("calendar.list", 9_700), ("files.read", 7_400), ("look.check", 1_900), ("mail.search", 2_800), ("notes.search", 1_000), ("show.card", 4_000), ("tasks.add", 6_000), ("web.search", 3_600)] {
+        w.core.register_tool(ToolSpec::new(name, &"x".repeat(chars), &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!("word ".repeat(1_100))))).unwrap();
+    }
+    w.core.set_approval_mode(mobius_core::permissions::ApprovalMode::Off).unwrap();
+    w.engine.set_context_window(Some(16_384));
+    let has = |r: &ChatRequest, name: &str| r.tools.iter().any(|t| t.name == name);
+    let setup = TurnSetup { system: Some("s".repeat(6_500)), ..TurnSetup::default() };
+    // Nothing here names the tasks, and ticking the bill off takes them.
+    let (mut turn, _) = w.engine.start_with(&w.core, vec![], "I paid the electricity bill, here is the letter", 1, setup);
+    let mut step = Step::Done;
+    for i in 0..2 {
+        step = w.engine.on_model(&mut turn, &mut w.core, calls("", vec![call(&format!("c{i}"), "files.read", json!({ "part": i }))]));
+    }
+    let r = request_of(&step);
+    assert!(!has(&r, "show.card") && !has(&r, "web.search"), "some had to go");
+    assert!(has(&r, "tasks.add") && has(&r, "calendar.list"));
+}
+
+#[test]
 fn a_window_half_full_of_instructions_still_holds_the_work_of_a_turn() {
     let mut w = world(10);
     w.engine.set_context_window(Some(32_768));
@@ -1219,30 +1262,15 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
 }
 
 #[test]
-fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
+fn asked_to_tell_when_something_happens_a_model_is_told_to_offer_to_watch_for_it() {
     let mut w = world(10);
-    let long = "Does a thing in the app, carefully. ".repeat(120);
-    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "sheets.read", "sheets.write"] {
+    let long = "Does a thing in the app, carefully. ".repeat(400);
+    for name in ["files.read", "sheets.read", "db.query", "db.list", "watch.add"] {
         w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
     }
-    let names = |r: &ChatRequest| -> Vec<String> { r.tools.iter().map(|t| t.name.clone()).collect() };
-    let photo = TurnSetup { app: Some("photo".to_owned()), ..TurnSetup::default() };
-    let (_, step) = w.engine.start_with(&w.core, vec![], "In my Expenses sheet, which month did I spend the most?", 1, photo.clone());
-    let got = names(&request_of(&step));
-    assert!(got.contains(&"sheets.read".to_owned()) && !got.contains(&"db.query".to_owned()), "{got:?}");
-    // Words in what was read or attached for the person don't count: only theirs.
-    assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
-    assert_eq!(mobius_agent::engine::kinds_named("brighten this photo"), ["photos"]);
-    assert_eq!(mobius_agent::engine::kinds_named("make me a picture of a harbor"), ["photos", "images"]);
-    assert_eq!(mobius_agent::engine::kinds_named("what do the comments say"), ["comments"]);
-    assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");
-    // At Home a message about a sheet is offered the same tools as any other, so a local model reads them only once.
-    let at_home = |w: &mut World, say: &str| names(&request_of(&w.engine.start(&w.core, vec![], say, 9).1));
-    let (sum, sheet) = (at_home(&mut w, "What's 18% of 2,450?"), at_home(&mut w, "Add a total row to my Expenses sheet"));
-    assert_eq!(sum, sheet);
-    assert!(sum.contains(&"sheets.read".to_owned()), "{sum:?}");
-    assert!(mobius_agent::engine::kinds_named("go\n\n<attached note>the sheet</attached>").is_empty());
-    assert!(mobius_agent::engine::kinds_named(&format!("go{}sheet", mobius_agent::engine::READS_OPEN)).is_empty());
+    let system = |ask: &str| request_of(&w.engine.start(&w.core, vec![], ask, 1).1).system.clone();
+    assert!(system("Tell me when B3 goes over 60").contains("offer to watch"));
+    assert!(!system("What is in B3?").contains("offer to watch"), "without the tools there is nothing to say");
 }
 
 #[test]

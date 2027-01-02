@@ -1,4 +1,5 @@
 import { attachmentApp } from './surface';
+import { describeAction } from '../common/work/actions';
 import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type ConversationInfo, type Message, type TodoItem } from '@mobius/shared';
 
 /** Tools the agent answers itself: shown as a plan or a question, never as tool steps. */
@@ -22,7 +23,7 @@ const NOT_RUN_TOOK_OVER = 'Not run: the person took over';
 const pauseRunning = (items: Item[]): Item[] => items.map((i) => (i.kind === 'tool' && i.status === 'running' ? { ...i, status: 'paused' as const } : i));
 
 export type Item =
-  | { kind: 'user'; id: string; text: string; attachments?: ContextItem[]; images?: string[]; /** When it was sent, in milliseconds; older conversations have none. */ at?: number; /** The model it was sent to, named under the reply; older conversations have none. */ model?: string }
+  | { kind: 'user'; id: string; text: string; attachments?: ContextItem[]; images?: string[]; /** When it was sent, in milliseconds; older conversations have none. */ at?: number; /** The model it was sent to, named under the reply; older conversations have none. */ model?: string; /** Said while Mobius worked: it changed the turn that ran and did not start one. */ steered?: boolean }
   | { kind: 'assistant'; id: string; text: string; streaming: boolean }
   | { kind: 'tool'; id: string; callId: string; name: string; status: ToolStatus; requestId?: number; args?: unknown; onceOnly?: boolean; /** What it was read in, when the request came from there and not from the person. */ origin?: string; /** `origin` was only read before the call (it sends, deletes or shares), not where its arguments came from. */ earlier?: boolean; /** One yes lets Mobius use this site until the task ends. */ forJob?: boolean; /** Auto: when (ms since 1970) this step is allowed once on its own, unless Stopped first. */ countdownUntil?: number }
   | { kind: 'error'; id: string; text: string; /** The turn itself failed (the model or the core), not just a message that could not go. */ failed?: boolean }
@@ -220,7 +221,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
     case 'sent':
       return { ...withItem(state, (id) => ({ kind: 'user', id, text: action.text, ...(action.context && action.context.length > 0 ? { attachments: action.context } : {}), ...(action.images && action.images.length > 0 ? { images: action.images } : {}), ...(action.model ? { model: action.model } : {}), at: action.at ?? Date.now() })), busy: true, turn: action.turn ?? null };
     case 'steered':
-      return state.busy ? withItem(state, (id) => ({ kind: 'user', id, text: action.text, at: action.at ?? Date.now() })) : state;
+      return state.busy ? withItem(state, (id) => ({ kind: 'user', id, text: action.text, at: action.at ?? Date.now(), steered: true })) : state;
     case 'send-failed':
       return finished(withItem(state, (id) => ({ kind: 'error', id, text: action.message })), 'failed');
     case 'answered':
@@ -411,6 +412,23 @@ export function endedWithReply(items: readonly Item[]): boolean {
   if (lastAssistant < 0 || lastAssistant < lastUser) return false;
   if ((items[lastAssistant] as Extract<Item, { kind: 'assistant' }>).streaming) return false;
   return items.slice(lastAssistant + 1).every((item) => item.kind === 'tool' && item.status !== 'running' && item.status !== 'waiting');
+}
+
+/**
+ * Reads that found nothing, when one just after them read the same thing: the person gave a page's title, and the file
+ * it is in has another name. Nothing went wrong, so these rows don't say Failed. Give it a turn's items, or more.
+ */
+export function foundAfter(items: readonly Item[]): Set<Item['id']> {
+  const found = new Set<Item['id']>();
+  items.forEach((item, i) => {
+    if (item.kind !== 'tool' || item.status !== 'failed' || !isReadTool(item.name)) return;
+    const sought = describeAction(item.name, item.args)?.toLowerCase();
+    for (const next of items.slice(i + 1)) {
+      if (next.kind === 'user') return;
+      if (sought && next.kind === 'tool' && next.status === 'done' && describeAction(next.name, next.args)?.toLowerCase() === sought) { found.add(item.id); return; }
+    }
+  });
+  return found;
 }
 
 /** Several finished reads in a row, as one line: "Read your mail and calendar". */

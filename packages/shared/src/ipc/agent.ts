@@ -8,6 +8,7 @@ import { isCount, isModelName, isObject, isString } from './checks';
 import type { NoticeApp } from './settings';
 import { parseFallback, type FallbackRequest } from './models';
 import type { NotesFailure } from './notes';
+import type { DbTurnChange } from './sheets';
 
 /** A folder shared through a Mobius server: by this person (`owner`) or with them. */
 export interface SharedFolder {
@@ -361,6 +362,8 @@ export interface AgentBridge {
     before(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** A file as the last turn left it: `text` is null when the turn deleted it. Refused while the turn runs. */
     after?(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
+    /** What the last turn changed inside a database: its tables, columns and rows. Refused when it can't be compared. */
+    database?(conversation: string, path: string): Promise<DbTurnChange | AgentFailure>;
     /** Every turn of the conversation, newest first, with what each changed between its start and its end. */
     turns(conversation: string): Promise<{ ok: true; turns: TurnRecord[] } | AgentFailure>;
     /** A file as it was before one turn (`start` names it); `text` is null when that turn made it. */
@@ -432,7 +435,7 @@ export interface AgentBridge {
   agent: {
     /** `plan` asks the agent for a plan only: it proposes the steps and does nothing until the person starts it. */
     /** `options.images` attaches pictures, as `data:` URLs, for models that read them. `options.app` is the app it was sent from (Settings, Usage). */
-    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; /** Said while Live listens: the model chosen for Live answers. */ live?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
+    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; /** Said while Live listens: the model chosen for Live answers. */ live?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean; /** Tried another way: the copy is made before the model is asked. */ way?: boolean }): Promise<AgentResult<{ turn: number }>>;
     /** The models the server offers, for the switcher. */
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */

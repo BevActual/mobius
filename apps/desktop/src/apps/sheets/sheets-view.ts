@@ -1,16 +1,10 @@
-import { hoursText, whenIn, type When } from './sheets-when';
-import { systemLocale } from '../../common/time/dates';
+import { hoursText, whenIn, type When } from '../../common/library/sheet-when';
 import type { CellStyle } from '@mobius/shared';
-/** Column letters as spreadsheets name them: A..Z, AA..AZ, and on. */
-export function columnName(col: number): string {
-  let n = col;
-  let out = '';
-  do {
-    out = String.fromCharCode(65 + (n % 26)) + out;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return out;
-}
+import { columnIndex, columnName, isNumeric, numberIn, parseRange, rangeOf, type Range } from '../../common/library/sheet-cells';
+// What documents and other apps read a sheet with too.
+import { statNumber, type NumberFormat } from '../../common/library/sheet-shown';
+export { chartData, columnIndex, columnName, isNumeric, numberIn, parseRange, rangeOf, type Range } from '../../common/library/sheet-cells';
+export { cellShown, formatted, grouped, groupsThousands, localCurrency, serialDate, statNumber, type NumberFormat } from '../../common/library/sheet-shown';
 export const cellName = (row: number, col: number) => `${columnName(col)}${row + 1}`;
 
 /** The same CSV the files are kept in (RFC 4180), for comparing a sheet with how it was before a turn. */
@@ -46,8 +40,6 @@ export function changedCells(before: readonly (readonly string[])[], after: read
   return out;
 }
 
-/** A shown value that is a number (so it lines up on the right), as spreadsheets do. */
-export const isNumeric = (shown: string) => /^-?[$€£¥]?\d[\d,]*(\.\d+)?%?$|^-?\d+(\.\d+)?e[+-]?\d+$/i.test(shown.trim());
 export const isError = (shown: string) => /^#(DIV\/0!|VALUE!|REF!|NAME\?|NUM!|CYCLE!)$/.test(shown);
 
 /** Text pasted from another spreadsheet (tab between cells, line breaks between rows) as cell changes from `row`,`col`. */
@@ -67,19 +59,9 @@ export function sheetContext(sheet: { workbook: string; sheet: string; cells: st
   return lines.join('\n');
 }
 
-/** A block of cells, top-left to bottom-right, whichever way it was dragged. */
-export interface Range { r0: number; c0: number; r1: number; c1: number }
-export const rangeOf = (a: { r: number; c: number }, b: { r: number; c: number }): Range => ({ r0: Math.min(a.r, b.r), c0: Math.min(a.c, b.c), r1: Math.max(a.r, b.r), c1: Math.max(a.c, b.c) });
 export const inRange = (g: Range, r: number, c: number) => r >= g.r0 && r <= g.r1 && c >= g.c0 && c <= g.c1;
 export const rangeName = (g: Range) => (g.r0 === g.r1 && g.c0 === g.c1 ? cellName(g.r0, g.c0) : `${cellName(g.r0, g.c0)}:${cellName(g.r1, g.c1)}`);
 export const rangeSize = (g: Range) => (g.r1 - g.r0 + 1) * (g.c1 - g.c0 + 1);
-
-/** Column letters back to a number: A is 0. */
-export function columnIndex(letters: string): number {
-  let n = 0;
-  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
-  return n - 1;
-}
 
 /** Each cell reference in a formula outside quoted text, with where it sits; `Sheet!A1` and `A1:B3` included. */
 const REF = /((?:'[^']+'|[A-Za-z_][\w ]*?)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?/g;
@@ -144,15 +126,6 @@ export function shiftFormula(text: string, dr: number, dc: number, onlyRow?: num
   return out + text.slice(last);
 }
 
-/** A number as a cell shows it (`$1,200`, `12%`), or null. */
-export function numberIn(shown: string): number | null {
-  const t = shown.trim();
-  if (!isNumeric(t)) return null;
-  const pct = t.endsWith('%');
-  const n = Number(t.replace(/[$€£¥,%]/g, ''));
-  return Number.isFinite(n) ? (pct ? n / 100 : n) : null;
-}
-
 /** What stands at the right of its cell: a number, or a time, so hours line up as numbers do. */
 export const isFigure = (shown: string): boolean => isNumeric(shown) || (shown.includes(':') && whenIn(shown.trim())?.kind === 'time');
 
@@ -170,9 +143,6 @@ export function selectionStats(values: readonly string[]): { count: number; numb
   return { count: values.filter((v) => v !== '').length, numbers: nums.length, sum, average: nums.length ? sum / nums.length : 0, min: nums.length ? Math.min(...nums) : 0, max: nums.length ? Math.max(...nums) : 0, ...(say ? { say } : {}) };
 }
 
-/** A number for the status bar: grouped the way this computer writes numbers, with at most two decimals. */
-export const statNumber = (n: number) => n.toLocaleString(systemLocale(), { maximumFractionDigits: 2 });
-
 /** What the Mobius panel's Glance says about a selection of more than one cell: the sum, average and count of its
  * numbers, or only how many cells hold something when none of them is a number. */
 export function selectionGlance(stats: ReturnType<typeof selectionStats>): { label: string; value: string }[] {
@@ -182,8 +152,6 @@ export function selectionGlance(stats: ReturnType<typeof selectionStats>): { lab
     : [count];
 }
 
-/** How a column shows its numbers. Automatic shows them as worked out or typed; the file keeps them plain either way. */
-export type NumberFormat = 'auto' | 'number' | 'currency' | 'percent' | 'date';
 export const NUMBER_FORMATS: readonly { id: NumberFormat; label: string; example: string }[] = [
   { id: 'auto', label: 'Automatic', example: '1234.5' },
   { id: 'number', label: 'Number', example: '1,234.50' },
@@ -191,63 +159,6 @@ export const NUMBER_FORMATS: readonly { id: NumberFormat; label: string; example
   { id: 'percent', label: 'Percentage', example: '12%' },
   { id: 'date', label: 'Date', example: '6 Dec 2026' },
 ];
-
-/** A date serial (days since 30 Dec 1899, as every spreadsheet counts) in the computer's own short date style. */
-export function serialDate(n: number, locale: string | undefined = systemLocale()): string {
-  const day = new Date(Math.round((Math.floor(n) - 25_569) * 86_400_000));
-  try { return day.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch { return day.toISOString().slice(0, 10); }
-}
-
-/** The currency of the computer's region, for the Currency format; dollars where the region is not known. */
-export function localCurrency(locale: string | undefined): string {
-  const region = (() => { try { return new Intl.Locale(locale ?? navigator.language).maximize().region; } catch { return undefined; } })();
-  const euro = ['AT', 'BE', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK'];
-  const byRegion: Record<string, string> = { US: 'USD', GB: 'GBP', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', IN: 'INR', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', CN: 'CNY', KR: 'KRW', BR: 'BRL', MX: 'MXN', ZA: 'ZAR', SG: 'SGD', HK: 'HKD' };
-  return region ? (euro.includes(region) ? 'EUR' : byRegion[region] ?? 'USD') : 'USD';
-}
-
-/** What a cell shows in a column with this format. Words, errors and empty cells are shown as they are. */
-export function formatted(shown: string, format: NumberFormat | undefined, locale: string | undefined = systemLocale()): string {
-  if (!format || format === 'auto') return shown;
-  if (format === 'date') {
-    // A day typed in its own way, or one a formula came to; a time stays a time.
-    const w = whenIn(shown);
-    if (w) return w.kind === 'time' ? shown : w.kind === 'day' ? serialDate(w.at, locale) : `${serialDate(w.at, locale)}, ${shown.split(' ')[1]}`;
-  }
-  const n = numberIn(shown);
-  if (n === null) return shown;
-  try {
-    if (format === 'date') return n > 0 && n < 2_958_466 ? serialDate(n, locale) : shown;
-    if (format === 'percent') return n.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 2 });
-    if (format === 'currency') return n.toLocaleString(locale, { style: 'currency', currency: localCurrency(locale) });
-    return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  } catch { return shown; }
-}
-
-/** What a cell shows: what it came to, in its column's number format, or as it was typed where that says more. */
-export function cellShown(raw: string, shown: string, format: NumberFormat | undefined, groups: boolean): string {
-  if ((format ?? 'auto') === 'auto') {
-    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
-    if (/^-?[\d.,]+%$/.test(raw)) return raw;
-    // A day a formula came to reads as one; one that was typed stays as it was.
-    if (raw.startsWith('=') && /^\d{4}-/.test(shown)) return formatted(shown, 'date');
-  }
-  return groups ? grouped(shown) : formatted(shown, format);
-}
-
-/** A column of years (2024, 2025) keeps its numbers as typed; any other column groups its thousands (48,000). */
-export function groupsThousands(values: readonly (readonly string[])[], col: number): boolean {
-  const nums = values.map((row) => (row[col] ?? '').trim()).filter((v) => /^-?\d+(\.\d+)?$/.test(v));
-  return nums.length > 0 && !nums.every((v) => /^(19|20)\d\d$/.test(v));
-}
-
-/** Automatic, in a column that groups: a plain number with its thousands grouped, its decimals as typed. */
-export function grouped(shown: string, locale: string | undefined = systemLocale()): string {
-  const m = /^-?\d+(?:\.(\d+))?$/.exec(shown.trim());
-  if (!m) return shown;
-  const places = m[1]?.length ?? 0;
-  try { return Number(shown).toLocaleString(locale, { minimumFractionDigits: places, maximumFractionDigits: places }); } catch { return shown; }
-}
 
 /** Column formats after a column is put in (`insert`) or taken out at `at`: the ones after it move along. */
 export function shiftFormats<T = NumberFormat>(formats: Readonly<Record<number, T>>, at: number, insert: boolean): Record<number, T> {
@@ -612,34 +523,6 @@ export function findCells(cells: readonly (readonly string[])[], values: readonl
     }
   }
   return out;
-}
-
-/** A range written as A1:C7 (or one cell), or null when it is not one. */
-export function parseRange(text: string): Range | null {
-  const m = /^\s*\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?\s*$/.exec(text);
-  if (!m) return null;
-  const a = { r: Number(m[2]) - 1, c: columnIndex(m[1]!) };
-  const b = m[3] ? { r: Number(m[4]) - 1, c: columnIndex(m[3]) } : a;
-  return a.r < 0 || b.r < 0 ? null : rangeOf(a, b);
-}
-
-/**
- * A sheet chart's numbers, read from the sheet's shown values: the range's first column names the categories and its
- * first row the series, as sheets.write describes. Null when the range holds no numbers to draw.
- */
-export function chartData(range: string, values: readonly (readonly string[])[]): { categories: string[]; series: { name: string; values: (number | null)[] }[] } | null {
-  const g = parseRange(range);
-  if (!g || g.r1 <= g.r0 || g.c1 <= g.c0) return null;
-  const at = (r: number, c: number) => values[r]?.[c] ?? '';
-  const categories: string[] = [];
-  for (let r = g.r0 + 1; r <= g.r1; r++) categories.push(at(r, g.c0));
-  const series: { name: string; values: (number | null)[] }[] = [];
-  for (let c = g.c0 + 1; c <= g.c1; c++) {
-    const nums: (number | null)[] = [];
-    for (let r = g.r0 + 1; r <= g.r1; r++) nums.push(numberIn(at(r, c)));
-    series.push({ name: at(g.r0, c) || columnName(c), values: nums });
-  }
-  return series.some((s) => s.values.some((v) => v !== null)) ? { categories, series } : null;
 }
 
 /** How an empty cell is listed in a filter, as Excel's "(Blanks)". */

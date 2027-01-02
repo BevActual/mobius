@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import type { ThreadsLook } from '../../mobius/ConversationMenu';
 import { readItemChats } from '../../mobius/itemChats';
@@ -59,7 +59,8 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
 
   useLayoutEffect(() => { if (chatOpen && !here) besideNow(); }, [chatOpen, here]);
 
-  const things = useMemo(() => (shape === 'none' ? [] : thingsIn(items, turnMarks.files)), [shape, items, turnMarks.files]);
+  // Each time, as a page's name can change under it.
+  const things = shape === 'none' ? [] : thingsIn(items, turnMarks.files);
   const place = hereOf(surface);
   const look: ThreadsLook = {
     groups: (query) => {

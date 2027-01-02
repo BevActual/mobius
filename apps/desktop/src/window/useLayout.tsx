@@ -8,6 +8,7 @@ import type { PanelSpec } from '../ui';
 import { nest, smartView } from '../common/time/tasks-view';
 import { appOfTurn, appOfTool } from '../mobius/activity';
 import { asksForSheet } from './shortcut-sheet';
+import { hearTyping, inAWord } from '../common/basics/typed-just-now';
 import { useWorkingLook } from '../mobius/working-look';
 import { useWideWindow } from '../common/basics/wide-window';
 import { deskList, OWN_LIST, useWindowWidth, ALONE, WORK_WINDOW } from './parts';
@@ -19,7 +20,7 @@ export function useLayout(w: WithWorkTabs) {
     photos, books, 
     databases, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
-    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inViews, inResearch,
+    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inPlay, inNotebook, inMoney, inHealth, inLab, inMaps, inForms, inCards, inType, inViews, inResearch,
     inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inMusic, inVideo, inSkills, inNotes, inDocs,
     inSheets, inSlides, inCalendar, shows, inActivity, inChanges, miniOpen, settingsOpen, openHere,
   } = w;
@@ -74,12 +75,13 @@ export function useLayout(w: WithWorkTabs) {
     const onKey = (event: KeyboardEvent) => {
       const el = event.target instanceof HTMLElement ? event.target : null;
       const typing = !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
-      if (event.defaultPrevented || !asksForSheet(event, typing)) return;
+      if (event.defaultPrevented || !asksForSheet(event, typing) || inAWord()) return;
       event.preventDefault();
       setSheetOpen(true);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const unheard = hearTyping();
+    return () => { unheard(); window.removeEventListener('keydown', onKey); };
   }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -122,7 +124,7 @@ export function useLayout(w: WithWorkTabs) {
   ].map((p): PanelSpec => (id !== 'agent' ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(tabsHere(id) && split ? { tight: true } : {}), ...(stands(id) ? { stands: true } : id === 'notes' || tabsHere(id) ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inPlay || inNotebook || inMoney || inHealth || inLab || inMaps || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;

@@ -1,0 +1,118 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Hinge",
+   "instrument": "string",
+   "string": {
+    "exciter": "bow",
+    "decay": 0.6,
+    "damping": 0.5,
+    "position": 0.08,
+    "tone": 0.5,
+    "body": "cello",
+    "bodyAmount": 0.8,
+    "bodySize": 1.4,
+    "grip": 0.85,
+    "vibrato": 0,
+    "shape": 0.2,
+    "vary": 0.4
+   },
+   "volume": 0.5,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Hinge",
+     "notes": [
+      {
+       "pitch": 45,
+       "start": 0.05,
+       "length": 0.5,
+       "velocity": 0.45,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 0
+        },
+        {
+         "beat": 0.2,
+         "value": 4
+        },
+        {
+         "beat": 0.35,
+         "value": 2
+        },
+        {
+         "beat": 0.5,
+         "value": 6
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Latch",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "beam",
+    "decay": 0.06,
+    "material": 0.3,
+    "hardness": 0.8,
+    "position": 0.3,
+    "noise": 0.4,
+    "noiseTone": 0.6,
+    "noiseLength": 0.01,
+    "vary": 0
+   },
+   "volume": 0.8,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Latch",
+     "notes": [
+      {
+       "pitch": 69,
+       "start": 0,
+       "length": 0.03,
+       "velocity": 0.7
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

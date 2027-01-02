@@ -103,6 +103,8 @@ fn what_a_released_version_kept_is_all_there() {
                 let now = bridge.call(ns, method, args).unwrap_or_else(|e| json!({ "refused": e.message() }));
                 missing(&was, &now, &format!("{ns}.{method}"), &mut lost);
             }
+            // 16,384 was the default, kept without anyone choosing it; Mobius picks the size from then on.
+            lost.retain(|l| l != "preferences.get.localContext: was 16384, is 0");
             assert!(lost.is_empty(), "{version}, {start} start:\n{}", lost.join("\n"));
             // A change is kept beside everything that was there.
             let theme = if start == "first" { "light" } else { "dark" };

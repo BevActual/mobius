@@ -15,13 +15,14 @@ As Gmail's conversation view groups them
 - **Opening a row opens its latest message.** The earlier messages of the conversation, your sent replies included, sit
   folded above it, one line each (who, their first words, when). A click opens one in place; another folds it.
 - **Done (E) and Later (H) act on the whole conversation** in the list, as Superhuman's do, and Undo puts back all of
-  it. The arrows and J and K move from conversation to conversation.
+  it. The arrows and J and K move from conversation to conversation. The arrows pressed on a row keep the
+  keyboard there; in the message being read they scroll it.
 
 ## One list, with the Desk on
 
 With no side bar (`useNoSide()`) the inbox is one list, in this order. With the Desk off Mail stays as it was, with its tabs.
 
-- **Needs an answer.** Only what is known, never a guess from the words of a mail (`mail-needs.ts`): what a kept Get to zero
+- **Needs an answer.** Until sorting is turned on (below), only what is known, never a guess from the words of a mail (`mail-needs.ts`): what a kept Get to zero
   plan said needs a reply, until one is sent, and what has a reply written and not sent. With none there is no heading.
 - **Other mail**, the rest of Primary.
 - **The rest**, a row each: the person's own splits, then Transactions and Updates while they hold mail, and what waits for a
@@ -41,6 +42,19 @@ says **Reply ready**.
 Rules… and Away reply… are in the name's menu. Done, Later and Delete stand at the bar's end while an email is open; Reply is
 at its foot, on R and in Ctrl+K. With no room for the list and an email side by side (700 pixels), the email takes the list's
 place and the bar's button leads back to it.
+
+## Sorted as it arrives
+
+Off until the person presses **Turn on** in the offer over the list, or in Settings › What Mobius can do › Sorting and finding.
+How it sorts and what it was tested on: [Small helpers](small-helpers.md).
+
+- Each email that is in the inbox goes to **Needs an answer**, **Other mail** or **Nothing to do**, a folded row at the end
+  of the list. Nothing is archived, answered or deleted: turned off, the inbox is as it was.
+- The Desk's **Needs you** has the same ones first, each with a few words on why where a model read it.
+- Over an open email it says where it was sorted and by what. Pressing the group's name puts the email somewhere else; what
+  the person chose is never sorted again.
+- After the first move Mobius asks once whether to learn from moves. It learns nothing before a yes.
+- A payment that failed, or anything else about money, is always read by the model for sorting mail, never by the small sorter alone.
 
 ## What is being written
 

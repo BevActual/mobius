@@ -174,6 +174,52 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   expect(kept('docs/Kestrel/Build brief.md')).toContain('January 11');
 });
 
+test('from the menu a model that never starts another way changes the copy, and where both changed the same words yours is kept', async () => {
+  await begin([
+    callsTool('files-edit', { path: 'docs/Kestrel/Build brief.md', old: 'January 11', new: 'March 8' }),
+    says(['The brief says March 8 now.']),
+  ]);
+  await shell().getByRole('button', { name: 'Space: Kestrel P2 build' }).click();
+  await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
+  await expect(shell().getByRole('textbox', { name: /Message/ })).toBeFocused();
+  await shell().keyboard.type('we move the build to March?');
+  const chip = shell().getByRole('list', { name: 'Attached to this message' }).getByText('Nothing real changes');
+  await expect(chip).toBeVisible();
+  await screen('asked');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).getByText('The brief says March 8 now.')).toBeVisible({ timeout: 20_000 });
+  await expect(chip).toBeHidden();
+  expect(kept('docs/Kestrel/Build brief.md')).toBe(BRIEF);
+  await goToPlace(shell(), 'Desk');
+  await putAway();
+  const both = shell().getByRole('region', { name: 'Two ways' });
+  await expect(both.getByRole('button', { name: /Build brief/ })).toContainText('March 8');
+
+  // The same words changed for real meanwhile: a quick Keep leaves the person's own.
+  put('docs/Kestrel/Build brief.md', BRIEF.replace('January 11', 'January 18'));
+  await both.getByRole('button', { name: 'Keep March' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Keep March?' });
+  await expect(dialog.getByRole('radio', { name: 'Yours' })).toBeChecked();
+  await screen('yours');
+  await dialog.getByRole('button', { name: 'Keep March' }).click();
+  await expect(dialog).toBeHidden();
+  expect(kept('docs/Kestrel/Build brief.md')).toContain('January 18');
+});
+
+test('taken off, the chip leaves an ask for a real change', async () => {
+  await begin([says(['It would be tight.'])]);
+  await shell().getByRole('button', { name: 'Space: Kestrel P2 build' }).click();
+  await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
+  await expect(shell().getByRole('textbox', { name: /Message/ })).toBeFocused();
+  await shell().keyboard.type('it rains?');
+  await shell().getByRole('button', { name: 'Don’t try it another way' }).click();
+  await shell().getByRole('textbox', { name: /Message/ }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).getByText('It would be tight.')).toBeVisible({ timeout: 20_000 });
+  await goToPlace(shell(), 'Desk');
+  await putAway();
+  await expect(shell().getByRole('region', { name: 'Two ways' })).toBeHidden();
+});
+
 test('keeping things as planned leaves the real files alone, and the other way can be tried again or deleted', async () => {
   await begin(MARCH);
   await ask();

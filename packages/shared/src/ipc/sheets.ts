@@ -11,7 +11,7 @@ import type { WayHere } from './ways';
 
 /** A sheet in the Sheets app: each cell as typed (`cells`, a formula starts with =) and as worked out (`values`). */
 /** A chart on a sheet, kept in the workbook's .charts.json: drawn from `range` (first row the series names, first column the categories), its corner at the cell `at`. */
-export interface SheetChart { sheet: string; kind: 'column' | 'line' | 'area'; range: string; at: string; title?: string }
+export interface SheetChart { sheet: string; /** Columns stand, bars lie: a row for each name. */ kind: 'column' | 'bar' | 'line' | 'area'; range: string; at: string; title?: string }
 /** A chart to add or replace at the cell `at`, or take away there with `remove`. */
 export type ChartChange = { at: string; remove: true } | { at: string; kind: SheetChart['kind']; range: string; title?: string };
 /** Colours a conditional-formatting rule may paint with. */
@@ -64,6 +64,18 @@ export interface DbInfo { name: string; modified: number; tables: DbTable[]; lis
 /** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
 export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
+/** What a turn did to one table: `was` is its name before when it has another now. Rows are named by their rowid now. */
+export interface DbTableChange {
+  table: string; was: string | null;
+  columns: { added: string[]; gone: string[]; renamed: [string, string] | null };
+  /** `name` is the first one's, when it has a name. */
+  added: { count: number; name: string | null; rows: number[] };
+  /** The columns changed in each row, by its rowid. */
+  changed: { count: number; name: string | null; cells: Record<string, string[]> };
+  removed: { count: number; name: string | null };
+}
+/** What a turn did to a database: tables made, tables gone, and what changed in the others. */
+export interface DbTurnChange { ok: true; made: { table: string; rows: number }[]; gone: string[]; tables: DbTableChange[] }
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export type DbTableRead = Extract<DbResult, { ok: true }> & { count: number; total?: number | null };
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }

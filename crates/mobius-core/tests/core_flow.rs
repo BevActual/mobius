@@ -459,6 +459,26 @@ fn a_tool_scoped_to_an_origin_asks_about_the_origin_not_the_exact_address() {
 }
 
 #[test]
+fn a_page_on_this_computer_is_refused_before_anyone_is_asked_unless_it_is_allowed_or_the_persons_own() {
+    let mut f = fixture();
+    let spec = ToolSpec::new("browser.open", "Open a page", "browser.navigate").unwrap().with_resource_arg("url").with_origin_resource();
+    f.core.register_external_tool(spec).unwrap();
+    let near = ["http://127.0.0.1:8094/", "http://localhost:3000/x", "http://192.168.1.1/", "http://[::1]:3000/", "http://printer/", "http://nas.local/"];
+    f.core.set_web_only(true);
+    for url in near {
+        assert!(matches!(f.core.invoke(&agent(), "browser.open", &json!({ "url": url })).unwrap(), InvokeOutcome::Denied { reason } if reason.contains("local network")), "{url}");
+    }
+    assert!(f.core.pending().is_empty(), "nobody is asked");
+    for url in ["https://example.com/".to_owned(), format!("http://127.0.0.1:5000/{}/packs/Pack.html", "a1".repeat(16))] {
+        assert!(matches!(f.core.invoke(&agent(), "browser.open", &json!({ "url": url })).unwrap(), InvokeOutcome::NeedsApproval { .. }), "{url}");
+    }
+    f.core.set_web_only(false);
+    for url in near {
+        assert!(matches!(f.core.invoke(&agent(), "browser.open", &json!({ "url": url })).unwrap(), InvokeOutcome::NeedsApproval { .. }), "{url}");
+    }
+}
+
+#[test]
 fn an_origin_scoped_tool_rejects_addresses_that_are_not_plain_web_origins() {
     let mut f = fixture();
     let spec = ToolSpec::new("browser.open", "Open a page", "browser.navigate").unwrap().with_resource_arg("url").with_origin_resource();

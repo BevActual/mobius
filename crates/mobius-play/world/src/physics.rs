@@ -1,4 +1,5 @@
 //! Falling, touching and travelling, by Rapier in exact large numbers: the same keys give the same game on every computer.
+use crate::minds::Ways;
 use crate::things::{Clock, Place, Thing, Was};
 use crate::{DT, RATE};
 use bevy_ecs::prelude::*;
@@ -53,8 +54,9 @@ pub fn travel(clock: Res<Clock>, mut physics: ResMut<Physics>, mut things: Query
     }
 }
 
-pub fn fall(mut physics: ResMut<Physics>, mut things: Query<(&mut Place, &Solid), With<Falls>>) {
+pub fn fall(mut physics: ResMut<Physics>, mut ways: ResMut<Ways>, mut things: Query<(&mut Place, &Solid), With<Falls>>) {
     physics.0.step();
+    ways.stale = false;
     let bodies = &physics.0.bodies;
     // On every core once there are enough of them for that to be quicker.
     things.par_iter_mut().batching_strategy(bevy_ecs::batching::BatchingStrategy::new().min_batch_size(512)).for_each(|(mut place, solid)| {

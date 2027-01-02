@@ -1,0 +1,84 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 3,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Electric piano",
+   "instrument": "electric",
+   "electric": {
+    "fork": "reed",
+    "decay": 1.5,
+    "hardness": 0.35,
+    "bell": 0.2,
+    "drive": 0.3
+   },
+   "volume": 0.8,
+   "fx": [
+    {
+     "id": "r",
+     "kind": "reverb",
+     "on": true,
+     "size": 1.2,
+     "damp": 0.5,
+     "mix": 0.15
+    }
+   ],
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Electric piano",
+     "notes": [
+      {
+       "pitch": 67,
+       "start": 0,
+       "length": 0.2,
+       "velocity": 0.75
+      },
+      {
+       "pitch": 63,
+       "start": 0.2,
+       "length": 0.2,
+       "velocity": 0.7
+      },
+      {
+       "pitch": 60,
+       "start": 0.4,
+       "length": 0.2,
+       "velocity": 0.65
+      },
+      {
+       "pitch": 55,
+       "start": 0.6,
+       "length": 0.8,
+       "velocity": 0.7
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

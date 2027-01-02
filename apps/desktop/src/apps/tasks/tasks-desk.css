@@ -13,7 +13,7 @@
 /* What was just done is said over the field, never on it: the page's own lines, and the window's (MadeTasksToast). Higher
    while the field is taller, with what was typed said over it. */
 :is(.tasks-page[data-desk], .stage:has(.tasks-page[data-desk])) > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); transition: bottom var(--dur-med) var(--ease); }
-:is(.tasks-page[data-desk], .stage):has(.task-foot-said) > .ui-undo { bottom: calc(var(--foot-room) + 36px); }
+:is(.tasks-page[data-desk], .stage:not(:has(> .dk))):has(.task-foot-said) > .ui-undo.ui-undo { bottom: calc(var(--foot-room) + 36px); }
 
 /* Rows: the words, and under them where the task is from. A chosen row's ground reaches as far out as an event's does, with the circle in line with the name above. */
 .tasks-page[data-desk] .task-line { height: auto; min-height: 47px; margin-inline: calc(-1 * var(--row-out)); padding: 12px calc(var(--sp-2) + var(--row-out)) 12px var(--row-out); border-radius: 12px; box-sizing: border-box; align-items: flex-start; }

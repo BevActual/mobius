@@ -87,6 +87,29 @@ pub fn assess(weights: u64, hardware: &Hardware) -> Assessment {
     }
 }
 
+/// How much ordinary memory the server may fill with what it read in other conversations, so that going back to one is
+/// quick, in MiB: a part in 32 of it. Left alone it takes up to 8 GB, and a computer with 32 GB was down to 3.5 after an
+/// hour of work (Muse Glimmer); with 1 GB it stayed over 10, with every job right.
+pub fn kept_prompts(ram_total: u64) -> u64 {
+    (ram_total >> 20).div_ceil(32).clamp(512, 8_192)
+}
+
+/// The size a model starts with when the person left it to Mobius, and the larger one where the card has room. Long
+/// jobs across several apps came out right far less often with the smaller (62 parts in 100 against 85, Qwen3.5 9B).
+pub const USUAL_CONTEXT: u32 = 16_384;
+pub const ROOMY_CONTEXT: u32 = 32_768;
+
+/// How many tokens a model of this size should hold here. The larger size only when all of it stays on the graphics
+/// card: a model shared with ordinary memory gets slower with every token it holds.
+#[must_use]
+pub fn context_for(weights: u64, hardware: &Hardware) -> u32 {
+    // What 16,384 more tokens take at most in models of the usual kinds: 2.3 GB for one of 4 billion parameters that
+    // keeps every layer's, about a quarter of the weights for a large one.
+    let more = (2 * GIB + GIB / 4).max(weights / 4);
+    let fits = hardware.vram_total > 0 && assess(weights, hardware).needed.saturating_add(more) <= hardware.vram_free;
+    if fits { ROOMY_CONTEXT } else { USUAL_CONTEXT }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Candidate {

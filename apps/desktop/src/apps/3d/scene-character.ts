@@ -51,7 +51,7 @@ export interface Pose {
   limbs: Record<Limb, Vec3>;
 }
 /** What it can do. `clip` is the animator's move it is played from, one or several after each other; `round` when it goes on and on. */
-interface MoveInfo { name: string; /** How long it is when first put on the timeline, in seconds. */ long: number; clip?: readonly string[]; round?: true }
+export interface MoveInfo { name: string; /** How long it is when first put on the timeline, in seconds. */ long: number; clip?: readonly string[]; round?: true }
 const INFO = {
   stand: { name: 'Stand', long: 2, clip: ['Idle_Loop'], round: true },
   walk: { name: 'Walk', long: 3, clip: ['Walk_Loop'], round: true },
@@ -78,10 +78,10 @@ const INFO = {
 } as const satisfies Record<string, MoveInfo>;
 export type MoveName = keyof typeof INFO;
 export const MOVES = Object.keys(INFO) as MoveName[];
-const infoOf = (move: MoveName): MoveInfo => INFO[move];
+export const infoOf = (move: MoveName): MoveInfo => INFO[move];
 export const MOVE_NAMES = Object.fromEntries(MOVES.map((m) => [m, INFO[m].name])) as Record<MoveName, string>;
 /** The moves that take it somewhere. */
-const goes = (move: MoveName): move is 'walk' | 'run' | 'sprint' | 'sneak' | 'swim' => move === 'walk' || move === 'run' || move === 'sprint' || move === 'sneak' || move === 'swim';
+export const goes = (move: MoveName): move is 'walk' | 'run' | 'sprint' | 'sneak' | 'swim' => move === 'walk' || move === 'run' || move === 'sprint' || move === 'sneak' || move === 'swim';
 
 export interface Move { move: MoveName; start: number; end: number; /** Times as fast; 1 when missing. */ speed?: number; /** Which way it goes, in degrees to its left of how it was built. */ turn?: number }
 export interface HeldPose { frame: number; pose: Pose }
@@ -185,7 +185,8 @@ const GAITS: Record<'walk' | 'run', Gait> = {
 };
 /** How far a gait goes in a second, in leg lengths: just as far as the standing foot goes back under the body. */
 const paceOf = (g: Gait) => g.stride / (g.stands * g.cycle);
-const paceFor = (move: 'walk' | 'run' | 'sprint' | 'sneak' | 'swim'): number => (move === 'swim' ? 1.2 : moveLibrary()?.clips.get(INFO[move].clip[0])?.pace ?? paceOf(GAITS[move === 'walk' || move === 'sneak' ? 'walk' : 'run']));
+/** The same for an animator's move, or ours while those are read. */
+export const paceFor = (move: 'walk' | 'run' | 'sprint' | 'sneak' | 'swim'): number => (move === 'swim' ? 1.2 : moveLibrary()?.clips.get(INFO[move].clip[0])?.pace ?? paceOf(GAITS[move === 'walk' || move === 'sneak' ? 'walk' : 'run']));
 function gait(b: Body, t: number, g: Gait): Pose {
   const pose = stand(b, t), leg = b.leg;
   let lowest = Infinity;
@@ -359,7 +360,7 @@ function fullOf(b: Body, lib: MoveLibrary, pose: Pose): Float32Array {
 function limbsOf(b: Body, turns: readonly M3[]): Record<Limb, Vec3> {
   return Object.fromEntries(LIMBS.map((l) => { const i = LIMB_BONE[l], v = unit(onto(turns[i]!, sub(b.joints[BONES[i]!.to], b.joints[BONES[i]!.from]))); return [l, [dot(v, b.forward), dot(v, b.left), v[2]]]; })) as Record<Limb, Vec3>;
 }
-const clipLong = (lib: MoveLibrary, name: string) => (lib.clips.get(name)!.frames - 1) / lib.fps;
+export const clipLong = (lib: MoveLibrary, name: string) => (lib.clips.get(name)!.frames - 1) / lib.fps;
 /** How someone stands who waits or talks: more on one leg, the other eased out, toes a little apart. Facing -y, left +x. */
 const EASED: Record<'L' | 'R', { thigh: Vec3; shin: Vec3; out: number }> = {
   L: { thigh: [0.03, -0.01, -1], shin: [0.015, 0.03, -1], out: 0.12 },
@@ -391,12 +392,15 @@ function played(b: Body, move: MoveName, t: number): Pose | null {
   // One after another; the last goes on, round and round if it is a loop. A jump starts again.
   if (move === 'jump') { const all = info.clip.reduce((n, c) => n + clipLong(lib, c), 0); at = ((t % all) + all) % all; }
   while (k + 1 < info.clip.length && at >= clipLong(lib, info.clip[k]!)) at -= clipLong(lib, info.clip[k++]!);
-  const name = info.clip[k]!, still = clipAt(lib, lib.clips.get(name)!, at, name.endsWith('_Loop'));
-  const stands = move === 'stand' || move === 'talk', full = stands ? settled(lib, still.turns, move === 'stand') : still.turns;
+  return clipPose(b, lib, info.clip[k]!, at, move === 'stand' || move === 'talk' ? move : null);
+}
+/** One of the animator's clips on this body `t` seconds in; someone who waits or talks stands easier than the animator had it. */
+export function clipPose(b: Body, lib: MoveLibrary, name: string, t: number, stands: 'stand' | 'talk' | null = null): Pose {
+  const still = clipAt(lib, lib.clips.get(name)!, t, name.endsWith('_Loop')), full = stands ? settled(lib, still.turns, stands === 'stand') : still.turns;
   return { hips: [0, 0, 0], spine: [0, 0, 0], head: [0, 0, 0], lift: stands ? 0 : still.low, sway: stands ? 0 : still.hips[0], ahead: stands ? 0 : -still.hips[1], full, limbs: limbsOf(b, turnsIn(b, lib, full)) };
 }
 const easy = (b: Body, t: number): Pose => played(b, 'stand', t) ?? stand(b, t);
-const doing = (b: Body, move: MoveName, t: number): Pose => played(b, move, t) ?? (DOES[move] ?? stand)(b, t);
+export const doing = (b: Body, move: MoveName, t: number): Pose => played(b, move, t) ?? (DOES[move] ?? stand)(b, t);
 
 /** A limb part of the way round from one way to another, at an even speed; to the opposite one it goes round by the front. */
 function swing(a: Vec3, b: Vec3, t: number): Vec3 {

@@ -59,6 +59,10 @@ impl Shows {
 static SHOWS: Mutex<Shows> = Mutex::new(Shows::Field);
 /// Its size as its page last drew it (logical pixels).
 static FIT: Mutex<(f64, f64)> = Mutex::new((WIDTH, FIELD));
+/// A question to ask as it opens.
+static ASKED: Mutex<Option<String>> = Mutex::new(None);
+/// The window whose field asked the main one what it finds last: the answer goes back to it.
+static FINDER: Mutex<String> = Mutex::new(String::new());
 /// The person moved it: it stays there until it is opened again.
 static MOVED: AtomicBool = AtomicBool::new(false);
 /// It is being opened beside the program the person is in: making its page must not bring it forward either
@@ -167,7 +171,7 @@ pub fn open(app: &App, what: Shows, keys: bool) -> Result<Value, Value> {
     }
     let window = match known {
         Some(window) => {
-            let _ = app.emit_to(LABEL, "mobius:float-shown", json!({ "shows": what.name(), "keys": keys, "here": crate::float_here::noted() }));
+            let _ = app.emit_to(LABEL, "mobius:float-shown", json!({ "shows": what.name(), "keys": keys, "here": crate::float_here::noted(), "ask": asked() }));
             window
         }
         None => {
@@ -191,13 +195,13 @@ pub fn open(app: &App, what: Shows, keys: bool) -> Result<Value, Value> {
 
 /// Brings it to the front with the keyboard in its page. Asked for by a key pressed in another program: Windows lets the
 /// program the person just used bring a window forward only the supported ways.
-fn forward(app: &App, window: &Window) {
+pub(crate) fn forward(app: &App, window: &Window) {
     #[cfg(windows)]
     if let Some(handle) = window.hwnd() {
         let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle as _));
     }
     let _ = window.focus();
-    if let Some(page) = crate::surface::Surface::of(app, LABEL) {
+    if let Some(page) = crate::surface::Surface::of(app, window.label()) {
         page.focus();
     }
 }
@@ -241,6 +245,17 @@ fn build(app: &App, keys: bool) -> crate::native::Result<Window> {
         }
     });
     Ok(window)
+}
+
+/// Opens it with a question asked elsewhere over the same program (the Desk over the screen), to be answered here.
+pub fn ask(app: &App, text: &str) -> Result<Value, Value> {
+    *ASKED.lock().unwrap_or_else(PoisonError::into_inner) = Some(text.to_owned());
+    open(app, Shows::Chat, true)
+}
+
+/// That question, for the page to ask once.
+fn asked() -> Option<String> {
+    ASKED.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
 /// The window's size and top-left corner in the screen's own pixels: across the top, centred, where Mobius Live's bar
@@ -287,18 +302,22 @@ fn main_forward(app: &App) {
     }
 }
 
-/// Its calls, from its own window and from the main one.
-pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
+/// Its calls, from its own window, from the main one, and from the field in the Desk over the screen.
+pub fn call(app: &App, label: &str, method: &str, args: &[Value]) -> Result<Value, Value> {
     match method {
         // The main window: the conversation, over other programs.
         "open" => open(app, Shows::Chat, true),
         "hide" => {
-            put_away(app);
+            if label == crate::desk_over::LABEL {
+                crate::desk_over::put_away(app);
+            } else {
+                put_away(app);
+            }
             Ok(Value::Null)
         }
         "isOpen" => Ok(Value::Bool(showing(app) && shows() == Shows::Chat)),
         // Its page, just made: what it is to show.
-        "shows" => Ok(json!({ "shows": shows().name(), "keys": !BESIDE.load(Ordering::SeqCst), "here": crate::float_here::noted() })),
+        "shows" => Ok(json!({ "shows": shows().name(), "keys": !BESIDE.load(Ordering::SeqCst), "here": crate::float_here::noted(), "ask": asked() })),
         // A question was asked in the field: it holds the conversation from now on.
         "chat" => {
             *SHOWS.lock().unwrap_or_else(PoisonError::into_inner) = Shows::Chat;
@@ -348,8 +367,10 @@ pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
                 return Err(invalid("Nothing was chosen."));
             }
             if stays_behind(&chosen) {
+                crate::desk_over::put_away(app);
                 put_away(app);
             } else {
+                crate::desk_over::hide(app);
                 if let Some(window) = app.window(LABEL) {
                     hide(&window);
                 }
@@ -367,6 +388,7 @@ pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
             if query.len() > MAX_QUERY {
                 return Err(invalid("Those words are too long."));
             }
+            *FINDER.lock().unwrap_or_else(PoisonError::into_inner) = label.to_owned();
             let _ = app.emit_to("main", "mobius:launcher-find", json!({ "query": query, "seq": seq }));
             Ok(Value::Null)
         }
@@ -375,7 +397,8 @@ pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
             if !answer.is_object() || answer.to_string().len() > MAX_ANSWER {
                 return Err(invalid("Not an answer."));
             }
-            let _ = app.emit_to(LABEL, "mobius:launcher-found", answer);
+            let asker = FINDER.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let _ = app.emit_to(&asker, "mobius:launcher-found", answer);
             Ok(Value::Null)
         }
         _ => Err(json!({ "kind": "not_available", "message": "Not a call of the floating Mobius." })),

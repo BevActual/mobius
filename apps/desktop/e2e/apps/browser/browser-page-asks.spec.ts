@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
 import { launch, runInPage, views, type Launched } from '../../harness';
+import { callsTool, says, startModel } from '../../model-fixture';
 
 // A page's alert, confirm, prompt, "Leave this page?" and a site's sign-in are asked in the Browser's strip, in Mobius's
 // look, not in Chromium's grey box over the page; the page waits for the answer and gets it.
@@ -28,6 +29,7 @@ test.beforeEach(async () => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(url.startsWith('/leave')
       ? '<title>leave</title><input id="i"><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; });</script>'
+      : url.startsWith('/delete') ? `<title>delete</title><button onclick="if (confirm('Delete your account for good?')) document.title = 'deleted'">Delete my account</button>`
       : '<title>asks</title><p>A page that asks</p>');
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -111,5 +113,31 @@ test('a site that wants a user name and password asks in the strip, and Leave th
     await expect(titles()).toHaveText(['leave']);
   } else {
     await expect(titles()).toHaveText(['asks']);
+  }
+});
+
+test('when a site asks again itself after the person’s yes, Mobius is told that it is not done and what the site asks', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
+  test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
+  await mobius?.close();
+  const model = await startModel([callsTool('browser-look', {}), callsTool('browser-commit', { site: origin, n: 1, control: 'Delete my account', ask: 'Delete your account?' }), says(['The site asks you once more.'])]);
+  try {
+    mobius = await launch(`${origin}/delete`, { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+    await expect(titles()).toHaveText(['delete']);
+    const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+    await expect(box).toBeEnabled({ timeout: 15_000 });
+    await box.fill('delete my account there');
+    await box.press('Enter');
+    const card = shell().getByRole('group', { name: /Approval needed/ });
+    await expect(card).toContainText('Delete your account?');
+    await card.getByRole('button', { name: 'Delete' }).click();
+    await expect(ask()).toContainText('Delete your account for good?');
+    await expect.poll(() => JSON.stringify(model.requests.at(-1)), { timeout: 30_000 }).toContain('NOT done yet');
+    expect(JSON.stringify(model.requests.at(-1))).toContain('Delete your account for good?');
+    await expect(titles()).toHaveText(['delete']);
+    await ask().getByRole('button', { name: 'OK' }).click();
+    await expect(titles()).toHaveText(['deleted']);
+  } finally {
+    await model.close();
   }
 });

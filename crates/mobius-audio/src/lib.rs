@@ -26,6 +26,7 @@ pub mod engine;
 pub mod ensemble;
 pub mod export;
 pub mod fx;
+pub mod game;
 pub mod groove;
 pub mod hear;
 pub mod electric;

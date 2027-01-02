@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.join(root, 'apps/desktop/src');
-const out = path.join(root, 'crates/mobius-play/games/lantern-island/models/explorer.glb');
+const out = path.join(root, 'crates/mobius-play/world/games/lantern-island/models/explorer.glb');
 const FPS = 30;
 /** Each move's name in the game: 3D's move, and its seconds from and to. Rising and dropping are held out of the jump. */
 const MOVES = { stand: ['stand', 0, 3.6], run: ['run', 0, 0.66], rise: ['jump', 0.4, 0.56], drop: ['jump', 0.62, 0.8], cheer: ['dance', 0, 4] };

@@ -89,6 +89,7 @@ export function savingSong(w: WithRecordingKeys) {
     useInEntry(() => { const page = songs.page; return page && { from: { title: page.title, path: `studio/${page.path}` }, sound: () => songSound(page.path, song, page.title) }; }, { detail: 'The song as one sound: under a film, in another song or a note', disabled: exporting || song.tracks.length === 0 }),
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export all tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    { label: 'Export as a loop', detail: 'An Ogg that goes round with no gap, for a game or a web page', disabled: exporting || song.tracks.length === 0, run: () => void exportWav('loop') },
     { label: 'Export song as MIDI file', disabled: !song.tracks.some((t) => t.kind !== 'audio' && t.clips.some((c) => c.notes.length > 0)), run: () => void exportMidi() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
     // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
@@ -138,18 +139,18 @@ export function savingSong(w: WithRecordingKeys) {
     { label: 'Balance the tracks', detail: 'Sets every fader by listening to each track', separated: true, disabled: nothingYet, run: () => void balanceMix() },
     ...FINISHES.map((f, i): MenuEntry => ({ label: f.name, detail: f.line, separated: i === 0, disabled: nothingYet, run: () => void finishSong(f) })),
   ];
-  const exportWav = async () => {
+  const exportWav = async (shape?: 'loop') => {
     if (exporting || !songs.page) return;
     const engine = (await engineReady()) ? window.mobius?.music : undefined;
     if (!engine) { setExported({ text: 'Export needs the Mobius desktop app.', kind: 'note' }); return; }
     setExporting(true);
-    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.${format.ext}`;
+    const name = `${songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}${shape ? ' loop.ogg' : `.${format.ext}`}`;
     setExported({ text: `Exporting “${name}”…`, kind: 'busy', progress: 0 });
     const stop = new AbortController();
     exportStop.current = stop;
     try {
       // The engine renders and saves in one step, at 32-bit float (as Live renders).
-      const done = await engine.render(songs.page.path, name, song, exportFormat);
+      const done = await engine.render(songs.page.path, name, song, shape ? 'ogg' : exportFormat, shape);
       if (stop.signal.aborted) throw new Error('stopped');
       // A 32-bit float file keeps anything over 0 dB; say so, as it clips once made into 16 or 24-bit. A 16 or 24-bit
       // file has clipped already.

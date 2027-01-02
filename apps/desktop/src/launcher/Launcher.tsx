@@ -7,6 +7,7 @@ import { APP_ICONS, OWN_ICONS } from '../common/basics/Rail';
 import { relativeTime } from '../common/time/relative-time';
 import { quickAnswer } from './quick-answers';
 import { afterPaint } from '../ui/frame';
+import { FoundPhoto, meaningRows, useMeaning } from './launcher-meaning';
 import { AI_COMMANDS, aboutPrompt, isQuestion, translateCommand, type AiCommand, type InlineAnswer, type LauncherAbout } from './launcher-ask';
 import { RichText } from '../mobius/RichText';
 import { clipboardQuery, findCopied, type LauncherClipboard } from './launcher-clipboard';
@@ -57,7 +58,7 @@ const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${it
 
 export interface LauncherItem {
   id: string;
-  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'space' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
+  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'space' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid' | 'meaning' | 'photo' | 'offer';
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -65,6 +66,12 @@ export interface LauncherItem {
   app?: AppId;
   /** Things waiting in this app (a pinned app's dot). */
   waiting?: number;
+  /** The line of a document that is close in meaning, under its name. */
+  says?: string;
+  /** A found photo's file, drawn as a small picture. */
+  path?: string;
+  /** What pressing an offer does: Turn on. */
+  press?: string;
   /** A place at the foot: its mark. */
   place?: Place;
   fields?: readonly LauncherField[];
@@ -181,6 +188,8 @@ interface Props {
   system?: LauncherSystem;
   /** Clipboard history: what was copied lately, shown for "clipboard" (or "clip", "cb"). */
   clipboard?: LauncherClipboard;
+  /** Open a file of the workspace in its app, at the words it says: with it, what is close in meaning is found too (launcher-meaning.tsx). */
+  onOpenFile?: (path: string, says?: string) => void;
   /** Open a web address (a quicklink) in the Browser. */
   onOpenUrl?: (url: string) => void;
   /** For the reference sheet: an answer already given to what is typed. */
@@ -195,7 +204,7 @@ const ENTER_WAIT_MS = 400;
 export const GRID_COLS = 7;
 
 const SECTION: Record<LauncherItem['kind'], string> = {
-  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', space: 'Spaces', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
+  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', space: 'Spaces', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps', meaning: 'Close in meaning', photo: 'Photos', offer: 'Close in meaning',
 };
 /** Whether a command is named in full, or begun in words that can only be its name ("Try the D"). */
 const isNamed = (item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, q: string): boolean => {
@@ -225,8 +234,10 @@ export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: Launch
   rest.splice(ahead ? 0 : rest.indexOf('ask') + 1, 0, first);
   return rest;
 }
+/** What only may be what was meant: Enter asks instead, and the arrows or a click open it. */
+const GUESSED = new Set<LauncherItem['kind']>(['meaning', 'photo', 'offer']);
 /** The kinds laid out in a row (left and right move along them). */
-const ACROSS = new Set<LauncherItem['kind']>(['widget', 'pinned', 'place', 'grid']);
+const ACROSS = new Set<LauncherItem['kind']>(['widget', 'pinned', 'place', 'grid', 'photo']);
 
 /** Apps in the order to offer them: recent first when nothing is typed, else names starting with the words first. */
 export function rankApps<T extends { id: AppId; name: string }>(apps: readonly T[], q: string, recent: readonly AppId[] = recentApps(6)): T[] {
@@ -358,7 +369,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, unasked, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, showApps, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, showApps, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, onOpenFile, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -401,6 +412,8 @@ export function Launcher({
     const timer = setTimeout(() => { void system.files!(text).then((files) => { if (live) setDisk({ text, files: Array.isArray(files) ? files : [] }); }, () => undefined); }, 150);
     return () => { live = false; clearTimeout(timer); };
   }, [query, system, open]);
+  // What is close in meaning to the words, under what they found themselves.
+  const near = useMeaning(query, open && !!onOpenFile && !query.trim().startsWith('>'));
   const keptRef = useRef({ links, snippets });
   keptRef.current = { links, snippets };
   // Aliases and keys of your own (launcher-shortcuts.ts), and the row one is being given to.
@@ -848,7 +861,9 @@ export function Launcher({
     return fallbackRows(list, typed, fallbacks, links, onOpenUrl, onStartTask, taskWhere);
   }, [actionsFor, naming, scope, view, aboutNow, inlineAnswer, fallbacks, links, onOpenUrl, onStartTask, taskWhere]);
   const listRanked = useFreshCallback((text: string) => {
-    const list = withFallbacks(text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text), text);
+    const own = text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text);
+    const close = onOpenFile && text.trim() && !actionsFor && !naming && !aboutNow && view === 'start' ? meaningRows({ typed: text, list: own, scope, open: onOpenFile, turnOn: (what) => void window.mobius.helpers?.turn(what, true) }, near.state, near.found) : [];
+    const list = [...(close.some((item) => item.kind !== 'offer') ? own : withFallbacks(own, text)), ...close];
     // An alias typed alone: what it stands for comes first after Ask, and Enter opens it.
     const hit = !actionsFor && !naming && !scope && view === 'start' ? aliasHit(shortcuts, text) : null;
     const row = hit ? resolveShortcut(hit) : null;
@@ -861,7 +876,7 @@ export function Launcher({
     const rest = list.filter((item) => { const t = targetOf(item.id); return !t || t.type !== hit!.target.type || t.ref !== hit!.target.ref; });
     const at = rest.findIndex((item) => item.kind !== 'ask');
     return at < 0 ? [...rest, row] : [...rest.slice(0, at), row, ...rest.slice(at)];
-  }, [listFor, withFallbacks, choices, actionsFor, naming, scope, view, shortcuts, resolveShortcut]);
+  }, [listFor, withFallbacks, choices, actionsFor, naming, scope, view, shortcuts, resolveShortcut, near.state, near.found, onOpenFile, aboutNow]);
   // Shut, it lists nothing: worked out on every draw of the window (an app switch among them), the whole search came
   // to more than the app being opened. It is worked out again as it opens.
   const items = useMemo(() => (open || (inline && !onAllApps) ? listRanked(query) : NOTHING), [open, inline, onAllApps, listRanked, query]);
@@ -888,7 +903,7 @@ export function Launcher({
   // A question is asked, not looked up: Enter answers it, even when something matched its words.
   const asksHere = Boolean(askInline ?? onAsk) && isQuestion(query) && !scope && !actionsFor && view === 'start';
   const strict = asksFirst && !!query.trim() && !scope && !actionsFor && view === 'start';
-  const found = asksHere ? 0 : items.findIndex((item) => (!strict || isMeant(item, query)) && item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
+  const found = asksHere ? 0 : items.findIndex((item) => (!strict || isMeant(item, query)) && item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !GUESSED.has(item.kind) && !item.disabled);
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
   const selected = picked >= 0 ? picked : Math.max(0, found > 0 ? found : 0);
   const current = items[selected];
@@ -909,6 +924,8 @@ export function Launcher({
     if (!item || item.disabled || dragged.current) return;
     // All apps is a view of the launcher, not somewhere to go: it stays open.
     if (item.id === 'all-apps' || item.id === 'act-scope') { item.run(); return; }
+    // Turned on here: what it needs comes, and the words stay to be found once it is there.
+    if (item.kind === 'offer') { item.run(); setStatus('Getting it ready'); setChosenId(null); return; }
     // A question is answered here: the launcher stays open while the answer comes.
     if (item.kind === 'about' || (item.id === 'ask' && aboutNow)) { item.run(); return; }
     if (item.id === 'ask' && askInline && isQuestion(query)) {
@@ -1041,8 +1058,8 @@ export function Launcher({
       // typing opens what was typed, never what was first in the list before.
       const typed = event.currentTarget.value;
       if (typed.trim() && onAsk && !asksHere && !aboutNow && !scope && !actionsFor && !naming && view === 'start' && (typed === query ? finding && picked < 0 && current?.id === 'ask' : Boolean(find) && !isQuestion(typed))) setEntered(typed);
-      else if (typed === query) activate(items[selected]);
-      else { const list = listRanked(typed); const first = list.findIndex((item) => item.kind !== 'ask' && !item.disabled); activate(list[first > 0 ? first : 0]); }
+      else if (typed === query) { if (picked >= 0 || current?.kind !== 'offer') activate(items[selected]); }
+      else { const list = listRanked(typed); const first = list.findIndex((item) => item.kind !== 'ask' && !GUESSED.has(item.kind) && !item.disabled); const to = list[first > 0 ? first : 0]; if (to?.kind !== 'offer') activate(to); }
       return;
     } else if (k === 'Escape') { event.preventDefault(); if (unasked) unasked.current = ''; onClose(); }
   };
@@ -1204,6 +1221,17 @@ export function Launcher({
               </div>
             );
           }
+          // Photos by what is in them: small pictures in a row.
+          if (kind === 'photo') {
+            return (
+              <div key={kind} role="group" aria-label={SECTION[kind]} className="launcher-section" data-kind={kind}>
+                <div className="launcher-heading" aria-hidden="true">{SECTION[kind]}</div>
+                <div className="launcher-photos">
+                  {members.map(({ item, index }) => <div key={item.id} {...option(item, index)} title={item.label}><FoundPhoto path={item.path!} name={item.label} /></div>)}
+                </div>
+              </div>
+            );
+          }
           // Nothing typed: places are a row of tiles at the foot. Typed: a group of rows of its own, above Apps.
           if (kind === 'place' && !query.trim()) {
             return (
@@ -1226,8 +1254,10 @@ export function Launcher({
                     {item.character ? <DotCharacter name={item.character.name} state={item.character.state} size="small" /> : <AppMark app={item.app} place={item.place} kind={item.id === 'ask' || item.id === 'fallback-task' ? 'ask' : item.kind} />}
                     {item.kind === 'waiting' ? <span className="launcher-dot" aria-hidden="true" /> : dot(item)}
                   </span>
-                  <span className="launcher-label">{marked(item.label, query.trim().replace(/^>\s*/, ''))}</span>
-                  {item.detail && <span className="launcher-detail" aria-hidden="true">{item.detail}</span>}
+                  {item.says || item.kind === 'offer' ? (
+                    <span className="launcher-two"><span className="launcher-label">{item.label}{item.says && <small>{item.detail}</small>}</span><span className="launcher-detail">{item.says ?? item.detail}</span></span>
+                  ) : <><span className="launcher-label">{marked(item.label, query.trim().replace(/^>\s*/, ''))}</span>{item.detail && <span className="launcher-detail" aria-hidden="true">{item.detail}</span>}</>}
+                  {item.press && <span className="launcher-press" aria-hidden="true">{item.press}</span>}
                 </div>
               ))}
             </div>
@@ -1244,9 +1274,9 @@ export function Launcher({
       {/* One footer: the places when nothing is typed, else one hint for the chosen row. */}
       {(query.trim() !== '' || view === 'apps' || scope || actionsFor) && current && (
         <div className="launcher-foot" aria-hidden="true">
-          <span><kbd>↵</kbd> {current.id === 'ask-continue' ? 'Continue' : current.kind === 'ask' || current.kind === 'about' || current.id === 'ask' ? 'Ask' : current.id === 'fallback-task' ? 'Start' : current.kind === 'fallback' ? 'Search' : current.id === 'about-save' || current.id === 'make-kept' ? 'Save' : current.id.startsWith('snip-') ? 'Copy' : current.id.startsWith('start-') ? 'Start' : current.kind === 'answer' ? 'Copy' : current.kind === 'command' ? 'Run' : current.fields?.length ? 'Add' : 'Open'}</span>
-          {!actionsFor && current.kind !== 'ask' && current.kind !== 'fallback' && (current.kind !== 'about' || current.id.startsWith('about-mine-')) && current.kind !== 'answer' && current.id !== 'all-apps' && <span><kbd>⇧</kbd><kbd>↵</kbd> Actions</span>}
-          {!actionsFor && !scope && current.app && current.app !== 'agent' && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
+          <span><kbd>↵</kbd> {current.id === 'ask-continue' ? 'Continue' : current.kind === 'ask' || current.kind === 'about' || current.id === 'ask' ? 'Ask' : current.id === 'fallback-task' ? 'Start' : current.kind === 'fallback' ? 'Search' : current.id === 'about-save' || current.id === 'make-kept' ? 'Save' : current.id.startsWith('snip-') ? 'Copy' : current.id.startsWith('start-') ? 'Start' : current.kind === 'answer' ? 'Copy' : current.kind === 'offer' ? current.press ?? '' : current.kind === 'command' ? 'Run' : current.fields?.length ? 'Add' : 'Open'}</span>
+          {!actionsFor && current.kind !== 'ask' && current.kind !== 'fallback' && (current.kind !== 'about' || current.id.startsWith('about-mine-')) && current.kind !== 'answer' && current.kind !== 'offer' && current.id !== 'all-apps' && <span><kbd>⇧</kbd><kbd>↵</kbd> Actions</span>}
+          {!actionsFor && !scope && current.app && current.app !== 'agent' && current.kind !== 'grid' && current.kind !== 'offer' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
           {onStartTask && !actionsFor && !naming && !aboutNow && view === 'start' && query.trim() !== '' && current.id !== 'fallback-task' && <span><kbd>Ctrl</kbd><kbd>↵</kbd> {taskWhere ? 'Start a code task' : 'Start a task'}</span>}
         </div>
       )}

@@ -1218,10 +1218,12 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   await field().fill('Write down what the tent needs');
   await shell().keyboard.press('Enter');
   await answer.getByRole('button', { name: 'Allow once' }).click();
-  await expect(answer.getByText('The note is made.')).toBeVisible();
-  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
+  // Put away while it works, it goes on: what it made waits in one row, its thread's, and not in its app's as well.
   await shell().keyboard.press('Escape');
   await expect(answer).toHaveCount(0);
+  await expect(desk().getByRole('button', { name: /^Write down what the tent needs: .*1 change to keep/ })).toBeVisible();
+  await expect(desk().getByRole('button', { name: /^Notes: Changed by Mobius/ })).toHaveCount(0);
+  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
   // The next question is answered on the Desk too.
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
@@ -1341,3 +1343,74 @@ test('the window’s own buttons answer the first press with a dialog or Ctrl+K 
   await expect(shell().locator('html')).toHaveAttribute('data-top-edge', '');
 });
 
+test('a task due today is on the Desk of the space that holds its list, as on the whole Desk', async () => {
+  const today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  put('tasks/Beds.md', `# Beds\n\n- [ ] Order the slats (due ${day})\n`);
+  await start();
+  await shell().evaluate(async () => {
+    const made = await window.mobius.projects!.create('Alder Cafe');
+    if ('id' in made) await window.mobius.projects!.addItem!(made.id, 'tasks', JSON.stringify({ app: 'tasks', list: 'Beds' }), 'Beds');
+  });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await expect(desk().getByRole('region', { name: 'Today' })).toContainText('Order the slats');
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+  await desk().getByRole('radio', { name: 'Overview' }).click();
+  await expect(desk().getByRole('region', { name: 'Coming up' })).toContainText('Order the slats');
+  await shot('due-in-space');
+  await desk().getByRole('button', { name: 'Complete Order the slats' }).click();
+  await expect(desk().getByRole('region', { name: 'Coming up' })).not.toContainText('Order the slats');
+});
+
+test('a change waits on its card and in its app after its thread is put away, and once kept it is gone from both', async () => {
+  put('tasks/Round 1.md', '# Round 1\n\n- [ ] Track findings\n- [ ] Count them\n');
+  put('docs/Documents/Plan files/Frame 1.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#7480ff"/></svg>');
+  put('docs/Documents/Sled.md', '# Sled hire\n\nWhat we do.\n\n![Frame 1.svg](Plan%20files/Frame%201.svg)\n');
+  await model.close();
+  model = await startModel([callsTool('tasks-update', { list: 'Round 1', task: 'Track findings', done: true }), says(['Ticked it off.'])]);
+  await start();
+  for (const [name, app, words] of [['Sled hire', 'docs', 'What we do.'], ['Round 1', 'tasks', 'Count them']] as const) {
+    await field().fill(name);
+    await desk().getByRole('option', { name: new RegExp(`^${name}`) }).first().click();
+    await expect(shell().locator('.app')).toHaveAttribute('data-app', app);
+    await expect(shell().getByText(words).first()).toBeVisible();
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+  }
+  await desk().getByRole('button', { name: 'Open', exact: true }).or(desk().getByRole('radio', { name: 'Open', exact: true })).first().click();
+  const card = (name: string) => desk().getByRole('list', { name: 'Open in Desk' }).getByRole('listitem').filter({ hasText: name });
+  // A page's card has its picture, and not the code for it.
+  await expect(card('Sled hire').locator('.files-recent-page img')).toBeVisible();
+  await expect(card('Sled hire')).not.toContainText('![');
+  await expect(card('Round 1')).not.toContainText('Needs you');
+  await field().fill('Tick off Track findings in Round 1');
+  await field().press('Enter');
+  await desk().getByRole('button', { name: 'Allow once' }).click();
+  await expect(desk().getByText('Ticked it off.')).toBeVisible({ timeout: 20_000 });
+  await desk().getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('complementary', { name: 'In this thread' })).toContainText('Round 1');
+  await shot('waits-thread');
+  // The thread is put away, its change is not.
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toContainText('Needs you');
+  await shot('waits');
+  // Its name opens it as well.
+  await card('Round 1').locator('.dk-name > span').first().click();
+  const said = shell().locator('.tasks-page .note-review');
+  await expect(said).toContainText('Mobius ticked off “Track findings” in its last turn.');
+  await shot('waits-tasks');
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toContainText('Needs you');
+  await card('Round 1').getByRole('button', { name: /Round 1/ }).first().click();
+  await said.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect(said).toHaveCount(0);
+  await shell().keyboard.press('Alt+Home');
+  await expect(card('Round 1')).toBeVisible();
+  await expect(card('Round 1')).not.toContainText('Needs you');
+  // Threads that began alike are told apart by when each was last used.
+  await desk().getByRole('button', { name: '1 thread', exact: true }).click();
+  await expect(shell().getByRole('menuitem')).toHaveCount(1);
+  await expect(shell().getByRole('menuitem')).toContainText(/Just now|min ago/);
+  await shot('waits-threads');
+});

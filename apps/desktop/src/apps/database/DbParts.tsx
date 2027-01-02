@@ -18,14 +18,24 @@ export function LinkCell({ link, v }: { link: GridLink; v: DbCell }) {
   return label !== undefined ? <LinkChip label={label} /> : <LinkChip label={`#${editText(v)}`} gone />;
 }
 
-/** One cell being typed into: Enter or leaving it keeps the text, Escape puts it back. */
-export function CellInput({ start, onDone }: { start: string; onDone: (text: string | null, byKey: boolean) => void }) {
+/** Tab from a cell being typed into: on to the next one, or with Shift back to the one before. */
+export type Step = 1 | -1;
+/** What a cell's typing needs to go on from cell to cell (the grid); without it, Tab leaves the cell as any field. */
+export interface Along {
+  /** What was typed to open the cell, which takes the place of what it held. */
+  typed?: string | undefined;
+  /** Tab goes to the next cell instead of whatever comes after the grid. */
+  steps?: boolean;
+}
+
+/** One cell being typed into: Enter, Tab or leaving it keeps the text, Escape puts it back. */
+export function CellInput({ start, typed, steps, onDone }: Along & { start: string; onDone: (text: string | null, byKey: boolean, step?: Step) => void }) {
   const done = useRef(false);
-  const finish = (text: string | null, byKey = false) => { if (!done.current) { done.current = true; onDone(text, byKey); } };
+  const finish = (text: string | null, byKey = false, step?: Step) => { if (!done.current) { done.current = true; onDone(text, byKey, step); } };
   return (
-    <input className="db-cell-input" size={1} autoFocus aria-label="Cell value" defaultValue={start} onFocus={(e) => e.currentTarget.select()}
+    <input className="db-cell-input" size={1} autoFocus aria-label="Cell value" defaultValue={typed ?? start} onFocus={(e) => { if (typed === undefined) e.currentTarget.select(); else e.currentTarget.setSelectionRange(typed.length, typed.length); }}
       onBlur={(e) => finish(e.currentTarget.value)}
-      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finish(e.currentTarget.value, true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null, true); } }} />
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finish(e.currentTarget.value, true); } else if (e.key === 'Tab' && steps) { e.preventDefault(); finish(e.currentTarget.value, true, e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null, true); } }} />
   );
 }
 

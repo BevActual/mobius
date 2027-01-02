@@ -9,12 +9,13 @@ import { isNotesFailure, type DbCell, type DbResult, type WorkbookInfo } from '@
 import { ChoicesDialog } from './DbChoices';
 import { LinkDialog, linkId } from './DbLinks';
 import { Grid, type GridEdit, type GridHead } from './DbGrid';
-import { columnsOf, Loading, useLinks, type At, type CellMenu } from './DbParts';
+import { columnsOf, Loading, useLinks, type At, type CellMenu, type Step } from './DbParts';
 import { AskOfRow, RowBeside, rowParcel, titleOf, type ChosenRow } from './DbRow';
 import { DbStart, useListAnswers } from './DbStart';
 import { DbTools, IMPORT_CSV, tableParcel, VIEWS } from './DbTools';
 import { BoardView, CalendarView, GalleryView } from './DbCards';
-import { type Summary, pastedCells, databaseFile, databaseLabel, databaseOfFile, formColumns, choicesFrom, choiceValuesQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, structureQuery, toCsv } from './db-view';
+import { type Summary, pastedCells, databaseFile, databaseLabel, databaseOfFile, formColumns, choicesFrom, choiceValuesQuery, columnKind, type ColumnKind, COLUMN_TYPES, COND_OPS, SUMMARIES, createdQuery, editText, ROWID, typedValue, nextCell, nextSort, PAGE_ROWS, pageLine, quoteIdent, sheetToCsv, structureQuery, toCsv } from './db-view';
+import { databaseChangeSaid, MarksHere, marksIn, NO_MARKS, useMarks, useTurnInDatabase } from './db-changed';
 import { looksOf } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ownColumns, saysOf } from './db-works';
@@ -322,13 +323,16 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
 
 function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined; /** Room for the chosen row beside the table. */ wide: boolean; }) {
   const [filter, setFilter] = useState(db.browse.filter);
-  const [editing, setEditing] = useState<At | null>(null);
+  const [editing, setEditingAt] = useState<(At & { typed?: string }) | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
+  const marks = useMarks();
+  /** The person picked a row here, so a change of Mobius's does not take the card from it. */
+  const chose = useRef(false);
   const [menu, setMenu] = useState<CellMenu | null>(null);
   /** The row whose name was pressed in a narrow window, where its card would lie over the table's other columns. */
   const [picked, setPicked] = useState<number | null>(null);
   const showCard = useShowPanelTab();
-  useEffect(() => { setFilter(db.browse.filter); setEditing(null); setActive({ row: 0, col: 0 }); setPicked(null); }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFilter(db.browse.filter); setEditing(null); setActive({ row: 0, col: 0 }); setPicked(null); chose.current = false; }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
   // A saved view opened: the filter box says what it filters by.
   useEffect(() => { setFilter(db.browse.filter); }, [db.applied]); // eslint-disable-line react-hooks/exhaustive-deps
   // Typing settles for a moment before the rows are read again.
@@ -337,7 +341,18 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     const t = window.setTimeout(() => db.setBrowse({ filter }), 200);
     return () => window.clearTimeout(t);
   }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
-  const r = db.rows;
+  // While a cell is typed into, the rows stay as they were: a cell kept on the way may sort its row elsewhere or hide
+  // it, and what is being typed must go on into the row it was started in.
+  const [held, setHeld] = useState<DbResult | null>(null);
+  const r = editing && held ? held : db.rows;
+  const setEditing = (at: (At & { typed?: string }) | null) => {
+    setEditingAt(at);
+    if (at) { setHeld(r); return; }
+    setHeld(null);
+    // Back to the rows as they are now: the active cell stays in its row, wherever that went.
+    const were = r, are = db.rows;
+    if (were?.ok && are?.ok && were !== are && were.columns[0] === ROWID) setActive((c) => { const row = are.rows.findIndex((x) => x[0] === were.rows[c.row]?.[0]); return row < 0 ? c : { row, col: c.col }; });
+  };
   const shown = r?.ok ? r.rows.length : 0;
   const filtered = db.browse.filter.trim() !== '' || (db.browse.where ?? []).some((c) => !COND_OPS.find((o) => o.op === c.op)?.needsValue || c.value.trim() !== '');
   const last = db.total !== null ? (db.browse.page + 1) * PAGE_ROWS >= db.total : shown < PAGE_ROWS;
@@ -389,13 +404,50 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
       PageUp: { row: Math.max(0, row - 10), col }, PageDown: { row: Math.min(last.row, row + 10), col },
     };
     const to = move[e.key];
-    if (to) { e.preventDefault(); if (hidden(to.col)) to.col = to.col === 0 ? 1 : Math.max(0, to.col - 1); setActive(to); return; }
+    if (to) { e.preventDefault(); chose.current = true; if (hidden(to.col)) to.col = to.col === 0 ? 1 : Math.max(0, to.col - 1); setActive(to); return; }
     if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); if (works[col]) setWorking(columns[col]!); else setEditing({ row, col }); }
     else if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = (e.target as HTMLElement).getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row, col }); }
     else if (e.key === 'Delete' && ctrl) { e.preventDefault(); removeRow(row); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setNull(row, col); }
     else if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); void navigator.clipboard?.writeText(copyText(row, col)); }
     else if (ctrl && e.key.toLowerCase() === 'z' && db.undo) { e.preventDefault(); void db.undoLast(); }
+    // Typing goes into the cell, as in Sheets, and never to the keys of whatever else is on the page.
+    else if (e.key.length === 1 && !ctrl && !e.altKey) { e.preventDefault(); e.stopPropagation(); if (!works[col]) setEditing({ row, col, typed: e.key }); }
+  };
+  /** What is typed while the next row is being made: it goes into that row's first cell. */
+  const early = useRef<{ text: string; stop: () => void } | null>(null);
+  const catchKeys = () => {
+    early.current?.stop();
+    const got = { text: '', stop: () => { window.removeEventListener('keydown', on, true); early.current = null; } };
+    const on = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length === 1) got.text += e.key; else if (e.key === 'Backspace') got.text = got.text.slice(0, -1); else if (e.key !== 'Tab' && e.key !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation();
+    };
+    window.addEventListener('keydown', on, true);
+    early.current = got;
+  };
+  useEffect(() => () => early.current?.stop(), []);
+  const nextRow = (kept: boolean) => {
+    const none = () => { early.current?.stop(); document.querySelector<HTMLElement>('.db-grid td[tabindex="0"]')?.focus(); };
+    if (!kept) { none(); return; }
+    void db.addRow().then((id) => { if (id === null) none(); else setFresh(id); });
+  };
+  /** Tab while typing: the next cell a person fills in opens, along the row and then the row after; past the last one a new row begins. */
+  const along = (from: At, by: Step, now: DbCell | undefined) => {
+    const next = nextCell(from, by, rows.length, columns.map((_, j) => !works[j] && !hidden(j)));
+    setActive(next ?? from);
+    if (!next || !r?.ok) {
+      setEditing(null);
+      // Past the last cell of a row with something in it, the next row begins, as most tables do.
+      const filled = rows[from.row]?.some((v, j) => !works[j] && !hidden(j) && (j === from.col && now !== undefined ? now : v) !== null && (j === from.col && now !== undefined ? now : v) !== '');
+      if (by < 0 || !filled || !last || filtered || db.browse.sort) return false;
+      catchKeys();
+      return 'row';
+    }
+    setEditingAt(next);
+    setHeld(now === undefined ? r : { ...r, rows: r.rows.map((x, i) => (i === from.row ? x.map((v, j) => (j === from.col + 1 ? now : v)) : x)) });
+    return true;
   };
   /** A block of cells from Sheets or Excel, from the active cell right and down: rows here are changed, and on the last page rows past the end are added. */
   const paste = async (text: string) => {
@@ -427,8 +479,9 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     });
   };
   const edit: GridEdit | undefined = hasId ? {
-    save, editing, setEditing, active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
+    save, editing, setEditing, along, nextRow, valueOf: (j, text) => typedValue(text, typeOf(columns[j]!)), active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     setActive: (to) => {
+      chose.current = true;
       setActive(to);
       if (wide) return;
       const name = looks[to.col]?.look === 'title';
@@ -449,12 +502,20 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
     { label: 'Use in…', separated: true, run: () => { const at: ChosenRow = { rowid: rowid(m.row), at: m.row, columns, values: rows[m.row]!, looks }; useIn([rowParcel(titleOf(at, db), at, (j) => copyText(m.row, j))]); } },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
+  // What Mobius added, or else changed first, is the row the card shows, until the person picks one.
+  const added = hasId && r?.ok ? r.rows.findIndex((x) => marks.rows.has(Number(x[0]))) : -1;
+  const first = added >= 0 || !hasId || !r?.ok ? added : r.rows.findIndex((x) => Boolean(marks.cells[String(x[0])]));
+  useEffect(() => {
+    if (first < 0 || chose.current || editing) return;
+    setActive({ row: first, col: 0 });
+    requestAnimationFrame(() => document.querySelector(`.db-result .db-grid tbody tr:nth-child(${first + 1})`)?.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  }, [first, db.table]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new row opens its first cell for typing once it is on the page.
   const [fresh, setFresh] = useState<number | null>(null);
   useEffect(() => {
     if (fresh === null || !r?.ok || !hasId) return;
     const at = r.rows.findIndex((x) => x[0] === fresh);
-    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !x.works && !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c }); setFresh(null); }
+    if (at >= 0) { const c = Math.max(0, types.findIndex((x) => !x.works && !/^id$/i.test(x.name))); setActive({ row: at, col: c }); setEditing({ row: at, col: c, ...(early.current?.text ? { typed: early.current.text } : {}) }); early.current?.stop(); setFresh(null); }
   }, [r, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // Columns: a heading's menu, renaming one in its heading, adding one at the end, deleting one once asked.
   const [colMenu, setColMenu] = useState<{ x: number; y: number; column: string } | null>(null);
@@ -475,7 +536,7 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
       setColRenaming(null);
       if (to !== null) void db.renameColumn(from, to);
     },
-    adding: adding ? <AddColumn db={db} compact onDone={() => setAdding(false)} /> : null,
+    adding: adding ? <AddColumn db={db} compact onDone={() => { setAdding(false); if (shown === 0) requestAnimationFrame(() => document.querySelector<HTMLElement>('.db-empty .btn.primary')?.focus()); }} /> : null,
   } : undefined;
   const colItems = (m: { x: number; y: number; column: string }): ContextMenuItem[] => [
     { label: 'Sort A → Z', run: () => db.setBrowse({ sort: { column: m.column, desc: false } }) },
@@ -544,12 +605,12 @@ function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: s
           <LinkDialog database={db.open!} table={db.table!} column={linking} tables={otherTables} onClose={() => setLinking(null)}
             onDone={(to, add) => { const c = linking; setLinking(null); void db.setLink(c, to, add); }} />
         )}
-        {r?.ok && <Grid works={works} picked={working} looks={looks} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {r?.ok && <Grid marks={marks} rowid={rowid} works={works} picked={working} looks={looks} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} after={line} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
             <p>{filtered ? 'No rows match.' : 'No rows yet.'}</p>
-            {!filtered && hasId && <button type="button" className="btn" onClick={() => void db.addRow().then((id) => setFresh(id))}>Add row</button>}
+            {!filtered && hasId && <div className="db-empty-acts"><button type="button" className="btn primary" onClick={() => void db.addRow().then((id) => setFresh(id))}>Add row</button><button type="button" className="btn" onClick={() => setAdding(true)}>Add column</button></div>}
           </div>
         )}
       </div>
@@ -839,7 +900,9 @@ const BESIDE_FROM = 960;
 
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
 export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { db: DatabasesState; /** Asks Mobius about a row. */ onAsk?: (prompt: string) => void; /** Starts a message in Mail to an address a row has. */ onEmail?: (to: string) => void; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
-  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
+  const asList = db.list.find((d) => d.name === db.open)?.list;
+  const { show, keep, discard } = useDbReview(review, db.open, asList, db.setMessage);
+  const change = useTurnInDatabase(review?.conversation ?? null, db.open && databaseFile(db.open, asList));
   // The way the table last showed, which a page opened from its name goes back to.
   const daily = useRef<DbView>('data');
   if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
@@ -876,13 +939,14 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
   const panels = !table || view === 'sql' ? listPanels : [...listPanels, queryPanel];
   return (
     <AskOfRow.Provider value={onAsk ?? null}>
+    <MarksHere.Provider value={show ? marksIn(change, db.table) : NO_MARKS}>
     <PanelLayout app="database" panels={panels}>
     <section ref={setPage} className="db-page" aria-label="Database" data-desk>
       <DbStart db={db} />
       {show && (
         <div className="note-review db-review" role="status">
           <span className="review-dot" aria-hidden="true" />
-          <span className="note-review-text">Mobius changed this database in its last turn.{review && <WhyThis conversation={review.conversation} />}</span>
+          <span className="note-review-text">{`Mobius ${(change && databaseChangeSaid(change)) ?? 'changed this database'} in its last turn.`}{review && <WhyThis conversation={review.conversation} />}</span>
           <ReviewActions onKeep={keep} onDiscard={discard} />
         </div>
       )}
@@ -896,9 +960,14 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
       {view === 'calendar' && <CalendarView db={db} onEmail={onEmail} />}
       {view === 'form' && <FormView db={db} />}
       {view === 'structure' && <StructureView db={db} />}
-      {view === 'sql' && <SqlView db={db} placeholder={placeholder} />}
+      {view === 'sql' && (table || db.view === 'sql' ? <SqlView db={db} placeholder={placeholder} /> : (
+        <EmptyState app="database" label="No tables" title="No tables yet" line="A table keeps one kind of thing: a row for each, and a column for each thing you know about it."
+          action={{ label: 'New table', run: () => sendCommand('new-table') }}
+          also={{ label: 'Import a spreadsheet (CSV)…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }} />
+      ))}
     </section>
     </PanelLayout>
+    </MarksHere.Provider>
     </AskOfRow.Provider>
   );
 }

@@ -35,6 +35,8 @@ pub struct BrowserTools {
     pub own_file: OwnFile,
     pub draw_over: DrawOver,
     pub file_for: FileFor,
+    /// What a page waits for the person to answer in a box of its own.
+    pub page_asks: Box<dyn Fn(&str) -> Option<String> + Send + Sync>,
 }
 
 impl ToolDeps for BrowserTools {
@@ -63,6 +65,10 @@ impl ToolDeps for BrowserTools {
         self.browser.wait_for_load(tab, timeout)
     }
 
+    fn asks(&self, tab: &str) -> Option<String> {
+        (self.page_asks)(tab)
+    }
+
     fn look(&self, tab: &str, from: usize, most: usize) -> Result<Value, String> {
         let looked = self.browser.eval(tab, &look_script(from, most)).map_err(|e| if e == "no such tab" { e } else { "the page could not be read".to_owned() })?;
         if looked.get("lines").is_some() { Ok(looked) } else { Err("the page could not be read".into()) }
@@ -74,12 +80,14 @@ impl ToolDeps for BrowserTools {
         let done = match self.browser.eval(tab, &act_script(step)) {
             Ok(v) => v,
             Err(e) if e == "no such tab" => return Err(e),
+            // A box of the page's own holds its script until the person answers.
+            Err(_) if leads && self.asks(tab).is_some() => return Ok(json!({ "ok": true, "what": "pressed" })),
             // The page went elsewhere before it could say what was done.
             Err(_) if leads => json!({ "ok": true, "what": "done, and the page moved on" }),
             Err(_) => return Err("the page could not be used".into()),
         };
         std::thread::sleep(if leads { AFTER_PRESS } else { AFTER_STEP });
-        if leads {
+        if leads && self.asks(tab).is_none() {
             self.browser.wait_for_load(tab, LEADS_ELSEWHERE);
         }
         Ok(done)

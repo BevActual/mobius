@@ -30,7 +30,7 @@ Raycast is the bar for a launcher: one box, everything from the keyboard, comman
 | Fallback commands | When nothing matches, the rows are: Ask Mobius, Search the web, then Search in each pinned app |
 | Store and extensions | Abilities. An ability adds a LauncherSource, the same registry the built-in apps use |
 | Window management, system settings | Not in the first version. Mobius manages its own panels and layouts (Panels menu, Reset layout) |
-| A hotkey that works anywhere on the computer | **Yes** (Andrew, 18 November 2026). One key opens the launcher over any app, even when Mobius is in the background: Mobius stays in the tray, and the launcher opens as the [floating Mobius](floating-mobius.md), which closes back to where you were. Its window is kept hidden for ten minutes after use, so it opens at once, then let go, since its page holds about 120 MB. The key is Ctrl+Space (Andrew), changed in Settings › Keyboard. From outside Mobius, "about this" uses what you copied |
+| A hotkey that works anywhere on the computer | **Yes** (Andrew, 18 November 2026). One key opens the launcher over any app, even when Mobius is in the background: Mobius stays in the tray, and the launcher opens as the [floating Mobius](floating-mobius.md), which closes back to where you were. Its window is kept hidden for ten minutes after use, so it opens at once, then let go, since its page holds about 120 MB. The key is Ctrl+Space (Andrew), changed in Settings › Keyboard. It is left to a program that fills the screen, unless that is turned off there (Andrew, 1 January 2027). From outside Mobius, "about this" uses what you copied |
 
 What only Mobius can do:
 
@@ -79,6 +79,7 @@ The sections come in this order. Each one is left out when it has nothing to sho
 5. **Commands:** with their keys.
 6. **Settings:** for example "Dark theme" or "Density: compact". A switch flips right there in the row, and anything else opens the Settings section.
 7. **Open tabs.**
+8. **Close in meaning**, and **Photos**: documents that say it in other words and photos by what is in them, once that is turned on, or the row that offers it. Enter never opens one of these unasked. See [Small helpers](small-helpers.md).
 
 ### Narrowing to one app
 

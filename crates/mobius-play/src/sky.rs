@@ -1,5 +1,6 @@
 //! The sky, the light it gives, the sun, and the air between here and far away.
 use crate::colour;
+use crate::live::Renewed;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::prelude::*;
@@ -15,10 +16,12 @@ const SUN: f32 = 11_000.0;
 
 #[derive(Resource, Clone)]
 pub struct SkyPicture(pub Handle<Image>);
+#[derive(Component)]
+pub struct Sunlight;
 
 pub fn plugin(app: &mut App) {
     app.insert_resource(DirectionalLightShadowMap { size: 2048 });
-    app.add_systems(Startup, raise);
+    app.add_systems(crate::show::Renew, raise);
 }
 
 /// Towards the sun, y up.
@@ -62,13 +65,16 @@ fn picture(sky: &Sky) -> Image {
     image
 }
 
-pub fn raise(mut commands: Commands, playing: Res<Playing>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut images: ResMut<Assets<Image>>) {
+pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sunlight>>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut images: ResMut<Assets<Image>>) {
+    if !renewed.other(&playing.0, |p| p.game.sky.clone()) { return }
+    for e in &old { commands.entity(e).despawn() }
     let sky = &playing.0.game.sky;
     commands.insert_resource(SkyPicture(images.add(picture(sky))));
     // Where the card cannot work out the sky's light, as some browsers', one even light of its colour stands for it.
     let middle = seen(sky, Vec3::Y) * 0.5 + seen(sky, Vec3::X) * 0.5;
     commands.insert_resource(if card.limits().max_storage_textures_per_shader_stage < 6 { GlobalAmbientLight { color: Color::linear_rgb(middle.x, middle.y, middle.z), brightness: BRIGHT * sky.strength as f32, ..default() } } else { GlobalAmbientLight::NONE });
     commands.spawn((
+        Sunlight,
         DirectionalLight { color: colour(&sky.sun.colour), illuminance: SUN * sky.sun.strength as f32, shadow_maps_enabled: true, contact_shadows_enabled: !asked.plain, shadow_depth_bias: 0.03, shadow_normal_bias: 1.2, ..default() },
         Transform::default().looking_to(-sun_way(sky), Vec3::Y),
         CascadeShadowConfigBuilder { num_cascades: if asked.plain { 2 } else { 3 }, minimum_distance: 0.5, first_cascade_far_bound: 11.0, maximum_distance: if asked.plain { 45.0 } else { 90.0 }, overlap_proportion: 0.2 }.build(),

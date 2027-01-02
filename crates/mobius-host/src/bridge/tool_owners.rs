@@ -86,6 +86,7 @@ const NAMES_A_THING: &[(&str, &str)] = &[
     ("from:", "drives.write"),
     ("path:studio/", "studio.bass_and_pad"),
     ("path:cad/", "cad.check cad.export"),
+    ("path:play/", "play.check play.start play.try"),
     ("path:circuits/", "circuit.check circuit.run circuit.board"),
     ("to:cad/ path:circuits/", "circuit.case"),
     ("path:scene/", "scene.check scene.look"),

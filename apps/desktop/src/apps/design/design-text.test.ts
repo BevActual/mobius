@@ -3,7 +3,7 @@ import { wrapText } from './design-export';
 import { parseDesign, writeDesign, type DesignDoc, type DesignNode } from './design-format';
 import { frameReact } from './design-react';
 import { frameSvg } from './design-svg';
-import { fitText, linePieces, pieces, placeLines, rangeHas, shiftRuns, styleRange } from './design-text';
+import { fitText, linePieces, pieces, placeLines, rangeHas, shiftRuns, startSize, styleRange, typeWords } from './design-text';
 
 const read = (o: unknown): DesignDoc => { const r = parseDesign(JSON.stringify(o)); if ('error' in r) throw new Error(r.error); return r.doc; };
 const TEXT = 'Book your trip today';
@@ -56,6 +56,35 @@ describe('rich text', () => {
     n.w = 60;
     fitText(n, {}, m, (s, w) => wrapText(s, w, m));
     expect(n.h).toBe(90);
+  });
+
+  it('gives a bold part the room it takes', () => {
+    const n = { type: 'text', text: 'ab\ncde', w: 1, h: 1, size: 20, weight: 400, lineHeight: 1, autoSize: 'width', runs: [{ from: 3, to: 5, weight: 700 }] } as unknown as DesignNode;
+    const m = (s: string) => s.length * 10;
+    fitText(n, {}, m, (s, w) => wrapText(s, w, m), (p) => p.text.length * (p.weight === 700 ? 15 : 10));
+    expect(n.w).toBe(41);
+  });
+
+  it('starts new text at a size that reads in its frame', () => {
+    expect([[393, 852], [820, 1180], [1440, 900], [1920, 1080], [24, 24]].map(([w, h]) => startSize({ w: w!, h: h! }))).toEqual([20, 32, 32, 36, 12]);
+  });
+
+  it('never leaves typed words outside their box or their frame', () => {
+    const m = (s: string) => s.length * 10, fit = (n: DesignNode) => fitText(n, {}, m, (s, w) => wrapText(s, w, m));
+    const text = (more: object) => ({ type: 'text', text: 'Text', x: 100, y: 0, w: 41, h: 20, size: 20, weight: 400, lineHeight: 1, ...more }) as unknown as DesignNode;
+    const wide = text({ autoSize: 'width' });
+    typeWords(wide, { w: 400 }, 'Before: 14% of a core', fit);
+    expect([wide.autoSize, wide.w, wide.h]).toEqual(['width', 211, 20]);
+    // Out of the frame: it wraps, a letter's height in from the edge.
+    typeWords(wide, { w: 400 }, 'Before: 14% of a core, all day long', fit);
+    expect([wide.autoSize, wide.w, wide.h]).toEqual(['height', 280, 40]);
+    // A box of a set size grows down when its words no longer fit, and stays as it is when they never did.
+    const set = text({ w: 200 });
+    typeWords(set, { w: 400 }, 'Before: 14% of a core', fit);
+    expect([set.autoSize, set.w, set.h]).toEqual(['height', 200, 40]);
+    const cut = text({ w: 20, h: 10 });
+    typeWords(cut, { w: 400 }, 'Before', fit);
+    expect([cut.autoSize, cut.h]).toEqual([undefined, 10]);
   });
 
   it('exports the parts set apart to SVG and React', () => {

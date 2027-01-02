@@ -7,6 +7,7 @@ pub mod matrix_verify;
 #[allow(clippy::module_inception)]
 pub mod messages;
 pub mod messages_tools;
+pub mod phone;
 pub mod room_ask;
 pub mod slack;
 pub mod team_chat;

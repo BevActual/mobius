@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "name": "Acorn",
+ "look": {
+  "drawn": {
+   "wide": 0.9,
+   "high": 0.9,
+   "moves": {
+    "stand": {
+     "picture": "pictures/acorn.png"
+    }
+   }
+  }
+ },
+ "body": {
+  "near": 0.55
+ }
+}

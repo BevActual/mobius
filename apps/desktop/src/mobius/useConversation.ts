@@ -102,7 +102,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
         if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
         if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled'].includes(notification.params.event.kind)) lists.current.ended();
-        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
+        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question', 'paused', 'resumed'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
         // once it ends: Running jobs and All chats show it while it runs.
         if (notification.method === 'agent.event') {
@@ -160,7 +160,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   }, [coreStatus]);
 
   const send = useCallback(
-    async (text: string, context: ContextItem[] = [], options: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; runEverything?: boolean } = {}) => {
+    async (text: string, context: ContextItem[] = [], options: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; runEverything?: boolean; way?: boolean } = {}) => {
       const images = options.images ?? [];
       turnStarted = performance.now();
       turnLog('sent');
@@ -170,7 +170,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       ownTurn.current = id;
       const inLive = liveNow().status !== 'off';
       const reads = withLiveReads(options.reads ?? [], inLive, saysThis(text));
-      const extra = { ...(inLive ? { live: true } : {}), ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
+      const extra = { ...(inLive ? { live: true } : {}), ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.way ? { way: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);

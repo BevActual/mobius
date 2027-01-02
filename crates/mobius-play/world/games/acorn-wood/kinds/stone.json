@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "name": "Stone",
+ "look": {
+  "ground": {
+   "picture": "pictures/stone.png",
+   "squares": [
+    5,
+    5
+   ]
+  }
+ },
+ "body": {
+  "ground": "stone"
+ }
+}

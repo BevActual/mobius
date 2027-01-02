@@ -1,7 +1,7 @@
 // Lantern Island's song, "Evening": writes maker/music/evening.song.json, which Mobius's Music plays and changes.
 // Render it with Music's own engine, twice round so that the end's echoes are under the beginning, then keep the second:
 //   node maker/evening.mjs && cargo run --release -p mobius-audio --example render -- crates/mobius-play/maker/music/evening.song.json out.wav
-//   ffmpeg -ss 48 -t 48 -i out.wav -af loudnorm=I=-19:TP=-2:linear=true -ar 44100 -c:a libvorbis -q:a 4 games/lantern-island/sounds/evening.ogg
+//   ffmpeg -ss 48 -t 48 -i out.wav -af loudnorm=I=-19:TP=-2:linear=true -ar 44100 -c:a libvorbis -q:a 4 world/games/lantern-island/sounds/evening.ogg
 import { writeFileSync } from "node:fs";
 const BARS = 16, ROUNDS = 2, BEATS = 4;
 const names = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

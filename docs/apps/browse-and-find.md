@@ -25,7 +25,9 @@ A full web browser, with Mobius able to read and work on pages for you.
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
-- **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
+- **Mobius on the page.** Ask about the page, or select text and act on it. Right-click the words you selected: **Use
+  in…** puts them in a new document, note or deck or one you have, quoted with a link back to the page, and **Save to Notes**,
+  **Make it a task** and **Ask about it** are there too. Opening a site the agent hasn't been allowed
   asks first. Mobius can also [use a site for you](../guide/websites.md): it asks once for the site and the task, and
   again before anything is sent, paid or agreed to. When a page needs a sign-in, you sign in yourself.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.

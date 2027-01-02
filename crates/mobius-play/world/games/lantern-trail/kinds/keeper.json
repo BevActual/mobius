@@ -1,0 +1,89 @@
+{
+ "version": 1,
+ "name": "Keeper",
+ "look": {
+  "objects": [
+   {
+    "kind": "cone",
+    "at": [0,0,0.42],
+    "scale": [0.36,0.36,0.44],
+    "material": {
+     "colour": "#2f6f8f",
+     "rough": 0.9
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,0.92],
+    "scale": [0.2,0.2,0.2],
+    "material": {
+     "colour": "#f0c8a4",
+     "rough": 0.8
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.07,0,0.82],
+    "scale": [0.17,0.17,0.16],
+    "material": {
+     "colour": "#f3f0ea",
+     "rough": 1
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cone",
+    "at": [-0.02,0,1.25],
+    "scale": [0.21,0.21,0.26],
+    "turn": [0,-8,0],
+    "material": {
+     "colour": "#d9a13c",
+     "rough": 0.9
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.18,0.07,0.96],
+    "scale": [0.022,0.022,0.03],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.18,-0.07,0.96],
+    "scale": [0.022,0.022,0.03],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "solid": [
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.6],
+    "scale": [0.28,0.28,0.6]
+   }
+  ]
+ },
+ "mind": {
+  "alone": "stands",
+  "sees": 3,
+  "then": "talks",
+  "says": [
+   "Light them all. The shades sleep in the dark",
+   "Jump on one and it is gone"
+  ],
+  "speed": 1.5
+ }
+}

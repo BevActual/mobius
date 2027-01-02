@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnKind, insertRowsSql, pastedCells, updateCellsSql, addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { columnKind, insertRowsSql, pastedCells, updateCellsSql, addColumnSql, boardGroupFor, nextCell, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
   it('says what a column holds in plain words', () => {
@@ -124,6 +124,13 @@ describe('database view', () => {
     const cols = [{ name: 'id', type: 'INTEGER' }, { name: 'Name', type: 'TEXT' }, { name: 'Status', type: 'TEXT' }];
     const rows = [[1, 'A', 'Done'], [2, 'B', 'To do'], [3, 'C', 'Done'], [4, 'D', null]];
     expect(boardGroupFor(cols, rows)).toBe('Status');
+    // Rows still to be named, or two people of one name, don't make the names a group.
+    const apps = [{ name: 'id', type: 'INTEGER' }, { name: 'Name', type: 'TEXT' }, { name: 'App', type: 'TEXT' }];
+    expect(boardGroupFor(apps, [[1, 'A', 'Docs'], [2, 'B', 'Mail'], [3, null, 'Docs']])).toBe('App');
+    expect(boardGroupFor(apps, [[1, 'A', 'Docs'], [2, 'A', 'Mail'], [3, 'B', 'Docs']])).toBe('App');
+    // Nothing comes again: still not one lane for each name, unless there is only the name.
+    expect(boardGroupFor(apps, [[1, 'A', null], [2, 'B', null]])).toBe('App');
+    expect(boardGroupFor(apps.slice(0, 2), [[1, 'A'], [2, 'B']])).toBe('Name');
     expect(boardLanes(rows, 2)).toEqual([{ value: 'Done', rows: [0, 2] }, { value: 'To do', rows: [1] }, { value: null, rows: [3] }]);
     expect(boardLanes(rows.slice(0, 1), 2, ['Done', 'Waiting', null])).toEqual([{ value: 'Done', rows: [0] }, { value: 'Waiting', rows: [] }]);
   });
@@ -222,5 +229,15 @@ describe('pasting cells', () => {
     expect(updateCellsSql('Hotels', [{ rowid: 1, column: 'name', value: 'Casa' }, { rowid: 2, column: 'name', value: null }, { rowid: 2, column: 'rooms', value: 9 }]))
       .toBe(`UPDATE "Hotels" SET "name" = CASE rowid WHEN 1 THEN 'Casa' WHEN 2 THEN NULL ELSE "name" END, "rooms" = CASE rowid WHEN 2 THEN 9 ELSE "rooms" END WHERE rowid IN (1, 2)`);
     expect(insertRowsSql('Hotels', ['name', 'rooms'], [['A', 1], ['B', null]])).toBe(`INSERT INTO "Hotels" ("name", "rooms") VALUES ('A', 1), ('B', NULL)`);
+  });
+
+  it('goes from cell to cell with Tab, past what is not typed in, and on to the next row', () => {
+    const takes = [false, true, false, true];
+    expect(nextCell({ row: 0, col: 1 }, 1, 2, takes)).toEqual({ row: 0, col: 3 });
+    expect(nextCell({ row: 0, col: 3 }, 1, 2, takes)).toEqual({ row: 1, col: 1 });
+    expect(nextCell({ row: 1, col: 1 }, -1, 2, takes)).toEqual({ row: 0, col: 3 });
+    expect(nextCell({ row: 1, col: 3 }, 1, 2, takes)).toBeNull();
+    expect(nextCell({ row: 0, col: 1 }, -1, 2, takes)).toBeNull();
+    expect(nextCell({ row: 0, col: 0 }, 1, 2, [false])).toBeNull();
   });
 });

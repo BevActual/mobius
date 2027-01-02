@@ -34,6 +34,20 @@ pub fn asks_for_nothing_new(said: &str) -> bool {
     said.trim_end().ends_with('?') && !matches!(first, "can" | "could" | "would" | "will" | "please") && !words.iter().any(|w| w == "please")
 }
 
+/// The person asks for something to be put in a thing of theirs ("Write a summary at the end of my plan", "Can you add
+/// it to my list?"): an answer alone is then not what they asked for.
+pub fn asks_to_write_in_theirs(said: &str) -> bool {
+    const WRITES: [&str; 10] = ["add", "write", "put", "save", "append", "insert", "update", "change", "replace", "rename"];
+    const ASKING: [&str; 9] = ["please", "can", "could", "would", "will", "you", "now", "then", "and"];
+    const WHERE: [&str; 7] = ["in my", "into my", "to my", "on my", "at the end of", "at the top of", "at the bottom of"];
+    said.split(['.', '!', '?', '\n', ';']).any(|sentence| {
+        let words = words_of(sentence);
+        let told = words.iter().find(|w| !ASKING.contains(&w.as_str())).is_some_and(|w| WRITES.contains(&w.as_str()));
+        let sentence = format!(" {} ", words.join(" "));
+        told && WHERE.iter().any(|w| sentence.contains(&format!(" {w} ")))
+    })
+}
+
 /// Whether `answer` says that Mobius just made or changed something the apps keep.
 pub fn says_it_changed_something(answer: &str) -> bool {
     let plain = without_quotes(answer);

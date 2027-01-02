@@ -25,6 +25,7 @@ import type { HubTarget } from '../../common/work/search-hub';
 import { clipToNotes } from '../browser/reader/clip';
 import { MessageFoot } from './MessageFoot';
 import { Offers, useOffers } from './MessageOffers';
+import { PhoneCallCard, type CallDone } from './PhoneCall';
 import type { Offer } from './messages-do';
 import { workspaceFile } from '../../common/between/file-out';
 import { shownName } from '../../common/library/files-view';
@@ -151,7 +152,7 @@ function moreEntries(m: ChatMessage, actions: MessageActions | undefined, copyLi
   const words = !m.file && m.text.trim() !== '';
   const own: MenuEntry[] = [
     ...(m.author.me && actions?.edit ? [{ label: 'Edit message', run: () => actions.edit!(m) }] : []),
-    ...(m.author.me && actions?.remove ? [{ label: 'Delete message…', danger: true, run: () => actions.remove!(m) }] : []),
+    ...((m.author.me || m.call) && actions?.remove ? [{ label: m.call ? 'Delete call…' : 'Delete message…', danger: true, run: () => actions.remove!(m) }] : []),
   ];
   return [
     ...(words && actions?.task ? [{ label: 'Make a task', run: () => actions.task!(m) }] : []),
@@ -258,7 +259,7 @@ function MessageFile({ file }: { file: ChatFile }) {
   );
 }
 
-function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false, beginning, onAsked, onTask, under }: { /** What can be done about a message, under it. */ under?: (m: ChatMessage) => ReactNode; /** A deadline in someone's message was picked. */ onTask?: (m: ChatMessage, p: PickedTask) => void; /** A time asked for in someone's message was picked. */ onAsked?: (p: PickedAsk) => void; /** What stands over the first message. */ beginning?: ReactNode; label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
+function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false, beginning, onAsked, onTask, under, onCall }: { /** Something was added from a call Mobius answered, or what kept it from being. */ onCall?: (done: CallDone | string) => void; /** What can be done about a message, under it. */ under?: (m: ChatMessage) => ReactNode; /** A deadline in someone's message was picked. */ onTask?: (m: ChatMessage, p: PickedTask) => void; /** A time asked for in someone's message was picked. */ onAsked?: (p: PickedAsk) => void; /** What stands over the first message. */ beginning?: ReactNode; label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
   const me = useMemo(() => myName(list), [list]);
@@ -347,7 +348,7 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
             <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined} data-mobius={m.mobius ? true : undefined} onContextMenu={(e) => openMenu(e, m)}>
               {/* Mobius's answer to an "@Mobius", posted as the person who asked: said so, in Mobius's dashed edge. */}
               {m.mobius && <span className="messages-mobius-by"><MobiusMark size={12} />Mobius{m.author.me ? '' : ` for ${m.author.name}`}</span>}
-              {m.file ? <MessageFile file={m.file} /> : <div className="messages-text" data-emoji={onlyEmoji(m.text) || undefined}>{m.author.me || m.mobius || !onAsked ? <MessageText text={m.text} me={m.author.me ? null : me} /> : <Asked.Provider value={askedBy(m)}><MessageText text={m.text} me={me} /></Asked.Provider>}{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
+              {m.call ? <PhoneCallCard m={m} open={m.id === list[list.length - 1]?.id} onDone={(d) => onCall?.(d)} /> : m.file ? <MessageFile file={m.file} /> : <div className="messages-text" data-emoji={onlyEmoji(m.text) || undefined}>{m.author.me || m.mobius || !onAsked ? <MessageText text={m.text} me={m.author.me ? null : me} /> : <Asked.Provider value={askedBy(m)}><MessageText text={m.text} me={me} /></Asked.Provider>}{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
               {m.mobius && m.author.me && m.mobius.changed > 0 && <MobiusAnswerReview conversation={m.mobius.conversation} />}
               {(m.reactions?.length ?? 0) > 0 && (
                 <ul className="messages-reactions" aria-label="Reactions">{m.reactions!.map((r) => (
@@ -756,6 +757,8 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     const { task, ...rest } = offer;
     return <Offers m={m} offer={tasked.has(m.id) || !task ? rest : offer} {...(window.mobius.calendar ? { onAsk: pickAsk } : {})} {...(window.mobius.tasks ? { onTask: (t: NonNullable<Offer['task']>) => void makeOffered(m, t) } : {})} onFile={setSending} />;
   };
+  /** Something was added from a call, or could not be. */
+  const callDone = (done: CallDone | string) => setNotice(typeof done === 'string' ? { text: done } : { text: done.text, see: { label: 'Undo', run: () => void done.undo().then((gone) => { if (!gone) setNotice({ text: 'It could not be taken out again.' }); }) } });
   const key = conversationKey(account.id, channel.id);
   const callHere = !!call && call.account === account.id && call.room === channel.id;
   const pinned = prefs.pinned.includes(key);
@@ -786,20 +789,20 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
           <>
             <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
               <Files.Provider value={fileOps}>
-              <MessageLog label={name} list={messages.messages} onAsked={pickAsk} {...(window.mobius.tasks ? { onTask: pickTask } : {})} under={under} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+              <MessageLog label={name} list={messages.messages} onCall={callDone} onAsked={pickAsk} {...(window.mobius.tasks ? { onTask: pickTask } : {})} under={under} beginning={<Beginning name={name} kind={channel.kind} on={channel.phone ? channel.phone.number || 'On your phone line' : `${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
             <MessageFoot>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}
             {notice && <div className="messages-notice"><UndoToast text={notice.text} {...(notice.see ? { undoLabel: notice.see.label, onUndo: () => { notice.see!.run(); setNotice(null); } } : {})} onDismiss={() => setNotice(null)} /></div>}
-            <Compose label={`Message ${name}`} reset={where} put={put && !put.inThread ? put : null} onSend={(text) => messages.send(text)} {...(sendFiles ? { onFiles: sendFiles(false) } : {})} {...editProps(false)} />
+            {!channel.phone && <Compose label={`Message ${name}`} reset={where} put={put && !put.inThread ? put : null} onSend={(text) => messages.send(text)} {...(sendFiles ? { onFiles: sendFiles(false) } : {})} {...editProps(false)} />}
             </MessageFoot>
           </>
         )}
       {forwarding && <ForwardDialog message={forwarding} channels={messages.channels.filter((c) => canForwardTo(c, channel))} accountOf={(c) => messages.accounts.find((a) => a.id === c.account)?.name ?? ''} onClose={() => setForwarding(null)} onPick={(c) => { const m = forwarding; setForwarding(null); forward(m, c); }} />}
       <Confirm open={!!sending} title={`Send ${sending ? shownName(sending) : ''}?`} description={`It goes to ${name} on ${SERVICE_NAMES[account.service] ?? account.service}.`} action="Send"
         onConfirm={() => { const f = sending; setSending(null); if (f) void sendOffered(f); }} onCancel={() => setSending(null)} />
-      <Confirm open={!!deleting} title="Delete this message?" description={`It is deleted on ${SERVICE_NAMES[account.service] ?? account.service} for everyone in ${name}.`} action="Delete message" permanent
+      <Confirm open={!!deleting} title={deleting?.call ? 'Delete this call?' : 'Delete this message?'} description={deleting?.call ? 'What was said on it is deleted from this computer, and kept nowhere else.' : `It is deleted on ${SERVICE_NAMES[account.service] ?? account.service} for everyone in ${name}.`} action={deleting?.call ? 'Delete call' : 'Delete message'} permanent
         onConfirm={() => { const m = deleting; setDeleting(null); if (m) void messages.remove(m).then((ok) => { if (ok && editing?.m.id === m.id) setEditing(null); }); }}
         onCancel={() => setDeleting(null)} />
     </section>

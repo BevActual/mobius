@@ -1,0 +1,122 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 1,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Thump",
+   "instrument": "drums",
+   "pads": {
+    "36": {
+     "tune": 0,
+     "decay": 1,
+     "level": 1,
+     "pan": 0,
+     "synth": {
+      "type": "kick",
+      "pitch": 58,
+      "env": 0.25,
+      "drive": 0.1,
+      "ot": 0.1,
+      "attack": 0,
+      "click": false,
+      "decay": 0.16,
+      "volume": 0.9
+     }
+    }
+   },
+   "volume": 0.35,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Thump",
+     "notes": [
+      {
+       "pitch": 36,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.8
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Ground",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 700,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0.2,
+    "filterAttack": 0.002,
+    "filterDecay": 0.09,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.002,
+    "decay": 0.09,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 1,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Ground",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.08,
+       "velocity": 0.7,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -94,7 +94,7 @@ fn passages(text: &str) -> Vec<(usize, String)> {
 }
 
 /// A file's title: its first heading, or its name.
-fn title_of(path: &Path, text: &str) -> String {
+pub(crate) fn title_of(path: &Path, text: &str) -> String {
     let heading = text.lines().take(40).find_map(|l| l.trim().strip_prefix("# ").map(|t| t.trim().to_owned()));
     let name = || {
         let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
@@ -102,6 +102,42 @@ fn title_of(path: &Path, text: &str) -> String {
         if stem == "SKILL" { path.parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()).unwrap_or(stem).to_owned() } else { stem.to_owned() }
     };
     heading.filter(|h| !h.is_empty()).unwrap_or_else(name)
+}
+
+/// Every Markdown file in the indexed folders (or only in `folders`), by its path in the workspace, with its time and size. Hidden
+/// folders (an app's kept versions, `.git`) are not the person's words.
+pub(crate) fn written(root: &Path, folders: &[&str]) -> BTreeMap<String, (i64, i64, &'static str)> {
+    let mut found = BTreeMap::new();
+    for (folder, app) in KINDS.iter().filter(|(folder, _)| folders.is_empty() || folders.contains(folder)) {
+        let mut stack = vec![root.join(folder)];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = fs::read_dir(&dir) else { continue };
+            for entry in entries.filter_map(Result::ok) {
+                if found.len() >= MAX_FILES {
+                    return found;
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let Ok(kind) = entry.file_type() else { continue };
+                let path = entry.path();
+                if kind.is_dir() {
+                    stack.push(path);
+                } else if kind.is_file() && name.ends_with(".md") {
+                    let Ok(meta) = entry.metadata() else { continue };
+                    if meta.len() > MAX_FILE {
+                        continue;
+                    }
+                    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
+                    let Ok(relative) = path.strip_prefix(root) else { continue };
+                    let relative = relative.to_string_lossy().replace('\\', "/");
+                    found.insert(relative, (modified, meta.len() as i64, *app));
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The FTS5 query for the words asked for: any of them, each also as the start of a longer word ("plan" finds
@@ -136,48 +172,12 @@ impl Index {
         Ok(db)
     }
 
-    /// Every Markdown file in the indexed folders, by its path in the workspace, with its time and size. Hidden
-    /// folders (an app's kept versions, `.git`) are not the person's words.
-    fn on_disk(&self) -> BTreeMap<String, (i64, i64, &'static str)> {
-        let mut found = BTreeMap::new();
-        for (folder, app) in KINDS {
-            let mut stack = vec![self.root.join(folder)];
-            while let Some(dir) = stack.pop() {
-                let Ok(entries) = fs::read_dir(&dir) else { continue };
-                for entry in entries.filter_map(Result::ok) {
-                    if found.len() >= MAX_FILES {
-                        return found;
-                    }
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if name.starts_with('.') {
-                        continue;
-                    }
-                    let Ok(kind) = entry.file_type() else { continue };
-                    let path = entry.path();
-                    if kind.is_dir() {
-                        stack.push(path);
-                    } else if kind.is_file() && name.ends_with(".md") {
-                        let Ok(meta) = entry.metadata() else { continue };
-                        if meta.len() > MAX_FILE {
-                            continue;
-                        }
-                        let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
-                        let Ok(relative) = path.strip_prefix(&self.root) else { continue };
-                        let relative = relative.to_string_lossy().replace('\\', "/");
-                        found.insert(relative, (modified, meta.len() as i64, *app));
-                    }
-                }
-            }
-        }
-        found
-    }
-
     /// Brings the index up to date with the files: reads again those that changed and drops those that are gone.
     /// Answers how many files were read again.
     pub fn refresh(&self) -> Res<usize> {
         let _one = REFRESHING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut db = self.open()?;
-        let disk = self.on_disk();
+        let disk = written(&self.root, &[]);
         let known: BTreeMap<String, (i64, i64)> = {
             let mut q = db.prepare("SELECT path, modified, size FROM files").map_err(|e| e.to_string())?;
             let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))).map_err(|e| e.to_string())?;

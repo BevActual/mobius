@@ -1,0 +1,89 @@
+{
+ "version": 1,
+ "name": "Watcher",
+ "look": {
+  "objects": [
+   {
+    "kind": "sphere",
+    "at": [0,0,0.62],
+    "scale": [0.36,0.36,0.5],
+    "material": {
+     "colour": "#3b2f63",
+     "rough": 0.9
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,0.22],
+    "scale": [0.44,0.44,0.22],
+    "material": {
+     "colour": "#33295a",
+     "rough": 0.9
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.3,0.12,0.78],
+    "scale": [0.07,0.07,0.1],
+    "material": {
+     "colour": "#ffe27a",
+     "rough": 0.5,
+     "emit": 6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.3,-0.12,0.78],
+    "scale": [0.07,0.07,0.1],
+    "material": {
+     "colour": "#ffe27a",
+     "rough": 0.5,
+     "emit": 6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cone",
+    "at": [0,0.2,1.13],
+    "scale": [0.07,0.07,0.2],
+    "turn": [-18,0,0],
+    "material": {
+     "colour": "#3b2f63",
+     "rough": 0.9
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cone",
+    "at": [0,-0.2,1.13],
+    "scale": [0.07,0.07,0.2],
+    "turn": [18,0,0],
+    "material": {
+     "colour": "#3b2f63",
+     "rough": 0.9
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "solid": [
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.55],
+    "scale": [0.4,0.4,0.55]
+   }
+  ]
+ },
+ "mind": {
+  "alone": "round",
+  "sees": 5,
+  "then": "calls",
+  "after": "goes_home",
+  "speed": 3.2
+ }
+}

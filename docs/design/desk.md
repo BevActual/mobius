@@ -16,6 +16,10 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   opened, or last used. Mobius fills one place only, Made for you.
 - **Each thing is said once.** What needs you is a row in Needs you and a mark on its card, and nowhere else. A thing in
   a space is on that space's Open, not on the Desk's.
+- **A change waits until it is kept or discarded,** whichever thread made it and wherever that thread is now: its card
+  says Needs you, and its app has Keep and Discard when it is opened (`useWaiting`, mobius/useWaiting.ts). Opening it is
+  not an answer. One that nobody answers stops being said after seven days; a newer thread's change to the same thing
+  takes its place. A card whose app Mobius was in, with nothing left to keep, says Changed until it is looked at.
 - **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it, and on
   the Desk's own Overview the space it is kept in.
   A web page shows its site's icon.
@@ -42,6 +46,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   list under the name. A photo looked at is not the space's until it is changed, pinned or put there, as with a note.
   A thing given another name or moved stays in its spaces.
   An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
+- **A list of tasks is a space's** when it is the space's own list or among the things it holds (`listsOf`): what is due
+  in it is on that space's Desk as well as on the whole one.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
@@ -170,6 +176,32 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 - **A job shared between helpers**, when there is one, shows its parts as the steps, by the names they have on the
   job's page, and what is told goes to the whole job; one part is told or stopped only on that page. Pause all pauses
   whole jobs.
+
+## Over other programs
+
+The Desk can lie over the program you are in, such as a game that fills the screen, without leaving it. Andrew approved
+it on 1 January 2027 ("Yes, build both").
+
+- **It comes only when asked.** Its key (Alt+Home) is held for the whole computer only while a program fills the screen;
+  elsewhere the key is the programs' own (a browser's home page), and the Desk button in the
+  [floating field](floating-mobius.md) opens it. The same key puts it away, as do Esc and a press beside the cards.
+- **What is on it**: Needs you, Today, the first row of widgets and the field. Carry on, Made for you and a row that opens
+  in place stay on the Desk in Mobius: a row that is read first opens there.
+- **Done there, or in Mobius.** A button that does the thing (Allow, Done, a tick) does it and you stay in your program,
+  with Undo. Anything that opens something goes on in Mobius, which comes forward. A question is answered by the floating
+  Mobius, over the same program.
+- **Answered as read.** A press says what its row said. When the row asks for something else by now, nothing is done.
+- **A stray click answers nothing.** The cards come up under a mouse that may be clicking fast in a game. So no card takes
+  a press of the mouse until half a second after it can be seen, and again when another row takes its place; a press
+  beside the cards in that time doesn't put the Desk away either. The keys work at once.
+- **An Undo goes with it.** Put away while an Undo shows, the Desk does not bring it back.
+- **Two windows, and nothing in the program.** One dims the screen; the other holds the page and is cut to its cards, so
+  they are solid, with no shadow and no blur, and nothing is written between them. A program that has the screen to itself
+  (exclusive full screen) is taken out of it by Windows, as by any window that comes over it.
+- **The main window does the work.** It sends plain data while the Desk is open there (`OverFeed.tsx`), the page draws it
+  (`DeskOver.tsx`), and the shell carries both and owns the windows (`crates/mobius-shell/src/desk_over.rs`).
+
+Windows only, so far. In a browser, `?view=desk-over` is its page.
 
 ## Apps without a side bar
 

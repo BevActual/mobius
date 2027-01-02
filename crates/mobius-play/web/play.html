@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Plays a game with WebGPU: inside Mobius, where the Play app hands it a game and changes it while it plays, or as a
+     page of its own with the game in it, which is what Share makes. See play.js; `node web/make.mjs` puts it together. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Play</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d1b2c; color: #fff; font: 500 15px system-ui, sans-serif; overflow: hidden }
+  canvas { display: block; width: 100%; height: 100%; outline: 0; touch-action: none }
+  p { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; pointer-events: none }
+</style>
+<canvas id="play" tabindex="0" aria-label="The game"></canvas>
+<p role="status"></p>
+<!--game-->
+<script type="module" src="play.js"></script>
+</html>

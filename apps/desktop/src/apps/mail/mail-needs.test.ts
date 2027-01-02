@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailDraft, MailMessage } from '@mobius/shared';
-import { asksFirst, foldedOf, sentIn, withAsks } from './mail-needs';
+import { asksFirst, foldedOf, nothingIn, sentIn, withAsks } from './mail-needs';
 import { threads } from './mail-threads';
 
 const mail = (id: string, more: Partial<MailMessage> = {}): MailMessage => ({ id, account: 'a', box: 'inbox', uid: 1, from: { name: id, email: `${id}@example.com` }, to: [], cc: [], subject: id, dateMs: 10, seen: true, flagged: false, preview: '', category: 'primary', attachments: [], messageId: `<${id}>`, ...more });
@@ -24,6 +24,14 @@ describe('what needs an answer', () => {
     expect(withAsks([ana], [ana, shop], [draft('shop')], new Map()).map((m) => m.id)).toEqual(['ana', 'shop']);
     expect(withAsks([ana], [ana, shop], [], new Map()).map((m) => m.id)).toEqual(['ana']);
   });
+});
+
+it('with email sorted as it arrives, what holds nothing to do stands apart, and a move of your own is followed', () => {
+  const sort = (id: string, group: 'reply' | 'later' | 'archive', by: 'here' | 'you', over: Partial<MailMessage> = {}) => mail(id, { sorted: { group, by }, needsReply: group === 'reply', dateMs: 5, ...over });
+  const news = sort('news', 'archive', 'here', { category: 'updates' }), sale = sort('sale', 'archive', 'here'), ask = sort('ask', 'reply', 'you'), fine = sort('fine', 'later', 'here');
+  const all = [news, sale, ask, fine], list = withAsks([sale, ask, fine], all, [], new Map(), nothingIn(all));
+  const got = asksFirst(threads(list), [], new Map([[threads([ask])[0]!.key, 9]]));
+  expect([got.asks, got.rows.map((t) => t.latest.id), got.nothing.map((t) => t.latest.id).sort()]).toEqual([1, ['ask', 'fine'], ['news', 'sale']]);
 });
 
 it('the rest is a row for each split of your own, and for each label with mail that no split took', () => {

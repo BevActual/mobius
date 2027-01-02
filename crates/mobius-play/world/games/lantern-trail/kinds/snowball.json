@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "name": "Snowball",
+ "look": {
+  "objects": [
+   {
+    "kind": "sphere",
+    "at": [0,0,0],
+    "scale": [0.13,0.13,0.13],
+    "material": {
+     "colour": "#f4f7fa",
+     "rough": 0.85
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "nothing",
+  "near": 0.25
+ }
+}

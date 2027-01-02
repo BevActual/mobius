@@ -18,6 +18,7 @@
 //     --only <ids>          these tasks only, comma separated (see tasks.mjs)
 //     --hard                the harder tasks instead (hard-tasks.mjs): is it right, more than is it quick
 //     --long                longer jobs that cross several apps (long-tasks.mjs), each judged part by part
+//     --play                games made and changed by words in Play (play-tasks.mjs); MOBIUS_PLAY names the engine that plays them
 //     --no-checks           Mobius does not look over what it changed (A/B: what the apps' checks are worth)
 //     --extra               also the tasks that need the network
 //     --only-needed-tools   offer each task only its apps' tools (A/B: fewer tools per call)
@@ -43,7 +44,7 @@ const MARK = '.task-speed-data';
 
 function options(argv) {
   const o = { repeat: 1, timeout: 120 };
-  const flags = new Set(['bridge', 'setup', 'extra', 'hard', 'long', 'no-checks', 'only-needed-tools', 'one-chat']);
+  const flags = new Set(['bridge', 'setup', 'extra', 'hard', 'long', 'play', 'no-checks', 'only-needed-tools', 'one-chat']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`what is ${a}?`);
@@ -188,7 +189,7 @@ async function runOnce(app, o, data, task, conversation) {
   await sleep(1500);
   const before = (await app.call('agent', 'history', [conversation])).length;
   const sentAt = Date.now();
-  const sendOptions = { runEverything: true, ...(o['only-needed-tools'] ? { tools: task.apps } : {}) };
+  const sendOptions = { runEverything: true, ...(o['only-needed-tools'] ? { tools: task.apps } : {}), ...(task.play ? { app: 'play' } : {}) };
   const sent = await app.call('agent', 'send', [conversation, task.say, [], sendOptions]);
   if (!sent?.ok) return { ok: false, why: `not sent: ${sent?.error ?? 'no reply'}`, ms: 0 };
   const asks = [];
@@ -248,7 +249,7 @@ async function main() {
     const settings = await app.call('agent', 'getSettings', []);
     if (!settings?.configured) throw new Error('the test copy has no model: run once with --setup and choose one, or give --agent-url or --claude');
     const wanted = o.only ? new Set(o.only.split(',').map((s) => s.trim())) : null;
-    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : o.long ? t.long : o.hard ? t.hard : !t.hard && !t.long && (!t.extra || o.extra)));
+    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : o.play ? t.play : o.long ? t.long : o.hard ? t.hard : !t.hard && !t.long && !t.play && (!t.extra || o.extra)));
     if (!tasks.length) throw new Error('no tasks to run');
     const model = o.model ?? settings.model;
     console.log(`task speed: ${tasks.length} tasks, model ${model}, ${o.bridge ? 'dev bridge' : 'window'}, data ${data}`);

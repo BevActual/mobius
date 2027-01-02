@@ -4,6 +4,7 @@ import { withRecent } from '../paint-doc';
 import { selectAll, clipTo } from '../paint-select';
 import { drawingsOf, rowOf } from '../paint-timeline';
 import { blankCanvas } from '../usePaint';
+import { shiftByHalf } from '../paint-repeat';
 import type { WithFillAndFilters } from './useFillAndFilters';
 
 export function useSelectCommands(w: WithFillAndFilters) {
@@ -62,6 +63,10 @@ export function useSelectCommands(w: WithFillAndFilters) {
       if (lift.current) commitLift();
       const b = s.bounds;
       paint.resizePicture('Crop', b.w, b.h, (g, from) => g.drawImage(from, -b.x, -b.y), (t) => ({ ...t, x: t.x - b.x, y: t.y - b.y }));
+    },
+    half: () => {
+      if (lift.current) commitLift();
+      paint.resizePicture('Shift by half', W, H, (g, from) => shiftByHalf(g, from, { w: W, h: H }));
     },
     nudge: (dx: number, dy: number) => {
       if (layer?.text && !selRef.current && !lift.current) { paint.setTextLayer(layer.id, { ...layer.text, x: layer.text.x + dx, y: layer.text.y + dy }, 'Move text'); return; }

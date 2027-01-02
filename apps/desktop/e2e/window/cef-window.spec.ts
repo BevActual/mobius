@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goTo, launch, mainWindowAgain, resizeWindow, runInPage, startFixture, views, type Fixture, type Launched } from '../harness';
+import { execFileSync } from 'node:child_process';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { goTo, launch, mainWindowAgain, moveWindow, resizeWindow, runInPage, startFixture, views, windowAt, type Fixture, type Launched } from '../harness';
 
 // Mobius's own window drawn by Chromium (docs/design/cef-window.md).
 test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32', 'Chromium draws the window on Windows');
@@ -90,4 +93,44 @@ test('a web page is told the theme chosen, as the interface is', async () => {
   await expect.poll(dark).toBe('true');
   await emulate({});
   await expect.poll(dark).toBe('false');
+});
+
+/** The color of a point of the screen, in pixels, as "r,g,b". */
+const colorAt = (x: number, y: number): string => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
+Add-Type -TypeDefinition @'
+using System;using System.Runtime.InteropServices;
+public static class Screen{
+ [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+ [DllImport("user32.dll")]static extern IntPtr GetDC(IntPtr h);
+ [DllImport("gdi32.dll")]static extern uint GetPixel(IntPtr d,int x,int y);
+ public static string At(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));uint c=GetPixel(GetDC(IntPtr.Zero),x,y);return (c&255)+","+((c>>8)&255)+","+((c>>16)&255);}
+}
+'@
+[Screen]::At(${Math.round(x)}, ${Math.round(y)})`], { encoding: 'utf8' }).trim();
+
+// A page that says nothing of its background lay on Chromium's own dark gray, its black words on it, in every theme
+// (the PC check, 1 January 2027). Seen on the screen, as the page's own picture leaves out what is behind it. The gray
+// is there when Windows is dark: CI's is light, so Chromium is told that it is dark. What a page gives: page-scripts.spec.ts.
+test('a page with no background of its own is drawn on white, also in the dark', async () => {
+  const plain = http.createServer((_, res) => { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>Plain</title><p>Black words on nothing.</p>'); });
+  await new Promise<void>((ready) => plain.listen(0, '127.0.0.1', ready));
+  try {
+    mobius = await launch(`http://127.0.0.1:${(plain.address() as AddressInfo).port}/`, { env: { MOBIUS_HIDE_WINDOW: '0', MOBIUS_CEF_SWITCHES: 'force-dark-mode' } });
+    const { shell, app } = mobius;
+    await resizeWindow(app, 900, 660);
+    await moveWindow(app, 20, 20);
+    for (const theme of ['dark', 'light']) {
+      await shell.evaluate(async (theme) => {
+        await (window as unknown as { mobius: { appearance: { set(change: object): Promise<unknown> } } }).mobius.appearance.set({ theme });
+      }, theme);
+      await expect.poll(async () => {
+        const tab = (await views(app)).find((v) => v.visible);
+        if (!tab) return 'no page';
+        const at = await windowAt(app), scale = await shell.evaluate(() => window.devicePixelRatio), b = tab.bounds;
+        return colorAt(at.x + (b.x + b.width / 2) * scale, at.y + (b.y + b.height / 2) * scale);
+      }, { message: `on the screen, in the ${theme} theme`, timeout: 20_000 }).toBe('255,255,255');
+    }
+  } finally {
+    plain.close();
+  }
 });

@@ -48,6 +48,17 @@ jobs:
       # On Windows as it is shipped, so that Bevy is built once for the tests and the program.
       - name: Test, playing Lantern Island to its end
         run: cargo test --locked --workspace ${{ runner.os == 'Windows' && '--release' || '' }}
+      # As Mobius shows it and as a shared page has it.
+      - name: Build the page
+        if: runner.os == 'Linux'
+        run: node web/make.mjs target/page --install
+      - name: Keep the page
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobius-play-page
+          path: crates/mobius-play/target/page
+          retention-days: 7
       - name: Build the program
         if: runner.os == 'Windows'
         run: cargo build --locked --release

@@ -32,7 +32,7 @@ export function WatchOffer({ conversation, asked }: { conversation: string; aske
       <h3>{w.then ? 'When this happens' : 'I’ll tell you when this happens'}</h3>
       <div className="watch-what"><WatchIcon app={w.app} /><span><b>{w.title}</b>{where && <small>{where}</small>}</span></div>
       {w.trouble ? <p className="watch-saw" data-trouble>{w.trouble.said}</p>
-        : w.saw && !(w.then && w.steps?.length) && <p className="watch-saw"><Tick /><span>{w.already ? <><b>It is so already: {w.saw}.</b> You’d be told the next time.</> : <><b>{Date.now() - w.lookedMs < 180_000 ? 'Looked just now:' : 'At the last look:'}</b> {w.saw}</>}</span></p>}
+        : w.saw && !(w.then && w.steps?.length) && <p className="watch-saw"><Tick /><span>{w.already && w.state === 'told' ? <><b>It is so now: {w.saw}.</b> You were told.</> : w.already ? <><b>It is so already: {w.saw}.</b> You’d be told the next time.</> : <><b>{Date.now() - w.lookedMs < 180_000 ? 'Looked just now:' : 'At the last look:'}</b> {w.saw}</>}</span></p>}
       {w.then && <>
         <h3>I’ll get this ready</h3>
         <ol className="watch-steps">{(w.steps?.length ? w.steps : [w.then]).map((s, i) => <li key={i}>{s}</li>)}</ol>

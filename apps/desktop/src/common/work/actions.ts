@@ -1,4 +1,5 @@
 import type { HubTarget } from './search-hub';
+import { titleAt } from './titles';
 import { dayLabel } from '../time/dates';
 import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from '../../apps/database/db-view';
@@ -74,7 +75,10 @@ export function describeAction(name: string, args: unknown): string | null {
     if (/^skills\/.+\/SKILL\.md$/i.test(clean)) return `the skill ${quote(clean.slice('skills/'.length, -'/SKILL.md'.length))}`;
     const t = clean.includes('/') ? thingOf(clean) : null;
     // One of these is a folder of files, and what a file in it is depends on its name.
-    if (t && !['sheets', 'database', 'photo', 'video', 'recorder', 'code', 'skills', 'wiki'].includes(t.app)) return `the ${t.one} ${quote(nameIn(t, clean).replace('/', ' › '))}`;
+    if (t && !['sheets', 'database', 'photo', 'video', 'recorder', 'code', 'skills', 'wiki'].includes(t.app)) {
+      const name = nameIn(t, clean), title = titleAt(clean);
+      return `the ${t.one} ${quote((title ? [...name.split('/').slice(0, -1), title].join('/') : name).replace('/', ' › '))}`;
+    }
     if (clean.startsWith('photos/') && /\.edits\.json$/i.test(clean)) return `the edits of the photo ${quote(clean.slice('photos/'.length).replace(/\.edits\.json$/i, '').replace('/', ' › '))}`;
     if (clean.startsWith('video/') && clean.endsWith('/cut.json')) return `the cut of the video ${quote(clean.slice('video/'.length, -'/cut.json'.length))}`;
     if (clean.startsWith('code/')) { const [project, ...rest] = clean.slice('code/'.length).split('/'); return rest.length ? `${quote(rest.join('/'))} in the project ${quote(project ?? '')}` : `the project ${quote(project ?? '')}`; }
@@ -167,6 +171,9 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'ways.compare': return 'compare the two ways';
     case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
+    case 'play.start': return s('path') ? `start the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'start a game';
+    case 'play.check': return s('path') ? `check the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a game';
+    case 'play.try': return s('path') ? `play the game ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))} to see that it can be won` : 'play a game to see that it can be won';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
     case 'circuit.run': return s('path') ? `try out the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'try out a circuit';
     case 'circuit.case': return s('path') ? `make a case for ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'make a case for a board';
@@ -289,11 +296,12 @@ export function toolTarget(name: string, args: unknown): HubTarget | null {
   const s = (key: string): string => (typeof a[key] === 'string' ? (a[key] as string).trim() : '');
   if (name === 'tasks.add' || name === 'tasks.update' || name === 'tasks.list') return s('list') || name === 'tasks.add' ? { app: 'tasks', list: s('list') || 'Inbox' } : null;
   if (name === 'sheets.write' || name === 'sheets.read' || name === 'sheets.analyze' || name === 'sheets.chart') return s('workbook') ? { app: 'sheets', workbook: s('workbook'), sheet: s('sheet') || 'Sheet 1' } : null;
+  if (name.startsWith('db.')) { const database = s('database').replace(/\.sqlite$/i, ''); return database ? { app: 'database', name: database } : null; }
   // An event Mobius added or moved opens the calendar at its day.
   if (name === 'calendar.add' || name === 'calendar.update' || name === 'calendar.suggest') { const day = /^\d{4}-\d{2}-\d{2}/.exec(s('start'))?.[0]; return day ? { app: 'calendar', date: day } : { app: 'calendar' }; }
   if (name === 'files.write' || name === 'files.edit' || name === 'files.read') {
     const path = s('path').replace(/\\/g, '/');
-    const title = (path.split('/').pop() ?? path).replace(/\.md$/i, '');
+    const title = titleAt(path) ?? (path.split('/').pop() ?? path).replace(/\.md$/i, '');
     for (const app of ['notes', 'docs', 'slides'] as const) if (path.startsWith(`${app}/`) && path.endsWith('.md')) return { app, path: path.slice(app.length + 1), title };
   }
   return null;
@@ -325,7 +333,7 @@ export function changeTarget(path: string): HubTarget | null {
   // A page's comments open the page they are on.
   const p = raw.replace(/^(notes|docs|slides|research|reading)\/\.comments\/(.+)\.json$/i, '$1/$2.md');
   const rest = (prefix: string) => p.slice(prefix.length);
-  const titled = (prefix: string, ext: RegExp) => { const r = rest(prefix); return { path: r, title: (r.split('/').pop() ?? r).replace(ext, '') }; };
+  const titled = (prefix: string, ext: RegExp) => { const r = rest(prefix); return { path: r, title: titleAt(p) ?? (r.split('/').pop() ?? r).replace(ext, '') }; };
   if (p.startsWith('notes/')) return { app: 'notes', ...titled('notes/', /\.md$/i) };
   if (p.startsWith('docs/')) return { app: 'docs', ...titled('docs/', /\.md$/i) };
   if (p.startsWith('slides/')) return { app: 'slides', ...titled('slides/', /\.md$/i) };
@@ -336,6 +344,8 @@ export function changeTarget(path: string): HubTarget | null {
   if (p.startsWith('boards/')) return { app: 'board', ...titled('boards/', /\.json$/i) };
   if (p.startsWith('publish/')) return { app: 'publish', ...titled('publish/', /\.json$/i) };
   if (p.startsWith('motion/')) return { app: 'motion', ...titled('motion/', /\.json$/i) };
+  const game = /^play\/([^/]+\/[^/]+?)(?:\.json$| files\/)/i.exec(p);
+  if (game) return { app: 'play', path: `${game[1]}.json`, title: game[1]!.split('/')[1]! };
   if (p.startsWith('research/')) return { app: 'research', ...titled('research/', /\.md$/i) };
   if (p.startsWith('reading/')) return { app: 'reader', ...titled('reading/', /\.md$/i) };
   if (p.startsWith('studio/')) return { app: 'studio', ...titled('studio/', /\.json$/i) };

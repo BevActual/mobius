@@ -80,6 +80,22 @@ The picture is the window. What is needed to paint lies over it on glass, and no
 - **Beside the open thread** Paint keeps to the room the thread leaves, also where the thread slides over the page (under
   1100 px wide), and the layers' column takes its room from the picture while there are 640 px for both.
 
+## Pictures that repeat
+
+For the ground and the walls of a game, wallpaper and cloth: copies laid side by side show no seam (`paint-repeat.ts`).
+
+- **Repeat at the edges**, in **Guides**, is remembered for each picture on this computer, by its name; it is not in the
+  file, which is an ordinary picture either way.
+- **The brush and the eraser** go over the edges. A dab over an edge is laid again at the other side with the same width,
+  turn and scatter. Oil, watercolor and charcoal are worked out on a picture with no edges (`MediaStroke`, `repeats`),
+  and their paper is fitted a whole number of times into it, so the grain has no seam either.
+- **The copies** round the picture are one fill with it, not pictures side by side, which would show faint lines that are
+  not there. A dashed line says where the picture ends.
+- **Shift by half**, in **Image**, moves everything by half its size round the edges, so a seam lies in the middle, where
+  any tool can mend it. Text becomes pixels, as it may be cut in two. Shifting again puts an even-sized picture back.
+- **What stays inside**: the other tools (smudge, clone, heal, liquify, fill, gradient), selections, and a layer's
+  shadow and outline. A line over the edges is not kept as a line for in-between drawings.
+
 ## What it shares with Photo
 
 | Photo already has | Paint uses it for |

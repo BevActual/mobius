@@ -32,6 +32,6 @@ export function LiveWindow() {
   }, []);
   if (!view) return null;
   if (view.rest) return <LiveMarkFace view={view} act={(action) => void window.mobius?.liveBar?.act(action)} />;
-  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} mark={{ action: 'card', title: 'Show the conversation here' }}
+  return <LiveBarFace view={view} act={(action, ask, pick) => void window.mobius?.liveBar?.act(action, ask, pick)} mark={{ action: 'card', title: 'Show the conversation here' }}
     onSize={(width, height) => void window.mobius?.liveBar?.fit?.(width, height, !!asking.current)} />;
 }

@@ -178,6 +178,10 @@ pub struct ConversationInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub why: Option<String>,
+    /// The person took over its task: it is still "working", but does nothing until they hand back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub theirs: bool,
 }
 
 /// What a conversation is doing right now.
@@ -193,6 +197,11 @@ pub enum Activity {
 }
 
 const MAX_TITLE_CHARS: usize = 60;
+
+/// A message as the person sent it, without what Mobius put with it for the model: it goes back in the box to edit.
+fn as_sent(text: &str) -> String {
+    text.split(crate::engine::READS_OPEN).next().unwrap_or_default().to_owned()
+}
 
 fn title_of(messages: &[Message]) -> String {
     let first = messages.iter().find_map(|m| match m {
@@ -615,7 +624,7 @@ impl Host {
                     Some(q) if messages == 0 => q.asked.trim().lines().next().map_or(title, |line| short(line.trim())),
                     _ => title,
                 };
-                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|q| q.asked.clone()), why: self.failed.get(id).map(|q| q.why.clone()) }
+                ConversationInfo { id: id.clone(), title, updated_ms: self.updated.get(id).copied().unwrap_or_else(|| (self.clock)()), messages, activity: self.activity(id), waiting: self.waiting(id).len(), retry: self.failed.get(id).map(|q| q.asked.clone()), why: self.failed.get(id).map(|q| q.why.clone()), theirs: self.active.values().any(|a| a.theirs && a.conversation == *id) }
             })
             .collect();
         list.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
@@ -651,7 +660,7 @@ impl Host {
                 self.histories.remove(conversation);
                 self.updated.remove(conversation);
             }
-            return Ok(question.asked);
+            return Ok(as_sent(&question.asked));
         }
         self.hold(conversation)?;
         let history = self.histories.get_mut(conversation).ok_or(HostError::NothingToRewind)?;
@@ -685,7 +694,7 @@ impl Host {
                 }
             }
         }
-        Ok(text)
+        Ok(as_sent(&text))
     }
 
     /// Forget a conversation, here and in storage. Not while it is working.

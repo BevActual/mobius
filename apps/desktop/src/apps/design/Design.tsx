@@ -12,7 +12,7 @@ import type { Guest } from '../../common/people/guest-pages';
 import { WhyThis, ReviewActions } from '../../review/ReviewBar';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { gridBoxes, distances, unturn, HANDLES, rulerStep } from './design-view';
-import { pieces } from './design-text';
+import { pieces, typeWords } from './design-text';
 import { outlined, movePathPoint, segsD, pointSegs, type PathPoint, placedSegs, shapeSegs, type BoolOp, boundsOf } from './design-path';
 import { Present } from './design-present';
 import { SiteStage } from './DesignSite';
@@ -20,7 +20,7 @@ import { DesignHistory } from './design-history';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { findText, replaceAllText } from './design-find';
 import { CommentPins, freshCommentId } from './design-comments';
-import { Icon, ICON, CULL_FROM, effectCss, KIND, findNode, strokeStyle, placedPoints, type Tool } from './canvas/parts';
+import { Icon, ICON, CULL_FROM, effectCss, KIND, findNode, fitWords, strokeStyle, placedPoints, type Tool } from './canvas/parts';
 import './design.css';
 import { useDesignState } from './canvas/useDesignState';
 import { useDesignFile } from './canvas/useDesignFile';
@@ -160,17 +160,19 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const noFrames = doc.frames.length === 0;
   /** The frame that is handed off or exported: the picked one, and with the Desk on also the one a picked layer is in. */
   const outOf = oneFrame ? one : at?.frame.id ?? null;
+  /** A press takes the tool in hand, to click or drag where it goes; pressed again, it puts one in the middle (so no mouse is needed). */
+  const take = (t: Exclude<Tool, 'move' | 'pen' | 'comment'>) => (tool === t ? add(t) : setTool(t));
   const hands: BarTool[] = [
     { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },
-    { label: 'Frame', title: 'Frame (F): click to add one, or press F and drag on the canvas', icon: <Icon d={ICON.frame} />, pressed: tool === 'frame', run: () => add('frame') },
+    { label: 'Frame', title: 'Frame (F): then click or drag on the canvas', icon: <Icon d={ICON.frame} />, pressed: tool === 'frame', run: () => take('frame') },
     { label: 'Pen', title: 'Pen (P): click to add points, drag for curves', icon: <Icon d={ICON.pen} />, pressed: tool === 'pen', disabled: noFrames, run: () => setTool('pen') },
-    { label: 'Text', title: 'Text (T): click to add one, or press T and drag', icon: <Icon d={ICON.text} />, pressed: tool === 'text', disabled: noFrames, run: () => add('text') },
+    { label: 'Text', title: 'Text (T): then click or drag on a frame', icon: <Icon d={ICON.text} />, pressed: tool === 'text', disabled: noFrames, run: () => take('text') },
     { label: 'Image', title: 'Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() },
     { label: 'Comment', title: 'Comment (C): click where it should go', icon: <Icon d={ICON.comment} />, pressed: tool === 'comment', run: () => setTool(tool === 'comment' ? 'move' : 'comment') },
   ];
-  const shapes: (MenuEntry & { label: string })[] = ([['rect', 'Rectangle', 'R'], ['ellipse', 'Ellipse', 'O'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line', 'L']] as const).map(([id, label, keys]) => ({ label, icon: <Icon d={ICON[id]} />, disabled: noFrames, checked: tool === id, ...(keys ? { keys } : {}), run: () => (id === 'polygon' || id === 'star' ? setTool(id) : add(id)) }));
+  const shapes: (MenuEntry & { label: string })[] = ([['rect', 'Rectangle', 'R'], ['ellipse', 'Ellipse', 'O'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line', 'L']] as const).map(([id, label, keys]) => ({ label, icon: <Icon d={ICON[id]} />, disabled: noFrames, checked: tool === id, ...(keys ? { keys } : {}), run: () => take(id) }));
   const hand = (label: string): BarTool => hands.find((t) => t.label === label)!;
-  const shape = (label: string): BarTool => { const e = shapes.find((x) => x.label === label)!; return { label, title: `${label} (${e.keys}): click to add one, or press ${e.keys} and drag`, icon: e.icon, pressed: !!e.checked, disabled: noFrames, run: e.run }; };
+  const shape = (label: string): BarTool => { const e = shapes.find((x) => x.label === label)!; return { label, title: `${label} (${e.keys}): then click or drag on a frame`, icon: e.icon, pressed: !!e.checked, disabled: noFrames, run: e.run }; };
   const newPage: MenuEntry = { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } };
   const picture: MenuEntry = { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() };
   const component: MenuEntry = { label: 'React component…', separated: true, run: () => reactFile.current?.click() };
@@ -228,7 +230,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
           {notice && tool === 'move' && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
           {tool === 'pen' && <span className="design-tool-hint" role="status">{pen ? 'Click to add points, drag for a curve · click the first point to close · Enter to finish' : 'Click on a frame to start a path, drag for a curve'}</span>}
           {tool === 'comment' && !commentDraft && <span className="design-tool-hint" role="status">Click where the comment should go · Esc to stop</span>}
-          {tool !== 'move' && tool !== 'pen' && tool !== 'comment' && <span className="design-tool-hint" role="status">Drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
+          {tool !== 'move' && tool !== 'pen' && tool !== 'comment' && <span className="design-tool-hint" role="status">Click or drag on {tool === 'frame' ? 'the canvas' : 'a frame'} to draw {TOOL_NAME[tool]} · Esc to stop</span>}
           <div className="design-world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }}>
             {shownFrames.map((f) => {
               const p = live(f);
@@ -265,7 +267,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
                       ];
                     })}
                     {editingNode?.node && editingNode.frame.id === f.id && (
-                      <TextOnCanvas key={editingNode.node.id} node={editingNode.node} style={nodeStyle(editingNode.node)} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const n = findNode(d, id)?.node; if (n) n.text = text; }); }} />
+                      <TextOnCanvas key={editingNode.node.id} node={editingNode.node} styleOf={(text) => { const n = { ...editingNode.node! }; typeWords(n, f, text, (x) => fitWords(x, fd)); return nodeStyle(n, fd); }} onDone={(text) => { const id = editing; setEditing(null); if (text !== null && id) change((d) => { const a = findNode(d, id); if (a?.node) typeWords(a.node, a.frame, text, (x) => fitWords(x, d)); }); }} />
                     )}
                   </div>
                   {f.strokeWidth > 0 && f.stroke !== 'transparent' && <div className="design-frame-stroke" aria-hidden="true" style={{ borderRadius: f.radius, ...strokeStyle(f, fd) }} />}
@@ -548,8 +550,11 @@ function handleShown(h: string, w: number, height: number): boolean {
 }
 
 /** Text typed straight on the canvas (double-click a text layer, or Enter): Escape or a click away keeps it. */
-function TextOnCanvas({ node, style, onDone }: { node: DesignNode; style: CSSProperties; onDone: (text: string | null) => void }) {
+function TextOnCanvas({ node, styleOf, onDone }: { node: DesignNode; /** How it is drawn with these words in it, its box included. */ styleOf: (text: string) => CSSProperties; onDone: (text: string | null) => void }) {
   const [text, setText] = useState(node.text);
+  const style = styleOf(text);
+  // Room for the cursor after the last letter, so the words do not slide under it.
+  const room = node.autoSize && node.align === 'left' ? 4 : 0;
   const done = useRef(false);
   const finish = (value: string | null) => { if (done.current) return; done.current = true; onDone(value); };
   return (
@@ -558,7 +563,7 @@ function TextOnCanvas({ node, style, onDone }: { node: DesignNode; style: CSSPro
       aria-label={`Text of ${node.name}`}
       autoFocus
       value={text}
-      style={{ ...style, background: 'transparent', minHeight: style.height }}
+      style={{ ...style, background: 'transparent', width: Number(style.width) + room, minWidth: 8, minHeight: style.height }}
       onFocus={(e) => e.target.select()}
       onPointerDown={(e) => e.stopPropagation()}
       onChange={(e) => setText(e.target.value)}

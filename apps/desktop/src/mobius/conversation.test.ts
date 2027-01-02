@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rememberTitles } from '../common/work/titles';
 import type { AgentEvent, Message } from '@mobius/shared';
 import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, listOrder, replySources, proposedPlan, ranSince, reduce, type ConversationState, unansweredIn } from './conversation';
 
@@ -512,6 +513,19 @@ describe('reads in a row fold into one line', () => {
     expect(readsSummary([{ name: 'browser.read' }])).toBe('Read Browser');
     expect(isReadTool('mail.search')).toBe(true);
     expect(isReadTool('tasks.add')).toBe(false);
+  });
+});
+
+describe('a read that only found its page on the next try', () => {
+  const read = (id: string, path: string, status: 'done' | 'failed') => ({ kind: 'tool', id, callId: id, name: 'files.read', args: { path }, status }) as const;
+  it('is not a failure, once the page with that title was read', async () => {
+    const { foundAfter } = await import('./conversation');
+    rememberTitles('docs', [{ pages: [{ path: 'Work/Untitled.md', title: 'Round 1 plan' }] }]);
+    const missed = read('a', 'docs/Work/Round 1 plan.md', 'failed');
+    expect([...foundAfter([missed, read('b', 'docs/Work/Untitled.md', 'done')])]).toEqual(['a']);
+    expect([...foundAfter([missed, read('b', 'docs/Work/Budget.md', 'done')])]).toEqual([]);
+    expect([...foundAfter([missed, { kind: 'user', id: 'u', text: 'Again' }, read('b', 'docs/Work/Untitled.md', 'done')])]).toEqual([]);
+    rememberTitles('docs', []);
   });
 });
 

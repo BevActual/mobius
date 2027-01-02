@@ -499,7 +499,9 @@ mod chromium {
                     callback.cancel();
                     return 1;
                 }
-                let menu = mobius_browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), items };
+                // Words picked in a field of the page are the field's: the page's own selection does not have them.
+                let selected = params.is_editable() == 0 && !CefString::from(&params.selection_text()).to_string().trim().is_empty();
+                let menu = mobius_browser::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), selected, items };
                 bridge.page_menu(menu, Box::new(move |command| {
                     post_to_ui(move || match command {
                         Some(command) => callback.cont(command, EventFlags::default()),
@@ -633,6 +635,8 @@ mod chromium {
                 if !speaks_for_tab(&self.shared, browser.as_deref()) {
                     return;
                 }
+                // CEF draws the page see-through over a window of its own, whatever color it is asked for.
+                frame.execute_java_script(Some(&CefString::from(mobius_browser::page_actions::canvas_script().as_str())), None, 0);
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
                     if let Some(b) = shared.links.tabs() {

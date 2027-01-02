@@ -51,14 +51,14 @@ export function ThingCard({ thing, w, open, small, stopped, mark, children }: { 
     return (
       <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
         <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} part={stop?.part} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
-        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop.words}>{stop.words}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
+        <span className="dk-two" data-opens onClick={open}><b title={thing.label}>{thing.label || where}</b>{stop ? <span className="dk-stop" title={stop.words}>{stop.words}</span> : (thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
       </div>
     );
   }
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} part={stop?.part} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
-      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
+      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label} data-opens onClick={open}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
       {stop && <p className="dk-stop" title={stop.words}>{stop.words}</p>}
     </div>
   );
@@ -91,7 +91,7 @@ export function DeskOverview({ w, space, needs, carry, made, kept, add, open, on
 
   const showing = (e: { calendar: string }) => !calendar.hidden.has(e.calendar);
   const events = space ? [] : restOfToday(calendar.events.filter(showing), now).filter((e) => !needs.invited.has(`invite:${e.id}:${e.start}`));
-  const coming = space && spaceInfo ? comingUp(spaceInfo, tasks.all[spaceInfo.list ?? ''] ?? [], ahead.filter(showing), now) : [];
+  const coming = space && spaceInfo ? comingUp(spaceInfo, tasks.all, ahead.filter(showing), now) : [];
   const day = [
     ...events.map((e) => (
       <li key={`${e.id}:${e.start}`}><button type="button" className="dk-time" onClick={() => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })}>

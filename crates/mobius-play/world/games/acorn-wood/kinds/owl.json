@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "name": "Owl",
+ "look": {
+  "drawn": {
+   "wide": 1.2,
+   "high": 1.4,
+   "moves": {
+    "stand": {
+     "picture": "pictures/owl.png"
+    }
+   }
+  }
+ },
+ "body": {
+  "near": 0.9
+ }
+}

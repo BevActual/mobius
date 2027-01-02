@@ -63,6 +63,7 @@ impl Bridge {
     /// space's or no space's.
     pub(super) fn turn_way_now(&self, conversation: &str) {
         let way = self.showing().filter(|w| self.projects.project_of(conversation).is_none_or(|p| p == w.space));
+        lock(&self.given_ways).remove(conversation);
         let mut turns = lock(&self.turn_ways);
         match way {
             Some(w) => { turns.insert(conversation.to_owned(), w.id); }
@@ -70,11 +71,40 @@ impl Bridge {
         }
     }
 
+    /// "Try it another way…": the way is made before the turn begins, named from the person's words.
+    pub(super) fn give_way(&self, conversation: &str, text: &str) -> Result<Way, String> {
+        let space = self.projects.project_of(conversation).ok_or("This thread is not in a space, so nothing was sent. Open a space's Desk and try it another way from there.")?;
+        let open = self.ways.open_in(&space);
+        if open.len() >= 2 {
+            return Err("Two other ways are being tried in this space already, so nothing was sent. Keep one or leave one on its Desk first.".into());
+        }
+        let name = crate::spaces::ways_tools::name_from(text, &open.iter().flat_map(|w| [w.name.as_str(), w.other.as_str()]).collect::<Vec<_>>());
+        let way = self.make_way(&json!({ "name": name }), conversation)?;
+        lock(&self.given_ways).insert(conversation.to_owned(), way.id.clone());
+        Ok(way)
+    }
+
+    /// The same, where the message was not taken after all.
+    pub(super) fn take_way_back(&self, conversation: &str, way: &Way) {
+        lock(&self.given_ways).remove(conversation);
+        lock(&self.turn_ways).remove(conversation);
+        self.stop_showing(&way.id);
+        if let Err(error) = self.ways.remove(&way.id) {
+            eprintln!("[ways] {error}");
+        }
+        self.ways_changed(&way.space, None);
+    }
+
     /// Added to a turn's instructions: how to try another way in a space, or that this turn is in one.
     pub(super) fn way_note(&self, conversation: &str) -> Option<String> {
         if let Some(way) = self.way_of_turn(conversation) {
+            let given = if lock(&self.given_ways).get(conversation) == Some(&way.id) {
+                " It was made just now from what they ask, so make the changes it asks for in the copy: nothing real can change, and there is no need to ask first whether to go ahead. Its name comes from their words; when a shorter one reads better (\"In March\"), call ways.start with that name first."
+            } else {
+                ""
+            };
             return Some(format!(
-                "The person is trying this project another way, called \"{}\", beside \"{}\", which is the real one. In this thread files.read, files.write, files.edit, design.edit and the sheets, tasks and calendar tools work on \"{}\"'s own copy of its {COVERED}, at their usual paths. mail.draft writes an email that goes in Drafts only if this way is kept: write one to whoever outside would have to agree. Nothing real changes, and tools that would change anything else are turned down. When you have changed something, call ways.compare with the facts that decide between the two. To try something else beside both, call ways.start again: two ways can be tried at once. The person keeps one of them on the space's Home.",
+                "The person is trying this project another way, called \"{}\", beside \"{}\", which is the real one. In this thread files.read, files.write, files.edit, design.edit and the sheets, tasks and calendar tools work on \"{}\"'s own copy of its {COVERED}, at their usual paths. mail.draft writes an email that goes in Drafts only if this way is kept: write one to whoever outside would have to agree. Nothing real changes, and tools that would change anything else are turned down. When you have changed something, call ways.compare with the facts that decide between the two. To try something else beside both, call ways.start again: two ways can be tried at once. The person keeps one of them on the space's Home.{given}",
                 way.name, way.other, way.name
             ));
         }
@@ -527,6 +557,25 @@ impl Bridge {
     }
 
     fn start_way(&self, args: &Value, conversation: &str) -> Result<Value, String> {
+        let given = lock(&self.given_ways).get(conversation).cloned().and_then(|id| self.ways.get(&id));
+        if let Some(way) = given.filter(|w| w.state == State::Open) {
+            let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("").trim();
+            let named = text("from").is_empty() || text("from").eq_ignore_ascii_case(&way.name);
+            if named {
+                let way = self.ways.rename(&way.id, text("name"), text("other"))?;
+                lock(&self.given_ways).remove(conversation);
+                self.ways_changed(&way.space, None);
+                return Ok(self.way_said(&way));
+            }
+            // Built on another way instead: the one given goes, unless something was changed in it.
+            if self.ways.differences(&way.id, &self.calendar).is_ok_and(|rows| rows.is_empty()) {
+                self.take_way_back(conversation, &way);
+            }
+        }
+        self.make_way(args, conversation).map(|way| self.way_said(&way))
+    }
+
+    fn make_way(&self, args: &Value, conversation: &str) -> Result<Way, String> {
         let space = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)).ok_or("This thread is not in a space. Another way can be tried in a space only: the person chooses one at the left, or makes one, and asks there.")?;
         let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("");
         let mut things: Vec<String> = space.items.iter().filter_map(|i| thing_held(&i.app, &i.reference)).collect();
@@ -535,11 +584,16 @@ impl Bridge {
         let way = self.ways.start(&space.id, text("name"), text("other"), Some(text("from")), &things, u64::try_from(now_ms()).unwrap_or(0))?;
         lock(&self.turn_ways).insert(conversation.to_owned(), way.id.clone());
         self.ways_changed(&space.id, Some(&way.id));
+        Ok(way)
+    }
+
+    /// What Mobius is told of the way it now works in.
+    fn way_said(&self, way: &Way) -> Value {
         let holds = if way.things.is_empty() { "The space holds nothing that can be copied yet, so it starts empty; what you write is made there.".to_owned() } else { format!("It holds: {}.", way.things.iter().cloned().collect::<Vec<_>>().join(", ")) };
         // Seen in one table, so they are named the same way.
-        let facts: Vec<String> = self.ways.open_in(&space.id).into_iter().filter(|w| w.id != way.id).flat_map(|w| w.facts).map(|f| f.name).collect();
+        let facts: Vec<String> = self.ways.open_in(&way.space).into_iter().filter(|w| w.id != way.id).flat_map(|w| w.facts).map(|f| f.name).collect();
         let same = if facts.is_empty() { String::new() } else { format!(" Give it the facts the other way has, by the same names: {}.", facts.join(", ")) };
-        Ok(Value::String(format!("Trying \"{}\" beside \"{}\". {holds} Change what the idea touches with files.edit, files.write, design.edit, sheets.write, tasks.update and tasks.add at those paths, and calendar.update and calendar.add for its events: they change this way only. Then call ways.compare.{same}", way.name, way.other)))
+        Value::String(format!("Trying \"{}\" beside \"{}\". {holds} Change what the idea touches with files.edit, files.write, design.edit, sheets.write, tasks.update and tasks.add at those paths, and calendar.update and calendar.add for its events: they change this way only. Then call ways.compare.{same}", way.name, way.other))
     }
 
     fn say_facts(&self, way: &Way, args: &Value) -> Result<Value, String> {

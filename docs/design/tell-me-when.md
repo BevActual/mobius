@@ -24,8 +24,10 @@ It is in the host and not in `mobius-center`, as it knows the apps by name.
 - **Never early.** The first look sets where things stand and tells nothing. What came while the card waited is told once
   it is on.
 - **Once.** What is about being so (a price, a cell, a balance) has to stop being so before it is told again. What comes
-  one by one (mail, files, rows, charges) is told by its own id. A watch that went on after a pause tells what became so
-  meanwhile and still is, and not what came and went.
+  one by one (mail, files, rows, charges) is told by its own id.
+- **A pause is quiet.** What came one by one during it is not told afterwards, even where it is still there: the watch goes
+  on from how things stand then. What is about being so is told if it became so meanwhile and still is, and not if it came
+  and went.
 - **Never another number.** A price is the shop's own label first, else the one found after the same words as before. When
   it can't be found again, that is said; another price on the page is never taken for it.
 - **Blind is said once.** At once when it won't mend by itself (a sign-in, a folder gone), after a day of misses when it may

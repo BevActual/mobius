@@ -5,7 +5,7 @@ import { feeds as readerFeeds } from '../apps/browser/reader/ReaderFeeds';
 import { openOnChanges } from './open-on-changes';
 import { toolTarget } from '../common/work/actions';
 import { opened as workOpened } from './work-tabs';
-import { sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
+import { placeIn, sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
 import { type Beside, besideUrlOk, BESIDE_EVENT } from '../common/between/beside';
 import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../common/work/search-hub';
 import { type LauncherAbout, selectionNow } from '../launcher/launcher-ask';
@@ -29,7 +29,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, books, health, lab, maps, formsList, decks, faces, pdfs, databases, reading,
+    publish, motion, cad, scenes, homes, circuits, games, nbooks, books, health, lab, maps, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, paint, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
@@ -76,11 +76,14 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     queueMicrotask(() => opener.current?.focus?.());
   }, []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
-  /** A web page in the browser: the tab it is already open in, or a new one. */
+  /** A web page in the browser: the tab it is already open in, at the place the link names, or a new one. */
   const showPage = (url: string) => {
     openApp('browser');
     const tab = browser.tabs.find((t) => sameUrl(t.url, url));
-    if (tab) window.mobius.browser.activate(tab.id); else void window.mobius.browser.open(url);
+    if (!tab) { void window.mobius.browser.open(url); return; }
+    window.mobius.browser.activate(tab.id);
+    const place = placeIn(tab.url, url);
+    if (place) void window.mobius.browser.navigate(tab.id, place);
   };
   // A web link clicked in an app (Notes): shown in its tab, or a new one; in the background with Ctrl.
   const showPageNow = useRef(showPage);
@@ -179,6 +182,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
     else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
     else if (target.app === 'scene') { openApp('scene'); void scenes.open(target.path, target.title); }
+    else if (target.app === 'play') { openApp('play'); void games.open(target.path, target.title); }
     else if (target.app === 'circuits') { openApp('circuits'); void circuits.open(target.path, target.title); }
     else if (target.app === 'rooms') { openApp('rooms'); void homes.open(target.path, target.title); }
     else if (target.app === 'notebook') { openApp('notebook'); void nbooks.open(target.path, target.title); }

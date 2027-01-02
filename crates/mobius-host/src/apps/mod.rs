@@ -23,6 +23,7 @@ pub mod notes;
 pub mod paint;
 pub mod passwords;
 pub mod photo;
+pub mod play;
 pub mod rooms;
 pub mod sheets;
 pub mod store;
@@ -54,6 +55,7 @@ type Check = fn(&Changed) -> Option<String>;
 fn check_of(tool: &str) -> Option<Check> {
     match tool {
         circuits::circuit_tools::CHECK => Some(|c| circuits::circuit_tools::after_change(c.before, c.now)),
+        play::CHECK => Some(play::after_change),
         cad::cad_tools::CHECK => Some(cad::cad_tools::after_change),
         three_d::scene_tools::CHECK => Some(three_d::scene_tools::after_change),
         video::motion_tools::CHECK => Some(video::motion_tools::after_change),

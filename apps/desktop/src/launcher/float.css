@@ -37,6 +37,12 @@ html .float .chat .composer:focus-within { box-shadow: none; }
 .float-drop { position: absolute; z-index: 20; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 28px; border-radius: inherit; background: var(--raised); box-shadow: inset 0 0 0 2px var(--mobius); pointer-events: none; }
 .float-drop strong { font-size: var(--fs-md); font-weight: 600; }
 .float-drop span { color: var(--muted); font-size: var(--fs-sm); }
+/* Whether you are free at the time the selected words ask for. What is typed in the field takes its place. */
+.float-free { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-height: 0; padding: 6px 20px 18px 52px; overflow-y: auto; }
+.float-free .day-slice { width: 100%; margin: 6px 0; }
+.float-field:has(.launcher-search input:not(:placeholder-shown)) ~ .float-free { display: none; }
+.float-free-told { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.float-free-told[data-problem] { color: var(--danger); }
 .float > .float-problem { padding: 0 20px 12px; }
 /* Insert, on the last answer: the one thing to press, as Keep is where Mobius made something. */
 .msg-insert { flex: none; padding: 5px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--on-ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }

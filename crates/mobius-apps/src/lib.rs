@@ -6,7 +6,7 @@
 //! ([`Emit`]), to ask the model about many things at once ([`ask`]), and where keys are kept ([`secrets`]).
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, sync::{Arc, LazyLock}};
+use std::{borrow::Cow, collections::BTreeMap, sync::{Arc, LazyLock}};
 
 pub mod ask;
 pub mod secrets;
@@ -103,6 +103,9 @@ pub struct Thing {
     /// Files kept beside one, under its name with one of these endings: a change there is a change of it.
     #[serde(default)]
     pub beside: Vec<String>,
+    /// Much of one is in the `<name> files` folder beside it (a game's kinds and rules): a change there is a change of it.
+    #[serde(default)]
+    pub in_files: bool,
     /// Kept as `<folder>/<notebook>/<page>`, and opened by that path.
     pub page: bool,
     /// The name of its calls from the window, and of the event that says one changed (`mobius:<calls>-changed`).
@@ -256,7 +259,7 @@ pub enum Runs {
 }
 
 /// The cards, and each one's guide.
-const FILES: [(&str, Option<&str>); 40] = [
+const FILES: [(&str, Option<&str>); 41] = [
     (include_str!("../../../packages/shared/apps/board.json"), None),
     (include_str!("../../../packages/shared/apps/browser.json"), None),
     (include_str!("../../../packages/shared/apps/cad.json"), Some(include_str!("../../../docs/agent/cad.md"))),
@@ -282,6 +285,7 @@ const FILES: [(&str, Option<&str>); 40] = [
     (include_str!("../../../packages/shared/apps/notes.json"), None),
     (include_str!("../../../packages/shared/apps/pdf.json"), None),
     (include_str!("../../../packages/shared/apps/photo.json"), Some(include_str!("../../../docs/agent/photo.md"))),
+    (include_str!("../../../packages/shared/apps/play.json"), Some(include_str!("../../../docs/agent/play.md"))),
     (include_str!("../../../packages/shared/apps/publish.json"), Some(include_str!("../../../docs/agent/publish.md"))),
     (include_str!("../../../packages/shared/apps/reader.json"), None),
     (include_str!("../../../packages/shared/apps/recorder.json"), None),
@@ -372,19 +376,22 @@ impl Thing {
     }
 
     /// What the event calls the one that the file at `inner` in its folder is, or is part of.
-    fn named<'a>(&self, inner: &'a str) -> Option<&'a str> {
+    fn named<'a>(&self, inner: &'a str) -> Option<Cow<'a, str>> {
         let without = |ends: &[String]| ends.iter().find_map(|end| inner.strip_suffix(end.as_str()));
         if self.tells_of == TellsOf::Any {
             return None;
         }
         if self.is_folder || self.tells_of == TellsOf::Folder {
-            return inner.split('/').next();
+            return inner.split('/').next().map(Cow::from);
         }
         if self.tells == "path" {
-            return Some(without(&self.beside).unwrap_or(inner));
+            if let Some((of, _)) = inner.split_once(" files/").filter(|_| self.in_files) {
+                return Some(format!("{of}{}", self.ends.first().map_or("", String::as_str)).into());
+            }
+            return Some(without(&self.beside).unwrap_or(inner).into());
         }
         // One shared with a team is kept in a folder of its own name; anything else in there is not the thing.
-        without(&self.beside).or_else(|| without(&self.ends)).and_then(|p| match p.split_once('/') { Some((dir, name)) => (dir == name).then_some(name), None => Some(p) })
+        without(&self.beside).or_else(|| without(&self.ends)).and_then(|p| match p.split_once('/') { Some((dir, name)) => (dir == name).then_some(name.into()), None => Some(p.into()) })
     }
 
     pub fn holds(&self, path: &str) -> bool {
@@ -440,6 +447,7 @@ mod tests {
     fn a_change_is_told_as_each_app_listens_for_it() {
         let told = |id: &str, path: Option<&str>| card(id).unwrap().things[0].changed(path, "undo");
         let one = |id: &str, path: &str| { let (_, said) = told(id, Some(path)); said[card(id).unwrap().things[0].tells.as_str()].as_str().map(str::to_owned) };
+        assert_eq!(told("play", Some("play/Games/Island files/kinds/lamp.json")), ("mobius:play-changed".to_owned(), json!({ "path": "Games/Island.json", "by": "undo" })));
         assert_eq!(told("circuits", Some("circuits/Bench/Lamp.json")), ("mobius:circuits-changed".to_owned(), json!({ "path": "Bench/Lamp.json", "by": "undo" })));
         assert_eq!(told("tasks", Some("tasks/Inbox.md")), ("mobius:tasks-changed".to_owned(), json!({ "list": "Inbox", "by": "undo" })));
         assert_eq!(told("tasks", None).1, json!({ "list": null, "by": "undo" }));

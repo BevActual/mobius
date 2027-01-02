@@ -1,0 +1,106 @@
+{
+ "version": 1,
+ "name": "Snowman",
+ "look": {
+  "objects": [
+   {
+    "kind": "sphere",
+    "at": [0,0,0.36],
+    "scale": [0.42,0.42,0.38],
+    "material": {
+     "colour": "#f4f7fa",
+     "rough": 0.85
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,0.92],
+    "scale": [0.3,0.3,0.28],
+    "material": {
+     "colour": "#f4f7fa",
+     "rough": 0.85
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0,0,1.32],
+    "scale": [0.21,0.21,0.2],
+    "material": {
+     "colour": "#f4f7fa",
+     "rough": 0.85
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.18,0.08,1.38],
+    "scale": [0.03,0.03,0.035],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "sphere",
+    "at": [0.18,-0.08,1.38],
+    "scale": [0.03,0.03,0.035],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cone",
+    "at": [0.28,0,1.31],
+    "scale": [0.045,0.045,0.13],
+    "turn": [0,90,0],
+    "material": {
+     "colour": "#e8863a",
+     "rough": 0.7
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cylinder",
+    "at": [0,0,1.5],
+    "scale": [0.24,0.24,0.02],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   },
+   {
+    "kind": "cylinder",
+    "at": [0,0,1.63],
+    "scale": [0.16,0.16,0.13],
+    "material": {
+     "colour": "#23242a",
+     "rough": 0.6
+    },
+    "smooth": true
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "solid": [
+   {
+    "kind": "cylinder",
+    "at": [0,0,0.75],
+    "scale": [0.36,0.36,0.75]
+   }
+  ]
+ },
+ "mind": {
+  "alone": "stands",
+  "sees": 7,
+  "then": "throws",
+  "throws": "snowball",
+  "speed": 2
+ }
+}

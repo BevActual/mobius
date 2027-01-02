@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
-import { asksFirst, foldedOf, oneList, sentIn, withAsks, type Folded } from './mail-needs';
+import { asksFirst, foldedOf, nothingIn, oneList, sentIn, withAsks, type Folded } from './mail-needs';
 import { useOlder } from './useOlder';
 import { undoSendMs } from './mail-prefs';
 import { mailLabel, sayMail } from './mail-gone';
 import { listOf } from '../../common/between/handing';
 import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
-import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
+import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailGroup, type MailMessage } from '@mobius/shared';
 
 /** How long Send waits, with Undo, before the message goes, unless Settings › Apps › Mail says otherwise. */
 export const UNDO_SEND_MS = 5000; // The usual wait; see mail-prefs.ts.
@@ -165,6 +165,7 @@ export function useMail() {
   // The inbox's own split tabs, from Settings (or made from the list head).
   const { value: prefs, set: setPrefs } = usePreferences();
   const splits = useMemo(() => prefs.mailSplits ?? [], [prefs.mailSplits]);
+  const sorts = prefs.sortMail === 'on';
   const [splitCounts, setSplitCounts] = useState<SplitCounts>({ each: {}, primary: 0, other: 0 });
   /** The inbox as one list (mail-needs.ts), as Mail's page asks for it with no side bar; and only one account's mail. */
   const [grouped, group] = useState(false);
@@ -174,8 +175,8 @@ export function useMail() {
   const [around, setAround] = useState<{ sent: ReadonlyMap<string, number>; folded: Folded[] }>({ sent: new Map(), folded: [] });
   const older = useOlder(view, query, only, accounts.some((a) => !a.local && (!only || a.id === only)));
   const dropOlder = older.drop;
-  const live = useRef({ view, query, open, splits, grouped, only, older });
-  live.current = { view, query, open, splits, grouped, only, older };
+  const live = useRef({ view, query, open, splits, grouped, only, older, sorts });
+  live.current = { view, query, open, splits, grouped, only, older, sorts };
 
   // Several reads of the list can be under way at once (after a change, and when Mail says it changed). Only the
   // newest is shown: one that began before a change would bring back what the change took out of the inbox.
@@ -207,9 +208,12 @@ export function useMail() {
     if (!isNotesFailure(list)) {
       const shown = ofOne(v.kind === 'box' ? mineOnly(inBox(v.box, list, v.category)) : list);
       if (inbox && sent && !isNotesFailure(inbox) && !isNotesFailure(sent)) {
-        const last = sentIn(sent), all = ofOne(inbox);
-        setMessages(withAsks(shown, all, isNotesFailure(d) ? draftsNow.current : d, last));
-        setAround({ sent: last, folded: foldedOf(all, own, found.map((f) => (isNotesFailure(f) ? [] : ofOne(f)))) });
+        // Turned off, where the person once put an email is kept and not shown.
+        const plain = (l: readonly MailMessage[]) => (live.current.sorts ? [...l] : l.map(({ sorted: _was, ...m }) => m));
+        const last = sentIn(sent), all = plain(ofOne(inbox)), nothing = nothingIn(all.filter((m) => !sorted.taken.has(m.id)));
+        setMessages(withAsks(plain(shown), all, isNotesFailure(d) ? draftsNow.current : d, last, nothing));
+        const gone = new Set(nothing.map((m) => m.id));
+        setAround({ sent: last, folded: foldedOf(all.filter((m) => !gone.has(m.id)), own, found.map((f) => (isNotesFailure(f) ? [] : ofOne(f)))) });
       } else setMessages(shown);
     }
     if (!isNotesFailure(c)) setCounts(c);
@@ -217,7 +221,7 @@ export function useMail() {
     setLoaded(true);
   }, [api]);
 
-  useEffect(() => { void refresh(); }, [view, query, splits, grouped, only, refresh]);
+  useEffect(() => { void refresh(); }, [view, query, splits, grouped, only, sorts, refresh]);
   /** Makes, changes (`was`: its old name) or removes (`next` null) one of the inbox's own split tabs. */
   const setSplit = useCallback(async (was: string | null, next: MailSplit | null) => {
     const cur = live.current.splits;
@@ -267,6 +271,16 @@ export function useMail() {
 
   const removeAccount = useCallback(async (id: string) => { await api?.removeAccount(id); setOpen(null); await refresh(); }, [api, refresh]);
   const sort = useCallback(async (id: string, category: MailCategory) => { await api?.sort(id, category); await refresh(); }, [api, refresh]);
+  /** Puts a conversation in another group of the sorted inbox: its newest email, and any other in it that stood for an answer. */
+  const place = async (id: string, group: MailGroup) => {
+    const ids = sameThread(id).map((one) => messages.find((m) => m.id === one)).filter((m) => m !== undefined && m.box === 'inbox').map((m) => m!);
+    const newest = ids.reduce<MailMessage | undefined>((a, b) => (a && a.dateMs >= b.dateMs ? a : b), undefined)?.id ?? id;
+    for (const m of ids) if (m.id !== newest && m.needsReply && group !== 'reply') await window.mobius.helpers?.place(m.id, 'later');
+    const done = await window.mobius.helpers?.place(newest, group);
+    if (done && !done.ok) setMessage(done.message ?? '');
+    await refresh();
+    return done?.ok === true;
+  };
   /** Flag, or Mark as unread / Read: shown at once, then kept. */
   const flag = useCallback(async (id: string, which: 'flagged' | 'seen', on: boolean) => {
     marking.current += 1;
@@ -369,7 +383,10 @@ export function useMail() {
 
   /** The list as conversations, as Gmail and Superhuman show it: one row for each, its latest message on top. */
   const whole = grouped && view === IMPORTANT && !query.trim();
-  const { rows, asks } = useMemo(() => (whole ? asksFirst(threads(messages), drafts, around.sent) : { rows: threads(messages), asks: 0 }), [messages, whole, drafts, around]);
+  const { rows: first, asks, nothing } = useMemo(() => (whole ? asksFirst(threads(messages), drafts, around.sent) : { rows: threads(messages), asks: 0, nothing: [] }), [messages, whole, drafts, around]);
+  // What holds nothing to do is among the rows, at their end, while it is unfolded: the keys and a choice reach it there.
+  const [nothingOpen, setNothingOpen] = useState(false);
+  const rows = useMemo(() => (nothingOpen ? [...first, ...nothing] : first), [first, nothing, nothingOpen]);
   /** Every message in the list that is in the same conversation as this one (just this one if it is not listed). */
   const sameThread = (id: string): string[] => {
     const m = messages.find((x) => x.id === id);
@@ -552,7 +569,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { older, splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, grouped, group, only, setOnly, whole, asks, folded: around.folded, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { older, splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, grouped, group, only, setOnly, whole, asks, nothing, nothingOpen, setNothingOpen, place, folded: around.folded, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

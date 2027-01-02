@@ -1,0 +1,114 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 2,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Heel",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "plate",
+    "decay": 0.06,
+    "material": 0.15,
+    "hardness": 0.8,
+    "position": 0.3,
+    "noise": 0.35,
+    "noiseTone": 0.7,
+    "noiseLength": 0.012,
+    "vary": 0
+   },
+   "volume": 0.8,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Heel",
+     "notes": [
+      {
+       "pitch": 76,
+       "start": 0,
+       "length": 0.03,
+       "velocity": 0.75
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Sole",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 3800,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0,
+    "filterAttack": 0.001,
+    "filterDecay": 0.025,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.001,
+    "decay": 0.025,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 0.4,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Sole",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0.02,
+       "length": 0.03,
+       "velocity": 0.5,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

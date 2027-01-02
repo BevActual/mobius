@@ -6,7 +6,7 @@ use std::io::Read;
 static FILES: &[(&str, bool, &[u8])] = include!(concat!(env!("OUT_DIR"), "/interface.rs"));
 
 /// What the interface may load and reach, said with its page.
-pub const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' media: http://media.localhost blob:; connect-src 'self' media: http://media.localhost wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+pub const POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' media: http://media.localhost blob:; connect-src 'self' media: http://media.localhost wss:; worker-src 'self' blob:; frame-src 'self' http://play.localhost play:; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 pub struct File {
     pub body: Cow<'static, [u8]>,

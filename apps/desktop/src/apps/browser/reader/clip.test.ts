@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clipToNotes, withClipping } from './clip';
+import { waysFor } from '../../../common/between/handing';
+import { clipParcel, clipToNotes, withClipping } from './clip';
 
 describe('web clippings', () => {
   it('quotes the selection and links back to the page', () => {
@@ -7,6 +8,16 @@ describe('web clippings', () => {
     expect(withClipping('# Clippings\n\n', item, new Date('2026-11-07T12:00:00Z'))).toBe(
       '# Clippings\n\n> Futures are lazy.\n> They wait.\n\n— [Rust async book](https://rust.example/a), 2026-11-07\n',
     );
+  });
+});
+
+describe('a selection for another app', () => {
+  const item = { kind: 'page' as const, title: 'Selected on Tabs [beta]', source: 'https://a.example/Tab_(key)', text: 'Two *stars*\n\n- One\n' };
+  it('is quoted with a link back, and is its lines where an app takes those', () => {
+    expect(clipParcel(item)).toEqual({ from: { title: 'Tabs [beta]' }, words: '> Two \\*stars\\*\n>\n> - One\n\nFrom [Tabs \\[beta\\]](https://a.example/Tab_%28key%29)', lines: ['Two *stars*', 'One'] });
+  });
+  it('fits documents and notes as words, and decks and boards as lines', () => {
+    expect(Object.fromEntries(waysFor([clipParcel(item)]).map((t) => [t.app, t.form]))).toMatchObject({ docs: 'words', notes: 'words', slides: 'lines', board: 'lines' });
   });
 });
 

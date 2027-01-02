@@ -183,6 +183,8 @@ pub struct SendRequest {
     /// How hard the model thinks for this suggestion's turn (`none`, `low`, `medium` or `high`): a suggestion whose work
     /// is fully laid out starts sooner without thinking. A mode's own effort comes first; none keeps the person's setting.
     pub effort: Option<&'static str>,
+    /// How things stand in the conversation's space, put there by the bridge: what it holds and its memory page.
+    pub now: Option<String>,
     /// Run everything, as the person chose for this chat: steps run without asking, but for paying, sending,
     /// deleting, reading secrets and confirming in another program.
     pub run_everything: bool,
@@ -260,7 +262,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
     let code_beside = v.get("codeBeside").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|c| !c.is_empty() && c.len() <= 120).take(12).map(str::to_owned).collect()).unwrap_or_default();
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, live, with: None, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, live, with: None, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, now: None, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).
@@ -653,6 +655,9 @@ impl AgentService {
         if !tools.is_empty() {
             params.insert("tools".into(), json!(tools));
         }
+        if let Some(now) = request.now.as_deref().filter(|n| !n.is_empty()) {
+            params.insert("now".into(), json!(now));
+        }
         if let Some(app) = &request.app {
             params.insert("app".into(), json!(app));
         }
@@ -725,6 +730,9 @@ impl AgentService {
                     if let Some(why) = row.get("why").and_then(Value::as_str) {
                         info["why"] = json!(why);
                     }
+                }
+                if row.get("theirs") == Some(&Value::Bool(true)) {
+                    info["theirs"] = json!(true);
                 }
                 Some(info)
             })

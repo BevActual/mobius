@@ -591,7 +591,7 @@ fn conversations_are_listed_newest_first_with_a_title_from_the_first_message() {
     say_and_finish(&mut core, &mut host, "mid", "Short");
     let list = host.conversations();
     assert_eq!(list.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["new", "mid", "old"]);
-    assert_eq!(list[2], ConversationInfo { id: "old".into(), title: "Plan the trip".into(), updated_ms: 100, messages: 2, activity: Activity::Idle, waiting: 0, retry: None, why: None });
+    assert_eq!(list[2], ConversationInfo { id: "old".into(), title: "Plan the trip".into(), updated_ms: 100, messages: 2, activity: Activity::Idle, waiting: 0, retry: None, why: None, theirs: false });
     assert!(list[0].title.chars().count() <= 61 && list[0].title.ends_with('\u{2026}'), "long titles are shortened: {}", list[0].title);
     assert_eq!(list[1].title, "Short");
 }
@@ -809,7 +809,7 @@ fn the_effort_survives_a_new_setup_and_reaches_every_model_call() {
 #[test]
 fn a_conversation_can_have_its_own_setup_and_another_conversation_keeps_the_usual_one() {
     let (core, mut host) = setup();
-    let (_, outs) = host.send_with(&core, "bot-a", "hi", TurnSetup { system: Some("Be the bot.".into()), model: Some("bot-model".into()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false }).unwrap();
+    let (_, outs) = host.send_with(&core, "bot-a", "hi", TurnSetup { now: None, system: Some("Be the bot.".into()), model: Some("bot-model".into()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false }).unwrap();
     let (_, request) = model_call(&outs).unwrap();
     assert_eq!(request.model, "bot-model");
     assert!(request.system.starts_with("Be the bot.\n\n"), "{}", request.system);
@@ -908,6 +908,7 @@ fn taking_over_pauses_at_the_next_safe_point_and_a_tool_decided_before_is_not_ru
     let outs = host.take_over("c1").unwrap();
     assert_eq!(event_of(&outs, "paused"), Some(json!({ "kind": "paused", "step": 1 })));
     assert_eq!(host.control("c1"), Some((1, None)));
+    assert!(host.conversations()[0].theirs, "the list says whose it is now");
     assert!(host.take_over("c1").unwrap().is_empty(), "taking over twice changes nothing");
     // The model's answer arrives while the person has control: the tool it asked for waits.
     let outs = host.model_result(&mut core, turn, remote("r1"));
@@ -921,6 +922,7 @@ fn taking_over_pauses_at_the_next_safe_point_and_a_tool_decided_before_is_not_ru
     assert!(request.system.contains(mobius_agent::engine::HANDED_BACK));
     assert!(matches!(request.messages.last(), Some(Message::Tool { content, is_error: true, .. }) if content.starts_with("Not run: the person took over")));
     assert_eq!(host.control("c1"), None);
+    assert!(!host.conversations()[0].theirs);
     let outs = host.model_result(&mut core, turn, text("Carried on."));
     assert!(kinds(&outs).contains(&"done".to_owned()));
     assert_eq!(host.hand_back(&mut core, "c1", None).err(), Some(HostError::NotWaiting));

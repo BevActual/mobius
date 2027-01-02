@@ -61,10 +61,10 @@ Frames on a canvas, as in Sketch and Figma.
   (Ctrl+N).
 - **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
   to open it, or the one you were in to go back. The list at the left has the same small pictures.
-- The top bar has **Draw**, **Prototype**, **Hand off** and **Website**, each with its own tools; the shapes are behind one **Shape**
-  icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
-  **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
-  or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
+- Press a tool, or its letter (**V** move, **F** frame, **R** rectangle, **O** oval, **L** line, **T** text), then drag
+  on the canvas to draw it there, or click for one of the usual size. Pressing the tool again puts one in the middle
+  of the frame. New text starts at a size that reads well in its frame (20 on a phone, 36 on a slide), and its box follows
+  what you type: it widens with the words, then wraps before they leave the frame. Hold Shift while drawing a line to keep it flat, upright or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
   solid or dashed.
 - **Images**: paste a picture, drop one on a frame, or use **Image** in the bar (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
@@ -75,8 +75,8 @@ Frames on a canvas, as in Sketch and Figma.
   with no shapes Design can read is placed as a picture instead.
 - Nothing stands at the sides. The tools are at the foot of the canvas: move, frame, rectangle,
   oval, pen and text, with the other shapes, pictures, comments and React components behind **More**. What you choose has
-  a card beside it with the settings that matter first: its color, corners, height, what opens when it is pressed and its
-  shadow, or a text's font, weight and size, and a line to tell Mobius what to change. **All settings** shows the whole
+  a card beside it with the settings that matter first: its color, corners, width and height, what opens when it is pressed and its
+  shadow, or a text's font, weight and size, a frame's **Size** (iPhone, iPad, Mac, slide or square), and a line to tell Mobius what to change. **All settings** shows the whole
   inspector, and Design remembers that. The menu under the design's name opens **Layers** and **Assets** over the canvas,
   and has the pages, **Colors**, React, **Make it a website**, rulers and zoom. A panel or the card can be kept open at
   the side for long work. **Try it** plays the design.
@@ -428,6 +428,10 @@ library and for adjusting photos.
   from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
   right, top and bottom, four ways, or turned round the center 6 or 8 ways. Faint dashed lines show the axes.
+- **A picture that repeats**, for the ground in a game, wallpaper or cloth: **Repeat at the edges**, in **Guides**, makes
+  paint that goes off one edge come in at the other, and shows copies of the picture around it. **Shift by half**, in
+  **Image**, brings the edges to the middle, so you can mend a seam there with the healing brush or the clone stamp. Use it
+  again to put them back.
 - **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in **Guides**. Faint lines fan out
   of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
   lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
@@ -562,7 +566,8 @@ A studio for writing, recording and mixing songs.
   track's device; they come with Mobius and need no download. A louder note is played louder, not just turned up. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
-  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
+  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end; **Export as a loop** there saves an Ogg that goes
+  round with no gap, for a game. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
 - **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
   what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as
@@ -1008,6 +1013,7 @@ A code editor for projects in your workspace.
   and its Makefile's targets, the one run last first; anything else typed runs as typed. A script that keeps running
   (dev, start, serve, watch) starts beside the Console with Stop. Places a tool prints in the Console or Tests output
   (`src/a.ts:3:5`, `src/a.ts(3,5)`, Rust's `--> src/main.rs:3:5`) are links to that line.
+  The open file on its own (`node second.js`) is offered last, or first where the project names nothing, and is saved before it runs.
 - **Run buttons** sit beside each test and group of tests in a test file (Vitest, Jest, cargo, pytest and go test).
   One saves the file, runs your test command narrowed to that test, and turns green or red with how it went. Your
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the
@@ -1688,6 +1694,35 @@ What it shows is worked out from simple models of usual parts. A built circuit d
 **Kept in:** `workspace/circuits/`, each circuit a JSON file (see the agent guide,
 [docs/agent/circuits.md](../agent/circuits.md)). How it works and what comes next is in
 [docs/design/circuits.md](../design/circuits.md).
+
+## Play
+
+Games made by describing them, changed while they run, and shared as a web page.
+
+![Building Lantern Island in the Play app](../readme/apps/play.png)
+
+- **Start** by saying what you want to play, or from a game that plays: Lantern Island, where you run and jump to light every
+  lantern, or Open ground, one island ready to build on.
+- **Play** (**3**) it at once: W A S D or the arrows to run, Space to jump, the mouse to look round; a gamepad works too. Press Esc to
+  get your mouse back and build.
+- **Build** (**1**): look round with the mouse and press a thing to choose it. Drag it, or use the panel at the right for its size, which way
+  it faces and whether it travels. The row at the foot puts down one more of what the game has, and **New…** asks Mobius for something it
+  hasn't. Under the game's name: **In this game** lists what there is to find, to stand on and to look at, and **How it plays and is
+  lit** has how the one you play moves, and the light: day, evening, night.
+- **Rules** (**2**) reads as sentences: "When the explorer first touches a lantern, it lights up". Change them there, or say
+  what should happen.
+- **Mobius changes the game while it is open.** Say it under the thing you chose, or press **Change it** in the bar while you play. You stay where you were, with what
+  you had already done. A line says what is different; **Keep** or **Discard** it.
+- **Share** in the bar: **Save as a web page** makes one file of the whole game. It opens in the newest Chrome or Edge, with nothing to install;
+  the newest Safari and Firefox should show it too, but have not been tried. **Can it be won?** has Mobius play
+  your game through and say.
+- **Undo** steps back through every change, 100 deep.
+
+Play is young: it is for small games in 3D with running, jumping and things to find. Enemies, levels, saving and flat games come next.
+
+**Kept in:** `workspace/play/`, each game a JSON file with a folder beside it for its things, rules, models and sounds (see the agent guide,
+[docs/agent/play.md](../agent/play.md)). How it works and what comes next is in
+[docs/design/play.md](../design/play.md).
 
 ## Rooms
 
