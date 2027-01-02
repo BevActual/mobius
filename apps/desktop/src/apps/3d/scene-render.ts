@@ -7,7 +7,7 @@ import { fineGeometryOf, type Geometry, type SceneDoc, type SceneObject, type Ve
 import { activeModifiers, shapeOf } from './scene-modifiers';
 import { mistOf } from './scene-places';
 import { fallsNumbers, lightAround, lightOnFalls } from './scene-weather';
-import { clearOf, focusOf, partsOf, skyPicture, sunOf, traceFinish, traceLights, traceScene, type Shapes, type Traced } from './scene-trace';
+import { clearOf, focusOf, partsOf, skyPicture, sunOf, traceFinish, traceLights, traceMaterials, traceScene, type Shapes, type Traced } from './scene-trace';
 import type { TraceAnswer, TraceAsk } from './scene-trace.worker';
 import { laid } from './scene-lay';
 import { SceneTracer } from './scene-trace-gl';
@@ -98,7 +98,7 @@ export class SceneRender {
     const stuff = stuffKey(doc) + (this.only ? [...this.only].join() : ''), lights = lightsKey(doc);
     const settled = shapes === k.shapes && this.traced !== null;
     this.waiting = false;
-    if (!settled && this.helper) { this.waiting = true; if (!this.asked) { this.helper.ask(doc, geometry); this.asked = { doc, shapes }; } }
+    if (!settled && this.helper) { this.waiting = true; if (!this.asked) { this.helper.ask(doc, geometry); this.asked = { doc, shapes }; if (!this.traced) this.tracer.expect(traceMaterials(doc).materials, doc.objects.some((o) => solid(o) && o.copies)); } }
     else if (!settled) this.take(traceScene(doc, geometry), doc, shapes);
     else if (stuff !== k.stuff) { this.traced = { ...this.traced!, ...traceFinish(doc, this.traced!, this.only) }; T.setStuff(this.traced); this.keys.stuff = stuff; }
     if (lights !== k.lights) { const l = traceLights(doc); T.setLights(l.lights, l.count); this.keys.lights = lights; }

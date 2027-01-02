@@ -21,11 +21,11 @@ void main() { vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Positio
 /** `many`: some things stand in many places, their triangles kept once in their own space. */
 const TRACE_FS = (kinds: Iterable<number>, many: boolean) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-uniform sampler2D boxes, copies, places, shading, mats, lights, glows, sky, skyPick, was0, was1, was2;
+uniform sampler2D boxes, copies, places, shading, mats, lights, glows, sky, skyPick;
 uniform sampler2DArray pictures;
 uniform vec3 eye, right, up, look, backdrop; uniform vec2 size; uniform float slope, open, focus, eps, glow, mist;
 uniform int turn, lightCount, glowCount, skyKind, bounces, triangles; uniform bool anyGlass, alone;
-layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2;
+out uvec4 made;
 const float PI = 3.14159265359; const float FAR = 1e20;
 
 vec4 at(sampler2D s, int i) { return texelFetch(s, ivec2(i & ${ROW - 1}, i >> ${Math.log2(ROW)}), 0); }
@@ -374,11 +374,29 @@ void main() {
     c = c * clear + air * (1.0 - clear); albedo = albedo * clear + clamp(air, 0.02, 1.0) * (1.0 - clear);
   }
   if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
-  float y = lum(c);
   // How much of the pixel something stands in; asked for alone, nothing is drawn where nothing does.
-  float there = dot(face.xyz, face.xyz) > 0.0 ? 1.0 : 0.0; if (alone && there < 0.5) { c = vec3(0.0); albedo = vec3(0.0); y = 0.0; }
-  o0 = vec4(c, y * y); o1 = vec4(albedo, there); o2 = face;
-  if (turn > 0) { o0 += texelFetch(was0, px, 0); o1 += texelFetch(was1, px, 0); o2 += texelFetch(was2, px, 0); }
+  float there = dot(face.xyz, face.xyz) > 0.0 ? 1.0 : 0.0; if (alone && there < 0.5) { c = vec3(0.0); albedo = vec3(0.0); }
+  // All of it in the one place ADD_FS reads it from: the light, the color (up to 4), the way it faces, how far it is, and whether anything is there.
+  c = min(c, vec3(65000.0)); uvec3 a = uvec3(round(sqrt(clamp(albedo, 0.0, 4.0)) * 0.5 * 1023.0)); vec3 n = vec3(0.0, 0.0, 1.0); if (there > 0.5) n = normalize(face.xyz);
+  n /= abs(n.x) + abs(n.y) + abs(n.z); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
+  uvec2 to = uvec2(round((n.xy * 0.5 + 0.5) * 4094.0));
+  made = uvec4(packHalf2x16(c.xy), (packHalf2x16(vec2(c.z, 0.0)) & 0xffffu) | (to.x << 16) | ((a.x & 15u) << 28), (a.x >> 4) | (a.y << 6) | (a.z << 16) | ((to.y & 63u) << 26), (to.y >> 6) | ((floatBitsToUint(max(face.w, 0.0)) >> 6) << 6) | (there > 0.5 ? 0x80000000u : 0u));
+}`;
+
+/**
+ * Adds a sample to those before it. Direct3D prepares a program again at its first drawing when it draws into more than
+ * one picture, and holds everything else on the screen up meanwhile: seconds for one as long as TRACE_FS, so that one
+ * draws into a single picture, and this short one into the three.
+ */
+const ADD_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D; uniform usampler2D made; uniform sampler2D was0, was1, was2; uniform int turn;
+layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy); uvec4 m = texelFetch(made, p, 0); vec3 c = vec3(unpackHalf2x16(m.x), unpackHalf2x16(m.y & 0xffffu).x), a = vec3(uvec3((m.y >> 28) | ((m.z & 63u) << 4), (m.z >> 6) & 1023u, (m.z >> 16) & 1023u)) * 2.0 / 1023.0;
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722)), there = (m.w >> 31) != 0u ? 1.0 : 0.0; vec2 to = vec2(uvec2((m.y >> 16) & 4095u, (m.z >> 26) | ((m.w & 63u) << 6))) / 2047.0 - 1.0;
+  vec3 n = vec3(to, 1.0 - abs(to.x) - abs(to.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
+  o0 = vec4(c, y * y); o1 = vec4(a * a, there); o2 = vec4(normalize(n) * there, uintBitsToFloat(m.w & 0x7fffffc0u));
+  if (turn > 0) { o0 += texelFetch(was0, p, 0); o1 += texelFetch(was1, p, 0); o2 += texelFetch(was2, p, 0); }
 }`;
 
 /** The light alone (the surfaces' own colors divided out), and how unsure each pixel still is. */
@@ -439,17 +457,17 @@ type Uniforms = (name: string) => WebGLUniformLocation | null;
 interface Making { p: WebGLProgram; shaders: WebGLShader[] }
 interface Program { p: WebGLProgram; u: Uniforms }
 interface Buffer { fb: WebGLFramebuffer; tex: WebGLTexture[] }
-/** The pictures light is gathered in: two turns about (one read while the other is written), and two to smooth in. */
-interface Film { w: number; h: number; a: Buffer; b: Buffer; s: Buffer; t: Buffer; turns: number; tile: number }
+/** The pictures light is gathered in: one sample, two turns about (one read while the other is written), and two to smooth in. */
+interface Film { w: number; h: number; one: Buffer; a: Buffer; b: Buffer; s: Buffer; t: Buffer; turns: number; tile: number }
 
 export class SceneTracer {
   private gl: WebGL2RenderingContext;
   /** Being prepared: the parts every picture needs, and what follows light. */
-  private parts: Record<'ready' | 'smooth' | 'show', Making> | null = null;
+  private parts: Record<'add' | 'ready' | 'smooth' | 'show', Making> | null = null;
   private trace: Making | null = null;
   private kinds: ReadonlySet<number> = new Set();
   private many = false;
-  private programs: (Record<'ready' | 'smooth' | 'show', Program> & { trace: Program | null }) | null = null;
+  private programs: (Record<'add' | 'ready' | 'smooth' | 'show', Program> & { trace: Program | null }) | null = null;
   private none: WebGLVertexArrayObject;
   private data = new Map<string, WebGLTexture>();
   private pictures: WebGLTexture | null = null;
@@ -480,7 +498,7 @@ export class SceneTracer {
     gl.getExtension('OES_texture_float_linear');
     gl.getExtension('KHR_parallel_shader_compile');
     this.none = gl.createVertexArray()!;
-    this.parts = { ready: this.make(READY_FS), smooth: this.make(SMOOTH_FS), show: this.make(SHOW_FS) };
+    this.parts = { add: this.make(ADD_FS), ready: this.make(READY_FS), smooth: this.make(SMOOTH_FS), show: this.make(SHOW_FS) };
     this.skyData(new Float32Array(4), 0, [0, 0, 0]);
   }
 
@@ -505,7 +523,7 @@ export class SceneTracer {
     const want = this.parts ? [trace, ...Object.values(this.parts)] : [trace];
     if (ext && !want.every(({ p }) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) return false;
     const { parts } = this;
-    this.programs = { ...(parts ? { ready: this.made(parts.ready), smooth: this.made(parts.smooth), show: this.made(parts.show) } : this.programs!), trace: this.made(trace) };
+    this.programs = { ...(parts ? { add: this.made(parts.add), ready: this.made(parts.ready), smooth: this.made(parts.smooth), show: this.made(parts.show) } : this.programs!), trace: this.made(trace) };
     this.parts = null; this.trace = null;
     return true;
   }
@@ -544,11 +562,15 @@ export class SceneTracer {
     this.counts = { ...this.counts, triangles: t.count, eps: span * 8e-6 };
     this.setStuff(t);
   }
+  /** What the scene is made of, as soon as that is known: its programs are then prepared while its shapes still are. */
+  expect(materials: Float32Array, many: boolean) {
+    const kinds = new Set<number>();
+    for (let i = 15; i < materials.length; i += MAT * 4) if (materials[i]) kinds.add(materials[i]!);
+    this.knows(kinds, many);
+  }
   /** What the shapes are made of, and which of them glow. */
   setStuff(t: Pick<Traced, 'materials' | 'glowing' | 'glow' | 'copies'>) {
-    const kinds = new Set<number>();
-    for (let i = 15; i < t.materials.length; i += MAT * 4) if (t.materials[i]) kinds.add(t.materials[i]!);
-    this.knows(kinds, t.copies.length > 0);
+    this.expect(t.materials, t.copies.length > 0);
     this.table('mats', t.materials); this.table('glows', t.glowing);
     this.counts = { ...this.counts, glows: t.glowing.length / 4, glow: t.glow };
     this.restart();
@@ -592,14 +614,14 @@ export class SceneTracer {
   /** From the beginning: what was gathered is of another view, or another scene. */
   restart() { if (!this.held) for (const f of this.films.values()) { f.turns = 0; f.tile = 0; } }
 
-  private buffer(w: number, h: number, n: number): Buffer {
+  private buffer(w: number, h: number, n: number, format?: number): Buffer {
     const gl = this.gl, fb = gl.createFramebuffer()!, tex: WebGLTexture[] = [];
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     for (let i = 0; i < n; i++) {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
       // Sums of many samples need the finer numbers; what is smoothed does not.
-      gl.texStorage2D(gl.TEXTURE_2D, 1, n > 1 ? gl.RGBA32F : gl.RGBA16F, w, h);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format ?? (n > 1 ? gl.RGBA32F : gl.RGBA16F), w, h);
       this.quality(gl.NEAREST);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
       tex.push(t);
@@ -612,11 +634,11 @@ export class SceneTracer {
     const had = this.films.get(name);
     if (had?.w === w && had.h === h) return had;
     if (had) this.drop(had);
-    const f: Film = { w, h, a: this.buffer(w, h, 3), b: this.buffer(w, h, 3), s: this.buffer(w, h, 1), t: this.buffer(w, h, 1), turns: 0, tile: 0 };
+    const f: Film = { w, h, one: this.buffer(w, h, 1, this.gl.RGBA32UI), a: this.buffer(w, h, 3), b: this.buffer(w, h, 3), s: this.buffer(w, h, 1), t: this.buffer(w, h, 1), turns: 0, tile: 0 };
     this.films.set(name, f);
     return f;
   }
-  private drop(f: Film) { for (const b of [f.a, f.b, f.s, f.t]) { this.gl.deleteFramebuffer(b.fb); b.tex.forEach((t) => this.gl.deleteTexture(t)); } }
+  private drop(f: Film) { for (const b of [f.one, f.a, f.b, f.s, f.t]) { this.gl.deleteFramebuffer(b.fb); b.tex.forEach((t) => this.gl.deleteTexture(t)); } }
   /** Lets go of a film that is not needed for now. */
   forget(name: string) { const f = this.films.get(name); if (f) { this.drop(f); this.films.delete(name); } }
 
@@ -652,7 +674,7 @@ export class SceneTracer {
     if (!this.pictures) this.setPictures([]);
     const d = (k: string) => this.data.get(k) ?? null;
     if (!d('lights')) this.setLights(new Float32Array(16), 0);
-    this.use(p, { boxes: d('boxes'), copies: d('copies'), places: d('places'), shading: d('shading'), mats: d('mats'), lights: d('lights'), glows: d('glows'), sky: d('sky'), skyPick: d('skyPick'), was0: f.a.tex[0]!, was1: f.a.tex[1]!, was2: f.a.tex[2]!, pictures: this.pictures });
+    this.use(p, { boxes: d('boxes'), copies: d('copies'), places: d('places'), shading: d('shading'), mats: d('mats'), lights: d('lights'), glows: d('glows'), sky: d('sky'), skyPick: d('skyPick'), pictures: this.pictures });
     for (const k of ['eye', 'right', 'up', 'look'] as const) gl.uniform3fv(p.u(k), e[k]);
     gl.uniform3fv(p.u('backdrop'), this.sky.backdrop);
     gl.uniform2f(p.u('size'), w, h);
@@ -660,7 +682,7 @@ export class SceneTracer {
     for (const [k, v] of [['turn', f.turns], ['lightCount', c.lights], ['glowCount', c.glows], ['skyKind', this.sky.kind], ['bounces', this.bounces], ['triangles', c.triangles]] as const) gl.uniform1i(p.u(k), v);
     gl.uniform1i(p.u('alone'), this.alone ? 1 : 0);
     gl.bindVertexArray(this.none);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f.b.fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.one.fb);
     gl.viewport(0, 0, w, h);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.SCISSOR_TEST);
@@ -668,6 +690,11 @@ export class SceneTracer {
     const rows = Math.max(1, Math.min(h - f.tile, Math.round(this.piece / w)));
     gl.scissor(0, f.tile, w, rows);
     this.sent = performance.now();
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const add = this.programs!.add;
+    this.use(add, { made: f.one.tex[0]!, was0: f.a.tex[0]!, was1: f.a.tex[1]!, was2: f.a.tex[2]! });
+    gl.uniform1i(add.u('turn'), f.turns);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f.b.fb);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
     this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -751,7 +778,7 @@ export function warmTracer(): void {
   gl?.getExtension('WEBGL_lose_context')?.loseContext();
   if (!beside) return;
   let tracer: SceneTracer;
-  try { tracer = new SceneTracer(document.createElement('canvas')); } catch { return; }
+  try { tracer = new SceneTracer(document.createElement('canvas')); tracer.expect(new Float32Array(0), false); } catch { return; }
   const look = () => {
     let done = true;
     try { done = tracer.lost || tracer.ready; } catch { /* Said when the look is chosen. */ }

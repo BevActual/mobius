@@ -962,7 +962,7 @@ function Rooms3D({ home, upTo, doc: plain, geometry, look, onLook, seen, paused,
   drawNow.current = draw;
   useLayoutEffect(() => { if (!behind) drawNow.current(); }, [behind]);
   // Rendered is prepared once the scene has been open for a moment, so it is there when it is chosen.
-  useEffect(() => { const t = window.setTimeout(warmTracer, 1500); return () => window.clearTimeout(t); }, []);
+  useEffect(() => { if (look.rendered) return undefined; const t = window.setTimeout(warmTracer, 1500); return () => window.clearTimeout(t); }, [look.rendered]);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;

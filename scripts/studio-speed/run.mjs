@@ -198,8 +198,10 @@ async function main() {
       },
       rooms: async () => {
         await go('Rooms');
-        await page.getByRole('button', { name: 'House', exact: true }).first().click();
-        const three = page.getByRole('radio', { name: '3D', exact: true });
+        const three = page.getByRole('radio', { name: '3D', exact: true }), house = page.getByRole('button', { name: 'House', exact: true }).first();
+        // Rooms opens on the home worked on last; before 0.1.57 it opened on a page to choose one.
+        await three.or(house).first().waitFor();
+        if (!(await three.isVisible())) await house.click();
         await three.waitFor();
         await sleep(1500);
         await until('Rooms', 'From the plan to 3D', () => three.click(), (t) => page.locator('.rooms-3d').first().waitFor({ timeout: t }));
