@@ -6,6 +6,7 @@
  * is worked out here, for any color of skin, from where on a face each place is.
  */
 import type { PersonFile } from './scene-people';
+import { gazeOf, movesFor, type Look } from './scene-express';
 import { layMarks, layNails, raises, type Made as Paint, type Makeup, type Mark, type Surface } from './scene-skin';
 
 export interface Real {
@@ -20,21 +21,31 @@ export interface Real {
   makeup?: Makeup;
   /** Polish on its nails. */
   nails?: Paint;
+  /** What its face does (`EXPRESS`). */
+  express?: Look;
+  /** Hair anywhere but on its head, strand by strand. */
+  grows?: Grows;
   /** Scars, tattoos and the like, where they are. */
   marks?: Mark[];
 }
+export type GrowsOn = 'beard' | 'moustache' | 'chest' | 'arms' | 'legs';
+/** How thick it grows, 0 to 1, how long, in metres, and how much it curls. Its color is the head's when none is said. */
+export interface Growth { much: number; long: number; curl?: number; colour?: string; /** How a beard is cut (`BEARDS`); all over when not said. */ cut?: string }
+export const BEARDS: Record<string, string> = { full: 'Full', chin: 'Chin', jaw: 'Jawline', sides: 'Sideburns' };
+export type Grows = Partial<Record<GrowsOn, Growth>>;
+/** Where hair grows: on which skin, how many strands there are at the most, how it is to begin with, and how it lies. */
+export const GROWS: Record<GrowsOn, { name: string; on: 'face' | 'body'; most: number; longest: number; start: Growth; thick: number; flat: number; hang: number }> = {
+  beard: { name: 'Beard', on: 'face', most: 12_000, longest: 0.3, start: { much: 0.6, long: 0.014, curl: 0.25 }, thick: 0.00032, flat: 0.55, hang: 0.5 },
+  moustache: { name: 'Moustache', on: 'face', most: 2600, longest: 0.08, start: { much: 0.6, long: 0.011, curl: 0.1 }, thick: 0.00032, flat: 0.75, hang: 0.4 },
+  chest: { name: 'Chest', on: 'body', most: 6000, longest: 0.06, start: { much: 0.4, long: 0.02, curl: 0.5 }, thick: 0.00022, flat: 0.7, hang: 0.2 },
+  arms: { name: 'Arms', on: 'body', most: 9000, longest: 0.04, start: { much: 0.4, long: 0.013, curl: 0.1 }, thick: 0.00016, flat: 0.8, hang: 0.25 },
+  legs: { name: 'Legs', on: 'body', most: 12_000, longest: 0.05, start: { much: 0.4, long: 0.016, curl: 0.15 }, thick: 0.00018, flat: 0.7, hang: 0.3 },
+};
 /** What a skin has when nothing is said. */
 export const USUAL = { red: 0.5, pores: 0.5, oil: 0.5, tired: 0.5, moles: 0.5 } as const;
 export const stubbleOf = (real: Real, man: boolean): number => real.stubble ?? (man ? 0.25 : 0);
 /** The most faces one is a mix of. */
 export const MOST_FACES = 3;
-const MOVES: Record<string, Record<string, number>> = {
-  smile: { lip_corner_puller: 0.8, cheek_raiser: 0.45, upper_lip_raiser: 0.12 },
-  serious: { brow_lowerer: 0.5, lip_pressor: 0.35 },
-  sad: { inner_brow_raiser: 0.8, lip_corner_depressor: 0.55, 'chin_raiser_b!': 0.3 },
-  surprised: { inner_brow_raiser: 0.8, outer_brow_raiser: 0.9, upper_lid_raiser: 0.7, 'jaw_drop!': 0.35 },
-  asleep: { eyes_closed: 1 },
-};
 
 // ---- Its shape ----
 const KEPT = 100;
@@ -45,7 +56,7 @@ function whoIs(face: number): Float32Array {
   return Float32Array.from({ length: KEPT }, () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next()) * 0.8);
 }
 /** Where the face's corners are with the body as it is now (`at`, `was` being the body the head was laid over); `at` has its own head drawn into the face's shape. */
-export function faceOn(f: PersonFile, real: Real, mood: string | undefined, at: Float32Array, was: Float32Array): Float32Array {
+export function faceOn(f: PersonFile, real: Real, look: Look | undefined, at: Float32Array, was: Float32Array, /** Which way the body's corners face. */ ways: Float32Array): { face: Float32Array; /** The same with nothing going on in it. */ calm: Float32Array } {
   const base = f.get('at'), n = base.length / 3, mine = new Float32Array(base), total = real.faces.reduce((t, x) => t + x.share, 0) || 1, sizes = f.head.who as number[];
   const who = new Float32Array(KEPT);
   for (const { face, share } of real.faces) { const w = whoIs(face); for (let i = 0; i < KEPT; i++) who[i]! += (w[i]! * share) / total; }
@@ -58,26 +69,46 @@ export function faceOn(f: PersonFile, real: Real, mood: string | undefined, at: 
   const ref = f.get('ref'), part = f.get('part'), held = ref.length / n, move = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) for (let c = 0; c < held; c++) { const r = ref[i * held + c]! * 3, p = part[i * held + c]!; for (let k = 0; k < 3; k++) move[i * 3 + k]! += p * (at[r + k]! - was[r + k]!); }
   for (let g = 0; g < 3; g++) { const by = f.get(`by${g}`), whole = f.get(`whole${g}`); for (let k = 0; k < 3; k++) { let m = 0; for (const i of by) m += move[i * 3 + k]! / by.length; for (const i of whole) move[i * 3 + k] = m; } }
-  for (const [name, share] of movesOf(f, mood)) { const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = (share * (f.head.moves as Record<string, number>)[name]!) / 32767; for (let j = 0; j < I.length; j++) for (let c = 0; c < 3; c++) move[I[j]! * 3 + c]! += D[j * 3 + c]! * k; }
-  // Down the neck it goes over into the body's own skin.
-  const own = f.get('own');
-  for (let i = 0; i < n; i++) { const o = own[i]! / 255; for (let k = 0; k < 3; k++) { const v = mine[i * 3 + k]! + move[i * 3 + k]!; mine[i * 3 + k] = o === 1 ? v : v * o + on(at, i, k) * (1 - o); } }
+  const calm = Float32Array.from(move), moves = movesFor(look), known = f.head.moves as Record<string, number>;
+  for (const [name, share] of moves) { if (!(name in known)) continue; const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = (share * known[name]!) / 32767; for (let j = 0; j < I.length; j++) for (let c = 0; c < 3; c++) move[I[j]! * 3 + c]! += D[j * 3 + c]! * k; }
+  // Down the neck it goes over into the body's own skin: rounder than the body's few flat faces, as its corners face.
+  const bulge = (i: number): number[] => {
+    const p = [0, 1, 2].map((k) => on(at, i, k)), out = [0, 0, 0];
+    for (let c = 0; c < 3; c++) { const r = near[i * 3 + c]! * 3; let d = 0; for (let k = 0; k < 3; k++) d += (at[r + k]! - p[k]!) * ways[r + k]!; for (let k = 0; k < 3; k++) out[k]! += nearPart[i * 3 + c]! * d * ways[r + k]! * 0.7; }
+    return out;
+  };
+  const own = f.get('own'), still = Float32Array.from(mine);
+  for (let i = 0; i < n; i++) { const o = own[i]! / 255, round = o < 1 ? bulge(i) : null; for (let k = 0; k < 3; k++) { const v = mine[i * 3 + k]! + move[i * 3 + k]!; const u = still[i * 3 + k]! + calm[i * 3 + k]!, under = o === 1 ? 0 : (on(at, i, k) + (round?.[k] ?? 0)) * (1 - o); mine[i * 3 + k] = v * o + under; still[i * 3 + k] = u * o + under; } }
+  turnEyes(f, mine, gazeOf(look));
   at.set(body);
-  return mine;
+  return { face: mine, calm: still };
 }
-function movesOf(f: PersonFile, mood: string | undefined): [string, number][] {
-  const known = f.head.moves as Record<string, number>;
-  return Object.entries((mood && MOVES[mood]) || {}).flatMap(([name, v]): [string, number][] => (name.endsWith('!') ? [[name.slice(0, -1), v]] : [[`${name}_l`, v], [`${name}_r`, v]])).filter(([name]) => name in known);
+/** Each eye turned in its socket, about the middle of its ball. */
+function turnEyes(f: PersonFile, face: Float32Array, [across, up]: readonly [number, number]): void {
+  if (!across && !up) return;
+  for (const who of ['whole0', 'whole1']) {
+    const all = f.get(who), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const i of all) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, face[i * 3 + k]!); hi[k] = Math.max(hi[k]!, face[i * 3 + k]!); }
+    // Its ball is round but for the clear front, which stands out of it.
+    const r = (hi[2]! - lo[2]!) / 2, mid = [(lo[0]! + hi[0]!) / 2, hi[1]! - r, (lo[2]! + hi[2]!) / 2], ca = Math.cos(across), sa = Math.sin(across), cu = Math.cos(up), su = Math.sin(up);
+    for (const i of all) { const x = face[i * 3]! - mid[0]!, y = face[i * 3 + 1]! - mid[1]!, z = face[i * 3 + 2]! - mid[2]!, y1 = y * cu + z * su, z1 = -y * su + z * cu; face[i * 3] = mid[0]! + x * ca - y1 * sa; face[i * 3 + 1] = mid[1]! + x * sa + y1 * ca; face[i * 3 + 2] = mid[2]! + z1; }
+  }
 }
 
+/** How the skin at three corners has turned from one face to another (row by row); null where it has not. */
+export function leansOn(from: Float32Array, to: Float32Array, a: number, b: number, c: number): number[] | null {
+  const frame = (at: Float32Array) => { const e = [0, 1, 2].map((k) => at[b * 3 + k]! - at[a * 3 + k]!), g = [0, 1, 2].map((k) => at[c * 3 + k]! - at[a * 3 + k]!), l = Math.hypot(...e) || 1, x = e.map((v) => v / l), n = [x[1]! * g[2]! - x[2]! * g[1]!, x[2]! * g[0]! - x[0]! * g[2]!, x[0]! * g[1]! - x[1]! * g[0]!], m = Math.hypot(...n) || 1, z = n.map((v) => v / m); return [x, [z[1]! * x[2]! - z[2]! * x[1]!, z[2]! * x[0]! - z[0]! * x[2]!, z[0]! * x[1]! - z[1]! * x[0]!], z]; };
+  const was = frame(from), now = frame(to), out: number[] = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out.push(now[0]![i]! * was[0]![j]! + now[1]![i]! * was[1]![j]! + now[2]![i]! * was[2]![j]!);
+  return out[0]! + out[4]! + out[8]! > 2.9999 ? null : out;
+}
 /** Its brows and lashes, strand by strand, on the face as it is. */
-export function strandsOn(f: PersonFile, face: Float32Array, part: 'brows' | 'lashes'): { at: Float32Array; root: Uint16Array; uv: Float32Array; tri: Uint32Array } {
+export function strandsOn(f: PersonFile, face: Float32Array, calm: Float32Array, part: 'brows' | 'lashes'): { at: Float32Array; root: Uint16Array; uv: Float32Array; tri: Uint32Array } {
   const s = f.head.strands as { rows: number; brows: number; lashes: number }, from = part === 'brows' ? 0 : s.brows, many = s[part], each = s.rows * 2;
   const ref = f.get('strand.ref'), share = f.get('strand.part'), off = f.get('strand.off'), at = new Float32Array(many * each * 3), root = new Uint16Array(many * each), uv = new Float32Array(many * each * 2), tri = new Uint32Array(many * (s.rows - 1) * 6);
   for (let i = 0; i < many; i++) {
-    const j = from + i, a = i * each;
+    const j = from + i, a = i * each, lean = leansOn(calm, face, ref[j * 3]!, ref[j * 3 + 1]!, ref[j * 3 + 2]!);
     for (let v = 0; v < each; v++) {
-      for (let k = 0; k < 3; k++) { let x = off[(j * each + v) * 3 + k]!; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
+      for (let k = 0; k < 3; k++) { const o = (j * each + v) * 3; let x = lean ? lean[k * 3]! * off[o]! + lean[k * 3 + 1]! * off[o + 1]! + lean[k * 3 + 2]! * off[o + 2]! : off[o + k]!; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
       root[a + v] = ref[j * 3]!; uv[(a + v) * 2] = v % 2; uv[(a + v) * 2 + 1] = Math.floor(v / 2) / (s.rows - 1);
     }
     for (let r = 0; r < s.rows - 1; r++) { const q = a + r * 2; tri.set([q, q + 1, q + 2, q + 1, q + 3, q + 2], (i * (s.rows - 1) + r) * 6); }

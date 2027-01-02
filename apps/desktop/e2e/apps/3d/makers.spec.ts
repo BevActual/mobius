@@ -127,12 +127,12 @@ test('the person maker: a nose pulled on the picture, taken back, a mix of three
   expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
 });
 
-test('the person maker’s skin: lipstick, a tattoo placed and moved, a scar drawn by hand, and a sweater in the way', async () => {
+test('the person maker’s skin and hair: lipstick, a tattoo placed and moved, a scar drawn by hand, a sweater in the way, and a beard', async () => {
   await start();
   await tool('Add').click();
   await shell().getByRole('menuitem', { name: /^Person/ }).click();
   type Put = { kind: string; on: string; at: number[]; size: number; what?: string; lines?: number[][] };
-  const real = () => (people()[0] as unknown as { person?: { real?: { pores?: number; makeup?: { lips?: { much: number } }; nails?: object; marks?: Put[] } } } | undefined)?.person?.real;
+  const real = () => (people()[0] as unknown as { person?: { real?: { pores?: number; grows?: object; makeup?: { lips?: { much: number } }; nails?: object; marks?: Put[] } } } | undefined)?.person?.real;
   await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
   const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
   await maker.getByRole('radio', { name: 'Skin and eyes' }).click();
@@ -163,14 +163,50 @@ test('the person maker’s skin: lipstick, a tattoo placed and moved, a scar dra
   await mouse.click(x, box.y + box.height * 0.36);
   await expect(maker.getByRole('status')).toHaveText(/is in the way/);
   await shell().keyboard.press('Escape');
+  await maker.getByRole('radio', { name: 'Hair', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Face', exact: true }).last().click();
+  await maker.getByRole('slider', { name: 'Beard' }).focus();
+  await shell().keyboard.press('End');
+  await maker.getByRole('radio', { name: 'Chin' }).click();
+  await shell().waitForTimeout(1500);
+  await shot('63-person-beard.png');
   await maker.getByRole('button', { name: 'Done' }).click();
   await expect(maker).toHaveCount(0);
   await expect.poll(() => real()?.marks?.length).toBe(2);
+  expect(real()).toMatchObject({ grows: { beard: { much: 1, long: 0.014, cut: 'chin' } } });
   const [tattoo, scar] = real()!.marks!;
   expect(tattoo).toMatchObject({ kind: 'tattoo', on: 'face', what: 'swallow', size: 0.01 });
   expect(tattoo!.at[1]!).toBeGreaterThan(0.44);
   expect(scar!.lines![0]!.length).toBeGreaterThan(6);
   expect(real()).toMatchObject({ pores: 1, makeup: { lips: { much: 1 } } });
+});
+
+test('the person maker’s expressions: a look to begin with, one brow raised, and the face pulled by hand', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  const express = () => (people()[0] as unknown as { person?: { real?: { express?: Record<string, number> } } } | undefined)?.person?.real?.express;
+  await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
+  await maker.getByRole('radio', { name: 'Expression', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Laugh' }).click();
+  await expect(maker.getByRole('radio', { name: 'Laugh' })).toHaveAttribute('aria-checked', 'true');
+  await maker.getByRole('radio', { name: 'Brows' }).click();
+  await maker.getByRole('switch', { name: 'Pull both sides' }).click();
+  await maker.getByRole('slider', { name: 'Brows, left' }).focus();
+  await shell().keyboard.press('End');
+  await expect(maker.getByRole('radio', { name: 'Laugh' })).toHaveAttribute('aria-checked', 'false');
+  await shell().waitForTimeout(2500);
+  await shot('64-person-laugh.png');
+  // The lower lip pulled down by hand.
+  const box = (await stage.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.64, mouse = shell().mouse;
+  await mouse.move(x, y); await mouse.down(); await mouse.move(x, y + 30, { steps: 5 }); await mouse.up();
+  await maker.getByRole('button', { name: 'Done' }).click();
+  await expect(maker).toHaveCount(0);
+  await expect.poll(() => express()?.['browsUp:l']).toBe(1);
+  expect((express()!.open ?? 0) + (express()!.lowerLip ?? 0) + (express()!['lowerLip:l'] ?? 0)).toBeGreaterThan(0.41);
+  await inspector().getByRole('radio', { name: 'Face' }).click();
+  await expect(inspector().getByText('Your own')).toBeVisible();
 });
 
 test('a material as nodes: opened from its sliders, a pattern wired in by hand, a wire cut, taken back, and used', async () => {

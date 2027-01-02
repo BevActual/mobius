@@ -583,6 +583,8 @@ const OWN: Record<string, { on: number; clip: string; same?: true }> = {
     ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => ['01', '02', '03'].map((n) => [`${f}_${n}_${s.toLowerCase()}`, { on: 6 + k * 4, clip: `${f === 'thumb' ? '' : 'f_'}${f}.${n}.${s}` }] as const)),
   ])),
 };
+/** The bone a head hangs on, and the character's bone each of a person's own goes with. */
+export const headBone = BONE_NAMES.indexOf('Neck'), personBones = (names: readonly string[]): number[] => names.map((n) => OWN[n]!.on);
 /** What lines a person's fingers up with the figure's, at rest. */
 const fingerLines = new WeakMap<readonly Bone[], { of: MoveLibrary; lines: M3[] }>();
 function lineFingers(b: Body, own: readonly Bone[], lib: MoveLibrary): M3[] {

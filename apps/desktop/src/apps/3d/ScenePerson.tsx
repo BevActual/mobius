@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
 import { HairLines } from './SceneHair';
-import { AS_MADE, MOODS, NEW_STRANDS, PARTS, STARTERS, STRANDS, WORN, dressed, grown, ourPicture, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
+import { LOOKS, lookNamed } from './scene-express';
+import { withLook } from './PersonLook';
+import { AS_MADE, MOODS, NEW_STRANDS, PARTS, STARTERS, STRANDS, WORN, dressed, grown, lookOf, ourPicture, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
 import { Button, Segmented, Select, Slider, Switch } from '../../ui';
 
-const NONE = 'none';
+const NONE = 'none', OWN_LOOK = 'own';
 const TONES: { value: Tone; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'tan', label: 'Tan' }, { value: 'dark', label: 'Dark' }];
 const EYES: { value: EyeColour; label: string }[] = [{ value: 'brown', label: 'Brown' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }, { value: 'grey', label: 'Gray' }];
 const named = (kind: Parameters<typeof wornOf>[0]) => wornOf(kind).map((value) => ({ value, label: WORN[value]!.name }));
@@ -123,8 +125,9 @@ export function PersonInspector({ name, title, person: p, things, onPerson, onCo
       </> : tab === 'face' ? <>
         <FacesOfIt p={p} set={set} onPerson={onPerson} />
         <div className="scene-group" role="group" aria-label="Face">
-          <Select label="Expression" value={p.mood ?? NONE} choices={[{ value: NONE, label: 'At ease' }, ...(Object.keys(MOODS) as Mood[]).map((value) => ({ value, label: MOODS[value].name }))]}
-            onChange={(v) => { const { mood: _mood, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, mood: v as Mood }); }} />
+          {p.real ? <Select label="Expression" value={lookOf(p) ? lookNamed(lookOf(p)) ?? OWN_LOOK : NONE} choices={[{ value: NONE, label: 'At ease' }, ...(lookOf(p) && !lookNamed(lookOf(p)) ? [{ value: OWN_LOOK, label: 'Your own' }] : []), ...Object.entries(LOOKS).map(([value, l]) => ({ value, label: l.name }))]} onChange={(v) => { if (v !== OWN_LOOK) onPerson(withLook(p, v === NONE ? undefined : LOOKS[v]!.face)); }} />
+          : <Select label="Expression" value={p.mood ?? NONE} choices={[{ value: NONE, label: 'At ease' }, ...(Object.keys(MOODS) as Mood[]).map((value) => ({ value, label: MOODS[value].name }))]}
+            onChange={(v) => { const { mood: _mood, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, mood: v as Mood }); }} />}
           {p.real && <Slider label="Freckles" value={p.real.freckles ?? 0} min={0} max={1} step={0.02} format={part} onChange={(freckles) => set({ real: { ...p.real!, freckles } }, 'freckles')} />}
           <Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />
           <HairOf p={p} set={set} onPerson={onPerson} swatch={p.hair && !grown(p) ? colour(p.hair.style, 'hair') : null} />

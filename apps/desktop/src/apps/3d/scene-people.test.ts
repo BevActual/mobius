@@ -3,10 +3,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { posedScene } from './scene-anim';
 import { parseScene, writeScene, type SceneObject, type Vec3 } from './scene-format';
 import { readMoves, setMoves } from './scene-moves';
+import { withHair } from './scene-hair';
 import { MOODS, NEW_PERSON, PARTS, STARTERS, WORN, bodyFor, dressed, newPerson, pulledPerson, pullsAt, readPerson, setPart, sharesOf, startFrom, withPerson, type Person } from './scene-people';
 
 const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-beforeAll(() => { for (const name of ['body', 'face', 'shapes', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
+beforeAll(() => { for (const name of ['body', 'face', 'shapes', 'grows', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
 
 const scene = (person: unknown, more: Record<string, unknown> = {}) => JSON.stringify({ version: 1, objects: [], animation: { fps: 24, start: 1, end: 96 }, characters: [{ name: 'Ada', person, at: [1, 2, 0], ...more }] });
 const reach = (o: SceneObject, k: 0 | 1 | 2): [number, number] => { let lo = Infinity, hi = -Infinity; const P = o.mesh!.positions; for (let i = k; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); } return [lo, hi]; };
@@ -94,6 +95,19 @@ const I = body.parts.get('body')!.mesh.indices, spots: Vec3[] = [];
       for (let t = 0; t < I.length; t += 3) { if (Math.abs(skin[I[t]! * 3 + 2]! - low) > 0.08) continue; for (let u = 0; u <= 5; u++) for (let v = 0; u + v <= 5; v++) spots.push([0, 1, 2].map((k) => (skin[I[t]! * 3 + k]! * (5 - u - v) + skin[I[t + 1]! * 3 + k]! * u + skin[I[t + 2]! * 3 + k]! * v) / 5) as Vec3); }
       for (let i = 0; i < P.length; i += 3) if (P[i + 2]! < low + 0.01) expect(Math.min(...spots.map((q) => Math.hypot(P[i]! - q[0], P[i + 1]! - q[1], P[i + 2]! - q[2]))), s.name).toBeLessThan(0.008);
     }
+  }, 20_000);
+  it('grow a beard on the chin and hair on the arms, strand by strand, and none under their clothes', () => {
+    const man = readPerson({ ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: ['tee', 'trousers'] })!, with_ = (grows: object) => readPerson({ ...man, real: { ...man.real!, grows } })!;
+    expect(with_({ beard: { much: 2, cut: 'chin', long: 9 }, moustache: { much: 0 }, chest: 'yes', wings: {} }).real!.grows).toEqual({ beard: { much: 1, long: 0.3, curl: 0.25, cut: 'chin' } });
+    const strands = (grows: object, id: string) => withHair(parseScene(scene(with_(grows))), 0, null).objects.filter((o) => o.id.includes(`/${id}`));
+    const wide = (os: SceneObject[]) => { const all = os.map((o) => reach(o, 0)); return Math.max(...all.map((r) => r[1])) - Math.min(...all.map((r) => r[0])); };
+    const full = strands({ beard: { much: 0.3 } }, 'beard'), chin = strands({ beard: { much: 0.3, cut: 'chin' } }, 'beard');
+    expect(full.length).toBe(3); expect(wide(full)).toBeGreaterThan(0.09); expect(wide(chin)).toBeLessThan(0.075);
+    expect(Math.min(...full.map((o) => reach(o, 2)[0]))).toBeGreaterThan(man.height * 0.75);
+    expect(wide(strands({ arms: { much: 0.3 } }, 'arms'))).toBeGreaterThan(0.5);
+    // At the ankles, where the trousers end, and not along the legs in them.
+    const heights = strands({ legs: { much: 0.3 } }, 'legs').flatMap((o) => Array.from(o.mesh!.positions).filter((_, i) => i % 3 === 2));
+    expect(heights.some((z) => z < 0.15)).toBe(true); expect(heights.some((z) => z > 0.45 && z < 0.6)).toBe(false);
   }, 20_000);
   it('keep a lifelike face as a few numbers, a mix of faces among them', () => {
     const doc = parseScene(scene({ sex: 0, real: { faces: [14, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 }, wear: ['tee'] })), text = writeScene(doc);

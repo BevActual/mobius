@@ -130,6 +130,9 @@ go_i = np.where((base[:, 2] > -9) & (REF[:, 2] > NECK[0] - .01) & (np.linalg.nor
 d, k = cKDTree(W[out]).query(REF[go_i], k=6); w = 1 / (d + .002) ** 2; w /= w.sum(1, keepdims=True); oi = np.where(out)[0]
 cover = np.zeros(len(base)); cover[go_i] = (own[oi][k] * w).sum(1)
 hide = used[(cover[used] > .25) & (REF[used, 2] > NECK[0])]
+# Where both are there, the body goes in a little under the face, so that only one of them is seen: from the face's own edge up.
+kept = Q[keep[Q].all(1)]; edges, often = np.unique(np.sort(np.concatenate([kept[:, [a, (a + 1) % 4]] for a in range(4)]), 1), axis=0, return_counts=True); rim = np.unique(edges[often == 1]); rim = rim[AT[rim, 2] < .55]
+sink = used[(REF[used, 2] > NECK[0] - .03) & (cKDTree(AT[np.unique(kept)]).query(REF[used])[0] < .016)]; sink = np.union1d(hide, sink[REF[sink, 2] > AT[rim[cKDTree(AT[rim, :2]).query(REF[sink, :2])[1]], 2] + .002])
 
 if not PICTURES:
     f = Write()
@@ -137,7 +140,7 @@ if not PICTURES:
     f.add('at', AT, 'f32'); f.add('ref', held, 'u16'); f.add('part', share, 'f32'); f.add('near', ref, 'u16'); f.add('nearPart', part, 'f32')
     for i, (who, by) in enumerate(WHOLE): f.add(f'whole{i}', np.where(who)[0], 'u16'); f.add(f'by{i}', by, 'u16')
     f.add('own', np.round(own * 255), 'u8')
-    f.add('go', go_i, 'u16'); f.add('goRef', oi[k[:, :3]], 'u16'); f.add('goPart', (w[:, :3] / w[:, :3].sum(1, keepdims=True)) * cover[go_i][:, None], 'f32'); f.add('hide', hide, 'u16')
+    f.add('go', go_i, 'u16'); f.add('goRef', oi[k[:, :3]], 'u16'); f.add('goPart', (w[:, :3] / w[:, :3].sum(1, keepdims=True)) * cover[go_i][:, None], 'f32'); f.add('hide', hide, 'u16'); f.add('sink', sink, 'u16')
     # Who it is: 126 numbers, the first matter most. The small ones are kept in bytes.
     I = Z['vertex_identity_basis']; f.head['who'] = []
     for i in range(100):

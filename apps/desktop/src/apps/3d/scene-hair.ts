@@ -6,7 +6,7 @@
  */
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
-import { bodyFor } from './scene-people';
+import { bodyFor, coatsOf } from './scene-people';
 import { chance } from './scene-places';
 import { turnMatrix } from './scene-turn';
 
@@ -60,7 +60,8 @@ export function readHair(v: unknown): Hair | undefined {
 
 // ---- The strands, once for a shape. ----
 /** Places along a strand after its root, and rows of corners. */
-const STEPS = 5, ROWS = STEPS + 1;
+const STEPS = 5;
+export const ROWS = STEPS + 1;
 /** How many strands are worked out as they swing. */
 const GUIDES = 240;
 /** Each strand goes with this many guides, the nearer the more. */
@@ -208,7 +209,7 @@ function strandOn(m: Skin, c: Coat, i: number, out: Float32Array, at = 0): Vec3 
   return f.z;
 }
 
-export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array }
+export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array; /** The triangle each strand grows from. */ roots: Uint32Array }
 /** Ribbons for every `SHADES.length`th strand from `first`, moved by how far the guides are from where they would stand (`swing`: a place for each of a guide's). */
 export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32Array | null): Strands {
   const by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * ROWS * 6), normals = new Float32Array(n * ROWS * 6), uvs = new Float32Array(n * ROWS * 4).map((_, i) => (i % 2 ? (((i - 1) >> 2) % ROWS) / STEPS : (i >> 1) % 2)), indices = new Uint32Array(n * (STEPS * 2 - 1) * 3), p = new Float32Array(ROWS * 3);
@@ -236,7 +237,7 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
       if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < STEPS) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
     }
   }
-  return { positions, normals, indices, uvs };
+  return { positions, normals, indices, uvs, roots: Uint32Array.from({ length: n }, (_, i) => c.on[first + i * by]!) };
 }
 
 // ---- In a scene ----
@@ -314,7 +315,7 @@ function swung(w: Swing, m: Skin, c: Coat, fps: number, stiff: number, long: num
 
 /** What a thing's movement goes by, said in full, and whether its hair swings with it or only goes along. */
 export interface Moves { key: string; swings: boolean }
-export const hasHair = (doc: SceneDoc): boolean => doc.objects.some((o) => o.hair && !o.hidden);
+export const hasHair = (doc: SceneDoc): boolean => doc.objects.some((o) => !o.hidden && (o.hair || (o.person && coatsOf(o.person.who, o.person.part).length > 0)));
 const shade = (hex: string, by: number) => `#${[1, 3, 5].map((i) => Math.round(Math.min(255, parseInt(hex.slice(i, i + 2), 16) * by)).toString(16).padStart(2, '0')).join('')}`;
 /**
  * The scene with its hair: beside each shape that has some, its strands. `at` gives the scene as it is at another frame,
@@ -323,28 +324,32 @@ const shade = (hex: string, by: number) => `#${[1, 3, 5].map((i) => Math.round(M
 export function withHair(now: SceneDoc, frame: number, run: { start: number; fps: number; at: (frame: number) => SceneDoc; moves: (o: SceneObject) => Moves | null } | null): SceneDoc {
   if (!hasHair(now)) return now;
   return { ...now, objects: now.objects.flatMap((o) => {
-    if (!o.hair || o.hidden || o.copies || o.kind === 'light' || o.kind === 'camera') return [o];
-    const h = o.hair, moves = run?.moves(o) ?? null, numbers_ = JSON.stringify({ ...h, colour: 0, thick: 0 }), mine = skinOf(o), first = (): SceneObject => (moves && run ? run.at(run.start).objects.find((x) => x.id === o.id) : null) ?? o;
-    if (!mine) return [o];
+    const more = o.person ? coatsOf(o.person.who, o.person.part) : [];
+    if (!(o.hair || more.length) || o.hidden || o.copies || o.kind === 'light' || o.kind === 'camera') return [o];
+    return [o, ...(o.hair ? grownOn(o, o.hair, null) : []), ...more.flatMap((m) => grownOn(o, m.hair, m))];
+  }) };
+  function grownOn(o: SceneObject, h: Hair, more: ReturnType<typeof coatsOf>[number] | null): SceneObject[] {
+    const moves = run?.moves(o) ?? null, numbers_ = `${more?.id ?? ''} ${JSON.stringify({ ...h, colour: 0, thick: 0 })}`, mine = skinOf(o), first = (): SceneObject => (moves && run ? run.at(run.start).objects.find((x) => x.id === o.id) : null) ?? o;
+    if (!mine) return [];
     // Down is where it is at the start; hair that stands still is combed afresh as its shape is turned.
     const id = moves ? `${moves.key} ${numbers_}` : `${same(o)} ${numbers_} ${downFor(o).map((v) => Math.round(v * 100)).join()} ${listed(o.mesh?.masked)}`;
-    const coat = kept(coats, id, () => { const built = o.person && bodyFor(o.person.who)?.parts.get(o.person.part)?.mesh; if (built) return coatOf(built, h, [0, 0, -1], built.masked, combedHead); const begin = first(), own = skinOf(begin); return own ? coatOf(own, h, downFor(begin), begin.mesh?.masked) : null; });
-    if (!coat || mine.indices.length !== coat.of) return [o];
+    const coat = kept(coats, id, () => { const built = o.person && bodyFor(o.person.who)?.parts.get(o.person.part)?.mesh; if (built) return more ? ((to) => (to ? coatOf(built, { ...h, many: to.many }, [0, 0, -1], to.off, more.combed) : null))(more.masked()) : coatOf(built, h, [0, 0, -1], built.masked, combedHead); const begin = first(), own = skinOf(begin); return own ? coatOf(own, h, downFor(begin), begin.mesh?.masked) : null; });
+    if (!coat || mine.indices.length !== coat.of) return [];
     let swing: Float32Array | null = null, skin = mine, key = `${id} ${h.thick}`, place: Pick<SceneObject, 'at' | 'turn'> = { at: o.at, turn: o.turn };
     if (moves && run) {
       if (moves.swings && coat.count) {
         const w = kept(swings, id, (): Swing => { const n = coat.guides.length * STEPS * 3; return { p: new Float32Array(n), v: new Float32Array(n), goals: new Float32Array(coat.guides.length * ROWS * 3), frames: [] }; }), f = Math.max(0, frame - run.start), low = Math.floor(f), t = f - low;
         // Longer hair is slower to follow; bristles hardly bend.
         const stiff = Math.min(6000, (440 * (1 - h.hang) ** 2) / Math.max(0.03, h.long) ** 0.7);
-        while (w.frames.length <= Math.ceil(f)) { const then = run.at(run.start + w.frames.length).objects.find((x) => x.id === o.id), s = then && skinOf(then); if (!then || !s || s.indices.length !== coat.of) return [o]; swung(w, standing(then, s), coat, run.fps, stiff, Math.max(0.02, h.long), h.flat); }
+        while (w.frames.length <= Math.ceil(f)) { const then = run.at(run.start + w.frames.length).objects.find((x) => x.id === o.id), s = then && skinOf(then); if (!then || !s || s.indices.length !== coat.of) return []; swung(w, standing(then, s), coat, run.fps, stiff, Math.max(0.02, h.long), h.flat); }
         const a = w.frames[low]!, b = w.frames[Math.ceil(f)]!;
         swing = t ? a.map((v, i) => mix(v, b[i]!, t)) : a;
       }
       skin = standing(o, mine); key += ` ${frame} ${moves.swings ? '' : `${same(o)} ${o.at.join()} ${o.turn.join()}`}`; place = { at: [0, 0, 0], turn: [0, 0, 0] };
     }
-    return [o, ...SHADES.map((by, i): SceneObject => {
+    return SHADES.map((by, i): SceneObject => {
       const s = kept(drawn, `${i} ${key}`, () => ribbons(skin, coat, h, i, swing), 24);
-      return { id: `${o.id}/hair${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], key: `${i} ${key}` } };
-    })];
-  }) };
+      return { id: `${o.id}/${more?.id ?? 'hair'}${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], roots: s.roots, key: `${i} ${key}` } };
+    });
+  }
 }

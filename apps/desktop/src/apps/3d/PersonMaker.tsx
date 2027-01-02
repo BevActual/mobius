@@ -11,10 +11,13 @@ import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { withHair } from './scene-hair';
 import { shapeOf } from './scene-modifiers';
 import { MOST_FACES } from './scene-face';
-import { MOODS, PARTS, STARTERS, WORN, bodyFor, dressed, ourPicture, partsOf, peopleReady, peopleVersion, pulledPerson, pullsAt, startFrom, wornOf, type EyeColour, type Mood, type Person } from './scene-people';
+import { MOODS, PARTS, STARTERS, WORN, bodyFor, dressed, facesAt, ourPicture, partsOf, peopleReady, peopleVersion, pulledPerson, pullsAt, startFrom, wornOf, type EyeColour, type Mood, type Person } from './scene-people';
 import type { Pull } from './scene-pull';
 import { SkinOf, type Placing } from './PersonSkin';
 import { findAt, placeOn, rolledOut, type Mark } from './scene-skin';
+import { AllHair } from './PersonHair';
+import { ExpressionOf } from './PersonLook';
+import { EXPRESS } from './scene-express';
 import { BodyOf, HairOf, PartSliders, touchedIn } from './ScenePerson';
 import { SceneRendered } from './SceneRendered';
 import { SceneRenderer, geometryCache } from './scene-view';
@@ -48,7 +51,7 @@ const camFor = (p: Person, tab: Tab): Camera => (NEAR.includes(tab) ? { ...VIEWS
 interface Spot { part: string; tri: number; of: Vec3; at: Vec3; uv: [number, number] }
 interface Held { part: string; corner: number; at: Vec3; pulls: Pull[]; region: string | null }
 /** Which part of `PARTS` a spot belongs to: the one whose sliders do the most just there. */
-const regionOf = (pulls: readonly Pull[]): string | null => { const best = reduce(pulls, (x) => Math.hypot(...x.plus) ** 2 / x.whole), k = best?.key.replace(/:[lr]$/, ''); return k ? Object.keys(PARTS).find((id) => k in PARTS[id]!.has) ?? null : null; };
+const regionOf = (pulls: readonly Pull[]): string | null => { const best = reduce(pulls, (x) => Math.hypot(...x.plus) ** 2 / x.whole), k = best?.key.replace(/:[lr]$/, ''); return k && best!.on === 'express' ? Object.keys(EXPRESS).find((id) => k in EXPRESS[id]!.has) ?? null : k ? Object.keys(PARTS).find((id) => k in PARTS[id]!.has) ?? null : null; };
 
 /** The person, pulled at. Beside them, a drag goes round. */
 function Stage({ p, tab, apart, whole, placing, chosen, onRegion, onChange, onPlace, onChoose, onCovered }: { p: Person; tab: Tab; apart: boolean; onRegion: (id: string) => void; onChange: (p: Person, drag: string) => void;
@@ -79,7 +82,7 @@ function Stage({ p, tab, apart, whole, placing, chosen, onRegion, onChange, onPl
       const hit = hitTriangles(at, s.mesh.indices, ray); if (hit && (!best || hit.t < best.t)) best = { ...hit, part: name };
     }
     if (!best) return null;
-    const s = body.parts.get(best.part)!.mesh, hit = [0, 1, 2].map((k) => ray.o[k]! + ray.d[k]! * best!.t), of = [0, 1, 2].map((k) => s.indices[best!.tri * 3 + k]!), corner = reduce(of, (c) => -Math.hypot(...[0, 1, 2].map((k) => s.positions[c * 3 + k]! - hit[k]!)))!, pulls = pullsAt(p, best.part, corner, apart);
+    const s = body.parts.get(best.part)!.mesh, hit = [0, 1, 2].map((k) => ray.o[k]! + ray.d[k]! * best!.t), of = [0, 1, 2].map((k) => s.indices[best!.tri * 3 + k]!), corner = reduce(of, (c) => -Math.hypot(...[0, 1, 2].map((k) => s.positions[c * 3 + k]! - hit[k]!)))!, pulls = tab === 'look' && p.real ? facesAt(p, best.part, corner, apart) : pullsAt(p, best.part, corner, apart);
     return { part: best.part, corner, at: [0, 1, 2].map((k) => s.positions[corner * 3 + k]!) as Vec3, pulls, region: regionOf(pulls) };
   };
   /** The same for what is on the skin: the nearest thing there, be it skin or not. */
@@ -145,7 +148,7 @@ function Stage({ p, tab, apart, whole, placing, chosen, onRegion, onChange, onPl
       <canvas ref={canvas} style={there && !failed ? { visibility: 'hidden' } : undefined} />
       {ring && <div className="person-ring" data-held={!!moved || undefined} style={{ left: ring[0], top: ring[1] }} />}
       {stroke && <svg className="person-stroke" aria-hidden="true"><polyline points={stroke.map((q) => q.join()).join(' ')} /></svg>}
-      {dot && spot && spot.pulls.length > 0 && <div className="person-spot" data-held={holding || undefined} style={{ left: dot[0], top: dot[1] }}>{spot.region && !holding && <span>{PARTS[spot.region]!.name}</span>}</div>}
+      {dot && spot && spot.pulls.length > 0 && <div className="person-spot" data-held={holding || undefined} style={{ left: dot[0], top: dot[1] }}>{spot.region && !holding && <span>{(tab === 'look' && p.real ? EXPRESS : PARTS)[spot.region]?.name}</span>}</div>}
     </div>
   );
 }
@@ -183,6 +186,7 @@ const NONE = 'none';
 export function PersonMaker({ start, name, onDone, onClose }: { start: Person; name: string; onDone: (p: Person) => void; onClose: () => void }) {
   const [p, setP] = useState(start), [tab, setTab] = useState<Tab>('face'), [region, setRegion] = useState<string | null>(null), [apart, setApart] = useState(false), [whole, setWhole] = useState(false), [placing, setPlacing] = useState<Placing | null>(null), [chosen, setChosen] = useState<number | null>(null), [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 3500); return () => window.clearTimeout(t); }, [note]);
+  const tabNow = useRef(tab); tabNow.current = tab;
   const past = useRef<Person[]>([]), ahead = useRef<Person[]>([]), last = useRef({ of: '', at: 0 }), box = useRef<HTMLDivElement>(null);
   const give = (next: Person, drag = '') => { const t = performance.now(), same = !!drag && drag === last.current.of && (drag.startsWith('pull') || t - last.current.at < 700); if (!same) { past.current.push(p); ahead.current = []; } last.current = { of: drag, at: t }; setP(next); };
   const set = (more: Partial<Person>, drag?: string) => give({ ...p, ...more }, drag);
@@ -190,8 +194,8 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
   useEffect(() => { box.current?.focus(); }, []);
   useEffect(() => { if (document.activeElement === document.body) box.current?.focus({ preventScroll: true }); });
   const marks = p.real?.marks ?? [], setMarks = (next: Mark[], drag?: string) => { const { marks: _marks, ...rest } = p.real!; set({ real: next.length ? { ...rest, marks: next } : rest }, drag); };
-  const on = tab === 'body' ? 'build' : 'face', here = region && PARTS[region]!.on === on ? region : tab === 'face' ? 'nose' : null;
-  const pick = useCallback((id: string) => { setRegion(id); setTab(PARTS[id]!.on === 'build' ? 'body' : 'face'); }, []);
+  const on = tab === 'body' ? 'build' : 'face', here = region && PARTS[region]?.on === on ? region : tab === 'face' ? 'nose' : null;
+  const pick = useCallback((id: string) => { setRegion(id); if (tabNow.current !== 'look' || !(id in EXPRESS)) setTab(PARTS[id]!.on === 'build' ? 'body' : 'face'); }, []);
   const colourOf = (what: string, v: string) => set({ wear: p.wear.map((w) => (w.what === what ? { ...w, colour: v } : w)) }, `colour ${what}`);
   const wears = (label: string, kinds: readonly ('top' | 'bottom' | 'outfit' | 'shoes' | 'hat')[], none?: string) => {
     const now = p.wear.find((w) => kinds.includes(WORN[w.what]!.kind as 'top')), rest = p.wear.filter((w) => w !== now);
@@ -220,11 +224,11 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
         </> : tab === 'body' ? <><BodyOf p={p} set={set} />{chips('build')}{here && <PartSliders short p={p} id={here} apart={apart} onApart={setApart} set={set} />}</>
           : tab === 'skin' ? <>
             <SkinOf p={p} set={set} placing={placing} onPlacing={(v) => { setPlacing(v); setChosen(null); }} chosen={chosen} onChosen={setChosen} onMarks={setMarks} onWhole={setWhole} eyes={<Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />} />
-          </> : tab === 'hair' ? <HairOf p={p} set={set} onPerson={give} swatch={null} />
-            : tab === 'look' ? <div className="person-moods" role="radiogroup" aria-label="Expression">{([[NONE, 'At ease'], ...(Object.keys(MOODS) as Mood[]).map((k) => [k, MOODS[k].name])] as [string, string][]).map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={(p.mood ?? NONE) === k} onClick={() => { const { mood: _mood, ...rest } = p; give(k === NONE ? rest : { ...rest, mood: k as Mood }); }}>{n}</button>)}</div>
+          </> : tab === 'hair' ? <AllHair p={p} set={set} head={<HairOf p={p} set={set} onPerson={give} swatch={null} />} />
+            : tab === 'look' && p.real ? <ExpressionOf p={p} set={give} region={region} onRegion={setRegion} apart={apart} /> : tab === 'look' ? <div className="person-moods" role="radiogroup" aria-label="Expression">{([[NONE, 'At ease'], ...(Object.keys(MOODS) as Mood[]).map((k) => [k, MOODS[k].name])] as [string, string][]).map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={(p.mood ?? NONE) === k} onClick={() => { const { mood: _mood, ...rest } = p; give(k === NONE ? rest : { ...rest, mood: k as Mood }); }}>{n}</button>)}</div>
               : <>{wears(outfit ? 'Outfit' : 'Top', ['top', 'outfit'])}{!outfit && wears('Bottom', ['bottom'])}{wears('Shoes', ['shoes'], 'Barefoot')}{wears('Hat', ['hat'], 'None')}</>}
       </section>
-      {note ? <p className="maker-note person-hint" role="status">{note}</p> : placing ? <p className="maker-note person-hint">{placing.draw ? 'Draw on the skin. Drag beside the person to turn.' : 'Click where it goes.'}</p> : tab !== 'skin' && !past.current.length && <p className="maker-note person-hint">Pull at the person to shape them. Drag beside them to turn.</p>}
+      {note ? <p className="maker-note person-hint" role="status">{note}</p> : placing ? <p className="maker-note person-hint">{placing.draw ? 'Draw on the skin. Drag beside the person to turn.' : 'Click where it goes.'}</p> : tab !== 'skin' && !past.current.length && <p className="maker-note person-hint">{tab === 'look' && p.real ? 'Pull at the face to change what it does.' : 'Pull at the person to shape them. Drag beside them to turn.'}</p>}
       <div className="maker-foot" role="toolbar" aria-label="Done">
         {tab === 'skin' ? <Switch className="person-both" label="Whole body" checked={whole} onChange={setWhole} /> : <Switch className="person-both" label="Pull both sides" checked={!apart} onChange={(v) => setApart(!v)} />}
         <button type="button" className="maker-use" onClick={() => onDone(p)}>Done</button>
