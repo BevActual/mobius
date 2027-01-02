@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clipTimeAt, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, titleBox, writeCut, type Shot } from '../../common/media/cut-format';
 import { splitAt } from './video-view';
+import { groundFrom } from '../../common/media/video-title';
 import { exportSize } from '../../common/media/video-export';
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: 's1', clip: 'a.mp4', in: 2, out: 8, title: '', ...o });
@@ -87,4 +88,25 @@ it('keeps a grade, a transition, a title\u2019s style and the cinema\u2019s bars
   const odd = parseCut(JSON.stringify({ version: 1, bars: 'yes', shots: [{ ...shot, dissolve: 0, between: 'light', titleStyle: 'comic', titleIn: 'spin', titleColor: 'red', grade: { temp: 'hot' } }] }));
   expect(odd.shots[0]).toEqual({ id: 's1', clip: 'a.mp4', in: 0, out: 4, title: 'Cape', titleUnder: 'Two oceans' });
   expect(odd.bars).toBeUndefined();
+});
+
+describe('what is under a title', () => {
+  /** A strip 160 bits wide and 10 tall, each letter of it 10 wide. */
+  const under = (at: (x: number, y: number) => number) => groundFrom(Array.from({ length: 1600 }, (_, i) => at(i % 160, Math.floor(i / 160))), 160, 10).mixed;
+  it('is mixed when one letter of it has much of the shade the words would be', () => {
+    expect(under(() => 0.95)).toBe(false);
+    // A dark button under one word of sixteen letters: little of the whole.
+    expect(under((x, y) => (x >= 120 && x < 135 && y > 5 ? 0.1 : 0.95))).toBe(true);
+    // From light to less light is no trouble.
+    expect(under((x) => 0.95 - x / 800)).toBe(false);
+  });
+  it('is mixed when small words lie under a quarter of it, and not for a speck', () => {
+    const words = (to: number) => under((x, y) => (x < to && y > 3 && y < 7 && x % 2 ? 0.6 : 0.95));
+    expect(words(80)).toBe(true);
+    expect(words(10)).toBe(false);
+  });
+  it('bears more under white words, which have a shadow', () => {
+    expect(under((x, y) => (x < 40 && y === 5 && x % 2 ? 0.9 : 0.2))).toBe(false);
+    expect(under((x) => (x >= 60 && x < 80 ? 0.9 : 0.2))).toBe(true);
+  });
 });

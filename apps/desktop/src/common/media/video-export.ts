@@ -4,7 +4,7 @@ import { drawPicture, soundsUnder, type ClipPicture, type Drawn } from './clip-p
 import { paintOf } from './paint-link';
 import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
-import { drawTitle, lightUnder } from './video-title';
+import { drawTitle, lightUnder, PLAIN_GROUND, type Ground } from './video-title';
 import { loadPicture, sizeOf, type Shown } from './picture-clip';
 import { drawBetween } from './video-between';
 import { webmSeconds } from './webm-length';
@@ -225,10 +225,10 @@ export function exportName(project: string, format: ExportFormat): string {
 export type Over = { el: HTMLVideoElement; overlay: Overlay } | Drawn;
 /**
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
- * title over it. `dt` is how far into the shot (film seconds), `ground` how light it is under the title
+ * title over it. `dt` is how far into the shot (film seconds), `ground` what is under the title
  * (`titleGround`). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: Shown | null, shot: Shot, dt: number, w: number, h: number, over?: readonly Over[], caption?: string | null, background?: BackgroundId, ground?: number): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: Shown | null, shot: Shot, dt: number, w: number, h: number, over?: readonly Over[], caption?: string | null, background?: BackgroundId, ground?: Ground): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
@@ -288,17 +288,18 @@ export function drawFrame(g: CanvasRenderingContext2D, el: Shown | null, shot: S
 }
 
 /**
- * How light a shot is where its title goes (0 to 1), from its picture as the film shows it at the shot's start: asked
+ * What a shot has where its title goes, from its picture as the film shows it at the shot's start: asked
  * once a shot, so the words keep one colour while they show, in the viewer and in the film alike. `ratio` is the
  * film's width over its height.
  */
-export function titleGround(el: Shown, shot: Shot, ratio: number, background?: BackgroundId): number {
-  if (isCard(shot) || !(shot.title || shot.titleUnder)) return 0;
+export function titleGround(el: Shown, shot: Shot, ratio: number, background?: BackgroundId): Ground {
+  if (isCard(shot) || !(shot.title || shot.titleUnder)) return PLAIN_GROUND;
   const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = Math.max(2, Math.round(160 / ratio));
+  // Large enough that a screenshot's own small words are still there to be seen.
+  c.width = 480;
+  c.height = Math.max(2, Math.round(480 / ratio));
   const g = c.getContext('2d', { willReadFrequently: true });
-  if (!g) return 0;
+  if (!g) return PLAIN_GROUND;
   // Its picture alone: no words, no fade.
   const { titleUnder: _under, fadeIn: _in, fadeOut: _out, ...bare } = shot;
   drawFrame(g, el, { ...bare, title: '' }, 0, c.width, c.height, undefined, null, background);
@@ -591,10 +592,10 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     let firstUsed = false;
     // The shot before, while the one after dissolves in from it: it plays on (silent) past its end, or holds its last frame.
     let prev: { shot: Shot; el: HTMLVideoElement | null } | null = null;
-    // How light each shot is under its title, looked at once.
-    const grounds = new Map<string, number>();
+    // What each shot has under its title, looked at once.
+    const grounds = new Map<string, Ground>();
     const groundOf = (shot: Shot, pic: Shown | null) => {
-      if (!grounds.has(shot.id)) grounds.set(shot.id, pic ? titleGround(pic, shot, size.width / size.height, cut.background) : 0);
+      if (!grounds.has(shot.id)) grounds.set(shot.id, pic ? titleGround(pic, shot, size.width / size.height, cut.background) : PLAIN_GROUND);
       return grounds.get(shot.id);
     };
     const over = (i: number, dt: number) => {

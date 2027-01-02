@@ -33,7 +33,7 @@ import { draftOf, keepDraft, lengthAt, tryTake, useShots } from './video-shots';
 import { money } from '../../common/media/photo-make';
 import { drawOver } from '../../common/media/video-grade';
 import { BETWEENS, drawBetween } from '../../common/media/video-between';
-import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, lightUnder, titleFonts, TITLE_TINTS, type TitleIn } from '../../common/media/video-title';
+import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, PLAIN_GROUND, drawTitle, lightUnder, titleFonts, type Ground, TITLE_TINTS, type TitleIn } from '../../common/media/video-title';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from '../../common/media/cut-captions';
 import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, titleGround, toBase64, type Over } from '../../common/media/video-export';
 import { withSteps, isNotesFailure, type ShotTake } from '@mobius/shared';
@@ -356,15 +356,15 @@ export function VideoEditor({ video, review, canEmail = false, listPanels = [], 
   };
   /** What a shot is drawn from: its picture, or the player that is showing its clip; a title card has none. */
   const shownBy = (s: Shot) => (isCard(s) ? null : isPicture(s) ? pictureOf(s.clip) : player.current);
-  /** How light a shot is where its title goes, kept until what it shows or where the title stands changes. */
-  const grounds = useRef(new Map<string, number>());
-  const groundOf = (s: Shot): number => {
-    if (isCard(s) || !(s.title || s.titleUnder)) return 0;
+  /** What a shot has where its title goes, kept until what it shows or where the title stands changes. */
+  const grounds = useRef(new Map<string, Ground>());
+  const groundOf = (s: Shot): Ground => {
+    if (isCard(s) || !(s.title || s.titleUnder)) return PLAIN_GROUND;
     const ratio = shapeRatio(cut.shape) ?? aspect, key = JSON.stringify([video.project, ratio, cut.background, { ...s, title: '', titleUnder: '', out: 0 }]), had = grounds.current.get(key);
     if (had !== undefined) return had;
     // Until the picture is there (a clip's start moved by hand asks for many), as it was last.
     const img = isPicture(s) ? pictureOf(s.clip) : pictured(frame(s.clip, Math.round(s.in * 4) / 4));
-    if (!img) return grounds.current.get(s.id) ?? 0;
+    if (!img) return grounds.current.get(s.id) ?? PLAIN_GROUND;
     const got = titleGround(img, s, ratio, cut.background);
     grounds.current.set(key, got).set(s.id, got);
     return got;
@@ -1132,7 +1132,7 @@ export function VideoEditor({ video, review, canEmail = false, listPanels = [], 
             {(sel.title || sel.titleUnder) && (
               <div className="video-looks video-styles" role="radiogroup" aria-label="Title style">
                 {TITLE_STYLES.map((o) => <button key={o.id} type="button" role="radio" aria-checked={(sel.titleStyle ?? '') === o.id} className="video-look" data-painted onClick={() => setShot(sel.id, 'titleStyle', (s) => { if (o.id) s.titleStyle = o.id; else delete s.titleStyle; delete s.titleColor; })}>
-                  <Painted className="video-small" scale={2} paint={(g, w, h) => { g.drawImage(small(sel, w, h), 0, 0); const shown: Shot = { ...sel, titleStyle: o.id || undefined, titleIn: undefined, titleColor: undefined, titleAt: 'middle', titleSize: 'l' }; drawTitle(g, shown, 0, w, h, 1, isCard(sel) ? 0 : lightUnder(g, shown, w, h)); }} />{o.name}</button>)}
+                  <Painted className="video-small" scale={2} paint={(g, w, h) => { g.drawImage(small(sel, w, h), 0, 0); const shown: Shot = { ...sel, titleStyle: o.id || undefined, titleIn: undefined, titleColor: undefined, titleAt: 'middle', titleSize: 'l' }; drawTitle(g, shown, 0, w, h, 1, isCard(sel) ? PLAIN_GROUND : lightUnder(g, shown, w, h)); }} />{o.name}</button>)}
               </div>
             )}
             {sel.titleStyle && TINTED.includes(sel.titleStyle) && (
@@ -1425,7 +1425,7 @@ export function VideoEditor({ video, review, canEmail = false, listPanels = [], 
   const saying = exported ? (
       <span className="video-done" role="status">
         <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}${without.length ? `, without ${without.join(' and ')}, which can't be read` : ''}.${exportMissed ? ` ${exportMissed}` : ''}`}</span>
-        {savedAs && !exported.endsWith('.srt') && <button type="button" className="video-link" title="On a slide, in a note, or wherever it can go" onClick={() => useIn([{ from: { title: video.project!, path: savedAs }, [exported.endsWith('.png') ? 'picture' : 'film']: () => workspaceFile(savedAs) }])}>Use in…</button>}
+        {savedAs && !exported.endsWith('.srt') && <button type="button" className="video-link" title="On a slide, in a note, or wherever it can go" onClick={() => useIn([{ from: { title: video.project!, path: `video/${video.project}` }, [exported.endsWith('.png') ? 'picture' : 'film']: () => workspaceFile(savedAs) }])}>Use in…</button>}
         {savedAs && <button type="button" className="video-link" title={canEmail ? 'On a new message in Mail. Nothing is sent until you send it.' : EMAIL_NEEDS_ACCOUNT.detail} onClick={() => emailFile(canEmail ? { file: '', title: video.project!, files: [savedAs] } : { file: '', title: '' })}>Email…</button>}
         <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
         <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>

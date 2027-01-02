@@ -58,7 +58,7 @@ A picture in the project (PNG, JPEG, WebP or GIF; `video.clips` calls it a pictu
 with black around when its shape is another. Looks, `points`, fades and titles are as on a clip; `speed` and `volume`
 don't apply, and a picture can't be an overlay. To use a photo from elsewhere, ask the person to put it in the film.
 
-Plain titles are white, or dark where the picture under them is light; there is nothing to set.
+Plain titles are white, or dark where the picture under them is light, with a soft plate where it is busy; there is nothing to set.
 
 A film's length is the sum of each shot's `(out - in) / speed`.
 
