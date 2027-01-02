@@ -190,7 +190,7 @@ if not PICTURES:
         off = np.stack([p - side * w, p + side * w], 2) - root[:, None, None]
         strands['ref'].append(ET[t]); strands['part'].append(b); strands['off'].append(off.reshape(len(root), -1)); return len(root)
     wide = np.interp(ax, [8, 13, 30, 46, 59], [2.5, 4.2, 4.0, 2.8, 1.0]) * .9; thick_ = np.exp(-((ty - brow(None)) / wide) ** 4) * ss(8, 12, ax) * (1 - ss(56, 61, ax)) * (tz > 60)
-    t, b, r, n_, m = roots(900, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .1
+    t, b, r, n_, m = roots(1700, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .1
     brows = grow(t, b, r, lambda u: n_ * (.35 - .2 * u) + np.c_[s_ * .9, .15 + 0 * s_, up] + j, rng.uniform(.005, .009, len(r)), rng.uniform(.00004, .000065, len(r)))
     # Lashes: along the lids' edge, where the skin turns in to the eye.
     so = group('eye_sockets') > .5; rim = np.unique(Q[(so[Q].sum(1) > 0) & (so[Q].sum(1) < 4)]); rim = rim[so[rim] & (tz[rim] > 95)]; tree = cKDTree(X[ET].mean(1)); lash = 0

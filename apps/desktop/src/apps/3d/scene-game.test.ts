@@ -133,8 +133,10 @@ describe('a lighter copy', () => {
     expect(Math.hypot(...d)).toBeGreaterThan(0.052); expect(Math.hypot(...d)).toBeLessThan(0.075); expect(Math.abs(d[2]!)).toBeGreaterThan(0.05);
     expect(named('Eyes')).toHaveLength(0);
     // The head's hair and the beard hang on the head; the arms' goes with the arms.
-    const hair = named('Hair'); expect(hair).toHaveLength(9); expect(kids.filter((k) => k.name === 'Hair')).toHaveLength(6); expect(hair.filter((h) => h.skin !== undefined)).toHaveLength(3);
-    expect(kids.filter((k) => k.name === 'Hair' && names(k).includes('jawOpen')).length).toBeGreaterThanOrEqual(3);
-    const top = raw.scenes[0]!.nodes.map((i) => raw.nodes[i]!.name); expect(top).not.toContain('Hair');
+    expect(['Hair', 'Beard', 'Arms'].map((n) => named(n).length)).toEqual([3, 3, 3]); expect(kids.filter((k) => k.name === 'Hair' || k.name === 'Beard')).toHaveLength(6); expect(named('Arms').every((h) => h.skin !== undefined)).toBe(true);
+    const beards = kids.filter((k) => k.name === 'Beard'); expect(beards.every((k) => names(k).includes('jawOpen') && names(k).every((n) => /^(jawOpen|mouth)/.test(n)))).toBe(true);
+    // Short hair has four places along a strand there, of the nine it has here.
+    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0);
+    const top = raw.scenes[0]!.nodes.map((i) => raw.nodes[i]!.name); expect(top).not.toContain('Hair'); expect(top).not.toContain('Beard');
   }, 30_000);
 });
