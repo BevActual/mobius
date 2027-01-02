@@ -123,9 +123,12 @@ test('Send waits for an address, and offers who is meant', async () => {
   await expect(letter.locator('.mail-who')).toBeHidden();
   await letter.getByRole('textbox', { name: 'Subject' }).click();
   await expect(letter.locator('.mail-who')).toContainText('“ruth” is not an email address.');
+  const later = letter.getByRole('button', { name: 'Send later' });
+  await expect(later).toBeDisabled();
   await shot('request-who');
   await letter.getByRole('button', { name: 'Ruth Ellis <ruth@example.com>' }).click();
   await expect(to).toHaveValue('Ruth Ellis <ruth@example.com>');
   await expect(letter.locator('.mail-who')).toHaveCount(0);
   await expect(send).toBeEnabled();
+  await expect(later).toBeEnabled();
 });
