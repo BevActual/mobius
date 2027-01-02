@@ -115,7 +115,7 @@ test('a document and a board renamed while a change is on its way keep it, and t
   expect(fs.existsSync(at('boards/Work/Ideas.json'))).toBe(false);
 });
 
-for (let n = 0; n < 8; n++) test(`diag ${n} a file in a project`, async () => {
+for (let n = 0; n < 24; n++) test(`diag ${n} a file in a project`, async () => {
   put('sheets/Costs/Year.csv', 'Rent,900\n');
   put('code/Site/index.html', '<p>one</p>\n');
   await start('Sheets', [], 'Costs');
