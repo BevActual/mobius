@@ -23,6 +23,11 @@ describe('a rule as code', () => {
     expect(pieces(text).map((p) => p.text).join('')).toBe(text);
     expect(pieces('for (let i = it) play(2)').filter((p) => p.look).map((p) => p.look)).toEqual(['kw', 'kw', 'it', 'fn', 'num']);
   });
+  it('writes what comes and what is hurt, and reads it again', () => {
+    const steps = [{ hurt: 'it' }, { make: { what: 'coin', at: 'it' } }, { make: { what: 'slime', at: 'gate', most: 8 } }] satisfies Do[];
+    expect(stepsOf(codeOf(steps))).toEqual(steps);
+    expect(stepsOf("if (howMany('slime') < 8) { make('coin', it); }")).toBeNull();
+  });
   it('shows words the engine has, all of them', () => {
     const engine = [...readFileSync(fileURLToPath(new URL('../../../../../crates/mobius-play/world/src/code/mod.rs', import.meta.url)), 'utf8').matchAll(/\("(\w+)", Word::/g)].map((m) => m[1]!);
     const shown = new Set(SAYS.flatMap((s) => s.all.map(([c]) => /^\w+/.exec(c)![0])));

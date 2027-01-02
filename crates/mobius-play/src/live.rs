@@ -61,7 +61,13 @@ pub enum Ask {
     /// Says a small picture of the level as it begins, from each view it could be seen from, to choose by.
     Views,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
-    Choose { id: Option<String>, #[serde(default)] see: bool },
+    Choose { id: Option<String>, /** Those that are chosen with it. */ #[serde(default)] also: Vec<String>, #[serde(default)] see: bool },
+    /// While building, things come to rest on squares so wide, in metres; 0 for anywhere.
+    Snap { to: f64 },
+    /// Plays on from a place, facing so many degrees to the left of +x.
+    Here { at: [f64; 3], way: f64 },
+    /// While building, says where the middle of the picture is in the game, to put something there.
+    Place,
 }
 
 /// The game's files as they are now.
@@ -108,7 +114,7 @@ pub fn say(what: &Value) { door::say(&what.to_string()) }
 
 fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
     // What is asked of a game that is looked at as it was is asked of it as it is now.
-    if matches!(ask, Ask::Again | Ask::Level { .. } | Ask::Near { .. } | Ask::GoOn { .. } | Ask::Build { on: true }) { crate::back::play_on(world, true) }
+    if matches!(ask, Ask::Again | Ask::Level { .. } | Ask::Near { .. } | Ask::Here { .. } | Ask::GoOn { .. } | Ask::Build { on: true }) { crate::back::play_on(world, true) }
     match ask {
         Ask::Open | Ask::Change => {
             let another = ask == Ask::Open;
@@ -158,7 +164,10 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Paint { with } => crate::paint::take(world, with.as_deref())?,
         Ask::Depths { on, layer } => { let mut d = world.resource_mut::<crate::flat::Depths>(); (d.on, d.chosen) = (on, layer) }
         Ask::Over => crate::build::over(world),
-        Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
+        Ask::Choose { id, also, see } => crate::build::choose(world, id.as_deref(), &also, see),
+        Ask::Snap { to } => world.resource_mut::<crate::build::Building>().snap = to.clamp(0.0, 64.0),
+        Ask::Place => crate::build::say_place(world),
+        Ask::Here { at, way } => { play_world::start_here(world, at, way); face(world) }
     }
     Ok(())
 }
@@ -290,7 +299,7 @@ mod tests {
     fn an_ask_is_read_and_a_word_it_should_not_have_is_not() {
         let read = |s: &str| serde_json::from_str::<Ask>(s).ok();
         assert_eq!(read(r#"{"do":"build","on":true}"#), Some(Ask::Build { on: true }));
-        assert_eq!(read(r#"{"do":"choose","id":"lantern-1"}"#), Some(Ask::Choose { id: Some("lantern-1".into()), see: false }));
+        assert_eq!(read(r#"{"do":"choose","id":"lantern-1"}"#), Some(Ask::Choose { id: Some("lantern-1".into()), also: Vec::new(), see: false }));
         assert_eq!(read(r#"{"do":"brush","with":"path"}"#), Some(Ask::Brush { with: Some(crate::brush::Hand::Path) }));
         assert_eq!(read(r#"{"do":"brush","with":null}"#), Some(Ask::Brush { with: None }));
         assert_eq!(read(r#"{"do":"fly"}"#), None);

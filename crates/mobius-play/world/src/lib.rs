@@ -34,7 +34,7 @@ pub use physics::{Physics, Pose, Rotation, Vector};
 pub use player::{Keys, Moving, Player};
 pub use rules::{Happened, Score};
 pub use minds::Mind;
-pub use things::{Clock, Hearts, Leaving, Lit, Place, Playing, Rules, Shaped, Size, State, Thing, Was, begin, change, go_to, start_again, start_at, start_level, start_near, step};
+pub use things::{Clock, Hearts, Leaving, Lit, Place, Playing, Rules, Shaped, Size, State, Thing, Was, begin, change, go_to, start_again, start_at, start_level, start_here, start_near, step};
 
 /// Steps a second. Drawing goes at its own speed between them.
 pub const RATE: f64 = 60.0;

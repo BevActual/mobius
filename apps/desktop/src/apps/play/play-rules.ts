@@ -2,7 +2,7 @@
  * A rule as steps: where each stands when they are drawn, which of them had their turn, and changing one of them. What a
  * rule can say is in crates/mobius-play/world/src/files.rs; nothing here draws.
  */
-import { cap, doWords, howMany, ifWords, nameOf, several, soundName, SOUNDS, whenWords, type Do, type Game, type Rule, type When } from './play-format';
+import { GROUND, cap, doWords, howMany, ifWords, nameOf, several, soundName, SOUNDS, whenWords, type Do, type Game, type Rule, type When } from './play-format';
 
 /** The way to a list of steps: from the rule's own, into the step at a number, on its `yes` or its `no`. */
 export type Way = readonly (readonly [number, 'yes' | 'no'])[];
@@ -87,7 +87,8 @@ export function stepsFor(g: Game, rule: Rule): Offer<Do>[] {
   const whom = (is: (k: string) => unknown): string[] => [...(met && is(met) ? ['it'] : []), ...kinds.filter((k) => is(k) && !(k === met && howMany(g, k) === 1))];
   const own = g.sounds.filter((s) => s !== g.file.music && !s.startsWith('step'));
   const all: [string, Do[]][] = [
-    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k }))]],
+    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k })), ...whom((k) => g.kinds.get(k)?.hearts).map((k): Do => ({ hurt: k }))]],
+    ['Something new', [...g.kinds.keys()].filter((k) => k !== g.file.play && !GROUND.test(k) && !/cloud/i.test(k)).flatMap((what): Do[] => [...(met ? [{ make: { what, at: 'it' } }] : []), { make: { what, at: 'you' } }])],
     ['Counting', countsOf(g, met).flatMap((what): Do[] => [{ count: what }, { take: { what, how_many: 1 } }])],
     ['You', [...(g.file.hearts ? ['lose_heart', 'gain_heart'] as const : []), 'keep', 'go_back', 'back_to_start']],
     ['Seen and heard', [{ say: 'Well done' }, 'shake', ...[...own, ...SOUNDS.filter((s) => !own.includes(s))].map((play): Do => ({ play }))]],
@@ -104,7 +105,7 @@ export function asksFor(g: Game, rule: Rule): Offer<When>[] {
   ].map((value) => ({ group: '', words: cap(ifWords(g, value)), value }));
 }
 /** The kind a rule meets, which `it` is. */
-const meets = (rule: Rule): string | null => ('touches' in rule.when ? rule.when.touches.what : 'lands_on' in rule.when ? rule.when.lands_on : 'sees' in rule.when ? rule.when.sees : null);
+const meets = (rule: Rule): string | null => ('touches' in rule.when ? rule.when.touches.what : 'lands_on' in rule.when ? rule.when.lands_on : 'sees' in rule.when ? rule.when.sees : 'hits' in rule.when ? rule.when.hits : 'runs_out' in rule.when ? rule.when.runs_out : null);
 /** What is counted in the game, and what could be: the thing that is met. */
 function countsOf(g: Game, met: string | null): string[] {
   const found = new Set<string>();

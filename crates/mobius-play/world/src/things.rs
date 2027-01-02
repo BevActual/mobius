@@ -127,6 +127,12 @@ pub fn start_near(world: &mut World, id: &str) -> bool {
     for mut p in world.query::<&mut Player>().iter_mut(world) { (p.start, p.firm) = (place, place); let a = place.turn * Vector::X; p.facing = libm::atan2(a.y, a.x) }
     true
 }
+/// Play goes on from a place one points at, a little over the ground.
+pub fn start_here(world: &mut World, at: [f64; 3], way: f64) {
+    let place = Place { at: Vector::from(at) + Vector::Z * 0.05, turn: Rotation::from_rotation_z(way.to_radians()) };
+    player::put(world, |_| place);
+    for mut p in world.query::<&mut Player>().iter_mut(world) { (p.start, p.firm, p.facing) = (place, place, way.to_radians()) }
+}
 /// A level of the game is the one that is played, with its rules; what stands there comes with `enter`.
 pub(crate) fn lay(world: &mut World, pack: Arc<Pack>) {
     // A game that was read has rules that can be used, in each of its levels.

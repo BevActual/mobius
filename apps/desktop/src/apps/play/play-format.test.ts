@@ -199,7 +199,7 @@ describe('going back', () => {
   it('puts a picture over one part of a kind, and the color it had comes back', () => {
     const was = TEXTS, g = island, kind = [...g.kinds.keys()].find((k) => partsOf(g, k).length > 1)!, [one, other] = partsOf(g, kind);
     const with_ = apply(was, paper(was, kind, one!.name, { picture: 'pictures/sand.png', across: 2 }));
-    expect(partsOf(game(with_), kind).slice(0, 2)).toEqual([{ name: one!.name, picture: 'pictures/sand.png', across: 2 }, other]);
+    expect(partsOf(game(with_), kind).slice(0, 2)).toEqual([{ name: one!.name, picture: 'pictures/sand.png', across: 2, colour: one!.colour }, other]);
     expect(apply(with_, paper(with_, kind, one!.name, { picture: null }))[`kinds/${kind}.json`]).toBe(apply(was, paper(was, kind, one!.name, {}))[`kinds/${kind}.json`]);
   });
 });
