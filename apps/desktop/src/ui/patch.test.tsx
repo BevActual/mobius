@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PatchCanvas, Port, cablePath, defaultCanConnect, layoutFlow, type PatchBox, type PatchCable, type PortInfo } from './Patch';
+import { PatchCanvas, Port, cablePath, defaultCanConnect, crossing, layoutFlow, type PatchBox, type PatchCable, type PortInfo } from './Patch';
 
 const boxes: PatchBox[] = [
   { id: 'in', x: 0, y: 0, title: 'Input', color: 'teal', outputs: [{ id: 'out', label: 'Out', kind: 'audio' }] },
@@ -51,6 +51,18 @@ describe('patch helpers', () => {
     expect(defaultCanConnect(port('a', 'out', 'out', 'control'), port('b', 'in', 'in'))).toBe(false);
     expect(defaultCanConnect(port('a', 'out', 'out', 'control'), port('b', 'cutoff', 'in', 'control', true))).toBe(true);
     expect(defaultCanConnect(port('a', 'in', 'in'), port('b', 'out', 'out'))).toBe(false);
+  });
+
+  it('knows which cables a stroke crosses', () => {
+    const line = [{ x: 0, y: 0 }, { x: 50, y: 10 }, { x: 100, y: 0 }];
+    expect(crossing(line, [{ x: 70, y: -20 }, { x: 70, y: 20 }])).toBe(true);
+    expect(crossing(line, [{ x: 70, y: 20 }, { x: 70, y: 40 }])).toBe(false);
+  });
+
+  it('shows several chosen, and one switched off', () => {
+    const html = renderToStaticMarkup(<PatchCanvas label="Bass device" boxes={boxes.map((b) => (b.id === 'mix' ? { ...b, off: true } : b))} cables={cables} chosen={['in', 'mix']} />);
+    expect(html.match(/data-selected="true"/g)).toHaveLength(2);
+    expect(html.match(/data-off="true"/g)).toHaveLength(1);
   });
 
   it('draws a cable leaving rightward and arriving from the left', () => {
