@@ -141,7 +141,7 @@ test('lines picked in a note become a list, bullets on a slide and notes on a bo
   await shot('lines-board');
   // They are chosen on the board: from there into a new note, named after the board.
   await shell().getByRole('group', { name: /Call Ruth/ }).or(shell().getByText('Call Ruth')).first().click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('menuitem', { name: 'Use the words in…' }).click();
   await where().getByRole('button', { name: 'A new note' }).click();
   await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
 });
