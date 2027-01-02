@@ -82,8 +82,8 @@ fn slot(block: IVec3) -> usize { let b = block.rem_euclid(BLOCKS); (b.x + (b.y +
 fn up(v: play_world::Vector) -> bevy::math::DVec3 { bevy::math::DVec3::new(v.x, v.z, -v.y) }
 
 type Filling<'w, 's> = Query<'w, 's, (Entity, &'static Thing, &'static Place, &'static Size, Has<Lit>), (With<Shown>, Without<Player>)>;
-fn fill(mut all: ResMut<Bounce>, playing: Res<Playing>, kinds: Res<Kinds>, building: Res<Building>, asked: Res<crate::Asked>, card: Res<RenderDevice>, you: Query<&Place, With<Player>>, things: Filling, mut images: ResMut<Assets<Image>>, mut commands: Commands) {
-    let wants = !asked.plain && playing.0.game.flat.is_none() && playing.0.game.sky.bounces && card.limits().max_storage_textures_per_shader_stage >= 6;
+fn fill(mut all: ResMut<Bounce>, playing: Res<Playing>, kinds: Res<Kinds>, building: Res<Building>, (asked, eases): (Res<crate::Asked>, Res<crate::eases::Eases>), card: Res<RenderDevice>, you: Query<&Place, With<Player>>, things: Filling, mut images: ResMut<Assets<Image>>, mut commands: Commands) {
+    let wants = !asked.plain && eases.step < 1 && playing.0.game.flat.is_none() && playing.0.game.sky.bounces && card.limits().max_storage_textures_per_shader_stage >= 6;
     if !wants {
         if let Some((_, probe)) = all.grid.take() { commands.entity(probe).despawn(); *all = Bounce::default() }
         return;
