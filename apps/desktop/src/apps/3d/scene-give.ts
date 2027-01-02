@@ -1,5 +1,6 @@
 import { isNotesFailure } from '@mobius/shared';
 import { fileNamed, madeFile, pictureFile, type Making } from '../../common/between/handing';
+import { bytesOf } from '../../common/media/bytes-of';
 import { loadPictures } from '../video/motion/motion-render';
 import { DEFAULT_ANIMATION, posedScene } from './scene-anim';
 import { bakeSurfaces } from './scene-bake';
@@ -69,7 +70,7 @@ export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame
     const ours = await ourPicture(ref, true), got = await (ours ? (ours.startsWith('data:image/jpeg') && !(game && ref.startsWith('people:')) ? Promise.resolve({ dataUrl: ours }) : game && ref.startsWith('people:') ? asPng(ours, ref.includes('face') && !holed.has(ref) ? 2048 : 1024, !holed.has(ref)) : asPng(ours)) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
-    if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
+    if (m) kept.set(ref, { mime: m[1]!, bytes: bytesOf(m[2]!) });
   }
   // Wood, brick and the rest become pictures, so they look the same there.
   return toGlb(goes, geometry, title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry), game);

@@ -6,6 +6,7 @@
  * is worked out here, for any color of skin, from where on a face each place is.
  */
 import type { PersonFile } from './scene-people';
+import { pictureAt } from './scene-picture';
 import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
 import { gazeOf, movesFor, type Look } from './scene-express';
 import { layMarks, layNails, raises, type Made as Paint, type Makeup, type Mark, type Surface } from './scene-skin';
@@ -162,7 +163,7 @@ interface Grain { of: string; pores?: number; marks?: Mark[] }
 const lined = (age: number) => two(Math.min(1, Math.max(0, (age - 28) / 45)));
 
 const pixels = async (url: string, size: number): Promise<Uint8ClampedArray> => {
-  const img = new Image(); img.src = url; await img.decode();
+  const img = await pictureAt(url);
   const c = new OffscreenCanvas(size, size), x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, size, size);
   return x.getImageData(0, 0, size, size).data;
 };

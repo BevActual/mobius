@@ -18,6 +18,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: [react(), productionCsp(tauri ? "'self' media: http://media.localhost wss: ws://127.0.0.1:* ws://localhost:*" : "'self'")],
+    // What works beside the window takes what it needs in parts, as the window does.
+    worker: { format: 'es' },
     build: {
       outDir: tauri ? 'dist/tauri' : 'dist/renderer', emptyOutDir: true,
       // Source maps let e2e/window/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as

@@ -4,6 +4,7 @@
  * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { bytesOf } from '../../common/media/bytes-of';
 import type { Past, Shaped, Texts, V3, View } from './play-format';
 import type { Paved, RoadAt } from './play-drive';
 import type { Placed } from './play-own';
@@ -52,7 +53,6 @@ export interface PlayGame {
   place: () => Promise<{ at: V3; way: number } | null>;
 }
 
-const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 /** Dots as the game draws them (red, green, blue and how solid, a byte each) as a picture a page can show. */
 function pictureOf(dots: string, wide: number, high: number): string | null {
   const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high }), on = canvas.getContext('2d');

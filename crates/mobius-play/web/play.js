@@ -59,7 +59,7 @@ function told(ask) {
 }
 
 const unpacked = (body) => new Response(body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'content-type': 'application/wasm' } });
-const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const bytesOf = (text) => { const of = atob(text), bytes = new Uint8Array(of.length); for (let i = 0; i < bytes.length; i++) bytes[i] = of.charCodeAt(i); return bytes; };
 
 let started = false;
 async function start(files) {

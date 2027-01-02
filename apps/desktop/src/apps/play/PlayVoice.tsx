@@ -1,6 +1,7 @@
 /** Whose voice somebody has, as sentences whose words are pressed to change them, and hearing it. */
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
+import { bytesOf } from '../../common/media/bytes-of';
 import { Button, OPEN_SPEAKING_SETTINGS } from '../../ui';
 import { type Game, type Patch, type Texts } from './play-format';
 import { Amount, Pick } from './PlayPanels';
@@ -62,7 +63,7 @@ export function VoicePanel({ game: g, texts, kind, data, ready, left, onChange }
     const words = lines[0]?.words ?? 'Hello. It is good to see you.', file = aloud(g, texts).find((l) => l.words === words && l.voice === voice)?.file;
     const got = file && data[file] ? data[file] : await window.mobius.play?.voice?.(words, voice).then((v) => { if (isNotesFailure(v)) { setWrong(v.message); return null; } return v.base64; }).catch(() => null);
     if (!got) { setHeard(null); return; }
-    const all = new Audio(URL.createObjectURL(new Blob([Uint8Array.from(atob(got), (c) => c.charCodeAt(0))], { type: 'audio/ogg' }))), done = () => { URL.revokeObjectURL(all.src); setHeard(null); };
+    const all = new Audio(URL.createObjectURL(new Blob([bytesOf(got)], { type: 'audio/ogg' }))), done = () => { URL.revokeObjectURL(all.src); setHeard(null); };
     sound.current = all; all.onended = done; all.onerror = done;
     setHeard('goes');
     await all.play().catch(done);

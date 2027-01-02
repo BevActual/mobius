@@ -436,8 +436,12 @@ test('a person is made in the game, and made someone else later', async () => {
   const maker = shell().getByRole('dialog', { name: 'Person maker' });
   await expect(maker.getByRole('button', { name: 'Build' })).toBeVisible();
   await shot('play-22-person-maker.png');
+  // They are made beside the window, which goes on meanwhile.
+  const beside: string[] = [];
+  shell().on('worker', (w) => beside.push(w.url()));
   await maker.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => look()?.person.age, { timeout: 90_000 }).toBe(65);
+  expect(beside.some((url) => url.includes('play-people'))).toBe(true);
   const first = look()!.model;
   expect(look()!.moves.walk).toBeGreaterThan(0.5);
   expect(fs.readFileSync(path.join(files, first)).subarray(0, 4).toString()).toBe('glTF');

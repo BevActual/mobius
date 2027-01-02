@@ -1,8 +1,6 @@
 /** People made in the game: a kind keeps who they are (3D's person, scene-people.ts), and their model is made from that. */
 import type { MoveName } from '../3d/scene-character';
-import type { Person } from '../3d/scene-people';
-import { changeKind, type Game, type Kind, type Patch, type Texts } from './play-format';
-import { modelKind } from './play-model';
+import { changeKind, type Kind, type Patch, type Texts } from './play-format';
 
 /** What someone made in 3D can do in a game: more than they do in their scene, for what the game may ask of them. */
 export const BRINGS: readonly MoveName[] = ['stand', 'walk', 'run', 'jump', 'punch', 'sword', 'roll', 'push', 'talk', 'sit', 'wave', 'dance', 'fall'];
@@ -23,21 +21,28 @@ export const unmade = (texts: Texts): string[] => Object.keys(texts).flatMap((fi
 /** Someone as the game has them: what is written of their kind, and their model. */
 export interface MadePerson { file: string; bytes: Uint8Array; look: NonNullable<Kind['look']>; body: NonNullable<Kind['body']>; reach: number }
 /** One after the other: three at once would hold three whole people in memory. */
-let before: Promise<unknown> = Promise.resolve();
+let before: Promise<unknown> = Promise.resolve(), waiting = 0, maker: Worker | null = null;
 export const makePerson = (given: unknown, name: string): Promise<MadePerson> => {
-  const made = before.then(() => make(given, name));
-  before = made.catch(() => null);
+  waiting += 1;
+  const made = before.then(() => aside(given, name));
+  before = made.catch(() => null).then(() => {
+    waiting -= 1;
+    // What it holds of people is a lot to keep for nobody.
+    if (!waiting) { maker?.terminate(); maker = null; }
+  });
   return made;
 };
-async function make(given: unknown, name: string): Promise<MadePerson> {
-  const [{ sceneGlb }, { parseScene }, { peopleIn, readPerson }] = await Promise.all([import('../3d/scene-give'), import('../3d/scene-format'), import('../3d/scene-people')]), person = readPerson(given);
-  if (!person) throw new Error(`${name} is not written as a person.`);
-  const scene = JSON.stringify({ version: 1, objects: [], characters: [{ name, person }] });
-  // Their hair grows on the head itself, so that is fetched before the scene is read.
-  await peopleIn(scene);
-  const doc = parseScene(scene);
-  const made = modelKind({ kinds: new Map() } as unknown as Game, name, await sceneGlb('', doc, name, undefined, { moves: BRINGS }), []), kind = JSON.parse(made.patch[`kinds/${made.kind}.json`]!) as Kind, file = fileOf(given);
-  return { file, bytes: made.bytes, look: { way: 'relaxed', ...kind.look, person: given as Person, model: file }, body: kind.body!, reach: made.reach };
+/** They take seconds to make, in which the window would stand still: so it is done beside it, and in it only where that cannot be. */
+async function aside(given: unknown, name: string): Promise<MadePerson> {
+  try { maker ??= typeof Worker === 'undefined' ? null : new Worker(new URL('./play-people.worker.ts', import.meta.url), { type: 'module' }); } catch { maker = null; }
+  const worker = maker;
+  if (!worker) return (await import('./play-person')).make(given, name);
+  return new Promise((done, no) => {
+    worker.onmessage = (e: MessageEvent<{ made: MadePerson } | { wrong: string }>) => { if ('made' in e.data) done(e.data.made); else no(new Error(e.data.wrong)); };
+    // One that could not begin at all.
+    worker.onerror = () => { worker.terminate(); maker = null; import('./play-person').then((p) => p.make(given, name)).then(done, no); };
+    worker.postMessage({ given, name });
+  });
 }
 /** A kind is someone now; what else it is stays. */
 export const isNow = (texts: Texts, kind: string, made: MadePerson): Patch => changeKind(texts, kind, (k) => {

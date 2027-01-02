@@ -15,6 +15,7 @@ import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
 import type { Joint, Joints } from './scene-character';
 import { smoothNormals, type Material, type SceneObject, type Vec3 } from './scene-format';
 import { MADE } from './scene-made';
+import { asDataUrl, pictureAt } from './scene-picture';
 import { fromRust } from './scene-solids';
 
 export type Tone = 'light' | 'tan' | 'dark';
@@ -229,12 +230,8 @@ async function plainSkin(on: 'face' | 'body'): Promise<Surface> {
 
 /** The same as a PNG, for files other apps read; or as a JPEG, no larger than `most`, for a game's. */
 export async function asPng(url: string, most = Infinity, plainly = false): Promise<{ dataUrl: string }> {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const c = document.createElement('canvas');
-  const by = Math.min(1, most / Math.max(img.naturalWidth, img.naturalHeight));
-  c.width = Math.round(img.naturalWidth * by); c.height = Math.round(img.naturalHeight * by);
+  const img = await pictureAt(url), by = Math.min(1, most / Math.max(img.width, img.height));
+  const c = new OffscreenCanvas(Math.round(img.width * by), Math.round(img.height * by));
   const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
   if (most < Infinity && !plainly) {
     // What is see-through gets the color beside it: a game that draws it small mixes that in, and black would darken it all.
@@ -243,7 +240,7 @@ export async function asPng(url: string, most = Infinity, plainly = false): Prom
     for (let i = 0; i < D.length; i += 4) if (D[i + 3]! < 12) { for (let k = 0; k < 3; k++) D[i + k] = sum[k]! / (all || 1); D[i + 3] = 12; }
     x.putImageData(d, 0, 0);
   }
-  return { dataUrl: plainly ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png') };
+  return { dataUrl: await asDataUrl(await c.convertToBlob(plainly ? { type: 'image/jpeg', quality: 0.9 } : { type: 'image/png' })) };
 }
 
 // ---- The body ----
