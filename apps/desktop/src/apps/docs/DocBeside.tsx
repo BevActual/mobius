@@ -3,7 +3,8 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { DOC_COLOURS } from './doc-look';
 import { chosenPicture, croppingNow, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from '../../common/pages/doc-picture';
 import { givePicked } from '../../common/between/from-page';
-import { addTasks, linesChosen, onChecklist, tasksLabel, toDoIn } from './doc-tasks';
+import { addTasks, linesChosen, onChecklist, toDoIn } from './doc-tasks';
+import { tasksLabel } from '../../common/time/make-tasks';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { BAR_ICONS as I, Menu, Popover, type MenuEntry } from '../../ui';
 

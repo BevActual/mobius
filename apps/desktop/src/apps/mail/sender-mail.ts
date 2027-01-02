@@ -6,10 +6,18 @@ export const NO_SENDER_MAIL: SenderMail = { earlier: 0, wrote: null };
 /** How long a message waits for it before it is shown, so that it doesn't push the message down after. */
 const WAIT_MS = 200;
 
+/** When you last wrote to someone from here: the server's Sent is only read again a while later. */
+const justWrote = new Map<string, number>();
+export function noteWrote(emails: readonly string[], at = Date.now()): void { for (const e of emails) justWrote.set(e.trim().toLowerCase(), at); }
+const withJust = (found: SenderMail, email: string): SenderMail => {
+  const at = justWrote.get(email.trim().toLowerCase());
+  return at === undefined || (found.wrote ?? 0) >= at ? found : { ...found, wrote: at };
+};
+
 const known = new Map<string, SenderMail>();
 const keyOf = (email: string, id: string) => `${email.trim().toLowerCase()} ${id}`;
 /** As it was found last, for the first frame. */
-export const senderMailNow = (email: string, id: string): SenderMail => known.get(keyOf(email, id)) ?? NO_SENDER_MAIL;
+export const senderMailNow = (email: string, id: string): SenderMail => withJust(known.get(keyOf(email, id)) ?? NO_SENDER_MAIL, email);
 
 export function senderMail(all: readonly MailMessage[], email: string, id: string): SenderMail {
   const who = email.trim().toLowerCase(), self = all.find((m) => m.id === id);
@@ -25,7 +33,7 @@ export async function findSenderMail(email: string, id: string): Promise<SenderM
   const found = senderMail(all, email, id);
   known.set(keyOf(email, id), found);
   if (known.size > 200) known.delete(known.keys().next().value!);
-  return found;
+  return withJust(found, email);
 }
 
 /** Found before the message is shown, unless that takes too long. */

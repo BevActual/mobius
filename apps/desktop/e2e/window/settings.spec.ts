@@ -859,6 +859,14 @@ test('Accounts lists one row per account, opens its own page, and Add account of
   // iCloud and Fastmail open their own form at once, with the provider chosen.
   await add.getByRole('button', { name: 'Fastmail' }).click();
   await expect(shell().getByRole('dialog', { name: 'Add a mail account' }).getByRole('combobox', { name: 'Provider' })).toHaveValue('fastmail');
+  // The provider follows an address that says whose it is, until it is chosen by hand.
+  const form = shell().getByRole('dialog', { name: 'Add a mail account' });
+  await form.getByRole('textbox', { name: 'Email address' }).fill('ana@gmail.com');
+  await expect(form.getByRole('combobox', { name: 'Provider' })).toHaveValue('gmail');
+  await expect(form).toContainText('myaccount.google.com/apppasswords');
+  await form.getByRole('combobox', { name: 'Provider' }).selectOption('yahoo');
+  await form.getByRole('textbox', { name: 'Email address' }).fill('ana@icloud.com');
+  await expect(form.getByRole('combobox', { name: 'Provider' })).toHaveValue('yahoo');
   await shell().keyboard.press('Escape');
   await list.getByRole('button', { name: 'Add account…' }).click();
   await add.getByRole('button', { name: 'Other account…' }).click();

@@ -3,7 +3,8 @@ import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
-import { linesAt, linesChosen, onChecklist, pointedAt, tasksLabel, toDoIn, toDoInAll } from './doc-tasks';
+import { linesAt, linesChosen, onChecklist, pointedAt, toDoIn, toDoInAll } from './doc-tasks';
+import { tasksLabel } from '../../common/time/make-tasks';
 
 const schema = getSchema([StarterKit, TaskList, TaskItem.configure({ nested: true })]);
 const text = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });

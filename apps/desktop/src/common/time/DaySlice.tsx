@@ -21,7 +21,7 @@ export function DaySlice({ day, mine, others, color, ready = true, arriving = fa
           const from = Math.max(p.top, top * 60), to = Math.min(p.top + p.height, bottom * 60);
           return (
             <div key={p.event.id} ref={p.event.id === mine.id ? own : undefined} className="day-slice-event" data-new={p.event.id === mine.id || undefined} title={`${p.event.title}, ${clock(p.event.start)} to ${clock(p.event.end)}`}
-              style={{ top: (from - top * 60) * PX, height: (to - from) * PX - 2, left: `${(p.column / p.columns) * 100}%`, width: `calc(${100 / p.columns}% - 2px)`, ['--event' as string]: color(p.event) }}>{p.event.title}</div>
+              style={{ top: (from - top * 60) * PX, height: (to - from) * PX - 2, lineHeight: `${Math.min(18, (to - from) * PX - 2)}px`, left: `${(p.column / p.columns) * 100}%`, width: `calc(${100 / p.columns}% - 2px)`, ['--event' as string]: color(p.event) }}>{p.event.title}</div>
           );
         })}
       </div>

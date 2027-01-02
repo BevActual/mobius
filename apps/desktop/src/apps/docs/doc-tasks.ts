@@ -59,6 +59,5 @@ export function toDoInAll(state: EditorState, now = new Date()): SaidTask[] {
   return out;
 }
 
-export const tasksLabel = (n: number): string => (n === 1 ? 'Make a task' : `Make ${n} tasks`);
 /** Adds them, and says so with Undo. `path` is the document's in Docs' folder. */
 export const addTasks = (said: readonly SaidTask[], from: { path: string; title: string }): void => { void makeTasks(said, { from: { kind: 'doc', id: from.path, title: from.title } }).then(offerUndo); };

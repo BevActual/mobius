@@ -21,8 +21,19 @@ const PRESETS = [
 
 export type MailPreset = (typeof PRESETS)[number]['id'];
 
+const AT: readonly [MailPreset, RegExp][] = [
+  ['gmail', /@(?:gmail|googlemail)\.com$/i],
+  ['icloud', /@(?:icloud|me|mac)\.com$/i],
+  ['fastmail', /@fastmail\.(?:com|fm)$/i],
+  ['yahoo', /@(?:yahoo\.(?:com?\.)?[a-z]{2,3}|ymail\.com|rocketmail\.com)$/i],
+];
+/** Whose address it is, when its own words say so; a company's own may be kept by any of them. */
+export const providerOf = (email: string): MailPreset | null => AT.find(([, is]) => is.test(email.trim()))?.[0] ?? null;
+
 export function AccountDialog({ connect, onClose, start = 'icloud' }: { connect: Connect; onClose: () => void; /** The provider chosen as it opens. */ start?: MailPreset }) {
   const [preset, setPreset] = useState<MailPreset>(start);
+  // It follows the address until it is chosen by hand.
+  const [chosen, setChosen] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [imap, setImap] = useState('');
@@ -47,9 +58,9 @@ export function AccountDialog({ connect, onClose, start = 'icloud' }: { connect:
         <form className="cal-editor" role="dialog" aria-modal="true" aria-label="Add a mail account" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
           <h2 className="cal-editor-heading">Add a mail account</h2>
           <label className="cal-editor-row"><span>Provider</span>
-            <select aria-label="Provider" value={preset} onChange={(e) => setPreset(e.target.value as typeof preset)}>{PRESETS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <select aria-label="Provider" value={preset} onChange={(e) => { setChosen(true); setPreset(e.target.value as typeof preset); }}>{PRESETS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <input aria-label="Email address" placeholder="Email address" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input aria-label="Email address" placeholder="Email address" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => { setEmail(e.target.value); const whose = chosen ? null : providerOf(e.target.value); if (whose) setPreset(whose); }} />
           <input aria-label="App password" placeholder="App password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           {preset === 'other' && (
             <>
