@@ -300,9 +300,11 @@
 .paint-now-part + .paint-now-part { border-left: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); padding-left: 6px; margin-left: 2px; }
 .paint-now-part[data-words]:not(:first-child) { padding-left: var(--sp-3); }
 .paint-now-part[data-words] .ui-segmented { height: 30px; }
+/* On glass the quieter words would fade into a light picture. */
+.paint-now-part[data-words] .ui-segment { color: var(--ink); }
 .paint-now-part[data-words] .ui-segment[aria-checked='true'] { background: var(--pick); color: var(--tint-ink); box-shadow: none; }
 .paint-now .paint-slider { width: 190px; grid-template-columns: max-content minmax(56px, 1fr) 46px; }
-.paint-now .paint-slider .ui-slider-name { color: var(--muted); }
+.paint-now .paint-slider .ui-slider-name { color: var(--ink); }
 
 /* In a smaller window the open thread slides over the page (new-look.css), and so would the layers' own column. Paint keeps
    to the room the thread leaves, and the column stands beside the picture while there is room for both, so nothing of
