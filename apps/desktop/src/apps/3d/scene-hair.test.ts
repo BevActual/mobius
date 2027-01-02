@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { posedScene } from './scene-anim';
 import { newObject, parseScene, writeScene, type SceneDoc, type SceneObject } from './scene-format';
 import { HAIR_KINDS, HAIR_LIMITS, newHair, readHair, type Hair } from './scene-hair';
-import { NEW_STRANDS, readPerson } from './scene-people';
+import { CUTS, NEW_STRANDS, cutNamed, readPerson } from './scene-people';
 
 const long: Hair = { ...newHair('long', 1, '#553311'), many: 600, long: 0.5, vary: 0, tuft: 0, curl: 0 };
 const ball = (hair: Hair, more: Partial<SceneObject> = {}): SceneObject => ({ ...newObject([], 'sphere', [0, 0, 0]), id: 'ball', name: 'Ball', at: [0, 0, 2], turn: [0, 0, 0], scale: [1, 1, 1], hair, ...more });
@@ -41,5 +41,11 @@ describe('hair', () => {
     const p = readPerson({ sex: 0, age: 30, hair: { style: 'strands', colour: '#112233', strands: { long: 0.4 } } })!;
     expect(p.hair).toEqual({ style: 'strands', colour: '#112233', strands: { ...NEW_STRANDS, long: 0.4 } });
     expect(readPerson(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+  it('comes as haircuts, by name or by numbers, and each number can be changed', () => {
+    const hair = (strands: unknown) => readPerson({ hair: { style: 'strands', colour: '#332211', strands } })!.hair!.strands!;
+    for (const k of Object.keys(CUTS)) { expect(hair(k)).toEqual(CUTS[k]!.hair); expect(cutNamed(hair(k))).toBe(k); }
+    const own = { ...CUTS['side-part']!.hair, part: -0.4, sides: 0.1 }; expect(hair(own)).toEqual(own); expect(cutNamed(own)).toBeNull();
+    expect(hair({ way: 'sideways', sides: 4, part: 9 })).toEqual({ ...NEW_STRANDS, part: 1 });
   });
 });

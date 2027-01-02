@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
 import { HairLines } from './SceneHair';
+import { WAYS, type Hair, type HairWay } from './scene-hair';
 import { LOOKS, lookNamed } from './scene-express';
 import { withLook } from './PersonLook';
-import { AS_MADE, MOODS, NEW_STRANDS, PARTS, STARTERS, STRANDS, WORN, dressed, grown, lookOf, ourPicture, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
+import { AS_MADE, CUTS, MOODS, NEW_STRANDS, PARTS, STARTERS, STRANDS, WORN, cutNamed, dressed, grown, lookOf, ourPicture, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
 import { Button, Segmented, Select, Slider, Switch } from '../../ui';
 
 const NONE = 'none', OWN_LOOK = 'own';
@@ -79,13 +80,20 @@ export function BodyOf({ p, set, skin = false }: { p: Person; set: SetPerson; sk
 }
 /** Its hair: a style, or strand by strand. `swatch`: how its color is picked, when that is not the person's own. */
 export function HairOf({ p, set, onPerson, swatch }: { p: Person; set: SetPerson; onPerson: (p: Person) => void; swatch: ReactNode }) {
+  const now = { ...NEW_STRANDS, ...p.hair?.strands }, give = (strands: Omit<Hair, 'colour'>, drag?: string) => set({ hair: { ...p.hair!, strands } }, drag);
   return (
     <>
       <div className="scene-worn">
         <Select label="Hair" value={p.hair?.style ?? NONE} choices={[{ value: NONE, label: 'None' }, ...named('hair'), { value: STRANDS, label: 'Strand by strand' }]} onChange={(v) => { const { hair, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, hair: { style: v, colour: hair?.colour ?? '#4a3527', ...(v === STRANDS ? { strands: NEW_STRANDS } : {}) } }); }} />
         {p.hair && (swatch === null ? <input type="color" aria-label="Color of the hair" title="Color" value={p.hair.colour} onChange={(e) => set({ hair: { ...p.hair!, colour: e.target.value } }, 'hair colour')} /> : swatch)}
       </div>
-      {p.hair && grown(p) && <HairLines hair={p.hair.strands ?? NEW_STRANDS} most={1.2} change={(to, drag) => set({ hair: { ...p.hair!, strands: { ...NEW_STRANDS, ...p.hair!.strands, ...to } } }, drag)} />}
+      {p.hair && grown(p) && <>
+        <div className="scene-worn"><Select label="Cut" value={cutNamed(now) ?? NONE} choices={[...(cutNamed(now) ? [] : [{ value: NONE, label: 'Your own' }]), ...Object.entries(CUTS).map(([value, c]) => ({ value, label: c.name }))]} onChange={(v) => { if (v !== NONE) set({ hair: { ...p.hair!, strands: CUTS[v]!.hair } }); }} /></div>
+        <div className="scene-worn"><Select label="Worn" value={now.way ?? NONE} choices={[{ value: NONE, label: 'As it grows' }, ...Object.entries(WAYS).map(([value, label]) => ({ value, label }))]} onChange={(v) => { const { way: _way, ...rest } = now; give(v === NONE ? rest : { ...rest, way: v as HairWay }); }} /></div>
+        <Slider label="Sides and back" value={now.sides ?? 1} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => { const { sides: _sides, ...rest } = now; give(v < 1 ? { ...rest, sides: v } : rest, 'hair sides'); }} />
+        {(now.way === 'side' || (!now.way && now.long >= 0.07)) && <Slider label="Parting" value={now.part ?? 0.3} min={-1} max={1} step={0.01} format={(v) => (Math.abs(v) < 0.05 ? 'Middle' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? 'left' : 'right'}`)} onChange={(part) => give({ ...now, part }, 'hair part')} />}
+        <HairLines hair={now} most={1.2} change={(to, drag) => give({ ...now, ...to }, drag)} />
+      </>}
     </>
   );
 }
