@@ -25,7 +25,9 @@ const HEAD: f64 = 1.25;
 pub struct Eye { /// Which way it looks along the ground, in radians to the left of +x, and how far down.
     pub way: f32, pub down: f32, back: f32, at: Option<Vector>, by_hand: f32, won: f32,
     /// What the win lit, to look at then, and since when.
-    shown: Option<(Vector, f32)> }
+    shown: Option<(Vector, f32)>,
+    /// How long it still shakes.
+    shakes: f32 }
 
 pub fn plugin(app: &mut App) {
     app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
@@ -33,7 +35,7 @@ pub fn plugin(app: &mut App) {
 
 impl Eye {
     /// Behind the one you play, as when a level begins.
-    pub fn behind(&mut self, facing: f64) { (self.way, self.at, self.by_hand, self.won, self.shown) = (facing as f32, None, 9.0, 0.0, None) }
+    pub fn behind(&mut self, facing: f64) { (self.way, self.at, self.by_hand, self.won, self.shown, self.shakes) = (facing as f32, None, 9.0, 0.0, None, 0.0) }
 }
 
 fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Camera3d>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
@@ -41,7 +43,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach)) { return }
     for e in &old { commands.entity(e).despawn() }
     // Seen from where it was, unless how it is seen is what changed.
-    if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: (game.facing as f32).to_radians(), down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None }); }
+    if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: (game.facing as f32).to_radians(), down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None, shakes: 0.0 }); }
     let far = seen(&game.sky, Vec3::new(0.6, 0.0, 0.8));
     let mut camera = commands.spawn((
         Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
@@ -106,6 +108,11 @@ fn follow(mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res
     // In at once, so that nothing gets between; out again slowly.
     eye.back = if free < eye.back { free } else { eye.back + (free - eye.back) * ease(3.0) };
     let from = at - look * f64::from(eye.back) - origin.0;
+    // Shaken, and still again in half a second.
+    if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = 0.5 }
+    eye.shakes = (eye.shakes - dt).max(0.0);
+    let (hard, t) = (f64::from(eye.shakes * eye.shakes) * 0.9, time.elapsed_secs_f64());
+    let from = from + Vector::new((t * 61.0).sin(), (t * 73.0).sin(), (t * 53.0).sin()) * hard;
     let look = gl(Vec3::new(look.x as f32, look.y as f32, look.z as f32));
     *camera = Transform::from_translation(gl(Vec3::new(from.x as f32, from.y as f32, from.z as f32))).looking_to(look, Vec3::Y);
 }

@@ -54,6 +54,9 @@ pub fn tool_descriptions() -> Vec<Value> {
     ]
 }
 
+/// Said when a link's place was one of `browser.look`'s numbers (page_numbers.rs).
+const NUMBER_LINKS: &str = "The numbers browser.look gives are not places on a page, so each link to one now leads to the words it stands beside.";
+
 /// A slide holds four bullets at most; prompts ask for it, and a model still writes five now and then.
 pub const MAX_BULLETS: usize = 4;
 
@@ -94,7 +97,12 @@ pub use along::{belongs, has_gone, same_thing, only_moved, pictures_of};
 mod closed;
 mod kept;
 mod loose_json;
+mod moving;
+mod page_numbers;
 use kept::{mostly_kept, say_gone, would_gut};
+#[cfg(test)]
+use moving::move_in_parts;
+use moving::{copy_tree, move_soon};
 mod spelling;
 pub use closed::Closed;
 
@@ -937,13 +945,19 @@ impl Workspace {
     /// ("Q3 review" for Reports/Q3 review.txt).
     fn not_there(&self, relative: &str, folder: bool) -> String {
         let stem = |name: &str| -> String { name.rsplit_once('.').map_or(name, |(stem, _)| if stem.is_empty() { name } else { stem }).to_lowercase() };
-        let wanted = relative.trim_matches('/').rsplit('/').next().unwrap_or("").to_lowercase();
+        // "Work › Plan", as the window shows where a document is, asks for Plan.
+        let wanted = relative.trim_matches('/').rsplit(['/', '>', '›']).next().unwrap_or("").trim().to_lowercase();
         let fits = |path: &str| {
             let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
             !wanted.is_empty() && (name == wanted || (!folder && stem(&name) == stem(&wanted)))
         };
-        let all: Vec<String> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder).map(|e| e.0).collect();
-        let mut found: Vec<String> = all.iter().filter(|p| fits(p)).cloned().collect();
+        let walked: Vec<_> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder).collect();
+        let mut found: Vec<String> = walked.iter().filter(|e| fits(&e.0)).map(|e| e.0.clone()).collect();
+        // A document goes by its title, whatever its file is called.
+        if found.is_empty() && !wanted.is_empty() {
+            found = walked.iter().filter(|e| self.titled_json(e)["title"].as_str().is_some_and(|t| t.to_lowercase() == stem(&wanted))).map(|e| e.0.clone()).collect();
+        }
+        let all: Vec<String> = walked.into_iter().map(|e| e.0).collect();
         // None of that name: one whose name has all its words, as "Offsite" for "Offsite plan.md".
         let words_of = |name: &str| -> Vec<String> { stem(name).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect() };
         let words = words_of(&wanted);
@@ -1392,9 +1406,14 @@ impl Workspace {
                 }
                 let mended = loose_json::mended(relative, content);
                 let content = mended.as_deref().unwrap_or(content);
+                let linked = page_numbers::mended(relative, content);
+                let content = linked.as_deref().unwrap_or(content);
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
                 if mended.is_some() {
                     saved["mended"] = json!("It was not proper JSON (names and text go in double quotes), and was saved as the JSON it stands for.");
+                }
+                if linked.is_some() {
+                    saved["links"] = json!(NUMBER_LINKS);
                 }
                 if mostly_kept(&before, content) {
                     say_gone(&mut saved, &before, content);
@@ -1407,6 +1426,8 @@ impl Workspace {
             "files.edit" => {
                 let relative = text_arg(args, "path")?;
                 let (old, new) = (text_arg(args, "old")?, text_arg(args, "new")?);
+                let linked = page_numbers::mended(relative, new);
+                let new = linked.as_deref().unwrap_or(new);
                 let all = args.get("replaceAll").and_then(Value::as_bool).unwrap_or(false);
                 if old.is_empty() {
                     return Err("old must not be empty".into());
@@ -1442,6 +1463,9 @@ impl Workspace {
                 };
                 let mut result = self.save(relative, &changed, &format!("before the assistant edited {relative}"))?;
                 result["replaced"] = json!(if spared { whole.len() } else { count });
+                if linked.is_some() {
+                    result["links"] = json!(NUMBER_LINKS);
+                }
                 if spared {
                     result["left"] = json!(around(&text, &inside));
                     result["why_left"] = json!("the old text was changed everywhere it stands on its own; these are other, longer numbers or words that only hold it, and are right as they are");
@@ -1905,77 +1929,6 @@ fn loose_find(text: &str, old: &str) -> Vec<(usize, usize)> {
         }
     }
     found
-}
-
-/// Moves a file or folder. Windows refuses while anything in it is open: a sound just listened to, or a new file the
-/// virus scan is reading. That lasts a moment, so it is tried again for up to three seconds.
-fn move_soon(from: &Path, to: &Path) -> std::io::Result<()> {
-    let mut tries = if cfg!(windows) { 30 } else { 0 };
-    loop {
-        match fs::rename(from, to) {
-            Err(e) if tries > 0 && from.exists() && (e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33))) => {
-                if from.is_dir() && move_in_parts(from, to, &|a, b| fs::rename(a, b)).is_ok() {
-                    return Ok(());
-                }
-                tries -= 1;
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            Err(e) => {
-                let held = crate::notes::holders_of(from);
-                eprintln!("[mobius] could not move {} ({:?}: {e}); held by {}", from.display(), e.kind(), if held.is_empty() { "no program the system can name".to_owned() } else { held.join(", ") });
-                return Err(e);
-            }
-            Ok(()) => return Ok(()),
-        }
-    }
-}
-
-/// Moves a folder by moving what is in it. Windows won't move a folder while one inside it is open, as in an Explorer
-/// window, though it will move that inner one by itself. All of it goes, or it is put back as it was.
-fn move_in_parts(from: &Path, to: &Path, rename: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> std::io::Result<()> {
-    fs::create_dir(to)?;
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let all = fs::read_dir(from).and_then(|entries| {
-        for entry in entries.collect::<std::io::Result<Vec<_>>>()? {
-            let (a, b) = (entry.path(), to.join(entry.file_name()));
-            match rename(&a, &b) {
-                Err(_) if entry.file_type()?.is_dir() => move_in_parts(&a, &b, rename)?,
-                done => done?,
-            }
-            moved.push((a, b));
-        }
-        fs::remove_dir(from)
-    });
-    if all.is_err() {
-        for (a, b) in moved.iter().rev() {
-            if rename(b, a).is_err() && b.is_dir() {
-                let _ = move_in_parts(b, a, rename);
-            }
-        }
-        let _ = fs::remove_dir(to);
-    }
-    all
-}
-
-/// A file, or a folder and everything in it, copied to `to` (which must not exist yet). Links are left out, so a copy
-/// never reaches outside the workspace.
-fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
-    let meta = fs::symlink_metadata(from)?;
-    if meta.is_dir() {
-        fs::create_dir(to)?;
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
-            if entry.file_type()?.is_symlink() {
-                continue;
-            }
-            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
-        }
-        Ok(())
-    } else if meta.is_file() {
-        fs::copy(from, to).map(|_| ())
-    } else {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

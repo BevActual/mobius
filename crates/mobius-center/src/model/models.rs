@@ -27,6 +27,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn parse_context_size(v: &Value) -> Option<Option<u64>> {
     match v {
         Value::Null => Some(None),
+        // Left to Mobius.
+        Value::Number(n) if n.as_u64() == Some(0) => Some(None),
         Value::Number(n) => n.as_u64().filter(|c| CONTEXT_SIZES.contains(c)).map(Some),
         _ => None,
     }

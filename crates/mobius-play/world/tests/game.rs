@@ -4,6 +4,7 @@
 
 use play_world::bevy_ecs::prelude::*;
 use play_world::things::{Known, Rules};
+use play_world::rules::{Ran, What};
 use play_world::trial;
 use play_world::{Folder, Happened, Held, Keys, Lit, Pack, Place, Player, Score, State, Thing, begin, change, start_again, step};
 use std::sync::Arc;
@@ -217,4 +218,48 @@ fn every_game_has_the_same_sounds_and_its_own_come_first() {
     for (name, _) in play_world::sounds::LIBRARY.iter().filter(|(n, _)| *n != "coin") {
         assert!(play_world::sounds::bytes(&pack.sounds[*name]).is_some_and(|b| b.starts_with(b"OggS")), "{name}");
     }
+}
+
+/// A lamp that asks something back: a choice in a choice, something later, and what a rule says it did.
+#[test]
+fn a_rule_chooses_waits_and_says_which_way_it_went() {
+    let rules = |does: &str| format!(r#"{{"version":1,"rules":[{{"when":{{"touches":{{"what":"lamp"}}}},"do":{does}}}]}}"#);
+    let mut held = files(r#",{"id":"lamp","kind":"lamp","at":[2,1,0]}"#);
+    held.0.insert("rules.json".into(), rules(r#"[{"count":"keys"},
+        {"choose":{"if":{"counted":{"what":"keys","reaches":2}},"yes":[{"take":{"what":"keys","how_many":2}},{"say":"Open"}],"no":[{"choose":{"if":{"lit":"it"},"yes":[{"say":"Lit"}]}},{"say":"Two keys"}]}},
+        {"wait":0.5},{"light":"it"}]"#).into());
+    let mut w = world(&held);
+    let heard = |w: &mut World| std::mem::take(&mut w.resource_mut::<Happened>().0);
+    let words = |all: &[What]| all.iter().filter_map(|h| match h { What::Said(s) => Some(s.to_string()), _ => None }).collect::<Vec<_>>();
+    let lit = |w: &mut World| w.query_filtered::<&Thing, With<Lit>>().iter(w).count();
+    run(&mut w, 0.3, Keys { go: [1.0, 0.0], jump: false });
+    let all = heard(&mut w);
+    assert_eq!(words(&all), ["Two keys"]);
+    assert!(all.contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: true })), "{all:?}");
+    assert_eq!(lit(&mut w), 0, "not yet");
+    run(&mut w, 0.6, Keys::default());
+    assert_eq!(lit(&mut w), 1);
+    assert!(heard(&mut w).contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: false })));
+    // Away and back again: the second key opens it, and both are used up.
+    run(&mut w, 0.35, Keys { go: [-1.0, 0.0], jump: false });
+    run(&mut w, 0.9, Keys { go: [1.0, 0.0], jump: false });
+    assert_eq!(words(&heard(&mut w)), ["Open"]);
+    assert_eq!(w.resource::<Score>().0, [0]);
+
+    for (does, why) in [(r#"[{"choose":{"if":{"touches":{"what":"lamp"}},"yes":[]}}]"#, "“if” is one of"), (r#"[{"runs_away":"it"}]"#, "does not move by itself"), (r#"[{"wait":-1}]"#, "3600"), (r#"[{"choose":{"if":{"hearts_left":1}}}]"#, "no hearts")] {
+        held.0.insert("rules.json".into(), rules(does).into());
+        let wrong = Pack::read(&held).expect_err(does);
+        assert!(wrong.contains(why), "{wrong}");
+    }
+}
+
+#[test]
+fn every_so_often_and_by_chance_are_the_same_each_time() {
+    let mut held = files("");
+    held.0.insert("rules.json".into(), r#"{"version":1,"rules":[{"when":{"every":0.25},"if":{"chance":0.5},"do":[{"count":"ticks"}]},{"when":{"every":1},"do":[{"count":"seconds"}]}]}"#.into());
+    let played = || { let mut w = world(&held); run(&mut w, 60.5, Keys::default()); w.resource::<Score>().0.clone() };
+    let one = played();
+    assert_eq!(one[1], 60);
+    assert!((90..150).contains(&one[0]), "about half of 242: {one:?}");
+    assert_eq!(one, played());
 }

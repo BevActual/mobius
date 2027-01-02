@@ -1,8 +1,43 @@
-//! A space tried another way: the copy is worked in, and only keeping it changes the real files.
+//! Try it both ways, through the bridge (docs/design/both-ways.md).
 use super::*;
 
 /// Try it both ways: a space's document and workbook are changed in a chat of the space, seen both ways in the window,
 /// and one way is kept.
+#[test]
+fn asked_from_the_menu_the_other_way_is_there_before_the_model_begins() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let page = dir.path().join("workspace/docs/Work/Plan.md");
+    std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+    std::fs::write(&page, "# Plan\n\nPacks arrive on 14 January.\n").unwrap();
+    let space = call(&b, "projects", "create", json!(["Boat house"]))["id"].as_str().unwrap().to_owned();
+    call(&b, "projects", "addItem", json!([space, "docs", r#"{"app":"docs","path":"Work/Plan.md"}"#, "Plan"]));
+    let send = |chat: &str, text: &str, options: serde_json::Value| call(&b, "agent", "send", json!([chat, text, null, options]));
+    let tool = |name: &str, args: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": name, "arguments": args })).map(|v| v.as_str().unwrap().to_owned());
+    let ways = || call(&b, "ways", "of", json!([space]))["ways"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+
+    // Outside a space nothing is sent, so nothing real can change either.
+    let refused = send("c1", "What if it moves to March?", json!({ "way": true }));
+    assert!(refused["ok"] == false && refused["error"].as_str().unwrap().contains("not in a space"), "{refused}");
+    call(&b, "projects", "addThread", json!([space, "c1"]));
+    // Ask mode changes nothing, so it needs no copy.
+    assert_eq!(send("c1", "What if it moves to March?", json!({ "way": true, "ask": true }))["ok"], true);
+    assert!(ways().is_empty());
+
+    // A model that never thinks of ways.start: its change lands in the copy.
+    assert_eq!(send("c1", "What if it moves to March?", json!({ "way": true }))["ok"], true);
+    assert_eq!(ways(), ["To March"]);
+    tool("files.edit", json!({ "path": "docs/Work/Plan.md", "old": "14 January", "new": "11 March" })).unwrap();
+    assert!(std::fs::read_to_string(&page).unwrap().contains("14 January"));
+    // One that does names the same way. Called again, it starts a second.
+    assert!(tool("ways.start", json!({ "name": "In March" })).unwrap().contains("Trying \"In March\""));
+    assert_eq!(ways(), ["In March"]);
+    assert!(tool("files.read", json!({ "path": "docs/Work/Plan.md" })).unwrap().contains("11 March"));
+    tool("ways.start", json!({ "name": "In June" })).unwrap();
+    assert_eq!(ways().len(), 2);
+    let full = send("c1", "What if it is cheaper?", json!({ "way": true }));
+    assert!(full["ok"] == false && full["error"].as_str().unwrap().contains("Two other ways"), "{full}");
+}
+
 #[test]
 fn a_space_is_tried_another_way_and_only_keeping_it_changes_the_real_files() {
     let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());

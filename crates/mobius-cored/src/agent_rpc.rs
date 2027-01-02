@@ -130,6 +130,9 @@ struct SendParams {
     /// Instructions to use for this conversation instead of the usual ones.
     #[serde(default)]
     system: Option<String>,
+    /// How things stand where the conversation is, told with the message when it has changed.
+    #[serde(default)]
+    now: Option<String>,
     /// A model name to use for this conversation instead of the usual one.
     #[serde(default)]
     model: Option<String>,
@@ -1006,7 +1009,7 @@ impl Extension for Agent {
                 None => json!({ "configured": false, "only_here": self.is_only_here() }),
             }),
             "agent.send" => params_as::<SendParams>(params).and_then(|p| {
-                if p.system.as_ref().is_some_and(|s| s.chars().count() > MAX_TURN_SYSTEM_CHARS) {
+                if p.system.iter().chain(&p.now).any(|s| s.chars().count() > MAX_TURN_SYSTEM_CHARS) {
                     return Err(ExtensionError::invalid_params("the instructions are too long"));
                 }
                 if p.model.as_ref().is_some_and(|m| m.trim().is_empty() || m.chars().count() > MAX_MODEL_NAME_CHARS) {
@@ -1044,7 +1047,7 @@ impl Extension for Agent {
                     self.warm_quick(core, reads.as_deref());
                 }
                 let to_quick = p.quick && with.is_none() && p.model.is_none() && self.quick_model().is_some() && !self.quick_warming.load(Ordering::SeqCst);
-                let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: self.effort_of_mode(p.effort.as_deref()), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
+                let mut setup = TurnSetup { system, now: p.now.clone(), model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: self.effort_of_mode(p.effort.as_deref()), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 // A model on this computer has read what a chat on Home starts with. A question from an
                 // app those tools do for gets the same, so its first question does not wait for other tools to be read (2.5 s).
                 if to_quick && self.quick_here && setup.app.as_deref().is_some_and(|app| self.host.home_covers(app)) {

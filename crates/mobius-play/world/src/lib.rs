@@ -5,7 +5,9 @@
 //!
 //! Metres, z up, places in f64: as 3D has them.
 pub mod back;
+pub mod code;
 pub mod files;
+pub mod ground;
 pub mod many;
 pub mod minds;
 pub mod physics;
@@ -18,6 +20,7 @@ pub mod squares;
 pub mod starts;
 pub mod things;
 pub mod trial;
+pub mod tri;
 
 pub use bevy_ecs;
 pub use files::{Files, Folder, Game, Held, Pack};
@@ -25,7 +28,7 @@ pub use physics::{Physics, Pose, Rotation, Vector};
 pub use player::{Keys, Moving, Player};
 pub use rules::{Happened, Score};
 pub use minds::Mind;
-pub use things::{Clock, Hearts, Leaving, Lit, Place, Playing, Rules, Size, State, Thing, Was, begin, change, go_to, start_again, start_at, start_level, start_near, step};
+pub use things::{Clock, Hearts, Leaving, Lit, Place, Playing, Rules, Shaped, Size, State, Thing, Was, begin, change, go_to, start_again, start_at, start_level, start_near, step};
 
 /// Steps a second. Drawing goes at its own speed between them.
 pub const RATE: f64 = 60.0;

@@ -181,9 +181,9 @@ export function useAsking(w: WithSidePanels) {
   usePauseOnTyping(stageNode, activity, appOfTurn(conversation.state), app, conversation.takeOver, setToast);
   // What the person typed while they had control is written before Mobius goes on, so it counts as theirs.
   const handBack = useCallback(async (note?: string) => { await saveTyped(); return conversation.handBack(note); }, [conversation.handBack]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [incoming, setIncoming] = useState<{ token: number; item?: ContextItem; text?: string } | null>(null);
+  const [incoming, setIncoming] = useState<{ token: number; item?: ContextItem; text?: string; /** To be tried another way, so nothing real changes (Try it both ways). */ way?: boolean } | null>(null);
   /** A start from an app's New row: its words go in the message box, for the person to finish and send. */
-  const startWithMobius = (prompt: string) => { if (!shows('agent')) setChatOpen(true); setIncoming({ token: Date.now(), text: prompt }); };
+  const startWithMobius = (prompt: string, more: { way?: boolean } = {}) => { if (!shows('agent')) setChatOpen(true); setIncoming({ token: Date.now(), text: prompt, ...more }); };
   // Mail (marked): a Triage action sends its turn in Mail's Triage mode, whatever the composer's mode.
   // Triage from Mail's panel action: the composer switches to Triage too, so the next turns stay in it until changed.
   // Code's Glance: Find the cause sends the failing test, with the open file and its output, to Mobius.

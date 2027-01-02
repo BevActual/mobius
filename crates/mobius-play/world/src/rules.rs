@@ -1,11 +1,12 @@
 //! What happens when. A game's rules are in plain words (`files::Rule`); `compile` checks them and turns them into small
 //! steps, and `run` does the steps. A step can reach the game and nothing else: no files, no network, no clock but the
 //! game's. Scripts will become the same steps, so a game can start in words and go on in code.
+use crate::code::{Running, Script, Stopped, Word};
 use crate::files::{Do, Pack, Rule, When};
 use crate::physics::{Physics, Pose, Solid};
 use crate::player::{self, Player};
 use crate::minds::{self, Mind};
-use crate::things::{self, Hearts, Known, Leaving, Lit, Place, Rules, State, Thing};
+use crate::things::{self, Clock, Hearts, Known, Leaving, Lit, Place, Rules, State, Thing};
 use bevy_ecs::prelude::*;
 use rapier3d_f64::prelude::QueryFilter;
 use std::collections::{BTreeSet, HashSet};
@@ -21,12 +22,16 @@ const LEAVES: f64 = 1.6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which { It, All(usize) }
 #[derive(Clone, Debug, PartialEq)]
-pub enum Act { Light(Which), Dark(Which), Vanish(Which), Play(Arc<str>), Count(usize), Say(Arc<str>), GoBack, BackToStart, Keep, Heart(i64), GoTo(Arc<str>), Win }
+pub enum Act { Light(Which), Dark(Which), Vanish(Which), Play(Arc<str>), Count(usize), Say(Arc<str>), GoBack, BackToStart, Keep, Heart(i64), GoTo(Arc<str>), Win, Take(usize, i64), RunsAway(Which), Shake, /** In steps. */ Wait(u64), /** On with the next when it is so, and from `no` when it is not; `n` is which choice of the rule it is. */ Choose { only: If, n: usize, no: usize }, Jump(usize), /** Written as code. */ Run(Arc<Script>) }
+impl Act {
+    /// Whether it may do what another does, seen from without.
+    pub fn may(&self, this: impl Fn(&Act) -> bool, word: &[Word]) -> bool { if let Act::Run(s) = self { word.iter().any(|w| s.says(*w)) } else { this(self) } }
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum If { Touches { kind: usize, first: bool }, Counted { slot: usize, reaches: i64 }, AllLit(usize), Below(f64), LandsOn(usize), Sees(usize), /** It is for another level. */ Elsewhere }
+pub enum If { Touches { kind: usize, first: bool }, Counted { slot: usize, reaches: i64 }, AllLit(usize), Below(f64), LandsOn(usize), Sees(usize), /** In steps. */ Every(u64), Lit(Which), HeartsLeft(u32), Chance(f64), /** It is for another level. */ Elsewhere }
 #[derive(Clone, Debug, Default)]
 pub struct Steps { pub rules: Vec<Todo>, pub counts: Vec<String> }
-/// One rule: when, only if, and what then.
+/// One rule: when, only if, and what then. A choice is a place to go on from, so that what waits knows where it was.
 #[derive(Clone, Debug)]
 pub struct Todo { pub when: If, pub only: Option<If>, pub acts: Vec<Act> }
 
@@ -46,12 +51,9 @@ pub fn compile(pack: &Pack) -> Result<Steps, String> {
             When::LandsOn(what) => If::LandsOn(kind(what)?),
             When::Sees(what) if pack.kind(what).is_some_and(|k| pack.kinds[k].mind.is_some()) => If::Sees(kind(what)?),
             When::Sees(what) => return Err(wrong(format!("“{what}” sees nobody: it has no “mind” in its kind."))),
-        };
-        let only = match &rule.only {
-            None => None,
-            Some(When::Counted { what, reaches }) => Some(If::Counted { slot: slot(&mut steps.counts, what), reaches: *reaches }),
-            Some(When::AllLit(what)) => Some(If::AllLit(kind(what)?)),
-            Some(_) => return Err(wrong("“if” is either “counted” or “all_lit”.".into())),
+            When::Every(s) if (0.05..=3600.0).contains(s) => If::Every((s * 60.0).round() as u64),
+            When::Every(_) => return Err(wrong("“every” is from 0.05 to 3600 seconds.".into())),
+            When::Lit(_) | When::HeartsLeft(_) | When::Chance(_) => return Err(wrong("lit, hearts_left and chance are for “if”: they do not happen, they are so or not.".into())),
         };
         if let Some(level) = &rule.level && !pack.levels.contains_key(level) { return Err(wrong(format!("there is no level called “{level}”."))) }
         let which = |name: &str| match (name, when) {
@@ -59,8 +61,37 @@ pub fn compile(pack: &Pack) -> Result<Steps, String> {
             ("it", _) => Err(wrong("“it” is what was touched, and nothing is here.".into())),
             _ => kind(name).map(Which::All),
         };
+        let seconds = |s: f64| if (0.0..=3600.0).contains(&s) { Ok((s * 60.0).round() as u64) } else { Err(wrong("a time is from 0 to 3600 seconds.".into())) };
+        let hearts = || if pack.game.hearts == 0 { Err(wrong("there are no hearts to lose or gain: say how many in game.json, such as “hearts”: 3.".into())) } else { Ok(()) };
+        let asks = |counts: &mut Vec<String>, what: &When| Ok(match what {
+            When::Counted { what, reaches } => If::Counted { slot: slot(counts, what), reaches: *reaches },
+            When::AllLit(what) => If::AllLit(kind(what)?),
+            When::Lit(what) => If::Lit(which(what)?),
+            When::HeartsLeft(n) => { hearts()?; If::HeartsLeft(*n) }
+            When::Chance(c) if (0.0..=1.0).contains(c) => If::Chance(*c),
+            When::Chance(_) => return Err(wrong("a chance is from 0 to 1.".into())),
+            _ => return Err(wrong("“if” is one of counted, all_lit, lit, hearts_left and chance.".into())),
+        });
+        let only = rule.only.as_ref().map(|only| asks(&mut steps.counts, only)).transpose()?;
         let mut acts = Vec::new();
-        for act in &rule.does {
+        // What is still to be written down, the last first: a step, or the end of one side of a choice.
+        enum Next<'a> { Do(&'a Do), No(usize, &'a [Do]), End(usize) }
+        let mut choices = 0;
+        let mut todo: Vec<Next> = rule.does.iter().rev().map(Next::Do).collect();
+        while let Some(next) = todo.pop() {
+            let act = match next {
+                Next::No(at, no) => {
+                    // Over the other side, when there is one.
+                    let over = acts.len();
+                    if !no.is_empty() { acts.push(Act::Jump(0)) }
+                    let here = acts.len();
+                    if let Some(Act::Choose { no, .. }) = acts.get_mut(at) { *no = here }
+                    if !no.is_empty() { todo.push(Next::End(over)); todo.extend(no.iter().rev().map(Next::Do)) }
+                    continue;
+                }
+                Next::End(at) => { acts[at] = Act::Jump(acts.len()); continue }
+                Next::Do(act) => act,
+            };
             acts.push(match act {
                 Do::Light(w) => Act::Light(which(w)?),
                 Do::Dark(w) => Act::Dark(which(w)?),
@@ -68,22 +99,58 @@ pub fn compile(pack: &Pack) -> Result<Steps, String> {
                 Do::Play(sound) if pack.sounds.contains_key(sound) => Act::Play(sound.as_str().into()),
                 Do::Play(sound) => return Err(wrong(format!("there is no sound called “{sound}”."))),
                 Do::Count(what) => Act::Count(slot(&mut steps.counts, what)),
+                Do::Take { how_many, .. } if *how_many < 1 => return Err(wrong("one or more are taken.".into())),
+                Do::Take { what, how_many } => Act::Take(slot(&mut steps.counts, what), *how_many),
                 Do::Say(words) => Act::Say(words.as_str().into()),
                 Do::GoBack => Act::GoBack,
                 Do::BackToStart => Act::BackToStart,
                 Do::Keep => Act::Keep,
-                Do::LoseHeart | Do::GainHeart if pack.game.hearts == 0 => return Err(wrong("there are no hearts to lose or gain: say how many in game.json, such as “hearts”: 3.".into())),
-                Do::LoseHeart => Act::Heart(-1),
-                Do::GainHeart => Act::Heart(1),
+                Do::LoseHeart => { hearts()?; Act::Heart(-1) }
+                Do::GainHeart => { hearts()?; Act::Heart(1) }
                 Do::GoTo(level) if pack.levels.contains_key(level) => Act::GoTo(level.as_str().into()),
                 Do::GoTo(level) => return Err(wrong(format!("there is no level called “{level}”."))),
                 Do::Win => Act::Win,
+                Do::RunsAway(who) => {
+                    let who = which(who)?;
+                    let kind = match (who, when) { (Which::All(k), _) | (Which::It, If::Touches { kind: k, .. } | If::LandsOn(k) | If::Sees(k)) => k, _ => continue };
+                    if pack.kinds[kind].mind.is_none() { return Err(wrong(format!("“{}” does not move by itself, so it cannot run away: it has no “mind” in its kind.", pack.kinds[kind].name))) }
+                    Act::RunsAway(who)
+                }
+                Do::Run(name) => {
+                    let Some(script) = pack.scripts.get(name) else { return Err(wrong(format!("there is no scripts/{name}.js."))) };
+                    for (word, written, line) in &script.says { fits(pack, *word, written.as_deref(), &mut steps.counts).map_err(|why| format!("scripts/{name}.js, line {line}: {why}"))? }
+                    Act::Run(script.clone())
+                }
+                Do::Shake => Act::Shake,
+                Do::Wait(s) => Act::Wait(seconds(*s)?),
+                Do::Choose { only, yes, no } => {
+                    todo.push(Next::No(acts.len(), no));
+                    todo.extend(yes.iter().rev().map(Next::Do));
+                    choices += 1;
+                    Act::Choose { only: asks(&mut steps.counts, only)?, n: choices - 1, no: 0 }
+                }
             });
         }
         let here = rule.level.as_ref().is_none_or(|l| *l == pack.level);
         steps.rules.push(Todo { when: if here { when } else { If::Elsewhere }, only, acts });
     }
     Ok(steps)
+}
+
+/// Whether what a script says can be, as far as it is written out.
+fn fits(pack: &Pack, word: Word, written: Option<&str>, counts: &mut Vec<String>) -> Result<(), String> {
+    let kind = |name: &str| pack.kind(name).ok_or_else(|| if name == "it" || name == "you" { format!("{name} is written without quotes.") } else { format!("there is no kind called “{name}”.") });
+    match (word, written) {
+        (Word::LoseHeart | Word::GainHeart | Word::Hearts, _) if pack.game.hearts == 0 => return Err("there are no hearts to lose or gain: say how many in game.json, such as “hearts”: 3.".into()),
+        (Word::Light | Word::Dark | Word::Vanish | Word::AllLit | Word::IsLit | Word::All, Some(name)) => { kind(name)?; }
+        (Word::RunAway, Some(name)) => if pack.kinds[kind(name)?].mind.is_none() { return Err(format!("“{name}” does not move by itself, so it cannot run away: it has no “mind” in its kind.")) },
+        (Word::Play, Some(name)) if !pack.sounds.contains_key(name) => return Err(format!("there is no sound called “{name}”.")),
+        (Word::GoTo, Some(name)) if !pack.levels.contains_key(name) => return Err(format!("there is no level called “{name}”.")),
+        (Word::Count | Word::Add | Word::Take | Word::Set, Some(name)) => if !counts.iter().any(|c| c == name) { counts.push(name.to_owned()) },
+        (Word::Count | Word::Add | Word::Take | Word::Set, None) => return Err("the name of a count is written out between quotes.".into()),
+        _ => {}
+    }
+    Ok(())
 }
 
 impl Rule {
@@ -95,7 +162,16 @@ impl Rule {
 #[derive(Resource, Default)]
 pub struct Happened(pub Vec<What>);
 #[derive(Clone, Debug, PartialEq)]
-pub enum What { Lit(Arc<str>), Darkened(Arc<str>), Vanished(Arc<str>), Sound(Arc<str>), Said(Arc<str>), /** Said by one of the things: which, and what. */ Spoke(Arc<str>, Arc<str>), Counted(usize), WentBack, /** What happens next time starts here. */ Kept, /** How many hearts are left, and whether one was lost. */ Hearts(u32, bool), /** One that saw you, by its name. */ Noticed(Arc<str>), /** On the way to another level. */ Leaves, /** In another level now. */ Came(Arc<str>), Won, Jumped, /** How fast it came down. */ Landed(f64) }
+pub enum What { Lit(Arc<str>), Darkened(Arc<str>), Vanished(Arc<str>), Sound(Arc<str>), Said(Arc<str>), /** Said by one of the things: which, and what. */ Spoke(Arc<str>, Arc<str>), Counted(usize), WentBack, /** What happens next time starts here. */ Kept, /** How many hearts are left, and whether one was lost. */ Hearts(u32, bool), /** One that saw you, by its name. */ Noticed(Arc<str>), /** On the way to another level. */ Leaves, /** In another level now. */ Came(Arc<str>), Won, Jumped, /** How fast it came down. */ Landed(f64), Shook, /** A rule had its turn. */ Ran(Ran), /** A script stopped, and why. */ Wrong(Arc<str>) }
+/// What a rule did: which one, what each choice it came to was, by its number in the rule, and whether it is not done yet.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ran { pub rule: usize, /** It was met, and its `if` was not so. */ pub not: bool, pub chose: Vec<(usize, bool)>, /** The lines of its script that had their turn. */ pub lines: Vec<u32>, pub waits: bool }
+
+/// Rules that go on in a while.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Later(pub Vec<Waits>);
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waits { left: u64, at: usize, it: Option<Arc<str>>, ran: Ran, script: Option<Box<Running>> }
 
 /// The counts, in the order of `Steps::counts`.
 #[derive(Resource, Default)]
@@ -148,15 +224,20 @@ pub fn touch(physics: Res<Physics>, rules: Res<Rules>, mut touching: ResMut<Touc
     (touching.now, touching.landed) = (now, landed);
 }
 
-/// Whether something that is so or not, is.
-fn so(world: &World, what: If) -> bool {
+/// Whether something that is so or not, is. `mix` is what a chance goes by, so that a game goes the same way twice.
+fn so(world: &World, what: If, it: Option<&Arc<str>>, mix: u64) -> bool {
     match what {
         If::Counted { slot, reaches } => world.resource::<Score>().0.get(slot).is_some_and(|n| *n >= reaches),
-        If::AllLit(kind) => { let known = world.resource::<Known>(); known.all.get(&kind).is_some_and(|all| known.lit.get(&kind) == Some(all)) }
+        If::AllLit(kind) | If::Lit(Which::All(kind)) => all_lit(world, kind),
+        If::Lit(Which::It) => it.is_some_and(|id| world.resource::<Known>().changed.get(id).is_some_and(|c| c.lit)),
+        If::HeartsLeft(n) => world.resource::<Hearts>().0 <= n,
+        If::Chance(c) => luck(world, mix) < c,
         _ => false,
     }
 }
-pub fn allowed(world: &World, rule: &Todo) -> bool { rule.only.is_none_or(|only| so(world, only)) }
+/// Whether a rule's `if` is so, as far as that can be told before it happens.
+pub fn allowed(world: &World, rule: &Todo) -> bool { rule.only.is_none_or(|only| matches!(only, If::Chance(_) | If::Lit(Which::It)) || so(world, only, None, 0)) }
+fn may(world: &World, rule: &Todo, n: usize, it: Option<&Arc<str>>) -> bool { rule.only.is_none_or(|only| so(world, only, it, (n as u64) << 10)) }
 
 pub fn run(world: &mut World) {
     if *world.resource::<State>() == State::Won || world.resource::<Leaving>().0.is_some() { return }
@@ -164,64 +245,132 @@ pub fn run(world: &mut World) {
     if world.resource::<Score>().0.len() < steps.counts.len() { world.resource_mut::<Score>().0.resize(steps.counts.len(), 0) }
     let (touched, landed, seen) = { let mut t = world.resource_mut::<Touching>(); (std::mem::take(&mut t.new), std::mem::take(&mut t.landed), std::mem::take(&mut t.seen)) };
     let mut left = MOST;
+    let (due, still): (Vec<Waits>, Vec<Waits>) = std::mem::take(&mut world.resource_mut::<Later>().0).into_iter().map(|w| Waits { left: w.left.saturating_sub(1), ..w }).partition(|w| w.left == 0);
+    world.resource_mut::<Later>().0 = still;
+    for w in due {
+        let Some(rule) = steps.rules.get(w.ran.rule) else { continue };
+        let e = w.it.as_ref().and_then(|id| world.query::<(Entity, &Thing)>().iter(world).find(|(_, t)| t.id == *id).map(|(e, _)| e));
+        act(world, &rule.acts, w.at, w.it.as_ref(), e, Ran { waits: false, ..w.ran }, w.script, &mut left);
+    }
     let met = landed.into_iter().map(|t| (1, t)).chain(seen.into_iter().map(|t| (2, t))).chain(touched.into_iter().map(|t| (0, t)));
     for (how, (id, e)) in met {
         let Some(kind) = world.get::<Thing>(e).map(|t| t.kind) else { continue };
         if how == 1 { player::bounce(world) }
         for (n, rule) in steps.rules.iter().enumerate() {
             let first = match rule.when { If::Touches { kind: k, first } if how == 0 && k == kind => first, If::LandsOn(k) if how == 1 && k == kind => false, If::Sees(k) if how == 2 && k == kind => false, _ => continue };
-            if !allowed(world, rule) || (first && !world.resource_mut::<Touching>().done.insert((n, Some(id.clone())))) { continue }
-            act(world, &rule.acts, Some((&id, e)), &mut left);
+            if !may(world, rule, n, Some(&id)) { tell(world, What::Ran(Ran { rule: n, not: true, ..Ran::default() })); continue }
+            if first && !world.resource_mut::<Touching>().done.insert((n, Some(id.clone()))) { continue }
+            act(world, &rule.acts, 0, Some(&id), Some(e), Ran { rule: n, ..Ran::default() }, None, &mut left);
         }
     }
     // What the steps above did may set off others, and those others still.
+    let tick = world.resource::<Clock>().tick;
+    let mut again = false;
     loop {
         let mut more = false;
         for (n, rule) in steps.rules.iter().enumerate() {
             let (now, once) = match rule.when {
-                If::Counted { .. } | If::AllLit(_) => (so(world, rule.when), true),
+                If::Counted { .. } | If::AllLit(_) => (so(world, rule.when, None, 0), true),
+                If::Every(steps) => (!again && tick > 0 && tick.is_multiple_of(steps), false),
                 If::Below(z) => (world.query_filtered::<&Place, With<Player>>().iter(world).any(|p| p.at.z < z), false),
                 _ => continue,
             };
-            if !now || !allowed(world, rule) || (once && !world.resource_mut::<Touching>().done.insert((n, None))) { continue }
-            act(world, &rule.acts, None, &mut left);
+            if !now || !may(world, rule, n, None) || (once && !world.resource_mut::<Touching>().done.insert((n, None))) { continue }
+            act(world, &rule.acts, 0, None, None, Ran { rule: n, ..Ran::default() }, None, &mut left);
             more |= once;
         }
+        again = true;
         if !more || left == 0 { break }
     }
 }
 
-fn act(world: &mut World, acts: &[Act], it: Option<(&Arc<str>, Entity)>, left: &mut usize) {
-    let (it, met) = (it.map(|i| i.0), it.map(|i| i.1));
-    for act in acts {
-        if *left == 0 { return }
+/// Does a rule's steps from `at` on, and says what it did.
+#[allow(clippy::too_many_arguments)]
+fn act(world: &mut World, acts: &[Act], mut at: usize, it: Option<&Arc<str>>, met: Option<Entity>, mut ran: Ran, mut script: Option<Box<Running>>, left: &mut usize) {
+    loop {
+        if let Some(mut s) = script.take() {
+            let stopped = s.go(world);
+            ran.lines = s.lines.iter().copied().collect();
+            match stopped {
+                Stopped::Done => {}
+                Stopped::Waits(steps) => {
+                    ran.waits = true;
+                    world.resource_mut::<Later>().0.push(Waits { left: steps, at, it: it.cloned(), ran: ran.clone(), script: Some(s) });
+                    break;
+                }
+                Stopped::Wrong(why) => { tell(world, What::Wrong(why.as_str().into())); break }
+            }
+        }
+        let Some(act) = acts.get(at) else { break };
+        if *left == 0 { break }
         *left -= 1;
-        if matches!(act, Act::GoBack | Act::BackToStart) { world.resource_mut::<Touching>().someone = it.is_some() }
+        at += 1;
         match act {
-            Act::Light(which) => each(world, *which, it, |world, id, kind, e| light(world, id, kind, e, true)),
-            Act::Dark(which) => each(world, *which, it, |world, id, kind, e| light(world, id, kind, e, false)),
-            Act::Vanish(which) => each(world, *which, it, |world, id, _, e| {
-                world.resource_mut::<Known>().changed.entry(id.clone()).or_default().gone = true;
-                if let Some(e) = e { things::take(world, e) }
-                tell(world, What::Vanished(id.clone()));
-            }),
+            Act::Light(which) => to_each(world, *which, it, Word::Light),
+            Act::Dark(which) => to_each(world, *which, it, Word::Dark),
+            Act::Vanish(which) => to_each(world, *which, it, Word::Vanish),
+            Act::RunsAway(which) => to_each(world, *which, it, Word::RunAway),
             Act::Play(sound) => tell(world, What::Sound(sound.clone())),
             Act::Count(slot) => { world.resource_mut::<Score>().0[*slot] += 1; tell(world, What::Counted(*slot)) }
             Act::Say(words) => tell(world, What::Said(words.clone())),
-            Act::GoBack => { player::put(world, |p| p.firm); minds::forget(world); tell(world, What::WentBack) }
-            Act::BackToStart => { player::put(world, |p| p.start); minds::forget(world); tell(world, What::WentBack) }
+            Act::GoBack | Act::BackToStart => back(world, *act == Act::BackToStart, it.is_some()),
             Act::Keep => { player::keep(world); tell(world, What::Kept) }
             Act::Heart(by) => heart(world, *by, met),
-            Act::GoTo(level) => {
-                let mut leaving = world.resource_mut::<Leaving>();
-                if leaving.0.is_none() { leaving.0 = Some((level.clone(), LEAVES)); tell(world, What::Leaves) }
+            Act::GoTo(level) => go_to(world, level),
+            Act::Take(slot, n) => { let all = &mut world.resource_mut::<Score>().0[*slot]; *all = (*all - n).max(0); tell(world, What::Counted(*slot)) }
+            Act::Shake => tell(world, What::Shook),
+            Act::Wait(0) => {}
+            Act::Wait(steps) => {
+                ran.waits = true;
+                world.resource_mut::<Later>().0.push(Waits { left: *steps, at, it: it.cloned(), ran: ran.clone(), script: None });
+                break;
             }
-            Act::Win => { *world.resource_mut::<State>() = State::Won; tell(world, What::Won) }
+            Act::Run(s) => script = Some(Box::new(Running::new(s.clone(), it.cloned()))),
+            Act::Choose { only, n, no } => {
+                let yes = so(world, *only, it, (ran.rule as u64) << 10 | at as u64);
+                ran.chose.push((*n, yes));
+                if !yes { at = *no }
+            }
+            Act::Jump(to) => at = *to,
+            Act::Win => win(world),
         }
     }
+    tell(world, What::Ran(ran));
 }
 
-fn heart(world: &mut World, by: i64, met: Option<Entity>) {
+pub(crate) fn back(world: &mut World, start: bool, someone: bool) {
+    world.resource_mut::<Touching>().someone = someone;
+    player::put(world, |p| if start { p.start } else { p.firm });
+    minds::forget(world);
+    tell(world, What::WentBack);
+}
+pub(crate) fn win(world: &mut World) { *world.resource_mut::<State>() = State::Won; tell(world, What::Won) }
+pub(crate) fn go_to(world: &mut World, level: &Arc<str>) {
+    let mut leaving = world.resource_mut::<Leaving>();
+    if leaving.0.is_none() { leaving.0 = Some((level.clone(), LEAVES)); tell(world, What::Leaves) }
+}
+/// What is done to things, to one or to all of a kind, by the word for it.
+pub(crate) fn to_each(world: &mut World, which: Which, it: Option<&Arc<str>>, word: Word) {
+    each(world, which, it, |world, id, kind, e| match word {
+        Word::Light | Word::Dark => light(world, id, kind, e, word == Word::Light),
+        Word::Vanish => {
+            world.resource_mut::<Known>().changed.entry(id.clone()).or_default().gone = true;
+            if let Some(e) = e { things::take(world, e) }
+            tell(world, What::Vanished(id.clone()));
+        }
+        _ => if let Some(mut m) = e.and_then(|e| world.get_mut::<Mind>(e)) { m.scare() },
+    });
+}
+pub(crate) fn all_lit(world: &World, kind: usize) -> bool { let known = world.resource::<Known>(); known.all.get(&kind).is_some_and(|all| known.lit.get(&kind) == Some(all)) }
+/// From 0 to 1, by the step the game is at, so that a game goes the same way twice.
+pub(crate) fn luck(world: &World, mix: u64) -> f64 {
+    let mut x = (world.resource::<Clock>().tick << 20 ^ mix).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    x = (x ^ x >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ x >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((x ^ x >> 31) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+pub(crate) fn heart(world: &mut World, by: i64, met: Option<Entity>) {
     let all = world.resource::<things::Playing>().0.game.hearts;
     let now = world.resource::<Hearts>().0;
     if by > 0 {

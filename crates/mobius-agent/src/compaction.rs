@@ -73,17 +73,41 @@ pub fn tokens_of_text(text: &str) -> usize {
     text.len().div_ceil(4)
 }
 
-fn tokens_of_message(message: &Message) -> usize {
+fn message_by(message: &Message, count: fn(&str) -> usize) -> usize {
     4 + match message {
         // A picture counts as about what a model charges for a medium-sized one.
-        Message::User { text, images, .. } => tokens_of_text(text) + images.len() * 1_000,
-        Message::Assistant { text, tool_calls } => tokens_of_text(text) + tool_calls.iter().map(|c| tokens_of_text(&c.name) + tokens_of_text(&c.arguments.to_string()) + 8).sum::<usize>(),
-        Message::Tool { content, .. } => tokens_of_text(content) + 8,
+        Message::User { text, images, .. } => count(text) + images.len() * 1_000,
+        Message::Assistant { text, tool_calls } => count(text) + tool_calls.iter().map(|c| count(&c.name) + count(&c.arguments.to_string()) + 8).sum::<usize>(),
+        Message::Tool { content, .. } => count(content) + 8,
     }
 }
 
+fn tokens_of_message(message: &Message) -> usize {
+    message_by(message, tokens_of_text)
+}
+
+fn request_by(system: &str, messages: &[Message], tools: &[ToolDef], count: fn(&str) -> usize) -> usize {
+    count(system) + messages.iter().map(|m| message_by(m, count)).sum::<usize>() + tools.iter().map(|t| count(&t.name) + count(&t.description) + count(&t.input_schema.to_string())).sum::<usize>()
+}
+
 pub fn tokens_of(system: &str, messages: &[Message], tools: &[ToolDef]) -> usize {
-    tokens_of_text(system) + messages.iter().map(tokens_of_message).sum::<usize>() + tools.iter().map(|t| tokens_of_text(&t.name) + tokens_of_text(&t.description) + tokens_of_text(&t.input_schema.to_string())).sum::<usize>()
+    request_by(system, messages, tools, tokens_of_text)
+}
+
+/// A closer size in tokens, for whether a request fits at all. Many models take every digit as a token and a mark as
+/// about half of one, so a table or a drawing comes to two or three times the rough count. Within about a fifth of
+/// Qwen3.5's own count on prose, code, JSON and lists of numbers.
+pub fn close_tokens(text: &str) -> usize {
+    let (mut digits, mut marks) = (0, 0);
+    for b in text.bytes() {
+        digits += usize::from(b.is_ascii_digit());
+        marks += usize::from(b.is_ascii_punctuation());
+    }
+    (digits * 20 + marks * 9 + (text.len() - digits - marks) * 5).div_ceil(20)
+}
+
+pub fn close_count(system: &str, messages: &[Message], tools: &[ToolDef]) -> usize {
+    request_by(system, messages, tools, close_tokens)
 }
 
 /// How much of an earlier tool output stays when the rest is removed to save room: enough to keep what it found
@@ -98,6 +122,9 @@ fn pruned_note(content: &str) -> String {
     let kept: String = content.chars().take(PRUNED_KEPT).collect();
     format!("{kept}\n[the rest of this earlier tool output was removed to save room: {} more characters; run the tool again if you need it]", count - PRUNED_KEPT)
 }
+
+/// How much of the message being worked on stays word for word behind a summary, in characters.
+const ASKED_KEPT: usize = 4_000;
 
 /// What the model is sent for this transcript.
 pub fn view(messages: &[Message], compaction: Option<&Compaction>) -> Vec<Message> {
@@ -118,7 +145,16 @@ pub fn view(messages: &[Message], compaction: Option<&Compaction>) -> Vec<Messag
     // Some chat templates refuse two user messages in a row, so a summary joins the person's message after it.
     match out.first_mut() {
         Some(Message::User { text, .. }) => *text = format!("{summary}\n\n{SUMMARY_END}\n\n{text}"),
-        _ => out.insert(0, Message::user(summary)),
+        // In the middle of a turn: what the person asked is behind the summary, and its names and numbers are what the
+        // work is done by, so their own words stay.
+        _ => {
+            let asked = messages[..covers].iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.split(crate::engine::READS_OPEN).next().unwrap_or_default().trim()) } else { None });
+            let text = match asked.filter(|a| !a.is_empty()) {
+                Some(asked) if !messages[covers..].iter().any(|m| matches!(m, Message::User { .. })) => format!("{summary}\n\n{SUMMARY_END}\n\n{}", clip(asked, ASKED_KEPT)),
+                _ => summary,
+            };
+            out.insert(0, Message::user(text));
+        }
     }
     out
 }
@@ -138,11 +174,10 @@ pub fn tail_start(messages: &[Message], from: usize, budget: usize) -> Option<us
         }
         fits = i;
     }
-    // Nothing fits: keep at least the last place a tail can start.
-    if fits == messages.len() {
-        return (from + 1..messages.len()).rev().find(|&i| can_cut(i));
-    }
-    (fits..messages.len()).find(|&i| matches!(messages[i], Message::User { .. })).or_else(|| (fits..messages.len()).find(|&i| can_cut(i)))
+    // Nothing fits, or only the result of a call that does not (a file just written): keep at least the last place a
+    // tail can start.
+    let fitting = (fits..messages.len()).find(|&i| matches!(messages[i], Message::User { .. })).or_else(|| (fits..messages.len()).find(|&i| can_cut(i)));
+    fitting.or_else(|| (from + 1..messages.len()).rev().find(|&i| can_cut(i)))
 }
 
 fn clip(text: &str, max: usize) -> String {

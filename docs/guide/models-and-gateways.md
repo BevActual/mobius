@@ -112,6 +112,7 @@ nothing you ask leaves your computer.
 - **Find models** searches Hugging Face, or lets Mobius suggest what will run well here.
 - **On this computer** lists downloaded models. Run one to use it for the agent.
 - **Context size** (search Settings for it) sets how much text a local model keeps in view. More uses more graphics memory.
+  **Automatic** takes 32,768 tokens where your graphics card has room, and 16,384 otherwise.
 
 - **Rest when unused** (search Settings for it) sets how soon a local model frees the graphics memory: after 10 minutes,
   after an hour, or never.

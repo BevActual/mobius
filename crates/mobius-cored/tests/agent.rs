@@ -1031,10 +1031,10 @@ fn a_long_conversation_is_summarised_through_the_real_pipe_and_the_summary_is_ne
     }
     let r = d.call(2, "agent.configure", json!({ "base_url": server.url(), "model": "fake-model", "context_tokens": 4096 }));
     assert_eq!(r["result"], json!({}), "{r}");
-    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "hi" }));
+    // Enough to be worth a summary, and with the next one over half of the 4,096-token window.
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": format!("hi {}", "x".repeat(4_400)) }));
     d.until_event("done");
-    // About 2,250 tokens on its own: over half of the 4,096-token window.
-    d.call(4, "agent.send", json!({ "conversation": "c1", "text": format!("long {}", "x".repeat(9_000)) }));
+    d.call(4, "agent.send", json!({ "conversation": "c1", "text": format!("long {}", "x".repeat(6_000)) }));
     let (skipped, compacted) = d.until_event("compacted");
     assert_eq!(compacted["params"]["event"]["messages"], 2);
     let (more, _) = d.until_event("done");

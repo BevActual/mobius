@@ -25,7 +25,7 @@ pub fn start(name: &str) -> Option<Held> {
     let mut held = Held::default();
     if let Some((_, under)) = OVER.iter().find(|(n, _)| *n == name) {
         held = start(under)?;
-        held.0.retain(|path, _| ["kinds/", "models/", "sounds/"].iter().any(|f| path.starts_with(f)));
+        held.0.retain(|path, _| ["kinds/", "models/", "pictures/", "sounds/"].iter().any(|f| path.starts_with(f)));
     }
     held.0.extend(files.iter().map(|(path, bytes)| ((*path).to_owned(), bytes.to_vec())));
     Some(held)

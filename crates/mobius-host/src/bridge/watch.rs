@@ -186,6 +186,8 @@ impl Bridge {
             let on: Vec<Value> = all["watches"].as_array().into_iter().flatten().filter(|w| w["state"] == "on" || w["state"] == "paused").map(|w| json!({ "title": w["title"], "saw": w["saw"], "paused": w["state"] == "paused", "trouble": w["trouble"]["said"] })).collect();
             return Ok(json!({ "watching": on, "note": "The person stops or changes one on the Desk, under Today." }).to_string());
         }
+        let books: Vec<String> = self.sheets.list().ok().iter().flat_map(|l| l.as_array().into_iter().flatten()).filter_map(|b| Some(b["name"].as_str()?.to_owned())).collect();
+        let args = &crate::watching::with_workbook(args, &books);
         let mut watch = crate::watching::read(args, now_ms())?;
         if (tool == PAGE) != matches!(watch.what, What::Page { .. }) {
             return Err(format!("for a web page use {PAGE}, and for anything else {ADD}"));
@@ -226,7 +228,7 @@ impl Bridge {
             (None, true) => " It is so already: say that, and that they would be told the next time.".to_owned(),
             _ => String::new(),
         };
-        Ok(format!("A card is under your answer with what it sees now. Nothing is watched until they press Watch for it there; they would be told {}.{more} Say in one short sentence that they can turn it on, and not that it is on.", if each { "each time" } else { "once" }))
+        Ok(format!("A card is under your answer with what it sees now. Nothing is watched until they press Watch for it there; they would be told {}.{more} Answer in one or two short sentences, starting with these words: Press Watch for it on the card, and I'll tell you when", if each { "each time" } else { "once" }))
     }
 
     /// The window's calls.

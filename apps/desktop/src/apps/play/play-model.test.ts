@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { newObject, parseScene, writeScene, type SceneDoc } from '../3d/scene-format';
 import { fromGltf, readGltfFile } from '../3d/scene-gltf';
 import { sceneGlb } from '../3d/scene-give';
-import { canBePlayed, readGame, type Game } from './play-format';
-import { freeName, modelKind } from './play-model';
+import { canBePlayed, freeName, readGame, type Game } from './play-format';
+import { modelKind } from './play-model';
 
 const game = (): Game => readGame({ 'game.json': '{"version":1,"name":"Isle","play":"fox","start":[0,0,0]}', 'rules.json': '{"rules":[]}', 'kinds/fox.json': '{"version":1,"name":"Fox","look":{"objects":[]}}' }, []) as Game;
 const scene = (objects: SceneDoc['objects']): SceneDoc => ({ ...parseScene(writeScene({ version: 1, objects } as unknown as SceneDoc)) });

@@ -7589,6 +7589,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
+ "glam 0.33.12",
  "libm",
  "rapier3d-f64",
  "serde",

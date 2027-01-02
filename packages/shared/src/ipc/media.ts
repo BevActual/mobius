@@ -616,7 +616,7 @@ export interface MediaBridge {
   play?: NonNullable<MobiusBridge['notes']> & {
     /** Every file of a game: text as it is, models and sounds in base64. The game's own page is `game.json`. */
     files(path: string): Promise<{ ok: true; texts: Record<string, string>; data: Record<string, string> } | NotesFailure>;
-    /** Writes kinds, squares, levels and rules beside the page, and models (`models/<name>.glb`) in base64; null takes one away. */
+    /** Writes kinds, squares, levels and rules beside the page, and models (`models/<name>.glb`) and pictures (`pictures/<name>.png`, `.jpg`) in base64; null takes one away. */
     put(path: string, files: Record<string, string | null>): Promise<{ ok: true } | NotesFailure>;
     /** The game read as the engine reads it: what is wrong with it, if anything. */
     check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;

@@ -12,6 +12,7 @@
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
 mod back;
+mod brush;
 mod build;
 mod camera;
 mod creature;
@@ -151,7 +152,11 @@ fn start(asked: Asked) -> Result<(), String> {
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
-    app.add_plugins((live::plugin, build::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
+    app.add_systems(PreStartup, |mut asked: ResMut<Asked>, card: Option<Res<bevy::render::renderer::RenderAdapterInfo>>| {
+        // A computer that draws without a graphics card: the costlier light is slow there, and its driver gives up over it.
+        if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
+    });
+    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
     app.run();
     Ok(())
 }

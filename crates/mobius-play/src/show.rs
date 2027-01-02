@@ -4,14 +4,16 @@
 use crate::build::Building;
 use crate::creature::Gait;
 use crate::live::{Renewed, Resting};
-use crate::look::{self, Drawn, Finishes};
+use crate::look::{self, Drawn, Finishes, Pictures};
 use crate::{colour, gl};
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
-use play_world::{DT, Happened, Lit, Place, Playing, Size, Thing, Vector, Was};
+use play_world::ground::Ground;
+use play_world::{DT, Happened, Lit, Place, Playing, Shaped, Size, Thing, Vector, Was};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The point places are counted from, and how far the camera goes from it before it moves.
 #[derive(Resource, Default, Clone, Copy, PartialEq)]
@@ -30,8 +32,8 @@ pub struct StepTime { pub steps: f64, pub thought: f64 }
 
 /// The kinds drawn so far.
 #[derive(Resource, Default)]
-pub struct Kinds(HashMap<usize, Drawn>);
-impl Kinds { pub fn get(&self, kind: usize) -> Option<&Drawn> { self.0.get(&kind) } }
+pub struct Kinds { all: HashMap<usize, Drawn>, /** Those whose ground was shaped, each for itself. */ own: HashMap<Arc<str>, (usize, Shaped, Drawn)> }
+impl Kinds { pub fn get(&self, thing: &Thing) -> Option<&Drawn> { self.own.get(&thing.id).map(|o| &o.2).or_else(|| self.all.get(&thing.kind)) } }
 /// When what moves is put where it is now.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StandsDrawn;
@@ -44,13 +46,13 @@ struct Bulb(look::Bulb);
 struct Lamp { power: f32, on: f32, spin: Option<f32> }
 /// Drawn from its kind's shapes, so it can be let go with its thing.
 #[derive(Component)]
-struct Shown;
+pub struct Shown;
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Do { Keys, Step, Show }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>();
+    app.init_resource::<Origin>().init_resource::<Between>().init_resource::<News>().init_resource::<StepTime>().init_resource::<Kinds>().init_resource::<Finishes>().init_resource::<Pictures>();
     app.configure_sets(Update, (Do::Keys, Do::Step, Do::Show).chain());
     app.init_schedule(Renew).add_systems(Startup, |world: &mut World| world.run_schedule(Renew)).add_systems(Renew, kept);
     app.add_systems(Update, (steps.in_set(Do::Step), (dress, lamps, stand.in_set(StandsDrawn)).chain().in_set(Do::Show)));
@@ -60,8 +62,11 @@ pub fn plugin(app: &mut App) {
 fn kept(renewed: Res<Renewed>, playing: Res<Playing>, mut kinds: ResMut<Kinds>) {
     let Some(was) = &renewed.was else { return };
     let now = &playing.0;
-    let old = std::mem::take(&mut kinds.0);
-    kinds.0 = old.into_iter().filter_map(|(k, drawn)| { let n = now.kind(was.name_of(k))?; (now.kinds[n] == was.kinds[k]).then_some((n, drawn)) }).collect();
+    let same = |k: usize| { let n = now.kind(was.name_of(k))?; (now.kinds[n] == was.kinds[k]).then_some(n) };
+    let old = std::mem::take(&mut *kinds);
+    kinds.all = old.all.into_iter().filter_map(|(k, drawn)| Some((same(k)?, drawn))).collect();
+    let shaped: std::collections::HashSet<&str> = now.stands().filter(|t| !t.ground.is_empty()).map(|t| t.id.as_str()).collect();
+    kinds.own = old.own.into_iter().filter(|(id, _)| shaped.contains(&**id)).filter_map(|(id, (k, by, drawn))| Some((id, (same(k)?, by, drawn)))).collect();
 }
 
 fn steps(world: &mut World) {
@@ -103,10 +108,13 @@ pub fn placed(place: &Place, origin: Origin) -> Transform {
 pub fn between(was: &Place, now: &Place, part: f64) -> Place { Place { at: was.at.lerp(now.at, part), turn: was.turn.slerp(now.turn, part) } }
 
 type Undressed = (With<Thing>, Without<Shown>);
-fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>), Undressed>) {
-    for (e, thing, place, size, lit) in &things {
+fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>, Option<&Shaped>), Undressed>) {
+    for (e, thing, place, size, lit, shaped) in &things {
         let kind = &playing.0.kinds[thing.kind];
-        let drawn = kinds.0.entry(thing.kind).or_insert_with(|| look::draw(kind, &mut finishes, &mut meshes, &mut materials));
+        let mut draw = |ground: Option<&Ground>| look::draw(kind, ground, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1));
+        let kinds = &mut *kinds;
+        if let Some(by) = shaped && kinds.own.get(&thing.id).is_none_or(|(k, had, _)| *k != thing.kind || had != by) { kinds.own.insert(thing.id.clone(), (thing.kind, by.clone(), draw(Some(&Ground::of(kind, &by.0))))); }
+        let drawn = match (shaped, kinds.own.get(&thing.id)) { (Some(_), Some(own)) => &own.2, _ => { kinds.own.remove(&thing.id); kinds.all.entry(thing.kind).or_insert_with(|| draw(None)) } };
         // What nothing touches and is large is sky and distance: it neither throws shade nor takes any.
         let far = kind.body.does == play_world::files::Does::Nothing;
         commands.entity(e).insert((Shown, placed(place, *origin).with_scale(Vec3::splat(size.0 as f32)), Visibility::Inherited)).with_children(|on| {

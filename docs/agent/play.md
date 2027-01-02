@@ -9,8 +9,9 @@ change its files with the file tools. When it is open, what you write is in the 
 | `play/<folder>/<name> files/kinds/<kind>.json` | One kind of thing: how it looks and what it is to the touch |
 | `…/squares/<x>_<y>.json` | What stands in one square of the world |
 | `…/rules.json` | What happens when |
+| `…/scripts/<name>.js` | What a rule does, as code, where words can't say it |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
-| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. `…/pictures/*.png` and `*.jpg` lie over things. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
 Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
 file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
@@ -46,6 +47,28 @@ A thing's file is that of the square its `at` is in: a square is 64 m wide unles
 0 up to 64, and x = -3, y = 5 is in `squares/-1_0.json`. Each `id` is used once in its level. `size` makes it larger or
 smaller. `travels` moves it there and back, `seconds` for both ways, and it carries who stands on it.
 
+### The ground
+
+`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
+and water. It is a list of strokes of a round brush, done in order:
+
+```json
+{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
+  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
+  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
+  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
+```
+
+`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
+place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
+metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
+`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
+away, `grass` sows it and covers a path.
+
+Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
+game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
+end of the list; never take out strokes you did not write unless you are asked to.
+
 ## A kind
 
 ```json
@@ -62,6 +85,9 @@ smaller. `travels` moves it there and back, `seconds` for both ways, and it carr
   rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
   build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
 - **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
+  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named; a person puts one
+  there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
 - **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
   many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
   simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
@@ -116,10 +142,33 @@ falls more than about five times is too hard.
 ```
 
 - **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
-  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you). `"if"` beside `when` holds one more of these that must be so:
+  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
+  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
   `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
 - **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
   `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
+  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
+  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
+- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
+  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
+
+### Scripts
+
+```js
+take('keys', 1);
+for (const door of all('door')) {
+  const { x, y, z } = place(door);
+  for (let up = 0; up < 3; up += 0.05) { put(door, { x, y, z: z + up }); wait(); }
+}
+```
+
+- It is a small part of JavaScript: `let`, `const`, `if`, `while`, `for`, `for … of`, `break`, `continue`, `return`, `function` (it sees only what it is given),
+  lists with `push`, `pop` and `length`, `{x, y, z}`, text and `Math`. No arrow functions, classes, `switch`, `import`, `async`, or web page. What is kept from one time to the next is a count.
+- `it` is what the rule is about, `you` who plays. A kind's name in quotes means all of them where that makes sense.
+- **Does**: `light` `dark` `vanish` `runAway` (a thing or kind), `play` `say` `shake()`, `add(name, n)` `take(name, n)` `set(name, n)` for counts, `loseHeart()` `gainHeart()` `keep()` `goBack()` `backToStart()` `goTo(level)` `win()`,
+  `put(thing, {x, y, z})` `turn(thing, degrees)` `launch(metres)` (throws you up).
+- **Asks**: `count(name)` `hearts()` `isLit(thing)` `allLit(kind)` `all(kind)` `near(thing, kind, metres)` `distance(a, b)` `place(thing)` `exists(thing)` `random()` `time()`.
+- `wait(seconds)` goes on later; `wait()` in the next step, sixty in a second. A loop that goes on for long must wait in it, or it is stopped.
 
 ## A good small game
 

@@ -23,6 +23,9 @@ pub struct Size(pub f64);
 pub struct Thing { pub id: Arc<str>, pub kind: usize }
 #[derive(Component)]
 pub struct Lit;
+/// Its ground was shaped by hand, by these strokes.
+#[derive(Component, Clone, PartialEq)]
+pub struct Shaped(pub Arc<[crate::ground::Stroke]>);
 
 /// The game being played, as its files have it.
 #[derive(Resource, Clone)]
@@ -143,6 +146,7 @@ pub(crate) fn enter(world: &mut World) {
     world.insert_resource(minds::Ways::default());
     world.insert_resource(Clock::default());
     world.insert_resource(Touching::default());
+    world.insert_resource(rules::Later::default());
     world.insert_resource(Leaving::default());
     world.insert_resource(squares::Squares::default());
     player::enter(world, &pack);
@@ -207,6 +211,8 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let Rules(old) = world.resource::<Rules>().clone();
     let score = std::mem::take(&mut world.resource_mut::<Score>().0);
     let touching = world.resource::<Touching>().carried(&was.rules, &pack.rules);
+    // A rule that is another now does not go on with what it was before.
+    let later = if was.same_rules(&pack) { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
 
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
@@ -228,6 +234,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     known.changed = changed;
     world.insert_resource(Score(steps.counts.iter().map(|name| old.counts.iter().position(|c| c == name).and_then(|i| score.get(i)).copied().unwrap_or(0)).collect()));
     world.insert_resource(touching);
+    world.insert_resource(later);
     world.insert_resource(state);
     world.insert_resource(Clock { tick });
     let who = who.map(|(mut p, at)| {
@@ -244,6 +251,13 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     Ok(())
 }
 
+/// What is solid of a thing goes where the thing was put.
+pub(crate) fn move_solid(world: &mut World, e: Entity, to: Place) {
+    let Some(Solid(body)) = world.get::<Solid>(e).copied() else { return };
+    let mut still = false;
+    if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(to.at, to.turn), true); still = b.is_fixed() }
+    if still && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
+}
 fn drop_solid(world: &mut World, e: Entity) {
     if let Some(Solid(body)) = world.get::<Solid>(e).copied() { world.resource_mut::<Physics>().0.remove_body(body); }
 }
@@ -269,12 +283,14 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     if let Some(t) = travelling { e.insert((t, Was(place))); }
     if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place), Was(place))); }
     if changed.lit { e.insert(Lit); }
+    if !stands.ground.is_empty() { e.insert(Shaped(stands.ground.as_slice().into())); }
     let e = e.id();
     // One that moves by itself can always be met.
     let near = kind.body.near.or((kind.body.does == Does::Nothing && kind.mind.is_some()).then_some(0.8));
     if kind.body.does == Does::Nothing && near.is_none() { return Some(e) }
 
-    let parts = world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone();
+    let shaped = (!stands.ground.is_empty()).then(|| { let g = crate::ground::Ground::of(kind, &stands.ground); kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| Some((Pose::IDENTITY, g.solid(o, stands.size)?))).collect::<Arc<[_]>>() });
+    let parts = if let Some(parts) = shaped { parts } else { world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone() };
     let tag = u128::from(e.to_bits());
     let pose = Pose::from_parts(place.at, place.turn);
     let mut physics = world.resource_mut::<Physics>();

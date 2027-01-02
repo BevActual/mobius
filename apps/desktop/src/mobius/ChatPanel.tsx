@@ -513,7 +513,7 @@ export interface ChatPanelProps {
   takeFocus?: boolean;
   /** Material handed over from elsewhere in the window (text selected in a note): added as a chip, then the box is focused. */
   /** Something to attach, or words to put in the message box (a start from an app's New row). */
-  incoming?: { token: number; item?: ContextItem; text?: string; pictures?: string[] } | null;
+  incoming?: { token: number; item?: ContextItem; text?: string; pictures?: string[]; way?: boolean } | null;
   conversations: ConversationInfo[];
   activeConversation: string;
   onNewConversation: () => void;
@@ -784,6 +784,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   };
   /** Words put in the box for the person to finish: an app's steps with them stay behind, and go along when they are sent. */
   const [stepsFor, setStepsFor] = useState<{ box: string; steps: string } | null>(null);
+  /** What is in the box is tried another way, in a copy: said above it, and taken off there. */
+  const [another, setAnother] = useState(false);
   const putWords = (text: string) => {
     const { shown, steps } = splitSteps(text);
     setDraft(shown);
@@ -902,7 +904,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     if (!incoming || incoming.token === taken) return;
     taken = incoming.token;
     const { item, text } = incoming;
-    if (text !== undefined) putWords(text);
+    if (text !== undefined) { putWords(text); setAnother(incoming.way === true); }
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
     queueMicrotask(() => field.current?.focus());
   }, [incoming]);
@@ -1164,6 +1166,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             startersAs={resting ? 'rows' : 'chips'}
             started={state.items.length > 0 && !(done && reviewed)}
             stepsFor={stepsFor}
+            another={another}
+            onAnother={setAnother}
             draft={draft}
             onDraft={setDraft}
             context={context}
@@ -1178,8 +1182,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             effort={effort}
             onEffort={onEffort}
             conversation={activeConversation}
-            onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); }}
-            onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); }}
+            onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); setAnother(false); }}
+            onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); setAnother(false); }}
             {...(onSteer && !state.control ? { onSteer: (text: string) => {
               setDraft('');
               // Finished meanwhile (or a chat Mobius cannot be told mid-task): it waits in the queue and goes next.

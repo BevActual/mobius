@@ -64,7 +64,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
 /** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on the Desk. */
-export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
+export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean; /** Tried another way: the space's copy is made before Mobius begins, so nothing real changes. */ way?: boolean }
 
 /** What Home's message box keeps under +. */
 type Put = 'mode' | 'model' | 'speaker';
@@ -76,6 +76,9 @@ export interface ComposerProps {
   offerBackground?: boolean;
   /** Words another place put in the box, with the steps that go along when they are sent. */
   stepsFor?: { box: string; steps: string } | null;
+  /** The message is to be tried another way (Try it both ways): a chip says so, and taking it off sends it as any other. */
+  another?: boolean;
+  onAnother?: (on: boolean) => void;
   /** In an empty conversation: where three starters go, as plain text under the greeting, instead of chips here. */
   startersIn?: HTMLElement | null;
   /** How the ideas show where they are placed: centred chips (an empty chat), or rows of the panel's Actions list. */
@@ -155,7 +158,9 @@ function inMainWindow(): boolean {
 /** The last pictures dropped on the window that a composer took. */
 let droppedTaken = 0;
 
-export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, stepsFor = null, another = false, onAnother, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer: tellNow, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+  // Told to a turn that is running, it would change what is real: it waits for its own.
+  const onSteer = another ? undefined : tellNow;
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -410,7 +415,8 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     if (items.some((i) => i.source === item.source)) return items;
     return [withSelection(item, selected()), ...items].slice(0, MAX_CONTEXT_ITEMS);
   };
-  const go = (text: string, items: ContextItem[], options: SendOptions | undefined, queue: boolean) => {
+  const go = (text: string, items: ContextItem[], chosen: SendOptions | undefined, queue: boolean) => {
+    const options = another ? { ...chosen, way: true } : chosen;
     if (going.current) return;
     if (queue === false && busy && onSteer) { onSteer(text.trim()); return; }
     going.current = true;
@@ -480,7 +486,7 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     // Mobius waits at a question: what is said answers it. Told as more about the job, it would wait on.
     if (onAnswer) { onAnswer(text); return; }
     if (busy && onSteer) { onSteer(text); return; }
-    if (busy) { onQueue?.(text, context, undefined); return; }
+    if (busy) { onQueue?.(text, context, another ? { way: true } : undefined); return; }
     const send = () => {
       // What reflexes did since the last message goes with it, so the model knows (docs/design/instant.md).
       const done = takeReflexes();
@@ -524,7 +530,7 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     setProblem(null);
     if (pictures.length === 0 && context.length === 0 && voiceWords(draft, dictated.current)) return;
     if (!background) onAsked?.(dictated.current);
-    const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.reduce((n, c) => n + c.text.length, 0), modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
+    const quick = bestFit && !another && pictures.length === 0 && bestFitQuick(draft, context.reduce((n, c) => n + c.text.length, 0), modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
     const options = { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
@@ -839,8 +845,17 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
         </ul>
       )}
       {adding && <p className="chip chip-adding" role="status">Attaching…</p>}
-      {(context.length > 0 || here) && (
+      {(context.length > 0 || here || another) && (
         <ul className="chips" aria-label="Attached to this message">
+          {another && (
+            <li className="chip" data-another title="Mobius works in a copy of what this space holds. Nothing real changes until you keep it. Remove this to ask for a real change.">
+              <span className="chip-kind" aria-hidden="true">Another way</span>
+              <span className="chip-title">Nothing real changes</span>
+              <button type="button" className="chip-remove" aria-label="Don’t try it another way" onClick={() => onAnother?.(false)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
+              </button>
+            </li>
+          )}
           {here && !context.some((c) => c.source === here.item.source) && (
             <li className="chip" data-here title={`Goes with your message: ${here.what}. Remove it to send without.`}>
               <span className="chip-kind" aria-hidden="true">{here.what.replace(/^this /, '').replace(/^./, (c) => c.toUpperCase())}</span>

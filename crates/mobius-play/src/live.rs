@@ -42,6 +42,9 @@ pub enum Ask {
     Rest { on: bool },
     /// The world stands still as its files have it, to look round in and to move things.
     Build { on: bool },
+    /// While building, the pointer is a round brush that shapes the ground, or with `trees` or `rocks` says where
+    /// to put some; without one, it chooses and moves things.
+    Brush { with: Option<crate::brush::Hand> },
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
@@ -112,6 +115,10 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            for path in came.keys().filter(|p| p.starts_with("pictures/")) {
+                let from = world.resource::<Models>().0.clone();
+                world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials)));
+            }
             if another { play_world::back::forget(world) } else { play_world::back::again(world) }
             renew(world, was, another);
             say(&json!({ "opened": pack.game.name, "changed": !another }));
@@ -128,6 +135,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             if world.resource::<Building>().on != on { play_world::start_level(world) }
             crate::build::turn(world, on);
         }
+        Ask::Brush { with } => world.resource_mut::<crate::brush::Brush>().take(with),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
         Ask::Over => crate::build::over(world),
@@ -164,7 +172,8 @@ fn another_level(world: &mut World) {
 /// Puts the models and sounds a game names where they are drawn and played from.
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
-    for path in models.chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
+    let pictures = pack.kinds.iter().flat_map(|k| k.pictures()).map(str::to_owned);
+    for path in models.chain(pictures).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
         let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }
@@ -172,7 +181,7 @@ pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_wor
 }
 
 /// What whoever shows it may want to know: what was won, said and counted.
-fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>) {
+fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<Score>, rules: Res<play_world::Rules>, mut begun: Local<bool>, time: Res<Time<Real>>, mut told: Local<std::collections::HashMap<usize, (f32, play_world::rules::Ran)>>) {
     if !*begun { *begun = true; say(&json!({ "ready": true })) }
     let mut keeps = false;
     for what in &news.0 {
@@ -182,6 +191,14 @@ fn tell(mut commands: Commands, news: Res<News>, state: Res<State>, score: Res<S
             What::Won => say(&json!({ "won": true })),
             What::Hearts(left, lost) => say(&json!({ "hearts": left, "lost": lost })),
             What::Kept | What::Came(_) => keeps = true,
+            // One that goes on all the time is told of four times a second at most, unless it went another way.
+            What::Ran(ran) => {
+                let now = time.elapsed_secs();
+                if told.get(&ran.rule).is_some_and(|(at, was)| now - at < 0.25 && was == ran) { continue }
+                told.insert(ran.rule, (now, ran.clone()));
+                say(&json!({ "ran": { "rule": ran.rule, "not": ran.not, "chose": ran.chose, "waits": ran.waits, "lines": ran.lines } }));
+            }
+            What::Wrong(why) => say(&json!({ "wrong": &**why })),
             _ => {}
         }
     }
@@ -254,6 +271,8 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Ask>(s).ok();
         assert_eq!(read(r#"{"do":"build","on":true}"#), Some(Ask::Build { on: true }));
         assert_eq!(read(r#"{"do":"choose","id":"lantern-1"}"#), Some(Ask::Choose { id: Some("lantern-1".into()), see: false }));
+        assert_eq!(read(r#"{"do":"brush","with":"path"}"#), Some(Ask::Brush { with: Some(crate::brush::Hand::Path) }));
+        assert_eq!(read(r#"{"do":"brush","with":null}"#), Some(Ask::Brush { with: None }));
         assert_eq!(read(r#"{"do":"fly"}"#), None);
         assert_eq!(read(r#"{"do":"rest","on":true,"why":1}"#), None);
     }

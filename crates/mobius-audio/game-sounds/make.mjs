@@ -44,6 +44,8 @@ song("jump", 1, track("Synth", "analog", tone("triangle", 3200, 0.4), 0.8, [n(60
 song("land", 1, track("Thump", "drums", pad({ type: "kick", pitch: 58, env: 0.25, drive: 0.1, ot: 0.1, attack: 0, click: false, decay: 0.16, volume: 0.9 }), 0.35, [n(36, 0, 0.1, 0.8)]), track("Ground", "analog", air(700, 0.2, 0.002, 0.09), 1, [hiss(0, 0.08, 0.7)]));
 song("step-wood", 2, track("Board", "mallet", struck("beam", 0.09, 0.35, 0.35, { noise: 0.3, noiseTone: 0.25, noiseLength: 0.02 }), 0.9, [n(50, 0, 0.05, 0.75), n(57, 0.035, 0.04, 0.35)]), track("Shoe", "analog", air(1500, 0.1, 0.001, 0.03), 0.35, [hiss(0, 0.03, 0.6)]));
 song("step-grass", -2, track("Blades", "analog", air(2600, 0.35, 0.012, 0.08, { resonance: 0.05 }), 1, [hiss(0, 0.05, 0.6), hiss(0.055, 0.06, 0.45)]), track("Earth", "analog", air(260, 0, 0.004, 0.06), 0.9, [hiss(0, 0.05, 0.7)]));
+// Snow gives way in many small grains under a soft, low press.
+song("step-snow", -2, track("Grains", "analog", air(1500, 0.3, 0.006, 0.03, { resonance: 0.1 }), 1, [0, 0.022, 0.041, 0.067, 0.088, 0.117, 0.142].map((at, i) => hiss(at, 0.02, [0.45, 0.7, 0.55, 0.75, 0.5, 0.45, 0.3][i]))), track("Press", "analog", air(420, 0.1, 0.03, 0.13), 1, [hiss(0, 0.14, 0.6)]));
 song("step-stone", 2, track("Heel", "mallet", struck("plate", 0.06, 0.15, 0.8, { noise: 0.35, noiseTone: 0.7, noiseLength: 0.012 }), 0.8, [n(76, 0, 0.03, 0.75)]), track("Sole", "analog", air(3800, 0, 0.001, 0.025), 0.4, [hiss(0.02, 0.03, 0.5)]));
 
 // What is fought, hit and broken.

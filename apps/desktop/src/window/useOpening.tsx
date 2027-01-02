@@ -5,7 +5,7 @@ import { feeds as readerFeeds } from '../apps/browser/reader/ReaderFeeds';
 import { openOnChanges } from './open-on-changes';
 import { toolTarget } from '../common/work/actions';
 import { opened as workOpened } from './work-tabs';
-import { sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
+import { placeIn, sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
 import { type Beside, besideUrlOk, BESIDE_EVENT } from '../common/between/beside';
 import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../common/work/search-hub';
 import { type LauncherAbout, selectionNow } from '../launcher/launcher-ask';
@@ -76,11 +76,14 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     queueMicrotask(() => opener.current?.focus?.());
   }, []);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
-  /** A web page in the browser: the tab it is already open in, or a new one. */
+  /** A web page in the browser: the tab it is already open in, at the place the link names, or a new one. */
   const showPage = (url: string) => {
     openApp('browser');
     const tab = browser.tabs.find((t) => sameUrl(t.url, url));
-    if (tab) window.mobius.browser.activate(tab.id); else void window.mobius.browser.open(url);
+    if (!tab) { void window.mobius.browser.open(url); return; }
+    window.mobius.browser.activate(tab.id);
+    const place = placeIn(tab.url, url);
+    if (place) void window.mobius.browser.navigate(tab.id, place);
   };
   // A web link clicked in an app (Notes): shown in its tab, or a new one; in the background with Ctrl.
   const showPageNow = useRef(showPage);

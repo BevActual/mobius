@@ -16,6 +16,8 @@ bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std", "enhanced-determinism"] }
 # The same sine on every computer, where the system's own differs in its last digits (MIT).
 libm = "0.2"
+# Corners and directions in small numbers, the same as Bevy's own (MIT OR Apache-2.0).
+glam = { version = "0.33.12", default-features = false, features = ["std"] }
 # The threads bevy_ecs works on (MIT OR Apache-2.0).
 bevy_tasks = { version = "=0.20.1", default-features = false, features = [] }
 serde = { version = "1", features = ["derive"] }

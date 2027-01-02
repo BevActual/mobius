@@ -97,3 +97,42 @@ fn a_thing_asked_for_and_not_made_is_sent_back_once() {
     assert_eq!(run(&mut w, 4, "What does the new circuit do?", false, vec![text("It lights a lamp.")]).len(), 1);
     assert_eq!(run(&mut w, 5, "Draw the circuit in my note", true, vec![text("You need 470 ohms.")]).len(), 1);
 }
+
+#[test]
+fn something_to_be_written_in_a_thing_of_theirs_and_only_answered_is_sent_back_once() {
+    let mut w = world(10);
+    w.core.register_tool(ToolSpec::new("files.write", "Writes.", "demo.echo").unwrap(), Box::new(|_| Ok(json!("written")))).unwrap();
+    allow_always(&mut w, "files.write");
+    let asked = "Write a short summary of these findings at the end of my \"Round 1 plan\" document: how many per app.";
+    let mut run = |id: u64, ask: &str, read_only: bool, script: Vec<_>| {
+        let provider = ScriptedProvider::new(script);
+        let (mut turn, step) = w.engine.start_with(&w.core, vec![], ask, id, TurnSetup { read_only, ..TurnSetup::default() });
+        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+        provider.requests().len()
+    };
+    let write = || calls("", vec![call("a", "files.write", json!({ "path": "docs/Round 1 plan.md", "content": "x" }))]);
+    assert_eq!(run(1, asked, false, vec![text("Database: 2, Tasks: 3."), write(), text("Written at the end of it.")]), 3);
+    assert_eq!(run(2, asked, false, vec![write(), text("Written at the end of it.")]), 2);
+    // Ask mode, a question back, a second miss, and a text wanted here: left alone.
+    assert_eq!(run(3, asked, true, vec![text("Database: 2.")]), 1);
+    assert_eq!(run(4, asked, false, vec![text("Which of the two plans?")]), 1);
+    assert_eq!(run(5, asked, false, vec![text("Database: 2."), text("That document can't be opened.")]), 2);
+    assert_eq!(run(6, "Write a short summary of these findings", false, vec![text("Database: 2.")]), 1);
+}
+
+#[test]
+fn how_things_stand_goes_with_the_message_when_it_has_changed_and_the_instructions_stay() {
+    let mut w = world(10);
+    let mut history = Vec::new();
+    let mut told = Vec::new();
+    for (id, now) in [(1, "- Plan"), (2, "- Plan"), (3, "- Plan\n\n- Budget"), (4, "- Plan\n\n- Budget"), (5, "- Plan")] {
+        let provider = ScriptedProvider::new(vec![text("Yes.")]);
+        let (mut turn, step) = w.engine.start_with(&w.core, history.clone(), "Is it there?", id, TurnSetup { now: Some(now.into()), ..TurnSetup::default() });
+        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+        let request = &provider.requests()[0];
+        assert!(!request.system.contains("Plan"));
+        told.push(matches!(request.messages.last(), Some(Message::User { text, .. }) if text.starts_with("Is it there?") && text.contains(now)));
+        history = turn.messages().to_vec();
+    }
+    assert_eq!(told, [true, false, true, false, true]);
+}

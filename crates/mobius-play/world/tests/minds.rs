@@ -181,3 +181,14 @@ fn lantern_trail_can_be_won() {
     assert!(report.won && report.levels.len() == 3, "{:?} {:?} {:?}", report.stuck, report.levels, report.troubles);
     assert_eq!(report.seconds.to_bits(), trial::play(pack, 600.0).expect("again").seconds.to_bits());
 }
+
+#[test]
+fn a_rule_can_frighten_one_that_hunts() {
+    let mut w = world(&files(r#"{"sees":6,"then":"chases","speed":2.5,"alone":"stands"}"#, r#",{"id":"s","kind":"shade","at":[5,5,0]}"#, r#"{"when":{"sees":"shade"},"do":[{"runs_away":"it"},"shake"]}"#));
+    let far = |w: &mut World| (it(w, "s").expect("it").0 - me(w)).length();
+    let from = far(&mut w);
+    run(&mut w, 1.5, [0.0; 2]);
+    assert!(far(&mut w) > from + 1.0, "{from} then {}", far(&mut w));
+    run(&mut w, 5.0, [0.0; 2]);
+    assert!(matches!(it(&mut w, "s").expect("it").1, Doing::Looks | Doing::GoesHome), "it gets over it: {:?}", it(&mut w, "s"));
+}

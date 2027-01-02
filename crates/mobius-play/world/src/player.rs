@@ -50,6 +50,8 @@ pub struct Player {
     pub start: Place,
     /// Seconds in which nothing hurts, after something did.
     pub safe: f64,
+    /// Thrown up by a script, and still rising: as high as it said, whatever the keys do.
+    thrown: bool,
 }
 
 impl Player {
@@ -67,7 +69,7 @@ pub fn enter(world: &mut World, pack: &Pack) {
     let mut physics = world.resource_mut::<Physics>();
     let handle = physics.0.insert_body(RigidBodyBuilder::kinematic_position_based().pose(Pose::from_parts(place.at, Rotation::IDENTITY)));
     physics.0.insert_collider(ColliderBuilder::capsule_from_endpoints(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE).friction(0.0).user_data(u128::MAX), Some(handle));
-    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0 }));
+    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false }));
 }
 
 /// The shape it has, `grown` by some metres all round, from its feet.
@@ -106,7 +108,8 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let most = if p.grounded { QUICK } else { QUICK_IN_AIR } * DT;
         let flat = flat + if more.length() > most { more.normalize() * most } else { more };
         // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
-        let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump { RISING } else { CUT } }.max(-FASTEST_DROP);
+        let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump || p.thrown { RISING } else { CUT } }.max(-FASTEST_DROP);
+        p.thrown &= up > 0.0;
         if p.asked < EARLY && p.off < LATE && moves.jump > 0.0 {
             up = (2.0 * RISING * moves.jump).sqrt();
             (p.asked, p.off) = (1.0, 1.0);
@@ -179,6 +182,11 @@ pub fn hurt(world: &mut World, from: Option<Vector>) -> bool {
 pub fn bounce(world: &mut World) {
     let jump = world.resource::<Playing>().0.game.moves.jump.clamp(0.5, 3.0);
     for mut p in world.query::<&mut Player>().iter_mut(world) { p.speed.z = (2.0 * RISING * jump * 0.7).sqrt(); p.grounded = false; p.off = 1.0 }
+}
+
+/// Up into the air, so many metres.
+pub fn launch(world: &mut World, high: f64) {
+    for mut p in world.query::<&mut Player>().iter_mut(world) { p.speed.z = (2.0 * RISING * high).sqrt(); p.grounded = false; p.off = 1.0; p.thrown = true }
 }
 
 /// Puts it somewhere else, standing still.
