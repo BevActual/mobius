@@ -5,7 +5,8 @@ use crate::physics::{self, Falls, Physics, Pose, Rotation, Solid, Travelling, Ve
 use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::minds::{self, Mind};
-use crate::{DT, files, shapes, squares};
+use crate::drive::{self, Car, Roads};
+use crate::{DT, doors, feats, flat, files, race, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
@@ -38,7 +39,7 @@ pub struct Clock { pub tick: u64 }
 pub enum State { #[default] Going, Won }
 /// What has changed about a thing since the game's files, so that it is still so when its square comes back.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Changed { pub lit: bool, pub gone: bool, pub place: Option<Place> }
+pub struct Changed { pub lit: bool, pub gone: bool, /** How many of its hearts it has lost. */ pub hurt: u32, pub place: Option<Place> }
 #[derive(Resource, Default)]
 pub struct Known {
     pub changed: HashMap<Arc<str>, Changed>,
@@ -76,7 +77,7 @@ pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let mut schedule = Schedule::new(Step);
     // One after another, in this order, every time: the order is part of what a game is.
     schedule.set_executor(SingleThreadedExecutor::new());
-    schedule.add_systems((physics::remember, physics::travel, minds::go, player::go, minds::fly, physics::fall, squares::near, rules::touch, rules::run, leave, tick).chain());
+    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, leave, tick).chain());
     world.add_schedule(schedule);
     start_level(world);
     Ok(())
@@ -112,8 +113,9 @@ pub fn start_near(world: &mut World, id: &str) -> bool {
     // What stands there is known once what touches has gone a step.
     step(world);
     let physics = world.resource::<Physics>();
-    let (still, shape) = (physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_sensors()), player::shape(0.0));
-    let found = [1.5, 0.5, -1.0, -2.5].into_iter().map(|more| (sees + more).max(1.6)).flat_map(|far| (0..16).map(move |i| (far, f64::from(i) * std::f64::consts::TAU / 16.0))).find_map(|(far, way)| {
+    let (still, shape) = (physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_sensors()), flat::Figure::of(&pack).shape(0.0));
+    let flat = pack.game.flat.is_some();
+    let found = [1.5, 0.5, -1.0, -2.5].into_iter().map(|more| (sees + more).max(1.6)).flat_map(|far| (0..if flat { 2 } else { 16 }).map(move |i| (far, f64::from(i) * std::f64::consts::TAU / if flat { 2.0 } else { 16.0 }))).find_map(|(far, way)| {
         let top = at + Vector::new(libm::cos(way) * far, libm::sin(way) * far, 2.0);
         let (_, hit) = still.cast_ray_and_get_normal(&Ray::new(top, -Vector::Z), 4.0, true)?;
         let foot = top - Vector::Z * (hit.time_of_impact - 0.05);
@@ -124,6 +126,12 @@ pub fn start_near(world: &mut World, id: &str) -> bool {
     player::put(world, |_| place);
     for mut p in world.query::<&mut Player>().iter_mut(world) { (p.start, p.firm) = (place, place); let a = place.turn * Vector::X; p.facing = libm::atan2(a.y, a.x) }
     true
+}
+/// Play goes on from a place one points at, a little over the ground.
+pub fn start_here(world: &mut World, at: [f64; 3], way: f64) {
+    let place = Place { at: Vector::from(at) + Vector::Z * 0.05, turn: Rotation::from_rotation_z(way.to_radians()) };
+    player::put(world, |_| place);
+    for mut p in world.query::<&mut Player>().iter_mut(world) { (p.start, p.firm, p.facing) = (place, place, way.to_radians()) }
 }
 /// A level of the game is the one that is played, with its rules; what stands there comes with `enter`.
 pub(crate) fn lay(world: &mut World, pack: Arc<Pack>) {
@@ -149,12 +157,24 @@ pub(crate) fn enter(world: &mut World) {
     world.insert_resource(rules::Later::default());
     world.insert_resource(Leaving::default());
     world.insert_resource(squares::Squares::default());
+    world.insert_resource(Roads::default());
+    world.insert_resource(doors::Doors::default());
+    world.insert_resource(feats::Made::default());
+    flat::stand(world);
     player::enter(world, &pack);
     squares::all_near(world);
+    race::begin(world);
 }
 
 /// What has been done in the level that is played.
-pub fn done_here(world: &World) -> Done { Done { changed: world.resource::<Known>().changed.clone(), done: world.resource::<Touching>().done.clone() } }
+pub fn done_here(world: &World) -> Done {
+    let mut changed = world.resource::<Known>().changed.clone();
+    // What one sits in is back where it stood.
+    if let Some(id) = &world.resource::<doors::Doors>().inside { changed.remove(id); }
+    // What was made is left behind.
+    changed.retain(|id, _| !feats::made(id));
+    Done { changed, done: world.resource::<Touching>().done.clone() }
+}
 
 /// On to another level, which is as it was left when one has been there before.
 pub fn go_to(world: &mut World, level: &str) -> bool {
@@ -186,6 +206,10 @@ pub(crate) fn stand_anew(world: &mut World) {
     for e in old { drop_solid(world, e); world.despawn(e); }
     world.insert_resource(squares::Squares::default());
     squares::all_near(world);
+    feats::stand_made(world);
+    doors::stand_left(world);
+    // Those one races against stand there by no file.
+    if world.resource::<race::Race>().on { race::begin(world) }
 }
 
 fn leave(world: &mut World) {
@@ -203,6 +227,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let pack = if was.level == pack.level { pack } else { pack.at(&was.level).map_or(pack, Arc::new) };
     let steps = Arc::new(rules::compile(&pack)?);
     let who = world.query::<(&Player, &Place)>().iter(world).next().map(|(p, at)| (p.clone(), *at));
+    let ride = race::keep(world);
     // Taking what falls out of the world is what remembers where it lies.
     let falling: Vec<Entity> = world.query_filtered::<Entity, With<Falls>>().iter(world).collect();
     for e in falling { take(world, e) }
@@ -214,6 +239,9 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     // A rule that is another now does not go on with what it was before.
     let later = if was.same_rules(&pack) { std::mem::take(&mut *world.resource_mut::<rules::Later>()) } else { rules::Later::default() };
 
+    let mut made = std::mem::take(&mut *world.resource_mut::<feats::Made>());
+    if made.all.values().any(|s| pack.kind(&s.kind).is_none()) { Arc::make_mut(&mut made.all).retain(|_, s| pack.kind(&s.kind).is_some()) }
+
     world.insert_resource(Rules(steps.clone()));
     world.insert_resource(Playing(pack.clone()));
     enter(world);
@@ -223,6 +251,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let before: HashMap<&str, &Stands> = was.stands().map(|t| (t.id.as_str(), t)).collect();
     let now: HashMap<&str, &Stands> = pack.stands().map(|t| (t.id.as_str(), t)).collect();
     changed.retain(|id, c| {
+        if feats::made(id) { return made.all.contains_key(id) }
         let (Some(a), Some(b)) = (before.get(&**id), now.get(&**id)) else { return false };
         if a.at != b.at || a.turn != b.turn { c.place = None }
         a.kind == b.kind
@@ -232,6 +261,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
         if c.lit && let Some(k) = now.get(&**id).and_then(|t| pack.kind(&t.kind)) { *known.lit.entry(k).or_default() += 1 }
     }
     known.changed = changed;
+    world.insert_resource(made);
     world.insert_resource(Score(steps.counts.iter().map(|name| old.counts.iter().position(|c| c == name).and_then(|i| score.get(i)).copied().unwrap_or(0)).collect()));
     world.insert_resource(touching);
     world.insert_resource(later);
@@ -245,9 +275,11 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
         if !there(&p.firm) { p.firm = start }
         (p, at)
     });
+    doors::be(world, &ride.doors);
     if let Some((p, at)) = who { player::take_over(world, &p, at) }
     // What stands near was put in before what had changed was known, and from where the game starts.
     stand_anew(world);
+    race::again(world, &ride);
     Ok(())
 }
 
@@ -258,7 +290,7 @@ pub(crate) fn move_solid(world: &mut World, e: Entity, to: Place) {
     if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(to.at, to.turn), true); still = b.is_fixed() }
     if still && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }
 }
-fn drop_solid(world: &mut World, e: Entity) {
+pub(crate) fn drop_solid(world: &mut World, e: Entity) {
     if let Some(Solid(body)) = world.get::<Solid>(e).copied() { world.resource_mut::<Physics>().0.remove_body(body); }
 }
 
@@ -274,27 +306,40 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     let kind = &pack.kinds[k];
     let id: Arc<str> = stands.id.as_str().into();
     let changed = world.resource::<Known>().changed.get(&id).copied().unwrap_or_default();
-    if changed.gone { return None }
+    if changed.gone || doors::is_left(world, &id) { return None }
     let place = changed.place.unwrap_or(Place { at: Vector::from(stands.at), turn: turned(stands.turn) });
-    let falls = kind.body.does == Does::Falls && stands.travels.is_none() && kind.mind.is_none();
+    let drives = (race::itself(&pack, k) || doors::opens(&pack, k)) && stands.travels.is_none() && kind.mind.is_none();
+    let falls = !drives && kind.body.does == Does::Falls && stands.travels.is_none() && kind.mind.is_none();
     let mut e = world.spawn((place, Size(stands.size), Thing { id, kind: k }));
     if falls { e.insert((Falls, Was(place))); }
     let travelling = stands.travels.map(|t| Travelling { from: place.at, by: Vector::from(t.by), seconds: t.seconds });
     if let Some(t) = travelling { e.insert((t, Was(place))); }
-    if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place), Was(place))); }
+    if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place, pack.game.flat.is_some()), Was(place))); }
     if changed.lit { e.insert(Lit); }
     if !stands.ground.is_empty() { e.insert(Shaped(stands.ground.as_slice().into())); }
     let e = e.id();
+    if drives {
+        let car = Car::new(k, &pack, stands.size);
+        let body = drive::body(&mut world.resource_mut::<Physics>(), &car.build, place, u128::from(e.to_bits()));
+        world.entity_mut(e).insert((Falls, Was(place), car, Solid(body)));
+        return Some(e);
+    }
     // One that moves by itself can always be met.
     let near = kind.body.near.or((kind.body.does == Does::Nothing && kind.mind.is_some()).then_some(0.8));
     if kind.body.does == Does::Nothing && near.is_none() { return Some(e) }
 
-    let shaped = (!stands.ground.is_empty()).then(|| { let g = crate::ground::Ground::of(kind, &stands.ground); kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| Some((Pose::IDENTITY, g.solid(o, stands.size)?))).collect::<Arc<[_]>>() });
+    let shaped = (!stands.ground.is_empty()).then(|| {
+        let g = crate::ground::Ground::of(kind, &stands.ground);
+        world.resource_mut::<Roads>().add(&stands.id, g.roads.iter().map(|t| t.placed(place.at, place.turn, stands.size)));
+        let roads = g.roads.iter().filter_map(|t| Some((Pose::IDENTITY, t.solid(stands.size)?)));
+        kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| Some((Pose::IDENTITY, g.solid(o, stands.size)?))).chain(roads).collect::<Arc<[_]>>()
+    });
     let parts = if let Some(parts) = shaped { parts } else { world.resource_mut::<Shapes>().0.entry((k, stands.size.to_bits(), falls)).or_insert_with(|| if kind.body.does == Does::Nothing { Arc::new([]) } else { shapes::solid(kind, stands.size, falls).into() }).clone() };
-    let tag = u128::from(e.to_bits());
+    let tag = if kind.body.from_below { flat::through(u128::from(e.to_bits())) } else { u128::from(e.to_bits()) };
+    let on_sheet = pack.game.flat.is_some();
     let pose = Pose::from_parts(place.at, place.turn);
     let mut physics = world.resource_mut::<Physics>();
-    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
+    let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05).enabled_translations(true, !on_sheet, true).enabled_rotations(!on_sheet, true, !on_sheet) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
     let body_stays = !falls && travelling.is_none() && kind.mind.is_none();
     let handle = physics.0.insert_body(body.pose(pose));
     let kg = kind.body.kg.unwrap_or(10.0).clamp(1e-3, 1e9) * stands.size.powi(3) / parts.len().max(1) as f64;
@@ -312,7 +357,7 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
 pub fn take(world: &mut World, e: Entity) {
     let Ok(entity) = world.get_entity(e) else { return };
     let fell = entity.contains::<Falls>().then(|| entity.get::<Place>().copied()).flatten();
-    if let (Some(place), Some(id)) = (fell, entity.get::<Thing>().map(|t| t.id.clone())) { world.resource_mut::<Known>().changed.entry(id).or_default().place = Some(place) }
+    if let (Some(place), Some(id)) = (fell, entity.get::<Thing>().map(|t| t.id.clone()).filter(|id| !id.starts_with(race::RACER))) { world.resource_mut::<Known>().changed.entry(id).or_default().place = Some(place) }
     let stood = world.get::<Solid>(e).is_some_and(|s| { let p = &world.resource::<Physics>().0; p.bodies.get(s.0).is_some_and(|b| b.is_fixed() && b.colliders().iter().any(|c| p.colliders.get(*c).is_some_and(|c| !c.is_sensor()))) });
     drop_solid(world, e);
     if stood && let Some(mut ways) = world.get_resource_mut::<minds::Ways>() { ways.forget() }

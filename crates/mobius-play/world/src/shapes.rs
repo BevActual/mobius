@@ -41,5 +41,10 @@ fn one(o: &Object, size: f64, falls: bool) -> Option<(Pose, SharedShape)> {
 
 /// The solid parts of a kind at one size, each where it is from the thing's own place.
 pub fn solid(kind: &Kind, size: f64, falls: bool) -> Vec<(Pose, SharedShape)> {
+    // A picture is solid nearly to its edges, as one sees it.
+    if kind.body.solid.is_none() && kind.look.objects.is_empty() && let Some(d) = &kind.look.drawn {
+        let (wide, high, deep) = (d.wide * size * 0.45, d.high * size * 0.475, crate::flat::DEEP);
+        return vec![(Pose::from_translation(Vector::Z * high), SharedShape::cuboid(wide, deep, high))];
+    }
     kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().filter_map(|o| one(o, size, falls)).collect()
 }

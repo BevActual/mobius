@@ -1,0 +1,1 @@
+{"version":1,"name":"Sea","look":{"objects":[{"name":"Sea","kind":"cylinder","at":[0,0,-0.1],"scale":[600,600,0.1],"material":{"colour":"#3f8fa3","rough":0.18,"metal":0}}]},"body":{"as":"nothing"}}

@@ -24,7 +24,7 @@ const OVER: f64 = 0.28;
 
 /// How far along its steps it is, and how far up it is now, in its own size.
 #[derive(Component, Default)]
-pub struct Gait { along: f32, pub up: f32, pub lean: f32 }
+pub struct Gait { along: f32, pub up: f32, pub lean: f32, /** Pressed together by a hit, for a moment. */ pub struck: f32 }
 #[derive(Component)]
 struct Mark { over: Entity, left: f32 }
 /// What one says, over its head.
@@ -61,18 +61,22 @@ fn keep(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, mut meshes: Res
     commands.insert_resource(Kept { font: fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), disc: meshes.add(Circle::new(1.0).mesh().resolution(96)), see });
 }
 
-fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, mut all: Query<(Entity, &Mind, &Thing, Option<&mut Gait>)>) {
-    for (e, mind, thing, gait) in &mut all {
+type Bobs<'w, 's> = Query<'w, 's, (Entity, Option<(&'static Mind, &'static Thing)>, Option<&'static play_world::Player>, Option<&'static mut Gait>), (Or<(With<Mind>, With<play_world::Player>)>, Without<play_world::drive::Car>)>;
+fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playing: Res<Playing>, figure: Res<play_world::flat::Figure>, mut all: Bobs) {
+    let you = playing.0.kind(&playing.0.game.play);
+    for (e, mind, player, gait) in &mut all {
+        let Some((kind, speed, tall)) = mind.map(|(m, t)| (t.kind, m.speed, m.tall)).or_else(|| { let p = player?; Some((you?, if p.grounded { p.speed.truncate().length() } else { 0.0 }, figure.tall)) }) else { continue };
         let Some(mut g) = gait else { commands.entity(e).insert(Gait::default()); continue };
-        let speed = if building.on { 0.0 } else { mind.speed as f32 };
+        let speed = if building.on { 0.0 } else { speed as f32 };
         // Two steps to about its own height; the quicker it goes the higher it bobs.
-        g.along += speed * time.delta_secs() / (mind.tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
+        g.along += speed * time.delta_secs() / (tall as f32 * 0.55).max(0.2) * std::f32::consts::PI;
         // One with moves of its own steps by them.
-        let much = if playing.0.kinds[thing.kind].look.model.is_some() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
+        let much = if !playing.0.kinds[kind].is_shapes() { 0.0 } else { (speed / 3.0).clamp(0.0, 1.0) };
         let ease = 1.0 - (-time.delta_secs() * 12.0).exp();
-        let (up, lean) = (g.along.sin().abs() * 0.10 * much * mind.tall as f32, (g.along).cos() * 0.09 * much);
+        let (up, lean) = (g.along.sin().abs() * 0.10 * much * tall as f32, (g.along).cos() * 0.09 * much);
         g.up += (up - g.up) * ease;
         g.lean += (lean - g.lean) * ease;
+        g.struck *= (-time.delta_secs() * 9.0).exp();
     }
 }
 
@@ -90,7 +94,7 @@ fn notice(mut commands: Commands, kept: Res<Kept>, news: Res<News>, things: Quer
             .with_child((Text::new("!"), TextFont { font: kept.font.clone().into(), font_size: FontSize::Px(38.0), ..default() }, TextColor(SIGHT), TextShadow { offset: Vec2::new(0.0, 2.0), color: Color::BLACK.with_alpha(0.5) }));
     }
 }
-fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(&Place, &Mind)>, mut marks: Query<(Entity, &mut Mark, &mut Node, &mut Visibility)>) {
+fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(&Place, &Mind)>, mut marks: Query<(Entity, &mut Mark, &mut Node, &mut Visibility)>) {
     let Ok(camera) = cameras.single() else { return };
     for (e, mut m, mut node, mut seen) in &mut marks {
         m.left -= time.delta_secs();
@@ -104,7 +108,7 @@ fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: 
     }
 }
 
-fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(Entity, &Thing, &Place, &Mind)>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
+fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, &Mind)>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
     for what in &news.0 {
         let What::Spoke(id, words) = what else { continue };
         let Some((e, ..)) = things.iter().find(|(_, t, ..)| t.id == *id) else { continue };
@@ -128,10 +132,11 @@ fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<New
 }
 
 /// Hurt a moment ago, it comes and goes.
-fn blink(time: Res<Time>, building: Res<Building>, mut who: Query<(&Player, &mut Visibility)>) {
+fn blink(time: Res<Time>, building: Res<Building>, playing: Res<Playing>, eye: Option<Res<crate::camera::Eye>>, glances: Res<crate::camera::Glances>, mut who: Query<(&Player, &mut Visibility)>) {
+    let inside = crate::camera::inside(&playing.0.game, &building, eye.as_deref(), &glances);
     for (p, mut seen) in &mut who {
         let hidden = p.safe > 0.0 && !building.on && ((time.elapsed_secs() * 9.0) as u32).is_multiple_of(2);
-        seen.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
+        seen.set_if_neq(if hidden || inside { Visibility::Hidden } else { Visibility::Inherited });
     }
 }
 
@@ -151,7 +156,7 @@ impl Held {
     fn place(&self, n: usize, right: Vector) -> Vector { Vector::Z * OVER + if n == 0 { self.at + right * self.sees } else { self.round[n - 1] } }
 }
 
-fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: Res<Building>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>) {
+fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: Res<Building>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>) {
     let (Some((id, kind)), Ok(window), Ok(camera)) = (held.about.clone(), windows.single(), cameras.single()) else { return };
     let right = building.right();
     let Some(cursor) = window.cursor_position() else { return };
@@ -181,7 +186,7 @@ fn take(mut held: ResMut<Held>, mouse: Res<ButtonInput<MouseButton>>, building: 
 }
 
 type Nodes<'w, 's, T> = Query<'w, 's, (Entity, &'static T, &'static mut Node)>;
-fn lay(mut commands: Commands, held: Res<Held>, kept: Res<Kept>, building: Res<Building>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, things: Query<(&Thing, &Size)>, mut discs: Query<(Entity, &mut Transform), With<Disc>>, mut handles: Nodes<Handle_>, mut labels: Query<(Entity, &mut Node, &Children), (With<Label>, Without<Handle_>)>, mut texts: Query<&mut Text>, mut lines: Gizmos, mut dots: Gizmos<Dotted>) {
+fn lay(mut commands: Commands, held: Res<Held>, kept: Res<Kept>, building: Res<Building>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(&Thing, &Size)>, mut discs: Query<(Entity, &mut Transform), With<Disc>>, mut handles: Nodes<Handle_>, mut labels: Query<(Entity, &mut Node, &Children), (With<Label>, Without<Handle_>)>, mut texts: Query<&mut Text>, mut lines: Gizmos, mut dots: Gizmos<Dotted>) {
     let shown = held.about.is_some() && building.on && !things.is_empty();
     let (Ok(camera), true) = (cameras.single(), shown) else {
         for (e, _) in &discs { commands.entity(e).despawn() }

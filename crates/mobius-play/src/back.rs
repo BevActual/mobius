@@ -70,7 +70,7 @@ fn way(past: Res<Past>, origin: Res<Origin>, mut dots: Gizmos<Dotted>) {
 }
 
 /// Where on the screen one fell or was caught, for whoever shows the game to mark: by the mark's number.
-fn spots(past: Res<Past>, playing: Res<Playing>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>, mut last: Local<Vec<(usize, i32, i32)>>) {
+fn spots(past: Res<Past>, playing: Res<Playing>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, mut last: Local<Vec<(usize, i32, i32)>>) {
     let Ok(camera) = cameras.single() else { return };
     let now: Vec<(usize, i32, i32)> = if past.stands() { past.marks.iter().enumerate().filter(|(_, m)| m.level == playing.0.level && m.what.wrong()).filter_map(|(n, m)| { let at = on_screen(m.place, *origin, camera)?; Some((n, at.x.round() as i32, at.y.round() as i32)) }).collect() } else { Vec::new() };
     if *last != now { say(&json!({ "spots": now })); *last = now }

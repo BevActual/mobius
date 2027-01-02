@@ -1,0 +1,11 @@
+{"version":1,"rules":[
+ {"when":{"every":3.5},"do":[{"make":{"what":"slime","at":"gate","most":6}}]},
+ {"when":{"touches":{"what":"slime"}},"do":["lose_heart"]},
+ {"when":{"touches":{"what":"slime-big"}},"do":["lose_heart"]},
+ {"when":{"touches":{"what":"coin"}},"do":[{"vanish":"it"},{"play":"coin"},{"count":"coins"}]},
+ {"when":{"touches":{"what":"heart"}},"do":[{"vanish":"it"},{"play":"pick-up"},"gain_heart"]},
+ {"when":{"runs_out":"slime"},"do":[{"count":"slimes"}]},
+ {"when":{"counted":{"what":"slimes","reaches":12}},"do":[{"say":"The big one is coming"},{"wait":2},{"make":{"what":"slime-big","at":"gate"}},{"make":{"what":"heart","at":"gate"}},"shake"]},
+ {"when":{"runs_out":"slime-big"},"do":[{"say":"The court is yours again"},{"wait":1.5},"win"]},
+ {"when":{"falls_below":-5},"do":["lose_heart","go_back"]}
+]}

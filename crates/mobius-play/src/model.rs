@@ -36,7 +36,7 @@ struct Dressed { model: String, body: Entity }
 struct Doing { whose: Entity, now: Option<usize> }
 /// How squashed the one you play is from landing, for a moment.
 #[derive(Component, Default)]
-struct Squash(f32);
+pub struct Squash(f32);
 
 pub fn plugin(app: &mut App) { app.init_resource::<Models>().add_systems(crate::show::Renew, fetch).add_systems(Update, (arrive, act, squash).chain().in_set(Do::Show)); }
 
@@ -65,13 +65,13 @@ fn moves(gltf: &Gltf, graphs: &mut Assets<AnimationGraph>) -> Option<Moves> {
     of.iter().any(Option::is_some).then(|| Moves { graph: graphs.add(graph), of })
 }
 
-type Bare<'w, 's> = Query<'w, 's, (Entity, &'static Place, Option<&'static Thing>, Has<Player>, Option<&'static Dressed>), Or<(With<Thing>, With<Player>)>>;
+type Bare<'w, 's> = Query<'w, 's, (Entity, &'static Place, Option<&'static Thing>, Has<Player>, Option<&'static Dressed>, Option<&'static play_world::drive::Car>), Or<(With<Thing>, With<Player>)>>;
 fn arrive(mut commands: Commands, playing: Res<Playing>, mut models: ResMut<Models>, gltfs: Res<Assets<Gltf>>, assets: Res<AssetServer>, origin: Res<Origin>, mut graphs: ResMut<Assets<AnimationGraph>>, all: Bare) {
     if models.0.is_empty() { return }
     let pack = &playing.0;
     let you = pack.kind(&pack.game.play);
-    for (e, place, thing, player, dressed) in &all {
-        let want = (if player { you } else { thing.map(|t| t.kind) }).and_then(|k| pack.kinds[k].look.model.as_ref());
+    for (e, place, thing, player, dressed, car) in &all {
+        let want = (if let Some(c) = car { Some(c.kind) } else if player { you } else { thing.map(|t| t.kind) }).and_then(|k| pack.kinds[k].look.model.as_ref());
         if want == dressed.map(|d| &d.model) { continue }
         if let Some(was) = dressed { commands.entity(was.body).despawn(); commands.entity(e).remove::<Dressed>(); }
         let Some((path, model)) = want.and_then(|w| Some((w, models.0.get_mut(w)?))) else { continue };
@@ -81,7 +81,7 @@ fn arrive(mut commands: Commands, playing: Res<Playing>, mut models: ResMut<Mode
         let Some(scene) = gltf.default_scene.clone() else { continue };
         // A model's front is +z, as glTF has it; a game's 0 degrees is +x.
         let body = commands.spawn((ChildOf(e), Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), Visibility::Inherited, WorldAssetRoot(scene))).observe(ready).id();
-        if player { commands.entity(body).insert(Squash::default()); commands.entity(e).insert((placed(place, *origin), Visibility::Inherited)); }
+        if player && car.is_none() { commands.entity(body).insert(Squash::default()); commands.entity(e).insert((placed(place, *origin), Visibility::Inherited)); }
         commands.entity(e).insert(Dressed { model: path.clone(), body });
     }
 }
@@ -117,6 +117,7 @@ fn act(state: Res<State>, playing: Res<Playing>, models: Res<Models>, still: (Re
             Some(Moving::Stands) if *state == State::Won => CHEER,
             Some(Moving::Stands) => STAND,
             Some(Moving::Runs) => goes,
+            Some(Moving::Climbs) => WALK,
             None => if speed > 0.1 { goes } else { STAND },
         };
         // What it has no move for, it does as the nearest it has.

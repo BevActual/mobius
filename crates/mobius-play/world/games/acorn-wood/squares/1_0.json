@@ -1,0 +1,14 @@
+{"version":1,"things":[
+ {"id": "pine-6", "kind": "pine", "at": [67, 0, 1], "size": 1.15},
+ {"id": "pine-7", "kind": "pine", "at": [70.3, 0, 1], "size": 0.85},
+ {"id": "pine-8", "kind": "pine", "at": [84, 0, 5], "size": 0.9},
+ {"id": "grass-15", "kind": "grass", "at": [68.5, 0, 1], "size": 0.8},
+ {"id": "grass-16", "kind": "grass", "at": [71.5, 0, 1], "size": 0.8},
+ {"id": "grass-17", "kind": "grass", "at": [74.5, 0, 2], "size": 0.8},
+ {"id": "grass-18", "kind": "grass", "at": [77.5, 0, 5], "size": 0.8},
+ {"id": "grass-19", "kind": "grass", "at": [80.5, 0, 5], "size": 0.8},
+ {"id": "grass-20", "kind": "grass", "at": [83.5, 0, 5], "size": 0.8},
+ {"id": "grass-21", "kind": "grass", "at": [86.5, 0, 5], "size": 0.8},
+ {"id": "hedgehog-2", "kind": "hedgehog", "at": [69, 0, 1], "round": [[2.5, 0, 0]]},
+ {"id": "owl-1", "kind": "owl", "at": [86.5, 0, 5]}
+]}

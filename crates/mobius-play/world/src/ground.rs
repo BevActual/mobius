@@ -3,13 +3,14 @@
 //! grid of heights, paths, grass and water, which bends the thing's own triangles: what is seen, what is stood on and what
 //! a way is planned over are the same. Down where the thing ends nothing moves, so an island never turns inside out.
 use crate::files::{Kind, Object, Shape};
+use crate::road::{self, Race, Surface, Track};
 use crate::tri::{Tri, shape};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Shaping { Raise, Lower, Smooth, Path, Grass, Water }
+pub enum Shaping { Raise, Lower, Smooth, Path, Grass, Water, /** What wheels go on; it lies over everything else that was done. */ Road }
 /// One stroke of a brush.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -24,7 +25,17 @@ pub struct Stroke {
     /// How many metres it raises or lowers in its middle, or how deep its water is.
     #[serde(default = "by")]
     pub by: f64,
+    /// Of a road: whether it ends where it begins, what it is made of, and the race that is run along it.
+    #[serde(default, skip_serializing_if = "is_not")]
+    pub round: bool,
+    #[serde(default, skip_serializing_if = "is_usual")]
+    pub of: Surface,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<Race>,
 }
+impl Default for Stroke { fn default() -> Self { Stroke { does: Shaping::Smooth, along: Vec::new(), wide: wide(), by: by(), round: false, of: Surface::Asphalt, race: None } } }
+fn is_not(v: &bool) -> bool { !v }
+fn is_usual(v: &Surface) -> bool { *v == Surface::Asphalt }
 fn wide() -> f64 { 2.0 }
 fn by() -> f64 { 0.5 }
 
@@ -44,8 +55,15 @@ impl Stroke {
         if !self.along.iter().flatten().all(|v| v.is_finite() && v.abs() < 1e4) { return Some("has a point that cannot be") }
         if !(0.1..=200.0).contains(&self.wide) { return Some("is from 0.1 to 200 metres wide") }
         if !(0.0..=100.0).contains(&self.by) { return Some("raises, lowers or is deep by 0 to 100 metres") }
+        if self.does != Shaping::Road { return (self.round || self.race.is_some() || self.of != Surface::Asphalt).then_some("is no road, so it has no “round”, “of” or “race”") }
+        if self.along.len() < 2 { return Some("goes along 2 points or more when it is a road") }
+        if !(2.0..=40.0).contains(&self.wide) { return Some("is from 2 to 40 metres wide when it is a road") }
+        if let Some(r) = &self.race && (!(1..=99).contains(&r.laps) || r.flags > 50 || r.others.len() > 11) { return Some("has a race of 1 to 99 laps, with up to 50 flags and 11 others") }
         None
     }
+    fn road(&self) -> bool { self.does == Shaping::Road }
+    /// How far it reaches to each side of its line.
+    fn reach(&self) -> f32 { self.wide as f32 / 2.0 + if self.road() { (self.wide * road::SHOULDER).max(1.5) as f32 } else { 0.0 } }
 }
 /// What can be shaped: it stays where it is, and is made of objects, one of them wide enough to stand on.
 pub fn can(kind: &Kind) -> bool { kind.body.does == crate::files::Does::Stays && kind.mind.is_none() && kind.look.model.is_none() && !kind.look.objects.is_empty() }
@@ -57,6 +75,11 @@ pub struct Ground {
     up: Vec<f32>, path: Vec<f32>, grass: Vec<f32>, wet: Vec<f32>, level: Vec<f32>,
     /// How many dots something was done to there are from the corner up to each.
     done: Vec<u32>,
+    /// Where a road lies, so that nothing grows through it, and the roads there are.
+    bare: Vec<f32>,
+    /// Where a road that was made before lies, so that one made later leaves its land alone.
+    laid: Vec<bool>,
+    pub roads: Vec<Track>,
     /// How far down the thing goes.
     deep: f32,
     /// Which of its objects is the one on top.
@@ -74,13 +97,17 @@ impl Ground {
         let best = |of: &dyn Fn(&Tri) -> Option<f32>| objects.iter().enumerate().filter_map(|(i, t)| Some((i, of(t)?))).max_by(|a, b| a.1.total_cmp(&b.1)).map(|f| f.0);
         let top = best(&|t| height(t, first)).or_else(|| best(&|t| Some(wide(t)))).unwrap_or(0);
         let mut g = Ground::empty(strokes, deep.max(0.02), top);
-        for s in strokes { g.stroke(s) }
+        for s in strokes.iter().filter(|s| !s.road()) { g.stroke(s) }
+        if strokes.iter().any(Stroke::road) && let Some(top) = objects.get(top) {
+            let top = Heights::of(top);
+            for s in strokes.iter().filter(|s| s.road()) { g.road(s, &top) }
+        }
         g.count();
         g
     }
     fn empty(strokes: &[Stroke], deep: f32, top: usize) -> Ground {
         let (mut low, mut high, mut fine) = (Vec2::INFINITY, Vec2::NEG_INFINITY, 1.0f32);
-        for s in strokes { let r = Vec2::splat(s.wide as f32 / 2.0); fine = fine.min(s.wide as f32 / 10.0); for p in &s.along { let p = small(*p); (low, high) = (low.min(p - r), high.max(p + r)) } }
+        for s in strokes { let r = Vec2::splat(s.reach()); fine = fine.min(s.wide as f32 / 10.0); for p in if s.road() { road::line(s) } else { s.along.clone() } { let p = small(p); (low, high) = (low.min(p - r), high.max(p + r)) } }
         if strokes.is_empty() { (low, high) = (Vec2::ZERO, Vec2::ZERO) }
         let size = high - low;
         let cell = fine.max(0.06).max((f64::from(size.x) * f64::from(size.y) / DOTS).sqrt() as f32);
@@ -88,7 +115,7 @@ impl Ground {
         let low = ((low / cell).floor() - 3.0) * cell;
         let (wide, tall) = (((size.x / cell) as usize) + 8, ((size.y / cell) as usize) + 8);
         let n = wide * tall;
-        Ground { low, cell, wide, high: tall, up: vec![0.0; n], path: vec![0.0; n], grass: vec![0.0; n], wet: vec![0.0; n], level: vec![f32::NEG_INFINITY; n], done: Vec::new(), deep, top }
+        Ground { low, cell, wide, high: tall, up: vec![0.0; n], path: vec![0.0; n], grass: vec![0.0; n], wet: vec![0.0; n], level: vec![f32::NEG_INFINITY; n], done: Vec::new(), bare: vec![0.0; n], laid: vec![false; n], roads: Vec::new(), deep, top }
     }
     /// The dots within `r` of a line of points, each with how far off it is.
     fn round(&self, along: &[[f64; 2]], r: f32) -> Vec<(usize, f32)> {
@@ -131,6 +158,7 @@ impl Ground {
                     }
                 }
             }
+            Shaping::Road => {}
             Shaping::Path => for (i, d) in dots { let k = full(d, 0.4); self.path[i] = self.path[i].max(k); self.grass[i] = self.grass[i].min(1.0 - k) },
             Shaping::Grass => {
                 // A little past its own edge, so that going over a path again leaves nothing of it.
@@ -147,6 +175,38 @@ impl Ground {
                 }
             }
         }
+    }
+    /// The land is as high as the road where it lies, and comes to its own height beside it.
+    fn road(&mut self, s: &Stroke, top: &Heights) {
+        let track = Track::of(s, |p| { let p = small(p); let base = top.at(p)?; Some(base + self.at(&self.up, p) * self.much(base)) });
+        let (half, reach) = (s.wide as f32 / 2.0 + 0.2, s.reach());
+        let mut near: std::collections::BTreeMap<usize, (f32, f32)> = std::collections::BTreeMap::new();
+        let n = track.at.len();
+        for i in 0..if track.round { n } else { n - 1 } {
+            let (a, b) = (track.at[i], track.at[(i + 1) % n]);
+            let (p, q, za, zb) = (Vec2::new(a.x as f32, a.y as f32), Vec2::new(b.x as f32, b.y as f32), a.z as f32, b.z as f32);
+            let (from, to) = ((p.min(q) - reach - self.low) / self.cell, (p.max(q) + reach - self.low) / self.cell);
+            let long = (q - p).length_squared();
+            for y in (from.y.max(0.0) as usize)..=(to.y.max(0.0) as usize).min(self.high - 1) { for x in (from.x.max(0.0) as usize)..=(to.x.max(0.0) as usize).min(self.wide - 1) {
+                let dot = self.low + Vec2::new(x as f32, y as f32) * self.cell;
+                let t = if long > 0.0 { ((dot - p).dot(q - p) / long).clamp(0.0, 1.0) } else { 0.0 };
+                let d = dot.distance(p + (q - p) * t);
+                if d < reach { let had = near.entry(y * self.wide + x).or_insert((d, za + (zb - za) * t)); if d < had.0 { *had = (d, za + (zb - za) * t) } }
+            } }
+        }
+        // A dot past its edge too: the land between two dots is as high as both.
+        let (edge, mut laid) = (half + self.cell * 1.5, Vec::new());
+        for (i, (d, z)) in near {
+            let Some(base) = top.at(self.low + Vec2::new((i % self.wide) as f32, (i / self.wide) as f32) * self.cell) else { continue };
+            let k = eased((reach - d) / (reach - half));
+            let to = (z - road::UNDER - base) / self.much(base).max(0.1);
+            // Under a road that is there already the land never comes up through it.
+            if !self.laid[i] { self.up[i] += (to - self.up[i]) * k } else if d < half { self.up[i] = self.up[i].min(to) }
+            if d < edge { laid.push(i) }
+            if d < half + 0.3 { self.bare[i] = 1.0; self.path[i] = 0.0; self.grass[i] = 0.0; self.wet[i] = 0.0 }
+        }
+        for i in laid { self.laid[i] = true }
+        self.roads.push(track);
     }
     fn count(&mut self) {
         let n = self.wide;
@@ -178,6 +238,8 @@ impl Ground {
     /// How much of a path there is, and of grass that was sown, from 0 to 1.
     pub fn path(&self, p: Vec3) -> f32 { self.at(&self.path, p.truncate()) }
     pub fn grass(&self, p: Vec3) -> f32 { self.at(&self.grass, p.truncate()) }
+    /// How much of a road lies there, from 0 to 1.
+    pub fn bare(&self, p: Vec3) -> f32 { self.at(&self.bare, p.truncate()) }
     /// The water over a place, when it is under any.
     pub fn water(&self, p: Vec3) -> Option<f32> {
         let p2 = p.truncate();
@@ -284,12 +346,37 @@ impl Ground {
 fn small(p: [f64; 2]) -> Vec2 { Vec2::new(p[0] as f32, p[1] as f32) }
 /// How high the top of some triangles is over a place.
 fn height(t: &Tri, p: Vec2) -> Option<f32> {
-    t.sides.iter().filter_map(|s| {
-        let [a, b, c] = s.map(|i| t.at[i as usize]);
-        let (u, v, w) = ((b - a).truncate(), (c - a).truncate(), p - a.truncate());
-        let d = u.perp_dot(v);
-        if d <= 1e-9 { return None }
-        let (x, y) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
-        (x >= 0.0 && y >= 0.0 && x + y <= 1.0).then_some(a.z + (b.z - a.z) * x + (c.z - a.z) * y)
-    }).max_by(f32::total_cmp)
+    t.sides.iter().filter_map(|s| over(t, s, p)).max_by(f32::total_cmp)
+}
+/// How high one triangle that looks up is over a place, when it is over it.
+fn over(t: &Tri, s: &[u32; 3], p: Vec2) -> Option<f32> {
+    let [a, b, c] = s.map(|i| t.at[i as usize]);
+    let (u, v, w) = ((b - a).truncate(), (c - a).truncate(), p - a.truncate());
+    let d = u.perp_dot(v);
+    if d <= 1e-9 { return None }
+    let (x, y) = (w.perp_dot(v) / d, u.perp_dot(w) / d);
+    (x >= -1e-5 && y >= -1e-5 && x + y <= 1.0 + 1e-5).then_some(a.z + (b.z - a.z) * x + (c.z - a.z) * y)
+}
+
+/// How high a surface is, asked at many places: its triangles by where they lie.
+struct Heights<'a> { of: &'a Tri, low: Vec2, cell: f32, wide: usize, high: usize, here: Vec<Vec<u32>> }
+impl Heights<'_> {
+    fn of(t: &Tri) -> Heights<'_> {
+        let (low, high) = t.at.iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(a, b), p| (a.min(p.truncate()), b.max(p.truncate())));
+        let size = (high - low).max(Vec2::splat(0.01));
+        let cell = (size.x * size.y / (t.sides.len().clamp(1, 60_000) as f32)).sqrt().max(0.05).max(size.max_element() / 1000.0);
+        let (wide, tall) = ((size.x / cell) as usize + 1, (size.y / cell) as usize + 1);
+        let mut here = vec![Vec::new(); wide * tall];
+        for (n, s) in t.sides.iter().enumerate() {
+            let c = s.map(|i| t.at[i as usize].truncate());
+            let (a, b) = ((c[0].min(c[1]).min(c[2]) - low) / cell, (c[0].max(c[1]).max(c[2]) - low) / cell);
+            for y in a.y as usize..=(b.y as usize).min(tall - 1) { for x in a.x as usize..=(b.x as usize).min(wide - 1) { here[y * wide + x].push(n as u32) } }
+        }
+        Heights { of: t, low, cell, wide, high: tall, here }
+    }
+    fn at(&self, p: Vec2) -> Option<f32> {
+        let q = (p - self.low) / self.cell;
+        if q.x < 0.0 || q.y < 0.0 || q.x >= self.wide as f32 || q.y >= self.high as f32 { return None }
+        self.here[q.y as usize * self.wide + q.x as usize].iter().filter_map(|n| over(self.of, &self.of.sides[*n as usize], p)).max_by(f32::total_cmp)
+    }
 }

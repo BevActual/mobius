@@ -622,7 +622,7 @@ export interface MediaBridge {
     check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;
     /** The game played by itself, to see whether it can be won: all of it, or one of its levels. `near` is the thing that stands nearest to where it fell or was caught. */
     try(path: string, level?: string): Promise<{ ok: true; won: boolean; seconds: number; falls: number; stuck: string | null; levels?: { level: string; seconds: number; falls: number; caught: number }[]; troubles?: { level: string; how: 'fell' | 'caught'; at: [number, number, number]; near: string | null }[] } | NotesFailure>;
-    /** A new game from a finished one (`lantern-island`, `lantern-trail`, `open-ground`). */
+    /** A new game from a finished one (`lantern-island`, `lantern-trail`, `coast-road`, `acorn-wood`, `open-ground`). */
     start(folder: string, title: string, from: string): Promise<{ ok: true; path: string; content: string; modified: number } | NotesFailure>;
     /** The game as one web page, saved in exports; gives where. */
     sharePage(path: string): Promise<{ ok: true; saved: string; name: string } | NotesFailure>;

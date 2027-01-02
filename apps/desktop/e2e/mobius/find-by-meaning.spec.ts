@@ -70,6 +70,8 @@ test('a document is found by what it means and a photo by what is in it, once ea
   await expect(photos.getByRole('option', { name: 'IMG_2042.png' }).locator('img')).toBeVisible();
   await shot(shell, 'finds-3-photo');
   await photos.getByRole('option').click();
+  // Gone before it is asked for again: what is typed while it leaves is lost with it.
+  await expect(field).toBeHidden();
   await expect(shell.locator('.stage').getByRole('button', { name: 'IMG_2042.png' })).toHaveAttribute('aria-current', 'true');
 
   await shell.mouse.move(2, 2);

@@ -1,0 +1,68 @@
+{
+ "version": 1,
+ "name": "Ember Court",
+ "play": "ember",
+ "start": [
+  -1.2,
+  -0.6,
+  0.05
+ ],
+ "facing": 28,
+ "hearts": 5,
+ "moves": {
+  "speed": 5.2,
+  "jump": 1.1
+ },
+ "camera": {
+  "view": "above",
+  "back": 20,
+  "down": 54,
+  "wide": 42
+ },
+ "screen": [
+  {
+   "show": "hearts",
+   "at": "top left"
+  },
+  {
+   "show": {
+    "bar": {
+     "rest": "shift"
+    }
+   },
+   "at": "top left",
+   "name": "Dash",
+   "colour": "#7fb2ff"
+  },
+  {
+   "show": {
+    "bar": {
+     "hearts": "slime-big"
+    }
+   },
+   "at": "top",
+   "name": "Big slime",
+   "colour": "#e8638f"
+  },
+  {
+   "show": {
+    "number": "coins"
+   },
+   "at": "bottom left"
+  }
+ ],
+ "sky": {
+  "top": "#171a45",
+  "middle": "#4a3f8f",
+  "horizon": "#c97fa6",
+  "below": "#26224d",
+  "strength": 0.38,
+  "clear": 260,
+  "sun": {
+   "from": 235,
+   "height": 34,
+   "colour": "#c9c4ff",
+   "strength": 0.42
+  }
+ }
+}

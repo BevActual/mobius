@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// What a script says to the game, by the word for it, with how many things it takes at least and at most.
 pub const WORDS: &[(&str, Word, usize, usize)] = &[
-    ("light", Word::Light, 1, 1), ("dark", Word::Dark, 1, 1), ("vanish", Word::Vanish, 1, 1), ("runAway", Word::RunAway, 1, 1),
+    ("light", Word::Light, 1, 1), ("dark", Word::Dark, 1, 1), ("vanish", Word::Vanish, 1, 1), ("runAway", Word::RunAway, 1, 1), ("hurt", Word::Hurt, 1, 1), ("make", Word::Make, 2, 2), ("heartsOf", Word::HeartsOf, 1, 1), ("howMany", Word::HowMany, 1, 1),
     ("play", Word::Play, 1, 1), ("say", Word::Say, 1, 1), ("shake", Word::Shake, 0, 0),
     ("count", Word::Count, 1, 1), ("add", Word::Add, 1, 2), ("take", Word::Take, 1, 2), ("set", Word::Set, 2, 2),
     ("loseHeart", Word::LoseHeart, 0, 0), ("gainHeart", Word::GainHeart, 0, 0), ("hearts", Word::Hearts, 0, 0),
@@ -21,7 +21,7 @@ pub const WORDS: &[(&str, Word, usize, usize)] = &[
     ("wait", Word::Wait, 0, 1), ("random", Word::Random, 0, 0), ("time", Word::Time, 0, 0),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Word { Light, Dark, Vanish, RunAway, Play, Say, Shake, Count, Add, Take, Set, LoseHeart, GainHeart, Hearts, Keep, GoBack, BackToStart, GoTo, Win, IsLit, AllLit, All, Near, Distance, Exists, Place, Put, Turn, Launch, Wait, Random, Time }
+pub enum Word { Hurt, Make, HeartsOf, HowMany, Light, Dark, Vanish, RunAway, Play, Say, Shake, Count, Add, Take, Set, LoseHeart, GainHeart, Hearts, Keep, GoBack, BackToStart, GoTo, Win, IsLit, AllLit, All, Near, Distance, Exists, Place, Put, Turn, Launch, Wait, Random, Time }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Val {

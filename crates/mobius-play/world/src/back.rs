@@ -38,6 +38,8 @@ struct Moment {
     elsewhere: std::collections::BTreeMap<String, Done>,
     minds: Vec<(Arc<str>, Mind, Place)>,
     lies: Lies,
+    ride: crate::race::Ride,
+    made: crate::feats::Made,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -182,12 +184,13 @@ pub fn on_it(world: &mut World, id: &str) -> Vec<Arc<str>> {
         let mut filter = QueryFilter::only_fixed().exclude_sensors();
         if let Some(own) = own { filter = filter.exclude_rigid_body(*own) }
         let hit = physics.query_pipeline_with_filter(filter).cast_ray(&Ray::new(Vector::from(t.at) + Vector::Z * 0.25, -Vector::Z), 0.8, true)?;
-        (physics.colliders[hit.0].user_data == u128::from(e.to_bits())).then(|| id.clone())
+        (physics.colliders[hit.0].user_data as u64 == e.to_bits()).then(|| id.clone())
     }).collect()
 }
 
 fn keep(world: &mut World) {
     let Some(who) = world.query::<(&Player, &Place)>().iter(world).next().map(|(p, at)| (p.clone(), *at)) else { return };
+    let ride = crate::race::keep(world);
     let minds = world.query_filtered::<(&Thing, &Mind, &Place), Without<Flies>>().iter(world).map(|(t, m, p)| (t.id.clone(), m.clone(), *p)).collect();
     let before = world.resource::<Past>().moments.back().filter(|m| m.pack.level == world.resource::<Playing>().0.level).map(|m| m.lies.clone());
     let bodies = &world.resource::<Physics>().0.bodies;
@@ -208,7 +211,7 @@ fn keep(world: &mut World) {
     let touching = world.resource::<Touching>();
     let moment = Moment {
         at: world.resource::<Past>().now, pack, steps, who, tick: world.resource::<Clock>().tick, state: *world.resource::<State>(), score: world.resource::<Score>().0.clone(), hearts: world.resource::<Hearts>().0,
-        leaving: world.resource::<Leaving>().clone(), later: world.resource::<Later>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies,
+        leaving: world.resource::<Leaving>().clone(), later: world.resource::<Later>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies, ride, made: world.resource::<crate::feats::Made>().clone(),
     };
     let mut past = world.resource_mut::<Past>();
     past.moments.push_back(moment);
@@ -268,26 +271,34 @@ fn as_then(world: &mut World, m: &Moment) {
     let same = Arc::ptr_eq(&pack, &m.pack) || pack.squares == m.pack.squares && pack.kinds == m.pack.kinds;
     let stood = |p: &Pack, id: &str| p.stands().find(|t| t.id == id).cloned();
     // What was put somewhere else, or is something else since, is as the files have it.
-    let moved = |id: &Arc<str>| !same && { let (a, b) = (stood(&m.pack, id), stood(&pack, id)); a.is_none() || a != b };
+    let moved = |id: &Arc<str>| !same && !crate::feats::made(id) && { let (a, b) = (stood(&m.pack, id), stood(&pack, id)); a.is_none() || a != b };
 
     let thrown: Vec<Entity> = world.query_filtered::<Entity, With<Flies>>().iter(world).collect();
     for e in thrown { things::take(world, e) }
+    // What was made since is not there yet, and what was there then is again.
+    let made: Vec<Entity> = world.query::<(Entity, &Thing)>().iter(world).filter(|(_, t)| crate::feats::made(&t.id) && !m.made.all.contains_key(&t.id)).map(|(e, _)| e).collect();
+    for e in made { things::take(world, e) }
+    let mut made = m.made.clone();
+    if !same { Arc::make_mut(&mut made.all).retain(|_, s| pack.kind(&s.kind).is_some()) }
+    world.insert_resource(made);
     let here: Vec<(Entity, Thing)> = world.query::<(Entity, &Thing)>().iter(world).map(|(e, t)| (e, t.clone())).collect();
     let known: HashSet<&Arc<str>> = here.iter().map(|(_, t)| &t.id).collect();
     let gone = |c: &HashMap<Arc<str>, Changed>, id: &Arc<str>| c.get(id).is_some_and(|c| c.gone);
     // Something that was taken since is there again.
     let missing = { let had = &world.resource::<Known>().changed; had.iter().any(|(id, c)| c.gone && !gone(&m.changed, id) && !known.contains(id)) };
     let mut lit = std::collections::BTreeMap::new();
-    let changed: HashMap<Arc<str>, Changed> = m.changed.iter().filter(|(id, _)| same || stood(&pack, id).is_some()).map(|(id, c)| (id.clone(), if moved(id) { Changed { place: None, ..*c } } else { *c })).collect();
+    let changed: HashMap<Arc<str>, Changed> = m.changed.iter().filter(|(id, _)| same || stood(&pack, id).is_some() || m.made.all.contains_key(*id)).map(|(id, c)| (id.clone(), if moved(id) { Changed { place: None, ..*c } } else { *c })).collect();
     for t in pack.stands().filter(|t| changed.get(t.id.as_str()).is_some_and(|c| c.lit)) { if let Some(k) = pack.kind(&t.kind) { *lit.entry(k).or_default() += 1 } }
     let set = |world: &mut World| { let mut known = world.resource_mut::<Known>(); (known.changed, known.lit) = (changed.clone(), lit.clone()) };
     world.insert_resource(Clock { tick: m.tick });
+    crate::doors::be(world, &m.ride.doors);
     let (who, place) = m.who.clone();
     player::take_over(world, &who, place);
     if missing { set(world); things::stand_anew(world) } else {
         for (e, t) in &here { if gone(&changed, &t.id) { things::take(world, *e) } }
         set(world);
         crate::squares::all_near(world);
+        crate::feats::stand_made(world);
     }
     let all: Vec<(Entity, Arc<str>, bool)> = world.query::<(Entity, &Thing, Has<Lit>)>().iter(world).map(|(e, t, lit)| (e, t.id.clone(), lit)).collect();
     for (e, id, was) in &all {
@@ -320,6 +331,7 @@ fn as_then(world: &mut World, m: &Moment) {
             if b.is_dynamic() { b.set_linvel(along, true); b.set_angvel(round, true) }
         }
     }
+    crate::race::again(world, &m.ride);
     let Rules(steps) = world.resource::<Rules>().clone();
     let score = steps.counts.iter().map(|c| m.steps.counts.iter().position(|o| o == c).and_then(|i| m.score.get(i)).copied().unwrap_or(0)).collect();
     let done = if pack.rules == m.pack.rules { m.done.clone() } else { Touching::again(m.done.clone(), std::iter::empty()).carried(&m.pack.rules, &pack.rules).done };

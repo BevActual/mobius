@@ -1,0 +1,30 @@
+{
+ "version": 1,
+ "name": "Hedgehog",
+ "look": {
+  "drawn": {
+   "wide": 1.45,
+   "high": 0.9,
+   "moves": {
+    "stand": {
+     "picture": "pictures/hedgehog.png",
+     "drawings": 4,
+     "a_second": 3
+    },
+    "walk": {
+     "picture": "pictures/hedgehog.png",
+     "drawings": 4,
+     "a_second": 9
+    }
+   }
+  }
+ },
+ "body": {
+  "as": "stays"
+ },
+ "mind": {
+  "sees": 4,
+  "then": "chases",
+  "speed": 2.2
+ }
+}

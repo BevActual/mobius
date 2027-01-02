@@ -3,6 +3,7 @@ use crate::build::Building;
 use crate::show::{Do, News};
 use bevy::prelude::*;
 use bevy::text::FontSize;
+use play_world::files::View;
 use play_world::rules::{If, What};
 use play_world::things::{Hearts, Known, Leaving};
 use play_world::{Player, Playing, Rules, State};
@@ -10,7 +11,7 @@ use play_world::{Player, Playing, Rules, State};
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.42);
 
 #[derive(Resource)]
-struct Words { font: Handle<Font>, heart: Handle<Image>, /** The kind a rule waits for all of. */ of: Option<usize> }
+pub struct Words { pub font: Handle<Font>, pub heart: Handle<Image>, /** The kind a rule waits for all of. */ of: Option<usize> }
 #[derive(Component)]
 struct Dot(i64);
 #[derive(Component)]
@@ -18,15 +19,19 @@ struct Counted;
 #[derive(Component)]
 struct Hint(f32);
 #[derive(Component)]
-struct How;
+pub struct How;
 #[derive(Component)]
 struct Said(f32);
 /// Everything written over the game: out of the way while it is built in.
 #[derive(Component)]
-struct Over;
+pub struct Over;
+/// What others write over it, which goes with them.
+#[derive(Component)]
+pub struct Lies;
+pub fn shaded(font: &Handle<Font>, words: impl Into<String>, size: f32) -> impl Bundle { text(font, words, size) }
 /// What is counted, at the top: below whatever lies over the game there (`Ask::Below`), in points.
 #[derive(Component)]
-struct AtTop;
+pub struct AtTop;
 #[derive(Resource, Default)]
 pub struct Below(pub f32);
 const TOP: f32 = 20.0;
@@ -40,7 +45,7 @@ fn faded(font: &Handle<Font>, words: impl Into<String>, size: f32, seen: f32) ->
     (Text::new(words), TextFont { font: font.clone().into(), font_size: FontSize::Px(size), ..default() }, TextColor(Color::WHITE.with_alpha(seen)), TextShadow { offset: Vec2::new(0.0, 1.0), color: Color::BLACK.with_alpha(0.35 * seen) })
 }
 /// Dark glass, as over the work in Mobius.
-fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
+pub fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
 
 fn over(building: Res<Building>, past: Option<Res<play_world::back::Past>>, mut words: Query<(&mut Visibility, Has<How>), With<Over>>) {
     for (mut seen, how) in &mut words {
@@ -55,16 +60,18 @@ fn below(below: Res<Below>, mut tops: Query<&mut Node, With<AtTop>>) {
     for mut at in &mut tops { if at.top != want { at.top = want } }
 }
 
-fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>, playing: Res<Playing>, rules: Res<Rules>) {
+pub fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>, playing: Res<Playing>, rules: Res<Rules>) {
     let heart = had.as_ref().map_or_else(|| images.add(heart()), |w| w.heart.clone());
     let font = had.map_or_else(|| fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), |w| w.font.clone());
-    // How to play is said once for a game, and not again when it is changed.
-    let first = renewed.was.is_none() || renewed.another;
+    // How to play is said once for a game, and again only when it is seen, and so looked about in, another way.
+    let first = renewed.other(&playing.0, |p| p.game.camera.view);
     for (e, hint) in &old { if !hint || first { commands.entity(e).despawn() } }
     let of = rules.0.rules.iter().find_map(|r| match (r.when, r.only) { (If::AllLit(kind), _) | (If::Touches { .. }, Some(If::AllLit(kind))) => Some(kind), _ => None });
     let all = of.map_or(0, |k| playing.0.squares.values().flatten().filter(|t| playing.0.kind(&t.kind) == Some(k)).count());
     let pill = || (Node { padding: UiRect::axes(px(16), px(10)), column_gap: px(9), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, ..default() }, glass());
     commands.spawn((Over, AtTop, Node { position_type: PositionType::Absolute, top: px(TOP), left: px(20), column_gap: px(10), ..default() })).with_children(|row| {
+        // A game that says what is on its screen has that and no more.
+        if playing.0.game.screen.is_some() { return }
         if playing.0.game.hearts > 0 { row.spawn(pill()).with_children(|on| { for i in 0..playing.0.game.hearts.min(10) { on.spawn((Heart(i, 1.0), Node { width: px(20), height: px(20), ..default() }, ImageNode::new(heart.clone()))); } }); }
         if all > 0 { row.spawn(pill()).with_children(|on| {
             if all <= 10 { for i in 0..all { on.spawn((Dot(i as i64), Node { width: px(13), height: px(13), border: UiRect::all(px(1.5)), border_radius: BorderRadius::MAX, ..default() }, BorderColor::all(Color::WHITE.with_alpha(0.75)), BackgroundColor(Color::NONE))); } }
@@ -73,9 +80,19 @@ fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Ha
     });
     let across = || Node { position_type: PositionType::Absolute, left: px(0), right: px(0), justify_content: JustifyContent::Center, ..default() };
     if first { commands.spawn((Over, How, Node { bottom: px(34), ..across() })).with_children(|on| {
-        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, "Arrows or WASD to run, Space to jump, drag to look around", 15.0));
+        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, keys_of(&playing).unwrap_or_else(|| match playing.0.game.camera.view { _ if drives(&playing) => "Arrows or WASD to drive, Space to slide", View::Behind => "Arrows or WASD to run, Space to jump, drag to look around", View::Above | View::Side => "Arrows or WASD to run, Space to jump", View::Eyes => "WASD to walk, Space to jump, press to look around" }.to_owned()), 15.0));
     }); }
     commands.insert_resource(Words { font, heart, of });
+}
+
+/// The keys of a game that has chosen some of its own.
+fn keys_of(playing: &Playing) -> Option<String> {
+    use play_world::files::Feat;
+    let pack = &playing.0;
+    let can = &pack.kinds[pack.kind(&pack.game.play)?].can;
+    if can.is_empty() || drives(playing) { return None }
+    let all = can.iter().take(4).map(|c| format!("{} to {}", crate::screen::called(&c.key), match &c.to { Feat::Throw { .. } => "throw".into(), Feat::Swing { .. } => "swing".into(), Feat::Dash { .. } => "dash".into(), Feat::Block => "block".into(), Feat::Carry => "carry".into(), Feat::Make { what } => pack.kind(what).map_or_else(|| "make".into(), |k| format!("make {}", pack.kinds[k].name.to_lowercase())) }));
+    Some(["WASD to run".to_owned()].into_iter().chain((pack.game.moves.jump > 0.0).then(|| "Space to jump".to_owned())).chain(all).collect::<Vec<_>>().join(", "))
 }
 
 fn count(words: Res<Words>, known: Res<Known>, playing: Res<Playing>, mut dots: Query<(&Dot, &mut BackgroundColor, &mut BorderColor)>, mut said: Query<&mut Text, With<Counted>>) {
@@ -94,7 +111,8 @@ fn count(words: Res<Words>, known: Res<Known>, playing: Res<Playing>, mut dots: 
 
 /// One of the hearts, and how much larger it is for a moment after it was lost or won back.
 #[derive(Component)]
-struct Heart(u32, f32);
+pub struct Heart(u32, f32);
+impl Heart { pub fn new(n: u32) -> Heart { Heart(n, 1.0) } }
 const RED: Color = Color::srgb(1.0, 0.36, 0.42);
 /// A heart, white, to be coloured where it is shown.
 fn heart() -> Image {
@@ -134,6 +152,8 @@ fn veil(mut commands: Commands, time: Res<Time>, leaving: Res<Leaving>, news: Re
         back.0 = Color::BLACK.with_alpha(v.0);
     }
 }
+
+fn drives(playing: &Playing) -> bool { playing.0.kind(&playing.0.game.play).is_some_and(|k| playing.0.kinds[k].drive.is_some()) }
 
 /// How to play goes once you have.
 fn hint(mut commands: Commands, time: Res<Time>, who: Query<&Player>, mut hints: Query<(Entity, &mut Hint, &mut BackgroundColor, &Children)>, mut colours: Query<&mut TextColor>) {

@@ -43,3 +43,12 @@ setting. Those cost nothing on each update. Real source patches come last and ar
 1, 2 and 4 first: they're visible to Andrew (nothing looks like Chrome, nothing phones home, the agent stops losing pages)
 and need no Chromium change. Then 5 with a PC measure, 3 as a Settings option, 6, and 7 only if Launch sees black frames
 on real machines. Each lands as its own PR; patches go in `scripts/cef-patches/` with a line in build-cef.ps1 saying why.
+
+## Wanted in the next build of our own
+
+- **Pages that hold the mouse** (pointer lock, for first person games in Play). Mobius's own windows are Alloy style, and
+  there every request is refused with `UnknownError`. `WebContentsDelegate::RequestPointerLock` does that unless it is
+  overridden, and CEF's Alloy host seems not to (read from the outside, not yet in its source). The patch would answer yes for
+  Mobius's own pages only. Until then Play follows the free mouse.
+- **A page's own background.** CEF calls `SetBackgroundVisible(false)` for Chrome style tabs, so a page that sets none shows
+  the window behind it. `page_canvas.js` makes up for it; without that line it would not be needed.

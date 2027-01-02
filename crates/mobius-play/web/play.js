@@ -38,6 +38,12 @@ const flow = (e) => String(e?.message ?? e).includes('control flow');
 addEventListener('error', (e) => { if (!flow(e.error ?? e.message)) stop(String(e.message), 'The game stopped.'); });
 addEventListener('unhandledrejection', (e) => { if (!flow(e.reason)) stop(String(e.reason), 'The game stopped.'); });
 
+// Some browsers never give a page the mouse (the one inside Mobius is one): then the game looks round with the mouse as it
+// is, and turns on by itself at the edges (src/camera.rs). One that only says not now is asked again at the next press.
+const hold = Element.prototype.requestPointerLock;
+const refused = (e) => { if (!hold || e?.name === 'UnknownError' || e?.name === 'NotSupportedError') globalThis.playFree = true; };
+Element.prototype.requestPointerLock = function request(...how) { try { hold.apply(this, how)?.catch?.(refused); } catch (e) { refused(e); } };
+
 const unpacked = (body) => new Response(body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'content-type': 'application/wasm' } });
 const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -59,6 +65,7 @@ async function start(files) {
 
 /** Pictures asked for, as wide as asked: taken when the engine has just drawn, since what is drawn is gone once it is shown. */
 const pictures = [];
+let building = false;
 globalThis.playDrew = () => {
   for (const { wide, id } of pictures.splice(0)) {
     const small = document.createElement('canvas');
@@ -79,18 +86,36 @@ if (own) {
     if (e.source !== window.parent || !e.data) return;
     if (e.data.picture) pictures.push(e.data.picture);
     if (!e.data.ask) return;
+    if (e.data.ask.startsWith('{"do":"build"')) building = JSON.parse(e.data.ask).on;
     if (started) globalThis.playAsks.push(e.data);
     else if (e.data.files && JSON.parse(e.data.ask).do === 'open') void start(e.data.files);
   });
   // Keys that are Mobius's, not the game's, go to Mobius.
   addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && globalThis.playHolds && !document.pointerLockElement) return;
+    // One of these alone goes with what the mouse does, which is the game's.
+    if (/^(Control|Meta|Alt|Shift)$/.test(e.key)) return;
     const mobius = e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Delete|Backspace|F\d+)$/.test(e.key);
+    // While it is built in, a few letters are for both: looking at a thing, and the grid.
+    if (building && !mobius && /^[fg]$/i.test(e.key)) tell({ key: { key: e.key, code: e.code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: e.shiftKey, repeat: e.repeat } });
     if (!mobius) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // The mouse that a game holds is given back first.
+    if (e.key === 'Escape' && document.pointerLockElement) { document.exitPointerLock(); return; }
     const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
     tell({ key: { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } });
   }, true);
-  addEventListener('pointerdown', () => { canvas.focus(); tell({ pressed: true }); }, true);
+  // A key held since before the game had the keyboard is told to it as the mouse goes down, so that Shift adds to what is chosen.
+  const held = new Set();
+  const ONES = { Shift: 'shiftKey', Control: 'ctrlKey', Meta: 'metaKey' };
+  addEventListener('keydown', (e) => { if (ONES[e.key]) held.add(e.key); }, true);
+  addEventListener('keyup', (e) => held.delete(e.key), true);
+  addEventListener('blur', () => held.clear());
+  addEventListener('pointerdown', (e) => {
+    canvas.focus();
+    for (const [key, is] of Object.entries(ONES)) if (e[is] && !held.has(key)) canvas.dispatchEvent(new KeyboardEvent('keydown', { key, code: `${key}Left`, bubbles: true }));
+    tell({ pressed: true });
+  }, true);
   tell({ here: true });
 }

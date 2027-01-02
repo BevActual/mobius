@@ -240,8 +240,8 @@ test('pressing and holding a name shows who it is, gone on letting go, and slidi
   const row = people().getByRole('option', { name: /Priya Raman/ });
   const name = row.getByText('Priya Raman', { exact: true });
   const hold = async () => {
-    const box = (await name.boundingBox())!;
-    await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+    // Once the list has slid in: pressed before, the name is no longer under the pointer.
+    await name.hover({ position: { x: 12, y: 10 } });
     await shell().mouse.down();
   };
   const card = shell().getByRole('dialog', { name: 'Priya Raman' });
@@ -273,8 +273,7 @@ test('Call hands the number to the computer’s own app for calls, from a card a
   await app().getByRole('button', { name: 'Call Sam Okafor' }).click();
   await expect.poll(called).toBe('tel:+447700900456');
 
-  const box = (await people().getByRole('option', { name: /Priya Raman/ }).getByText('Priya Raman', { exact: true }).boundingBox())!;
-  await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+  await people().getByRole('option', { name: /Priya Raman/ }).getByText('Priya Raman', { exact: true }).hover({ position: { x: 12, y: 10 } });
   await shell().mouse.down();
   const act = shell().getByRole('dialog', { name: 'Priya Raman' }).locator('[data-act="call"]');
   await expect(act).toBeVisible();
