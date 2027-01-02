@@ -103,6 +103,9 @@ pub struct Game {
     /// How many times you can be hurt before you go back; none, and nothing hurts.
     #[serde(default)]
     pub hearts: u32,
+    /// What is on the screen while one plays; without it, hearts and what is to be lit, as far as there are any.
+    #[serde(default)]
+    pub screen: Option<Vec<Piece>>,
     /// Everything is on one upright sheet, seen from the side, and its ground is painted (flat.rs).
     #[serde(default)]
     pub flat: Option<Flat>,
@@ -224,6 +227,69 @@ pub struct Kind {
     /// What it can do besides running and jumping, when it is who you play.
     #[serde(default)]
     pub can: Vec<Can>,
+    /// What one sees and hears when something happens with it. What is not said is as usual.
+    #[serde(default)]
+    pub feels: BTreeMap<Moment, Feel>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Moment { /** It was thrown, and hits. */ Hits, /** It loses a heart. */ Hurt, /** It has none left. */ Ends, /** It is made. */ Comes, /** All the time. */ Always, Throws, Swings, Dashes, Lands }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Feel {
+    pub show: Effect,
+    /// Its colour, when that is not its own or the usual one.
+    pub colour: Option<String>,
+    /// From 0, calm, to 1, wild.
+    pub much: f64,
+    /// How much the picture shakes, from 0 to 1, and for how many seconds everything stands still.
+    pub shakes: f64,
+    pub stops: f64,
+    pub play: Option<String>,
+}
+impl Default for Feel { fn default() -> Self { Feel { show: Effect::Nothing, colour: None, much: 0.5, shakes: 0.0, stops: 0.0, play: None } } }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect { #[default] Nothing, Sparks, Burst, Smoke, Dust, Splash, Fire }
+
+/// Something that is always on the screen while one plays.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Piece {
+    pub show: Shows,
+    #[serde(default)]
+    pub at: Corner,
+    #[serde(default)]
+    pub colour: Option<String>,
+    /// What is written over it or beside it.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A bar of somebody's hearts is there all the time, and not only while they are after you or hurt.
+    #[serde(default)]
+    pub always: bool,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shows {
+    /// Your own.
+    Hearts,
+    Bar(BarOf),
+    /// A count, by its name in the rules.
+    Number(String),
+    /// Words, in which a count between { and } is its number.
+    Words(String),
+    /// What a key does, to press with the pointer too.
+    Button { key: String },
+    /// A small map of what is round you.
+    Map,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BarOf { /** The hearts of the nearest of a kind. */ Hearts(String), /** How long what this key does still rests. */ Rest(String), /** How far a count is. */ Count { what: String, full: i64 } }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum Corner {
+    #[default] #[serde(rename = "top left")] TopLeft, #[serde(rename = "top")] Top, #[serde(rename = "top right")] TopRight, #[serde(rename = "left")] Left, #[serde(rename = "right")] Right,
+    #[serde(rename = "bottom left")] BottomLeft, #[serde(rename = "bottom")] Bottom, #[serde(rename = "bottom right")] BottomRight,
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -389,6 +455,9 @@ pub struct Lamp {
     /// A beam that goes round, in turns a minute, rather than a light to all sides.
     #[serde(default)]
     pub beam: Option<f64>,
+    /// It burns from the beginning, and not only while it is lit.
+    #[serde(default)]
+    pub always: bool,
 }
 fn far() -> f64 { 8.0 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -837,6 +906,10 @@ impl Pack {
                 if !(1..=1000).contains(&h.has) { return wrong("it has from 1 to 1000 hearts.".into()) }
                 if let Some(k) = h.takes.keys().chain(&h.leaves).find(|k| no(k)) { return wrong(format!("its hearts name “{k}”, and there is no such kind.")) }
             }
+            for f in kind.feels.values() {
+                if !(0.0..=1.0).contains(&f.much) || !(0.0..=1.0).contains(&f.shakes) || !(0.0..=0.5).contains(&f.stops) { return wrong("how much it shows and shakes is from 0 to 1, and it stops for up to 0.5 seconds.".into()) }
+                if let Some(s) = f.play.as_ref().filter(|s| !self.sounds.contains_key(*s)) { return wrong(format!("there is no sound called “{s}”.")) }
+            }
             if kind.can.len() > 16 { return wrong("it can do up to 16 things.".into()) }
             for (n, c) in kind.can.iter().enumerate() {
                 if !KEYS.contains(&&*c.key) { return wrong(format!("“{}” is not a key that can be chosen. These can: {}.", c.key, KEYS.join(", "))) }
@@ -851,6 +924,16 @@ impl Pack {
                 }
             }
         }
+        for p in g.screen.iter().flatten() {
+            let wrong = |why: String| Err(format!("game.json, screen: {why}"));
+            match &p.show {
+                Shows::Bar(BarOf::Hearts(k)) if self.kind(k).is_none_or(|k| self.kinds[k].hearts.is_none()) => return wrong(format!("a bar shows the hearts of “{k}”, which has none in its kind.")),
+                Shows::Bar(BarOf::Rest(key)) | Shows::Button { key } if !self.keys().contains(&&**key) => return wrong(format!("nothing is done by “{key}”.")),
+                Shows::Bar(BarOf::Count { full, .. }) if *full < 1 => return wrong("a bar is full at 1 or more.".into()),
+                _ => {}
+            }
+        }
+        if g.screen.as_ref().is_some_and(|s| s.len() > 24) { return Err("game.json: there are up to 24 pieces on the screen.".into()) }
         if let Some(t) = self.stands().find(|t| t.id.starts_with(crate::feats::MADE)) { return Err(format!("{}squares: “{}” begins with “{}”, which is for what is made while playing.", self.folder(), t.id, crate::feats::MADE)) }
         let mut races = 0;
         let mut seen = std::collections::BTreeSet::new();

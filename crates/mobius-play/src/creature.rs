@@ -24,7 +24,7 @@ const OVER: f64 = 0.28;
 
 /// How far along its steps it is, and how far up it is now, in its own size.
 #[derive(Component, Default)]
-pub struct Gait { along: f32, pub up: f32, pub lean: f32 }
+pub struct Gait { along: f32, pub up: f32, pub lean: f32, /** Pressed together by a hit, for a moment. */ pub struck: f32 }
 #[derive(Component)]
 struct Mark { over: Entity, left: f32 }
 /// What one says, over its head.
@@ -76,6 +76,7 @@ fn gait(mut commands: Commands, time: Res<Time>, building: Res<Building>, playin
         let (up, lean) = (g.along.sin().abs() * 0.10 * much * tall as f32, (g.along).cos() * 0.09 * much);
         g.up += (up - g.up) * ease;
         g.lean += (lean - g.lean) * ease;
+        g.struck *= (-time.delta_secs() * 9.0).exp();
     }
 }
 

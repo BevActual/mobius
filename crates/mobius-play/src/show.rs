@@ -48,7 +48,7 @@ pub struct Renew;
 #[derive(Component)]
 struct Bulb(look::Bulb);
 #[derive(Component)]
-struct Lamp { power: f32, on: f32, spin: Option<f32> }
+struct Lamp { power: f32, on: f32, spin: Option<f32>, always: bool }
 /// Drawn from its kind's shapes, so it can be let go with its thing.
 #[derive(Component)]
 pub struct Shown;
@@ -83,6 +83,7 @@ fn steps(world: &mut World) {
     }
     let passed = world.resource::<Time<Real>>().delta_secs_f64();
     let passed = if world.resource::<crate::Asked>().film.is_some() { world.resource::<Time>().delta_secs_f64() } else { passed };
+    let passed = world.resource_mut::<crate::feel::Stops>().less(passed);
     // After a long wait (the window was put away) it goes on from where it was rather than catching up.
     let mut left = (world.resource::<Between>().left + passed).min(DT * 6.0);
     let mut took = StepTime::default();
@@ -134,11 +135,11 @@ fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut
                 let (at, power) = (gl(Vec3::new(lamp.at[0] as f32, lamp.at[1] as f32, lamp.at[2] as f32)), lamp.power as f32 * 683.0);
                 let hue = colour(&lamp.colour);
                 match lamp.beam {
-                    None => { on.spawn((PointLight { color: hue, intensity: 0.0, range: lamp.far as f32, radius: 0.12, shadow_maps_enabled: false, ..default() }, Transform::from_translation(at), Lamp { power, on: 0.0, spin: None })); }
+                    None => { on.spawn((PointLight { color: hue, intensity: 0.0, range: lamp.far as f32, radius: 0.12, shadow_maps_enabled: false, ..default() }, Transform::from_translation(at), Lamp { power, on: 0.0, spin: None, always: lamp.always })); }
                     Some(turns) => {
                         let beam = meshes.add(beam(lamp.far as f32 * 0.8));
                         let air = materials.add(StandardMaterial { base_color: hue.with_alpha(0.5), unlit: true, alpha_mode: AlphaMode::Add, cull_mode: None, fog_enabled: false, ..default() });
-                        on.spawn((Transform::from_translation(at), Visibility::Hidden, Lamp { power, on: 0.0, spin: Some(turns as f32) })).with_children(|both| {
+                        on.spawn((Transform::from_translation(at), Visibility::Hidden, Lamp { power, on: 0.0, spin: Some(turns as f32), always: lamp.always })).with_children(|both| {
                             for side in [0.0, std::f32::consts::PI] {
                                 both.spawn((SpotLight { color: hue, intensity: power, range: lamp.far as f32, radius: 0.2, outer_angle: 0.16, inner_angle: 0.06, shadow_maps_enabled: false, ..default() }, Transform::from_rotation(Quat::from_rotation_y(side) * Quat::from_rotation_x(-0.07)), Visibility::Inherited))
                                     .with_child((Mesh3d(beam.clone()), MeshMaterial3d(air.clone()), NotShadowCaster, NotShadowReceiver));
@@ -193,7 +194,7 @@ fn lamps(time: Res<Time>, lit: Query<Has<Lit>>, mut bulbs: Query<(&Bulb, &ChildO
         if material.0 != *want { material.0 = want.clone() }
     }
     for (mut lamp, on, mut at, point, seen) in &mut lamps {
-        let want = f32::from(u8::from(lit.get(on.parent()).unwrap_or(false)));
+        let want = f32::from(u8::from(lamp.always || lit.get(on.parent()).unwrap_or(false)));
         if lamp.on == want && (want == 0.0 || lamp.spin.is_none()) { continue }
         lamp.on += (want - lamp.on).clamp(-time.delta_secs() * 3.0, time.delta_secs() * 3.0);
         // A little over, then settling, as a flame catches.
@@ -214,7 +215,7 @@ fn stand(mut origin: ResMut<Origin>, part: Res<Between>, building: Res<Building>
     let (origin, part) = (*origin, part.part);
     moving.par_iter_mut().for_each(|(place, was, mut t, size, gait)| {
         let mut now = placed(&between(&was.0, place, part), origin).with_scale(Vec3::splat(size.map_or(1.0, |s| s.0 as f32)));
-        if let Some(g) = gait { now.translation.y += g.up; now.rotation *= Quat::from_rotation_x(g.lean) }
+        if let Some(g) = gait { now.translation.y += g.up; now.rotation *= Quat::from_rotation_x(g.lean); if g.struck > 0.005 { now.scale *= Vec3::new(1.0 + g.struck * 0.3, 1.0 - g.struck * 0.4, 1.0 + g.struck * 0.3) } }
         if *t != now { *t = now }
     });
 }

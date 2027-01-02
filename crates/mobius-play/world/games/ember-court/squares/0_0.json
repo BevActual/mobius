@@ -1,0 +1,9 @@
+{"version":1,"things":[
+ {"id":"court-1","kind":"court","at":[0,0,0],"turn":[0,0,0]},
+ {"id":"gate-2","kind":"gate","at":[10.1,0,0],"turn":[0,0,180]},
+ {"id":"gate-3","kind":"gate","at":[0,10.1,0],"turn":[0,0,270]},
+ {"id":"pillar-6","kind":"pillar","at":[4.667,4.667,0],"turn":[0,0,45]},
+ {"id":"brazier-10","kind":"brazier","at":[8.519,3.973,0],"turn":[0,0,0]},
+ {"id":"brazier-11","kind":"brazier","at":[3.973,8.519,0],"turn":[0,0,0]},
+ {"id":"slime-19","kind":"slime","at":[4.2,3.6,0.05],"turn":[0,0,210]}
+]}

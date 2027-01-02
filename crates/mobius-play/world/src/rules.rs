@@ -2,7 +2,7 @@
 //! steps, and `run` does the steps. A step can reach the game and nothing else: no files, no network, no clock but the
 //! game's. Scripts will become the same steps, so a game can start in words and go on in code.
 use crate::code::{Running, Script, Stopped, Word};
-use crate::files::{Do, Pack, Rule, When};
+use crate::files::{BarOf, Do, Pack, Rule, Shows, When};
 use crate::physics::{Physics, Pose, Solid};
 use crate::player::{self, Player};
 use crate::minds::{self, Mind};
@@ -42,6 +42,13 @@ pub struct Todo { pub when: If, pub only: Option<If>, pub acts: Vec<Act> }
 pub fn compile(pack: &Pack) -> Result<Steps, String> {
     let mut steps = Steps::default();
     let slot = |counts: &mut Vec<String>, name: &str| counts.iter().position(|c| c == name).unwrap_or_else(|| { counts.push(name.to_owned()); counts.len() - 1 });
+    // What the screen counts is counted, even when no rule does yet.
+    for p in pack.game.screen.iter().flatten() {
+        match &p.show {
+            Shows::Number(what) | Shows::Bar(BarOf::Count { what, .. }) => { slot(&mut steps.counts, what); }
+            _ => {}
+        }
+    }
     for (n, rule) in pack.rules.iter().enumerate() {
         let wrong = |why: String| format!("rules.json, rule {}: {why}", n + 1);
         let kind = |name: &str| pack.kind(name).ok_or_else(|| wrong(format!("there is no kind called “{name}”.")));

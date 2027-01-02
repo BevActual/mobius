@@ -168,6 +168,26 @@ fn a_game_of_waves_is_played_and_won_by_itself() {
 }
 
 #[test]
+fn ember_court_is_won_and_what_it_shows_is_read() {
+    use play_world::files::{BarOf, Effect, Moment, Shows};
+    let held = play_world::starts::start("ember-court").expect("Ember Court");
+    let p = pack(&held);
+    assert!(matches!(p.game.screen.as_ref().map(|s| &s[2].show), Some(Shows::Bar(BarOf::Hearts(k))) if k == "slime-big"));
+    assert_eq!(p.kinds[p.kind("brazier").expect("a kind")].feels[&Moment::Always].show, Effect::Fire);
+    let report = trial::play(p, 180.0).expect("it plays");
+    assert!(report.won, "{report:?}");
+    // What the screen shows has to be there.
+    for (show, says) in [(r#"{"bar":{"hearts":"coin"}}"#, "has none in its kind"), (r#"{"button":{"key":"x"}}"#, "nothing is done by “x”"), (r#"{"bar":{"count":{"what":"coins","full":0}}}"#, "1 or more")] {
+        let mut held = held.clone();
+        let mut game: serde_json::Value = serde_json::from_slice(&held.0["game.json"]).expect("json");
+        game["screen"] = serde_json::from_str(&format!(r#"[{{"show":{show}}}]"#)).expect("json");
+        held.0.insert("game.json".into(), game.to_string().into_bytes());
+        let why = Pack::read(&held).expect_err("it is wrong");
+        assert!(why.contains(says), "{why}");
+    }
+}
+
+#[test]
 fn what_cannot_be_is_named() {
     for (slimes, can, rules, says) in [
         (slime(STILL, r#"{"has":0}"#), CAN, "", "from 1 to 1000 hearts"),

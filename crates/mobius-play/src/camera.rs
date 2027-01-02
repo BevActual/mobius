@@ -40,7 +40,7 @@ pub struct Eye { /// Which way it looks along the ground, in radians to the left
     /// What the win lit, to look at then, and since when.
     shown: Option<(Vector, f32)>,
     /// How long it still shakes.
-    shakes: f32 }
+    pub shakes: f32 }
 
 pub fn plugin(app: &mut App) {
     app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
@@ -94,7 +94,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: way(game, game.facing.to_radians()) as f32, down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None, shakes: 0.0 }); }
     let far = seen(&game.sky, Vec3::new(0.6, 0.0, 0.8));
     let mut camera = commands.spawn((
-        Sees, Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
+        Sees, SpatialListener::new(0.4), Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
         Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: if game.flat.is_some() { 5000.0 } else { (game.reach as f32 * 2.0).max(500.0) }, ..default() }),
         Skybox { image: Some(sky.0.clone()), brightness: BRIGHT * 1.7, ..default() },
         GeneratedEnvironmentMapLight { environment_map: sky.0.clone(), intensity: BRIGHT * game.sky.strength as f32, ..default() },
@@ -117,6 +117,9 @@ fn turn(mut eye: ResMut<Eye>, windows: Query<&Window, With<PrimaryWindow>>, time
     let view = playing.0.game.camera.view;
     if matches!(view, View::Above | View::Side) { return }
     let eyes = view == View::Eyes;
+    // What a key of the game's own does comes before looking round with it.
+    let own = playing.0.keys();
+    let takes = |key: &str| own.contains(&key);
     let mut by = Vec2::ZERO;
     if eyes && cursors.iter().next().is_some_and(held) {
         by += moved.delta * 0.0025;
@@ -127,9 +130,9 @@ fn turn(mut eye: ResMut<Eye>, windows: Query<&Window, With<PrimaryWindow>>, time
             by.x += far * far.abs() * time.delta_secs() * 2.6;
         }
     }
-    else if mouse.any_pressed([MouseButton::Left, MouseButton::Right]) { by += moved.delta * 0.005 }
+    else if (mouse.pressed(MouseButton::Left) && !takes("left click")) || (mouse.pressed(MouseButton::Right) && !takes("right click")) || mouse.pressed(MouseButton::Middle) { by += moved.delta * 0.005 }
     for pad in &pads { let s = pad.right_stick(); if s.length() > 0.15 { by += Vec2::new(s.x, -s.y) * time.delta_secs() * 2.8 } }
-    by.x += (f32::from(u8::from(keys.pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.pressed(KeyCode::KeyQ)))) * time.delta_secs() * 2.2;
+    by.x += (f32::from(u8::from(keys.pressed(KeyCode::KeyE) && !takes("e"))) - f32::from(u8::from(keys.pressed(KeyCode::KeyQ) && !takes("q")))) * time.delta_secs() * 2.2;
     eye.way -= by.x;
     eye.down = if eyes { (eye.down + by.y).clamp(-1.45, 1.45) } else { (eye.down + by.y).clamp(-0.35, 1.35) };
     eye.by_hand = if by == Vec2::ZERO { eye.by_hand + time.delta_secs() } else { 0.0 };
@@ -149,7 +152,7 @@ fn follow(windows: Query<&Window, With<PrimaryWindow>>, mut eye: ResMut<Eye>, ti
         let ahead = eye.at.map_or(0.0, |a| a.y) ;
         let ahead = ahead + ((p.speed.x / playing.0.game.moves.speed.max(0.1)).clamp(-1.0, 1.0) * 1.6 - ahead) * f64::from(1.0 - (-dt * 1.6).exp());
         eye.at = Some(Vector::new(feet.x, ahead, high));
-        if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = 0.5 }
+        if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = eye.shakes.max(0.5) }
         eye.shakes = (eye.shakes - dt).max(0.0);
         let (hard, t) = (f64::from(eye.shakes * eye.shakes) * 0.9, time.elapsed_secs_f64());
         let from = over_sheet(&playing.0, Vector::new(feet.x + ahead, 0.0, high), aspect) - Vector::Y * playing.0.game.camera.back + Vector::new((t * 61.0).sin(), 0.0, (t * 53.0).sin()) * hard - origin.0;
@@ -202,7 +205,7 @@ fn follow(windows: Query<&Window, With<PrimaryWindow>>, mut eye: ResMut<Eye>, ti
     eye.back = if free < eye.back { free } else { eye.back + (free - eye.back) * ease(3.0) };
     let from = at - look * f64::from(eye.back) + if eyes { looks(f64::from(eye.way), 0.0) * (BEFORE * f64::from(1.0 - eye.won)) } else { Vector::ZERO } - origin.0;
     // Shaken, and still again in half a second.
-    if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = 0.5 }
+    if news.0.iter().any(|w| matches!(w, What::Shook)) { eye.shakes = eye.shakes.max(0.5) }
     eye.shakes = (eye.shakes - dt).max(0.0);
     let (hard, t) = (f64::from(eye.shakes * eye.shakes) * 0.9, time.elapsed_secs_f64());
     let from = from + Vector::new((t * 61.0).sin(), (t * 73.0).sin(), (t * 53.0).sin()) * hard;
