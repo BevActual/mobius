@@ -597,6 +597,9 @@ export const letFloatGo = async (app: AppHandle): Promise<void> => {
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */
 export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visible: boolean; front: boolean }>> => testHook(app, 'probe', ['windows']);
 
+/** Brings the main window back, as the tray's icon does. */
+export const bringForward = (app: AppHandle): Promise<void> => testHook(app, 'probe', ['bringForward']);
+
 /** Where the main window's inside begins on the screen, in pixels, as Windows says it. */
 export const windowAt = (app: AppHandle): Promise<{ x: number; y: number }> => testHook(app, 'probe', ['windowAt']);
 

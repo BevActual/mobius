@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { goTo, launch, mainWindowAgain, moveWindow, resizeWindow, runInPage, startFixture, views, windowAt, type Fixture, type Launched } from '../harness';
+import { bringForward, goTo, launch, mainWindowAgain, moveWindow, resizeWindow, runInPage, startFixture, views, windowAt, windowsOnScreen, type Fixture, type Launched } from '../harness';
 
 // Mobius's own window drawn by Chromium (docs/design/cef-window.md).
 test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32', 'Chromium draws the window on Windows');
@@ -132,5 +132,39 @@ test('a page with no background of its own is drawn on white, also in the dark',
     }
   } finally {
     plain.close();
+  }
+});
+
+/** Minimizes the window of `pid` as a click on its taskbar button does: Windows is told, not Mobius. False when it has no window on the screen. */
+const fromTheTaskbar = (pid: number): boolean => execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
+Add-Type -TypeDefinition @'
+using System;using System.Runtime.InteropServices;
+public static class Bar{
+ delegate bool Each(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumWindows(Each e,IntPtr l);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr h,int i);
+ [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ public static bool Press(uint of){bool done=false;EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);
+  if(p!=of||!IsWindowVisible(h)||(GetWindowLong(h,-16)&0x20000)==0)return true;done=PostMessage(h,0x112,new IntPtr(0xF020),IntPtr.Zero);return false;},IntPtr.Zero);return done;}
+}
+'@
+[Bar]::Press(${pid})`], { encoding: 'utf8' }).trim() === 'True';
+
+// From the taskbar it went to the tray one time in nine (the PC check, 2 January 2027), so more than once is asked.
+test('with Minimize to the tray, the taskbar sends the window there every time', async () => {
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0', MOBIUS_TEST_TRAY: '1' } });
+  const { shell, app, pid } = mobius;
+  const seen = async () => (await windowsOnScreen(app)).main?.visible;
+  await shell.evaluate(async () => { await window.mobius.preferences.set({ minimizeToTray: true }); });
+  for (let time = 1; time <= 4; time++) {
+    await expect.poll(seen).toBe(true);
+    expect(fromTheTaskbar(pid!), `a window to press, time ${time}`).toBe(true);
+    await expect.poll(seen, { message: `hidden, time ${time}` }).toBe(false);
+    // And it stays away: Windows showed it again a moment later.
+    await new Promise((done) => setTimeout(done, 700));
+    expect(await seen(), `still hidden, time ${time}`).toBe(false);
+    await bringForward(app);
   }
 });

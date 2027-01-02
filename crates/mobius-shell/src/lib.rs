@@ -1071,6 +1071,11 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = probe_window.set_position(native::PhysicalPosition::new(at("x"), at("y")));
                 serde_json::Value::Null
             }
+            // As the tray's icon brings it back.
+            "bringForward" => {
+                probe_window.bring_forward();
+                serde_json::Value::Null
+            }
             "setSize" => {
                 let (w, h) = (arg["width"].as_f64().unwrap_or(1000.0), arg["height"].as_f64().unwrap_or(700.0));
                 let _ = probe_window.set_size(LogicalSize::new(w, h));
