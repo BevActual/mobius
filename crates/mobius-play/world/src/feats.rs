@@ -285,7 +285,7 @@ fn carry(world: &mut World, _: Entity, at: &Place, p: &mut Player) {
         return;
     }
     let ahead = at.at + Vector::new(libm::cos(p.facing), libm::sin(p.facing), 0.0) * 0.7;
-    let near = world.query_filtered::<(Entity, &Thing, &Place), (With<Falls>, Without<crate::drive::Car>)>().iter(world).filter(|(_, _, o)| flat(o.at - ahead) < REACH && (o.at.z - at.at.z).abs() < REACH).min_by(|a, b| a.2.at.distance(ahead).total_cmp(&b.2.at.distance(ahead))).map(|(e, t, _)| (e, t.id.clone()));
+    let near = world.query_filtered::<(Entity, &Thing, &Place), (With<Falls>, Without<crate::drive::Car>, Without<crate::held::Hung>)>().iter(world).filter(|(_, _, o)| flat(o.at - ahead) < REACH && (o.at.z - at.at.z).abs() < REACH).min_by(|a, b| a.2.at.distance(ahead).total_cmp(&b.2.at.distance(ahead))).map(|(e, t, _)| (e, t.id.clone()));
     let Some((e, id)) = near else { return };
     let Some(Solid(body)) = world.get::<Solid>(e).copied() else { return };
     let physics = &mut world.resource_mut::<Physics>().0;

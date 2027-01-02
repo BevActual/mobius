@@ -1,15 +1,15 @@
 //! The things in a game: each is a number with parts (its place, its kind, its body), kept so that thousands alike are
 //! worked through together. `begin` puts a game in a world, and `step` is everything that happens in a sixtieth of a second.
-use crate::files::{Does, Pack, Stands, turned};
+use crate::files::{Does, Holds, Pack, Stands, turned};
 use crate::physics::{self, Falls, Physics, Pose, Rotation, Solid, Travelling, Vector};
 use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::minds::{self, Mind};
 use crate::drive::{self, Car, Roads};
-use crate::{DT, doors, feats, flat, files, race, shapes, squares};
+use crate::{DT, doors, feats, flat, files, held, race, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
-use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
+use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, InteractionGroups, MassProperties, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -77,7 +77,7 @@ pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let mut schedule = Schedule::new(Step);
     // One after another, in this order, every time: the order is part of what a game is.
     schedule.set_executor(SingleThreadedExecutor::new());
-    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, leave, tick).chain());
+    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, held::hold, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, leave, tick).chain());
     world.add_schedule(schedule);
     start_level(world);
     Ok(())
@@ -149,7 +149,9 @@ pub(crate) fn enter(world: &mut World) {
         if let Some(k) = pack.kind(&t.kind) { *known.all.entry(k).or_default() += 1 }
     }
     world.insert_resource(known);
-    world.insert_resource(Physics::default());
+    let mut physics = Physics::default();
+    world.insert_resource(held::Peg::put(&mut physics));
+    world.insert_resource(physics);
     world.insert_resource(Shapes::default());
     world.insert_resource(minds::Ways::default());
     world.insert_resource(Clock::default());
@@ -309,9 +311,12 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     if changed.gone || doors::is_left(world, &id) { return None }
     let place = changed.place.unwrap_or(Place { at: Vector::from(stands.at), turn: turned(stands.turn) });
     let drives = (race::itself(&pack, k) || doors::opens(&pack, k)) && stands.travels.is_none() && kind.mind.is_none();
-    let falls = !drives && kind.body.does == Does::Falls && stands.travels.is_none() && kind.mind.is_none();
+    let hung = (!drives).then(|| held::Hung::new(&pack, stands)).flatten();
+    let falls = !drives && (kind.body.does == Does::Falls || hung.is_some()) && stands.travels.is_none() && kind.mind.is_none();
     let mut e = world.spawn((place, Size(stands.size), Thing { id, kind: k }));
     if falls { e.insert((Falls, Was(place))); }
+    let (held, turns, goes) = (hung.is_some(), hung.as_ref().is_some_and(|h| h.by.by == Holds::Hinge), hung.as_ref().is_some_and(|h| h.by.spins.is_some() || h.by.swings.is_some()));
+    if let Some(h) = hung { e.insert(h); }
     let travelling = stands.travels.map(|t| Travelling { from: place.at, by: Vector::from(t.by), seconds: t.seconds });
     if let Some(t) = travelling { e.insert((t, Was(place))); }
     if let Some(mind) = &kind.mind { e.insert((Mind::new(mind, kind, stands, place, pack.game.flat.is_some()), Was(place))); }
@@ -326,7 +331,7 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     }
     // One that moves by itself can always be met.
     let near = kind.body.near.or((kind.body.does == Does::Nothing && kind.mind.is_some()).then_some(0.8));
-    if kind.body.does == Does::Nothing && near.is_none() { return Some(e) }
+    if kind.body.does == Does::Nothing && near.is_none() && !held { return Some(e) }
 
     let shaped = (!stands.ground.is_empty()).then(|| {
         let g = crate::ground::Ground::of(kind, &stands.ground);
@@ -341,10 +346,14 @@ pub fn stand(world: &mut World, stands: &Stands) -> Option<Entity> {
     let mut physics = world.resource_mut::<Physics>();
     let body = if falls { RigidBodyBuilder::dynamic().ccd_enabled(true).angular_damping(0.3).linear_damping(0.05).enabled_translations(true, !on_sheet, true).enabled_rotations(!on_sheet, true, !on_sheet) } else if travelling.is_some() || kind.mind.is_some() { RigidBodyBuilder::kinematic_position_based() } else { RigidBodyBuilder::fixed() };
     let body_stays = !falls && travelling.is_none() && kind.mind.is_none();
-    let handle = physics.0.insert_body(body.pose(pose));
-    let kg = kind.body.kg.unwrap_or(10.0).clamp(1e-3, 1e9) * stands.size.powi(3) / parts.len().max(1) as f64;
+    let all = kind.body.kg.unwrap_or(10.0).clamp(1e-3, 1e9) * stands.size.powi(3);
+    // What nothing touches still has a weight when it hangs.
+    let body = if held && parts.is_empty() { body.additional_mass_properties(MassProperties::from_ball(all / 4.0, 0.5)) } else { body };
+    let handle = physics.0.insert_body(body.can_sleep(!goes).pose(pose));
+    let kg = all / parts.len().max(1) as f64;
+    let groups = if turns { held::hinged() } else if body_stays { held::still() } else { InteractionGroups::all() };
     for (at, shape) in parts.iter() {
-        let made = ColliderBuilder::new(shape.clone()).position(*at).user_data(tag).friction(kind.body.grip.unwrap_or(0.7).clamp(0.0, 2.0)).restitution(kind.body.bounce.unwrap_or(0.1).clamp(0.0, 1.0)).restitution_combine_rule(CoefficientCombineRule::Max);
+        let made = ColliderBuilder::new(shape.clone()).position(*at).user_data(tag).collision_groups(groups).friction(kind.body.grip.unwrap_or(0.7).clamp(0.0, 2.0)).restitution(kind.body.bounce.unwrap_or(0.1).clamp(0.0, 1.0)).restitution_combine_rule(CoefficientCombineRule::Max);
         physics.0.insert_collider(if falls { made.mass(kg) } else { made }, Some(handle));
     }
     if let Some(near) = near { physics.0.insert_collider(ColliderBuilder::ball(near.clamp(0.01, 1e3) * stands.size).sensor(true).user_data(tag), Some(handle)); }
