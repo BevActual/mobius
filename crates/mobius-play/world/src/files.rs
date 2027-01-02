@@ -303,10 +303,13 @@ pub struct Health {
     pub then: Ends,
     #[serde(default)]
     pub leaves: Option<String>,
+    #[serde(default = "a_while")]
+    pub lies: f64,
 }
+fn a_while() -> f64 { 6.0 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Ends { #[default] Bursts, Vanishes, /** Only what the rules say. */ Stays }
+pub enum Ends { #[default] Bursts, Vanishes, /** Falls over limp, and lies there for `lies` seconds. */ GoesLimp, /** Only what the rules say. */ Stays }
 /// Something one can do by pressing a key, and how long it rests before it can be done again, in seconds.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -958,6 +961,7 @@ impl Pack {
             let wrong = |why: String| Err(format!("kinds/{name}.json: {why}"));
             let no = |k: &String| self.kind(k).is_none();
             if let Some(h) = &kind.hearts {
+                if !(0.5..=600.0).contains(&h.lies) { return wrong("who goes limp lies there from 0.5 to 600 seconds.".into()) }
                 if !(1..=1000).contains(&h.has) { return wrong("it has from 1 to 1000 hearts.".into()) }
                 if let Some(k) = h.takes.keys().chain(&h.leaves).find(|k| no(k)) { return wrong(format!("its hearts name “{k}”, and there is no such kind.")) }
             }

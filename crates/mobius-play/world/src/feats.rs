@@ -121,6 +121,11 @@ pub fn ends(world: &mut World) {
         let Some(h) = &pack.kinds[kind].hearts else { continue };
         if let Some(k) = h.leaves.as_ref().and_then(|l| pack.kind(l)) { make(world, k, at.at, 0.0); }
         if h.then == Ends::Stays { continue }
+        if h.then == Ends::GoesLimp {
+            crate::fallen::fall(world, e, h.lies);
+            gone(world, &id, None);
+            continue;
+        }
         tell(world, What::Ended { what: id.clone(), kind, at: at.at, bursts: h.then == Ends::Bursts });
         gone(world, &id, Some(e));
     }
@@ -249,7 +254,7 @@ pub fn fly(world: &mut World) {
             (flat(near - *mid) < wide + 0.18 && (near.z - mid.z).abs() < tall * 0.5 + 0.18).then_some((t, *o, near))
         }).min_by(|a, b| a.0.total_cmp(&b.0));
         let physics = &mut world.resource_mut::<Physics>().0;
-        let mut filter = QueryFilter::default().exclude_sensors();
+        let mut filter = QueryFilter::default().exclude_sensors().groups(crate::held::stands());
         if let Some(you) = you { filter = filter.exclude_rigid_body(you) }
         let wall = physics.query_pipeline_with_filter(filter).cast_ray(&Ray::new(at, by), 1.0, true);
         let first = met.filter(|m| wall.is_none_or(|(_, t)| m.0 <= t + 0.3));

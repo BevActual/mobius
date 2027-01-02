@@ -14,6 +14,12 @@ const LOOSE: Group = Group::GROUP_32;
 pub(crate) fn still() -> InteractionGroups { InteractionGroups::new(Group::ALL & !LOOSE, Group::ALL, InteractionTestMode::And) }
 pub(crate) fn hinged() -> InteractionGroups { InteractionGroups::new(Group::ALL, LOOSE, InteractionTestMode::And) }
 
+/// Who lies there limp stops nobody.
+const LIMP: Group = Group::GROUP_31;
+pub(crate) fn limp() -> InteractionGroups { InteractionGroups::new(LIMP, Group::ALL, InteractionTestMode::And) }
+/// To look for what does stop somebody.
+pub(crate) fn stands() -> InteractionGroups { InteractionGroups::new(Group::ALL, Group::ALL & !LIMP, InteractionTestMode::And) }
+
 /// It is held. `joint` is there while the thing that holds it is.
 #[derive(Component, Clone)]
 pub struct Hung {

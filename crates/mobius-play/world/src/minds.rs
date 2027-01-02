@@ -106,6 +106,7 @@ impl Mind {
     pub fn scare(&mut self) { self.now(Doing::Acts); (self.scared, self.blind) = (SCARED, 0.0) }
     /// Something hit it from somewhere: it gives way, and knows that you are there.
     pub fn push(&mut self, by: Vector) { self.pushed = by; if matches!(self.doing, Doing::Alone | Doing::GoesHome | Doing::Looks) { self.now(Doing::Acts) } }
+    pub(crate) fn pushed(&self) -> Vector { self.pushed }
     fn now(&mut self, doing: Doing) { (self.doing, self.since, self.hidden, self.thinks) = (doing, 0.0, 0.0, 0); self.way.clear() }
     fn shape(&self) -> Capsule { Capsule::new(Vector::Z * self.wide, Vector::Z * (self.tall - self.wide).max(self.wide + 0.01), self.wide) }
 }
@@ -340,7 +341,7 @@ pub fn go(world: &mut World) {
 
             // It moves as the player does: kept out of walls, up steps, and down to the ground.
             m.up = if m.grounded { 0.0 } else { (m.up - GRAVITY * 2.0 * DT).max(-20.0) };
-            let mut filter = QueryFilter::default().exclude_sensors();
+            let mut filter = QueryFilter::default().exclude_sensors().groups(crate::held::stands());
             if let Some(s) = solid { filter = filter.exclude_rigid_body(s.0) }
             let from = place.at + if m.grounded { Vector::Z * 0.002 } else { Vector::ZERO };
             let control = KinematicCharacterController {

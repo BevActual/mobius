@@ -6,7 +6,7 @@ use crate::player::{self, Keys, Player};
 use crate::rules::{self, Happened, Score, Steps, Touching};
 use crate::minds::{self, Mind};
 use crate::drive::{self, Car, Roads};
-use crate::{DT, doors, feats, flat, files, held, race, shapes, squares};
+use crate::{DT, doors, fallen, feats, flat, files, held, race, shapes, squares};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ScheduleLabel, SingleThreadedExecutor};
 use rapier3d_f64::prelude::{ColliderBuilder, CoefficientCombineRule, InteractionGroups, MassProperties, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
@@ -77,7 +77,7 @@ pub fn begin(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let mut schedule = Schedule::new(Step);
     // One after another, in this order, every time: the order is part of what a game is.
     schedule.set_executor(SingleThreadedExecutor::new());
-    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, held::hold, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, leave, tick).chain());
+    schedule.add_systems((physics::remember, physics::travel, minds::go, doors::go, feats::go, player::go, drive::go, minds::fly, feats::fly, held::hold, physics::fall, drive::went, squares::near, race::run, rules::touch, rules::run, feats::ends, fallen::lie, leave, tick).chain());
     world.add_schedule(schedule);
     start_level(world);
     Ok(())
@@ -143,6 +143,7 @@ pub(crate) fn lay(world: &mut World, pack: Arc<Pack>) {
 pub(crate) fn enter(world: &mut World) {
     let old: Vec<Entity> = world.query_filtered::<Entity, Or<(With<Thing>, With<Player>)>>().iter(world).collect();
     for e in old { world.despawn(e); }
+    fallen::clear(world);
     let Playing(pack) = world.resource::<Playing>().clone();
     let mut known = Known::default();
     for t in pack.squares.values().flatten() {

@@ -193,7 +193,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, roads: Res<Roads>, race: Res<Race>
         let on = car.road.filter(|(r, i)| roads.0.get(*r).is_some_and(|t| t.aside(pose.translation, *i).abs() < t.wide / 2.0 + 0.2)).and_then(|(r, _)| roads.0.get(r)).map(|t| t.of.holds());
         let ground = on.unwrap_or(OFF);
 
-        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors();
+        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().groups(crate::held::stands());
         let query = physics.0.query_pipeline_with_filter(filter);
         let (mut pushes, mut stands, mut gone) = (Vec::with_capacity(b.wheels.len()), 0usize, 0.0f64);
         let spring = b.kg * GRAVITY / n / GIVES;

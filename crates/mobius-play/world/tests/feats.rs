@@ -203,3 +203,24 @@ fn what_cannot_be_is_named() {
         assert!(why.contains(says), "{why}");
     }
 }
+
+#[test]
+fn who_goes_limp_falls_over_and_is_no_thing_any_more() {
+    let rules = r#"{"when":{"runs_out":"slime"},"do":[{"count":"slimes"}]}"#;
+    let mut w = world(&files(&slime(STILL, r#"{"has":1,"then":"goes_limp","lies":2.5,"leaves":"coin"}"#), S, rules));
+    w.insert_resource(back::Past::default());
+    run(&mut w, 0.1, press(CLICK, Some([16.0, 12.0, 0.5])));
+    run(&mut w, 1.2, Keys::default());
+    let lies = |w: &mut World| w.query::<(&play_world::fallen::Fallen, &Place)>().iter(w).map(|(_, p)| *p).collect::<Vec<_>>();
+    let there = lies(&mut w);
+    assert!(there.len() == 1 && at(&mut w, "s").is_none() && w.resource::<Score>().0 == [1] && kinds(&mut w, "coin") == 1);
+    assert!(there[0].at.x > 16.3 && (there[0].turn * Vector::Z).z < 0.7, "pushed away and over: {:?}", there[0]);
+    // One walks through it.
+    run(&mut w, 0.9, Keys { go: [1.0, 0.0], ..Keys::default() });
+    assert!(me(&mut w).x > 15.5, "{}", me(&mut w));
+    let last = run(&mut w, 1.0, Keys::default());
+    assert!(lies(&mut w).is_empty() && last.iter().any(|h| matches!(h, What::Ended { bursts: false, .. })));
+    assert!(back::show(&mut w, 3));
+    back::go_on(&mut w, false);
+    assert!(at(&mut w, "s").is_some() && lies(&mut w).is_empty());
+}

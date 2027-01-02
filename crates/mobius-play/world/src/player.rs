@@ -159,7 +159,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let world = &mut physics.0;
         let (feet, down) = (place.at.z, on_sheet && keys.drive[1] < -0.5);
         let solid_now = move |_: ColliderHandle, c: &Collider| !flat::lets(c.user_data, c.compute_aabb().maxs.z, feet, down);
-        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().predicate(&solid_now);
+        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().groups(crate::held::stands()).predicate(&solid_now);
         // What it stands on may travel, and takes it along.
         let mut carried = Vector::ZERO;
         let mut firm = false;
