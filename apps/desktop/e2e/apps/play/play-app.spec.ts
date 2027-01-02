@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { LOCAL, barShare, barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
+import { lineFile, type Voice } from '../../../src/apps/play/play-voices';
 
 /**
  * The Play app over a stand-in for the engine's page: it takes the same messages (crates/mobius-play/src/live.rs) and
@@ -827,6 +828,41 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect(mode('Play')).toBeChecked();
   await expect(asked().last()).toHaveText('{"do":"near","id":"shade-1"}');
   await expect(asked().filter({ hasText: '{"do":"build","on":false}' }).last()).toBeAttached();
+});
+
+test('somebody is given a voice, and each of their lines is said once and kept in the game', async () => {
+  await openTrail();
+  // Mobius's voice is several hundred megabytes that a test's computer has not: a short sound takes its place.
+  const sound = fs.readFileSync(path.join(import.meta.dirname, '../../../../../crates/mobius-audio/game-sounds/button.ogg')).toString('base64');
+  const names = (words: string, voices: Voice[]) => voices.map((v) => [JSON.stringify([words, v]), lineFile(v, words)]);
+  const likeA: Voice = { of: 'hank', like: 'ghost' }, files = names('Who goes there?', [{ of: 'hank' }, likeA]);
+  await shell().locator('body').evaluate((_, { sound, files }) => {
+    const play = window.mobius.play!, known = new Map(files as [string, string][]);
+    play.voiceReady = () => Promise.resolve({ ok: true, ready: true });
+    play.voice = (words, voice) => { const file = known.get(JSON.stringify([words, voice])); return Promise.resolve(file ? { ok: true, file, base64: sound } : { ok: false, message: `${words} ${JSON.stringify(voice)}` } as never); };
+  }, { sound, files });
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Trail' }).click();
+  await shell().getByRole('menuitem', { name: /^In this game/ }).click();
+  await list().getByRole('region', { name: 'Who lives here' }).getByRole('button', { name: /^Shades/ }).click();
+  const pick = async (words: RegExp | string, to: string | RegExp) => { await inspector().getByRole('button', { name: words }).click(); await shell().getByRole('menuitemradio', { name: to }).click(); };
+  await pick(/^When it sees you/, /^Talks/);
+  const line = inspector().getByRole('textbox', { name: 'It says' });
+  await line.fill('Who goes there?');
+  await line.press('Enter');
+  const voice = inspector().getByRole('group', { name: 'Voice' }), kind = () => trail<{ voice?: Voice }>('kinds/shade.json').voice, kept = () => { try { return filesIn(path.join(folder(), 'Lantern Trail files', 'voices')); } catch { return []; } };
+  await expect(voice).toContainText('It speaks with no voice');
+  await voice.getByRole('button', { name: /^Voice/ }).click();
+  await shell().getByRole('menuitemradio', { name: /^Hank/ }).click();
+  await expect.poll(kind).toEqual({ of: 'hank' });
+  await voice.getByRole('button', { name: /^Like/ }).click();
+  await shell().getByRole('menuitemradio', { name: /ghost/ }).click();
+  await expect.poll(kind).toEqual(likeA);
+  await expect.poll(kept).toContain(lineFile(likeA, 'Who goes there?').slice(7));
+  await expect(asked().filter({ hasText: lineFile(likeA, 'Who goes there?') })).not.toHaveCount(0);
+  await voice.scrollIntoViewIfNeeded();
+  await shot('play-28-voice.png');
+  await expect(voice.getByRole('button', { name: 'Hear it' })).toBeEnabled();
 });
 
 test('where a game is seen from is chosen from small pictures of it', async () => {

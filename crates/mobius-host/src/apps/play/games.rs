@@ -230,6 +230,12 @@ mod tests {
     }
 
     #[test]
+    fn every_voice_a_game_may_have_is_one_that_mobius_speaks_with() {
+        for v in &play_world::voices::LIST.voices {
+            assert!(mobius_center::sound::voice_local::NANO_VOICES.iter().any(|n| n.id == v.id), "{}", v.id);
+        }
+    }
+    #[test]
     fn a_game_is_found_by_any_of_its_files() {
         assert_eq!(game_path("play/Games/My island.json").as_deref(), Ok("Games/My island.json"));
         assert_eq!(game_path("play/Games/My island files/kinds/lamp.json").as_deref(), Ok("Games/My island.json"));
