@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { drawAllRows } from '../../common/library/LongRows';
+import { lookAsked, lookShown, useLooks } from '../../common/work/look';
 import { afterPaint } from '../../ui/frame';
 
 /*
  * Where a list stands when it opens (docs/design/tasks.md): at the first task of a change that waits for Keep, once, and
- * after that where it was left. Kept while Mobius runs.
+ * after that where it was left, or at the change again for Look (common/work/look.ts). Kept while Mobius runs.
  */
 const places = new Map<string, number>();
 const shown = new Set<string>();
@@ -23,7 +24,7 @@ export function scrollToShow(top: number, bottom: number, room: number): number 
 
 /** `list`: the list on the page, null for anything else. `change`: names what waits for Keep in it, empty when nothing does. */
 export function useListPlace(page: RefObject<HTMLElement | null>, list: string | null, loaded: boolean, change: string): void {
-  const opening = useRef<string | null>(null);
+  const opening = useRef<string | null>(null), looks = useLooks();
   useLayoutEffect(() => {
     const el = page.current;
     if (!el || !loaded) return undefined;
@@ -40,9 +41,12 @@ export function useListPlace(page: RefObject<HTMLElement | null>, list: string |
   }, [page, list, loaded]);
   useEffect(() => {
     const el = page.current;
-    if (!el || !loaded || list === null || !change || opening.current !== list) return undefined;
+    if (!el || !loaded || list === null || !change) return undefined;
+    const file = `tasks/${list}.md`, asked = lookAsked(file);
+    if (asked) opening.current = list;
+    if (opening.current !== list) return undefined;
     const name = `${list}\n${change}`;
-    if (shown.has(name)) { opening.current = null; return undefined; }
+    if (shown.has(name) && !asked) { opening.current = null; return undefined; }
     let sized: ResizeObserver | undefined, timer = 0;
     const show = () => {
       // Opened for one of its tasks (from a search, an event): that one has the keyboard, and is what to show.
@@ -50,9 +54,10 @@ export function useListPlace(page: RefObject<HTMLElement | null>, list: string |
       if (opening.current !== list) return;
       const first = el.querySelector('.task[data-proposed]'), bar = el.querySelector('.task-change .change-float-bar');
       // A change to tasks that were there is said at the head of the list.
-      if (!first && el.querySelector('.note-review')) { shown.add(name); el.scrollTop = 0; return; }
+      if (!first && el.querySelector('.note-review')) { shown.add(name); lookShown(file); el.scrollTop = 0; return; }
       if (!first || !bar) return;
       shown.add(name);
+      lookShown(file);
       const box = el.getBoundingClientRect(), room = el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom);
       const by = scrollToShow(first.getBoundingClientRect().top - box.top, bar.getBoundingClientRect().bottom - box.top, room);
       if (by) el.scrollTop += by;
@@ -66,5 +71,5 @@ export function useListPlace(page: RefObject<HTMLElement | null>, list: string |
       timer = window.setTimeout(() => { sized?.disconnect(); if (opening.current === list) opening.current = null; }, SETTLE_MS);
     });
     return () => { cancel(); sized?.disconnect(); window.clearTimeout(timer); };
-  }, [page, list, loaded, change]);
+  }, [page, list, loaded, change, looks]);
 }
