@@ -116,6 +116,12 @@ Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/move
 come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
 CC0 1.0 Universal.
 
+## Poly Haven (Play's surfaces)
+
+The surfaces things in Play can be made of (`crates/mobius-play/surfaces/`, with each one's own name there in
+`surfaces.json`, and their small pictures in `apps/desktop/src/assets/surfaces/`) come from Poly Haven
+(https://polyhaven.com), made smaller. Dedicated to the public domain under CC0 1.0 Universal.
+
 ## A photograph (Photo's example)
 
 The photograph Photo offers to open where there is none yet (`apps/desktop/src/examples/above-the-clouds.jpg`, and its
