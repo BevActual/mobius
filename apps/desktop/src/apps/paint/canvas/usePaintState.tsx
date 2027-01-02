@@ -12,10 +12,11 @@ import { type LiquifyMode, LIQUIFY_MODES } from '../paint-liquify';
 import type { QuickShape } from '../paint-quickshape';
 import { isRepeating, keepRepeating } from '../paint-repeat';
 import { type Symmetry, SYMMETRIES, SYMMETRY_WORDS } from '../paint-symmetry';
+import { SHAPE_KINDS, type ShapeKind } from '../paint-shape';
 import { type Perspective, readPerspective, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PERSPECTIVES, withKind, type Guide } from '../paint-perspective';
 import { readyMedium } from '../paint-media';
 import type { PaintLayer } from '../usePaint';
-import { type Tool, useBrush, SYM_KEY, GRID_KEY, QUICKSHAPE_KEY, LIQUIFY_KEY, PERSP_KEY, type Lift, type TextStyle, readTextStyle, TEXT_KEY } from './parts';
+import { type Tool, useBrush, SYM_KEY, GRID_KEY, QUICKSHAPE_KEY, LIQUIFY_KEY, MARK_KEY, PERSP_KEY, type Lift, type TextStyle, readTextStyle, TEXT_KEY } from './parts';
 import type { PaintCanvasGiven } from './later';
 
 export function usePaintState(w: PaintCanvasGiven) {
@@ -36,6 +37,9 @@ export function usePaintState(w: PaintCanvasGiven) {
   const setQuick = (on: boolean) => { setQuickState(on); try { window.localStorage.setItem(QUICKSHAPE_KEY, on ? 'on' : 'off'); } catch { /* Not kept. */ } };
   const [liquifyMode, setLiquifyModeState] = useState<LiquifyMode>(() => { try { const v = window.localStorage.getItem(LIQUIFY_KEY); return LIQUIFY_MODES.some((x) => x.id === v) ? (v as LiquifyMode) : 'push'; } catch { return 'push'; } });
   const setLiquifyMode = (v: LiquifyMode) => { setLiquifyModeState(v); try { window.localStorage.setItem(LIQUIFY_KEY, v); } catch { /* Not kept. */ } };
+  // The Shape tool: which shape, and whether a box or an oval is filled; remembered between pictures.
+  const [mark, setMarkState] = useState<{ kind: ShapeKind; filled: boolean }>(() => { try { const o = JSON.parse(window.localStorage.getItem(MARK_KEY) ?? '{}') as { kind?: string; filled?: boolean }; return { kind: SHAPE_KINDS.find((x) => x.value === o.kind)?.value ?? 'arrow', filled: o.filled === true }; } catch { return { kind: 'arrow', filled: false }; } });
+  const setMark = (change: Partial<typeof mark>) => { const next = { ...mark, ...change }; setMarkState(next); try { window.localStorage.setItem(MARK_KEY, JSON.stringify(next)); } catch { /* Not kept. */ } };
   const setSymmetry = (v: Symmetry) => { setSymmetryState(v); try { window.localStorage.setItem(SYM_KEY, v); } catch { /* Not kept. */ } };
   // The picture repeats: paint goes over its edges, and copies of it show around it. Remembered for each picture.
   const [repeating, setRepeating] = useState(() => ({ name: open.name, on: isRepeating(open.name) }));
@@ -111,7 +115,7 @@ export function usePaintState(w: PaintCanvasGiven) {
   selRef.current = sel;
   const lastSel = useRef<Selection | null>(null);
   const draft = useRef<{ shape: SelectShape; points: [number, number][]; mode: SelectMode } | null>(null);
-  const grad = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; a: { x: number; y: number }; b: { x: number; y: number }; alpha: number; erase: boolean; onMask: boolean } | null>(null);
+  const grad = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; a: { x: number; y: number }; b: { x: number; y: number }; alpha: number; erase: boolean; onMask: boolean; /** A shape being dragged out, not a gradient. */ shape?: ShapeKind } | null>(null);
   // Pixels being moved or transformed, and the handle held.
   const lift = useRef<Lift | null>(null);
   const [lifting, setLifting] = useState<Placement | null>(null);
@@ -152,7 +156,7 @@ export function usePaintState(w: PaintCanvasGiven) {
     return () => ro.disconnect();
   }, []);
   return {
-    part, setPart, holdRef, open, brush, setBrush, symmetry, repeats, grid, setGrid, quick, liquifyMode, setLiquifyMode,
+    part, setPart, holdRef, open, brush, setBrush, symmetry, repeats, grid, setGrid, quick, mark, setMark, liquifyMode, setLiquifyMode,
     persp, setPerspState, setPersp, guideWords, guideRows, vpDrag, tool, setTool, view, setView, angle, angleRef,
     turnView, viewRef, host, screen, box, flat, stroke, painting, strokeSeed, holding, stopHolding, pointer, pan,
     setSpace, setAlt, shownTool, layer, size, pixelBrush, shape, setShape, tolerance, setTolerance, bucketAll,

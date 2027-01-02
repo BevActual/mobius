@@ -6,6 +6,7 @@ import { LINE_HEIGHT } from '../paint-text';
 import { modeOf, dragHandle, turnTo } from '../paint-select';
 import { healStroke } from '../paint-heal';
 import { dragShape, HOLD_SLOP, quickShape, HOLD_MS } from '../paint-quickshape';
+import { evened, isFull, SHAPE_KINDS, shapeReach } from '../paint-shape';
 import { pointsIn, guidesOf, PICK_AFTER, nearestGuide, onGuide } from '../paint-perspective';
 import { blankCanvas } from '../usePaint';
 import { HANDLE_REACH, LIQUIFY_REPEAT, SMUDGE_SPACING } from './parts';
@@ -17,7 +18,7 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
     playing, shownTool, paint, pan, viewRef, toPicture, lift, grabAt, grab, betweenDot, bending, persp, open, vpDrag,
     pick, draft, shape, wandAt, bucketAt, typingRef, commitTyping, textAt, setTyping, textStyle, brush, layer, selRef,
     usable, textDrag, redraw, beginLift, onMask, grad, cloneFrom, cloneOffset, size, liquifyMode, stroke, stamp,
-    symmetry, repeats, quick, strokeSeed, pointer, unturn, setView, setPerspState, place, hintFor, grabHint, setGrabHint,
+    symmetry, repeats, mark, quick, strokeSeed, pointer, unturn, setView, setPerspState, place, hintFor, grabHint, setGrabHint,
     fillGradient, lineTo, drawShape, holding, stopHolding, setPersp, commitLift, finishDraft, setBrush, commitOver,
     boxArea, whole, painted, cloned, linesOf,
   } = w;
@@ -94,12 +95,12 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
       return;
     }
     // On a frame the row has no drawing for, painting starts one.
-    const on = shownTool === 'brush' || shownTool === 'gradient' ? paint.layerToPaint() : layer;
+    const on = shownTool === 'brush' || shownTool === 'gradient' || shownTool === 'shape' ? paint.layerToPaint() : layer;
     if (!usable(on)) return;
     const masking = onMask && on === layer;
-    if (shownTool === 'gradient') {
+    if (shownTool === 'gradient' || shownTool === 'shape') {
       e.currentTarget.setPointerCapture(e.pointerId);
-      grad.current = { layer: on, canvas: blankCanvas(open.width, open.height), a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, alpha: brush.opacity / 100, erase: masking, onMask: masking };
+      grad.current = { layer: on, canvas: blankCanvas(open.width, open.height), a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, alpha: brush.opacity / 100, erase: masking, onMask: masking, ...(shownTool === 'shape' ? { shape: mark.kind } : {}) };
       redraw();
       return;
     }
@@ -195,7 +196,7 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
       return;
     }
     const G = grad.current;
-    if (G) { G.b = { x: p.x, y: p.y }; fillGradient(G); redraw(); return; }
+    if (G) { G.b = G.shape && e.shiftKey ? evened(G.shape, G.a, p) : { x: p.x, y: p.y }; fillGradient(G); redraw(); return; }
     const s = stroke.current;
     if (s) {
       // Every point the pen gave since the last frame, not only the last, so fast curves stay round.
@@ -252,7 +253,17 @@ export function pointerTools(w: WithMovingPieces, later: Later) {
       grad.current = null;
       if (Math.hypot(G.b.x - G.a.x, G.b.y - G.a.y) < 1) { redraw(); return; }
       setBrush({ recent: withRecent(brush.recent, brush.color) });
-      commitOver(G.layer, G.canvas, G.alpha, G.erase, selRef.current ? boxArea(selRef.current.bounds) : whole(), 'Gradient', G.onMask);
+      const label = G.shape ? SHAPE_KINDS.find((k) => k.value === G.shape)!.label : 'Gradient';
+      // On a photo, a screenshot or the paper a shape gets a layer of its own, to move or take away; the next ones join it.
+      if (G.shape && !G.onMask && !G.layer.cel && isFull(G.layer.canvas)) {
+        const over = blankCanvas(open.width, open.height), og = over.getContext('2d')!;
+        og.globalAlpha = G.alpha; og.drawImage(G.canvas, 0, 0);
+        if (!paint.addLayerFrom(over, 'Shapes', label, undefined, true)) redraw();
+        return;
+      }
+      const reach = shapeReach(size);
+      const area = selRef.current ? boxArea(selRef.current.bounds) : G.shape && !repeats ? { x0: Math.min(G.a.x, G.b.x) - reach, y0: Math.min(G.a.y, G.b.y) - reach, x1: Math.max(G.a.x, G.b.x) + reach, y1: Math.max(G.a.y, G.b.y) + reach } : whole();
+      commitOver(G.layer, G.canvas, G.alpha, G.erase, area, label, G.onMask);
       return;
     }
     const s = stroke.current;

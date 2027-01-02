@@ -130,6 +130,7 @@
  "notifications.spec.ts": 33,
  "opens-to-desk.spec.ts": 13,
  "page-scripts.spec.ts": 36,
+ "paint-shapes.spec.ts": 15,
  "paint.spec.ts": 219,
  "passwords-app.spec.ts": 61,
  "pdf-app.spec.ts": 47,

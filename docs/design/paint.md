@@ -63,11 +63,15 @@ The picture is the window. What is needed to paint lies over it on glass, and no
   than half as large again (`fillZoom`). Otherwise, and with **Ctrl+0**, the whole of it stands clear of the tools.
   **Fill the window**, under the picture's name, puts it back. The bar takes white words on dark glass only while the
   picture is behind all of it.
-- **The tools** (`PaintHand.tsx`) are an upright capsule at the left: brush, eraser, smudge, retouch, fill, text, select,
-  move. Kinds of one thing share a place, which shows the kind used last.
+- **The tools** (`PaintHand.tsx`) are an upright capsule at the left: brush, eraser, smudge, retouch, fill, text, shape,
+  select, move. Kinds of one thing share a place, which shows the kind used last.
 - **The brush** is the capsule under them: size, strength, eyedropper, color. Its sliders stay in their place when the
   tool in hand has no use for them, so nothing moves under the hand. A press on the brush takes it up; a press on it in
   hand shows the brushes.
+- **Shape** (`paint-shape.ts`) drags out an arrow, a box, an oval or a line, to mark something up. On a photo, a screenshot
+  or the paper (a layer with nothing see-through) it goes on a new layer, Shapes, which the next ones join; on any other
+  layer, and in an animation, it goes on the layer in hand. It is pixels once let go. **QuickShape** makes a held loop a
+  box when it kept to the sides of the box around it better than to the ellipse in it.
 - **At the foot** is what the tool in hand needs beyond that: which shape to select, a font, how far a fill reaches, and
   what can be done to a selection. The brush needs nothing there, so nothing is there.
 - **Adjust**, **Image** and **Guides** are menus in the bar. Animation is a row of Image, and its timeline opens at the
