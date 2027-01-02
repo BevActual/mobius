@@ -203,7 +203,27 @@ pub(crate) fn forward(app: &App, window: &Window) {
     let _ = window.focus();
     if let Some(page) = crate::surface::Surface::of(app, window.label()) {
         page.focus();
+        #[cfg(windows)]
+        see_to_keyboard(window.clone(), page);
     }
+}
+
+/// Just opened to be typed in, a window can be left with the keyboard itself, and its page gets no letters. Looked at a
+/// few times while it comes up, and given to the page then.
+#[cfg(windows)]
+fn see_to_keyboard(window: Window, page: crate::surface::Surface) {
+    std::thread::spawn(move || {
+        for wait in [150, 350, 1000, 2000] {
+            std::thread::sleep(Duration::from_millis(wait));
+            if !front::is(&window) {
+                return;
+            }
+            if front::keyboard_outside_its_page(&window) {
+                eprintln!("[{}] had the keyboard outside its page; the page gets it", window.label());
+                page.focus();
+            }
+        }
+    });
 }
 
 /// Shows it without making it the one in front.

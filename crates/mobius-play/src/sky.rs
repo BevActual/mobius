@@ -86,8 +86,9 @@ pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed
     commands.insert_resource(if card.limits().max_storage_textures_per_shader_stage < 6 { GlobalAmbientLight { color: Color::linear_rgb(middle.x, middle.y, middle.z), brightness: BRIGHT * sky.strength as f32, ..default() } } else { GlobalAmbientLight::NONE });
     commands.spawn((
         Sunlight,
-        DirectionalLight { color: colour(&sky.sun.colour), illuminance: SUN * sky.sun.strength as f32, shadow_maps_enabled: true, contact_shadows_enabled: !asked.plain, shadow_depth_bias: 0.02, shadow_normal_bias: if asked.plain { 1.2 } else { 0.6 }, ..default() },
+        DirectionalLight { color: colour(&sky.sun.colour), illuminance: SUN * sky.sun.strength as f32, shadow_maps_enabled: true, contact_shadows_enabled: !asked.plain, shadow_depth_bias: 0.02, shadow_normal_bias: 1.2, ..default() },
         Transform::default().looking_to(-sun_way(sky), Vec3::Y),
-        CascadeShadowConfigBuilder { num_cascades: if asked.plain { 2 } else { 3 }, minimum_distance: 0.5, first_cascade_far_bound: 11.0, maximum_distance: if asked.plain { 45.0 } else { 90.0 }, overlap_proportion: 0.2 }.build(),
+        // The first one is small, so that an edge up close is a line and not a comb.
+        CascadeShadowConfigBuilder { num_cascades: if asked.plain { 2 } else { 4 }, minimum_distance: 0.5, first_cascade_far_bound: if asked.plain { 11.0 } else { 5.0 }, maximum_distance: if asked.plain { 45.0 } else { 90.0 }, overlap_proportion: 0.2 }.build(),
     ));
 }
