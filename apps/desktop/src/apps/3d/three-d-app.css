@@ -190,7 +190,22 @@ input.scene-name:hover { background: var(--soft); }
 .scene-clip > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .scene-clip > i { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
 .scene-clips .scene-tl-key { top: 9px; z-index: 1; }
-.scene-tl-now { position: absolute; bottom: 0; height: 28px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.scene-timeline:has(.scene-talk) { column-gap: 5px; }
+/* With words under its moves the frames have a row of their own, as wide as there is. */
+.scene-timeline > .scene-tl-track[data-clips]:has(.scene-talk) { flex: 1 0 100%; order: -1; height: auto; gap: 4px; }
+.scene-talk { display: grid; gap: 4px; }
+.scene-clips[data-words] .scene-clip { padding: 0 7px; background: color-mix(in srgb, var(--accent) 72%, var(--ink)); }
+.scene-clips[data-words] .scene-clip[aria-pressed="true"] { background: #ec9f35; }
+.scene-looks-row { position: relative; height: 20px; overflow: hidden; }
+.scene-looks-row button { position: absolute; top: 0; height: 20px; padding: 0 6px 0 0; border: 0; overflow: hidden; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); line-height: 20px; white-space: nowrap; text-overflow: ellipsis; cursor: ew-resize; touch-action: none; }
+.scene-looks-row button::before { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 2px; rotate: 45deg; background: currentColor; content: ''; }
+.scene-looks-row button[aria-pressed="true"] { font-weight: 600; }
+.scene-said { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.scene-said button { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--radius-control); background: var(--soft); color: inherit; font: inherit; text-align: left; }
+.scene-said button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-said button > .muted { flex: none; }
+.scene-said button[aria-current] { box-shadow: inset 0 0 0 1px var(--ink); }
+.scene-tl-now { position: absolute; top: 24px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
 
 /* Things that fall: what a shape does when the scene plays, what it is made of, and the ways they go. */
 .scene-choices { display: grid; gap: 6px; }

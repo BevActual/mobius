@@ -384,7 +384,7 @@ export function parseScene(text: string): SceneDoc {
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
   const animation = readAnimation(raw.animation);
   if (animation) doc.animation = animation;
-  const characters = readCharacters(raw.characters, objects);
+  const characters = readCharacters(raw.characters, objects, animation?.fps);
   if (characters.length) doc.characters = characters;
   const worlds = readWorlds(raw.places, objects);
   if (worlds.length) { doc.worlds = worlds; for (const w of worlds) objects.push(...partsOfWorld(w)); }

@@ -56,7 +56,7 @@ function whoIs(face: number): Float32Array {
   return Float32Array.from({ length: KEPT }, () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next()) * 0.8);
 }
 /** Where the face's corners are with the body as it is now (`at`, `was` being the body the head was laid over); `at` has its own head drawn into the face's shape. */
-export function faceOn(f: PersonFile, real: Real, look: Look | undefined, at: Float32Array, was: Float32Array, /** Which way the body's corners face. */ ways: Float32Array): { face: Float32Array; /** The same with nothing going on in it. */ calm: Float32Array } {
+export function faceOn(f: PersonFile, real: Real, look: Look | undefined, at: Float32Array, was: Float32Array, /** Which way the body's corners face. */ ways: Float32Array): { face: Float32Array; /** The same with nothing going on in it. */ calm: Float32Array; /** The same, looking straight ahead. */ straight: Float32Array } {
   const base = f.get('at'), n = base.length / 3, mine = new Float32Array(base), total = real.faces.reduce((t, x) => t + x.share, 0) || 1, sizes = f.head.who as number[];
   const who = new Float32Array(KEPT);
   for (const { face, share } of real.faces) { const w = whoIs(face); for (let i = 0; i < KEPT; i++) who[i]! += (w[i]! * share) / total; }
@@ -79,12 +79,12 @@ export function faceOn(f: PersonFile, real: Real, look: Look | undefined, at: Fl
   };
   const own = f.get('own'), still = Float32Array.from(mine);
   for (let i = 0; i < n; i++) { const o = own[i]! / 255, round = o < 1 ? bulge(i) : null; for (let k = 0; k < 3; k++) { const v = mine[i * 3 + k]! + move[i * 3 + k]!; const u = still[i * 3 + k]! + calm[i * 3 + k]!, under = o === 1 ? 0 : (on(at, i, k) + (round?.[k] ?? 0)) * (1 - o); mine[i * 3 + k] = v * o + under; still[i * 3 + k] = u * o + under; } }
-  turnEyes(f, mine, gazeOf(look));
+  const straight = Float32Array.from(mine); turnEyes(f, mine, gazeOf(look));
   at.set(body);
-  return { face: mine, calm: still };
+  return { face: mine, calm: still, straight };
 }
 /** Each eye turned in its socket, about the middle of its ball. */
-function turnEyes(f: PersonFile, face: Float32Array, [across, up]: readonly [number, number]): void {
+export function turnEyes(f: PersonFile, face: Float32Array, [across, up]: readonly [number, number]): void {
   if (!across && !up) return;
   for (const who of ['whole0', 'whole1']) {
     const all = f.get(who), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const i of all) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, face[i * 3 + k]!); hi[k] = Math.max(hi[k]!, face[i * 3 + k]!); }

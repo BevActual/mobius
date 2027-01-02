@@ -9,6 +9,8 @@ import type { Light } from '../ScenePlaces';
 import { madeWorld, standsAt } from '../scene-worlds';
 import { add3, scale3 } from './modal';
 import { round, ADD_SOLIDS, Icon, KIND_ICON, ADD_LIGHTS, PERSON_ICON } from './parts';
+import { lookOf as lookOn } from '../scene-people';
+import type { Talk } from '../scene-speech';
 import type { WithSavingScene } from './savingScene';
 
 type Before = Omit<WithSavingScene, 'doc' | 'shown'> & { doc: SceneDoc; shown: SceneDoc };
@@ -29,6 +31,9 @@ export function whatIsChosen(had: Before) {
   const group = groupChosen(doc.objects, chosen), grouped = sel.some((o) => o.group) && sel.every((o) => o.group);
   const person = part === 'animate' && !built ? personNamed(active?.group) : null;
   const personNow = person && doc ? { pose: trying?.name === person.name && trying.pose ? trying.pose : poseOf(person, frameNo, anim.fps), way: wayIn(doc, person, frameNo, anim), joints: characterAt(doc, person, frameNo, anim, trying?.name === person.name ? trying.pose : undefined).joints } : null;
+  /** The lifelike person whose face can talk, and its talk changed: the scene is made long enough for it. */
+  const faceOwner = person ? doc.objects.find((o) => o.group === person.name && o.person?.who.real)?.person!.who ?? null : null, faceStill = (faceOwner && lookOn(faceOwner)) ?? {};
+  const changeTalk = (fn: (c: Talk) => void, drag?: string) => { if (!person) return; setPlaying(false); change((d) => { const c = d.characters?.find((x) => x.name === person.name); if (!c) return; fn(c); const end = Math.max(0, ...(c.says ?? []).map((s) => s.end), ...(c.looks ?? []).map((k) => k.frame)); if (end > anim.end) d.animation = { ...anim, end }; }, drag && `${drag} ${person.name}`); };
   const keepPose = (pose: BodyPose, drag?: string) => { if (person) { setPlaying(false); changePerson(person.name, (c) => { c.poses = withPose(c, frameNo, pose).poses; }, drag); } };
   const place = !person && !built && active?.group && sel.every((o) => o.group === active.group) ? saved?.places?.find((p) => p.name === active.group) ?? null : null;
   const ruled = !person && !built && active?.place && sel.every((o) => o.group === active.group) ? saved?.worlds?.find((w) => w.name === active.place!.of) ?? null : null;
@@ -99,7 +104,7 @@ export function whatIsChosen(had: Before) {
     { label: 'Delete', keys: 'X', disabled: !sel.length, danger: true, run: () => remove(chosen) },
   ];
   return {
-    sel, active, group, grouped, person, personNow, keepPose, place, ruled, worldMade, spotNow, onLand, light,
+    sel, active, group, grouped, person, personNow, faceOwner, faceStill, changeTalk, keepPose, place, ruled, worldMade, spotNow, onLand, light,
     fallingNow, focusTarget, canEdit, canModify, solidEntries, addEntries, editMore, menu,
   };
 }

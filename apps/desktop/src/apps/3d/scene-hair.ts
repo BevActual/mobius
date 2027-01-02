@@ -90,13 +90,13 @@ interface Coat {
 }
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const unit = (a: Vec3): Vec3 => { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const corner = (p: ArrayLike<number>, i: number): Vec3 => [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
 /** A triangle's own three ways, and twice its size. */
 function frame(m: Skin, t: number): { a: Vec3; e1: Vec3; e2: Vec3; x: Vec3; y: Vec3; z: Vec3; twice: number } {
   const a = corner(m.positions, m.indices[t * 3]!), b = corner(m.positions, m.indices[t * 3 + 1]!), c = corner(m.positions, m.indices[t * 3 + 2]!);
-  const e1: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = cross(e1, e2), twice = Math.hypot(...n), x = unit(e1), z = unit(n);
+  const e1: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = cross(e1, e2), twice = Math.sqrt(dot(n, n)), x = unit(e1), z = unit(n);
   return { a, e1, e2, x, y: cross(z, x), z, twice };
 }
 
@@ -209,6 +209,8 @@ function strandOn(m: Skin, c: Coat, i: number, out: Float32Array, at = 0): Vec3 
   return f.z;
 }
 
+/** How thick a strand is at each of its places, next to its root. */
+const TAPER = Array.from({ length: ROWS }, (_, s) => 1 - 0.85 * (s / STEPS) ** 1.5);
 export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array; /** The triangle each strand grows from. */ roots: Uint32Array }
 /** Ribbons for every `SHADES.length`th strand from `first`, moved by how far the guides are from where they would stand (`swing`: a place for each of a guide's). */
 export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32Array | null): Strands {
@@ -220,20 +222,25 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
       const g = [0, 1, 2].map((b) => c.near[i * BESIDE + b]! * STEPS * 3), sh = [0, 1, 2].map((b) => c.share[i * BESIDE + b]!), off = (k: number) => swing[g[0]! + k]! * sh[0]! + swing[g[1]! + k]! * sh[1]! + swing[g[2]! + k]! * sh[2]!; let bx = p[0]!, by_ = p[1]!, bz = p[2]!, wx = bx, wy = by_, wz = bz;
       // Moved as its guide is, each piece as long as it was.
       for (let s = 1; s < ROWS; s++) {
-        const k = s * 3, l = Math.hypot(p[k]! - bx, p[k + 1]! - by_, p[k + 2]! - bz); bx = p[k]!; by_ = p[k + 1]!; bz = p[k + 2]!;
-        const dx = bx + off(k - 3) - wx, dy = by_ + off(k - 2) - wy, dz = bz + off(k - 1) - wz, r = l / (Math.hypot(dx, dy, dz) || 1);
+        const k = s * 3, l = Math.sqrt((p[k]! - bx) ** 2 + (p[k + 1]! - by_) ** 2 + (p[k + 2]! - bz) ** 2); bx = p[k]!; by_ = p[k + 1]!; bz = p[k + 2]!;
+        const dx = bx + off(k - 3) - wx, dy = by_ + off(k - 2) - wy, dz = bz + off(k - 1) - wz, r = l / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
         wx += dx * r; wy += dy * r; wz += dz * r; p[k] = wx; p[k + 1] = wy; p[k + 2] = wz;
       }
     }
-    const start = q / 3, a = c.turn[i]!, out = unit([p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!]), one = unit(cross(out, Math.abs(out[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), two = cross(out, one);
-    let side: Vec3 = [0, 1, 2].map((k) => one[k]! * Math.cos(a) + two[k]! * Math.sin(a)) as Vec3;
+    // In plain numbers: a head has a hundred thousand of these places, and they are worked out again at every frame.
+    const start = q / 3, a = c.turn[i]!, ca = Math.cos(a), sa = Math.sin(a), zx = z[0], zy = z[1], zz = z[2];
+    let ox = p[3]! - p[0]!, oy = p[4]! - p[1]!, oz = p[5]! - p[2]!, l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l;
+    let ax = Math.abs(oz) < 0.9 ? oy : 0, ay = Math.abs(oz) < 0.9 ? -ox : oz, az = Math.abs(oz) < 0.9 ? 0 : -oy; l = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= l; ay /= l; az /= l;
+    let sx = ax * ca + (oy * az - oz * ay) * sa, sy = ay * ca + (oz * ax - ox * az) * sa, sz = az * ca + (ox * ay - oy * ax) * sa;
     for (let s = 0; s < ROWS; s++) {
-      const k = s * 3, e = Math.min(s, ROWS - 2) * 3, way = unit([p[e + 3]! - p[e]!, p[e + 4]! - p[e + 1]!, p[e + 5]! - p[e + 2]!]), l = dot(side, way);
-      side = unit([side[0] - way[0] * l, side[1] - way[1] * l, side[2] - way[2] * l]);
-      let face = cross(side, way); if (dot(face, z) < 0) face = [-face[0], -face[1], -face[2]];
+      const k = s * 3;
+      if (s < ROWS - 1) { ox = p[k + 3]! - p[k]!; oy = p[k + 4]! - p[k + 1]!; oz = p[k + 5]! - p[k + 2]!; l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l; }
+      l = sx * ox + sy * oy + sz * oz; sx -= ox * l; sy -= oy * l; sz -= oz * l; l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= l; sy /= l; sz /= l;
+      const fx = sy * oz - sz * oy, fy = sz * ox - sx * oz, fz = sx * oy - sy * ox, f = fx * zx + fy * zy + fz * zz < 0 ? -0.55 : 0.55;
       // Lit partly as what it grows on is: a coat has one light side and one in the shade.
-      const nn = unit([face[0] * 0.55 + z[0], face[1] * 0.55 + z[1], face[2] * 0.55 + z[2]]), w = (h.thick / 2) * (1 - 0.85 * (s / STEPS) ** 1.5);
-      for (const sign of [-1, 1]) { for (let d = 0; d < 3; d++) { positions[q] = p[k + d]! + side[d]! * w * sign; normals[q] = nn[d]!; q++; } }
+      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1, w = (h.thick / 2) * TAPER[s]!;
+      positions[q] = p[k]! - sx * w; positions[q + 1] = p[k + 1]! - sy * w; positions[q + 2] = p[k + 2]! - sz * w; positions[q + 3] = p[k]! + sx * w; positions[q + 4] = p[k + 1]! + sy * w; positions[q + 5] = p[k + 2]! + sz * w;
+      normals[q] = normals[q + 3] = nx / n_; normals[q + 1] = normals[q + 4] = ny / n_; normals[q + 2] = normals[q + 5] = nz / n_; q += 6;
       if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < STEPS) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
     }
   }
