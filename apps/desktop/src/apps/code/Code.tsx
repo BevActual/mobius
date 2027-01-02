@@ -17,6 +17,7 @@ import { placeKey, placeOf } from './code-folders';
 import type { CodeFolder, CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
+import { CodeLost } from './CodeLost';
 import { useSideFile, type SideFile, MOST_PANES, morePanes, keepMorePanes, paneClass, paneName, TAB_DRAG } from './code-split';
 import { matchParts, resultsLine } from './code-search';
 import { canDebug, stoppedLine, useDebugger } from './code-debug';
@@ -1596,6 +1597,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       <div ref={mainRef} className="code-main" data-split={panes > 1 && !zen ? '' : undefined} data-panes={panes} data-zen={zen || undefined}>
         {zen && <button type="button" className="code-zen-leave" title="Leave Zen mode (Esc)" onClick={() => setZen(false)}>Leave Zen mode</button>}
        <div className="code-pane code-pane-main" {...dropTo((key) => { const at = placeOf(key, code.project ?? ''); return code.openIn(at.project, at.path); })}>
+        <CodeLost code={code} />
         {showTurn && review ? (
           <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
         ) : code.open ? (

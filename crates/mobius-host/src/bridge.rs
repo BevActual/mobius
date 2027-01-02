@@ -1179,6 +1179,9 @@ impl Bridge {
     }
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
+        if namespace == "code" {
+            self.follow_code(method, args);
+        }
         if !edits_files(namespace, method) {
             let followed = method.starts_with("read").then(|| self.follows(namespace, method, args)).flatten();
             return self.window_call(namespace, method, followed.as_deref().unwrap_or(args));

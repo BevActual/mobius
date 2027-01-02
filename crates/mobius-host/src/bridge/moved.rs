@@ -19,6 +19,7 @@ fn moved_by(namespace: &str, method: &str, args: &[Value], answer: &Value) -> Op
         ("photos", "rename" | "move") => Some((format!("photos/{was}"), format!("photos/{}", said("path")?))),
         ("paint", "rename") => Some((format!("canvas/{was}.ora"), format!("canvas/{}.ora", said("name")?))),
         ("databases", "rename") => Some((format!("databases/{was}.sqlite"), format!("databases/{}.sqlite", said("name")?))),
+        ("code", "folderIsAt") => Some((format!("code/{was}"), format!("code/{}", said("name")?))),
         ("tasks", "renameList") => Some((format!("tasks/{was}.md"), format!("tasks/{}.md", said("name")?))),
         ("sheets", "renameWorkbook") => Some((format!("sheets/{was}"), format!("sheets/{}", said("name").or_else(|| said("workbook"))?))),
         (_, "move" | "renameNotebook") => {
@@ -83,6 +84,17 @@ fn went(moves: &std::collections::VecDeque<(String, String)>, path: &str) -> Opt
 }
 
 impl Bridge {
+    /// Code's projects are still known when another program renamed their folders: each is found under its new name, and
+    /// what names it follows, before the call that may still use the old one is answered.
+    pub(super) fn follow_code(&self, method: &str, args: &[Value]) {
+        let pairs: Vec<(String, String)> = self.code.follow().into_iter().map(|(from, to)| (format!("code/{from}"), format!("code/{to}"))).collect();
+        self.remember_moved(&pairs);
+        self.moved(&pairs);
+        if let ("tree" | "read" | "save", Some(project)) = (method, args.first().and_then(Value::as_str)) {
+            self.code.note(project);
+        }
+    }
+
     /// The words of a call from the window about something that has moved since the window last heard, with its path now:
     /// a save on its way while Mobius gives the page another name would else make the old file again and leave the new one
     /// without the words. None when the thing is where the call says, or is nowhere.

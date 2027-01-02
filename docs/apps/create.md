@@ -927,6 +927,9 @@ A code editor for projects in your workspace.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
+- **A project's folder renamed by another program** (Explorer, git, a script) while it is open is found again under its new
+  name, and what you typed saves there. One that was moved away or deleted says so above the file: **Choose its folder…**
+  goes on where it is now, and **Save a copy…** puts what you typed in a folder you choose, over nothing.
 - **The editor** types like a text field and reads like code, as in Xcode: the current line is lit, brackets and quotes
   close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines (in a block comment for CSS, HTML and Markdown), Ctrl+F finds and Ctrl+G goes to a line. Every
   change can be undone with Ctrl+Z.
