@@ -15,9 +15,14 @@ import { engineReady, loadSong, play, pressKey } from '../music-engine';
 import { foldedRows } from '../music-fold';
 import { useKeyboardClaim } from '../../../ui';
 import { afterPaint } from '../../../ui/frame';
-import { isClip } from './Clips';
 import { MELODY_TOP, MELODY_BOTTOM, EMPTY_TOP, ROW_H, ROLL_BEAT_W, ADD_TRACK } from './parts';
 import type { WithRecordingInputs } from './useRecordingInputs';
+
+/** Whether Space on `t` plays the song: anywhere on its page and in the bar over it, but not where words are typed, a box is ticked or a menu is open. */
+const spacePlays = (t: HTMLElement | null): boolean => {
+  if (!t || t.isContentEditable || t.matches('input:not([type="range"]), textarea, select') || t.closest('[role="menu"], [role="dialog"], [role="listbox"]')) return false;
+  return t.closest('.studio-page') !== null || t.closest('.one-bar')?.closest('.app')?.querySelector('.studio-page[data-desk]') != null;
+};
 
 export function useSongInEngine(w: WithRecordingInputs) {
   const {
@@ -62,19 +67,22 @@ export function useSongInEngine(w: WithRecordingInputs) {
   // Keys for the chosen track and the loop, set each time the page is drawn (they need what the song has now).
   const pageKeys = useRef<((e: KeyboardEvent, t: HTMLElement) => boolean) | null>(null);
   // Keys anywhere on the page: Space plays and stops, Return goes back to the start, Ctrl+Z and Ctrl+Y undo and redo.
+  const tookSpace = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Just opened, the keyboard is still on nothing, or on the song's own row or tab at the left: Space plays from there too.
       if (e.key === ' ' && t && (t === document.body || t.classList.contains('stage') || t.closest('[aria-current="page"], .work-tab-name[aria-selected="true"]')) && document.querySelector('.studio-page')?.checkVisibility()) { e.preventDefault(); if (playing) stop(); else start(); return; }
+      // On a button Space plays too, in the bar over the song as well: Enter is what presses it.
+      if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && spacePlays(t)) { e.preventDefault(); tookSpace.current = true; if (e.repeat) return; if (playing) stop(); else start(); return; }
       if (!t?.closest('.studio-page') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!t.isContentEditable && playKeys.current?.(e)) { e.preventDefault(); return; }
       if (pageKeys.current?.(e, t)) { e.preventDefault(); return; }
-      if (e.key === ' ' && (t.tagName !== 'BUTTON' || isClip(t))) { e.preventDefault(); if (playing) stop(); else start(); } else if (e.key === 'Enter' && t.tagName !== 'BUTTON' && !mod) { e.preventDefault(); seek(0); } else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      if (e.key === 'Enter' && t.tagName !== 'BUTTON' && !mod) { e.preventDefault(); seek(0); } else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     };
-    // A clip is a button, but Space on it plays the song as anywhere else in Music; its click on key-up is let go.
-    const onUp = (e: KeyboardEvent) => { if (e.key === ' ' && e.target instanceof HTMLElement && (isClip(e.target) || e.target.closest('[aria-current="page"], .work-tab-name[aria-selected="true"]'))) e.preventDefault(); };
+    // The click a button makes of Space on key-up is let go when Space played the song.
+    const onUp = (e: KeyboardEvent) => { if (e.key !== ' ') return; const took = tookSpace.current; tookSpace.current = false; if (e.target instanceof HTMLElement && (took || e.target.closest('[aria-current="page"], .work-tab-name[aria-selected="true"]'))) e.preventDefault(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };

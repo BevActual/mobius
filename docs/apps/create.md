@@ -541,7 +541,7 @@ A studio for writing, recording and mixing songs.
 
 - **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
   beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
-  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **A song
+  (or press Space on it); press it and it is a song of your own, with its parts also waiting in the first scene of **Play it live** (not the film score's). Your own templates are there too. Below them, **A song
   from words** makes a whole one with singing (below), **Hum a
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
@@ -751,7 +751,8 @@ A studio for writing, recording and mixing songs.
   to loop the whole song again; its menu also turns the metronome on (K), adds or removes four bars, and zooms.
 - Mobius writes songs as notes, not finished audio. A song is a JSON file it can read and write like a score, with your
   recordings beside it.
-- A song just opened has the keyboard, so **Space** plays it straight away.
+- A song just opened has the keyboard, so **Space** plays it straight away. It plays and pauses from any button in
+  Music too, in the bar or on the page (Enter presses the button), and is a space only where words are typed.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
   Its change is a proposal until you keep it, and the card names each setting it moved ("Pad: cutoff 4.2 kHz →
   1.8 kHz"); Edit opens it. While the

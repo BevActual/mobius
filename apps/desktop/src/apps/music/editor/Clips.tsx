@@ -83,9 +83,6 @@ export function TakeLane({ track, take, bw, beats, tempo, songPath, hearing, onH
   );
 }
 
-/** A clip in Arrange or Session: a button that Space doesn't press, since Space plays the song. */
-export const isClip = (t: HTMLElement) => t.closest('.studio-clip, .studio-clip-body') !== null;
-
 /** What a clip in Arrange can be asked to do: moved or stretched by dragging, and the rest from its menu or keys. */
 export interface ClipActions { onMove: (id: string, start: number) => void; onResize: (id: string, length: number) => void; onFades: (id: string, to: { fadeIn?: number; fadeOut?: number }) => void; onMenu: (id: string, x: number, y: number) => void; onKey: (id: string, key: 'delete' | 'duplicate' | 'mute' | 'double' | 'halve' | 'take-up' | 'take-down' | 'split' | 'crop') => void }
 
