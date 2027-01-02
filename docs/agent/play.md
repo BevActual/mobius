@@ -224,7 +224,7 @@ falls more than about five times is too hard.
   how many metres a second each goes. Keep them as they are. Standing, walking and running
   flow into each other, and a move named for it is done when you jump, fall, throw, swing, dash, block, win or are hurt; where a name does not say what
   it is for, `"does":{"walk":"Stroll_A"}` does (`""` is none of them). Who has bones also puts their feet on slopes and steps, leans, and looks at who
-  is near; `"stiff":true` leaves that out. Materials called Skin, Face, Hair, Brows, Lashes and Eyes in the file are drawn as that, and a face with the usual shapes (`jawOpen`, `eyeBlinkLeft`) blinks, looks at people and speaks the words it says by itself. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
+  is near; `"stiff":true` leaves that out. Long hair and skirts swing by themselves, and a skirt goes round the legs: `"sways"` in the `look` says how loose they are, from 0 (held close) to 1, and is half where it is not said. Materials called Skin, Face, Hair, Brows, Lashes and Eyes in the file are drawn as that, and a face with the usual shapes (`jawOpen`, `eyeBlinkLeft`) blinks, looks at people and speaks the words it says by itself. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## The ground

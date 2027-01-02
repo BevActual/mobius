@@ -431,6 +431,8 @@ pub struct Look {
     pub way: Option<String>,
     /// Someone with bones is not helped by the engine: feet on slopes, leaning, looking at who is near.
     pub stiff: bool,
+    /// How loose someone's long hair and skirt are, from 0, held close, to 1.
+    pub sways: Option<f64>,
     /// In a flat game: it is a picture, or drawings one after the other.
     pub drawn: Option<Drawing>,
     /// In a flat game: ground that is painted square by square.
@@ -890,6 +892,7 @@ impl Pack {
             if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
         }
         for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
+        if let Some((kind, _)) = pack.names.iter().find(|(_, k)| pack.kinds[**k].look.sways.is_some_and(|s| !(0.0..=1.0).contains(&s))) { return Err(format!("kinds/{kind}.json: “sways” is from 0 to 1.")) }
         for (kind, way) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.way.as_ref()?))) { crate::ways::check(way).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {
             let Some(stem) = name.strip_suffix(".js") else { continue };

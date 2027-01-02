@@ -213,6 +213,7 @@ fn what_cannot_be_is_named() {
         (slime(STILL, r#"{"has":1}"#), r#"[{"key":"e","to":"block"},{"key":"e","to":"carry"}]"#, "", "two things are done by “e”"),
         (slime(STILL, r#"{"has":1}"#), CAN, r#"{"when":{"runs_out":"box"},"do":["win"]}"#, "has no “hearts”"),
         (slime(STILL, r#"{"has":1}"#), CAN, r#"{"when":{"every":1},"do":[{"make":{"what":"box"}}]}"#, "“it” is what was touched"),
+        (r#"{"version":1,"name":"Slime","look":{"sways":2}}"#.into(), CAN, "", "“sways” is from 0 to 1"),
     ] {
         let mut f = files(&slimes, "", rules);
         f.0.insert("kinds/me.json".into(), format!(r#"{{"version":1,"name":"Me","can":{can}}}"#).into_bytes());

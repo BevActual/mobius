@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readGame, type Game } from './play-format';
-import { DOES, doingsOf, moveFor, movesOf, setMove, setStiff } from './play-moves';
+import { DOES, doingsOf, hangs, moveFor, movesOf, setMove, setStiff, setSways } from './play-moves';
 
 const kind = (look: object, more: object = {}) => JSON.stringify({ version: 1, name: 'Ada', look: { model: 'models/ada.glb', ...look }, ...more });
 const texts = (ada: string) => ({ 'game.json': JSON.stringify({ version: 1, name: 'G', play: 'ada', start: [0, 0, 0] }), 'rules.json': '{"version":1,"rules":[]}', 'kinds/ada.json': ada });
@@ -22,6 +22,18 @@ describe('which move is for what', () => {
     expect(back.look.does).toBeUndefined();
     expect(JSON.parse(setMove(t, g, 'ada', names, 'swing', null)['kinds/ada.json']!).look.does).toEqual({ swing: '' });
     expect(JSON.parse(setStiff(t, 'ada', true)['kinds/ada.json']!).look.stiff).toBe(true);
+  });
+  it('knows who has hair or a skirt that hangs, and keeps how loose it is only when it is not as usual', () => {
+    const model = (...parts: [string, number][]) => {
+      const json = new TextEncoder().encode(JSON.stringify({ materials: parts.map(([name]) => ({ name })), accessors: parts.map(([, tall]) => ({ min: [0, 1, 0], max: [0, 1 + tall, 0] })), meshes: [{ primitives: parts.map((_, n) => ({ material: n, attributes: { POSITION: n } })) }] }));
+      return Buffer.concat([Buffer.from('glTF'), Buffer.from(new Uint32Array([2, 20 + json.length, json.length, 0x4e4f534a]).buffer), json]).toString('base64');
+    };
+    const t = texts(kind({ moves: MOVES })), k = game(t).kinds.get('ada'), of = (...parts: [string, number][]) => hangs(k, { 'models/ada.glb': model(...parts) });
+    expect(of(['Hair', 0.35], ['Long skirt material', 0.9])).toEqual({ hair: true, skirt: true });
+    expect(of(['Hair', 0.2], ['Dress shoes, black material', 0.1])).toEqual({ hair: false, skirt: false });
+    const loose = { ...t, ...setSways(t, 'ada', 0.8) } as Record<string, string>;
+    expect(JSON.parse(loose['kinds/ada.json']!).look.sways).toBe(0.8);
+    expect(JSON.parse(setSways(loose, 'ada', 0.5)['kinds/ada.json']!).look).not.toHaveProperty('sways');
   });
   it('says what someone does in this game, and reads the moves of a model that lists none', () => {
     const g = game(texts(kind({ moves: MOVES }, { can: [{ key: 'e', to: { swing: {} } }] })));

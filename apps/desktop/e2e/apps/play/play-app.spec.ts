@@ -478,6 +478,16 @@ test('a game that looks real has its people made when it is first opened', async
   // Each has their hair, whoever was made first.
   for (const who of ['you', 'potter', 'helper']) expect(fs.readFileSync(path.join(folder(), 'Kiln Yard files', kind(who)!.look.model!)).includes('"name":"Hair"')).toBe(true);
   await shot('play-25-kiln-yard.png');
+  // Hair that hangs can be set, by hand.
+  await mode('Build').click();
+  await barTools(shell()).getByRole('button', { name: 'You', exact: true }).click();
+  await shell().getByText('How you move', { exact: true }).click();
+  const loose = shell().getByRole('slider', { name: 'How loose the hair is' });
+  await loose.focus();
+  await loose.press('End');
+  await expect.poll(() => (kind('you')?.look as { sways?: number }).sways).toBe(1);
+  await loose.scrollIntoViewIfNeeded();
+  await shot('play-26-how-loose.png');
 });
 
 test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
