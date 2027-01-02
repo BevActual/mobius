@@ -129,7 +129,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     filming, setToVideo, openFinish, canModify, addModifier, solidEntries, built, grow, place, growChosen, addWorld,
     editMode, setEditMode, wholeLoop, moreOrLess, linkedNow, allCorners, editMore, brush, setBrush, addObject,
     addEntries, picker, exports, setAsking, menu, own, turnTo, frame, faceOf, setFacing, wrap, rendered, modal,
-    gesture, path, viewCam, viewFov, camObject, pictureOf, picturesIn, solids, stroke, playing, taking, setRendered,
+    gesture, path, seen, viewCam, viewFov, camObject, pictureOf, picturesIn, solids, stroke, playing, taking, setRendered,
     setNote, canvas, press, hover, pressTwice, personNow, w, h, onFacing, rayFor, setPlaying, setTrying, keepPose,
     changePerson, pushing, saved, setPushing, playFall, planting, plantSize, setPlantSize, geometry, changePlace,
     setPlanting, keysToView, ruled, brushing, worldBrush, setWorldBrush, onLand, changeWorld, setBrushing, pathing,
@@ -189,7 +189,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <ThreeDBar {...bar} more={[...bar.more, lightNow]} />
       <div className="scene-body" data-one data-desk>
         <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-rendered={look === 'rendered' && rendered ? true : undefined} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
-          {look === 'rendered' && <SceneRendered key={path} doc={shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn + solids}
+          {look === 'rendered' && <SceneRendered key={path} doc={seen ?? shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn + solids}
             busy={!!modal || !!stroke || playing} paused={!!taking || !!filming || !!making || !!shaping} onPicture={setRendered} onFail={(why) => { setLook('lit'); setNote(why); }} />}
           <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onDoubleClick={pressTwice} onContextMenu={(e) => e.preventDefault()} />
           {person && personNow && bones && !(side === 'face' && faceOwner) && !modal && !filming && !taking && look !== 'rendered' && <BonesLayer character={person} joints={personNow.joints} way={personNow.way} pose={personNow.pose} quiet={playing} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)}
