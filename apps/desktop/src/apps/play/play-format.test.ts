@@ -199,7 +199,18 @@ describe('going back', () => {
   it('puts a picture over one part of a kind, and the color it had comes back', () => {
     const was = TEXTS, g = island, kind = [...g.kinds.keys()].find((k) => partsOf(g, k).length > 1)!, [one, other] = partsOf(g, kind);
     const with_ = apply(was, paper(was, kind, one!.name, { picture: 'pictures/sand.png', across: 2 }));
-    expect(partsOf(game(with_), kind).slice(0, 2)).toEqual([{ name: one!.name, picture: 'pictures/sand.png', across: 2, colour: one!.colour }, other]);
+    expect(partsOf(game(with_), kind).slice(0, 2)).toEqual([{ name: one!.name, madeOf: null, picture: 'pictures/sand.png', across: 2, colour: one!.colour }, other]);
     expect(apply(with_, paper(with_, kind, one!.name, { picture: null }))[`kinds/${kind}.json`]).toBe(apply(was, paper(was, kind, one!.name, {}))[`kinds/${kind}.json`]);
+  });
+
+  it('makes one part of a surface, set as it lies, and a picture after it starts afresh', () => {
+    const was = TEXTS, kind = [...island.kinds.keys()].find((k) => partsOf(island, k).length > 1)!, one = partsOf(island, kind)[0]!;
+    const brick = apply(was, paper(was, kind, one.name, { madeOf: 'old-brick' }));
+    expect(partsOf(game(brick), kind)[0]).toEqual({ ...one, madeOf: 'old-brick', across: 3.2 });
+    const set = apply(brick, paper(brick, kind, one.name, { bumps: 1.5, shine: 1, tint: '#FFeedd', across: 2 }));
+    expect(partsOf(game(set), kind)[0]).toEqual({ ...one, madeOf: 'old-brick', across: 2, bumps: 1.5, tint: '#FFeedd' });
+    const sand = apply(set, paper(set, kind, one.name, { picture: 'pictures/sand.png' }));
+    expect(partsOf(game(sand), kind)[0]).toEqual({ ...one, picture: 'pictures/sand.png' });
+    expect(apply(set, paper(set, kind, one.name, { picture: null }))[`kinds/${kind}.json`]).toBe(apply(was, paper(was, kind, one.name, {}))[`kinds/${kind}.json`]);
   });
 });

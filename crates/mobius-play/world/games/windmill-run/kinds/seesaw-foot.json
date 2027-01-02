@@ -1,0 +1,43 @@
+{
+ "version": 1,
+ "name": "Seesaw foot",
+ "look": {
+  "objects": [
+   {
+    "name": "Foot",
+    "kind": "cube",
+    "at": [0,0,0.22],
+    "scale": [0.16,0.4,0.22],
+    "smooth": true,
+    "material": {
+     "colour": "#6f6a78",
+     "rough": 0.9,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.04,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Pin",
+    "kind": "cylinder",
+    "at": [0,0,0.45],
+    "scale": [0.07,0.07,0.5],
+    "smooth": true,
+    "material": {
+     "colour": "#4b4654",
+     "rough": 0.5,
+     "metal": 0.5
+    },
+    "turn": [90,0,0]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays"
+ }
+}

@@ -14,7 +14,7 @@ const read = (file: string) => fs.readFileSync(file, 'utf8');
 const sheets = files.filter((f) => f.endsWith('.css'));
 
 /** Set by the menu library on its own pop-ups. */
-const FROM_LIBRARIES = ['--available-height', '--transform-origin'];
+const FROM_LIBRARIES = ['--anchor-width', '--available-height', '--transform-origin'];
 
 describe('style names', () => {
   it('are all set somewhere', () => {

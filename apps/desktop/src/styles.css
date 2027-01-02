@@ -2242,7 +2242,8 @@ html[data-at-edge], html[data-at-edge] * { cursor: ns-resize !important; }
    It is drawn over their strip all the same: a shadow takes no press. */
 html[data-own-buttons] .launcher-backdrop { top: 28px; box-shadow: 0 -28px 0 rgba(20, 24, 40, 0.06); }
 html[data-own-buttons] .ui-dialog-backdrop { top: 28px; box-shadow: 0 -28px 0 color-mix(in srgb, var(--ink) 24%, transparent); }
-html[data-own-buttons] [data-base-ui-inert][role="presentation"] { top: 28px !important; }
+/* Base UI's own shade under a menu. What holds a popover (it has a side) is marked the same way while a menu is open in it, and stays where it stands. */
+html[data-own-buttons] [data-base-ui-inert][role="presentation"]:not([data-side]) { top: 28px !important; }
 .window-btn { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); }
 .window-btn svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
 .window-btn:hover { background: var(--sel); }

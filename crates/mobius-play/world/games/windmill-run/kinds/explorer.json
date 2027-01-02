@@ -1,0 +1,1 @@
+{"version": 1, "name": "Explorer", "look": {"model": "models/explorer.glb"}, "can": [{"key": "left click", "to": {"throw": {"what": "turnip", "drops": true}}, "rest": 0.35}]}

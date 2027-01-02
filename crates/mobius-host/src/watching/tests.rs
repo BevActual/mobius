@@ -315,3 +315,11 @@ fn a_workbook_left_out_is_the_one_the_title_names_and_never_a_guess() {
     assert_eq!(of(json!({ "kind": "cell", "title": "The total", "workbook": "Gone" })), json!("Gone"), "said to be missing, by its name");
     assert_eq!(of(json!({ "kind": "mail", "title": "Visitors" })), Value::Null);
 }
+
+#[test]
+fn a_folder_that_is_not_there_brings_those_with_a_name_like_it() {
+    let all = || ["Zq scans", "Receipts", "Home/Old scans 2026", "Scanner", "Tax/Letters"].map(str::to_owned).to_vec();
+    assert_eq!(like("Scans", all()), ["Zq scans", "Home/Old scans 2026"]);
+    assert_eq!(like("files/the receipts/", all()), ["Receipts"]);
+    assert!(like("Photos", all()).is_empty() && like("", all()).is_empty());
+}

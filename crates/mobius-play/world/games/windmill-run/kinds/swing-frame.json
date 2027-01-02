@@ -1,0 +1,76 @@
+{
+ "version": 1,
+ "name": "Swing frame",
+ "look": {
+  "objects": [
+   {
+    "name": "Leg",
+    "kind": "cylinder",
+    "at": [-0.45,0.85,1.24],
+    "scale": [0.05,0.05,1.33],
+    "smooth": true,
+    "material": {
+     "colour": "#4f7fb8",
+     "rough": 0.5,
+     "metal": 0
+    },
+    "turn": [0,20,0]
+   },
+   {
+    "name": "Leg",
+    "kind": "cylinder",
+    "at": [0.45,0.85,1.24],
+    "scale": [0.05,0.05,1.33],
+    "smooth": true,
+    "material": {
+     "colour": "#4f7fb8",
+     "rough": 0.5,
+     "metal": 0
+    },
+    "turn": [0,-20,0]
+   },
+   {
+    "name": "Leg",
+    "kind": "cylinder",
+    "at": [-0.45,-0.85,1.24],
+    "scale": [0.05,0.05,1.33],
+    "smooth": true,
+    "material": {
+     "colour": "#4f7fb8",
+     "rough": 0.5,
+     "metal": 0
+    },
+    "turn": [0,20,0]
+   },
+   {
+    "name": "Leg",
+    "kind": "cylinder",
+    "at": [0.45,-0.85,1.24],
+    "scale": [0.05,0.05,1.33],
+    "smooth": true,
+    "material": {
+     "colour": "#4f7fb8",
+     "rough": 0.5,
+     "metal": 0
+    },
+    "turn": [0,-20,0]
+   },
+   {
+    "name": "Bar",
+    "kind": "cylinder",
+    "at": [0,0,2.5],
+    "scale": [0.05,0.05,0.95],
+    "smooth": true,
+    "material": {
+     "colour": "#4f7fb8",
+     "rough": 0.5,
+     "metal": 0
+    },
+    "turn": [90,0,0]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays"
+ }
+}

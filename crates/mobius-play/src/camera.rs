@@ -5,13 +5,13 @@
 use crate::build::Building;
 use crate::live::Renewed;
 use crate::show::{Between, Do, News, Origin, between};
-use crate::sky::{BRIGHT, SkyPicture, raise, seen};
+use crate::sky::{SkyPicture, raise, seen};
 use crate::{Asked, colour, gl};
 use bevy::anti_alias::smaa::Smaa;
 use bevy::camera::Hdr;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::AccumulatedMouseMotion;
-use bevy::light::{GeneratedEnvironmentMapLight, Skybox};
+use bevy::light::Skybox;
 use bevy::pbr::{ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion};
 use bevy::post_process::bloom::Bloom;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
@@ -96,8 +96,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     let mut camera = commands.spawn((
         Sees, SpatialListener::new(0.4), Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
         Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: if game.flat.is_some() { 5000.0 } else { (game.reach as f32 * 2.0).max(500.0) }, ..default() }),
-        Skybox { image: Some(sky.0.clone()), brightness: BRIGHT * 1.7, ..default() },
-        GeneratedEnvironmentMapLight { environment_map: sky.0.clone(), intensity: BRIGHT * game.sky.strength as f32, ..default() },
+        sky.round(&game.sky),
         DistanceFog { color: Color::linear_rgb(far.x, far.y, far.z), directional_light_color: colour(&game.sky.sun.colour).with_alpha(0.35), directional_light_exponent: 10.0, falloff: FogFalloff::from_visibility_squared(game.sky.clear as f32 * 1.6) },
     ));
     if game.flat.is_some() {

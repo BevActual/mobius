@@ -31,6 +31,11 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
         "sun":{"from":215,"height":19,"colour":"#ffc58f","strength":1}}}
 ```
 
+**The sky.** A game that should look real has a photographed one: `"sky":{"real":"small-clouds"}` is enough, for it brings its own light, sun and colours. There are `clear-day`, `small-clouds`,
+`overcast`, `misty-morning`, `sunrise`, `red-sunset`, `moonlight`, which are only sky, and `mountains`, `autumn-meadow`, `storm-coming`, `sunset-by-the-sea`, which have land all round, for a game on
+level ground. Anything beside `real` changes it: `"sun":{"from":215,"height":19}` moves its sun (degrees to the left of +x, and over the horizon), and the sky goes round with it; `"clear":200` is haze.
+Without `real` the sky is painted in the four colours, which suits a game drawn in plain colours.
+
 `camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
 it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far
@@ -97,11 +102,28 @@ What the one you play can do besides running and jumping is in its kind: `"can":
 - `to` is `throw` (`what`, a kind; `"at":"ahead"` goes the way one faces, else where the mouse is; `"drops":true` falls as it flies), `swing` (`reach`, `takes`), `dash` (`far`), `"block"`
   (while held, what comes from ahead does not hurt), `"carry"` (picks up what `falls`), or `make` (`{"what":"wall"}`). `rest` is how many seconds until it can be done again.
 - Keys: `left click`, `right click`, `shift`, `ctrl`, `tab`, `enter`, `1` to `9`, and letters except w a s d r. Use each once.
-- Anything can have hearts: `"hearts":{"has":2,"takes":{"spark":1},"then":"bursts","leaves":"coin"}`. `takes` is how many each thrown kind takes (none named: one each); `then` is `bursts`, `vanishes` or
-  `stays`; `leaves` a kind where it was. The game's own `"hearts":5` are those of the one you play.
+- Anything can have hearts: `"hearts":{"has":2,"takes":{"spark":1},"then":"bursts","leaves":"coin"}`. `takes` is how many each thrown kind takes (none named: one each); `then` is `bursts`, `vanishes`,
+  `stays` or `goes_limp` (falls over like a body and lies there for `"lies":6` seconds); `leaves` a kind where it was. The game's own `"hearts":5` are those of the one you play.
 - More come while one plays: `{"when":{"every":4},"do":[{"make":{"what":"slime","at":"gate","most":8}}]}`. `at` is `"it"`, `"you"` or a kind, any one of them; `most` is how many there may be at once.
 - **When** also: `hits` a kind (you hit one), `runs_out` a kind (it has no hearts left), `pressed` a key. **Do** also: `make`, and `hurt` a kind or `"it"`.
 - To start from one that has all this: `ember-court`.
+
+## What holds a thing
+
+A thing in a square can be held, and then it moves freely whatever its kind says, and pushes or throws whoever is in its way. `kg` in its kind's `body` says how heavy it is.
+
+```json
+{"id":"door","kind":"door","at":[9,0,0],"held":{"by":"hinge","to":"frame","at":[0,0.5,1],"opens":[-100,100],"shuts":true}},
+{"id":"ball","kind":"ball","at":[14,0,0.5],"held":{"by":"rope","to":"stand","at":[0,0,1.2],"from":[0,0,4.3],"swings":50}}
+```
+
+- `by` is `hinge`, `rope` or `fixed`. `to` is the id of what holds it; without it, the world does. When that vanishes, the thing falls.
+- `at` is where on the thing it is held, from its own place. A hinge turns round `axis` (`[0,0,1]`, upright as a door; `[1,0,0]` as a mill's sails; `[0,1,0]` as a seesaw).
+- A hinge: `opens` how far both ways in degrees; `shuts` by itself; or `spins` so many times a minute, or `swings` to and fro so many degrees. `hard` from 0 to 1, how stiff it is.
+- A rope: `from` where it is tied above, from the thing's place; `long` in metres (else just tight); `thick`, `colour`; `swings` keeps it going, along the way the thing faces.
+- A thing on a hinge goes through what never moves: a door does not catch on its frame, and a wall does not stop it, so `opens` has to.
+- Turning bars, swinging balls and doors only push. To cost a heart, say so in a rule: `{"when":{"touches":{"what":"ball"}},"do":["lose_heart"]}`.
+- To start from one that has all this: `windmill-run`.
 
 What is on the screen is the game's `screen`; without it, hearts and what is to be lit are shown:
 
@@ -149,6 +171,10 @@ falls more than about five times is too hard.
   rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
   build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
 - **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- **For a game that should look real**, an object is made of a photographed surface in place of a colour: `"material":{"made_of":"old-brick"}`. It brings its own colours, bumps and shine.
+  There are wood: `old-pine`, `parquet`, `oak`, `dark-wood`, `worn-table`, `gray-planks`, `old-planks`; brick and plaster: `old-brick`, `red-brick`, `washed-brick`, `white-brick`, `plaster`, `worn-plaster`, `clay`; stone and ground: `stone-tiles`, `concrete`, `slate`, `forest-floor`, `gravel`, `dry-grass`, `mossy-ground`, `rock`, `sand`, `marble`; metal and cloth: `tread-plate`, `painted-metal`, `rust`, `iron-sheet`, `leather`, `wool`, `patterned-cloth`. Each already has its true size, so leave `across` out unless it looks too large or small.
+  `bumps` and `shine` are 1 as it was photographed, 0 to 2; `tint` is a colour over it (`"#d8c8a8"`), light ones only. Do not mix surfaces and plain bright colours in one place. On things
+  close by, give a cube a small `bevel`, since no real edge is sharp. The ground's top can have one too.
 - A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
   every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named: an `.svg` you write, or one a person puts
   there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
@@ -157,7 +183,10 @@ falls more than about five times is too hard.
   simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
 - What people walk on says so in its body, for the sound of steps: `"ground"` is `grass`, `stone`, `wood` or `snow`.
 - A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
-  how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
+  how many metres a second each goes. Keep them as they are. Standing, walking and running
+  flow into each other, and a move named for it is done when you jump, fall, throw, swing, dash, block, win or are hurt; where a name does not say what
+  it is for, `"does":{"walk":"Stroll_A"}` does (`""` is none of them). Who has bones also puts their feet on slopes and steps, leans, and looks at who
+  is near; `"stiff":true` leaves that out. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## The ground

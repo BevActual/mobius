@@ -56,6 +56,8 @@ pub enum Ask {
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
     Hear { sound: String },
+    /// Someone does one of their moves for a while, by its name in their model; `you` is the one you play.
+    Show { id: String, r#move: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
     /// Says a small picture of the level as it begins, from each view it could be seen from, to choose by.
@@ -64,6 +66,8 @@ pub enum Ask {
     Choose { id: Option<String>, /** Those that are chosen with it. */ #[serde(default)] also: Vec<String>, #[serde(default)] see: bool },
     /// While building, things come to rest on squares so wide, in metres; 0 for anywhere.
     Snap { to: f64 },
+    /// While building, the sun has a handle to drag it by.
+    Sun { on: bool },
     /// Plays on from a place, facing so many degrees to the left of +x.
     Here { at: [f64; 3], way: f64 },
     /// While building, says where the middle of the picture is in the game, to put something there.
@@ -130,6 +134,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             world.resource_mut::<Now>().0 = files;
             let assets = world.resource::<AssetServer>().clone();
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
+            for id in came.keys().filter_map(|p| p.strip_prefix("surfaces/")?.split('/').next()).collect::<std::collections::BTreeSet<_>>() { world.resource_mut::<crate::look::Pictures>().surfaces.again(id) }
             for path in came.keys().filter(|p| p.starts_with("pictures/")) {
                 let from = world.resource::<Models>().0.clone();
                 world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
@@ -159,6 +164,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::LessRoad => crate::roads::less(world),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
+        Ask::Show { id, r#move } => world.resource_mut::<crate::model::Show>().0 = Some((id.as_str().into(), r#move, 3.2)),
         // A flat game is seen from one side only.
         Ask::Views => if world.resource::<Playing>().0.game.flat.is_none() { world.resource_mut::<crate::camera::Glances>().ask() },
         Ask::Paint { with } => crate::paint::take(world, with.as_deref())?,
@@ -166,6 +172,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, also, see } => crate::build::choose(world, id.as_deref(), &also, see),
         Ask::Snap { to } => world.resource_mut::<crate::build::Building>().snap = to.clamp(0.0, 64.0),
+        Ask::Sun { on } => world.resource_mut::<crate::skies::Dragged>().on = on,
         Ask::Place => crate::build::say_place(world),
         Ask::Here { at, way } => { play_world::start_here(world, at, way); face(world) }
     }
@@ -202,7 +209,8 @@ fn another_level(world: &mut World) {
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
     let pictures = pack.pictures().into_iter().map(str::to_owned);
-    for path in models.chain(pictures).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
+    let made_of = pack.surfaces().into_iter().flat_map(|id| play_world::surfaces::PICTURES.iter().filter_map(move |p| play_world::surfaces::own(files, id, p)));
+    for path in models.chain(pictures).chain(made_of).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
         let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);
     }

@@ -62,14 +62,40 @@ public static class Ok{
 [void][Ok]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)); $r = [Ok]::At()
 @{ x = ($r.l + $r.r) / 2; y = ($r.t + $r.b) / 2 } | ConvertTo-Json -Compress`)) as { x: number; y: number };
 
+/** What the field that has the keyboard holds, in whichever program it is. */
+const held = () => powershell(`
+Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Runtime.InteropServices;
+public static class Held{
+ [StructLayout(LayoutKind.Sequential)]public struct G{public int size,flags;public IntPtr active,focus,capture,menu,move,caret;public int l,t,r,b;}
+ [DllImport("user32.dll")]public static extern bool GetGUIThreadInfo(uint thread,ref G g);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessage(IntPtr w,uint m,IntPtr n,StringBuilder s);
+ public static string Text(){G g=new G();g.size=Marshal.SizeOf(g);GetGUIThreadInfo(0,ref g);StringBuilder s=new StringBuilder(2000);SendMessage(g.focus,0xD,(IntPtr)2000,s);return s.ToString();}
+}
+'@
+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([Held]::Text()))`);
+
+/** Types words into the field that has the keyboard, again when a key was lost on the way: on a busy machine the first
+ * ones sometimes are, and "garden.keyx" was saved as "arden.keyx". */
+async function typeWhole(what: string, words: string): Promise<void> {
+  await expect(async () => {
+    type(`{HOME}+{END}${text(words)}`);
+    const there = Buffer.from(held(), 'base64').toString();
+    if (there !== words) console.log(`[boxes] ${what}: the field holds ${JSON.stringify(there)}`);
+    expect(there).toBe(words);
+  }).toPass({ timeout: 20_000 });
+}
+
 /** Waits for a box over Mobius's window, and answers it: with a path typed into the field `key` leads to, or Escape. */
 async function answer(what: string, key: 'n' | 'f' | null, words = ''): Promise<void> {
   let there: Front | null = null;
   await expect.poll(() => { there = front(); return there.box; }, { timeout: 20_000, message: `${what}: a box opens` }).toBe(true);
   console.log(`[boxes] ${what}: ${JSON.stringify(there)}`);
   expect(there).toMatchObject({ over: 'Mobius Window', waits: true });
-  type(key ? `%${key}${text(words)}{ENTER}` : '{ESC}');
+  type(key ? `%${key}` : '{ESC}');
   if (key) {
+    await typeWhole(what, words);
+    type('{ENTER}');
     // Enter goes into the folder that was typed, as Windows has it, and where to save sometimes stays open after it; the
     // box's own button then takes what was typed.
     await new Promise((r) => setTimeout(r, 1500));
@@ -134,6 +160,8 @@ test('Windows’ own boxes for a file, a folder, several files and where to save
     await answer('several files, not chosen', null);
     await expect.poll(chosen).toBe('nothing');
   } finally {
+    // Mobius can't close under a box that is still open, and the test would end on its time and not on what went wrong.
+    if (front().box) type('{ESC}');
     await mobius.close();
     await fixture.close();
   }

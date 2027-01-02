@@ -231,7 +231,7 @@ fn fly(time: Res<Time>, mut dots: ResMut<Dots>, origin: Res<Origin>, mut meshes:
 /// How many hearts somebody has left who was just hurt, over its head.
 #[derive(Component)]
 struct HeadBar { over: Entity, left: f32, tall: f64 }
-fn heads(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<Sees>>, things: Query<&Place>, mut bars: Query<(Entity, &mut HeadBar, &mut Node, &mut Visibility)>) {
+fn heads(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: Res<Building>, cameras: Query<(&Camera, &GlobalTransform), With<Sees>>, things: Query<&Place, With<Thing>>, mut bars: Query<(Entity, &mut HeadBar, &mut Node, &mut Visibility)>) {
     let Ok(camera) = cameras.single() else { return };
     for (e, mut b, mut node, mut seen) in &mut bars {
         b.left -= time.delta_secs();

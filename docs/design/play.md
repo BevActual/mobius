@@ -14,7 +14,7 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
 | `crates/mobius-play/world/games` | The games' files (the others hold only what Lantern Island has not), also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, Ember Court, or the first island alone |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, Ember Court, Windmill Run, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
@@ -61,6 +61,17 @@ dragged to one of eight places, so that it fits a screen of any size.
 
 **How it feels** is what is seen and heard when something happens: sparks, a shake, time that stops for a blink, and a sound from there (`feel.rs`). Each moment has what
 is usual already, so a game feels right before anyone sets it.
+
+**Somebody from 3D moves like a body, not like a film of one.** Standing, walking and running are one flow, mixed by how fast one goes, with both feet in step while it
+changes (`model.rs`). What is done once, such as a throw, is done by the arms while the legs run on. Over that (`alive.rs`), each foot is put on the ground that is under it,
+the body leans into a turn and into a start, the head looks at who is near, and where a model has no throw, swing or flinch of its own, its arm or back does one.
+Bones are found by the names 3D, Mixamo and most engines give them. *How you move*, on the card, says which of the model's moves is for what, and shows each in the game.
+
+**Things hold each other.** On a thing's card, *What holds it* says it stands by itself, turns on a hinge, hangs on a rope or is fixed to something, and what it does then, such as
+shutting by itself. Chosen, it has handles on the picture: the hinge is dragged to another edge, a door's two ends show how far it opens, and a rope's end goes to what it hangs from
+(`holds.rs`, `play-hold.ts`). A held thing moves with its holder while building, and falls when that is gone while playing. What swings by itself is given back exactly what it loses, so
+it goes on for ever and the same each time (`held.rs`). Ready-made ones are under *That moves*. Somebody with no hearts left can go limp (`fallen.rs`, `limp.rs`): a body of fourteen points that
+falls as it was pushed, and is in nobody's way.
 
 **Somebody who moves by themselves is a sentence.** Chosen, a shade's card says "It walks its round. When it sees you, it chases you. When it
 catches you, you lose a heart." The words with a color are pressed to make them others. On the ground round it are what it sees and where it
@@ -111,6 +122,17 @@ model can read and write a level as it looks (`world/src/flat.rs`).
 jump from the nearest edge, worked out from how it really moves. *Near and far*, in the bar, turns the layers to the side, one behind the other; pressed, one has a card that says how far it is and so how fast it goes by.
 What one that is drawn does has a strip of drawings each. *Draw in Paint* makes an animation of them there, and what is painted is in the game as soon as it is kept: the game's files hold the painting's name.
 
+**Things can be made of real surfaces.** A material's `made_of` names one of 31 photographed surfaces (`crates/mobius-play/surfaces`, from Poly Haven, CC0), each three
+pictures: colour, bumps, and shine (packed as glTF does). They lie beside the engine's page and not in the games, are read when a game first uses one, and stand as their plain colour until
+then; a shared page holds the ones its game uses. A game can have its own in `surfaces/<name>/`, which is how a material made in 3D comes in. They are laid by metres, upright on walls, with
+the direction of the picture at every corner (a tangent), which is what the bumps need. In the app each part shows what it is made of; its gallery shows a surface on the thing itself while the
+mouse rests on it, and nothing is changed until one is pressed.
+
+**Skies can be photographed.** A sky's `real` names one of 11 (`crates/mobius-play/skies`, from Poly Haven, CC0), the whole way round. It is what is seen, and what everything is lit by from all
+sides; read and shared as surfaces are, with its colours painted until it is there. Its own sun was taken out of it, and the game's shines in its place with shadows, so the sun can be moved: round, the
+whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
+has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
+
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly
@@ -142,7 +164,7 @@ In the workspace the first is the page itself, `play/<folder>/<name>.json`, and 
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
-| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or a glTF model), its light, and its body: nothing, stays, or falls |
+| `kinds/<name>.json` | One kind of thing: its look (3D's own objects and materials, with a picture from `pictures/` repeated over them, or made of a surface, or a glTF model), its light, and its body: nothing, stays, or falls |
 | `squares/<x>_<y>.json` | What stands in one square of the world: which kind, where, which way, how large, and where it travels |
 | `rules.json` | What happens when: touches, all lit, jumped on, seen, falls below, every so often; then light, play, count, say, vanish, hearts, wait, choose, go back, go to a level, win |
 | `scripts/<name>.js` | What a rule does, as code |

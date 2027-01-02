@@ -11,6 +11,7 @@
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
+mod alive;
 mod back;
 mod brush;
 mod build;
@@ -20,17 +21,22 @@ mod drive;
 mod feel;
 mod flat;
 mod input;
+mod limp;
 mod live;
 mod grips;
+mod holds;
 mod look;
 mod measure;
 mod model;
 mod paint;
 mod roads;
+mod ropes;
 mod screen;
 mod show;
+mod skies;
 mod sky;
 mod sound;
+mod surface;
 mod words;
 
 use bevy::asset::io::{AssetSourceBuilder, memory::{Dir, MemoryAssetReader}};
@@ -146,7 +152,7 @@ fn start(asked: Asked) -> Result<(), String> {
         canvas: Some("#play".into()), fit_canvas_to_parent: true,
         ..default()
     };
-    let plugins = DefaultPlugins.set(AssetPlugin { meta_check: bevy::asset::AssetMetaCheck::Never, ..default() });
+    let plugins = DefaultPlugins.set(AssetPlugin { meta_check: bevy::asset::AssetMetaCheck::Never, file_path: String::new(), ..default() });
     if asked.film.is_some() {
         // A film waits for every way of drawing to be ready; a person sees the rest of it meanwhile.
         let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() });
@@ -163,8 +169,8 @@ fn start(asked: Asked) -> Result<(), String> {
         // A computer that draws without a graphics card: the costlier light is slow there, and its driver gives up over it.
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
     });
-    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
-    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, screen::plugin));
+    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
+    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin));
     app.run();
     Ok(())
 }

@@ -28,6 +28,15 @@ fn local(text: &str) -> Option<i64> {
 }
 
 impl Here<'_> {
+    /// The folders in Files with a name like one that isn't there: a model asked for "Scans", and "Zq scans" is meant.
+    fn close_to(&self, name: &str) -> String {
+        let under = |dir: &std::path::Path| std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).filter_map(|e| e.file_name().into_string().ok()).filter(|n| !n.starts_with('.')).collect::<Vec<_>>();
+        let files = self.0.data_dir.join("workspace").join("files");
+        let all = under(&files).into_iter().flat_map(|first| under(&files.join(&first)).into_iter().map(|n| format!("{first}/{n}")).chain([first.clone()]).collect::<Vec<_>>());
+        let close = crate::watching::like(name, all.collect());
+        if close.is_empty() { String::new() } else { format!(". Folders with a name like it: {}", close.join(", ")) }
+    }
+
     /// A folder's place on this computer, and what its files' paths begin with.
     fn folder(&self, name: &str) -> Option<(PathBuf, String)> {
         let b = self.0;
@@ -93,7 +102,7 @@ impl World for Here<'_> {
     }
 
     fn files(&self, folder: &str) -> Seen<Vec<File>> {
-        let (dir, begins) = self.folder(folder).ok_or_else(|| Trouble::plain(format!("Can’t find the folder {folder}")))?;
+        let (dir, begins) = self.folder(folder).ok_or_else(|| Trouble::plain(format!("Can’t find the folder {folder}{}", self.close_to(folder))))?;
         let list = std::fs::read_dir(&dir).map_err(|_| Trouble::plain(format!("Can’t open the folder {folder}")))?;
         let joint = if begins.starts_with("files") { '/' } else { std::path::MAIN_SEPARATOR };
         Ok(list.flatten().filter_map(|e| {

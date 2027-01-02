@@ -1,6 +1,7 @@
 /** Small pictures of things made of shapes, drawn here by hand: what a kind is known by in lists, and what there is to add. */
 import { apply, geometryOf, matrixOf, type SceneObject, type Vec3 } from '../3d/scene-format';
 import type { Kind } from './play-format';
+import { surfaceOf } from './play-surfaces';
 
 type Shape = NonNullable<NonNullable<Kind['look']>['objects']>[number];
 const SIZE = 112, MOST = 90;
@@ -34,7 +35,7 @@ function draw(objects: readonly Shape[]): string | null {
   for (const o of largest) {
     const all = { id: '', name: '', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], ...o } as unknown as SceneObject, g = geometryOf(all);
     if (!g) continue;
-    const m = matrixOf(all), colour = rgb(o.material?.colour ?? '#c8c8cc'), glow = Math.min(1, (o.material?.emit ?? 0) * 0.6);
+    const m = matrixOf(all), colour = rgb(surfaceOf(o.material?.made_of)?.colour ?? o.material?.colour ?? '#c8c8cc'), glow = Math.min(1, (o.material?.emit ?? 0) * 0.6);
     const points: Vec3[] = [];
     for (let i = 0; i < g.positions.length; i += 3) points.push(apply(m, [g.positions[i]!, g.positions[i + 1]!, g.positions[i + 2]!]));
     for (let i = 0; i < g.indices.length; i += 3) {

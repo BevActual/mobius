@@ -23,7 +23,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": START, "capability": "files.write", "resource_arg": "path", "resource_folder": "play/",
             "description": "Make a new game in Play from a finished one that plays, to change into what was asked for. Afterwards change its files with the file tools: skills.read app:play says what they are.",
-            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. lantern-trail: three levels, with hearts, shades that chase you, a snowman that throws and a keeper who talks; the one to start from when somebody else is to be in the game, or it has levels. ember-court: an arena seen from above, with slimes that come out of gates, sparks that are thrown, a dash, hearts, a big one at the end and a screen of its own; the one to start from for fights, waves and anything that is thrown. coast-road: cars, a road and a race of three laps against two others; the one to start from when something is driven. acorn-wood: a flat game seen from the side, made of pictures, its ground painted as rows of letters: jump and climb, find acorns and bring them to an owl; the one to start from for anything flat or 2D. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path, "from": { "type": "string", "enum": starts::names().collect::<Vec<_>>(), "description": "The game to start from. lantern-island: run and jump between islands and light every lantern. lantern-trail: three levels, with hearts, shades that chase you, a snowman that throws and a keeper who talks; the one to start from when somebody else is to be in the game, or it has levels. ember-court: an arena seen from above, with slimes that come out of gates, sparks that are thrown, a dash, hearts, a big one at the end and a screen of its own; the one to start from for fights, waves and anything that is thrown. windmill-run: an obstacle course with a door that swings shut, balls that swing on ropes, a bar that turns, a seesaw, windmills, and straw men who go limp; the one to start from when things hang, swing, tip or turn. coast-road: cars, a road and a race of three laps against two others; the one to start from when something is driven. acorn-wood: a flat game seen from the side, made of pictures, its ground painted as rows of letters: jump and climb, find acorns and bring them to an owl; the one to start from for anything flat or 2D. open-ground: one island with the same kinds of things ready to put on it, and no goal yet." } }, "required": ["path", "from"] } }),
         json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "play/",
             "description": "Read a game as Play's engine does and say what is wrong with its files, naming the file and the word; or, when nothing is, where its files are, how many of each kind of thing it has and where they stand.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
@@ -72,6 +72,7 @@ impl Kept {
                 ["models", file] => file.ends_with(".glb") && plain(file),
                 ["scripts", file] => file.ends_with(".js") && plain(file),
                 ["pictures", file] => [".png", ".jpg"].iter().any(|e| file.ends_with(e)) && plain(file),
+                ["surfaces", id, file] => plain(id) && file.rsplit_once('.').is_some_and(|(f, end)| play_world::surfaces::PICTURES.contains(&f) && ["png", "jpg"].contains(&end)),
                 ["levels", level, "level.json" | "flat.json"] => plain(level),
                 ["levels", level, "squares", file] => plain(level) && file.ends_with(".json") && plain(file),
                 _ => false,
@@ -81,7 +82,7 @@ impl Kept {
         for (name, text) in files {
             let to = self.beside.0.join(name);
             match text.as_str() {
-                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") => {
+                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") || name.starts_with("surfaces/") => {
                     let bytes = base64::engine::general_purpose::STANDARD.decode(model).map_err(|_| format!("{name} did not come whole."))?;
                     mobius_save::whole(&to, bytes).map_err(|e| e.to_string())?;
                 }
@@ -186,8 +187,19 @@ pub fn page(engine: &Path, game: &Kept) -> Result<String, String> {
     let missing = |_| "This Mobius was built without Play's engine.".to_owned();
     let text = |name: &str| std::fs::read_to_string(engine.join(name)).map_err(missing);
     let base = base64::engine::general_purpose::STANDARD;
-    let name = Pack::read(game)?.game.name;
-    let files: Map<String, Value> = game.bytes().into_iter().map(|(n, b)| (n, json!(base.encode(b)))).collect();
+    let pack = Pack::read(game)?;
+    let name = pack.game.name.clone();
+    let mut files: Map<String, Value> = game.bytes().into_iter().map(|(n, b)| (n, json!(base.encode(b)))).collect();
+    // What things are made of goes with it, where the game does not hold it itself.
+    for id in pack.surfaces() { for picture in play_world::surfaces::PICTURES {
+        if play_world::surfaces::own(game, id, "colour").is_some() { continue }
+        let file = format!("surfaces/{id}/{picture}.jpg");
+        files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
+    } }
+    for id in pack.skies() {
+        let file = format!("skies/{id}.jpg");
+        files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
+    }
     // Inside a page's script, "</" would end it.
     let held = json!({ "name": name, "files": files }).to_string().replace("</", "<\\/");
     let program = base.encode(std::fs::read(engine.join("mobius-play.wasm.gz")).map_err(missing)?);
@@ -303,5 +315,23 @@ mod tests {
         let html = page(dir.path(), &game).unwrap();
         assert!(html.contains("<title>My \"island\"</title>") && html.contains("go()") && html.contains("Bevy: MIT") && html.contains("models/explorer.glb") && !html.contains("src=\"play.js\""));
         assert!(page(&dir.path().join("none"), &game).is_err());
+        // And what a thing in it is made of, with none of the others.
+        assert!(!html.contains("surfaces/"));
+        for picture in play_world::surfaces::PICTURES {
+            let to = dir.path().join(format!("surfaces/old-brick/{picture}.jpg"));
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, "a wall").unwrap();
+        }
+        let wall = json!("{\"version\":1,\"name\":\"Wall\",\"look\":{\"objects\":[{\"kind\":\"cube\",\"material\":{\"made_of\":\"old-brick\"}}]}}");
+        game.put(&Map::from_iter([("kinds/wall.json".to_owned(), wall), ("surfaces/mine/colour.png".to_owned(), json!("AAAA"))])).unwrap();
+        let html = page(dir.path(), &game).unwrap();
+        assert!(html.contains("surfaces/old-brick/bumps.jpg") && html.contains("surfaces/mine/colour.png") && !html.contains("surfaces/oak"));
+        // And the skies of its levels.
+        assert!(!html.contains("skies/"));
+        std::fs::create_dir_all(dir.path().join("skies")).unwrap();
+        std::fs::write(dir.path().join("skies/moonlight.jpg"), "the moon").unwrap();
+        game.put(&Map::from_iter([("levels/night/level.json".to_owned(), json!("{\"version\":1,\"name\":\"Night\",\"start\":[0,0,0],\"sky\":{\"real\":\"moonlight\"}}"))])).unwrap();
+        assert!(page(dir.path(), &game).unwrap().contains("skies/moonlight.jpg"));
+        assert!(game.put(&Map::from_iter([("surfaces/mine/other.png".to_owned(), json!("AAAA"))])).is_err());
     }
 }

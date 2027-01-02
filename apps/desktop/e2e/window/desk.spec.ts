@@ -1402,12 +1402,46 @@ test('a change waits on its card and in its app after its thread is put away, an
   await shot('waits-tasks');
   await shell().keyboard.press('Alt+Home');
   await expect(card('Round 1')).toContainText('Needs you');
-  await card('Round 1').getByRole('button', { name: /Round 1/ }).first().click();
-  await said.getByRole('button', { name: 'Keep', exact: true }).click();
-  await expect(said).toHaveCount(0);
+  // Mobius is started again, as after an update: it waits all the same, on its card and under Needs you.
+  await mobius!.close({ keepUserData: true });
+  await start();
+  const view = (name: string) => desk().getByRole('radio', { name, exact: true }).click();
+  const needs = desk().getByRole('region', { name: 'Needs you' }), row = needs.getByRole('button', { name: 'Round 1: 1 change to keep' });
+  await view('Overview');
+  await expect(row).toBeVisible();
+  await shot('waits-restarted');
+  await expect(desk().getByRole('button', { name: 'All apps', exact: true }).locator('.dk-dot')).toBeVisible();
+  await view('Open');
+  await expect(card('Round 1')).toContainText('Needs you');
+  // The Desk of the space that holds it lists it as well, and the list of spaces counts it.
+  await shell().evaluate(async () => {
+    const made = await window.mobius.projects!.create('Alder Cafe');
+    if ('id' in made) await window.mobius.projects!.addItem!(made.id, 'tasks', JSON.stringify({ app: 'tasks', list: 'Round 1' }), 'Round 1');
+  });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await expect(shell().getByRole('menu', { name: 'Spaces' })).toContainText(/Alder Cafe\s*1 needs you/);
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+  await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+  await view('Overview');
+  await expect(row).toBeVisible();
+  await shot('waits-in-space');
+  await row.click();
+  const still = shell().locator('.tasks-page .note-review');
+  await still.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect(still).toHaveCount(0);
   await shell().keyboard.press('Alt+Home');
-  await expect(card('Round 1')).toBeVisible();
-  await expect(card('Round 1')).not.toContainText('Needs you');
+  await expect(desk()).toBeVisible();
+  await expect(needs).not.toContainText('Round 1');
+  await expect(desk().locator('.dk-dot')).toHaveCount(0);
+  await view('Open');
+  const inSpace = desk().getByRole('list', { name: 'Open in Alder Cafe' }).getByRole('listitem').filter({ hasText: 'Round 1' });
+  await expect(inSpace).toBeVisible();
+  await expect(inSpace).not.toContainText('Needs you');
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Desk', { exact: true }).click();
+  await view('Open');
   // Threads that began alike are told apart by when each was last used.
   await desk().getByRole('button', { name: '1 thread', exact: true }).click();
   await expect(shell().getByRole('menuitem')).toHaveCount(1);

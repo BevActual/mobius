@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { marksOf } from './useTurnChanges';
-import { waitsOf } from './useWaiting';
+import { waitingByApp, waitsOf } from './useWaiting';
 
 describe('changes that wait, whichever thread made them', () => {
   const others = [
@@ -20,6 +20,10 @@ describe('changes that wait, whichever thread made them', () => {
     expect(w.calendars).toBeNull();
     expect([w.elsewhere('tasks'), w.elsewhere('docs')]).toEqual([true, false]);
     expect(w.marks.files).toEqual(['tasks/Round 1.md', 'databases/Findings.sqlite']);
+  });
+  it('are listed an app at a time, without what is said elsewhere', () => {
+    const files = ['docs/Work/Plan.md', 'sheets/Budget/June.csv', 'docs/Work/Brief.md', '.comments/docs/Plan.json', 'tasks/Round 1.md'];
+    expect([...waitingByApp(files, ['tasks/Round 1.md'])]).toEqual([['docs', ['docs/Work/Plan.md', 'docs/Work/Brief.md']], ['sheets', ['sheets/Budget/June.csv']]]);
   });
   it('are the thread in hand’s first', () => {
     const live = marksOf(['tasks/Round 1.md']);

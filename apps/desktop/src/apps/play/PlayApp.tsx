@@ -24,21 +24,28 @@ import { pictureFor, pictureHere } from './play-picture';
 import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
-import { GamePanel, InThisGame, RulesPanel, Surfaces, colourOf, type GamePart } from './PlayPanels';
+import { Surfaces } from './PlaySurfaces';
+import { Light } from './PlayLight';
+import { skyOf } from './play-skies';
+import { GamePanel, InThisGame, RulesPanel, colourOf, type GamePart } from './PlayPanels';
 import { KindCard, ThingCard, type Part } from './PlayThing';
 import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
 import { CanPanel, FeelsPanel, HeartsPanel } from './PlayFight';
+import { MovesPanel } from './PlayMoves';
+import { HoldPanel } from './PlayHold';
+import { drag, type Box } from './play-hold';
 import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
 import { lookOf } from './play-look';
 import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
 import { makePiece, ownKind } from './play-pieces';
-import { colourPart, copyAll, measure, order, placeAll, reach, removeAll, rename, setSolid } from './play-own';
+import { colourPart, copyAll, measure, order, placeAll, reach, removeAll, rename, setSolid, withHolder } from './play-own';
 import type { AskedAt } from './PlayGame';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import woodPicture from '../../assets/play-acorn-wood.jpg';
 import coastPicture from '../../assets/play-coast-road.jpg';
 import courtPicture from '../../assets/play-ember-court.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
+import millPicture from '../../assets/play-windmill-run.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
 import type { Brought } from './play-model';
 import { codeOf, scriptOf, stepsOf } from './play-code';
@@ -69,6 +76,7 @@ type ViewProps = {
 const STARTS = [
   { id: 'lantern-island', name: 'Lantern Island', line: 'Run and jump, and light every lantern', picture: islandPicture },
   { id: 'ember-court', name: 'Ember Court', line: 'Throw sparks at slimes, and mind your hearts', picture: courtPicture },
+  { id: 'windmill-run', name: 'Windmill Run', line: 'Doors, swinging balls and a seesaw in the way', picture: millPicture },
   { id: 'lantern-trail', name: 'Lantern Trail', line: 'Three levels, and shades that chase you', picture: trailPicture },
   { id: 'acorn-wood', name: 'Acorn Wood', line: 'Flat and drawn: jump, climb, and find acorns', picture: woodPicture },
   { id: 'coast-road', name: 'Coast Road', line: 'Three laps by the sea, against two others', picture: coastPicture },
@@ -277,7 +285,7 @@ const keepSaved = (path: string, how: string | null) => { try { if (how) window.
 const FOOT = 6;
 /** The squares of the grid things can come to rest on, in metres. */
 const GRID = [0, 0.25, 0.5, 1, 2];
-const likeIt = ({ kind, at, turn, size, travels, round }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
+const likeIt = ({ kind, at, turn, size, travels, round, held }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }), ...(held && { held }) });
 
 type Mode = 'build' | 'rules' | 'play';
 const MODES = [
@@ -330,6 +338,8 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const [also, setAlso] = useState<readonly string[]>([]), [part, setPart] = useState<Part | null>(null), [gamePart, setGamePart] = useState<GamePart>('you');
   /** A kind of which none stands here, whose card is shown. */
   const [kindShown, setKindShown] = useState<string | null>(null);
+  /** How large the chosen thing is. */
+  const [box, setBox] = useState<Box | null>(null);
   const [snap, setSnap] = useState(0), [asked, setAsked] = useState<AskedAt | null>(null);
   /** What is on the screen while one plays is laid out, with the piece that is chosen. */
   const [screen, setScreenOn] = useState<{ n: number | null } | null>(null);
@@ -367,8 +377,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   chosenNow.current = { chosen, also };
   const gameNow = useRef(game);
   gameNow.current = game;
+  /** What is only looked at, on the thing itself, before it is taken. */
+  const [sunHeld, setSunHeld] = useState(false);
+  const [tried, setTried] = useState<Patch | null>(null), seen = useMemo(() => (texts && tried ? apply(texts, tried) : texts), [texts, tried]);
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, resting: away, covered: filled ? 0 : bar,
+    name: title, texts: wrong && !last.current ? null : seen, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, sun: sunHeld && mode === 'build' && !map, resting: away, covered: filled ? 0 : bar,
     hears: {
       chosen: (id, more) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); setAlso(t ? more : []); setKindShown(null); },
       placed: (all) => { const g = gameNow.current; if (g) change(placeAll(g, all)); },
@@ -382,6 +395,9 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       },
       you: () => showPanel('inspector'),
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
+      box: setBox,
+      held: (what) => { const g = gameNow.current; if (g) change(drag(g, what)); },
+      sun: (to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(changeFile(t, (f) => { f.sky = { ...f.sky, sun: { ...f.sky?.sun, ...to } }; }, g.level)); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
       round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
       shaped: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(shapeGround(g, t, what)); },
@@ -498,8 +514,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       show(kind, id, !thing);
       return;
     }
-    const to = await where(reach(game.kinds.get(kind))), g = gameNow.current;
+    // What hangs or turns comes with what holds it, and as another of its kind does.
+    const held = like ?? game.things.find((t) => t.kind === kind && t.held), all = held ? withHolder(game, held) : [];
+    const to = await where(Math.max(...[kind, ...all.map((t) => t.kind)].map((k) => reach(game.kinds.get(k))))), g = gameNow.current;
     if (!g) return;
+    if (held && all.length > 1) { more([held], to.at, to.see); return; }
     // Another of the chosen one is as it is, beside it.
     const { id, patch } = addThing(g, { ...(like ? likeIt(like) : { kind }), at: to.at });
     change(patch);
@@ -518,14 +537,17 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   };
   const chosenAll = (): Thing[] => (game ? [...(chosen ? [chosen.id] : []), ...also].flatMap((id) => game.things.filter((t) => t.id === id)) : []);
   /** More of some things, as they stand to each other: round a place, or beside them. All of the new ones are chosen. */
-  const more = (all: readonly Thing[], to: V3 | null) => {
-    if (!game || !texts || !all.length) return;
-    const { ids, patch } = copyAll(texts, game, all, to), first = ids[0];
+  const more = (these: readonly Thing[], to: V3 | null, see = false) => {
+    const game = gameNow.current, texts = textsNow.current;
+    if (!game || !texts || !these.length) return;
+    const all = [...new Set(these.flatMap((t) => withHolder(game, t)))], { ids, own, patch } = copyAll(texts, game, all, to), one = all[0]!, first = own.get(one.id);
     if (!first) { setNote('What was copied is not in this game any more.'); return; }
     change(patch);
-    show(all[0]!.kind, first);
-    setAlso(ids.slice(1));
-    ask({ do: 'choose', id: first, also: ids.slice(1) });
+    show(one.kind, first, see);
+    // One more of a door is a door, though its frame came too.
+    const rest = these.length > 1 ? ids.filter((id) => id !== first) : [];
+    setAlso(rest);
+    if (rest.length) ask({ do: 'choose', id: first, also: rest });
   };
   const paste = async (to: V3 | null) => more(copied, to ?? (await play.place())?.at ?? null);
   const playFrom = (at: V3, way: number) => { near.current = { at, way }; chooseMode('play'); };
@@ -554,11 +576,12 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   };
   const { layers, layer, setLayer, onDrawn, onGround, onLayer, newLayer, newDrawn } = usePlayDrawn({ path, title, game, texts, thing, latest, depths, away, openPaint, onLayers: (n) => setDepths({ layer: n }), onAdded: (made) => { setAsking(false); chooseMode('build'); setChosen(made); }, onSaid: setNote });
   const drawings = (kind: string) => game && texts && <Drawings game={game} data={data} kind={kind} onFrom={(move, from) => void onDrawn(kind, move, from)} onStrip={(move, to) => change(setStrip(texts, kind, move, to))} />;
-  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces game={game} kind={kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => change(paper(texts, kind, part, to))} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
+  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces key={kind} game={game} kind={kind} data={files.data} onTry={(part, to) => setTried(to && paper(texts, kind, part, to))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => { setTried(null); change(paper(texts, kind, part, to)); }} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
   /** What all of a kind look like and are, with what makes one of them another. */
   const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
     {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
   const deleteKind = (kind: string) => { if (game && texts) { change(removeKind(texts, game, kind)); chooseNothing(); } };
+  const moves = (kind: string, id: string) => game && texts && <MovesPanel key={kind} game={game} texts={texts} data={data} kind={kind} onChange={change} onSee={(move) => ask({ do: 'show', id, move })} />;
   const feels = (kind: string) => game && texts && momentsOf(game, kind).length > 0 && <FeelsPanel key={kind} game={game} texts={texts} kind={kind} onChange={change} onHear={(sound) => ask({ do: 'hear', sound })} onTry={() => { if (thing && kind === thing.kind) near.current = thing.id; chooseMode('play'); }} />;
   /** What is at the wheel, and how it goes: for the one you play, and for any that stands there. */
   const car = (kind: string, id?: string) => game && texts && <CarPanel game={game} kind={kind} onWho={(who: Who) => { change(setWho(texts, game, kind, who, id)); if (who === 'you' || kind === game.file.play) chooseNothing(); }}
@@ -581,7 +604,9 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (!root.current?.isConnected || e.defaultPrevented) return;
-      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
+      // Undo is the game's on a slider too, which has nothing of its own to undo.
+      const undoes = (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && (el as HTMLInputElement | null)?.type === 'range';
+      if (!undoes && el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
       if (el && el !== document.body && !root.current.contains(el) && !el.closest('.play-inspector, .play-list')) return;
       const k = e.key.toLowerCase(), does = (fn: () => void) => { e.preventDefault(); fn(); };
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -707,7 +732,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
         <ToolbarUndoFrom undo={files.undo} redo={files.redo} canUndo={files.canUndo} canRedo={files.canRedo} />
         <OneBarTools app="play" name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={[{ label: 'Add', entries: all.map((k) => ({ label: nameOf(game!, k), run: () => void put(k) })) }]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: one file that plays in a web browser', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
-        <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: sky?.top }}>
+        <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: skyOf(sky).top }}>
           {state === 'stopped' ? <div className="play-stopped" role="alert">
             <p>{play.why === 'no-webgpu' ? 'This computer’s graphics can’t draw games here. You can still change it, and share it as a page for a browser that can.' : play.why === 'graphics' ? 'This computer’s graphics started again, and the game stopped.' : 'The game stopped.'}</p>
             {play.why !== 'no-webgpu' && <Button onClick={play.restart}>Start it again</Button>}
@@ -740,12 +765,13 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
             : several ? <SeveralPanel game={game} ids={several} onOrder={(how) => change(order(game, several, how))} onCopy={() => more(chosenAll(), null)} onDelete={takeAway} />
             : thing && texts ? <ThingCard key={thing.id} game={game} thing={thing} part={part} onPart={setPart} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)}
                 mind={game.kinds.get(thing.kind)?.mind ? { onMind: mind, onMeets: (kind, id) => change(setMeets(texts, game, kind, id)) } : null} onTry={() => { near.current = thing.id; chooseMode('play'); }}
+                hold={texts && <HoldPanel key={thing.id} game={game} thing={thing} box={box} onChange={change} onWeight={(kg) => change(setWeight(texts, thing.kind, kg))} onMeets={(id) => change(setMeets(texts, game, thing.kind, id))} />}
                 health={canBeHurt(game, thing.kind) && <HeartsPanel game={game} texts={texts} kind={thing.kind} onChange={change} onYou={() => { setGamePart('you'); chooseNothing(); showPanel('inspector'); }} />} feels={feels(thing.kind)}
-                looks={looks(thing.kind, thing.id)}
+                looks={<>{looks(thing.kind, thing.id)}{moves(thing.kind, thing.id)}</>}
                 onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
              : flat && texts ? <FlatPanel game={game} drawings={drawings(game.file.play)} onPlayAs={(kind) => change(playAs(texts, game, kind))} onMoves={(to) => change(setMoves(texts, to))}
                 onCamera={(back) => change(changeFile(texts, (f) => { f.camera = { ...f.camera, back }; }, game.level))} onMusic={(music) => change(changeFile(texts, (f) => { if (music) f.music = music; else delete f.music; }, game.level))} />
-             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} light={texts && <Light sky={game.file.sky} facing={game.file.facing} onHandle={setSunHeld} onSky={(sky) => { setTried(null); change(changeFile(texts, (f) => { f.sky = sky; }, game.level)); }} onTry={(sky) => setTried(sky && changeFile(texts, (f) => { f.sky = sky; }, game.level))} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>

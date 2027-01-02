@@ -7,6 +7,7 @@
 //! squares/<x>_<y>.json  what stands in one square of the world
 //! flat.json             in a flat game: its painted ground, and what lies behind and before it
 //! rules.json            what happens when
+//! surfaces/<name>/      a surface of its own: colour, bumps and shine, a picture each (surfaces.rs)
 //! levels/<level>/       more places to go on to, each with a level.json and squares of its own
 //! models/ sounds/       what it looks and sounds like, made in 3D and Music
 //! ```
@@ -64,7 +65,7 @@ impl Files for Held {
 pub fn names(files: &dyn Files) -> Vec<String> {
     let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
     let levels = files.list("levels").into_iter().flat_map(|l| [format!("levels/{l}/level.json"), format!("levels/{l}/flat.json")].into_iter().chain(inside(format!("levels/{l}/squares"))));
-    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(levels).collect()
+    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(files.list("surfaces").into_iter().flat_map(|s| inside(format!("surfaces/{s}")))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -180,8 +181,10 @@ impl From<CameraSaid> for Camera {
 
 /// The light all round: the sky's colours from overhead to under the horizon, and the sun.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[serde(from = "SkySaid")]
 pub struct Sky {
+    /// A photographed sky, by its name (skies.rs). Its sun can be moved, and the sky turns with it.
+    pub real: Option<String>,
     pub top: String,
     pub middle: String,
     pub horizon: String,
@@ -194,7 +197,21 @@ pub struct Sky {
 }
 impl Default for Sky {
     fn default() -> Self {
-        Sky { top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+        Sky { real: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+    }
+}
+/// A sky as it is written: what it does not say is as in its picture, or as usual.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct SkySaid { real: Option<String>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64> }
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct SunSaid { from: Option<f64>, height: Option<f64>, colour: Option<String>, strength: Option<f64> }
+impl From<SkySaid> for Sky {
+    fn from(said: SkySaid) -> Self {
+        let usual = said.real.as_deref().and_then(crate::skies::sky).unwrap_or_default();
+        let sun = Sun { from: said.sun.from.unwrap_or(usual.sun.from), height: said.sun.height.unwrap_or(usual.sun.height), colour: said.sun.colour.unwrap_or(usual.sun.colour), strength: said.sun.strength.unwrap_or(usual.sun.strength) };
+        Sky { real: said.real, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear) }
     }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -303,10 +320,13 @@ pub struct Health {
     pub then: Ends,
     #[serde(default)]
     pub leaves: Option<String>,
+    #[serde(default = "a_while")]
+    pub lies: f64,
 }
+fn a_while() -> f64 { 6.0 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Ends { #[default] Bursts, Vanishes, /** Only what the rules say. */ Stays }
+pub enum Ends { #[default] Bursts, Vanishes, /** Falls over limp, and lies there for `lies` seconds. */ GoesLimp, /** Only what the rules say. */ Stays }
 /// Something one can do by pressing a key, and how long it rests before it can be done again, in seconds.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -380,6 +400,8 @@ pub enum Then { #[default] Chases, Flees, Follows, Talks, Throws, /** The others
 #[serde(rename_all = "snake_case")]
 pub enum After { #[default] GoesHome, StaysThere }
 
+/// What someone made in 3D can be seen doing, as `does` has it.
+pub const DOES: [&str; 12] = ["stand", "walk", "run", "jump", "fall", "climb", "cheer", "block", "throw", "swing", "hurt", "dash"];
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Look {
@@ -389,6 +411,10 @@ pub struct Look {
     pub model: Option<String>,
     /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.
     pub moves: BTreeMap<String, f64>,
+    /// Which of its moves is for what, where the names do not say so: `{ "walk": "Stroll_A" }`. An empty one is none.
+    pub does: BTreeMap<String, String>,
+    /// Someone with bones is not helped by the engine: feet on slopes, leaning, looking at who is near.
+    pub stiff: bool,
     /// In a flat game: it is a picture, or drawings one after the other.
     pub drawn: Option<Drawing>,
     /// In a flat game: ground that is painted square by square.
@@ -508,11 +534,20 @@ pub struct Material {
     /// A picture that repeats over it, by its file in the game (`pictures/bricks.png`), in its own colours. `colour` is what it is
     /// without one.
     pub picture: Option<String>,
-    /// How many metres one picture covers before it comes again.
-    pub across: f64,
+    /// How many metres one picture covers before it comes again: 1, or what the surface was photographed at.
+    pub across: Option<f64>,
+    /// A surface it is made of, by its name (surfaces.rs): how it looks, how it catches the light and how rough it is, all
+    /// from pictures. It goes before `picture`, `metal` and `rough`.
+    pub made_of: Option<String>,
+    /// How deep that surface's bumps look and how much it shines, each 1 as it was photographed, up to 2; and a colour it is
+    /// tinted with.
+    pub bumps: f64, pub shine: f64, pub tint: Option<String>,
+}
+impl Material {
+    pub fn covers(&self) -> f64 { self.across.or_else(|| Some(crate::surfaces::named(self.made_of.as_deref()?)?.across)).unwrap_or(1.0).max(0.01) }
 }
 impl Default for Material {
-    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0, picture: None, across: 1.0 } }
+    fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0, picture: None, across: None, made_of: None, bumps: 1.0, shine: 1.0, tint: None } }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -540,6 +575,8 @@ pub fn turned(turn: V3) -> Rotation {
 impl Kind {
     /// Made of shapes of its own, with no model and no drawing in their place.
     pub fn is_shapes(&self) -> bool { self.look.model.is_none() && self.look.drawn.is_none() && !self.look.objects.is_empty() }
+    /// The surfaces it is made of.
+    pub fn surfaces(&self) -> impl Iterator<Item = &str> { self.look.objects.iter().filter_map(|o| o.material.made_of.as_deref()) }
     /// The pictures on it and on what grows on it.
     pub fn pictures(&self) -> impl Iterator<Item = &str> {
         let drawn = self.look.drawn.iter().flat_map(|d| d.moves.values()).map(|s| &*s.picture).chain(self.look.ground.iter().map(|t| &*t.picture));
@@ -604,11 +641,59 @@ pub struct Stands {
     /// What was shaped of it by hand, stroke by stroke (ground.rs).
     #[serde(default)]
     pub ground: Vec<crate::ground::Stroke>,
+    /// What holds it (held.rs).
+    #[serde(default)]
+    pub held: Option<HeldBy>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Holds { Hinge, Rope, Fixed }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldBy {
+    pub by: Holds,
+    /// The thing that holds it; without one, the world does.
+    #[serde(default)]
+    pub to: Option<String>,
+    /// Where on it, from its own place in its own metres, before it is turned or made larger.
+    #[serde(default)]
+    pub at: V3,
+    /// A hinge: the line it turns round, as it lies in the thing.
+    #[serde(default = "upright")]
+    pub axis: V3,
+    /// A hinge: how far it opens to each side, in degrees from how it stands. Without it, all the way round.
+    #[serde(default)]
+    pub opens: Option<[f64; 2]>,
+    /// A hinge: it goes back to how it stands.
+    #[serde(default)]
+    pub shuts: bool,
+    /// A hinge: it turns by itself, so many times a minute.
+    #[serde(default)]
+    pub spins: Option<f64>,
+    /// It keeps swinging by itself, so many degrees to each side.
+    #[serde(default)]
+    pub swings: Option<f64>,
+    /// How hard a hinge is to move, from 0 to 1.
+    #[serde(default)]
+    pub hard: f64,
+    /// A rope: where it hangs from, from where the thing stands.
+    #[serde(default)]
+    pub from: V3,
+    /// A rope: how long it is, when that is longer than it is from there to the thing.
+    #[serde(default)]
+    pub long: Option<f64>,
+    /// A rope: how thick, in metres, and its colour.
+    #[serde(default = "a_rope")]
+    pub thick: f64,
+    #[serde(default)]
+    pub colour: Option<String>,
+}
+fn a_rope() -> f64 { 0.05 }
+fn upright() -> V3 { [0.0, 0.0, 1.0] }
 fn single() -> f64 { 1.0 }
 impl Stands {
     /// One of a kind with nothing of its own.
-    pub fn new(id: &str, kind: &str, at: Vector) -> Stands { Stands { id: id.to_owned(), kind: kind.to_owned(), at: at.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new() } }
+    pub fn new(id: &str, kind: &str, at: Vector) -> Stands { Stands { id: id.to_owned(), kind: kind.to_owned(), at: at.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new(), held: None } }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -773,6 +858,7 @@ impl Pack {
         for (kind, path) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].pictures().map(move |p| (n, p))) {
             if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
         }
+        for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {
             let Some(stem) = name.strip_suffix(".js") else { continue };
             let text = files.read(&format!("scripts/{name}")).and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| format!("scripts/{name} could not be read."))?;
@@ -841,6 +927,10 @@ impl Pack {
     }
     /// Every picture it has on something, in any of its levels.
     pub fn pictures(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::pictures).chain(self.levels.values().flat_map(|l| &l.sheet.layers).map(|l| &*l.picture)).collect() }
+    /// Every surface something in it is made of.
+    pub fn surfaces(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::surfaces).collect() }
+    /// The photographed skies of its levels.
+    pub fn skies(&self) -> std::collections::BTreeSet<&str> { self.levels.values().filter_map(|l| l.own.sky.as_ref()?.real.as_deref()).chain(self.game.sky.real.as_deref()).collect() }
     /// Everything that stands in the game.
     pub fn stands(&self) -> impl Iterator<Item = &Stands> { self.squares.values().flatten() }
     /// The square a place is in.
@@ -859,9 +949,11 @@ impl Pack {
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
         if !(1..=5).contains(&g.moves.jumps) { return Err("game.json: jumps is how many times one jumps before one stands again, from 1 to 5.".into()) }
         if g.flat.is_some_and(|f| !(0.1..=20.0).contains(&f.square)) { return Err("game.json: a square of a flat game's ground is from 0.1 to 20 metres wide.".into()) }
+        for (id, l) in self.levels.iter() { if let Some(sky) = &l.own.sky { crate::skies::check(sky).map_err(|why| format!("{}: {why}", if id == FIRST { "game.json".to_owned() } else { format!("levels/{id}/level.json") }))? } }
         for (name, &k) in &self.names {
             let look = &self.kinds[k].look;
             let wrong = |why: &str| Err(format!("kinds/{name}.json: {why}"));
+            if let Some(word) = look.does.keys().find(|w| !DOES.contains(&w.as_str())) { return Err(format!("kinds/{name}.json: “{word}” in “does” is nothing one does; it is one of {}.", DOES.join(", "))) }
             if let Some(d) = &look.drawn {
                 if !(0.01..=500.0).contains(&d.wide) || !(0.01..=500.0).contains(&d.high) { return wrong("it is drawn from 0.01 to 500 metres wide and high.") }
                 if d.moves.is_empty() { return wrong("it is drawn, and “moves” has no picture; one that only stands there has “stand”.") }
@@ -903,6 +995,7 @@ impl Pack {
             let wrong = |why: String| Err(format!("kinds/{name}.json: {why}"));
             let no = |k: &String| self.kind(k).is_none();
             if let Some(h) = &kind.hearts {
+                if !(0.5..=600.0).contains(&h.lies) { return wrong("who goes limp lies there from 0.5 to 600 seconds.".into()) }
                 if !(1..=1000).contains(&h.has) { return wrong("it has from 1 to 1000 hearts.".into()) }
                 if let Some(k) = h.takes.keys().chain(&h.leaves).find(|k| no(k)) { return wrong(format!("its hearts name “{k}”, and there is no such kind.")) }
             }
@@ -947,6 +1040,7 @@ impl Pack {
                 let mind = self.kind(&t.kind).is_some_and(|k| self.kinds[k].mind.is_some());
                 if !t.round.is_empty() && !mind { return Err(format!("{file}: “{}” walks a round, and a {} has no “mind” in kinds/{}.json.", t.id, t.kind, t.kind)) }
                 if t.travels.is_some() && mind { return Err(format!("{file}: “{}” goes by its own mind, so it cannot travel as well; give it a round.", t.id)) }
+                if let Some(why) = crate::held::wrong(self, t) { return Err(format!("{file}: “{}” {why}.", t.id)) }
                 if !t.round.iter().all(|p| fine(p)) { return Err(format!("{file}: the round of “{}” has a number that is not one.", t.id)) }
                 if !t.ground.is_empty() {
                     if !self.kind(&t.kind).is_some_and(|k| crate::ground::can(&self.kinds[k])) || t.travels.is_some() { return Err(format!("{file}: the ground of “{}” is shaped, and only what stays where it is and is made of objects can be.", t.id)) }

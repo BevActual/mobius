@@ -162,7 +162,7 @@ pub fn stand(world: &mut World) {
     let s = flat.square;
     let mut put = |low: Vector, high: Vector, tag: u128, grip: f64| {
         let (middle, half) = ((low + high) * 0.5, (high - low) * 0.5);
-        physics.insert_collider(ColliderBuilder::cuboid(half.x, half.y, half.z).translation(middle).user_data(tag).friction(grip), Some(body));
+        physics.insert_collider(ColliderBuilder::cuboid(half.x, half.y, half.z).translation(middle).user_data(tag).collision_groups(crate::held::still()).friction(grip), Some(body));
     };
     let used: BTreeSet<usize> = pack.painted.0.values().copied().collect();
     for k in used {

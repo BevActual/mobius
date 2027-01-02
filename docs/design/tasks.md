@@ -75,6 +75,9 @@ With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). Wi
   under Details, and the bar comes with the first task done.
 - **A new list** is in the page's menu and at the head of the lists. Once it is named the keyboard is in the field at the
   foot, for its first task. An empty list says "No tasks yet", never "All done".
+- **Where a list opens** (`list-place.ts`): at the first task of a change that waits for Keep, with its Keep and Discard
+  clear of the field, once; after that where it was left, while Mobius runs. Look under Needs you goes to the change
+  every time (`common/work/look.ts`).
 - **What was just done** ("4 tasks added", with Undo) is said over the field, never on it.
 
 Code: `tasks-day.ts` (the order, tested), `TasksToday.tsx`, `NewTask.tsx`, `tasks-desk.css`.

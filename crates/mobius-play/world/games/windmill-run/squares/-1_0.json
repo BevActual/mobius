@@ -1,0 +1,4 @@
+{"version":1,"things":[
+ {"id": "tree-3", "kind": "tree", "at": [-3, 2, 0], "turn": [0, 0, 240], "size": 0.8},
+ {"id": "far-island-1", "kind": "far-island", "at": [-38, 34, -9]}
+]}

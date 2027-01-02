@@ -4,9 +4,11 @@
  * the few files it touches, so what else is in them stays as it was written, and undo puts just those back.
  */
 import { withSteps } from '@mobius/shared';
+import { surfaceOf } from './play-surfaces';
 import type { Drive, Race } from './play-drive';
 import type { Can, Feel, Health, Moment, Piece } from './play-fight';
 import type { Drawing, Tiles } from './play-flat';
+import { settle, type Held } from './play-hold';
 export type Texts = Readonly<Record<string, string>>;
 /** Files changed: their new text, or null for one taken away. */
 export type Patch = Record<string, string | null>;
@@ -16,14 +18,14 @@ export type V3 = [number, number, number];
 export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water' | 'road'; along: [number, number][]; wide?: number; by?: number; /** Of a road: whether it ends where it begins, what it is made of, and the race along it. */ round?: boolean; of?: 'asphalt' | 'dirt' | 'gravel'; race?: Race }
 /** What the brush did: the stroke, and where what rests on that ground and the start of the level are now. */
 export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V3 }[]; start: V3 | null }
-export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[] }
+export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[]; /** What holds it: a hinge, a rope, or something it is fixed to. */ held?: Held }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; kind?: string; at?: V3; turn?: V3; scale?: V3; smooth?: boolean; modifiers?: unknown[]; material?: { colour?: string; rough?: number; metal?: number; emit?: number; picture?: string; across?: number }; lit?: { colour?: string; emit?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; solid?: unknown[]; kg?: number; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive; /** How often it can be hurt; what it can do by a key, when it is who you play; and what one sees and hears of it. */ hearts?: Health; can?: Can[]; feels?: Partial<Record<Moment, Feel>> }
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; kind?: string; at?: V3; turn?: V3; scale?: V3; smooth?: boolean; modifiers?: unknown[]; material?: { colour?: string; rough?: number; metal?: number; emit?: number; picture?: string; across?: number; /** A surface it is made of (play-surfaces.ts), how it lies, and a color over it. */ made_of?: string; bumps?: number; shine?: number; tint?: string }; lit?: { colour?: string; emit?: number } }[]; model?: string; moves?: Record<string, number>; /** Which of its moves is for what, where their names do not say; and whether only they move it. */ does?: Record<string, string>; stiff?: boolean; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; solid?: unknown[]; kg?: number; /** What it sounds like underfoot. */ ground?: string; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive; /** How often it can be hurt; what it can do by a key, when it is who you play; and what one sees and hears of it. */ hearts?: Health; can?: Can[]; feels?: Partial<Record<Moment, Feel>> }
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { hits: string } | { runs_out: string } | { pressed: string } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { make: { what: string; at?: string; most?: number } } | { hurt: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
-export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
+export interface Sky { /** A photographed sky, by its name; what is not said is as in its picture. */ real?: string; top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 /** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
 export type View = 'behind' | 'above' | 'side' | 'eyes';
 export const VIEWS: readonly { id: View; name: string; back: number; from: number; to: number; words: string }[] = [
@@ -94,10 +96,11 @@ const near = (n: number) => Math.round(n * 1000) / 1000 + 0;
 export const tidy = (at: readonly number[]): V3 => [near(at[0] ?? 0), near(at[1] ?? 0), near(at[2] ?? 0)];
 
 /** Every thing's place in the files after `all` is what there is: only the squares that differ. */
-export function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
-  const now = new Map<string, Thing[]>();
+export function squares(g: Game, next: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
+  // What hangs on something else goes along with it.
+  const now = new Map<string, Thing[]>(), { things: all, moved } = settle(g.things.map(bare), next);
   // A thing that did not move stays in the file it is in, even one written in another square's.
-  for (const t of all) { const to = keep.get(t.id) ?? squareOf(g, t.at); now.set(to, [...(now.get(to) ?? []), t]); }
+  for (const t of all) { const to = (moved.has(t.id) ? undefined : keep.get(t.id)) ?? squareOf(g, t.at); now.set(to, [...(now.get(to) ?? []), t]); }
   const was = new Map<string, Thing[]>();
   for (const t of g.things) was.set(t.in, [...(was.get(t.in) ?? []), bare(t)]);
   const patch: Patch = {};
@@ -109,7 +112,7 @@ export function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string
 }
 export function changeThing(g: Game, id: string, to: Partial<Omit<Thing, 'id' | 'kind'>>): Patch {
   const keep = new Map(g.things.filter((t) => t.id !== id || !to.at).map((t) => [t.id, t.in]));
-  return squares(g, g.things.map((t) => { if (t.id !== id) return bare(t); const next = { ...bare(t), ...to }; for (const k of ['turn', 'size', 'travels', 'round'] as const) if (next[k] === undefined) delete next[k]; return next; }), keep);
+  return squares(g, g.things.map((t) => { if (t.id !== id) return bare(t); const next = { ...bare(t), ...to }; for (const k of ['turn', 'size', 'travels', 'round', 'held'] as const) if (next[k] === undefined) delete next[k]; return next; }), keep);
 }
 export const inPlace = (g: Game) => new Map(g.things.map((t) => [t.id, t.in]));
 export const removeThing = (g: Game, id: string): Patch => squares(g, g.things.filter((t) => t.id !== id).map(bare), inPlace(g));
@@ -502,7 +505,7 @@ export const LIGHTS: readonly { id: string; name: string; sky: Sky }[] = [
   { id: 'evening', name: 'Evening', sky: { top: '#3d5cae', middle: '#a98fd0', horizon: '#ffc08e', below: '#5f58a6', strength: 0.8, clear: 210, sun: { from: 215, height: 19, colour: '#ffc58f', strength: 1 } } },
   { id: 'night', name: 'Night', sky: { top: '#0b1230', middle: '#1c2850', horizon: '#3a4a78', below: '#151b36', strength: 0.7, clear: 180, sun: { from: 140, height: 40, colour: '#a9bdf0', strength: 0.4 } } },
 ];
-export const lightOf = (sky: Sky | undefined): string | null => LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
+export const lightOf = (sky: Sky | undefined): string | null => sky?.real ?? LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
 
 // ---- What Mobius is asked --------------------------------------------------------------------------------------------
 
@@ -516,22 +519,30 @@ export function changePrompt(words: string, path: string, g: Game, chosen: strin
 /** Whether a kind can be the one you play: it is a model that can stand and go. */
 export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys({ ...game.kinds.get(kind)?.look?.moves, ...game.kinds.get(kind)?.look?.drawn?.moves }).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));
 
-/** A named part of how a kind looks, such as an island's grass, and the picture over it. */
-export interface Part { /** Its color, where no picture is over it. */ colour: string; name: string; picture: string | null; across: number }
+/** A named part of how a kind looks, such as an island's grass, and what lies over it: a surface or a picture. */
+export interface Part { /** Its color, where nothing is over it. */ colour: string; name: string; madeOf: string | null; picture: string | null; across: number; bumps?: number; shine?: number; tint?: string }
+/** What a part is made of from now on, and how that lies on it. No picture is its own color again. */
+export interface Paper { madeOf?: string; picture?: string | null; across?: number; bumps?: number; shine?: number; /** White is none. */ tint?: string }
 /** The parts a kind is made of, by their names; those without one are the kind itself. */
 export function partsOf(g: Game, kind: string): Part[] {
   const found = new Map<string, Part>();
-  for (const o of g.kinds.get(kind)?.look?.objects ?? []) if (!found.has(o.name ?? '')) found.set(o.name ?? '', { name: o.name ?? '', picture: o.material?.picture ?? null, across: o.material?.across ?? 1, colour: /^#[0-9a-f]{6}$/i.test(o.material?.colour ?? '') ? o.material!.colour! : '#c8c8cc' });
+  for (const o of g.kinds.get(kind)?.look?.objects ?? []) {
+    const m = o.material ?? {}, name = o.name ?? '';
+    if (!found.has(name)) found.set(name, { name, madeOf: m.made_of ?? null, picture: m.picture ?? null, across: m.across ?? surfaceOf(m.made_of)?.across ?? 1, colour: /^#[0-9a-f]{6}$/i.test(m.colour ?? '') ? m.colour! : '#c8c8cc', ...(m.bumps !== undefined && { bumps: m.bumps }), ...(m.shine !== undefined && { shine: m.shine }), ...(m.tint && { tint: m.tint }) });
+  }
   return [...found.values()];
 }
-/** A picture over a part, in its own colors, or the color it had again. */
-export function paper(texts: Texts, kind: string, part: string, to: { picture?: string | null; across?: number }): Patch {
+export function paper(texts: Texts, kind: string, part: string, to: Paper): Patch {
   return changeKind(texts, kind, (k) => {
     for (const o of k.look?.objects ?? []) {
       if ((o.name ?? '') !== part) continue;
       const m = o.material ??= {};
+      // Another lies on it as it comes, not as the one before was set.
+      if (to.madeOf || to.picture !== undefined) for (const key of ['made_of', 'picture', 'across', 'bumps', 'shine', 'tint'] as const) delete m[key];
+      if (to.madeOf) m.made_of = to.madeOf; else if (to.picture) m.picture = to.picture;
       if (to.across !== undefined) m.across = to.across;
-      if (to.picture === null) { delete m.picture; delete m.across; } else if (to.picture) m.picture = to.picture;
+      for (const key of ['bumps', 'shine'] as const) if (to[key] === 1) delete m[key]; else if (to[key] !== undefined) m[key] = to[key];
+      if (to.tint?.toLowerCase() === '#ffffff') delete m.tint; else if (to.tint) m.tint = to.tint;
     }
   });
 }

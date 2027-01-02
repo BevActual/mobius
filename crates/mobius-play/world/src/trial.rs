@@ -12,10 +12,10 @@ use crate::rules::{self, Act, Happened, If, Touching, What};
 use crate::things::{self, Known, Leaving, Place, Playing, Rules, State, Thing};
 use crate::{DT, RATE};
 use bevy_ecs::prelude::*;
-use rapier3d_f64::prelude::{Collider, ColliderHandle, QueryFilter, Ray};
+use rapier3d_f64::prelude::{Collider, ColliderHandle, QueryFilter, Ray, RigidBodyHandle};
 use serde::Serialize;
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::Arc;
 
 /// How far apart the places it knows are, and how far round itself it looks, in metres.
@@ -43,9 +43,12 @@ fn cell(at: Vector) -> Cell { ((at.x / CELL).floor() as i32, (at.y / CELL).floor
 fn flat(v: Vector) -> f64 { (v.x * v.x + v.y * v.y).sqrt() }
 
 impl Ground {
-    fn look(physics: &Physics, from: Vector, figure: Figure, on_sheet: bool) -> Ground {
-        let still = physics.0.query_pipeline_with_filter(QueryFilter::only_fixed().exclude_sensors());
-        let hard = physics.0.query_pipeline_with_filter(QueryFilter::only_fixed().exclude_sensors().predicate(&stops));
+    fn look(physics: &Physics, tips: &HashSet<RigidBodyHandle>, from: Vector, figure: Figure, on_sheet: bool) -> Ground {
+        // What stays, and what only tips under one's feet.
+        let stays = |_: ColliderHandle, c: &Collider| c.parent().is_none_or(|b| tips.contains(&b) || physics.0.bodies.get(b).is_some_and(|b| b.is_fixed()));
+        let in_the_way = |h: ColliderHandle, c: &Collider| stays(h, c) && stops(h, c);
+        let still = physics.0.query_pipeline_with_filter(QueryFilter::new().exclude_sensors().predicate(&stays));
+        let hard = physics.0.query_pipeline_with_filter(QueryFilter::new().exclude_sensors().predicate(&in_the_way));
         // Only where something is: the boxes round what stays, cut to how far it looks.
         let mut low = Vector::splat(f64::INFINITY);
         let mut high = Vector::splat(f64::NEG_INFINITY);
@@ -93,8 +96,8 @@ impl Ground {
 /// One leg of the way: to a spot, on foot or by a jump from the last one.
 #[derive(Clone, Copy, Debug)]
 struct Leg { to: Vector, /** How many jumps, one on top of the other. */ jump: u32 }
-/// The quickest way from one spot to the nearest of `goals`.
-fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usize, goals: &[bool], danger: &[f64]) -> Option<Vec<Leg>> {
+/// The quickest way from one spot to the nearest of `goals`, or else as far as one gets towards what is out of sight.
+fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usize, goals: &[bool], danger: &[f64], towards: Option<Vector>) -> Option<Vec<Leg>> {
     #[derive(PartialEq)]
     struct Far(f64);
     impl Eq for Far {}
@@ -108,14 +111,15 @@ fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usi
     let mut open = BinaryHeap::from([(Reverse(Far(0.0)), from)]);
     best[from] = 0.0;
     let rise = (2.0 * player::RISING * moves.jump).sqrt() / player::RISING;
+    let legs = |back: &[Option<(usize, u32)>], mut at: usize| {
+        let mut legs = Vec::new();
+        while let Some((b, jump)) = back[at] { legs.push(Leg { to: ground.spots[at].at, jump }); at = b }
+        legs.reverse();
+        legs
+    };
     while let Some((Reverse(Far(far)), i)) = open.pop() {
         if far > best[i] { continue }
-        if goals[i] {
-            let (mut legs, mut at) = (Vec::new(), i);
-            while let Some((b, jump)) = back[at] { legs.push(Leg { to: ground.spots[at].at, jump }); at = b }
-            legs.reverse();
-            return Some(legs);
-        }
+        if goals[i] { return Some(legs(&back, i)) }
         let here = ground.spots[i];
         let mut next: Vec<(usize, f64, u32)> = ground.beside(i).map(|j| { let to = ground.spots[j]; (j, to.at.distance(here.at) + if to.edge { 0.6 } else { 0.0 } + danger[j], 0) }).collect();
         // Off an edge, it may jump.
@@ -150,12 +154,15 @@ fn way(ground: &Ground, physics: &Physics, moves: crate::files::Moves, from: usi
             if far + cost < best[j] { best[j] = far + cost; back[j] = Some((i, jump)); open.push((Reverse(Far(far + cost)), j)) }
         }
     }
-    None
+    let to = towards?;
+    let left = |i: &usize| ground.spots[*i].at.distance(to);
+    let end = (0..best.len()).filter(|i| best[*i].is_finite() && !ground.spots[*i].edge).min_by(|a, b| left(a).total_cmp(&left(b)))?;
+    (left(&end) + 5.0 < left(&from)).then(|| legs(&back, end))
 }
 
 /// Plays a game: `keys` says what to hold down for the next step.
 #[derive(Default)]
-pub struct Bot { ground: Option<Ground>, legs: Vec<Leg>, next: usize, goal: Option<(Arc<str>, Vector)>, waited: f64, nearest: f64, tries: usize, flying: bool, /** Jumps still to make in the air. */ more: u32, /** Seconds since it last thought. */ thought: f64, /** The one it jumps on. */ onto: Option<Arc<str>>, level: String, pub stuck: Option<String> }
+pub struct Bot { ground: Option<Ground>, legs: Vec<Leg>, next: usize, goal: Option<(Arc<str>, Vector)>, /** It only goes nearer to what is too far away to see a way to. */ nearer: bool, waited: f64, nearest: f64, tries: usize, flying: bool, /** Jumps still to make in the air. */ more: u32, /** Seconds since it last thought. */ thought: f64, /** The one it jumps on. */ onto: Option<Arc<str>>, level: String, pub stuck: Option<String> }
 
 impl Bot {
     /// What is left to touch: each thing of a kind some rule waits for, not yet touched, nearest first.
@@ -208,7 +215,7 @@ impl Bot {
         let physics = world.resource::<Physics>();
         // A long way on, it looks again.
         if self.ground.as_ref().is_some_and(|g| flat(g.from - from) > LOOKS * 0.6) { self.ground = None }
-        let ground = self.ground.get_or_insert_with(|| Ground::look(physics, from, *world.resource::<Figure>(), world.resource::<Playing>().0.game.flat.is_some()));
+        let ground = self.ground.get_or_insert_with(|| Ground::look(physics, &crate::held::tips(world), from, *world.resource::<Figure>(), world.resource::<Playing>().0.game.flat.is_some()));
         let Some(start) = ground.nearest(from) else {
             // On top of someone, perhaps: a moment later it may be elsewhere.
             (self.tries, self.waited, self.legs, self.goal) = (self.tries + 1, 0.0, Vec::new(), Some(("".into(), from)));
@@ -223,10 +230,12 @@ impl Bot {
             goals[i] |= over > -1.2 && over < if ground.on_sheet { 1.2f64.max(ground.figure.tall + moves.jump * 0.85) } else { 1.2 } && flat(s.at - *at) < near + 0.45 } }
         // Round what is dangerous when there is a way round, and through its sight as short as can be.
         let danger: Vec<f64> = ground.spots.iter().map(|s| dangers.iter().map(|(at, sees)| { let far = s.at.distance(*at); if far > *sees { 0.0 } else { 0.5 * (1.0 - far / sees) + if far < 1.3 { 8.0 } else { 0.0 } } }).sum()).collect();
-        match way(ground, physics, moves, start, &goals, &danger) {
+        let towards = wanted.first().map(|w| w.1).filter(|at| flat(*at - ground.from) > LOOKS * 0.9);
+        match way(ground, physics, moves, start, &goals, &danger, towards) {
             Some(legs) => {
                 let end = legs.last().map_or(from, |l| l.to);
-                self.goal = wanted.into_iter().min_by(|a, b| a.1.distance(end).total_cmp(&b.1.distance(end))).map(|(id, at, _)| (id, at));
+                self.nearer = legs.last().is_some() && !wanted.iter().any(|(_, at, near)| flat(end - *at) < near + 0.5);
+                self.goal = if self.nearer { Some(("".into(), end)) } else { wanted.into_iter().min_by(|a, b| a.1.distance(end).total_cmp(&b.1.distance(end))).map(|(id, at, _)| (id, at)) };
                 (self.legs, self.next, self.waited, self.nearest, self.flying) = (legs, 0, 0.0, f64::INFINITY, false);
             }
             None => self.stuck = Some(wanted.first().map_or_else(|| "nothing is left to touch, and the game is not won".into(), |(id, ..)| format!("there is no way to “{id}”"))),
@@ -310,7 +319,7 @@ impl Bot {
         if let Some(keys) = self.jump_on(world, at, &p) { return keys }
         if Self::can_fight(world) && p.grounded && self.goal.is_none() && Self::wanted(world, at, &moving).is_empty() { return Self::stands_off(world, at, &p) }
         let done = self.goal.as_ref().is_some_and(|(id, _)| world.resource::<Touching>().had(id));
-        if done { (self.goal, self.tries) = (None, 0) }
+        if done || self.nearer && self.next >= self.legs.len() { (self.goal, self.tries) = (None, 0); if std::mem::take(&mut self.nearer) { self.ground = None } }
         if self.goal.is_none() || self.waited > PATIENCE {
             if !p.grounded { return still }
             if self.goal.is_some() { self.tries += 1 }

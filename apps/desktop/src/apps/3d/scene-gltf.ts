@@ -243,10 +243,10 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       const mat = o.material ?? DEFAULT_MATERIAL;
       const key = JSON.stringify(mat) + (paint ? o.id : '');
       let material = materialOf.get(key);
-      const texture = mat.texture ? textureFor(mat.texture) : null;
+      const texture = mat.texture ? textureFor(mat.texture) : null, bumps = mat.bumps ? textureFor(mat.bumps) : null, shine = mat.shine ? textureFor(mat.shine) : null;
       if (material === undefined) {
-        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : {}),
-          pbrMetallicRoughness: paint ? { baseColorTexture: { index: painted(`${o.name} color`, paint.colour) }, metallicRoughnessTexture: { index: painted(`${o.name} finish`, paint.finish) } } : { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
+        materials.push({ name: `${o.name} material`, ...(mat.cut ? { alphaMode: 'MASK', alphaCutoff: 0.5, doubleSided: true } : {}), ...(paint?.normal ? { normalTexture: { index: painted(`${o.name} relief`, paint.normal) } } : bumps !== null && !paint ? { normalTexture: { index: bumps } } : {}),
+          pbrMetallicRoughness: paint ? { baseColorTexture: { index: painted(`${o.name} color`, paint.colour) }, metallicRoughnessTexture: { index: painted(`${o.name} finish`, paint.finish) } } : { baseColorFactor: [...hexToLinear(mat.colour), 1], metallicFactor: mat.metal, roughnessFactor: mat.rough, ...(texture !== null ? { baseColorTexture: { index: texture } } : {}), ...(shine !== null ? { metallicRoughnessTexture: { index: shine } } : {}) }, ...(mat.emit ? { emissiveFactor: hexToLinear(mat.colour) } : {}), ...(mat.emit || mat.glass || mat.coat ? { extensions: {
           ...(mat.emit ? { KHR_materials_emissive_strength: { emissiveStrength: mat.emit } } : {}),
           ...(mat.glass ? { KHR_materials_transmission: { transmissionFactor: mat.glass }, KHR_materials_volume: { thicknessFactor: 1 } } : {}),
           ...(mat.coat ? { KHR_materials_clearcoat: { clearcoatFactor: mat.coat, clearcoatRoughnessFactor: 0.1 } } : {}),
@@ -255,7 +255,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         materialOf.set(key, material);
       }
       if (mesh === undefined || (meshes[mesh] as { primitives: { material: number }[] }).primitives[0]!.material !== material) {
-        const holds = rig && 'holds' in rig ? rig.holds : null, uvs = texture !== null || !!paint;
+        const holds = rig && 'holds' in rig ? rig.holds : null, uvs = texture !== null || bumps !== null || shine !== null || !!paint;
         const write = (g: Geometry, more: object) => {
           const p = new Float32Array(g.positions.length), n = new Float32Array(g.normals.length);
           for (let i = 0; i < p.length; i += 3) {
@@ -349,7 +349,7 @@ interface GltfJson {
   nodes?: { name?: string; children?: number[]; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[]; mesh?: number; skin?: number; camera?: number; extensions?: { KHR_lights_punctual?: { light?: number } } }[];
   skins?: { joints?: number[]; inverseBindMatrices?: number }[];
   meshes?: { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number; material?: number; mode?: number }[] }[];
-  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number }; metallicRoughnessTexture?: { index?: number } }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
+  materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; metallicFactor?: number; roughnessFactor?: number; baseColorTexture?: { index?: number }; metallicRoughnessTexture?: { index?: number } }; normalTexture?: { index?: number }; emissiveFactor?: number[]; extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; KHR_materials_transmission?: { transmissionFactor?: number }; KHR_materials_clearcoat?: { clearcoatFactor?: number } } }[];
   accessors?: { bufferView?: number; byteOffset?: number; componentType: number; count: number; type: string; normalized?: boolean }[];
   textures?: { source?: number }[];
   images?: { name?: string; mimeType?: string; bufferView?: number; uri?: string }[];
@@ -657,8 +657,10 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         if (coat > 0) material.coat = round4(Math.min(1, coat));
         const texture = pictureFor(pbr?.baseColorTexture?.index);
         if (texture) material.texture = texture;
+        const bumps = pictureFor(gm?.normalTexture?.index);
+        if (bumps) material.bumps = bumps;
         let uvs: number[] | undefined;
-        if (texture && p.attributes.TEXCOORD_0 !== undefined) {
+        if ((texture || bumps) && p.attributes.TEXCOORD_0 !== undefined) {
           const a = json.accessors?.[p.attributes.TEXCOORD_0];
           const scale = a?.componentType === 5121 ? 1 / 255 : a?.componentType === 5123 ? 1 / 65535 : 1;
           const got = readAccessor(json, buffers, p.attributes.TEXCOORD_0, 2);

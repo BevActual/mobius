@@ -179,8 +179,8 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   // How it is played and lit is in the game's own file.
   await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
   await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
-  await part('Picture');
-  await inspector().getByRole('radio', { name: 'Night' }).click();
+  await part('Light');
+  await inspector().getByRole('button', { name: 'Night' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
   await expect(asked().filter({ hasText: 'change' }).last()).toHaveText('{"do":"change"} game.json');
 });
@@ -217,6 +217,16 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await shell().getByRole('menuitem', { name: /^Throw/ }).click();
   await expect.poll(() => JSON.stringify(json('kinds/explorer.json').can)).toContain('"throw":{"what":"spark"}');
   await shot('play-20-what-you-can-do.png');
+
+  // Which of the model's moves is for what, seen in the game as it is chosen.
+  await shell().getByText('How you move', { exact: true }).click();
+  await shell().getByRole('button', { name: 'Throwing: An arm thrown over' }).click();
+  await shell().getByRole('menuitemradio', { name: 'Cheer' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ does: { throw: 'cheer' } });
+  await expect(asked().filter({ hasText: '{"do":"show","id":"you","move":"cheer"}' })).toBeAttached();
+  await shell().getByRole('switch', { name: 'Comes alive' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ stiff: true });
+  await shot('play-23-how-you-move.png');
 
   // What is on the screen is put where it will be.
   await barTools(shell()).getByRole('button', { name: 'On the screen' }).click();
@@ -260,6 +270,33 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await expect(mode('Play')).toBeChecked();
 });
 
+test('a door comes with its frame, and how it opens is pressed in words or dragged, and one more brings a frame of its own', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files');
+  type Hung = Thing & { kind: string; held?: { by: string; to?: string; at?: number[]; opens?: number[]; shuts?: boolean; spins?: number } };
+  const all = () => fs.readdirSync(path.join(files, 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => (JSON.parse(fs.readFileSync(path.join(files, 'squares', f), 'utf8')) as { things: Hung[] }).things), doors = () => all().filter((t) => t.kind === 'swing-door');
+  const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  await shell().getByRole('group', { name: 'Ready to put in' }).getByRole('button', { name: 'Swinging door', exact: true }).click();
+  await expect.poll(() => doors().map((d) => all().find((t) => t.id === d.held?.to)?.kind)).toEqual(['door-frame']);
+  await inspector().getByRole('radio', { name: 'Does', exact: true }).click();
+  const card = inspector().getByRole('group', { name: 'What holds it' }), pick = async (name: string, to: string | RegExp) => { await card.getByRole('button', { name }).click(); await shell().getByRole('menuitemradio', { name: to }).click(); };
+  await pick('How far it opens', '45°');
+  await expect.poll(() => doors()[0]!.held!.opens).toEqual([-45, 45]);
+  await shot('play-24-what-holds-it.png');
+  // The handle on the picture says where the door goes to.
+  await say({ held: { id: doors()[0]!.id, opens: [-45, 80] } });
+  await expect.poll(() => doors()[0]!.held!.opens).toEqual([-45, 80]);
+  await inspector().getByRole('button', { name: 'One more' }).click();
+  await expect.poll(() => new Set(doors().map((d) => d.held?.to)).size).toBe(2);
+  // The door is what is chosen, not its frame as well.
+  await expect(shell().getByRole('heading', { name: 'Swinging door', exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => all().filter((t) => t.kind === 'door-frame').length).toBe(1);
+});
+
 test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
   const scenes = path.join(userData, 'workspace', 'scene', 'Places');
   fs.mkdirSync(scenes, { recursive: true });
@@ -292,10 +329,18 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   await mode('Build').click();
   await openList();
   await list().getByRole('button', { name: /^First island/ }).first().click();
-  const grass = inspector().getByRole('button', { name: /^Picture on grass/ });
+  const grass = inspector().getByRole('button', { name: /^Grass is made of/ });
   await expect(grass).toHaveText('Plain color');
+  const gallery = () => shell().getByRole('dialog', { name: 'What grass is made of' });
   await grass.click();
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), shell().getByRole('menuitem', { name: 'From this computer…' }).click()]);
+  await gallery().getByRole('button', { name: 'Old pine' }).click({ trial: true });
+  const stood = await gallery().boundingBox();
+  await gallery().getByRole('button', { name: 'A picture of mine…' }).click({ timeout: 15_000 });
+  const fromHere = shell().getByRole('menuitem', { name: 'From this computer…' });
+  await expect(fromHere).toBeVisible();
+  // The gallery stays where it stands while a menu is open in it: it went down a little, and a press in the menu missed.
+  expect(await gallery().boundingBox()).toEqual(stood);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser', { timeout: 20_000 }), fromHere.click({ timeout: 15_000 })]);
   await chooser.setFiles({ name: 'Warm Sand.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') });
   await expect(grass).toHaveText('Warm sand');
   const beside = path.join(folder(), 'Lantern Island files');
@@ -304,13 +349,65 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
   expect(fs.readFileSync(path.join(beside, 'pictures/warm-sand.png')).subarray(1, 4).toString()).toBe('PNG');
   // The picture is there before what names it, or the game would refuse the change.
   await expect(asked().filter({ hasText: 'kinds/start-island.json' })).toHaveText(/pictures\/warm-sand\.png/);
-  await inspector().getByRole('slider', { name: 'One is' }).focus();
+  await inspector().getByRole('slider', { name: 'One picture covers' }).focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => made().find((o) => o.name === 'Grass')?.material.across ?? 1).toBeGreaterThan(1);
   await shot('play-11-picture.png');
   await grass.click();
-  await shell().getByRole('menuitem', { name: 'Plain color' }).click();
+  await shell().getByRole('button', { name: 'A plain color' }).click();
   await expect.poll(() => made().some((o) => o.material.picture)).toBe(false);
+});
+
+test('a part is made of a real surface, seen on it before it is taken', async () => {
+  await island();
+  await mode('Build').click();
+  await openList();
+  await list().getByRole('button', { name: /^First island/ }).first().click();
+  const grass = inspector().getByRole('button', { name: /^Grass is made of/ }), file = path.join(folder(), 'Lantern Island files/kinds/start-island.json');
+  const made = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { look: { objects: { name: string; material: { made_of?: string; shine?: number } }[] } }).look.objects.find((o) => o.name === 'Grass')!.material;
+  await grass.click();
+  const gallery = shell().getByRole('dialog', { name: 'What grass is made of' });
+  await gallery.getByRole('textbox', { name: 'Find a surface' }).fill('ground');
+  await gallery.getByRole('button', { name: 'Mossy ground' }).hover();
+  // The game shows it, and its file does not have it yet.
+  await expect(asked().filter({ hasText: 'kinds/start-island.json' })).not.toHaveCount(0);
+  expect(made().made_of).toBeUndefined();
+  await shot('play-12-surface.png');
+  await gallery.getByRole('button', { name: 'Mossy ground' }).click();
+  await expect.poll(() => made().made_of).toBe('mossy-ground');
+  await expect(grass).toHaveText('Mossy ground');
+  await inspector().getByRole('slider', { name: 'Shine' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => made().shine).toBe(1.1);
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => made().made_of).toBeUndefined();
+});
+
+test('a real sky is seen in the game before it is taken, and its sun is dragged', async () => {
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await part('Light');
+  // The sun has its handle for as long as the card shows it.
+  await expect(asked().filter({ hasText: '"sun","on":true' })).toHaveCount(1);
+  const sky = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')) as { sky: { real?: string; sun?: object } }).sky, was = sky();
+  const changes = asked().filter({ hasText: '"do":"change"} game.json' }), before = await changes.count();
+  await inspector().getByRole('button', { name: 'Small clouds' }).hover();
+  await expect.poll(() => changes.count()).toBeGreaterThan(before);
+  expect(sky()).toEqual(was);
+  await shot('play-13-sky.png');
+  await inspector().getByRole('button', { name: 'Small clouds' }).click();
+  await expect.poll(sky).toEqual({ real: 'small-clouds' });
+  await shell().frameLocator('.play-frame').locator('body').evaluate(() => parent.postMessage({ sun: { from: 300, height: 12 } }, '*'));
+  await expect.poll(sky).toEqual({ real: 'small-clouds', sun: { from: 300, height: 12 } });
+  await expect(inspector().getByText('12° high')).toBeVisible();
+  await part('You');
+  await expect(asked().filter({ hasText: '"sun","on":false' })).toHaveCount(1);
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(sky).toEqual(was);
 });
 
 test('a rule is read as steps, asks something, and shows which way it went', async () => {
