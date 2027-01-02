@@ -221,6 +221,8 @@ test('an agent starts when something happens, says so on its page, and its run i
 });
 
 test('no reply by the time given: told once, and its notification begins a message to them', async () => {
+  // The time given is a whole minute, up to a minute from now, and Mobius then looks a little later: longer than a test has.
+  test.setTimeout(150_000);
   servers = await startMailServers('app-pass', []);
   await start([]);
   await shell().evaluate(async ({ imap, smtp }) => { await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp }); }, { imap: servers.imapPort, smtp: servers.smtpPort });

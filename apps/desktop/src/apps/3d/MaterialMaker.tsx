@@ -1,6 +1,6 @@
 /** The material maker: pick what to start from, change it with sliders, lay things on it, and ask for more like it. */
 import './material-maker.css';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import balls from '../../assets/materials.webp?url';
 import { Button, IconButton, Menu, Segmented, Slider, WindowButtons, barIcon } from '../../ui';
@@ -9,25 +9,16 @@ import { MaterialNodes, type Adding } from './MaterialNodes';
 import { Dye, Turned, length, part } from './maker-parts';
 import { nodesOf, rowOf } from './scene-nodes';
 import { closeBall, stageOf, type Shown } from './made-stage';
-import { MADE, MOST_OVER, OVER, OVERS, RULE, STARTS, another, madeName, newOver, readRecipe, type Over, type Recipe } from './scene-made';
-import { MadeForView } from './scene-make';
+import { MOST_OVER, OVER, OVERS, RULE, STARTS, another, madeName, newOver, readRecipe, type Over, type Recipe } from './scene-made';
+import { usePictures } from './pictures';
 import { shapeOf } from './scene-modifiers';
 import { SceneRendered } from './SceneRendered';
 import { SceneRenderer, geometryCache } from './scene-view';
-import type { SceneDoc, SceneObject } from './scene-format';
+import type { SceneObject } from './scene-format';
 
 /** A start's ball, or nothing of its own: cut from the sheet they are all on. */
 export const ballOf = (i: number): CSSProperties => ({ backgroundImage: `url(${balls})`, backgroundSize: `${STARTS.length * 100}% 100%`, backgroundPosition: `${(i / (STARTS.length - 1)) * 100}% 0` });
 export const startOf = (r: Recipe): number => Math.max(0, STARTS.findIndex((s) => s.name === madeName({ ...r, over: [] }) || (s.recipe.rule === r.rule && !s.recipe.over.length)));
-
-/** The pictures of made materials, and a number that moves on when better ones have come. */
-function usePictures(doc: SceneDoc, n?: number) {
-  const [come, setCome] = useState(0), made = useRef<MadeForView | null>(null);
-  made.current ??= new MadeForView(() => setCome((v) => v + 1), n);
-  made.current.only(doc.objects.flatMap((o) => (o.material?.texture && MADE.test(o.material.texture) ? [o.material.texture] : [])));
-  const pictures = useCallback((ref: string) => made.current!.get(ref), []);
-  return { pictures, come };
-}
 
 /** It, as it will look: turned with a drag, nearer with the wheel. */
 function Stage({ recipe, shown, own, close = false }: { recipe: Recipe; shown: Shown; own: SceneObject | null; /** The ball by itself, filling a small view. */ close?: boolean }) {

@@ -90,7 +90,7 @@ export type CoreStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
 export type Shortcut = 'launcher' | 'desk' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
 
-export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
+export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; /** Minimized or in the tray, where nobody sees it; its page still says it is visible. */ away?: boolean; platform: string }
 
 /** What the floating Mobius shows: the field alone, or the conversation; `keys`: it has the keyboard. */
 export interface FloatShown { shows: 'field' | 'chat'; keys: boolean; /** What the person was doing in the program it opened over; null when that can't be seen. */ here?: FloatHere | null; /** A question asked elsewhere over the same program, to be asked as it opens. */ ask?: string | null }

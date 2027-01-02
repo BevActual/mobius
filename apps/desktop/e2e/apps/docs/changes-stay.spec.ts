@@ -54,3 +54,45 @@ for (const [app, folder] of [['docs', 'Work'], ['notes', 'Home']] as const) {
     expect(fs.readFileSync(at(file), 'utf8')).toBe(was);
   });
 }
+
+/** One turn that changes these files, the words `was` in each becoming `now`, allowed and done, with the Desk in front. */
+async function changesBoth(files: readonly string[], was: string, now: string): Promise<void> {
+  model = await startModel([...files.map((file) => callsTool('files-edit', { path: file, old: was, new: now })), says(['Changed both.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const { shell } = mobius;
+  await resizeWindow(mobius.app, 1440, 900);
+  await toDesk(shell);
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Please say what the sled costs in both');
+  await shell.waitForTimeout(400);
+  await shell.keyboard.press('Enter');
+  for (const file of files) {
+    await shell.getByRole('button', { name: 'Allow once' }).first().click();
+    await expect.poll(() => fs.readFileSync(at(file), 'utf8')).toContain(now);
+  }
+  await expect(shell.getByText('Changed both.').first()).toBeVisible();
+}
+const keptNow = () => mobius!.shell.evaluate(async () => { const got = await window.mobius.changes.keptTurns!(); return got.ok ? got.turns.flatMap((t) => t.kept) : []; });
+
+for (const [app, folder] of [['docs', 'Work'], ['notes', 'Home']] as const) {
+  test(`${app}: Keep on one page leaves the same turn’s change on another to be seen`, async () => {
+    const files = [`${app}/${folder}/First plan.md`, `${app}/${folder}/Other plan.md`];
+    files.forEach((file, i) => put(file, `# ${i ? 'Other' : 'First'} plan\n\nThe sled.\n`));
+    await changesBoth(files, 'The sled.', 'The sled costs 6500.');
+    const { shell } = mobius!, page = shell.locator('.ProseMirror').filter({ visible: true }).first(), changed = page.locator('.doc-change-new');
+    const open = async (name: string) => { await shell.keyboard.press('Control+k'); await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name); await shell.getByRole('option', { name: new RegExp(`^${name}`) }).first().click(); await expect(page).toContainText(name); };
+    await open('First plan');
+    await expect(changed).toHaveText(['The sled costs 6500.']);
+    await page.getByRole('button', { name: 'Keep this change' }).click();
+    await expect(changed).toHaveCount(0);
+    await expect.poll(keptNow).toEqual([files[0]]);
+    await open('Other plan');
+    await expect(changed).toHaveText(['The sled costs 6500.']);
+    await page.getByRole('button', { name: 'Keep this change' }).click();
+    await expect.poll(keptNow).toEqual(files);
+    // Kept stays kept.
+    await open('First plan');
+    await shell.waitForTimeout(500);
+    await expect(changed).toHaveCount(0);
+  });
+}
+

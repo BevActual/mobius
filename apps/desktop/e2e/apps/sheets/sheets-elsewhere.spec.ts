@@ -42,7 +42,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await expect(grid()).toBeVisible();
 }
 
-test('another program’s change to an open sheet shows on coming back to Mobius; a value typed over one that wasn’t seen comes back with Undo', async () => {
+test('another program’s change to an open sheet shows by itself, and at once on coming back to Mobius; a value typed over one that wasn’t seen comes back with Undo', async () => {
   await start();
   // Someone types in the sheet, then another program changes another cell and this one.
   await cell('A2').click();
@@ -50,17 +50,20 @@ test('another program’s change to an open sheet shows on coming back to Mobius
   await shell().keyboard.press('Enter');
   await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Inn');
   fs.writeFileSync(file('Budget'), fs.readFileSync(file('Budget'), 'utf8').replace('Inn', 'Hostel'));
-  await expect(cell('A2')).toHaveText('Inn');
+  await expect(cell('A2')).toHaveText('Hostel', { timeout: 10_000 });
+  fs.writeFileSync(file('Budget'), fs.readFileSync(file('Budget'), 'utf8').replace('Hostel', 'Motel'));
   await shell().evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(cell('A2')).toHaveText('Hostel');
+  await expect(cell('A2')).toHaveText('Motel', { timeout: 2000 });
   // Undo has nothing of its own left to put over it.
   await cell('A2').click();
   await shell().keyboard.press('Control+z');
-  await expect(cell('A2')).toHaveText('Hostel');
+  await expect(cell('A2')).toHaveText('Motel');
 
-  // Changed again with Mobius in front the whole time: nothing tells it, and the same cell is typed in.
-  fs.writeFileSync(file('Budget'), fs.readFileSync(file('Budget'), 'utf8').replace('Hostel', 'Cabin'));
-  await shell().keyboard.type('Tent');
+  // Changed again while the same cell is being typed in, for longer than it takes to look: it waits for the typing.
+  await shell().keyboard.type('Te');
+  fs.writeFileSync(file('Budget'), fs.readFileSync(file('Budget'), 'utf8').replace('Motel', 'Cabin'));
+  await shell().waitForTimeout(4000);
+  await shell().keyboard.type('nt');
   await shell().keyboard.press('Enter');
   await expect(cell('A2')).toHaveText('Tent');
   await expect(shell().getByText('A2 was changed to “Cabin” somewhere else meanwhile. Undo brings that back.')).toBeVisible();

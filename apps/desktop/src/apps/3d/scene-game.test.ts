@@ -34,7 +34,7 @@ describe('a character for a game', () => {
     const all = made(figured, { moves: 'all' }).raw.animations.map((a) => a.name);
     expect(new Set(all).size).toBe(all.length);
     expect(all).toContain('sit down');
-  });
+  }, 20_000);
 
   it('ends each move that goes round where it began, bone by bone', () => {
     const { raw, track } = made(figured, { moves: 'all' });

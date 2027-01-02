@@ -17,23 +17,44 @@ pub struct Pages {
     kept: Option<PathBuf>,
     /// `http://127.0.0.1:<port>/<secret>`, once the first page has been asked for.
     origin: OnceLock<Result<String, String>>,
+    /// Told the site (no secret) as soon as pages are served.
+    served: Option<Box<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl Pages {
     /// Pages served from `root`, the workspace's `pages` folder. Nothing listens until a page is asked for.
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
-        Self { root, kept: None, origin: OnceLock::new() }
+        Self { root, kept: None, origin: OnceLock::new(), served: None }
     }
 
     /// As [`Pages::new`], keeping the address in `kept` and using it again on the next start when its port is free.
     #[must_use]
     pub fn kept_in(root: PathBuf, kept: PathBuf) -> Self {
-        Self { root, kept: Some(kept), origin: OnceLock::new() }
+        Self { root, kept: Some(kept), origin: OnceLock::new(), served: None }
+    }
+
+    /// The same, calling `served` with the site once pages are served.
+    #[must_use]
+    pub fn telling(mut self, served: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.served = Some(Box::new(served));
+        self
+    }
+
+    /// The site the pages are on, `http://127.0.0.1:<port>`, once they are served. Never the secret.
+    #[must_use]
+    pub fn site(&self) -> Option<String> {
+        let origin = self.origin.get()?.as_ref().ok()?;
+        origin.rsplit_once('/').map(|(site, _)| site.to_owned())
     }
 
     fn origin(&self) -> Result<&str, String> {
-        self.origin.get_or_init(|| start(self.root.clone(), self.kept.as_deref())).as_ref().map(String::as_str).map_err(Clone::clone)
+        let first = self.origin.get().is_none();
+        let origin = self.origin.get_or_init(|| start(self.root.clone(), self.kept.as_deref()));
+        if let (true, Some(served), Some(site)) = (first, &self.served, self.site()) {
+            served(&site);
+        }
+        origin.as_ref().map(String::as_str).map_err(Clone::clone)
     }
 
     /// The address a workspace file (`pages/…`) opens at in the Browser.
@@ -234,7 +255,12 @@ mod tests {
         let kept = dir.path().join("pages-address.json");
         let first = Pages::kept_in(pages.clone(), kept.clone()).url("pages/a.html").unwrap();
         // The first server still holds its port here, so the second takes another one but keeps the secret.
-        let second = Pages::kept_in(pages, kept).url("pages/a.html").unwrap();
+        let told = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let telling = Arc::clone(&told);
+        let again = Pages::kept_in(pages, kept).telling(move |site| telling.lock().unwrap().push(site.to_owned()));
+        let second = again.url("pages/a.html").unwrap();
+        again.url("pages/a.html").unwrap();
+        assert_eq!(*told.lock().unwrap(), [second.rsplitn(3, '/').last().unwrap()], "told once, without the secret");
         let secret = |u: &str| u.split('/').nth(3).unwrap().to_owned();
         assert_eq!(secret(&first), secret(&second));
         assert_eq!(get(&second).1, "a");
@@ -252,6 +278,7 @@ mod tests {
         assert!(served.url("notes.md").is_err());
         assert!(served.url("pages/missing.html").is_err());
         assert!(!served.is_own("http://127.0.0.1:1/x"), "nothing is the person's own before anything is served");
+        assert_eq!(served.site(), None);
 
         let url = served.url("pages/packs/Veltro 60 kWh pack.html").unwrap();
         assert!(url.ends_with("/packs/Veltro%2060%20kWh%20pack.html"), "{url}");

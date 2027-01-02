@@ -223,6 +223,9 @@ A game is seen from behind the one you play, from above, from the side, or throu
   the keys a person would. If it wins, the game can be won. If it doesn't, it says where it stopped. This is how Mobius
   will test a game it makes.
 
+**When nobody sees it.** Chromium goes on calling a page visible while Mobius is minimized or in the tray, so the window says so itself (`away` in its state, `window_state` in mobius-shell). The game is then
+told to rest: it falls silent, and its page holds back its frames (`web/play.js`), so it uses no graphics card. What it is told meanwhile gets a few frames each, so a change Mobius makes is still taken.
+
 ## Running it
 
 ```text

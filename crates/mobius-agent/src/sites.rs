@@ -29,8 +29,19 @@ pub fn covered(call: &ToolCall, allowed: &[Job]) -> bool {
 /// What the model is told when a rule refuses a call, so that it tells the person and looks for no way round it.
 #[must_use]
 pub fn refused(tool: &str, reason: &str) -> String {
-    if matches!(tool, "browser.act" | "browser.commit") {
+    if matches!(tool, "browser.act" | "browser.commit") && reason != mobius_core::core::NOT_NEAR {
         return "denied: the person set that you may only look on this website, or not use the Browser. Don't try another way: tell them what is left for them to do there, and that the rule is in Settings, What Mobius can do".to_owned();
     }
     format!("denied: {reason}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refused;
+
+    #[test]
+    fn a_refusal_says_which_setting_it_is() {
+        assert!(refused("browser.act", "denied by a rule").contains("only look on this website"));
+        assert!(refused("browser.act", mobius_core::core::NOT_NEAR).contains("Browser and Network"));
+    }
 }

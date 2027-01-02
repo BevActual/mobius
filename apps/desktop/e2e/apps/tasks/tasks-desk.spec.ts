@@ -271,8 +271,13 @@ test('a new list is ready for its first task, says it is empty, and is the space
 
   // In a small window the lists go once the new one is named, and the field has the keyboard there too.
   await resizeWindow(mobius!.app, 720, 800);
-  await shell().keyboard.press('Alt+l');
-  await shell().getByRole('button', { name: 'New list' }).click();
+  // Pressed before the window has become small, it opens the lists as they stand in a large one, and they go as it does.
+  const newList = shell().getByRole('button', { name: 'New list' });
+  await expect(async () => {
+    if (!await newList.isVisible()) await shell().keyboard.press('Alt+l');
+    await expect(newList).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+  await newList.click();
   await shell().getByRole('textbox', { name: 'List name' }).fill('Later');
   await shell().keyboard.press('Enter');
   await expect(page().getByRole('heading', { level: 1 })).toHaveText('Later');

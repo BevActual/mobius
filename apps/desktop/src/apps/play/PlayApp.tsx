@@ -8,7 +8,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
-import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { KEPT_EVENT, fileKept, keepFiles, keptTurns, turnId } from '../../review/ReviewStrip';
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PointMenu, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
@@ -271,7 +271,7 @@ function useWaiting(conversation: string | null, busy: boolean, path: string, te
   return {
     words: words.length > 2 ? `${words.slice(0, 2).join('. ')}, and ${words.length - 2} more` : words.join('. '),
     fresh: turn.before['game.json'] === '',
-    keep: () => { keepTurn(turn.id, 'play'); setTurn(null); },
+    keep: () => { keepFiles(turn.id, turn.files); setTurn(null); },
     discard: async (): Promise<string | null> => {
       const all = await window.mobius.changes.undoFiles?.(conversation, turn.files).catch(() => null);
       if (!all) for (const f of turn.files) { const one = await window.mobius.changes.undoFile(conversation, f).catch(() => null); if (!one?.ok) return one ? one.error : 'It could not be put back. Try once more.'; }
@@ -374,7 +374,12 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
 
   // ---- The game itself ----
   const [away, setAway] = useState(document.hidden);
-  useEffect(() => { const look = () => setAway(document.hidden); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, []);
+  useEffect(() => {
+    let gone = false;
+    const look = () => setAway(gone || document.hidden), off = window.mobius?.window.onState((s) => { gone = s.away ?? false; look(); });
+    document.addEventListener('visibilitychange', look);
+    return () => { off?.(); document.removeEventListener('visibilitychange', look); };
+  }, []);
   const [filled, setFilled] = useState(false);
   useEffect(() => { const look = () => setFilled(document.fullscreenElement !== null && document.fullscreenElement === stage.current); document.addEventListener('fullscreenchange', look); return () => document.removeEventListener('fullscreenchange', look); }, []);
   const textsNow = useRef(texts), modeNow = useRef<Mode>(mode), levelShown = useRef<((id: string) => void) | null>(null);
