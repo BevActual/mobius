@@ -10,6 +10,7 @@
 //!   --many <count>                       puts that many more things under it, to measure
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
 //!   --full                                with it, also where no graphics card draws
+//!   --eased <0 to 3>                      as a slow card shows it, which gives up so much of it (eases.rs)
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
 mod alive;
@@ -19,6 +20,7 @@ mod build;
 mod camera;
 mod creature;
 mod drive;
+mod eases;
 mod face;
 mod feel;
 mod flat;
@@ -81,6 +83,8 @@ pub struct Asked {
     /// Without the costlier light: soft shade in corners, glow, and shadows far off.
     pub plain: bool,
     pub full: bool,
+    /// So much of the light given up (eases.rs), to see how it looks.
+    pub eased: Option<u8>,
     /// Someone shows it and asks things of it while it runs (live.rs).
     pub live: bool,
 }
@@ -106,6 +110,7 @@ fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
             "--many" => a.many = num::<usize>(&next()?)?.min(500_000),
             "--again" => a.again = Some(num(&next()?)?),
             "--plain" => a.plain = true,
+            "--eased" => a.eased = Some(num::<u8>(&next()?)?.min(3)),
             "--full" => a.full = true,
             "--live" => a.live = true,
             "--size" => { let s = next()?; let (w, h) = s.split_once('x').ok_or("A size is written as 1920x1080.")?; a.size = (num::<u32>(w)?.clamp(64, 7680), num::<u32>(h)?.clamp(64, 4320)) }
@@ -181,7 +186,7 @@ fn start(asked: Asked) -> Result<(), String> {
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.add_plugins((flat::plugin, flesh::plugin, face::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, pulls::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
-    app.add_plugins(lens::plugin);
+    app.add_plugins((lens::plugin, eases::plugin));
     app.run();
     Ok(())
 }
