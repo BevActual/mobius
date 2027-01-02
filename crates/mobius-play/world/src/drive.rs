@@ -27,6 +27,8 @@ const OFF: f64 = 0.72;
 /// How hard it brakes, and how much it is slowed by the air and the ground alone, in metres a second each second.
 const BRAKES: f64 = 13.0;
 const ROLLS: f64 = 0.9;
+/// What is left of what its back wheels hold while they are held: so little that the back steps out.
+const SLIPS: f64 = 0.3;
 /// How far the front wheels turn, in radians, and how quickly the hands turn them.
 const TURNS: f64 = 0.56;
 const HANDS: f64 = 4.2;
@@ -170,7 +172,8 @@ pub fn go(keys: Res<Keys>, state: Res<State>, roads: Res<Roads>, race: Res<Race>
         let car = &mut *car;
         find_road(car, place.at, &roads);
         let you = player.is_some();
-        let mut asked = if *state == State::Won && you { Asked { ahead: 0.0, holds: true, ..Asked::default() } }
+        let mut asked = if *state == State::Won && you && race.came.is_some() { race::drives(e, car, &place, &roads, &race, &all, "") }
+            else if *state == State::Won && you { Asked { ahead: 0.0, holds: true, ..Asked::default() } }
             else if you && !keys.itself { Asked { left: -keys.drive[0], ahead: keys.drive[1], holds: keys.jump, stays: false } }
             else if thing.is_some_and(|t| !t.id.starts_with(race::RACER) && !race::itself(&playing.0, t.kind)) { Asked { stays: true, ..Asked::default() } }
             else { race::drives(e, car, &place, &roads, &race, &all, thing.map_or("", |t| &t.id)) };
@@ -216,10 +219,10 @@ pub fn go(keys: Res<Keys>, state: Res<State>, roads: Res<Roads>, race: Res<Race>
             let side = h.normal.cross(way);
             let (along, across) = (moves.dot(way), moves.dot(side));
             let held = asked.stays || asked.holds && !front;
-            let grip = HOLDS * d.grip * ground * down * if front { 1.06 } else { 1.0 - d.slides * 0.16 } * if held && !asked.stays { 0.5 } else { 1.0 };
+            let grip = HOLDS * d.grip * ground * down * if front { 1.06 } else { 1.0 - d.slides * 0.16 } * if held && !asked.stays { SLIPS } else { 1.0 };
             let part = b.kg / n;
             // It pushes less the nearer it is to the fastest it goes, and backwards at a third of that.
-            let pull = if held { -along.clamp(-1.0, 1.0) * part * BRAKES * 0.7 }
+            let pull = if held { -along.clamp(-1.0, 1.0) * part * BRAKES * if asked.stays { 0.7 } else { 0.22 } }
                 else if asked.ahead * along < 0.0 && along.abs() > 0.6 { asked.ahead * part * BRAKES }
                 else if asked.ahead > 0.0 { asked.ahead * part * d.quick * (1.0 - libm::pow((along / d.speed).clamp(0.0, 1.5), 2.0)) }
                 else if asked.ahead < 0.0 { asked.ahead * part * d.quick * (1.0 - (-along / (d.speed * 0.3)).clamp(0.0, 1.5)) }
@@ -266,6 +269,16 @@ pub fn go(keys: Res<Keys>, state: Res<State>, roads: Res<Roads>, race: Res<Race>
             set(&mut physics, solid.0, to);
         }
     }
+}
+
+/// How far off its road, in metres, it is still put back on it.
+const STRAYS: f64 = 60.0;
+/// Where the car you drive was last on firm ground, on the road that is near.
+pub(crate) fn nearest_road(world: &mut World) -> Option<Place> {
+    let (firm, wide) = world.query::<(&Player, &Car)>().iter(world).next().map(|(p, c)| (p.firm.at, c.build.half.y))?;
+    let (t, i, far) = world.resource::<Roads>().0.iter().map(|t| { let i = t.nearest(firm, None); (t, i, t.at[i].distance(firm)) }).min_by(|a, b| a.2.total_cmp(&b.2))?;
+    let most = (t.wide / 2.0 - wide - 0.3).max(0.0);
+    (far < STRAYS).then(|| { let p = t.stands(i, t.aside(firm, i).clamp(-most, most), 0.05); Place { at: p.translation, turn: p.rotation } })
 }
 
 /// On its wheels: where it is, or on its road when that is near.

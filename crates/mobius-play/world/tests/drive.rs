@@ -183,3 +183,67 @@ fn one_gets_in_and_out() {
 }
 #[track_caller]
 fn car_at(w: &mut World) -> Vector { w.query_filtered::<&Place, (With<Player>, With<Car>)>().iter(w).next().expect("in the car").at }
+
+#[test]
+fn a_road_beside_another_leaves_it_whole() {
+    use play_world::ground::{Ground, Stroke};
+    let strokes: Vec<Stroke> = serde_json::from_str(r#"[{"do":"raise","along":[[0,0]],"wide":60,"by":6},{"do":"road","along":[[-50,0],[50,0]],"wide":7},{"do":"road","along":[[-20,-40],[-12,-20],[0,-4]],"wide":8},{"do":"road","along":[[24,-40],[24,40]],"wide":6}]"#).expect("strokes");
+    let pack = Pack::read(&held("[]", "", "[0,0,0.1]", &[])).expect("a game");
+    let kind = &pack.kinds[pack.kind("land").expect("land")];
+    let (one, all) = (Ground::of(kind, &strokes[..2]), Ground::of(kind, &strokes));
+    assert_eq!(all.roads.len(), 3);
+    assert!(one.roads[0].at.iter().zip(&all.roads[0].at).all(|(a, b)| a.distance(*b) < 0.01), "the first road stays as it was");
+    for (i, p) in all.roads[0].at.iter().enumerate() {
+        for side in -7..=7 { let q = *p + all.roads[0].left(i) * (f64::from(side) * 0.5); assert!(all.up(q.x, q.y) < p.z - 0.02, "land comes through at {q:?}: {} over {}", all.up(q.x, q.y), p.z) }
+    }
+}
+
+#[test]
+fn space_lets_its_back_step_out() {
+    let mut w = world(&held(r#"[{"do":"road","along":[[-75,-50],[75,-50]],"wide":40},{"do":"road","along":[[-75,0],[75,0]],"wide":40}]"#, "", "[-70,0,0.3]", &[]));
+    let bends = |w: &mut World, slide: bool| {
+        hold(w, 4.2, 0.0, 1.0, false);
+        let before = car(w);
+        hold(w, 0.8, -1.0, 0.6, slide);
+        let (p, c) = car(w);
+        let v = w.query::<(&Player, &Car)>().iter(w).next().expect("you").0.speed;
+        let a = p.turn * Vector::X;
+        let turned = a.y.atan2(a.x).to_degrees();
+        let slips = (turned - v.y.atan2(v.x).to_degrees()).abs();
+        println!("slide {slide}: {:.1} to {:.1} m/s, turned {turned:.0}, slips {slips:.0}, on road {:?}", before.1.speed, v.length(), c.road);
+        (before.1.speed, v.length(), turned, slips, p)
+    };
+    let without = bends(&mut w, false);
+    let mut w = world(&held(r#"[{"do":"road","along":[[-75,0],[75,0]],"wide":40}]"#, "", "[-70,0,0.3]", &[]));
+    let with = bends(&mut w, true);
+    assert!(with.3 > 20.0 && with.3 < 75.0 && with.2 > without.2 + 12.0, "it slides");
+    assert!(with.1 > with.0 * 0.6, "and keeps most of its speed");
+}
+
+#[test]
+#[ignore = "says how long the ground of the largest game takes; run with --release"]
+fn how_long_ground_takes() {
+    use play_world::ground::{Ground, Stroke};
+    let pack = Pack::read(&play_world::starts::start("coast-road").expect("Coast Road")).expect("a good game");
+    let kind = &pack.kinds[pack.kind("land").expect("land")];
+    let road: Vec<Stroke> = serde_json::from_str(r#"[{"do":"road","along":[[0,0],[40,-5],[68,9],[71,37],[47,53],[22,40],[3,56],[-28,65],[-53,47],[-46,19],[-28,3]],"wide":8,"round":true}]"#).expect("a road");
+    for _ in 0..3 {
+        let began = std::time::Instant::now();
+        let g = Ground::of(kind, &road);
+        let of = began.elapsed();
+        let sides: Vec<usize> = kind.look.objects.iter().map(|o| g.shaped(&play_world::tri::shape(o)).sides.len()).collect();
+        println!("ground {of:?}, all its triangles {:?}: {sides:?}", began.elapsed() - of);
+    }
+}
+
+#[test]
+fn after_the_sea_it_is_on_its_road_again() {
+    let mut w = world(&held(r#"[{"do":"road","along":[[-70,40],[70,40]],"wide":8}]"#, r#"{"when":{"falls_below":-9},"do":["go_back"]}"#, "[-60,40,0.3]", &[]));
+    hold(&mut w, 2.5, 0.0, 1.0, false);
+    hold(&mut w, 0.6, -1.0, 1.0, false);
+    let mut lowest = 0.0f64;
+    for _ in 0..40 { hold(&mut w, 0.1, 0.0, 1.0, false); let p = car(&mut w).0; if p.at.z > lowest + 3.0 { break } lowest = lowest.min(p.at.z) }
+    assert!(lowest < -5.0, "it went over the edge: {lowest}");
+    let (p, _) = car(&mut w);
+    assert!((p.at.y - 40.0).abs() < 4.0 && p.at.z > -0.5 && (p.turn * Vector::X).x > 0.98, "on its road, the way that goes: {p:?}");
+}

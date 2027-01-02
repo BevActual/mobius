@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 /// How near one has to be, in metres from its sides, and how fast it may still go to get out.
 const NEAR: f64 = 1.3;
-const SLOW: f64 = 5.0;
+pub const SLOW: f64 = 5.0;
 
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct Doors {

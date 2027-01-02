@@ -77,6 +77,8 @@ pub struct Ground {
     done: Vec<u32>,
     /// Where a road lies, so that nothing grows through it, and the roads there are.
     bare: Vec<f32>,
+    /// Where a road that was made before lies, so that one made later leaves its land alone.
+    laid: Vec<bool>,
     pub roads: Vec<Track>,
     /// How far down the thing goes.
     deep: f32,
@@ -113,7 +115,7 @@ impl Ground {
         let low = ((low / cell).floor() - 3.0) * cell;
         let (wide, tall) = (((size.x / cell) as usize) + 8, ((size.y / cell) as usize) + 8);
         let n = wide * tall;
-        Ground { low, cell, wide, high: tall, up: vec![0.0; n], path: vec![0.0; n], grass: vec![0.0; n], wet: vec![0.0; n], level: vec![f32::NEG_INFINITY; n], done: Vec::new(), bare: vec![0.0; n], roads: Vec::new(), deep, top }
+        Ground { low, cell, wide, high: tall, up: vec![0.0; n], path: vec![0.0; n], grass: vec![0.0; n], wet: vec![0.0; n], level: vec![f32::NEG_INFINITY; n], done: Vec::new(), bare: vec![0.0; n], laid: vec![false; n], roads: Vec::new(), deep, top }
     }
     /// The dots within `r` of a line of points, each with how far off it is.
     fn round(&self, along: &[[f64; 2]], r: f32) -> Vec<(usize, f32)> {
@@ -192,13 +194,18 @@ impl Ground {
                 if d < reach { let had = near.entry(y * self.wide + x).or_insert((d, za + (zb - za) * t)); if d < had.0 { *had = (d, za + (zb - za) * t) } }
             } }
         }
+        // A dot past its edge too: the land between two dots is as high as both.
+        let (edge, mut laid) = (half + self.cell * 1.5, Vec::new());
         for (i, (d, z)) in near {
             let Some(base) = top.at(self.low + Vec2::new((i % self.wide) as f32, (i / self.wide) as f32) * self.cell) else { continue };
             let k = eased((reach - d) / (reach - half));
             let to = (z - road::UNDER - base) / self.much(base).max(0.1);
-            self.up[i] += (to - self.up[i]) * k;
+            // Under a road that is there already the land never comes up through it.
+            if !self.laid[i] { self.up[i] += (to - self.up[i]) * k } else if d < half { self.up[i] = self.up[i].min(to) }
+            if d < edge { laid.push(i) }
             if d < half + 0.3 { self.bare[i] = 1.0; self.path[i] = 0.0; self.grass[i] = 0.0; self.wet[i] = 0.0 }
         }
+        for i in laid { self.laid[i] = true }
         self.roads.push(track);
     }
     fn count(&mut self) {
