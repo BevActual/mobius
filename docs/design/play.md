@@ -233,6 +233,7 @@ A game is seen from behind the one you play, from above, from the side, or throu
 
 **When nobody sees it.** Chromium goes on calling a page visible while Mobius is minimized or in the tray, so the window says so itself (`away` in its state, `window_state` in mobius-shell). The game is then
 told to rest: it falls silent, and its page holds back its frames (`web/play.js`), so it uses no graphics card. What it is told meanwhile gets a few frames each, so a change Mobius makes is still taken.
+In a window of its own the game does the same when that window is minimized or wholly covered (`src/rest.rs`).
 
 ## Running it
 
