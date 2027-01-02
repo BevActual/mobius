@@ -312,8 +312,8 @@ export function useCode(active = true) {
   /** How the open file is indented and ends, from `.editorconfig` (two spaces when it says nothing). */
   const style = useMemo(() => styleFor(configs, open?.path ?? ''), [configs, open?.path]);
 
-  /** The open file as it was just saved, under the name it has now. */
-  const savedAs = useCallback((file: CodeFile) => setOpen({ ...file, path: went.current.now(file.path) }), []);
+  /** The open file as it was just saved, under the name it has now; another one opened meanwhile stays. */
+  const savedAs = useCallback((file: CodeFile) => setOpen((was) => { const path = went.current.now(file.path); return was?.path === path ? { ...file, path } : was; }), []);
   // Renamed or moved in its project by Mobius, in Files or in another window: its tab, what is typed in it and where the
   // person comes back to follow. A project renamed is the same project.
   useEffect(() => onMoved((moves) => {
@@ -339,7 +339,9 @@ export function useCode(active = true) {
       restash();
       const tabs = now.tabs.map(after), expanded = new Set([...now.expanded].map(after));
       live.current = { ...now, project: name, open, tabs, expanded };
-      setProject(name); setOpen(open); setTabs(tabs); setExpanded(expanded);
+      setProject(name); setTabs(tabs); setExpanded(expanded);
+      // Only its path: a save that has just answered, and is not drawn yet, keeps its time, or the next one is taken for a clash.
+      setOpen((was) => was && { ...was, path: after(was.path) });
       setClash((path) => path && after(path));
       void loadTree(name);
     }
