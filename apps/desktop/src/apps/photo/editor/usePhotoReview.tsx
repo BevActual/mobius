@@ -1,7 +1,7 @@
 /** What Mobius changed, waiting to be kept or discarded, and the people and keywords found. */
 import { useState, useEffect, useMemo } from 'react';
-import { turnId, keptTurns, KEPT_EVENT, keepTurn } from '../../../review/ReviewStrip';
-import { turnShown } from '../../../review/shown-turn';
+import { turnId, fileKept, KEPT_EVENT } from '../../../review/ReviewStrip';
+import { keepShown } from '../../../review/shown-turn';
 import { readBefore } from '../../../review/readBefore';
 import { editsPathFor, type PhotoEdits, parseEdits, mergeFaces } from '../photo-edit';
 import { keywordsIn } from '../photo-view';
@@ -28,7 +28,7 @@ export function usePhotoReview(w: WithPhotoDrawing) {
       if (!review || working) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('photo').includes(id));
+      if (live) setKept(id !== null && file !== null && fileKept(id, file));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
@@ -76,8 +76,7 @@ export function usePhotoReview(w: WithPhotoDrawing) {
   }, [was, edits]);
   const keep = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'photo');
-    if (id) keepTurn(id, 'photo');
+    if (file) await keepShown(review.conversation, file);
     setKept(true);
   };
   const discard = async () => {
