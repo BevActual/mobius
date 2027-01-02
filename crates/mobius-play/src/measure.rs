@@ -92,7 +92,11 @@ fn measure(world: &mut World) {
 
 fn film(mut commands: Commands, asked: Res<Asked>, screen: Res<Screen>, mut watch: ResMut<Watch>, mut waited: Local<usize>, mut cameras: Query<&mut Camera>, who: Query<&Children, (With<Player>, With<Place>)>, pictures: Res<crate::look::Pictures>, (skies, maker, bounce): (Res<crate::skies::Skies>, Res<crate::skymaker::Maker>, Res<crate::bounce::Bounce>), mut exit: MessageWriter<AppExit>) {
     // Nothing is filmed before the one you play is there, and what things are made of.
-    if (who.is_empty() || pictures.surfaces.comes() || skies.comes() || maker.comes() || bounce.comes()) && watch.count == 0 { return }
+    if (who.is_empty() || pictures.surfaces.comes() || skies.comes() || maker.comes() || bounce.comes()) && watch.count == 0 {
+        // Drawing what is not kept would only make the wait longer.
+        for mut c in &mut cameras { if c.is_active { c.is_active = false } }
+        return
+    }
     let Some(folder) = &asked.film else { return };
     watch.count += 1;
     let (first, last) = ((asked.from * asked.fps) as usize, ((asked.from + asked.seconds.unwrap_or(10.0)) * asked.fps) as usize);

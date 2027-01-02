@@ -197,6 +197,14 @@ fn windmill_run_is_won_over_its_seesaw_past_its_straw_men() {
 }
 
 #[test]
+fn kiln_yard_is_won_before_its_people_are_made() {
+    let p = pack(&play_world::starts::start("kiln-yard").expect("Kiln Yard"));
+    assert!(p.kinds.iter().filter(|k| k.look.person.is_some() && k.look.model.is_none()).count() == 3);
+    let report = trial::play(p, 90.0).expect("it plays");
+    assert!(report.won && report.falls == 0, "{report:?}");
+}
+
+#[test]
 fn what_cannot_be_is_named() {
     for (slimes, can, rules, says) in [
         (slime(STILL, r#"{"has":0}"#), CAN, "", "from 1 to 1000 hearts"),

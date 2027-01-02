@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Small table",
+ "look": {"made": {"what": "table", "another": 8, "set": {"long": 1.1, "wide": 0.7, "worn": 0.6}, "of": {"top": {"made_of": "worn-table"}}}},
+ "body": {"as": "stays"}
+}

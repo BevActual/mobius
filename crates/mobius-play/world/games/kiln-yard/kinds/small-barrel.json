@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Small barrel",
+ "look": {"made": {"what": "barrel", "another": 9, "set": {"high": 0.6, "worn": 0.5}}},
+ "body": {"as": "stays"}
+}

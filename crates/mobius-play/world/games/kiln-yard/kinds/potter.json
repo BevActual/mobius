@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "name": "Potter",
+ "look": {
+  "person": {
+   "sex": 1,
+   "age": 71,
+   "height": 1.72,
+   "weight": 0.56,
+   "muscle": 0.42,
+   "tone": "light",
+   "eyes": "blue",
+   "hair": {"style": "strands", "colour": "#b9b4ab", "strands": "swept-back"},
+   "real": {
+    "faces": [{"face": 8, "share": 1}],
+    "skin": 0.2,
+    "red": 0.65,
+    "moles": 0.6,
+    "express": {"smile": 0.3},
+    "grows": {"beard": {"much": 0.75, "long": 0.02, "curl": 0.3, "cut": "full"}, "moustache": {"much": 0.7, "long": 0.012}}
+   },
+   "wear": [{"what": "overalls", "colour": "#6f7f8c"}, "ankle-boots"]
+  },
+  "way": "relaxed"
+ },
+ "body": {"as": "stays", "solid": [{"kind": "cylinder", "at": [0, 0, 0.84], "scale": [0.26, 0.26, 0.84]}]},
+ "mind": {
+  "alone": "round",
+  "sees": 3.2,
+  "then": "talks",
+  "after": "goes_home",
+  "speed": 0.75,
+  "says": ["Six blue pots, and the kiln stands cold. My helper put them all over the place.", "Bring them to me, and we light the fire tonight."]
+ }
+}

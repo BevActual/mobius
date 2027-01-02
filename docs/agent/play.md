@@ -203,6 +203,7 @@ falls more than about five times is too hard.
   `wall`: long 0.5-12 (3), high 0.3-6 (2), thick 0.15-1.5 (0.4), stone 0.1-0.8 (0.26), uneven 0-1 (0.5), ruined 0-1 (0); of stones, mortar.
   `steps`: high 0.15-6 (1), long 0.2-12 (1.6), wide 0.4-8 (1.4), steps 1-40 (6), worn 0-1 (0.5); of stone.
   `pillar`: high 0.5-12 (3), wide 0.15-2 (0.5), grooves 0-28 (18), narrows 0-0.5 (0.14), broken 0-1 (0); of shaft, ends.
+- To start from one that looks real, with a yard, a workshop, made objects and three people: `kiln-yard`. Its `quick`, `lens` and made sky suit that kind of game.
 - **A surface nobody photographed** is made by rule, from a recipe you write as `surfaces/<name>/recipe.json`: `{"name":"Wet slate","metres":1.5,"made":{"from":"Layered rock","over":[{"kind":"wet","much":0.5,"size":0.4}]}}`. Then it is
   `"material":{"made_of":"wet-slate","across":1.5}`, with `across` the recipe's `metres`. `made` is what a material's `made` is in 3D: read skills.read app:scene, **made**, for its starts, values and what can lie on it. Play makes
   the pictures itself when the game is open, so write none. To change one, write a new folder and use that: the pictures of the old one stay as they are. The person can change it in the material maker, from the thing's card.

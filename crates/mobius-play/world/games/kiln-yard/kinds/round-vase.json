@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Round vase",
+ "look": {"made": {"what": "vase", "another": 21, "set": {"high": 0.34, "belly": 0.85, "neck": 0.38}}},
+ "body": {"as": "stays"}
+}

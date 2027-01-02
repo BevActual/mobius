@@ -1,0 +1,7 @@
+{
+ "version": 1,
+ "name": "Fire",
+ "look": {"objects": [{"name": "Coal", "kind": "sphere", "at": [0, 0, 0], "scale": [0.03, 0.03, 0.02], "material": {"colour": "#ff7a2a", "emit": 6}}]},
+ "body": {"as": "nothing"},
+ "feels": {"always": {"show": "fire", "much": 0.5, "colour": "#ff8a2a"}}
+}

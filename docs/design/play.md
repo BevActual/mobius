@@ -14,7 +14,7 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
 | `crates/mobius-play/world/games` | The games' files (the others hold only what Lantern Island has not), also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, Ember Court, Windmill Run, or the first island alone |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, Ember Court, Windmill Run, Kiln Yard, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |

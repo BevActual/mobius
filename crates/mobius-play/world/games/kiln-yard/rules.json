@@ -1,0 +1,9 @@
+{
+ "version": 1,
+ "rules": [
+  {"when": {"touches": {"what": "blue-pot", "first_time": true}}, "do": [{"vanish": "it"}, {"play": "pick-up"}, {"count": "pots"}]},
+  {"when": {"counted": {"what": "pots", "reaches": 6}}, "do": [{"say": "That is all of them. Take them to the kiln."}]},
+  {"when": {"touches": {"what": "kiln"}}, "if": {"counted": {"what": "pots", "reaches": 6}}, "do": [{"light": "logs"}, {"make": {"what": "fire", "at": "logs", "most": 1}}, {"play": "power-up"}, {"say": "The kiln is lit"}, {"wait": 4}, "win"]},
+  {"when": {"falls_below": -6}, "do": ["go_back"]}
+ ]
+}

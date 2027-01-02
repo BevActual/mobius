@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Long crate",
+ "look": {"made": {"what": "crate", "another": 11, "set": {"long": 1.1, "wide": 0.55, "high": 0.45, "worn": 0.6}}},
+ "body": {"as": "stays"}
+}

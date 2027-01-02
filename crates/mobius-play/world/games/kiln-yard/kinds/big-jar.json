@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Big jar",
+ "look": {"made": {"what": "vase", "another": 24, "set": {"high": 0.95, "belly": 0.7, "neck": 0.5, "sits": 0.5}}},
+ "body": {"as": "stays"}
+}

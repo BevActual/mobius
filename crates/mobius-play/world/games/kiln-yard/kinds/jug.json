@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "name": "Jug",
+ "look": {"made": {"what": "vase", "another": 22, "set": {"high": 0.42, "belly": 0.6, "neck": 0.55, "sits": 0.35}}},
+ "body": {"as": "stays"}
+}
