@@ -41,6 +41,7 @@ export function hairRig(o: SceneObject, all: readonly SceneObject[]): { bone: nu
 
 /** The shapes of the face that move this: the face itself, its mouth, brows and lashes, and the hair on it. `g` is as it is written. */
 export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObject[]): FaceShape[] {
+  if (o.hairOf && o.id.startsWith(`${o.hairOf}/hair`)) return [];
   const on = o.person ? o : under(o, all), who = on?.person?.who, file = faceFile(); if (!who?.real || !file || !['face', 'mouth', 'brows', 'lashes'].includes(on!.person!.part)) return [];
   const body = bodyFor(who), face = body?.face, part = body?.parts.get(on!.person!.part); if (!face || !part || (o.person && part.from.length * 3 !== g.positions.length)) return [];
   const own = file.get('own'), most = file.head.moves as Record<string, number>, M = matrixOf(o.person ? on! : { ...o, turn: [0, 0, 0], scale: on!.scale }), name = on!.person!.part;
@@ -52,12 +53,13 @@ export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObjec
     const out = new Float32Array(g.positions.length);
     if (o.hairOf) {
       for (let s = 0, each = ROWS * 2; s * each * 3 < out.length; s++) {
-        const [a, b, c] = rootsOf(o, part.mesh, s).map((i) => part.from[i]!) as [number, number, number], lean = leansOn(face, now, a, b, c), start = s * each * 3, root = [0, 1, 2].map((k) => (g.positions[start + k]! + g.positions[start + 3 + k]!) / 2), go = [0, 1, 2].map((k) => (by[a * 3 + k]! + by[b * 3 + k]! + by[c * 3 + k]!) / 3); if (!lean && !go.some((v) => Math.abs(v) > 1e-6)) continue;
+        const [a, b, c] = rootsOf(o, part.mesh, s).map((i) => part.from[i]!) as [number, number, number], lean = leansOn(face, now, a, b, c), start = s * each * 3, root = [0, 1, 2].map((k) => (g.positions[start + k]! + g.positions[start + 3 + k]!) / 2), go = [0, 1, 2].map((k) => (by[a * 3 + k]! + by[b * 3 + k]! + by[c * 3 + k]!) / 3); if (Math.hypot(...go) < 8e-4) continue;
         for (let i = start; i < start + each * 3; i += 3) { const d = [0, 1, 2].map((k) => g.positions[i + k]! - root[k]!); for (let k = 0; k < 3; k++) out[i + k] = go[k]! + (lean ? lean[k * 3]! * d[0]! + lean[k * 3 + 1]! * d[1]! + lean[k * 3 + 2]! * d[2]! - d[k]! : 0); }
       }
     } else if (rest) { const at = strandsOn(file, now, face, name as 'brows').at; part.from.forEach((c, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = at[c * 3 + k]! - rest[c * 3 + k]!; }); }
     else part.from.forEach((c, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = by[c * 3 + k]!; });
-    if (!out.some((v) => Math.abs(v) > 2e-5)) return [];
+    // Hair is many corners: it goes only where that is seen.
+    const least = o.hairOf ? 2e-3 : 2e-5; if (!out.some((v) => Math.abs(v) > least)) return [];
     const ways = calm && smoothNormals(Float32Array.from(P, (v, i) => v + out[i]!), part.mesh.indices, part.mesh.round).map((v, i) => v - calm[i]!);
     return [{ name: called, at: linear(out), ...(ways ? { ways: linear(ways) } : {}) }];
   });
