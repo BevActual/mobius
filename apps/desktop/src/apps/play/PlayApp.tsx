@@ -3,7 +3,7 @@
  * is drawn and run by the engine (crates/mobius-play) in a page of its own, PlayGame.tsx; its files are play-format.ts,
  * the panels beside it PlayPanels.tsx.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
@@ -12,6 +12,7 @@ import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PointMenu, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { undrawn } from './play-surfaces';
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, GROUND, type Game, type Patch, type Texts, type Thing, type Do, type Rule, type V3 } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { canDrive, paveRoad, playAs, readyCar, roadOf, setDrive, setWeight, setWho, type Drive, type RoadAt, type Who } from './play-drive';
@@ -24,6 +25,7 @@ import { pictureFor, pictureHere } from './play-picture';
 import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
+import type { Made } from './PlayMaker';
 import { Surfaces } from './PlaySurfaces';
 import { Light } from './PlayLight';
 import { skyOf } from './play-skies';
@@ -38,7 +40,7 @@ import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
 import { lookOf } from './play-look';
 import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
 import { makePiece, ownKind } from './play-pieces';
-import { colourPart, copyAll, measure, order, placeAll, reach, removeAll, rename, setSolid, withHolder } from './play-own';
+import { colourPart, copyAll, madeOf, measure, order, placeAll, reach, removeAll, rename, setSolid, withHolder } from './play-own';
 import type { AskedAt } from './PlayGame';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import woodPicture from '../../assets/play-acorn-wood.jpg';
@@ -50,6 +52,8 @@ import openPicture from '../../assets/play-open-ground.jpg';
 import type { Brought } from './play-model';
 import { codeOf, scriptOf, stepsOf } from './play-code';
 import './play-app.css';
+
+const PlayMaker = lazy(() => import('./PlayMaker'));
 
 export const PLAY_WORDS: SidebarWords = {
   app: 'Play', group: 'folder', groups: 'Folders', item: 'game', items: 'games', defaultGroup: 'Games',
@@ -348,6 +352,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [bringing, setBringing] = useState(false);
+  const [making, setMaking] = useState<{ kind: string; part: string; was: string | null } | null>(null);
   /** The rule that is shown in full at the foot, by its number, and how. It stays while the game is played, to see it happen. */
   const [rule, setRule] = useState<number | null>(null), [depth, setDepth] = useState<Depth>('steps');
   /** The map of its levels is over it. */
@@ -562,6 +567,30 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     setChosen({ kind: b.kind, id });
     return null;
   };
+  const onMade = async (kind: string, part: string, making: Promise<Made>, name: string) => {
+    setMaking(null); setNote(`Making ${name.toLowerCase()}…`);
+    try {
+      const made = await making;
+      // Another game, or none, may be open by now.
+      if (latest.current.path !== path) return;
+      for (const [file, base64] of Object.entries(made.pictures)) { const wrong = await latest.current.keep(file, base64); if (wrong) throw new Error(wrong); }
+      const { texts: then } = latest.current;
+      if (then?.[`kinds/${kind}.json`]) latest.current.change(madeOf(then, kind, part, made));
+      setNote(null);
+    } catch (e) { setNote(e instanceof Error ? e.message : 'That surface could not be made.'); }
+  };
+  // Mobius writes what a surface is made of; its pictures are made here, once each time the game is open.
+  const drawn = useRef(new Set<string>());
+  useEffect(() => {
+    if (!texts) return;
+    for (const id of undrawn(Object.keys(files.data), texts)) {
+      const key = `${path} ${id}`;
+      if (drawn.current.has(key)) continue;
+      drawn.current.add(key);
+      void import('./PlayMaker').then((m) => m.draw(texts, id)).then(async (all) => { for (const [file, base64] of Object.entries(all)) { const wrong = latest.current.path === path ? await latest.current.keep(file, base64) : null; if (wrong) throw new Error(wrong); } })
+        .catch((e: unknown) => setNote(e instanceof Error ? e.message : 'That surface could not be made.'));
+    }
+  }, [texts, files.data, path]);
   const onPicture = async (kind: string, part: string, from: 'mobius' | 'computer') => {
     const file = from === 'mobius' ? (await pickFromMobius({ accept: 'picture' }))[0] : await pictureHere();
     if (!file) return;
@@ -576,7 +605,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   };
   const { layers, layer, setLayer, onDrawn, onGround, onLayer, newLayer, newDrawn } = usePlayDrawn({ path, title, game, texts, thing, latest, depths, away, openPaint, onLayers: (n) => setDepths({ layer: n }), onAdded: (made) => { setAsking(false); chooseMode('build'); setChosen(made); }, onSaid: setNote });
   const drawings = (kind: string) => game && texts && <Drawings game={game} data={data} kind={kind} onFrom={(move, from) => void onDrawn(kind, move, from)} onStrip={(move, to) => change(setStrip(texts, kind, move, to))} />;
-  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces key={kind} game={game} kind={kind} data={files.data} onTry={(part, to) => setTried(to && paper(texts, kind, part, to))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => { setTried(null); change(paper(texts, kind, part, to)); }} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
+  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces key={kind} game={game} kind={kind} texts={texts} data={files.data} onMake={(part, was) => setMaking({ kind, part, was })} onTry={(part, to) => setTried(to && paper(texts, kind, part, to))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => { setTried(null); change(paper(texts, kind, part, to)); }} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
   /** What all of a kind look like and are, with what makes one of them another. */
   const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
     {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
@@ -748,6 +777,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
           : mode === 'build' && !map && game && state !== 'stopped' && !waiting && (shaping ? <FootTools label="Shape the ground" words tools={brushes} /> : depths ? <FootTools label="Near and far" words tools={deep} /> : screen ? null : <FootTools label="Add to the game" words tools={foot} />)}
         {game && texts && screen && mode === 'build' && !map && state !== 'stopped' && <PlayScreen game={game} top={bar} chosen={screen.n} onChoose={(n) => setScreenOn({ n })} onPieces={(all) => change(setScreen(texts, all))} onSaid={setNote} />}
         {game && asked && mode === 'build' && <PointMenu x={asked.at[0] + (stage.current?.getBoundingClientRect().left ?? 0)} y={asked.at[1] + (stage.current?.getBoundingClientRect().top ?? 0)} label="What can be done here" entries={here(asked)} onClose={() => setAsked(null)} />}
+        {making && texts && <Suspense fallback={null}><PlayMaker texts={texts} files={[...Object.keys(texts), ...Object.keys(files.data)]} change={making.was} onUse={(made, name) => void onMade(making.kind, making.part, made, name)} onSay={say && ((words) => { setMaking(null); say(`${making.part ? `Its ${making.part.toLowerCase()}` : 'It'} should be made of a surface made by rule: ${words}`); })} onClose={() => setMaking(null)} /></Suspense>}
         {game && bringing && <PlayBring game={game} files={Object.keys(files.data)} onBring={bring} onClose={() => setBringing(false)} />}
         {game && back && mode === 'play' && !asking && state !== 'stopped' && <PlayBack game={game} past={back.past} at={back.at} spots={back.spots} onLook={(to) => ask({ do: 'back', to })} onPlay={playOn} onChange={change} />}
         {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
