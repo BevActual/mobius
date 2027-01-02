@@ -130,6 +130,26 @@ test('the person maker: a nose pulled on the picture, taken back, a mix of three
   expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
 });
 
+test('the person maker: the skin’s color follows its slider', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
+  await maker.getByRole('radio', { name: 'Skin and eyes' }).click();
+  // How light a cheek is, as it is seen.
+  const cheek = async () => {
+    const box = (await stage.boundingBox())!, png = (await shell().screenshot({ clip: { x: box.x + box.width / 2 - 75, y: box.y + box.height * 0.52, width: 20, height: 20 } })).toString('base64');
+    return shell().evaluate(async (data) => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d')!; x.drawImage(i, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return (d[0]! + d[1]! + d[2]!) / 3; }, png);
+  };
+  await maker.getByRole('slider', { name: 'Color', exact: true }).focus();
+  await shell().keyboard.press('Home');
+  await expect.poll(cheek, { timeout: 20_000 }).toBeGreaterThan(120);
+  const light = await cheek();
+  await shell().keyboard.press('End');
+  await expect.poll(cheek, { timeout: 20_000 }).toBeLessThan(light * 0.75);
+});
+
 test('the person maker’s skin and hair: lipstick, a tattoo placed and moved, a scar drawn by hand, a sweater in the way, and a beard', async () => {
   test.setTimeout(120_000);
   await start();
