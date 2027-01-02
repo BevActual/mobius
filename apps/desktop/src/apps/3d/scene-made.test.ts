@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { nodesOf, rowOf, without } from './scene-nodes';
 import { parseScene, writeScene, geometryOf, type SceneObject } from './scene-format';
 import { laid } from './scene-lay';
 import { MADE, RULE, STARTS, another, madeName, readRecipe } from './scene-made';
@@ -35,4 +36,20 @@ test('another one is the same stuff in other numbers, still within its bounds', 
   let n = 0; const chance = () => (n = (n * 9301 + 49297) % 233280) / 233280, r = STARTS.find((s) => s.name === 'Mossy rock')!.recipe;
   for (let i = 0; i < 50; i++) { const a = another(r, 1, chance); assert.deepEqual(readRecipe(a), a); assert.equal(a.rule, 'rock'); assert.equal(a.over.length, 1); }
   assert.deepEqual({ ...another(r, 0, chance), seed: 0 }, { ...r, seed: 0 });
+});
+
+test('as nodes it is the same row, and the sliders come back until it is wired otherwise', () => {
+  for (const { recipe } of STARTS) { const row = rowOf(nodesOf(recipe))!; assert.deepEqual(row, { rule: recipe.rule, values: recipe.values, colours: recipe.colours, over: recipe.over }); }
+  const nodes = nodesOf(STARTS[2].recipe); nodes[1]!.wires.much = ['n1', 'height'];
+  assert.equal(rowOf(nodes), null);
+});
+test('nodes read from a file: unknown ones and wires that do not fit or go round are left out', () => {
+  const read = readRecipe({ from: 'Brick', nodes: [{ id: 'a', kind: 'clouds', values: { Size: 0.5 } }, { id: 'x', kind: 'nonsense' }, { id: 'b', kind: 'bend', wires: { a: ['a', 'v'], by: ['c', 'v'] } }, { id: 'c', kind: 'soften', wires: { a: ['b', 'v'] } }, { id: 'end', kind: 'material', wires: { all: ['a', 'v'], height: ['c', 'v'] } }] })!;
+  assert.deepEqual(read.nodes!.map((n) => [n.id, Object.keys(n.wires)]), [['a', []], ['b', ['a', 'by']], ['c', []], ['end', ['height']]]);
+  assert.equal(read.nodes![0]!.values[0], 0.5);
+  assert.deepEqual(readRecipe(JSON.parse(JSON.stringify(read))), read);
+});
+test('taking a node away joins what it was between', () => {
+  const left = without(nodesOf(STARTS[2].recipe), 'n2');
+  assert.deepEqual(left.map((n) => n.id), ['n1', 'end']); assert.deepEqual(left[1]!.wires, { all: ['n1', 'all'] });
 });

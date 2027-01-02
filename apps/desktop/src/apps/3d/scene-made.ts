@@ -2,12 +2,14 @@
  * A material made by rule: its recipe, as the scene's file keeps it, and what can be changed about it. The pictures it
  * comes to are worked out from the recipe (scene-make.ts) and never kept, so it can always be changed again.
  */
-export const OVERS = ['dirt', 'moss', 'wet', 'edges', 'snow', 'leaves'] as const;
-export type OverKind = (typeof OVERS)[number];
-export interface Over { kind: OverKind; /** How much of it, 0 to 1. */ much: number; /** How large its patches are, or a leaf, in metres. */ size: number; /** How thick it lies, in metres. */ deep: number; colour: string }
-export const MADE_OF = ['ground', 'rock', 'wood', 'brick', 'plaster', 'metal', 'cloth'] as const;
-export type Rule = (typeof MADE_OF)[number];
+import { readNodes, rowOf, type MadeNode } from './scene-nodes';
+import { MADE_OF, OVER, OVERS, RULE, type Over, type OverKind, type Rule } from './scene-rules';
+
+export { MADE_OF, OVER, OVERS, RULE, type Over, type OverKind, type Rule, type Turn } from './scene-rules';
+
 export interface Recipe {
+  /** What one has called it. */
+  name?: string;
   rule: Rule;
   /** Another number, another piece of the same stuff. */
   seed: number;
@@ -19,29 +21,11 @@ export interface Recipe {
   colours: string[]; values: number[];
   /** What lies on it, the lowest first. */
   over: Over[];
+  /** Wired by hand: its nodes, which then make it instead of the sliders above (scene-nodes.ts). */
+  nodes?: MadeNode[];
 }
 export const MOST_OVER = 6;
 
-/** One thing to change about a rule: its name, and how far it goes. `long`: a length, in metres. */
-export interface Turn { name: string; from: number; to: number; usual: number; long?: true; /** Names to pick from instead. */ pick?: readonly string[] }
-const part = (name: string, usual = 0.5, to = 1): Turn => ({ name, from: 0, to, usual }), long = (name: string, from: number, to: number, usual: number): Turn => ({ name, from, to, usual, long: true });
-export const RULE: Record<Rule, { name: string; turns: readonly Turn[]; colours: readonly string[]; metres: readonly [number, number] }> = {
-  ground: { name: 'Ground', turns: [part('Stones', 0.5, 2), long('Largest stone', 0.01, 0.4, 0.1), part('Sharp'), part('Dry cracks', 0), part('Crumbs', 0.9), part('Uneven', 0.7)], colours: ['Deep soil', 'Top soil', 'Stones', 'Other stones'], metres: [0.3, 8] },
-  rock: { name: 'Rock', turns: [part('Broken', 1), long('Size of the pieces', 0.05, 2, 0.4), part('Layers', 0.1), part('Cracks'), part('Rough', 0.6)], colours: ['Rock', 'Lighter', 'Edges', 'Veins'], metres: [0.4, 12] },
-  wood: { name: 'Wood', turns: [long('Board width', 0.04, 0.6, 0.15), long('Rings', 0.0015, 0.015, 0.0045), part('Knots', 0.4), part('Weathered', 0), long('Gaps', 0, 0.02, 0.002), part('Boards differ', 0.6), part('Grain felt', 0.5), part('Polish', 0.4)], colours: ['Wood', 'Grain', 'Other boards', 'Weathered'], metres: [0.3, 6] },
-  brick: { name: 'Brick', turns: [long('Joints', 0.003, 0.025, 0.012), long('Joints set back', 0, 0.02, 0.01), part('Worn'), part('Bricks differ', 0.7), part('Rough', 0.8), part('Burnt'), part('Mortar smeared', 0.3)], colours: ['Brick', 'Other bricks', 'Burnt', 'Mortar'], metres: [0.45, 9] },
-  plaster: { name: 'Plaster', turns: [part('Trowel marks', 0.8), long('Size of the strokes', 0.08, 1, 0.34), part('Grain', 0.7), part('Cracks', 0.35), part('Fallen off', 0.3), part('Stains'), part('Uneven', 0.6)], colours: ['Plaster', 'Other plaster', 'Stains', 'Underneath'], metres: [0.5, 8] },
-  metal: { name: 'Metal', turns: [{ ...part('Painted', 1), pick: ['Bare', 'Painted'] }, part('Chipped', 0.4), part('Rust', 0.5), part('Scratches'), part('Dents', 0.3), part('Brushed', 0), part('Polish', 0.4)], colours: ['Metal', 'Paint', 'Dark rust', 'Bright rust'], metres: [0.2, 6] },
-  cloth: { name: 'Cloth', turns: [long('Thread', 0.0003, 0.02, 0.0012), { name: 'Weave', from: 0, to: 3, usual: 0, pick: ['Plain', 'Twill', 'Basket', 'Knitted'] }, part('Loose'), part('Fuzz', 0.6), part('Wrinkles', 0.3), part('Threads differ', 0.7), part('Worn', 0)], colours: ['Threads up', 'Threads across', 'Worn', 'Lining'], metres: [0.02, 1.5] },
-};
-export const OVER: Record<OverKind, { name: string; size: string; much: number; colour: string; sized: readonly [number, number, number]; deep: readonly [number, number, number] | null }> = {
-  dirt: { name: 'Dirt', size: 'Patches', much: 0.5, colour: '#6d5339', sized: [0.02, 2, 0.3], deep: [0.001, 0.1, 0.02] },
-  moss: { name: 'Moss', size: 'Patches', much: 0.42, colour: '#5c6128', sized: [0.05, 3, 0.4], deep: [0.002, 0.1, 0.03] },
-  wet: { name: 'Water', size: 'Puddles', much: 0.5, colour: '#4c463c', sized: [0.05, 4, 0.5], deep: [0.002, 0.1, 0.02] },
-  edges: { name: 'Worn edges', size: 'Patches', much: 0.5, colour: '#b9b2a5', sized: [0.02, 2, 0.3], deep: [0.001, 0.1, 0.02] },
-  snow: { name: 'Snow', size: 'Patches', much: 0.55, colour: '#eef2f6', sized: [0.05, 4, 0.5], deep: [0.005, 0.2, 0.04] },
-  leaves: { name: 'Fallen leaves', size: 'A leaf', much: 0.8, colour: '#96602c', sized: [0.02, 0.5, 0.12], deep: [0.005, 0.1, 0.02] },
-};
 export const newOver = (kind: OverKind): Over => ({ kind, much: OVER[kind].much, size: OVER[kind].sized[2], deep: OVER[kind].deep?.[2] ?? 0.02, colour: OVER[kind].colour });
 
 const START = (name: string, rule: Rule, seed: number, metres: number, colours: string, values: number[], over: Over[] = [], felt = 1): { name: string; recipe: Recipe } => ({ name, recipe: { rule, seed, metres, felt, colours: colours.split(' ').map((c) => `#${c}`), values, over } });
@@ -68,7 +52,7 @@ export const STARTS = [
   START('Puddles', 'ground', 7, 1.6, '35281c 5f4a35 6a6053 8a7b67', [0.5, 0.16, 0.5, 0, 0.9, 1], [on('wet', 0.6, 0.5, 0.02)]),
 ] as const satisfies readonly { name: string; recipe: Recipe }[];
 /** What it is called: as it started, or what it is made of. */
-export const madeName = (r: Recipe): string => STARTS.find((s) => s.recipe.rule === r.rule && s.recipe.colours.join() === r.colours.join() && s.recipe.values.join() === r.values.join() && s.recipe.over.map((o) => o.kind).join() === r.over.map((o) => o.kind).join())?.name
+export const madeName = (r: Recipe): string => r.name ?? (r.nodes && !rowOf(r.nodes) ? 'My material' : undefined) ?? STARTS.find((s) => s.recipe.rule === r.rule && s.recipe.colours.join() === r.colours.join() && s.recipe.values.join() === r.values.join() && s.recipe.over.map((o) => o.kind).join() === r.over.map((o) => o.kind).join())?.name
   ?? (r.over.length ? `${RULE[r.rule].name} with ${OVER[r.over[r.over.length - 1]!.kind].name.toLowerCase()}` : RULE[r.rule].name);
 
 const num = (v: unknown, usual: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1e5) / 1e5 : usual);
@@ -88,6 +72,7 @@ export function readRecipe(v: unknown): Recipe | null {
       const o = (x ?? {}) as Record<string, unknown>, kind = OVERS.find((k) => k === o.kind); if (!kind) return [];
       const is = OVER[kind]; return [{ kind, much: num(o.much, is.much, 0, 1), size: num(o.size, is.sized[2], is.sized[0], is.sized[1]), deep: num(o.deep, is.deep?.[2] ?? 0.02, 0.0005, 0.5), colour: dye(o.colour, is.colour) }];
     }).slice(0, MOST_OVER),
+    ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, 60) } : {}), ...((nodes) => (nodes ? { nodes } : {}))(readNodes(r.nodes)),
   };
 }
 

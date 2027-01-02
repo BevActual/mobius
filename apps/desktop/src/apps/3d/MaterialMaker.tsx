@@ -5,16 +5,17 @@ import { createPortal } from 'react-dom';
 import balls from '../../assets/materials.webp?url';
 import { Button, IconButton, Menu, Segmented, Slider, WindowButtons, barIcon } from '../../ui';
 import { FOV, type Camera } from '../cad/cad-view';
+import { MaterialNodes, type Adding } from './MaterialNodes';
+import { Dye, Turned, length, part } from './maker-parts';
+import { nodesOf, rowOf } from './scene-nodes';
 import { closeBall, stageOf, type Shown } from './made-stage';
-import { MADE, MOST_OVER, OVER, OVERS, RULE, STARTS, another, madeName, newOver, readRecipe, type Over, type Recipe, type Turn } from './scene-made';
+import { MADE, MOST_OVER, OVER, OVERS, RULE, STARTS, another, madeName, newOver, readRecipe, type Over, type Recipe } from './scene-made';
 import { MadeForView } from './scene-make';
 import { shapeOf } from './scene-modifiers';
 import { SceneRendered } from './SceneRendered';
 import { SceneRenderer, geometryCache } from './scene-view';
 import type { SceneDoc, SceneObject } from './scene-format';
 
-const length = (v: number) => (v < 0.01 ? `${Math.round(v * 10000) / 10} mm` : v < 1 ? `${Math.round(v * 1000) / 10} cm` : `${Math.round(v * 100) / 100} m`);
-const part = (v: number) => `${Math.round(v * 100)}%`;
 /** A start's ball, or nothing of its own: cut from the sheet they are all on. */
 export const ballOf = (i: number): CSSProperties => ({ backgroundImage: `url(${balls})`, backgroundSize: `${STARTS.length * 100}% 100%`, backgroundPosition: `${(i / (STARTS.length - 1)) * 100}% 0` });
 export const startOf = (r: Recipe): number => Math.max(0, STARTS.findIndex((s) => s.name === madeName({ ...r, over: [] }) || (s.recipe.rule === r.rule && !s.recipe.over.length)));
@@ -29,8 +30,8 @@ function usePictures(doc: SceneDoc, n?: number) {
 }
 
 /** It, as it will look: turned with a drag, nearer with the wheel. */
-function Stage({ recipe, shown, own }: { recipe: Recipe; shown: Shown; own: SceneObject | null }) {
-  const geometry = useMemo(() => geometryCache(shapeOf), []), { doc, cam: first } = useMemo(() => stageOf(recipe, shown, own, geometry), [recipe, shown, own, geometry]);
+function Stage({ recipe, shown, own, close = false }: { recipe: Recipe; shown: Shown; own: SceneObject | null; /** The ball by itself, filling a small view. */ close?: boolean }) {
+  const geometry = useMemo(() => geometryCache(shapeOf), []), { doc, cam: first } = useMemo(() => { const s = stageOf(recipe, shown, own, geometry); return close && shown === 'ball' ? { doc: { ...s.doc, objects: s.doc.objects.filter((o) => o.id !== 'floor') }, cam: closeBall(recipe) } : s; }, [recipe, shown, own, geometry, close]);
   const [turned, setTurned] = useState<{ of: Shown; cam: Camera } | null>(null), cam = turned?.of === shown ? turned.cam : first;
   const { pictures, come } = usePictures(doc), canvas = useRef<HTMLCanvasElement>(null), view = useRef<SceneRenderer | null>(null);
   const [there, setThere] = useState(false), [failed, setFailed] = useState(false), [size, setSize] = useState(0);
@@ -71,13 +72,6 @@ function Balls({ recipes, names, pressed, onPick }: { recipes: readonly Recipe[]
   return <div className="maker-eight">{scenes.map((_, i) => <button key={i} type="button" aria-label={names[i]} aria-pressed={pressed.has(i)} onClick={() => onPick(i)}><canvas ref={(el) => { slots.current[i] = el; }} width={360} height={360} /></button>)}</div>;
 }
 
-function Turned({ turn: t, value, onChange }: { turn: Turn; value: number; onChange: (v: number) => void }) {
-  if (t.pick) return <div className="maker-pick"><span>{t.name}</span><Segmented<string> label={t.name} wide value={String(Math.round(value))} onChange={(v) => onChange(Number(v))} choices={t.pick.map((label, i) => ({ value: String(i), label }))} /></div>;
-  return t.long ? <Slider label={t.name} value={value} min={t.from} max={t.to} step={Math.max(0.0001, t.usual / 200)} {...(t.from > 0 ? { scale: 'log' as const } : {})} reset={t.usual} format={length} onChange={onChange} />
-    : <Slider label={t.name} value={value} min={t.from} max={t.to} step={0.01} reset={t.usual} format={(v) => part(v / t.to)} onChange={onChange} />;
-}
-const Dye = ({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) => <label className="maker-dye" title={name}><input type="color" aria-label={name} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
-
 export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave }: {
   /** The one to change; without it, a start is picked first. */ start: Recipe | null;
   /** What it is for, to be shown on. */ own: SceneObject | null;
@@ -88,6 +82,7 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
 }) {
   const [now, setNow] = useState<Recipe | null>(start), [layer, setLayer] = useState(-1), [shown, setShown] = useState<Shown>('ball');
   const [eight, setEight] = useState<{ of: Recipe; by: number; round: number; picked: number } | null>(null), [words, setWords] = useState(''), [note, setNote] = useState('');
+  const [wired, setWired] = useState(!!start?.nodes), [adding, setAdding] = useState<Adding | null>(null), row = now?.nodes ? rowOf(now.nodes) : null, asNodes = useMemo(() => (now && wired ? { ...now, nodes: nodesOf(now) } : null), [now, wired]);
   const past = useRef<Recipe[]>([]), ahead = useRef<Recipe[]>([]), last = useRef({ of: '', at: 0 }), box = useRef<HTMLDivElement>(null);
   const change = (to: Partial<Recipe>, drag = '') => {
     if (!now) return;
@@ -96,9 +91,12 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
     last.current = { of: drag, at: t };
     setNow(readRecipe({ ...now, ...to }));
   };
-  const step = (from: Recipe[], to: Recipe[]) => { const r = from.pop(); if (!r || !now) return; to.push(now); last.current.of = ''; setNow(r); setLayer((l) => Math.min(l, r.over.length - 1)); };
+  const step = (from: Recipe[], to: Recipe[]) => { const r = from.pop(); if (!r || !now) return; to.push(now); last.current.of = ''; setNow(r); if (r.nodes) setWired(true); setLayer((l) => Math.min(l, r.over.length - 1)); };
+  const how = (to: string) => { if (!now) return; if (to === 'nodes') setWired(true); else if (!now.nodes) setWired(false); else if (row) { change({ ...row, nodes: undefined as never }); setWired(false); setLayer(-1); } setAdding(null); };
   const back = () => { if (eight) setEight(null); else if (now && !start) { setNow(null); past.current = []; ahead.current = []; } else onClose(); };
   useEffect(() => { box.current?.focus(); }, []);
+  // What had the keys may be gone with the change (a wire just cut): the maker takes them, so undo still works.
+  useEffect(() => { if (document.activeElement === document.body) box.current?.focus({ preventScroll: true }); });
   const over = now?.over[layer] ?? null, setOver = (to: Partial<Over>, drag: string) => now && change({ over: now.over.map((o, i) => (i === layer ? { ...o, ...to } : o)) }, `${layer} ${drag}`);
   const more = useMemo(() => (eight ? Array.from({ length: 8 }, () => another(eight.of, eight.by)) : []), [eight?.of, eight?.by, eight?.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const say = (e: { preventDefault: () => void }) => { e.preventDefault(); if (words.trim()) onSay?.(words.trim(), now); };
@@ -121,9 +119,10 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
     </div>
   );
   else {
-    const about = RULE[now.rule];
+    const about = RULE[now.rule], shownOn = <Segmented<Shown> label="Shown on" value={shown} onChange={setShown} choices={[{ value: 'ball', label: 'Ball' }, { value: 'flat', label: 'Flat' }, ...(own ? [{ value: 'object' as const, label: own.name.length > 12 ? 'My object' : own.name }] : [])]} />;
     body = (
       <>
+        {asNodes ? <MaterialNodes recipe={asNodes} adding={adding} onAdding={setAdding} onChange={(nodes, drag) => change({ nodes }, drag)} preview={<div className="maker-card maker-peek"><div><Stage recipe={now} shown={shown} own={own} close /></div>{shownOn}</div>} /> : <>
         <Stage recipe={now} shown={shown} own={own} />
         <section className="maker-card maker-made-of" aria-label="What it is made of">
           <h2>What it is made of</h2>
@@ -150,8 +149,10 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
           </>}
           <div className="maker-pair"><Button onClick={() => change({ seed: Math.floor(Math.random() * 99999) })}>Another one</Button><Button onClick={() => setEight({ of: now, by: 0.35, round: 0, picked: -1 })}>Show eight</Button></div>
         </section>
-        <div className="maker-foot" role="toolbar" aria-label="How it is shown">
-          <Segmented<Shown> label="Shown on" value={shown} onChange={setShown} choices={[{ value: 'ball', label: 'Ball' }, { value: 'flat', label: 'Flat' }, ...(own ? [{ value: 'object' as const, label: own.name.length > 16 ? 'My object' : own.name }] : [])]} />
+        </>}
+        <div className="maker-foot" role="toolbar" aria-label="How it is made and shown">
+          {asNodes ? <button type="button" className="maker-plus" aria-haspopup="dialog" aria-expanded={!!adding} onClick={() => setAdding({ at: null, seen: null, from: null })}>{barIcon('M10 4.500v11M4.500 10h11')}Add</button> : shownOn}
+          <Segmented<string> label="How it is made" value={wired ? 'nodes' : 'sliders'} onChange={how} choices={[{ value: 'sliders', label: 'Sliders', ...(now.nodes && !row ? { disabled: true, hint: 'It is wired by hand now. Its sliders are on its nodes.' } : {}) }, { value: 'nodes', label: 'Nodes' }]} />
           <button type="button" className="maker-use" onClick={() => onUse(now)}>Use it</button>
         </div>
         {note && <p className="maker-note" role="status">{note}</p>}
@@ -170,7 +171,7 @@ export function MaterialMaker({ start, own, here, onUse, onClose, onSay, onSave 
       {body}
       <div className="maker-bar" data-tauri-drag-region>
         <button type="button" className="maker-back" onClick={back}>{barIcon('M12 5l-5 5 5 5')}{eight ? madeName(eight.of) : now && !start ? 'Materials' : 'Scene'}</button>
-        {now && !eight && <><strong>{madeName(now)}</strong>
+        {now && !eight && <><input className="maker-name" type="text" aria-label="Name" key={madeName(now)} defaultValue={madeName(now)} maxLength={60} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== madeName(now)) change({ name }); }} />
           <IconButton label="Undo" disabled={!past.current.length} onClick={() => step(past.current, ahead.current)} icon={barIcon('M7 5 3.500 8.500 7 12M3.500 8.500H12a4 4 0 0 1 0 8H9')} /><IconButton label="Redo" disabled={!ahead.current.length} onClick={() => step(ahead.current, past.current)} icon={barIcon('M13 5l3.500 3.500L13 12M16.500 8.500H8a4 4 0 0 0 0 8h3')} />
           {onSave && <Button kind="quiet" onClick={() => { setNote('Saving its pictures…'); void onSave(now).then(setNote, (e: unknown) => setNote(e instanceof Error ? e.message : String(e))); }}>Save its pictures</Button>}</>}
         <span data-tauri-drag-region /><WindowButtons />

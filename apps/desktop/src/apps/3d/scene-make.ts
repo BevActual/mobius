@@ -1,6 +1,8 @@
 /** Makes a material's pictures from its recipe on the graphics card (scene-make-gl.ts), one at a time, and keeps the last ones. */
 import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
 import { isNotesFailure } from '@mobius/shared';
+import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';
+import { LAST, NODES, inOrder, insOf, isOver, isRule, nodesOf } from './scene-nodes';
 import { MADE, madeName, madePictures, type Recipe } from './scene-made';
 
 export interface Made { colour: OffscreenCanvas; bumps: OffscreenCanvas; shine: OffscreenCanvas }
@@ -36,43 +38,89 @@ class Maker {
     for (const s of parts) gl.deleteShader(s);
     this.built.set(key, p); return p;
   }
-  async make(r: Recipe, n: number): Promise<Made> {
-    const gl = this.gl, mine: (() => void)[] = [];
-    const target = (formats: number[]): Target => {
-      const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f); mine.push(() => gl.deleteFramebuffer(f));
-      const t = formats.map((format, i) => { const x = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, format, n, n); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0); mine.push(() => gl.deleteTexture(x)); return x; });
-      gl.drawBuffers(formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return { f, t };
+  /** Its three pictures; or, when `seen` is given, how each of its nodes looks by itself, one after another. */
+  async make(r: Recipe, n: number, seen?: (id: string, picture: ImageData) => void): Promise<Made | null> {
+    const gl = this.gl, mine = new Set<Target>(), nodes = inOrder(nodesOf(r), !!seen), kinds = gl.RGBA32F;
+    const drop = (t: Target) => { if (!mine.delete(t)) return; gl.deleteFramebuffer(t.f); t.t.forEach((x) => gl.deleteTexture(x)); };
+    const target = (...formats: number[]): Target => {
+      const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      const t = formats.map((format, i) => { const x = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, 1, format, n, n); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0); return x; });
+      gl.drawBuffers(formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); const made = { f, t }; mine.add(made); return made;
     };
     const draw = async (key: string, source: () => string, to: Target, pictures: Record<string, WebGLTexture>, set: (at: At) => void) => {
       const p = await this.program(key, source), at: At = (name) => gl.getUniformLocation(p, name);
       gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, n, n);
+      // An input with nothing in it must not point at the picture being drawn.
+      for (let i = 0; i < 12; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
       Object.entries(pictures).forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(at(name), i); });
       gl.uniform1f(at('T'), r.metres); gl.uniform2f(at('res'), n, n); gl.uniform1f(at('seed'), r.seed); set(at); gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
-    const rule = (at: At) => { gl.uniform1fv(at('v'), [...r.values, ...Array<number>(12).fill(0)].slice(0, 12)); gl.uniform3fv(at('c'), r.colours.flatMap(rgb)); };
-    try {
-      const form = target([gl.RGBA32F]), across = target([gl.RGBA32F]), soft = target([gl.RGBA32F]), out = target([gl.RGBA8, gl.RGBA8, gl.RGBA8]);
-      let now = target([gl.RGBA8, gl.RGBA32F]), next = r.over.length ? target([gl.RGBA8, gl.RGBA32F]) : now;
-      await draw(`form ${r.rule}`, () => FORM(r.rule), form, {}, rule);
-      const by = [Math.min(0.02, Math.max(4 / n, 0.006 / r.metres)), 0.06];
-      await draw('blur', () => BLUR, across, { A: form.t[0]! }, (at) => { gl.uniform2f(at('way'), 1, 0); gl.uniform2fv(at('by'), by); gl.uniform1i(at('first'), 1); });
+    const pixels = (to: Target, i = 0) => { const p = new Uint8ClampedArray(n * n * 4), up = new Uint8ClampedArray(n * n * 4), row = n * 4; gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, p); for (let y = 0; y < n; y++) up.set(p.subarray(y * row, (y + 1) * row), (n - 1 - y) * row); return new ImageData(up, n, n); };
+    /** What a node came to: one picture of numbers or a color, or a material's two (colors; height, roughness, metal), its height blurred, and its height evened out. */
+    interface Come { at: Target; whole: boolean; soft?: Target; even?: Target }
+    const come = new Map<string, Come>(), uses = new Map<string, number>();
+    for (const x of nodes) for (const [of] of Object.values(x.wires)) uses.set(of, (uses.get(of) ?? 0) + 1);
+    const over = (x: Come) => { drop(x.at); if (x.even) drop(x.even); if (x.soft && ![...come.values()].some((y) => y !== x && y.soft === x.soft)) drop(x.soft); };
+    const blurred = async (A: WebGLTexture) => {
+      const across = target(kinds), soft = target(kinds), by = [Math.min(0.02, Math.max(4 / n, 0.006 / r.metres)), 0.06];
+      await draw('blur', () => BLUR, across, { A }, (at) => { gl.uniform2f(at('way'), 1, 0); gl.uniform2fv(at('by'), by); gl.uniform1i(at('first'), 1); });
       await draw('blur', () => BLUR, soft, { A: across.t[0]! }, (at) => { gl.uniform2f(at('way'), 0, 1); gl.uniform2fv(at('by'), by); gl.uniform1i(at('first'), 0); });
-      await draw(`finish ${r.rule}`, () => FINISH(r.rule), now, { A: form.t[0]!, B: soft.t[0]! }, rule);
-      for (const [i, o] of r.over.entries()) {
-        await draw(`laid ${o.kind}`, () => LAID(o.kind), next, { B: soft.t[0]!, C: now.t[0]!, D: now.t[1]! }, (at) => { gl.uniform4f(at('a'), o.much, o.size, o.deep, 0); gl.uniform3fv(at('tint'), rgb(o.colour)); gl.uniform1f(at('salt'), 700 + i * 100); });
-        [now, next] = [next, now];
+      drop(across); return soft;
+    };
+    const level = async (x: Come) => {
+      if (x.even) return x.even;
+      // How low and how high it goes, from a fraction of its dots.
+      const p = new Float32Array(n * 4); let lo = Infinity, hi = -Infinity; gl.bindFramebuffer(gl.FRAMEBUFFER, x.at.f); gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      for (let y = 0; y < n; y += n / 32) { gl.readPixels(0, y, n, 1, gl.RGBA, gl.FLOAT, p); for (let i = 0; i < p.length; i += 4) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); } }
+      x.even = target(kinds); await draw('even', () => EVEN, x.even, { A: x.at.t[1]! }, (at) => gl.uniform2f(at('between'), lo, hi)); return x.even;
+    };
+    try {
+      for (const x of nodes) {
+        const s = NODES[x.kind]!, pictures: Record<string, WebGLTexture> = {}, channel = new Map<string, number>(), wired = (id: string) => (x.wires[id] ? come.get(x.wires[id]![0]) : undefined);
+        for (const p of insOf(s)) {
+          const from = wired(p.id); channel.set(p.id, -2); if (!from || p.carries === 'material') continue;
+          const out = x.wires[p.id]![1], of = NODES[nodes.find((y) => y.id === x.wires[p.id]![0])!.kind]!;
+          if (!from.whole) { pictures[`t_${p.id}`] = from.at.t[0]!; channel.set(p.id, of.outs[0]!.carries === 'colour' ? -1 : of.outs.findIndex((o) => o.id === out)); }
+          else if (out === 'colour') { pictures[`t_${p.id}`] = from.at.t[0]!; channel.set(p.id, -1); }
+          else { pictures[`t_${p.id}`] = (await level(from)).t[0]!; channel.set(p.id, ['height', 'rough', 'metal'].indexOf(out)); }
+        }
+        const set = (at: At) => {
+          gl.uniform1fv(at('v'), [...x.values, ...Array<number>(12).fill(0)].slice(0, 12)); gl.uniform3fv(at('c'), [...x.colours, '#000000', '#000000', '#000000', '#000000'].slice(0, 4).flatMap(rgb)); gl.uniform1f(at('own'), x.own + 10);
+          for (const p of insOf(s)) { const i = s.settings.findIndex((t) => t.id === p.id), d = s.colours.findIndex((t) => t.id === p.id); gl.uniform1i(at(`ch_${p.id}`), channel.get(p.id)!); gl.uniform4fv(at(`k_${p.id}`), d >= 0 ? [...rgb(x.colours[d]!), 1] : i >= 0 ? [x.values[i]!, 0, 0, 0] : p.id === 'a' && x.kind !== 'math' ? [0.5, 0.5, 0.5, 1] : [0, 0, 0, 1]); }
+        };
+        let is: Come;
+        if (isRule(x.kind)) {
+          const rule = x.kind, form = target(kinds), at = target(gl.RGBA8, kinds), seeds = (u: At) => { set(u); if (x.own) gl.uniform1f(u('seed'), r.seed + x.own * 101); };
+          await draw(`form ${rule}`, () => FORM(rule), form, {}, seeds);
+          const soft = await blurred(form.t[0]!);
+          await draw(`finish ${rule}`, () => FINISH(rule), at, { A: form.t[0]!, B: soft.t[0]! }, seeds); drop(form); is = { at, whole: true, soft };
+        } else if (isOver(x.kind)) {
+          const kind = x.kind, on = wired('a'), at = target(gl.RGBA8, kinds), under = on?.at ?? target(gl.RGBA8, kinds);
+          if (!on) { gl.bindFramebuffer(gl.FRAMEBUFFER, under.f); gl.clearBufferfv(gl.COLOR, 0, [0.42, 0.4, 0.38, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0.8, 0, 1]); }
+          const soft = on ? (on.soft ??= await blurred(on.at.t[1]!)) : await blurred(under.t[1]!);
+          await draw(`laid ${kind}`, () => LAID(kind), at, { ...pictures, B: soft.t[0]!, C: under.t[0]!, D: under.t[1]! }, (u) => { set(u); gl.uniform4f(u('a'), x.values[0]!, x.values[1]!, x.values[2]!, 0); gl.uniform3fv(u('tint'), rgb(x.colours[0]!)); gl.uniform1f(u('salt'), x.own); });
+          if (!on) drop(under); is = { at, whole: true, soft };
+        } else if (x.kind === 'blend') {
+          const a = wired('a') ?? wired('b'), b = wired('b') ?? a, at = target(gl.RGBA8, kinds);
+          if (a && b) await draw('blend', () => BLEND(s), at, { ...pictures, A: a.at.t[0]!, B: a.at.t[1]!, C: b.at.t[0]!, D: b.at.t[1]! }, set); else { gl.clearBufferfv(gl.COLOR, 0, [0.42, 0.4, 0.38, 1]); gl.clearBufferfv(gl.COLOR, 1, [0, 0.8, 0, 1]); }
+          is = { at, whole: true };
+        } else if (x.kind === 'join' || x.kind === LAST) {
+          const last = x.kind === LAST, all = last ? wired('all') : undefined, at = target(gl.RGBA8, kinds);
+          await draw(x.kind, () => JOIN(s, last), at, { ...pictures, ...(all ? { C: all.at.t[0]!, D: all.at.t[1]! } : {}) }, (u) => { set(u); gl.uniform1i(u('whole'), all ? 1 : 0); }); is = { at, whole: true };
+        } else { const at = target(kinds); await draw(`node ${x.kind}`, () => NODE(x.kind, s), at, pictures, set); is = { at, whole: false }; }
+        come.set(x.id, is);
+        if (seen) { const to = target(gl.RGBA8); await draw('seen', () => SEEN, to, { A: is.at.t[0]!, ...(is.whole ? { D: is.at.t[1]! } : {}) }, (u) => gl.uniform1i(u('as'), is.whole ? 2 : s.outs[0]?.carries === 'colour' ? 1 : 0)); seen(x.id, pixels(to)); drop(to); }
+        // What nothing more is made from is let go at once: each is 16 MB.
+        for (const [of] of Object.values(x.wires)) { const left = uses.get(of)! - 1; uses.set(of, left); const gone = come.get(of); if (!left && gone) { over(gone); come.delete(of); } }
       }
-      await draw('relief', () => RELIEF, out, { A: now.t[1]!, C: now.t[0]! }, (at) => gl.uniform1f(at('felt'), r.felt));
-      const read = (i: number) => {
-        const p = new Uint8ClampedArray(n * n * 4), up = new Uint8ClampedArray(n * n * 4), row = n * 4, c = new OffscreenCanvas(n, n);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, out.f); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, p);
-        for (let y = 0; y < n; y++) up.set(p.subarray(y * row, (y + 1) * row), (n - 1 - y) * row);
-        c.getContext('2d')!.putImageData(new ImageData(up, n, n), 0, 0); return c;
-      };
+      if (seen) return null;
+      const end = come.get(nodes[nodes.length - 1]!.id)!, out = target(gl.RGBA8, gl.RGBA8, gl.RGBA8);
+      await draw('relief', () => RELIEF, out, { A: end.at.t[1]!, C: end.at.t[0]! }, (at) => gl.uniform1f(at('felt'), r.felt));
+      const read = (i: number) => { const c = new OffscreenCanvas(n, n); c.getContext('2d')!.putImageData(pixels(out, i), 0, 0); return c; };
       const made = { colour: read(0), bumps: read(1), shine: read(2) };
       if (gl.isContextLost()) throw new Error('The graphics card stopped.');
       return made;
-    } finally { for (const gone of mine) gone(); }
+    } finally { for (const t of [...mine]) drop(t); }
   }
 }
 
@@ -89,12 +137,14 @@ export function madeOf(json: string, n = ACROSS, wanted: () => boolean = () => t
   const it = now(async () => {
     if (!wanted()) throw new Error('No longer wanted');
     if (!maker || maker.lost) maker = new Maker();
-    return maker.make(JSON.parse(json) as Recipe, n);
+    return (await maker.make(JSON.parse(json) as Recipe, n))!;
   });
   kept.set(key, it); it.catch(() => kept.delete(key));
   while (kept.size > MOST) kept.delete(kept.keys().next().value!);
   return it;
 }
+/** How each of its nodes looks by itself, `n` dots across; given one by one as they come. */
+export const seenOf = (r: Recipe, n: number, seen: (id: string, picture: ImageData) => void, wanted: () => boolean = () => true) => now(async () => { if (!wanted()) return; if (!maker || maker.lost) maker = new Maker(); await maker.make(r, n, seen); });
 export const split = (ref: string): [MadeKind, string] | null => { const m = MADE.exec(ref); return m && [m[1] as MadeKind, ref.slice(m[0].length)]; };
 /** One of its pictures as an address, for what reads files. */
 export async function madePicture(ref: string, n = ACROSS): Promise<string> {
