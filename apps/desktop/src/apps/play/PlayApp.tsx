@@ -367,7 +367,12 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
 
   // ---- The game itself ----
   const [away, setAway] = useState(document.hidden);
-  useEffect(() => { const look = () => setAway(document.hidden); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, []);
+  useEffect(() => {
+    let gone = false;
+    const look = () => setAway(gone || document.hidden), off = window.mobius?.window.onState((s) => { gone = s.away ?? false; look(); });
+    document.addEventListener('visibilitychange', look);
+    return () => { off?.(); document.removeEventListener('visibilitychange', look); };
+  }, []);
   const [filled, setFilled] = useState(false);
   useEffect(() => { const look = () => setFilled(document.fullscreenElement !== null && document.fullscreenElement === stage.current); document.addEventListener('fullscreenchange', look); return () => document.removeEventListener('fullscreenchange', look); }, []);
   const textsNow = useRef(texts), modeNow = useRef<Mode>(mode), levelShown = useRef<((id: string) => void) | null>(null);
