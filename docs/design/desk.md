@@ -20,7 +20,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   says Needs you, and its app has Keep and Discard when it is opened (`useWaiting`, mobius/useWaiting.ts). Opening it is
   not an answer. One that nobody answers stops being said after seven days; a newer thread's change to the same thing
   takes its place. A card whose app Mobius was in, with nothing left to keep, says Changed until it is looked at.
-  Needs you lists the same changes, an app at a time, also after Mobius was started again.
+  Needs you lists the same changes, an app at a time, also after Mobius was started again; in a space, those in the
+  things it holds or has open (`fileInSpace`, window/work-tabs.ts).
 - **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it, and on
   the Desk's own Overview the space it is kept in.
   A web page shows its site's icon.

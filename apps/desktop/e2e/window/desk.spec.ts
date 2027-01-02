@@ -1410,6 +1410,23 @@ test('a change waits on its card and in its app after its thread is put away, an
   await view('Overview');
   await expect(row).toBeVisible();
   await shot('waits-restarted');
+  // The Desk of the space that holds it lists it as well, and the list of spaces counts it.
+  await expect(desk().getByRole('button', { name: /^All apps/ }).locator('i')).toBeVisible();
+  await shell().evaluate(async () => {
+    const made = await window.mobius.projects!.create('Alder Cafe');
+    if ('id' in made) await window.mobius.projects!.addItem!(made.id, 'tasks', JSON.stringify({ app: 'tasks', list: 'Round 1' }), 'Round 1');
+  });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await expect(shell().getByRole('menu', { name: 'Spaces' })).toContainText(/Alder Cafe\s*1 needs you/);
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+  await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+  await view('Overview');
+  await expect(row).toBeVisible();
+  await shot('waits-in-space');
+  await desk().getByRole('button', { name: /^Space: / }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Desk', { exact: true }).click();
   await view('Open');
   await expect(card('Round 1')).toContainText('Needs you');
   await view('Overview');

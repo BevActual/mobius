@@ -30,6 +30,7 @@ import { abilityKept, saveAsAbility } from './save-ability';
 import type { MenuEntry } from '../../ui';
 import { splitAway, useAway } from './away';
 import { useReplyTo } from './reply-to';
+import { fileInSpace } from '../work-tabs';
 import type { DeskWindow } from './DeskLayer';
 
 /** One thing that waits for the person: what it is, the one button that answers it, and the rest behind its menu. */
@@ -74,7 +75,7 @@ const UNDO_MS = 10_000;
 
 /** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
 export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
-  const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, mobiusChanged, preferences, settings,
+  const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, mobiusChanged, workProjects, preferences, settings,
     openTarget, openApp, setWikiPlace, openRemembered, chooseSpace, codeReview, bots, botIds, launch, setSetup, openSettingsAt, setFocusToken, setToast, docs } = w;
   const kept = useInboxKept();
   const { ready } = useForesightState();
@@ -214,10 +215,15 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   // What waits to be kept or discarded, an app at a time, whichever thread made it and also after Mobius was started
   // again: asked of the engine, never remembered by this window. Not what finished work, or a job, has a row of its own
   // for: each thing is said once.
-  const listed = [...handoffs.done.filter((r) => r.kind !== 'brief'), ...jobs.jobs.filter(jobWaits).map((job) => ({ files: job.changed ?? [] }))].flatMap((r) => r.files);
-  const toKeep = waitingByApp(w.waits.marks.files, listed);
+  const keepIn = (id: string) => {
+    const at = id ? workProjects.find((p) => p.id === id) : undefined;
+    const said = [...handoffs.done.filter((r) => r.kind !== 'brief' && (!id || threadIn(r.conversation) === id)).flatMap((r) => r.files), ...(id ? [] : jobs.jobs.filter(jobWaits).flatMap((job) => job.changed ?? []))];
+    return waitingByApp(id ? w.waits.marks.files.filter((f) => at && fileInSpace(f, at, w.work.tabs, workProjects)) : w.waits.marks.files, said);
+  };
+  // A space lists what waits in the things it holds; the whole Desk, all of it.
+  const toKeep = keepIn(space);
   // An app that keeps no files has nothing to say so by: it was changed while the person was elsewhere.
-  const changedApps = [...toKeep.keys(), ...[...mobiusChanged].filter((app) => !folderOf(app))];
+  const changedApps = [...toKeep.keys(), ...(space ? [] : [...mobiusChanged].filter((app) => !folderOf(app)))];
   const changedNeed = (app: AppId): Need => {
     const files = toKeep.get(app), target = files && new Set(files.map(keyOfFile)).size === 1 ? changeTarget(files[0]!) : null;
     const open = () => (target ? openTarget(target) : openApp(app));
@@ -286,7 +292,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       key: `job:${job.id}`, at: job.updated, yes: true, away: 'See', look: { files: job.changed ?? [], ...(job.result ? { words: job.result } : {}), acts: [{ label: 'Keep', run: () => jobs.keep(job) }, { label: 'Discard', run: () => jobs.discard(job) }] }, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
     })),
-    ...(space ? [] : changedApps).map(changedNeed),
+    ...changedApps.map(changedNeed),
     ...(!space && mail.counts.suggested > 0 ? [((open: () => void): Need => ({ key: 'drafted', app: 'mail', title: mail.counts.suggested === 1 ? '1 suggested reply' : `${mail.counts.suggested} suggested replies`, line: 'Drafted by Mobius, not sent', verb: 'Read', open, act: open, more: [] }))(() => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); })] : []),
     ...(space ? [] : follow.due).map((f): Need => {
       const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
@@ -304,8 +310,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const drafting = preferences.value.foresight === 'on' ? ready : [], drafted = new Set(drafting.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])));
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
-  const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + changedApps.length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + calls.length + lockedOut.length + lines.length + all.length);
+  const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length + wikiIncoming.waiting.filter((c) => learnedIn(c.page)?.id === id).length + keepIn(id).size
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + keepIn('').size + [...mobiusChanged].filter((app) => !folderOf(app)).length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + told.length + calls.length + lockedOut.length + lines.length + all.length);
 
   // The row that was open has gone: come back by Undo, it is a row again.
   const gone = opened !== null && ![...needs, ...aways].some((n) => n.key === opened.key);
