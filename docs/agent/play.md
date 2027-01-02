@@ -35,7 +35,10 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
 `overcast`, `misty-morning`, `sunrise`, `red-sunset`, `moonlight`, which are only sky, and `mountains`, `autumn-meadow`, `storm-coming`, `sunset-by-the-sea`, which have land all round, for a game on
 level ground. Anything beside `real` changes it: `"sun":{"from":215,"height":19}` moves its sun (degrees to the left of +x, and over the horizon), and the sky goes round with it; `"clear":200` is haze.
 What is lit lights what is round it, so a room is bright by its window and a red wall reddens the floor: nothing has to be said for it, and no lamps are needed to make up for it. `"bounces":false` turns it off.
-Without `real` the sky is painted in the four colours, which suits a game drawn in plain colours.
+Or the sky is made, with the time and the weather one wants, not those of a photograph: `"sky":{"made":{"time":17.5,"clouds":0.5,"tall":3.5,"thin":0.3,"haze":0.2},"sun":{"from":215}}`. `time` is 0 to 24 o'clock and says how
+high the sun stands (at night the moon, with stars); `clouds` how much of the sky they cover, `tall` and `low` how tall they are and how low they hang in km (usual 1.6 and 1.2), `thin` the thin ones high up, `haze` and `wind`
+(0 to 1 each), and another `seed` is other clouds. A storm: `"clouds":0.97,"tall":5,"low":0.7,"haze":0.3`. A calm summer day: `"clouds":0.4`. Sunlight, colours and how far one sees follow from it: leave them out.
+Without `real` or `made` the sky is painted in the four colours, which suits a game drawn in plain colours.
 
 `camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
 it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.

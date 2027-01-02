@@ -407,6 +407,38 @@ test('a real sky is seen in the game before it is taken, and its sun is dragged'
   await expect.poll(sky).toEqual(was);
 });
 
+test('a sky is made by hand: begun from one, at a time of day, with its clouds', async () => {
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await part('Light');
+  interface Said { made?: { time?: number; clouds?: number; seed?: number }; sun?: { from?: number } }
+  const sky = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')) as { sky: Said }).sky, was = sky();
+  await inspector().getByRole('button', { name: 'Make your own sky' }).click();
+  await expect(inspector().getByText('Time of day')).toHaveCount(0);
+  expect(sky()).toEqual(was);
+  await inspector().getByRole('button', { name: 'Towers' }).click();
+  await expect.poll(() => sky().made).toEqual({ time: 16.7, clouds: 0.5, tall: 3.5, thin: 0.3, seed: 9 });
+  await expect(inspector().getByRole('button', { name: 'Towers' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('play-16-your-sky.png');
+  const day = inspector().getByRole('slider', { name: 'Time of day' });
+  await expect(day).toHaveValue('16.7');
+  await day.focus();
+  await day.press('End');
+  await expect.poll(() => sky().made?.time).toBe(24);
+  await inspector().getByRole('button', { name: 'Other clouds' }).click();
+  await expect.poll(() => sky().made?.seed).toBe(66);
+  // Dragged on the picture, the moon says what time it is.
+  await shell().frameLocator('.play-frame').locator('body').evaluate(() => parent.postMessage({ sun: { from: 300, height: 25 } }, '*'));
+  await expect.poll(() => [sky().made?.time, sky().sun?.from]).toEqual([20, 300]);
+  await inspector().getByRole('button', { name: 'All skies' }).click();
+  await inspector().getByRole('button', { name: 'Small clouds' }).click();
+  await expect.poll(sky).toEqual({ real: 'small-clouds' });
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => sky().made?.time).toBe(20);
+});
+
 test('a rule is read as steps, asks something, and shows which way it went', async () => {
   await island();
   const rules = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island files', 'rules.json'), 'utf8')) as { rules: { do: unknown[] }[] }).rules;

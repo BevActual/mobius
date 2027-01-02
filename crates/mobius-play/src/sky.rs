@@ -72,11 +72,12 @@ pub fn cube(face_wide: u32, seen: impl Fn(Vec3) -> Vec3) -> Image {
     image
 }
 
-pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sunlight>>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut photos: ResMut<crate::skies::Skies>, mut images: ResMut<Assets<Image>>) {
+pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sunlight>>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut photos: ResMut<crate::skies::Skies>, maker: Res<crate::skymaker::Maker>, mut dragged: ResMut<crate::skies::Dragged>, mut images: ResMut<Assets<Image>>) {
     if !renewed.other(&playing.0, |p| p.game.sky.clone()) { return }
+    dragged.past();
     for e in &old { commands.entity(e).despawn() }
     let sky = &playing.0.game.sky;
-    commands.insert_resource(crate::skies::from_photo(sky, &mut photos, &mut images).unwrap_or_else(|| {
+    commands.insert_resource(crate::skies::from_photo(sky, &mut photos, &mut images).or_else(|| crate::skymaker::had(sky, &maker)).unwrap_or_else(|| {
         let painted = images.add(cube(FACE, |way| seen(sky, way)));
         SkyPicture { seen: painted.clone(), light: painted, turn: Quat::IDENTITY, bright: BRIGHT * 1.7 }
     }));

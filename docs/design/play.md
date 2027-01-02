@@ -133,6 +133,12 @@ sides; read and shared as surfaces are, with its colours painted until it is the
 whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
 has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
 
+**Skies can be made.** A sky's `made` says the time of day, the clouds, the haze and the wind, and the rest follows by rule (`world/src/air.rs`, `src/skymaker.rs`, `skymaker.wgsl`): what the air leaves of the sun's light, the
+sky's blue and its red evenings (Rayleigh, dust and ozone, as in Hillaire 2020), clouds as real bodies the light goes through, the moon and the stars. The graphics card draws it into the same kind of picture a photographed
+sky is, a sixteenth of its dots at a time, over some seconds, so everything that works with those works with it, and a sky that stands still costs nothing once it is drawn. In the wind it goes on being drawn. The sun's
+colour and how strong it is come from the same air, so a low sun is red and a covered one casts no shadow. In the app it is *Make your own sky* in *Light*: one begins from one of eight, sets the time of day, or drags the sun on the
+picture, and changes the clouds. `time` decides how high the sun stands, unless the game's `sun` says a `height`.
+
 **Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
 is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
 rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs

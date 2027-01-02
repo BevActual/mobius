@@ -59,6 +59,8 @@ pub struct Bounce {
     /// What is on its way to the card: a slot, its cells, and whether its light begins anew.
     sends: Vec<(usize, Block, bool)>,
     now: Now,
+    /// The sky it was worked out under.
+    sky: Option<play_world::files::Sky>,
     low: IVec3, looks: u32, age: u32,
     /// How many pictures were drawn while it was worked out, and how long they took.
     took: (u32, f64),
@@ -233,7 +235,7 @@ fn tell(mut all: ResMut<Bounce>, playing: Res<Playing>, origin: Res<Origin>, sky
     let gives = BRIGHT * said.strength as f32 / THOUSAND;
     // Light that is other is seen at once, and settles after.
     let moved = |a: &[Glow], b: &[Glow]| a.len() != b.len() || a.iter().zip(b).any(|(a, b)| a.at.distance(b.at) > 0.02 || a.hue.distance(b.hue) > 0.1 * a.hue.length());
-    if now.sun.distance(sun) > 1e-3 || now.shine != shine || now.gives != gives || now.sky.as_ref() != Some(&sky.light) || moved(&now.lamps, &glow) { now.turns = now.turns.min(3); now.lamps = glow }
+    if now.sun.distance(sun) > 1e-3 || now.shine != shine || now.gives != gives || now.sky.as_ref() != Some(&sky.light) || all.sky.as_ref() != Some(said) || moved(&now.lamps, &glow) { now.turns = now.turns.min(3); now.lamps = glow; all.sky = Some(said.clone()) }
     now.on = true;
     (now.sun, now.shine, now.gives, now.turn, now.sky, now.low) = (sun, shine, gives, turn, Some(sky.light.clone()), low);
     now.first = all.low.rem_euclid(BLOCKS).as_uvec3();

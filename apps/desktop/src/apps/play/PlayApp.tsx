@@ -12,6 +12,7 @@ import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PointMenu, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { sunAt } from './play-skies';
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, GROUND, type Game, type Patch, type Texts, type Thing, type Do, type Rule, type V3 } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { canDrive, paveRoad, playAs, readyCar, roadOf, setDrive, setWeight, setWho, type Drive, type RoadAt, type Who } from './play-drive';
@@ -402,7 +403,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
       box: setBox,
       held: (what) => { const g = gameNow.current; if (g) change(drag(g, what)); },
-      sun: (to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(changeFile(t, (f) => { f.sky = { ...f.sky, sun: { ...f.sky?.sun, ...to } }; }, g.level)); },
+      sun: (to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(changeFile(t, (f) => { f.sky = sunAt(f.sky, to.from, to.height); }, g.level)); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
       round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
       shaped: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(shapeGround(g, t, what)); },

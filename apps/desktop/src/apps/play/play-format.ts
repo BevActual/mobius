@@ -25,7 +25,9 @@ export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: s
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { hits: string } | { runs_out: string } | { pressed: string } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { make: { what: string; at?: string; most?: number } } | { hurt: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
-export interface Sky { /** A photographed sky, by its name; what is not said is as in its picture. */ real?: string; top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; /** What is lit lights what is round it, unless this says no. */ bounces?: boolean; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
+/** A sky made by rule: its time of day in hours, its clouds (how much they cover, how tall and how low they are in km), thin ones high up, haze and wind, each 0 to 1, and a number that makes them others. */
+export interface MadeSky { time?: number; clouds?: number; tall?: number; low?: number; thin?: number; haze?: number; wind?: number; seed?: number }
+export interface Sky { /** Made by rule; what is not said is as usual. */ made?: MadeSky; /** A photographed sky, by its name; what is not said is as in its picture. */ real?: string; top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; /** What is lit lights what is round it, unless this says no. */ bounces?: boolean; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 /** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
 export type View = 'behind' | 'above' | 'side' | 'eyes';
 export const VIEWS: readonly { id: View; name: string; back: number; from: number; to: number; words: string }[] = [
@@ -505,7 +507,7 @@ export const LIGHTS: readonly { id: string; name: string; sky: Sky }[] = [
   { id: 'evening', name: 'Evening', sky: { top: '#3d5cae', middle: '#a98fd0', horizon: '#ffc08e', below: '#5f58a6', strength: 0.8, clear: 210, sun: { from: 215, height: 19, colour: '#ffc58f', strength: 1 } } },
   { id: 'night', name: 'Night', sky: { top: '#0b1230', middle: '#1c2850', horizon: '#3a4a78', below: '#151b36', strength: 0.7, clear: 180, sun: { from: 140, height: 40, colour: '#a9bdf0', strength: 0.4 } } },
 ];
-export const lightOf = (sky: Sky | undefined): string | null => sky?.real ?? LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
+export const lightOf = (sky: Sky | undefined): string | null => sky?.made ? null : sky?.real ?? LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
 
 // ---- What Mobius is asked --------------------------------------------------------------------------------------------
 

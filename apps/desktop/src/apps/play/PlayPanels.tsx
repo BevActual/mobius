@@ -41,9 +41,9 @@ export function InThisGame({ game: g, look, chosen, onChoose, onGame }: { game: 
 }
 
 /** Sends what a slider is let go at: a drag is one change. */
-export function Amount({ label, value, min, max, step, format, onSet, scale }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log' }) {
+export function Amount({ label, value, min, max, step, format, onSet, scale, tint }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log'; /** What its track is painted with. */ tint?: string }) {
   const [moving, setMoving] = useState<number | null>(null);
-  return <Slider label={label} value={moving ?? value} min={min} max={max} step={step} format={format} {...(scale ? { scale } : {})} onChange={setMoving} onCommit={(v) => { setMoving(null); if (v !== value) onSet(v); }} />;
+  return <Slider label={label} value={moving ?? value} min={min} max={max} step={step} format={format} {...(scale ? { scale } : {})} tint={tint} onChange={setMoving} onCommit={(v) => { setMoving(null); if (v !== value) onSet(v); }} />;
 }
 export const rounded = (v: number, to = 100) => Math.round(v * to) / to;
 const meters = (v: number) => `${rounded(v)} m`;
