@@ -41,7 +41,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   the name at the top left is always the one the thing belongs to.
 - **An app opened in a space shows that space's own.** Pressing Docs opens the document last used there, never another
   space's. With none there yet it opens with nothing in it. What is made there is the space's, in the folder its others
-  are in, or in one with the space's name.
+  are in, or in one with the space's name. The Browser shows the page used last there, or a new tab, and a page opened
+  while the space shows is the space's.
   This holds for every app that keeps files: a photo, a picture, a film, a song, a workbook, a database, a code project.
   An app that opens something by itself (the newest design, the last song) opens nothing from outside the space, and
   what it shows with nothing open is the space's own ("Boards in Alder Cafe"). Everything else is one press away, in the

@@ -150,8 +150,10 @@ export const Footnote = Node.create({
   },
 });
 
-/** Links written back with angle brackets round an address that has a space. */
+/** Links written back with angle brackets round an address that has a space, and ending where they end. */
 export const KeptLink = Link.extend({
+  // Words typed right after a link are not part of it; an address typed whole still becomes one.
+  inclusive: false,
   renderMarkdown: (node, h) => {
     const href = linkTarget(String(node.attrs?.href ?? ''));
     const title = String(node.attrs?.title ?? '');

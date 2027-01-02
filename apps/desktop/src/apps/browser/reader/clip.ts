@@ -15,7 +15,7 @@ const pageName = (item: ContextItem): string => item.title.replace(/^Selected on
 export function clipParcel(item: ContextItem): Parcel {
   const said = item.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean), title = pageName(item);
   const source = /^https?:\/\//.test(item.source) ? `[${plainly(title)}](${item.source.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)})` : plainly(title);
-  return { from: { title }, words: `${said.map((line) => `> ${plainly(line)}`).join('\n>\n')}\n\nFrom ${source}`, lines: linesOf(item.text) };
+  return { from: { title, fresh: `Notes on ${title}` }, words: `${said.map((line) => `> ${plainly(line)}`).join('\n>\n')}\n\nFrom ${source}`, lines: linesOf(item.text) };
 }
 
 /** A selection added to the end of a page: quoted, then a link back to where it came from. */

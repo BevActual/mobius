@@ -7,17 +7,18 @@ import { targetOfRef } from '../../common/work/search-hub';
 import { thingOf as kindOf } from '../../things';
 import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
-import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
+import { byUse, isBlank, readUsed, thingOf, type DeskThing } from './desk-view';
 import { closedAfter, closedThings, hasShelf, keepClosed, lastIn, showShelf } from './desk-shelf';
 import { folderForNew } from '../../common/pages/docs-view';
-import { projectOf } from '../work-tabs';
+import { grouped, pageOf, projectOf } from '../work-tabs';
+import { ownTab } from '../../apps/browser/Browser';
 
 /**
  * An app opened in a space, while the Desk is on (docs/design/desk.md): it shows what the space last had in it, never
  * another space's thing, and what is made there is kept in the space's own folder.
  */
 export function useSpaceApp(w: WithOpening) {
-  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, openApp, openTarget, chooseWork, homeTab, split } = w;
+  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, browser, setWork, openApp, openTarget, chooseWork, homeTab, split } = w;
   const desk = !WORK_WINDOW, on = desk && space !== '' && spaceInfo !== null;
   const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets, studio: songs, research, reader: reading, views, photo: photos, canvas: paint, video, database: databases, code, recorder: { clear: async () => { recorder.openRecording(null); return false; } } };
 
@@ -45,6 +46,18 @@ export function useSpaceApp(w: WithOpening) {
     if (desk && !split && id === 'notes' && app !== id) { void notes.clear().finally(() => openApp(id)); return true; }
     if (!on) return false;
     if (id === 'tasks' && spaceInfo.list) { openTarget({ app: 'tasks', list: spaceInfo.list }); return true; }
+    // The Browser: the page the space had last, else a new one. Not the page another space or the Desk left showing.
+    if (id === 'browser') {
+      const shown = work.tabs.find((t) => t.id === work.active);
+      if (app === id && shown && projectOf(shown, workProjects) === space) return false;
+      const page = last(id), empty = work.tabs.find((t) => t.app === id && pageOf(t) !== null && !t.group && !t.pinned && isBlank(t));
+      if (page?.tab !== undefined) chooseWork(page.tab);
+      else if (empty) { setWork((s) => grouped(s, empty.id, space)); chooseWork(empty.id); }
+      // Nothing opened in it yet: its own empty page is a new one.
+      else if (browser.tabs.every((t) => !t.url || t.url === 'about:blank')) openApp(id);
+      else void window.mobius.browser.open().then((made) => { ownTab(made); openApp(id); }, () => openApp(id));
+      return true;
+    }
     const store = stores[id];
     if (!store || app === id) return false;
     const thing = last(id);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileInSpace, MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { type WorkState, seenOf, knownOf, fileInSpace, MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -351,6 +351,40 @@ describe('work tabs', () => {
     expect(joined(after, new Set(after.tabs.map((t) => t.id)), 'p2', projects)).toBe(after);
     expect(joined(s, known, '', projects)).toBe(s);
     expect(joined(s, known, 'gone', projects)).toBe(s);
+  });
+
+  it('puts a page opened while a space shows under that space, also one that came behind, and a new one that had no address', () => {
+    const projects = [{ id: 'p1', name: 'Offsite', threads: [] }];
+    const page = (id: string, url: string) => ({ id, url, label: url || 'New tab' });
+    const on = (s: WorkState, p: { id: string; url: string; label: string }) => showing(s, 'browser', p.label, pageRef(p));
+    let seen: ReturnType<typeof seenOf> | null = null;
+    const look = (s: WorkState, back = true, space = 'p1') => {
+      const were = seen, now = seen = seenOf(s, were, () => back);
+      return were && space ? joined(s, knownOf(s, were, now), space, projects) : s;
+    };
+    const groupOf = (s: WorkState, id: string) => s.tabs.find((t) => pageOf(t) === id)!.group;
+    const old = page('old', 'https://old.example/'), blank = page('blank', '');
+    let s = look(on(withPages(NO_WORK, [old, blank]), old), false, '');
+    // Shown again in a space, the Desk's page stays the Desk's.
+    s = look(on(s, blank)); s = look(on(s, old));
+    expect(groupOf(s, 'old')).toBeUndefined();
+    // A page that comes behind the one on screen joins once it is shown.
+    const made = page('made', 'https://made.example/');
+    s = look(withPages(s, [old, blank, made]));
+    expect(groupOf(s, 'made')).toBeUndefined();
+    s = look(on(s, made));
+    expect(groupOf(s, 'made')).toBe('p1');
+    // An empty page an address is typed in is a new thing.
+    s = look(on(s, blank));
+    expect(groupOf(s, 'blank')).toBeUndefined();
+    const typed = page('blank', 'https://typed.example/');
+    s = look(on(withPages(s, [old, typed, made]), typed));
+    expect(groupOf(s, 'blank')).toBe('p1');
+    // One of the last run's pages coming back is not new.
+    const late = page('late', 'https://late.example/');
+    s = look(withPages(s, [old, typed, made, late]), false);
+    s = look(on(s, late));
+    expect(groupOf(s, 'late')).toBeUndefined();
   });
 
   it('a space holds things by reference: they are its own with or without a tab, and in every space that holds them', () => {

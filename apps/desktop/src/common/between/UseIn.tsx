@@ -6,6 +6,7 @@ import { Button, Dialog, Progress } from '../../ui';
 import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
+import { isLockedNote } from '../library/note-lock';
 import { emailFile } from './email-file';
 import { MOST_ATTACHED_TO_PAGE, MOST_BYTES, workbookOf } from './file-out';
 import { markdownTable, noRoom, onNewSheets, type HandTable } from './hand-table';
@@ -20,7 +21,7 @@ const SHOWN = 24;
  * "Use in…" (handing.ts): the person picks the thing the parcel goes into, one they have or a new one. It opens, and its
  * app puts it in. Mounted once, in the main window.
  */
-export function UseInHost({ space, onOpen }: { /** What the open space holds (their references), which comes first. */ space?: readonly string[] | undefined; onOpen: (target: HubTarget) => void }) {
+export function UseInHost({ space, onOpen, onAdded }: { /** What the open space holds (their references), which comes first. */ space?: readonly string[] | undefined; onOpen: (target: HubTarget) => void; /** Words put in a thing that was not opened (`stay`). */ onAdded: (to: AddedTo) => void }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const open = useRef(onOpen);
   open.current = onOpen;
@@ -30,7 +31,25 @@ export function UseInHost({ space, onOpen }: { /** What the open space holds (th
     void given(parcels, thingOf(into)!.app).then((what) => { open.current(target); handTo(into, what); }, () => setAsked(now));
   }), []);
   if (!asked) return null;
-  return <Where parcels={asked.parcels} space={space} onClose={() => setAsked(null)} onOpen={onOpen} />;
+  return <Where parcels={asked.parcels} space={space} stay={asked.stay} onClose={() => setAsked(null)} onOpen={onOpen} onAdded={onAdded} />;
+}
+
+/** Where words went without it being opened. */
+export interface AddedTo { name: string; target: HubTarget; /** It was made for them. */ fresh: boolean }
+/** Words written at the end of a document or a note as it is kept, which follows where it is open. False where only its app can: a locked note, another kind of thing. */
+async function wroteIn(path: string, words: string): Promise<boolean> {
+  const [top, ...rest] = path.split('/'), inner = rest.join('/');
+  const api = top === 'docs' ? window.mobius.docs : top === 'notes' ? window.mobius.notes : undefined;
+  if (!api) return false;
+  // Changed while it was read: read once more.
+  for (let tries = 2; tries > 0; tries--) {
+    const now = await api.read(inner);
+    if (isNotesFailure(now) || isLockedNote(now.content)) return false;
+    const done = await api.save(inner, `${`${now.content.trimEnd()}\n\n`.trimStart()}${words.trim()}\n`, now.modified);
+    if (!isNotesFailure(done)) return true;
+    if (!done.conflict) return false;
+  }
+  return false;
 }
 
 /** The apps with room for a long film or a big shape; a page, a deck and an email keep what is put in them beside them. */
@@ -125,7 +144,7 @@ const SEARCH: Partial<Record<HandForm, string>> = { words: 'Search documents and
 /** A line cut to fit the title. */
 const short = (line: string): string => (line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line);
 
-function Where({ parcels, space, onClose, onOpen }: { parcels: readonly Parcel[]; space: readonly string[] | undefined; onClose: () => void; onOpen: (target: HubTarget) => void }) {
+function Where({ parcels, space, stay, onClose, onOpen, onAdded }: { parcels: readonly Parcel[]; space: readonly string[] | undefined; stay: boolean | undefined; onClose: () => void; onOpen: (target: HubTarget) => void; onAdded: (to: AddedTo) => void }) {
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<FoundEntry[] | null>(null);
   const [named, setNamed] = useState<FoundEntry[]>([]);
@@ -183,12 +202,14 @@ function Where({ parcels, space, onClose, onOpen }: { parcels: readonly Parcel[]
       // Sheets has nothing to put in: a sheet of its own is made with it, and nothing there is written over.
       const sheets = app === 'sheets' ? what.tables ?? [] : [];
       const path = sheets.length ? await onNewSheets(sheets.map((table, i) => ({ table, title: parcels[i]!.from.title || title })), typeof place === 'string' ? workbookOf(place) ?? undefined : undefined)
-        : typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
+        : typeof place === 'string' ? place : await made(place.app, parcels[0]!.from.fresh ?? title, recent ?? []);
       const target = targetAt(path);
       if (!target) throw new Error('That could not be opened.');
+      const put = typeof place === 'string' || parcels.length > 1 ? what : { ...what, words: underTitle(what.words, title) };
+      if (stay && put.words && await wroteIn(path, put.words)) { onClose(); onAdded({ name: 'title' in target && target.title ? target.title : title, target, fresh: typeof place !== 'string' }); return; }
       onClose();
       onOpen(target);
-      if (app !== 'sheets') handTo(path, typeof place === 'string' || parcels.length > 1 ? what : { ...what, words: underTitle(what.words, title) });
+      if (app !== 'sheets') handTo(path, put);
     } catch (e) {
       if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); setFar(null); }
     }

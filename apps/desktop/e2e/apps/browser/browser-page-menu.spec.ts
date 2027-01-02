@@ -56,6 +56,10 @@ test('words selected on a page go into a new document from the right-click menu,
   await rightClickInPage(mobius.app, tab, 20, 16);
   await menu.getByRole('menuitem', { name: 'Use in…' }).click();
   await shell.getByRole('dialog', { name: 'Use “Second page” in' }).getByRole('button', { name: 'A new document' }).click();
+  // The page stays on screen, for the next words; the bar says where these went, and opens it.
+  await expect(shell.getByRole('status').filter({ hasText: 'Added to' })).toHaveText('Added to Notes on Second page');
+  await expect.poll(async () => (await views(mobius!.app)).filter((v) => v.visible).length).toBe(1);
+  await shell.getByRole('button', { name: 'Open', exact: true }).click();
   const doc = shell.getByRole('textbox', { name: 'Document text' });
   await expect(doc.locator('blockquote')).toHaveText('second');
   await expect(doc.getByRole('link', { name: 'Second page' })).toHaveAttribute('href', `${fixture.origin}/second`);

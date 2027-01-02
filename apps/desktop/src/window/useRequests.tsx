@@ -21,6 +21,7 @@ import { findTools, oneBarNow } from '../ui';
 import type { SelectionAction } from '../apps/notes/NoteEditor';
 import { liveTitle } from '../common/library/notes-state';
 import { useIn } from '../common/between/handing';
+import type { AddedTo } from '../common/between/UseIn';
 import type { ClipPage, WebSelectionAction } from '../common/between/SelectionMenu';
 import { taskSaid } from '../common/time/days-said';
 import { makeTasks, offerUndo } from '../common/time/make-tasks';
@@ -31,12 +32,24 @@ import { WORK_WINDOW } from './parts';
 
 import type { WithMenus } from './useMenus';
 
+/** How long the bar says where words went: long enough to read on and come back to it. */
+const ADDED_SHOWN_MS = 12_000;
+
 export function useRequests(w: WithMenus) {
   const {
     notes, appearance, setSelectionMenu, setNotice, tasks, settings, coreStatus, conversation, shows, setChatOpen,
     setIncoming, projects, openApp, app, surface, docs, slides, startWithMobius, wiki,
-    research, setToast,
+    research, setToast, openTarget, closeSettings, spaceNow,
   } = w;
+  // Words of a web page put in a document without leaving the page: the bar says where for a while, with a way there.
+  const [addedTo, setAddedTo] = useState<AddedTo | null>(null);
+  useEffect(() => { if (!addedTo) return undefined; const t = window.setTimeout(() => setAddedTo(null), ADDED_SHOWN_MS); return () => window.clearTimeout(t); }, [addedTo]);
+  const addedWords = (to: AddedTo) => {
+    setAddedTo(to);
+    // One made here is the open space's, as one that opens is.
+    if (to.fresh && spaceNow) void projects.addItem(spaceNow.id, to.target.app, JSON.stringify(to.target), to.name);
+  };
+  const addedSaid = addedTo && { name: addedTo.name, onOpen: () => { setAddedTo(null); closeSettings(); openTarget(addedTo.target); } };
   /** On-canvas actions for the web: what to do with the text selected on the page. */
   // Where Save to Notes puts web text: the chosen page while it exists, otherwise Clippings.
   const clipPages = useMemo<ClipPage[]>(() => notes.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, notebook: nb.name }))), [notes.notebooks]);
@@ -59,7 +72,7 @@ export function useRequests(w: WithMenus) {
     const result = await window.mobius.context.selection().catch(() => ({ ok: false as const, error: 'The selection could not be read.' }));
     if (!result.ok) { setNotice(result.error); return; }
     const { item } = result;
-    if (action === 'use') { useIn([clipParcel(item)]); return; }
+    if (action === 'use') { useIn([clipParcel(item)], { stay: true }); return; }
     if (action === 'task') {
       const list = tasks.lists[0]?.name;
       if (!list) { setNotice('Make a task list first, in Tasks.'); return; }
@@ -287,7 +300,7 @@ export function useRequests(w: WithMenus) {
     void conversation.send(prompt, [item]);
   };
   return {
-    clipPages, clipTarget, clipToPage, webSelection, threadIn, findTool, askFromBox, askOffers,
+    clipPages, clipTarget, clipToPage, webSelection, addedSaid, addedWords, threadIn, findTool, askFromBox, askOffers,
     onWritingTool, onSlidesTool, onDraftReply, askWiki, onResearch, meetingToken, recordMeeting, starting, setStarting,
     alerting, setAlerting, reminding, setReminding, onNoteSelection,
   };

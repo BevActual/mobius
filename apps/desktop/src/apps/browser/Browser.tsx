@@ -228,6 +228,7 @@ function useSiteZoom(tabs: readonly BrowserTabState[]) {
 const ownTabs = new Set<string>();
 /** A tab the person opened: kept in the space they are in. */
 export function ownTab(id: string | null | undefined) { if (id) ownTabs.add(id); }
+export const isOwnTab = (id: string): boolean => ownTabs.has(id);
 
 /** The spaces, favourites and Today's clock, kept for the window (and across restarts) and shared by the tabs panel and the keys. */
 const SPACES_KEY = 'mobius.browser.spaces';
@@ -829,6 +830,8 @@ export interface BrowserChromeProps {
   setDraft: (draft: string | null) => void;
   notice: string;
   setNotice: (notice: string) => void;
+  /** What of the page was just put in a document, which opens from here. */
+  added: { name: string; onOpen: () => void } | null;
   onSubmit: (event: FormEvent) => void;
   /** Whether the address bar's suggestions are showing: the page is covered by a picture of it meanwhile, since the
    * native page is drawn over everything below the toolbar. */
@@ -989,7 +992,7 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
 }
 
 /** Back, forward, reload, bookmark, the selection menu and the address bar, with Find under them. */
-export function BrowserChrome({ onRead, reading = false, shownUrl = null, active, saved, selectionMenu, setSelectionMenu, selectionReady, onSelection, clipTo, clipPages, onClipTo, address, draft, setDraft, notice, setNotice, onSubmit, onSuggesting, findOpen, finding, onCloseFind, one }: BrowserChromeProps) {
+export function BrowserChrome({ onRead, reading = false, shownUrl = null, active, saved, selectionMenu, setSelectionMenu, selectionReady, onSelection, clipTo, clipPages, onClipTo, address, draft, setDraft, notice, setNotice, added, onSubmit, onSuggesting, findOpen, finding, onCloseFind, one }: BrowserChromeProps) {
   useBrowserKeys(active, setNotice);
   // A page's request to use the camera, location and the like takes the address's place until it is answered: the
   // address is the part of the strip that gives way, so the prompt always fits (and the site is named in it).
@@ -1049,7 +1052,8 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         <SignInButton active={active} onMenu={onSuggesting} say={setNotice} />
         <CodeButton active={active} say={setNotice} />
         <ExtensionButtons active={active} onMenu={onSuggesting} />
-        {notice && <span className="notice" role="status">{notice}</span>}
+        {added ? <><span className="notice" role="status" title={`Added to ${added.name}`}>Added to {added.name}</span><button type="button" className="link-btn browser-added" title={`Open ${added.name}`} onClick={added.onOpen}>Open</button></>
+          : notice && <span className="notice" role="status">{notice}</span>}
       </div>
   </ToolbarControls>
   </>

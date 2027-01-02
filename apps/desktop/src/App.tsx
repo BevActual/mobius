@@ -125,7 +125,7 @@ export function App() {
     openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, appearance,
     hideRight, toggleMini, openListening, spaceChat, spaceInfo, askHint, openFind, browser, active, saved,
     selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, addressDraft, setAddressDraft,
-    notice, setNotice, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
+    notice, setNotice, addedSaid, addedWords, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
     place, liveOn, activity, askOffers, askFromBox, ownMenu, menus, setSpaceSheet, fileMenu,
     workingElsewhere, work, homeTab,
@@ -233,6 +233,7 @@ export function App() {
       setDraft={setAddressDraft}
       notice={notice}
       setNotice={setNotice}
+      added={addedSaid}
       onSubmit={submit}
       onSuggesting={setAddressSuggesting}
       findOpen={findOpen}
@@ -445,7 +446,8 @@ export function App() {
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
           <PickFromMobiusHost space={spaceHeld} />
-          <UseInHost space={spaceHeld} onOpen={(target) => { closeSettings(); openTarget(target); }} />
+          <UseInHost space={spaceHeld} onOpen={(target) => { closeSettings(); openTarget(target); }}
+            onAdded={addedWords} />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />
