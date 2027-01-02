@@ -181,8 +181,10 @@ impl From<CameraSaid> for Camera {
 
 /// The light all round: the sky's colours from overhead to under the horizon, and the sun.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[serde(from = "SkySaid")]
 pub struct Sky {
+    /// A photographed sky, by its name (skies.rs). Its sun can be moved, and the sky turns with it.
+    pub real: Option<String>,
     pub top: String,
     pub middle: String,
     pub horizon: String,
@@ -195,7 +197,21 @@ pub struct Sky {
 }
 impl Default for Sky {
     fn default() -> Self {
-        Sky { top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+        Sky { real: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+    }
+}
+/// A sky as it is written: what it does not say is as in its picture, or as usual.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct SkySaid { real: Option<String>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64> }
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct SunSaid { from: Option<f64>, height: Option<f64>, colour: Option<String>, strength: Option<f64> }
+impl From<SkySaid> for Sky {
+    fn from(said: SkySaid) -> Self {
+        let usual = said.real.as_deref().and_then(crate::skies::sky).unwrap_or_default();
+        let sun = Sun { from: said.sun.from.unwrap_or(usual.sun.from), height: said.sun.height.unwrap_or(usual.sun.height), colour: said.sun.colour.unwrap_or(usual.sun.colour), strength: said.sun.strength.unwrap_or(usual.sun.strength) };
+        Sky { real: said.real, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear) }
     }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -913,6 +929,8 @@ impl Pack {
     pub fn pictures(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::pictures).chain(self.levels.values().flat_map(|l| &l.sheet.layers).map(|l| &*l.picture)).collect() }
     /// Every surface something in it is made of.
     pub fn surfaces(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::surfaces).collect() }
+    /// The photographed skies of its levels.
+    pub fn skies(&self) -> std::collections::BTreeSet<&str> { self.levels.values().filter_map(|l| l.own.sky.as_ref()?.real.as_deref()).chain(self.game.sky.real.as_deref()).collect() }
     /// Everything that stands in the game.
     pub fn stands(&self) -> impl Iterator<Item = &Stands> { self.squares.values().flatten() }
     /// The square a place is in.
@@ -931,6 +949,7 @@ impl Pack {
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
         if !(1..=5).contains(&g.moves.jumps) { return Err("game.json: jumps is how many times one jumps before one stands again, from 1 to 5.".into()) }
         if g.flat.is_some_and(|f| !(0.1..=20.0).contains(&f.square)) { return Err("game.json: a square of a flat game's ground is from 0.1 to 20 metres wide.".into()) }
+        for (id, l) in self.levels.iter() { if let Some(sky) = &l.own.sky { crate::skies::check(sky).map_err(|why| format!("{}: {why}", if id == FIRST { "game.json".to_owned() } else { format!("levels/{id}/level.json") }))? } }
         for (name, &k) in &self.names {
             let look = &self.kinds[k].look;
             let wrong = |why: &str| Err(format!("kinds/{name}.json: {why}"));
