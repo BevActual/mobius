@@ -6,8 +6,8 @@
  */
 import { finer as finerCloth } from './scene-finer';
 import { pulled, type Pull } from './scene-pull';
-import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, type Grows, type GrowsOn, type Real } from './scene-face';
-import { EXPRESS, LOOKS, movesFor, readLook, type Look } from './scene-express';
+import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Real } from './scene-face';
+import { EXPRESS, LOOKS, gazeOf, movesFor, readLook, type Look } from './scene-express';
 import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
@@ -237,7 +237,7 @@ export function sharesOf(p: Person, taller = 0): Map<string, number> {
 
 export interface Shaped { mesh: NonNullable<SceneObject['mesh']>; bones: Uint8Array; holds: Float32Array; /** The corner of its file each of its corners is. */ from: Uint32Array }
 export interface Bone { name: string; on: number; from: Vec3; to: Vec3 }
-export interface Body { bones: Bone[]; joints: Joints; parts: Map<string, Shaped>; /** All corners of a lifelike head as it is, in the order of its file. */ face?: Float32Array }
+export interface Body { bones: Bone[]; joints: Joints; parts: Map<string, Shaped>; /** All corners of a lifelike head as it is, but looking straight ahead, in the order of its file. */ face?: Float32Array }
 export const faceFile = (): PersonFile | undefined => files.get('face');
 const BODY_JOINTS: Record<Joint, [bone: string, end: 'from' | 'to']> = {
   hips: ['pelvis', 'from'], chest: ['spine_03', 'from'], neck: ['neck_01', 'from'], head: ['head', 'to'],
@@ -323,7 +323,7 @@ export function bodyFor(p: Person): Body | null {
     return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h, from }];
   }));
   const named = new Map(bones.map((b) => [b.name, b]));
-  const body: Body = { bones, parts, ...(face ? { face } : {}), joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
+  const body: Body = { bones, parts, ...(faced ? { face: faced.straight } : {}), joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
   made.set(key, body);
   if (made.size > KEEP) made.delete(made.keys().next().value!);
   return body;
@@ -420,7 +420,7 @@ function lookOfPart(p: Person, part: string): Material {
     if (part === 'body') return { ...look(0.5 - ((p.real.oil ?? 0.5) - 0.5) * 0.3), ...bodyPictures(p.real, skinOf(p)), soft: 0.35 };
     if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair?.colour), soft: 0.35 };
     if (part === 'eyes') return { ...look(0.35, AS_MADE, `face-eyes-${p.eyes}`), coat: 1, soft: 0.05 };
-    if (part === 'mouth') return { ...look(0.3, AS_MADE, 'face-mouth'), soft: 0.1 };
+    if (part === 'mouth') return { ...look(1, AS_MADE, 'face-mouth'), shine: 'people:face-mouth-shine', soft: 0.1 };
     if (part === 'brows' || part === 'lashes') { const { texture: _none, ...plain } = look(0.35, part === 'lashes' ? '#120d0b' : darker(p.hair?.colour ?? '#4a3527')); return { ...plain, strands: true }; }
   }
   if (part === 'body') return { ...look(0.5, AS_MADE, skinOf(p)), soft: 0.2, relief: 0.3 };
@@ -561,6 +561,28 @@ export function facesAt(p: Person, part: string, corner: number, apart = false):
     const plus = of({ [key]: 1 }), minus = e.up ? null : of({ [key]: -1 }); if (Math.hypot(...plus.by) + Math.hypot(...(minus?.by ?? [0, 0, 0])) < 4e-4) return [];
     return [{ key, on: 'express', plus: plus.by, minus: minus && minus.by, whole: Math.max(1e-7, plus.whole + (minus?.whole ?? 0)) }];
   }));
+}
+/** How far each corner of the head's own shape goes with its movements. Its skin, mouth, brows and lashes ask for the same one. */
+let shifted: { face: Float32Array; moves: ReadonlyMap<string, number>; by: Float32Array | null; now?: Float32Array } | null = null;
+function shiftOf(life: PersonFile, face: Float32Array, own: Look | undefined, moves: ReadonlyMap<string, number>): Float32Array | null {
+  if (shifted?.face === face && shifted.moves === moves) return shifted.by;
+  const was = movesFor(own), by = new Float32Array(face.length), firm = life.get('own'), most = life.head.moves as Record<string, number>; let any = false;
+  for (const name of new Set([...was.keys(), ...moves.keys()])) { const v = (moves.get(name) ?? 0) - (was.get(name) ?? 0); if (Math.abs(v) < 1e-4 || !(name in most)) continue; any = true; const I = life.get(`${name}.i`), D = life.get(`${name}.d`), k = (v * most[name]!) / 32767 / 255; for (let j = 0; j < I.length; j++) { const c = I[j]! * 3, w = k * firm[I[j]!]!; by[c]! += D[j * 3]! * w; by[c + 1]! += D[j * 3 + 1]! * w; by[c + 2]! += D[j * 3 + 2]! * w; } }
+  shifted = { face, moves, by: any ? by : null }; return shifted.by;
+}
+function shiftedFace(face: Float32Array, by: Float32Array): Float32Array { if (shifted?.by === by && shifted.now) return shifted.now; const now = face.slice(); for (let i = 0; i < now.length; i++) now[i]! += by[i]!; if (shifted?.by === by) shifted.now = now; return now; }
+/** A person's brows or lashes with their face as it was built. */
+const calm = new WeakMap<Float32Array, Partial<Record<'brows' | 'lashes', Float32Array>>>();
+function calmStrands(life: PersonFile, face: Float32Array, part: 'brows' | 'lashes'): Float32Array { let c = calm.get(face); if (!c) calm.set(face, (c = {})); return (c[part] ??= strandsOn(life, face, face, part).at); }
+/** How far each corner of one part of a lifelike head is from where it was built when its face does this (`scene-speech.ts`). Null for what stays. */
+export function movedPart(who: Person, part: string, moves: ReadonlyMap<string, number>, gaze: Look): Float32Array | null {
+  const life = files.get('face'), body = bodyFor(who), shape = body?.parts.get(part), face = body?.face; if (!life || !shape || !face || !['face', 'eyes', 'mouth', 'brows', 'lashes'].includes(part)) return null;
+  const out = new Float32Array(shape.from.length * 3), own = lookOf(who);
+  if (part === 'eyes') { const a = face.slice(), b = face.slice(); turnEyes(life, a, gazeOf(gaze)); turnEyes(life, b, gazeOf(own)); shape.from.forEach((c, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = a[c * 3 + k]! - b[c * 3 + k]!; }); return out; }
+  const by = shiftOf(life, face, own, moves); if (!by) return null;
+  if (part === 'brows' || part === 'lashes') { const now = shiftedFace(face, by), a = strandsOn(life, now, face, part).at, b = calmStrands(life, face, part); shape.from.forEach((c, i) => { for (let k = 0; k < 3; k++) out[i * 3 + k] = a[c * 3 + k]! - b[c * 3 + k]!; }); }
+  else { const from = shape.from; for (let i = 0, q = 0; i < from.length; i++) { const c = from[i]! * 3; out[q++] = by[c]!; out[q++] = by[c + 1]!; out[q++] = by[c + 2]!; } }
+  return out;
 }
 /** How much of a face goes with each of its movements, all corners together. */
 const weighs = new Map<string, number>();

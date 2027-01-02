@@ -33,7 +33,7 @@ export const EXPRESS: Record<string, Part> = {
     mouthAcross: { name: 'Sideways', plus: { mouth_left: 1 }, minus: { mouth_right: 1 } },
   } },
   jaw: { name: 'Jaw', has: {
-    open: { name: 'Open', up: true, plus: { jaw_drop: 1 } },
+    open: { name: 'Open', up: true, plus: { jaw_drop: 1, tongue_down: 0.6 } },
     shut: { name: 'Lips closed', up: true, plus: { lips_toward: 1 } },
     jawAcross: { name: 'Sideways', plus: { jaw_sideways_left: 1 }, minus: { jaw_sideways_right: 1 } },
     jawOut: { name: 'Forward', up: true, plus: { jaw_thrust: 1 } },

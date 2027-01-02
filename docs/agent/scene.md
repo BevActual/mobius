@@ -210,6 +210,11 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     `wrists`, `handsBig`, `fingersLong`, `fingersThick`, `thighLong`, `shinLong`, `thighMuscle`, `thighThick`, `knees`, `calfMuscle`, `calfThick`,
     `legsBow`, `ankles`, `feetBig`, `feetWide`, `neckLong`, `neckThick`, `doubleChin`. Start with `weight` and `muscle`; use these for what they
     can't say. Arms, hands, legs, feet, eyes, cheeks and ears can differ by side: `"handsBig:l": 0.4` is the left alone.
+  - A lifelike person (one with `real`) talks in an animation with `"says": [{"words": "Hello, my friend.", "start": 10}]` beside `moves`: the mouth
+    shapes come from the words, written as they sound in English (write a number or a short form out). `start` is a frame; leave `end` out for an
+    ordinary pace; lines must not overlap. `much` (0.1 to 2, 1 usual) is how far the mouth goes. There is no sound. The face changes with
+    `"looks": [{"frame": 1, "look": "serious"}, {"frame": 60, "look": "smile"}]`: each is a look by name or sliders as in `express`, and stays until the
+    next. It blinks and looks about a little by itself, unless `"lively": false`. Use the move `talk` with it, and make the animation long enough.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the

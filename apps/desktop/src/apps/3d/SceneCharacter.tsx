@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { DEFAULT_ANIMATION, MAX_FRAME, type Animation } from './scene-anim';
 import {
   BONE_PAIRS, HANDLES, MOVES, MOVE_NAMES, blendOf, dragPose, mirrored, moveAt, moveInPlace, pathOf, type Character, type Joint, type Joints, type Move, type MoveName, type Pose,
@@ -92,13 +92,13 @@ function MoveFigure({ move }: { move: MoveName }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d.lines} /><circle cx={d.head[0]} cy={d.head[1]} r="2.5" /></svg>;
 }
 
+export type CharacterTab = 'pose' | 'moves' | 'face';
 /** A character in the Inspector: how it moves, and how it holds itself at this frame. */
-export function CharacterInspector({ character: c, frame, anim, clip, onClip, change, onMove, pose, onPose, onUnpose, onAsk, onTake }: {
-  character: Character; frame: number; anim: Animation; /** The move chosen on the timeline. */ clip: number | null; onClip: (i: number | null) => void;
+export function CharacterInspector({ character: c, frame, anim, clip, onClip, tab, onTab, face, change, onMove, pose, onPose, onUnpose, onAsk, onTake }: {
+  character: Character; frame: number; anim: Animation; /** The move chosen on the timeline. */ clip: number | null; onClip: (i: number | null) => void; tab: CharacterTab; onTab: (t: CharacterTab) => void; /** What its face does, for a lifelike person. */ face?: ReactNode;
   change: (fn: (c: Character) => void, drag?: string) => void; /** A ready move put at the end, or in place of the chosen one. */ onMove: (move: MoveName) => void;
   pose: Pose; onPose: (pose: Pose, drag?: string) => void; onUnpose: () => void; onAsk?: (words: string) => void; /** Its bones taken out again. */ onTake: () => void;
 }) {
-  const [tab, setTab] = useState<'pose' | 'moves'>('moves');
   const [words, setWords] = useState('');
   const on = clip !== null ? c.moves[clip] ?? null : null, now = on ?? moveAt(c, frame), at = now ? c.moves.indexOf(now) : -1;
   const held = c.poses.some((h) => h.frame === frame);
@@ -107,8 +107,8 @@ export function CharacterInspector({ character: c, frame, anim, clip, onClip, ch
   return (
     <div className="scene-inspector" aria-label={c.name}>
       <div className="scene-title"><strong className="scene-name">{c.name}</strong><span className="muted">Character, {BONE_PAIRS.length} bones</span></div>
-      <Segmented<'pose' | 'moves'> label="Pose or moves" wide value={tab} onChange={setTab} choices={[{ value: 'pose', label: 'Pose' }, { value: 'moves', label: 'Moves' }]} />
-      {tab === 'moves' ? <>
+      <Segmented<CharacterTab> label="Pose or moves" wide value={tab} onChange={onTab} choices={[{ value: 'pose', label: 'Pose' }, { value: 'moves', label: 'Moves' }, ...(c.person ? [{ value: 'face' as const, label: 'Face' }] : [])]} />
+      {tab === 'face' && c.person ? face ?? <p className="muted scene-empty-line">Only a lifelike face can talk. Make this one lifelike in the person maker, under Build.</p> : tab === 'moves' ? <>
         <div className="scene-moves" role="group" aria-label="Ready moves">
           {MOVES.map((m) => <button key={m} type="button" aria-pressed={now?.move === m} title={on ? `Make the chosen move ${MOVE_NAMES[m]}` : `${MOVE_NAMES[m]}, after what it does already`} onClick={() => onMove(m)}><MoveFigure move={m} /><span>{MOVE_NAMES[m]}</span></button>)}
         </div>

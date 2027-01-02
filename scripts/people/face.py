@@ -158,16 +158,17 @@ if not PICTURES:
                 c.append(seen[key])
             tri += [[c[0], c[1], c[2]], [c[0], c[2], c[3]]]
         f.add(f'{name}.of', of, 'u16'); f.add(f'{name}.uv', uvs, 'f32'); f.add(f'{name}.tri', tri, 'u32'); print(name, len(of), len(tri))
-    pick = keep[Q].all(1); part_of('face', Q[pick], UV[pick])
+    sock = (group('mouth_sock') > .5)[Q].all(1); pick = keep[Q].all(1) & ~sock; part_of('face', Q[pick], UV[pick])
     # The eyes: the clear outside, with the picture laid on it from the front, the iris where the iris is.
     ex = (group('eye_exteriors') > .5)[Q].all(1); eye = np.zeros((N, 2)); iris = group('irises') > .5; f.head['eyes'] = []
     for s in ('left_eye', 'right_eye'):
         m = group(s) > .5; c = T[m & iris].mean(0); r = np.abs(T[m & iris] - c)[:, 0].max() / 1.13; eye[m] = (T[m] - c)[:, :2] * (5.55 / 26 / r) + .5
         e = W[m & (group('scleras') > .5)]; f.head['eyes'].append([int(np.where(m)[0][np.argmin(X[m, 1])]), [int(v) for v in np.where(m)[0][[0, -1]]]])
     part_of('eyes', Q[ex], eye[Q[ex]])
-    # Inside the mouth one picture of three colors: teeth, gums, tongue.
-    of_ = np.select([group(n)[Q].mean(1) > .5 for n in ('teeth', 'gums', 'tongue')], [0, 1, 2], -1); of_[skin[Q].all(1)] = -1; inside = of_ >= 0
-    part_of('mouth', Q[inside], np.repeat(np.stack([(of_[inside] + .5) / 3, np.full(inside.sum(), .5)], 1)[:, None], 4, 1))
+    # Inside the mouth one picture of three colors: teeth, gums, tongue. Darker the further in, where the lips keep the light out.
+    deep = np.clip((T[group('teeth') > .5][:, 2].max() - T[:, 2]) * 1000 / 40, .02, .98)
+    of_ = np.select([group(n)[Q].mean(1) > .5 for n in ('teeth', 'gums', 'tongue')], [0, 1, 2], -1); of_[skin[Q].all(1)] = -1; of_[sock] = 1; inside = of_ >= 0
+    part_of('mouth', Q[inside], np.stack([np.repeat((of_[inside, None] + .5) / 3, 4, 1), deep[Q[inside]]], 2))
 
 # ---- Places on a face, in millimetres of the head's own space. ----
 mm = T * 1000; ax = np.abs(mm[:, 0]); tx, ty, tz = mm.T
@@ -280,7 +281,9 @@ f.add('arms', np.round(np.clip(on('lowerarm') * (.45 + .55 * ss(-.5, .5, bn[:, 1
 f.add('legs', np.round(np.clip(on('calf') + .6 * on('thigh') * ss(.05, -.25, b[:, 2] - .08), 0, 1) * 255), 'u8')
 f.add('chest', np.round(np.clip(np.exp(-((bx - .07) / .055) ** 2 - ((b[:, 2] - .27) / .07) ** 2) + .8 * np.exp(-(bx / .03) ** 2) * ss(-.10, 0, b[:, 2]) * ss(.30, .2, b[:, 2]), 0, 1) * (bn[:, 1] < -.2) * 255), 'u8')
 f.write(OUT / 'grows.bin')
-Image.fromarray(np.array([[[205, 196, 180]] * 8 + [[176, 104, 96]] * 8 + [[178, 108, 100]] * 8] * 8, np.uint8)).save(OUT / 'face-mouth.webp', lossless=True)
+far = np.linspace(40, 0, 64)[:, None, None]; reach_ = .06 + .94 / (1 + (np.maximum(far - 3, 0) / 11) ** 2)
+Image.fromarray(np.round(np.repeat(np.array([[205, 196, 180], [176, 104, 96], [178, 108, 100]], float), 8, 0)[None] * reach_ ** (1 / 2.2)).astype(np.uint8)).save(OUT / 'face-mouth.webp', lossless=True)
+dull = np.clip(.36 + .64 * (far[:, 0] - 4) / 14, .36, 1); Image.fromarray(np.round(np.stack([np.full_like(dull, 255), dull * 255, dull * 0], 2)).astype(np.uint8).repeat(8, 1)).save(OUT / 'face-mouth-shine.webp', lossless=True)
 
 # ---- The eyes' pictures, 26 mm across, from the front: the iris in its colors, the white and its veins. ----
 import random

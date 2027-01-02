@@ -37,6 +37,7 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
+const view = (): Locator => shell().getByRole('region', { name: '3D: Still life' });
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
 const people = () => saved().characters ?? [];
 const outliner = (): Locator => shell().getByRole('navigation', { name: 'In this scene' });
@@ -207,6 +208,44 @@ test('the person maker’s expressions: a look to begin with, one brow raised, a
   expect((express()!.open ?? 0) + (express()!.lowerLip ?? 0) + (express()!['lowerLip:l'] ?? 0)).toBeGreaterThan(0.41);
   await inspector().getByRole('radio', { name: 'Face' }).click();
   await expect(inspector().getByText('Your own')).toBeVisible();
+});
+
+test('a person who talks: words typed for them, an expression later on, both moved on the timeline', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  const talk = () => (saved() as unknown as { characters?: { says?: { words: string; start: number; end: number }[]; looks?: { frame: number; look: Record<string, number> }[]; lively?: boolean }[] }).characters?.[0];
+  await expect.poll(() => !!talk()).toBe(true);
+  await shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: 'Animate', exact: true }).click();
+  await inspector().getByRole('radio', { name: 'Face' }).click();
+  const box = inspector().getByRole('textbox'), frame = view().getByRole('spinbutton', { name: 'Frame' });
+  await box.fill('Hello, my friend.');
+  await inspector().getByRole('button', { name: 'Say it here' }).click();
+  await expect.poll(() => talk()?.says?.[0]?.words).toBe('Hello, my friend.');
+  // The next line begins after the first.
+  await inspector().getByRole('button', { name: 'Say more after it' }).click();
+  await expect(box).toHaveValue('');
+  await box.fill('How do you do?');
+  await inspector().getByRole('button', { name: 'Say it here' }).click();
+  await expect.poll(() => talk()?.says?.length).toBe(2);
+  expect(talk()!.says![1]!.start).toBeGreaterThan(talk()!.says![0]!.end);
+  await inspector().getByRole('radio', { name: 'Smile' }).click();
+  await expect.poll(() => talk()?.looks?.[0]?.look['smile:l']).toBeGreaterThan(0.5);
+  await frame.fill('8'); await frame.press('Enter');
+  await expect(inspector().getByRole('radio', { name: 'At ease' })).toHaveAttribute('aria-checked', 'true');
+  await expect(box).toHaveValue('Hello, my friend.');
+  await inspector().getByRole('button', { name: 'See the face' }).click();
+  await shell().waitForTimeout(1500);
+  await shot('65-person-talks.png');
+  // The second line dragged later by hand, then taken away with the keyboard.
+  const line = view().getByRole('group', { name: /^Words of/ }).getByRole('button', { name: /^Says How do you do/ }), was = talk()!.says![1]!, at = (await line.boundingBox())!, mouse = shell().mouse;
+  await mouse.move(at.x + 12, at.y + 10); await mouse.down(); await mouse.move(at.x + 42, at.y + 10, { steps: 4 }); await mouse.up();
+  await expect.poll(() => talk()!.says![1]!.start).toBeGreaterThan(was.start);
+  expect(talk()!.says![1]!.end - talk()!.says![1]!.start).toBe(was.end - was.start);
+  await line.focus(); await shell().keyboard.press('Delete');
+  await expect.poll(() => talk()?.says?.length).toBe(1);
+  await inspector().getByRole('switch', { name: 'Blinks and small looks' }).click();
+  await expect.poll(() => talk()?.lively).toBe(false);
 });
 
 test('a material as nodes: opened from its sliders, a pattern wired in by hand, a wire cut, taken back, and used', async () => {
