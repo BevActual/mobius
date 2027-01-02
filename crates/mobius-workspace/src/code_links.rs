@@ -47,10 +47,8 @@ pub fn folder(file: &Path, name: &str) -> Option<PathBuf> {
     list(file).into_iter().find(|(n, _)| n == name).map(|(_, p)| p)
 }
 
-/// Links `folder` as a project and gives its name: the folder's own name, made unique against the projects in
-/// `code_root` and the other links. A folder already linked keeps its name. Refused: a folder inside the workspace (it
-/// is reachable already), or one that holds the workspace or Mobius's data (the agent would reach all of it).
-pub fn link(file: &Path, code_root: &Path, folder: &Path) -> Res<String> {
+/// The folder as it really is, when it may be a linked project.
+fn allowed(file: &Path, code_root: &Path, folder: &Path) -> Res<PathBuf> {
     let at = real(folder).filter(|p| p.is_dir()).ok_or("That folder isn't there.")?;
     let data = file.parent().and_then(real).ok_or("Mobius's folder isn't there.")?;
     let workspace = code_root.parent().and_then(real).unwrap_or_else(|| data.clone());
@@ -60,6 +58,14 @@ pub fn link(file: &Path, code_root: &Path, folder: &Path) -> Res<String> {
     if workspace.starts_with(&at) || data.starts_with(&at) {
         return Err("That folder holds Mobius's own files. Choose the project's folder itself.".into());
     }
+    Ok(at)
+}
+
+/// Links `folder` as a project and gives its name: the folder's own name, made unique against the projects in
+/// `code_root` and the other links. A folder already linked keeps its name. Refused: a folder inside the workspace (it
+/// is reachable already), or one that holds the workspace or Mobius's data (the agent would reach all of it).
+pub fn link(file: &Path, code_root: &Path, folder: &Path) -> Res<String> {
+    let at = allowed(file, code_root, folder)?;
     let mut links = read(file);
     let path = at.to_string_lossy().into_owned();
     if let Some((name, _)) = links.iter().find(|(_, p)| p.as_str() == Some(path.as_str())) {
@@ -78,6 +84,21 @@ pub fn link(file: &Path, code_root: &Path, folder: &Path) -> Res<String> {
     links.insert(name.clone(), Value::String(path));
     write(file, &links)?;
     Ok(name)
+}
+
+/// A project's folder is at `folder` now, by the same rules as [`link`]; gives the project's name, which stays unless
+/// that folder is linked under another one already.
+pub fn relink(file: &Path, code_root: &Path, name: &str, folder: &Path) -> Res<String> {
+    let path = allowed(file, code_root, folder)?.to_string_lossy().into_owned();
+    let mut links = read(file);
+    let other = links.iter().find(|(n, p)| n.as_str() != name && p.as_str() == Some(path.as_str())).map(|(n, _)| n.clone());
+    if other.is_some() {
+        links.remove(name);
+    } else {
+        links.insert(name.to_owned(), Value::String(path));
+    }
+    write(file, &links)?;
+    Ok(other.unwrap_or_else(|| name.to_owned()))
 }
 
 /// Takes a project off the list. Its folder and files stay as they are.

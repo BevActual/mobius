@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CodeFile } from '@mobius/shared';
-import { placeKey, placeOf } from './code-folders';
+import { onMoved } from '../../common/library/moved';
+import { codeAfter, placeKey, placeOf } from './code-folders';
 import type { CodeState } from './useCode';
 
 /**
@@ -54,13 +55,31 @@ function remember(project: string, slot: number, path: string | null): void {
   } catch { /* Not kept. */ }
 }
 
+/** What every project's split holds goes by the new names after a project, or a file in one, was renamed. */
+function splitsFollow({ project, inside }: ReturnType<typeof codeAfter>): void {
+  const follow = (key: string, held: (value: unknown, lead: string) => unknown) => {
+    try {
+      const all = JSON.parse(window.localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+      window.localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(all).map(([lead, value]) => [project(lead), held(value, lead)]))));
+    } catch { /* Not kept. */ }
+  };
+  follow(MORE_KEY, (n) => n);
+  for (let slot = 1; slot < MOST_PANES; slot += 1) {
+    follow(keyOf(slot), (key, lead) => {
+      if (typeof key !== 'string') return key;
+      const at = placeOf(key, lead), path = inside(at.project)(at.path);
+      return at.project === lead ? path : placeKey(project(at.project), path);
+    });
+  }
+}
+
 /**
  * `slot` is the editor's number (1 for the second, 2 and 3 for the ones beyond it), each remembering its own file;
  * `initial` is the file an editor opened just now starts on.
  */
 export function useSideFile(code: CodeState, slot = 1, initial?: string) {
   const api = window.mobius.code;
-  const project = code.project;
+  const { project, isLost } = code;
   /** The first of the folders open together, which the split is remembered for. */
   const lead = code.folders[0]?.name ?? project;
   const [path, setPath] = useState<string | null>(null);
@@ -114,8 +133,30 @@ export function useSideFile(code: CodeState, slot = 1, initial?: string) {
     if (live.current.lead) remember(live.current.lead, slot, null);
   }, [slot]);
 
+  // Its project or its file renamed (by Mobius, or by another program): the editor goes on with it, typing and all.
+  const carried = useRef<string | null>(null);
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('code/'))) return;
+    const after = codeAfter(moves), now = live.current;
+    if (slot === 1) splitsFollow(after);
+    if (now.lead && after.project(now.lead) !== now.lead) carried.current = after.project(now.lead);
+    if (!now.home || !now.path) return;
+    const home = after.project(now.home), path = after.inside(now.home)(now.path);
+    const file = now.file && { ...now.file, path };
+    live.current = { ...now, home, path, file };
+    setHome(home); setPath(path); setFile((was) => was && { ...was, path });
+  }), [slot]);
+  // What is typed here is among what the person can save a copy of, should the folder go.
+  useEffect(() => {
+    const all = code.beside.current;
+    all.set(slot, () => { const now = live.current; return now.home && now.path && now.file?.text != null && now.draft !== now.file.text ? { project: now.home, path: now.path, text: now.draft } : null; });
+    return () => { all.delete(slot); };
+  }, [code.beside, slot]);
+
   // A project opens with the split it had.
   useEffect(() => {
+    // The same one under another name keeps what is open.
+    if (carried.current === lead) { carried.current = null; return; }
     setPath(null); setFile(null); setDraft(''); setMessage('');
     if (!project || !lead) return;
     const kept = remembered(lead, slot);
@@ -143,6 +184,7 @@ export function useSideFile(code: CodeState, slot = 1, initial?: string) {
     if (!api || !now.home || !now.path || !now.file || now.file.text === null) return false;
     const body = text ?? now.draft;
     const done = await api.save(now.home, now.path, body, now.file.modified);
+    if (isNotesFailure(done) && done.gone) { isLost(now.home, false); return false; }
     if (isNotesFailure(done)) {
       setMessage(done.conflict ? 'This file changed since it was opened here. Copy what you typed, then open it again.' : done.message);
       return false;
@@ -151,7 +193,7 @@ export function useSideFile(code: CodeState, slot = 1, initial?: string) {
     if (text !== undefined) setDraft(text);
     setMessage('');
     return true;
-  }, [api]);
+  }, [api, isLost]);
 
   /** The second editor's view of Code: the first's when it shows the same file, else its own file in it. */
   const folder = home === project ? undefined : code.folders.find((f) => f.name === home);

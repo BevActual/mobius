@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseEditorConfig, styleFor, tidyForSave, type EditorConfig } from './code-editorconfig';
 import { isNotesFailure, type CodeEntry, type CodeFile, type CodeGit, type CodeProcess, type CodeTestRun } from '@mobius/shared';
 import { parentsOf, testLineKind } from './code-view';
-import { Went, nameAfter, onMoved } from '../../common/library/moved';
-import { foldersWith, keepSets, loadSets, withFolder, withoutFolder, workingIn } from './code-folders';
+import { Went, onMoved } from '../../common/library/moved';
+import { codeAfter, foldersWith, keepSets, loadSets, withFolder, withoutFolder, workingIn } from './code-folders';
 
 const LAST_KEY = 'mobius.code.last';
 type Place = { project: string; path: string | null };
@@ -103,13 +103,41 @@ export function useCode(active = true) {
   }, []);
   const restash = () => setStashed(new Set(stash.current.keys()));
   const dirty = open !== null && open.text !== null && draft !== open.text;
+  /** What is typed and not saved in the editors beside the first, by their number (code-split.ts says it). */
+  const beside = useRef(new Map<number, () => { project: string; path: string; text: string } | null>());
+  /** Everything typed in a project and not saved yet, the file showing first. */
+  const typedIn = useCallback((name: string) => {
+    const now = live.current, out = new Map<string, string>();
+    if (now.project === name) {
+      if (now.open && now.open.text !== null && now.draft !== now.open.text) out.set(now.open.path, now.draft);
+      for (const [path, typed] of stash.current) out.set(path, typed.draft);
+    } else for (const [path, typed] of parked.current.get(name)?.typed ?? []) out.set(path, typed.draft);
+    for (const say of beside.current.values()) { const at = say(); if (at?.project === name && !out.has(at.path)) out.set(at.path, at.text); }
+    return [...out].map(([path, text]) => ({ path, text }));
+  }, []);
+  /** The project whose folder is gone from its place (another program moved, renamed or deleted it) and was not found
+   *  beside it. `asked` when a save was waiting for it. */
+  const [lost, setLost] = useState<{ name: string; asked: boolean; note: string } | null>(null);
+  const isLost = useCallback((name: string, asked: boolean) => setLost((was) => (was?.name === name ? { ...was, asked: was.asked || asked } : { name, asked, note: '' })), []);
 
   const refresh = useCallback(async () => {
     const list = await api?.projects();
     const ok = list && !isNotesFailure(list) ? list : [];
     setProjects(ok);
+    if (list && !isNotesFailure(list)) {
+      const now = live.current;
+      const away = now.project ? [now.project, ...now.names].find((name) => !ok.some((p) => p.name === name) && (name === now.project || typedIn(name).length > 0)) : undefined;
+      if (away) isLost(away, false); else setLost(null);
+    }
     return ok;
-  }, [api]);
+  }, [api, typedIn, isLost]);
+  // Back from another program, which may have renamed the folder: the host finds it by its new name when asked for the list.
+  useEffect(() => {
+    if (!active) return undefined;
+    const back = () => { if (live.current.project) void refresh(); };
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, [active, refresh]);
 
   // Reads overlap (a change from the agent, a commit, a save each read again); only the newest one is shown, so an
   // older answer arriving late cannot put back what was there before, such as changes that were just committed.
@@ -153,6 +181,7 @@ export function useCode(active = true) {
     // A newer open (another file, or this one read again) has taken over.
     if (read !== fileRead.current) return true;
     const was = live.current;
+    if (isNotesFailure(got) && got.gone && was.project === name) { isLost(name, false); return false; }
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     // The open file read again (it changed on disk) while something was typed in it: the typing stays.
     if (was.project === name && was.open?.path === path && was.open.text !== null && was.draft !== before && was.draft !== was.open.text) {
@@ -318,8 +347,7 @@ export function useCode(active = true) {
   // person comes back to follow. A project renamed is the same project.
   useEffect(() => onMoved((moves) => {
     if (!moves.some((m) => m.from.startsWith('code/'))) return;
-    const projectAfter = (name: string) => { const now = nameAfter('code', name, moves); return now && !now.includes('/') ? now : name; };
-    const inside = (name: string) => (path: string) => { const now = nameAfter('code', `${name}/${path}`, moves), start = `${projectAfter(name)}/`; return now?.startsWith(start) ? now.slice(start.length) : path; };
+    const { project: projectAfter, inside } = codeAfter(moves);
     const keyed = <T,>(held: ReadonlyMap<string, T>, after: (key: string) => string) => new Map([...held].map(([key, value]) => [after(key), value] as const));
     const last = remembered();
     if (last) keep({ project: projectAfter(last.project), path: last.path && inside(last.project)(last.path) });
@@ -357,6 +385,7 @@ export function useCode(active = true) {
     if (draft !== given) setDraft(draft);
     const done = await api.save(now.project, now.open.path, draft, now.open.modified);
     if (isNotesFailure(done)) {
+      if (done.gone) { isLost(now.project, true); return false; }
       if (done.conflict) setClash(now.open.path);
       setMessage(done.conflict ? 'This file changed on disk since you opened it.' : done.message);
       return false;
@@ -366,6 +395,28 @@ export function useCode(active = true) {
     setClash(null);
     return true;
   }, [api]);
+  /** The person says where the lost project's folder is now; what was being saved then is. */
+  const [thenSave, setThenSave] = useState<string | null>(null);
+  useEffect(() => { if (thenSave && thenSave === project) { setThenSave(null); void save(); } }, [thenSave, project, save]);
+  const findLost = useCallback(async () => {
+    const now = live.current;
+    if (!lost || !api?.folderIsAt) return;
+    const done = await api.folderIsAt(lost.name, now.project === lost.name ? now.open?.path ?? null : null);
+    if (isNotesFailure(done) && !('cancelled' in done)) { setLost({ ...lost, note: done.message }); return; }
+    if (!done.ok) return;
+    setLost(null);
+    setMessage('');
+    if (lost.asked && now.project === lost.name) setThenSave(done.name);
+    await refresh();
+    if (done.name === now.project) await loadTree(done.name);
+  }, [api, lost, refresh, loadTree]);
+  /** What was typed in the lost project is written in a folder the person chooses. It stays here, unsaved, too. */
+  const copyLost = useCallback(async () => {
+    if (!lost || !api?.saveCopies) return;
+    const done = await api.saveCopies(lost.name, typedIn(lost.name));
+    if (isNotesFailure(done) && !('cancelled' in done)) setLost({ ...lost, note: done.message });
+    else if (done.ok) setLost({ ...lost, note: `Saved a copy: ${done.at}` });
+  }, [api, lost, typedIn]);
 
   /** The clash answered: theirs (what is on disk, letting go of what was typed), or mine (written over theirs). */
   const settleClash = useCallback(async (keep: 'theirs' | 'mine') => {
@@ -393,6 +444,7 @@ export function useCode(active = true) {
     const now = live.current;
     if (!api || !now.project || !now.open) return false;
     const done = await api.save(now.project, now.open.path, text, now.open.modified);
+    if (isNotesFailure(done) && done.gone) { isLost(now.project, false); return false; }
     if (isNotesFailure(done)) { setMessage(done.message); return false; }
     savedAs({ ...now.open, text, modified: done.modified });
     setDraft(text);
@@ -673,6 +725,7 @@ export function useCode(active = true) {
     git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, clear, openFile, save, write, reload, createProject, openFolder, forgetFolder, cloneRepo, createFile, removeFile, setTestCommand, runTests, stopTests,
     folders, addFolder, removeFolder, openIn, closeTabIn, unsavedIn, toggleIn, lastWorkedIn,
     openRemote, remote, pullRemote, pulling, style,
+    lost: lost && { ...lost, typed: typedIn(lost.name).length > 0 }, isLost, findLost, copyLost, beside,
   };
 }
 export type CodeState = ReturnType<typeof useCode>;

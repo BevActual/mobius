@@ -34,6 +34,11 @@ impl Bridge {
         }
     }
 
+    /// A folder the person chose in the system's dialog (tests name theirs).
+    fn chosen_folder(&self) -> Option<PathBuf> {
+        std::env::var_os("MOBIUS_TEST_CODE_FOLDER").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_folder()))
+    }
+
     pub(super) fn code_call(&self, method: &str, args: &[Value]) -> Value {
         self.watch_code();
         self.watch_linked_code();
@@ -54,8 +59,7 @@ impl Bridge {
             // A folder elsewhere on the computer, opened where it is. Only the system's folder dialog names it, so
             // nothing the window or the agent writes can open a folder (tests name theirs in MOBIUS_TEST_CODE_FOLDER).
             "openFolder" => {
-                let named = std::env::var_os("MOBIUS_TEST_CODE_FOLDER").map(PathBuf::from);
-                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                match self.chosen_folder() {
                     Some(folder) => code.link_folder(&folder).map(|mut v| {
                         v["ok"] = json!(true);
                         v
@@ -63,6 +67,23 @@ impl Bridge {
                     None => Ok(json!({ "ok": false, "cancelled": true })),
                 }
             }
+            // Where the folder of a project that is gone from its place is now, and what was typed in it kept elsewhere:
+            // each names its place in the same dialog.
+            "folderIsAt" => match (text(0), self.chosen_folder()) {
+                (Some(p), Some(folder)) => code.is_at(p, &folder, text(1)).map(|name| json!({ "ok": true, "name": name })),
+                (Some(_), None) => Ok(json!({ "ok": false, "cancelled": true })),
+                _ => Err(need()),
+            },
+            "saveCopies" => match (text(0), args.get(1).and_then(Value::as_array)) {
+                (Some(p), Some(files)) => match self.chosen_folder() {
+                    Some(folder) => {
+                        let files: Vec<(String, String)> = files.iter().filter_map(|f| Some((f["path"].as_str()?.to_owned(), f["text"].as_str()?.to_owned()))).collect();
+                        mobius_workspace::code_found::save_copies(p, &folder, &files).map(|at| mobius_workspace::code_found::copied(&at, files.len()))
+                    }
+                    None => Ok(json!({ "ok": false, "cancelled": true })),
+                },
+                _ => Err(need()),
+            },
             // Off the list of projects; the folder and its files stay where they are.
             "forgetFolder" => text(0).ok_or_else(need).and_then(|p| code.unlink(p)),
             // A repository copied from its address into a new project (the system's git, with the person's own
@@ -512,12 +533,12 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push" | "remoteOpen" | "remotePull" | "openFolder" | "forgetFolder" | "clone") {
+                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push" | "remoteOpen" | "remotePull" | "openFolder" | "forgetFolder" | "folderIsAt" | "clone") {
                     (self.emit)("mobius:code-changed", json!({ "project": value.get("project").or_else(|| value.get("name")), "path": value.get("path"), "by": "person" }));
                 }
                 value
             }
-            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
+            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "gone": message == "that project is not there", "message": message }),
         }
     }
 

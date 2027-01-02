@@ -24,7 +24,9 @@ pub const SKIPPED: [&str; 10] = ["node_modules", ".git", "target", "dist", "buil
 pub struct Code {
     root: PathBuf,
     /// The list of folders elsewhere opened as projects ([`crate::code_links`]).
-    links: Option<PathBuf>,
+    pub(crate) links: Option<PathBuf>,
+    /// What the projects used here are known by, for when another program renames a folder ([`crate::code_found`]).
+    pub(crate) seen: crate::code_found::Seen,
 }
 
 fn modified_ms(path: &Path) -> u64 {
@@ -53,12 +55,12 @@ fn as_text(bytes: Vec<u8>) -> Option<String> {
 impl Code {
     pub fn new(workspace: impl Into<PathBuf>) -> Code {
         let workspace = workspace.into();
-        Code { links: crate::code_links::file_for(&workspace), root: workspace.join(FOLDER) }
+        Code { links: crate::code_links::file_for(&workspace), root: workspace.join(FOLDER), seen: Default::default() }
     }
 
     /// With the list of linked folders kept in `links` (tests keep theirs in a folder of their own).
     pub fn with_links(workspace: impl Into<PathBuf>, links: impl Into<PathBuf>) -> Code {
-        Code { root: workspace.into().join(FOLDER), links: Some(links.into()) }
+        Code { root: workspace.into().join(FOLDER), links: Some(links.into()), seen: Default::default() }
     }
 
     /// The folders elsewhere opened as projects: name and folder.
@@ -77,6 +79,7 @@ impl Code {
     pub fn unlink(&self, name: &str) -> Res<Value> {
         let links = self.links.as_deref().ok_or("Folders can't be opened here.")?;
         crate::code_links::unlink(links, name)?;
+        self.seen.forget(name);
         Ok(json!({ "name": name, "removed": true }))
     }
 
