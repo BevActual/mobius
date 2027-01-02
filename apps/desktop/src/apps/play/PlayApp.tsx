@@ -600,7 +600,9 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (!root.current?.isConnected || e.defaultPrevented) return;
-      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
+      // Undo is the game's on a slider too, which has nothing of its own to undo.
+      const undoes = (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && (el as HTMLInputElement | null)?.type === 'range';
+      if (!undoes && el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
       if (el && el !== document.body && !root.current.contains(el) && !el.closest('.play-inspector, .play-list')) return;
       const k = e.key.toLowerCase(), does = (fn: () => void) => { e.preventDefault(); fn(); };
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {

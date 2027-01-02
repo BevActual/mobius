@@ -68,7 +68,7 @@ function Gallery({ all, is, onPick, onTry, onPicture }: { all: readonly Choice[]
       <div className="play-balls" onPointerLeave={() => rest(null)}>
         {[HAS, ...GROUPS].filter((group) => shown.some((c) => c.group === group)).map((group) => (
           <section key={group} aria-label={group}><h3>{group}</h3>
-            <div>{shown.filter((c) => c.group === group).map((c) => <button key={c.key} type="button" aria-pressed={c.key === is} onPointerEnter={() => rest(c.to)} onFocus={() => rest(c.to)} onClick={() => onPick(c.to)}><img src={c.look} alt="" draggable={false} data-flat={c.group === HAS || undefined} /><span>{c.name}</span></button>)}</div>
+            <div>{shown.filter((c) => c.group === group).map((c) => <button key={c.key} type="button" aria-pressed={c.key === is} onPointerEnter={() => rest(c.to)} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) rest(c.to); }} onClick={() => onPick(c.to)}><img src={c.look} alt="" draggable={false} data-flat={c.group === HAS || undefined} /><span>{c.name}</span></button>)}</div>
           </section>
         ))}
         {!shown.length && <p className="muted">Nothing here is called that.</p>}
