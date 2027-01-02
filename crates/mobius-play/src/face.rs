@@ -7,13 +7,16 @@ use crate::live::Resting;
 use crate::model::Dressed;
 use crate::show::News;
 use bevy::asset::AssetEventSystems;
-use bevy::mesh::morph::{MorphAttributes, MorphWeights};
+use bevy::mesh::MeshTag;
+use bevy::mesh::morph::{MeshMorphWeights, MorphAttributes, MorphWeights};
 use bevy::prelude::*;
 use play_world::rules::What;
-use play_world::{Player, State, Thing};
+use play_world::things::Known;
+use play_world::{Mind, Player, Playing, State, Thing};
+use std::sync::LazyLock;
 
 /// The shapes of a face that are moved here; the two sides of one are moved as one, but for where the eyes look.
-const SHAPES: [&str; 23] = ["jawopen", "mouthfunnel", "mouthpucker", "mouthclose", "mouthsmile", "mouthfrown", "mouthpress", "mouthlowerdown", "mouthupperup", "browinnerup", "browdown", "eyeblink", "eyewide", "eyesquint", "cheeksquint", "eyelookup", "eyelookdown", "eyelookinleft", "eyelookinright", "eyelookoutleft", "eyelookoutright", "tongueout", "mouthstretch"];
+const SHAPES: [&str; 26] = ["jawopen", "mouthfunnel", "mouthpucker", "mouthclose", "mouthsmile", "mouthfrown", "mouthpress", "mouthlowerdown", "mouthupperup", "browinnerup", "browdown", "eyeblink", "eyewide", "eyesquint", "cheeksquint", "eyelookup", "eyelookdown", "eyelookinleft", "eyelookinright", "eyelookoutleft", "eyelookoutright", "tongueout", "mouthstretch", "browouterup", "nosesneer", "mouthshruglower"];
 const JAW: usize = 0;
 const FUNNEL: usize = 1;
 const PUCKER: usize = 2;
@@ -31,10 +34,14 @@ const CHEEK: usize = 14;
 const UP: usize = 15;
 const DOWN: usize = 16;
 const STRETCH: usize = 22;
+const BROW_OUT: usize = 23;
+const SNEER: usize = 24;
 type Made = [f32; SHAPES.len()];
+/// The faces of the moods (moods.json), in their order.
+static MOODS: LazyLock<Vec<Made>> = LazyLock::new(|| play_world::moods::all().iter().map(|m| { let mut made = Made::default(); for (name, much) in &m.face { if let Some(s) = SHAPES.iter().position(|s| s == name) { made[s] = *much } } made }).collect());
 
 /// Which of them a name is.
-fn shape(name: &str) -> Option<usize> {
+pub fn shape(name: &str) -> Option<usize> {
     let name = ["_L", "_R", ".L", ".R", "-L", "-R"].iter().find_map(|end| name.strip_suffix(end)).unwrap_or(name);
     let n: String = name.rsplit(['.', ':', '|']).next()?.chars().filter(char::is_ascii_alphabetic).collect::<String>().to_lowercase();
     let find = |n: &str| SHAPES.iter().position(|s| *s == n);
@@ -123,12 +130,27 @@ pub struct Face {
     /// What has shapes, and which of them each is.
     moved: Vec<(Entity, Vec<Option<usize>>)>,
     now: Made,
+    /** How they feel, which comes and goes slower than what they do. */ feels: Made,
     own: u32, age: f32, blinks: (f32, u32), /** Where the eyes are, left and up, and where they stray to. */ looks: Vec2, strays: (Vec2, f32, u32),
     words: Vec<char>, said: f32, hurt: f32, happy: f32,
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, know).add_systems(PostUpdate, lighter.after(AssetEventSystems)).add_systems(PostUpdate, live.after(crate::alive::live).before(TransformSystems::Propagate));
+    app.add_systems(Update, (know, again)).add_systems(PostUpdate, lighter.after(AssetEventSystems)).add_systems(PostUpdate, live.after(crate::alive::live).before(TransformSystems::Propagate));
+}
+
+/// What moves by shapes is not told to the graphics card in the picture it comes into view in, and Bevy tells it no more unless it
+/// changes: then eyebrows stay where they were, or smear. So it counts as changed in the two pictures after.
+#[derive(Component)]
+struct Told(u8);
+#[expect(clippy::type_complexity, reason = "what came into view, and what waits")]
+fn again(mut commands: Commands, came: Query<(Entity, &ViewVisibility), (With<MeshMorphWeights>, Changed<ViewVisibility>)>, mut wait: Query<(Entity, &mut Told, &mut Mesh3d)>) {
+    for (e, mut told, mut mesh) in &mut wait {
+        mesh.set_changed();
+        told.0 -= 1;
+        if told.0 == 0 { commands.entity(e).remove::<Told>(); }
+    }
+    for (e, seen) in &came { if seen.get() { commands.entity(e).insert(Told(2)); } }
 }
 
 /// Someone came who has a face.
@@ -154,13 +176,13 @@ fn know(mut commands: Commands, bodies: Query<Entity, Added<Bones>>, below: Quer
 }
 
 #[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "one look at who is there")]
-fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), state: Res<State>, news: Res<News>, mut faces: Query<(Entity, &Bones, &mut Face)>, mut bodies: ParamSet<(Every, Query<(Entity, &Transform), With<Bones>>)>, who: Query<(Option<&Player>, Option<&Thing>), With<Dressed>>, mut shapes: Query<&mut MorphWeights>) {
+fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known): (Res<Playing>, Res<Known>), state: Res<State>, news: Res<News>, mut faces: Query<(Entity, &Bones, &mut Face)>, mut bodies: ParamSet<(Every, Query<(Entity, &Transform), With<Bones>>)>, who: Query<(Option<&Player>, Option<&Thing>, Option<&Mind>), With<Dressed>>, (mut shapes, mut tags, below): (Query<&mut MorphWeights>, Query<&mut MeshTag>, Query<&Children>)) {
     let dt = time.delta_secs().min(0.1);
     let still = still.0.on || still.1.0;
     let held: Vec<(Entity, Transform)> = bodies.p1().iter().map(|(e, t)| (e, *t)).collect();
     let mut all = bodies.p0();
     for (body, bones, mut f) in &mut faces {
-        let Ok((player, thing)) = who.get(bones.whose) else { continue };
+        let Ok((player, thing, mind)) = who.get(bones.whose) else { continue };
         let (Ok((root, _)), Some((_, held))) = (all.get(bones.whose), held.iter().find(|(e, _)| *e == body)) else { continue };
         let whole = (body, *root * *held);
         f.age += dt;
@@ -225,6 +247,19 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), state: Res<State>
             for (i, w) in want.iter_mut().enumerate() { *w = (a[i] * (1.0 - t) + b[i] * t) * loud }
             want[BROW_UP] += 0.3 * (any(f.own ^ (letter as u32 / 17 + 99)) - 0.45).max(0.0);
         } else if letter >= f.words.len() as f32 + 1.0 { f.words.clear() }
+        // A rule's word goes before what they are doing, and that before how they are.
+        let told = known.changed.get(thing.map_or(play_world::code::YOU, |t| &*t.id)).and_then(|c| c.feels).map(usize::from);
+        let called = |name: &str| play_world::moods::named(name).ok().map(usize::from);
+        let kind = if player.is_some() { playing.0.kind(&playing.0.game.play) } else { thing.map(|t| t.kind) };
+        let own = kind.and_then(|k| playing.0.kinds[k].look.mood.as_deref()).and_then(called);
+        let shows = mind.filter(|_| !still).and_then(Mind::shows);
+        let mood = told.or_else(|| shows.filter(|s| s.1).and_then(|s| called(s.0))).or(own).or_else(|| shows.and_then(|s| called(s.0)));
+        let feels = mood.and_then(|m| MOODS.get(m)).copied().unwrap_or_default();
+        let speaks = !f.words.is_empty() && f.said > 0.0;
+        let slow = 1.0 - (-dt * 4.5).exp();
+        for (now, to) in f.feels.iter_mut().zip(feels) { *now += (to - *now) * slow }
+        // While they speak the mouth is for the words, and the rest of the face for how they are.
+        for (s, w) in want.iter_mut().enumerate() { *w += f.feels[s] * if speaks && matches!(s, JAW | FUNNEL | PUCKER | PRESS | LOWER | UPPER | STRETCH) { 0.3 } else { 1.0 } }
         let pain = (1.0 - f.hurt / 0.55).clamp(0.0, 1.0);
         want[BROW_DOWN] += pain * 0.8;
         want[SQUINT] += pain * 0.7;
@@ -239,11 +274,16 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), state: Res<State>
         now[BLINK] = shut.max(now[BLINK]);
         // The lids go with the eyes.
         now[UP] = (looks.y / 0.45).clamp(0.0, 1.0);
-        now[DOWN] = (-looks.y / 0.45).clamp(0.0, 1.0);
+        now[DOWN] = f.feels[DOWN] + (-looks.y / 0.45).clamp(0.0, 1.0);
         let (left, right) = ((looks.x / 0.5).clamp(0.0, 1.0), (-looks.x / 0.5).clamp(0.0, 1.0));
         // To its own left the left eye goes out and the right one in.
         (now[17], now[18], now[19], now[20]) = (right, left, left, right);
+        // The lines a face gets by it, deeper in someone old.
+        let old = kind.and_then(|k| playing.0.kinds[k].look.person.as_ref()).and_then(|p| p.get("age")?.as_f64()).map_or(0.8, |a| 0.5 + 0.8 * ((a as f32 - 18.0) / 55.0).clamp(0.0, 1.0));
+        let lines = [0.75 * now[BROW_OUT] + 0.6 * now[BROW_UP], now[BROW_DOWN] + 0.35 * now[SNEER] + 0.2 * now[BROW_UP], 0.9 * now[SQUINT] + 0.7 * now[CHEEK] + 0.25 * now[SMILE], 0.95 * now[SMILE] + 0.6 * now[SNEER] + 0.3 * now[UPPER]].map(|l| l * old);
         for (e, which) in &f.moved {
+            // What is drawn hangs on what has the shapes.
+            for part in below.get(*e).into_iter().flatten() { if let Ok(mut t) = tags.get_mut(*part) { t.set_if_neq(crate::lines::tag(lines)); } }
             let Ok(mut w) = shapes.get_mut(*e) else { continue };
             for (w, s) in w.weights_mut().iter_mut().zip(which) { if let Some(s) = s { *w = now[*s].clamp(0.0, 1.0) } }
         }
@@ -263,7 +303,7 @@ mod tests {
     fn a_face_keeps_the_shapes_that_are_moved_both_sides_as_one() {
         let to = |x: f32| MorphAttributes::new(Vec3::X * x, Vec3::ZERO, Vec3::ZERO);
         let mut mesh = Mesh::new(bevy::render::render_resource::PrimitiveTopology::TriangleList, default());
-        mesh.set_morph_target_names(["eyeBlinkLeft", "noseSneerLeft", "eyeBlinkRight", "jawOpen", "mouthPucker"].map(str::to_owned).to_vec());
+        mesh.set_morph_target_names(["eyeBlinkLeft", "cheekPuff", "eyeBlinkRight", "jawOpen", "mouthPucker"].map(str::to_owned).to_vec());
         mesh.set_morph_targets([0.01, 0.0, 0.5, 0.5, 0.0, 0.02, 0.03, 0.03, 0.0, 0.0001].map(to).to_vec());
         less(&mut mesh, KEPT[0]);
         assert_eq!(mesh.morph_target_names().unwrap(), ["jawopen", "eyeblink"]);

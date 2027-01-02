@@ -102,6 +102,17 @@ impl Mind {
     }
     /// Where it is going and what it is doing in another moment, when it is still the same one that stands there.
     pub fn same(&self, other: &Mind) -> bool { self.what == other.what && self.round.first() == other.round.first() && (self.what.alone == Alone::Wanders || self.what.after == After::StaysThere || self.round == other.round) }
+    /// What its face shows of what it is doing: the name of a mood, and whether that goes before its own.
+    pub fn shows(&self) -> Option<(&'static str, bool)> {
+        if self.scared > 0.0 { return Some(("afraid", true)) }
+        match (self.doing, self.what.then) {
+            (Doing::Notices, Then::Chases | Then::Throws | Then::Calls) => Some(("surprised", true)),
+            (Doing::Acts, Then::Chases | Then::Throws | Then::Calls) => Some(("angry", true)),
+            (Doing::Notices | Doing::Acts, Then::Flees) => Some(("afraid", true)),
+            (Doing::Notices | Doing::Acts, Then::Talks | Then::Follows) => Some(("glad", false)),
+            _ => None,
+        }
+    }
     /// Runs from you, whatever it does when it sees you.
     pub fn scare(&mut self) { self.now(Doing::Acts); (self.scared, self.blind) = (SCARED, 0.0) }
     /// Something hit it from somewhere: it gives way, and knows that you are there.

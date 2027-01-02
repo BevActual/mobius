@@ -85,9 +85,10 @@ export interface Offer<T> { group: string; words: string; value: T }
 export function stepsFor(g: Game, rule: Rule): Offer<Do>[] {
   const met = meets(rule), kinds = [...new Set(g.all.get(g.level)?.map((t) => t.kind) ?? [])].filter((k) => k !== g.file.play), light = (k: string) => g.kinds.get(k)?.look?.light, mind = (k: string) => g.kinds.get(k)?.mind;
   const whom = (is: (k: string) => unknown): string[] => [...(met && is(met) ? ['it'] : []), ...kinds.filter((k) => is(k) && !(k === met && howMany(g, k) === 1))];
+  const you = g.file.play, face = (k: string) => { const { look, mind } = g.kinds.get(k) ?? {}; return look?.model && (look.person || mind); };
   const own = g.sounds.filter((s) => s !== g.file.music && !s.startsWith('step'));
   const all: [string, Do[]][] = [
-    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k })), ...whom((k) => g.kinds.get(k)?.hearts).map((k): Do => ({ hurt: k }))]],
+    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k })), ...whom((k) => g.kinds.get(k)?.hearts).map((k): Do => ({ hurt: k })), ...[...whom(face), ...(face(you) || g.kinds.get(you)?.look?.person ? ['you'] : [])].map((who): Do => ({ feels: { who, mood: 'glad' } }))]],
     ['Something new', [...g.kinds.keys()].filter((k) => k !== g.file.play && !GROUND.test(k) && !/cloud/i.test(k)).flatMap((what): Do[] => [...(met ? [{ make: { what, at: 'it' } }] : []), { make: { what, at: 'you' } }])],
     ['Counting', countsOf(g, met).flatMap((what): Do[] => [{ count: what }, { take: { what, how_many: 1 } }])],
     ['You', [...(g.file.hearts ? ['lose_heart', 'gain_heart'] as const : []), 'keep', 'go_back', 'back_to_start']],

@@ -41,6 +41,10 @@ describe('a rule as steps', () => {
     expect(steps).not.toContain('{"runs_away":"lantern"}');
     expect(steps).not.toContain('{"light":"it"}');
     expect(asksFor(game, rule).map((o) => o.value)).not.toContainEqual({ lit: 'it' });
+    // Only who has a face can look glad.
+    expect(steps.some((v) => v.includes('feels'))).toBe(false);
+    const person = { ...game, kinds: new Map([...game.kinds, ['shade', kind('Shade', { mind: {}, look: { model: 'models/shade.glb' } })], ['explorer', kind('Explorer', { look: { model: 'models/me.glb', person: {} } })]]) } as Game;
+    expect(stepsFor(person, rule).filter((o) => JSON.stringify(o.value).includes('feels')).map((o) => o.words)).toEqual(['It looks glad', 'You look glad']);
     expect(stepsFor(game, { when: { falls_below: -9 }, do: [] }).some((o) => JSON.stringify(o.value).includes('"it"'))).toBe(false);
   });
 });

@@ -431,6 +431,8 @@ pub struct Look {
     pub way: Option<String>,
     /// Someone with bones is not helped by the engine: feet on slopes, leaning, looking at who is near.
     pub stiff: bool,
+    /// How they feel (moods.json), until a rule says another way or they meet somebody.
+    pub mood: Option<String>,
     /// How loose someone's long hair and skirt are, from 0, held close, to 1.
     pub sways: Option<f64>,
     /// In a flat game: it is a picture, or drawings one after the other.
@@ -808,6 +810,8 @@ pub enum Do {
     Take { what: String, how_many: i64 },
     /// What moves by itself is afraid of you for a while.
     RunsAway(String),
+    /// How somebody feels from now on: `it`, `you` or a kind, and the name of a mood.
+    Feels { who: String, mood: String },
     /// The picture shakes.
     Shake,
     /// A script: `scripts/<name>.js`.
@@ -893,6 +897,7 @@ impl Pack {
         }
         for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         if let Some((kind, _)) = pack.names.iter().find(|(_, k)| pack.kinds[**k].look.sways.is_some_and(|s| !(0.0..=1.0).contains(&s))) { return Err(format!("kinds/{kind}.json: “sways” is from 0 to 1.")) }
+        for (kind, mood) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.mood.as_ref()?))) { crate::moods::named(mood).map_err(|why| format!("kinds/{kind}.json: {why}"))?; }
         for (kind, way) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.way.as_ref()?))) { crate::ways::check(way).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {
             let Some(stem) = name.strip_suffix(".js") else { continue };

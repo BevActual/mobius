@@ -13,6 +13,7 @@ is used in place of the published one by `[patch.crates-io]` in `crates/mobius-p
 | `render/pbr_lighting.wesl`, `render/pbr_functions.wesl` | Light on skin and along hair (`skin_light`, `hair_light`); skin asks for its shade a little way out of itself, and both mirror the sky less | Bevy has neither |
 | `render/utils.wesl`, `render/pbr.wesl`, `render/pbr_prepass_functions.wesl` | A hair half there is drawn in some pictures and not in others (`hair_cutoff`) | Cut at one number, hair has hard edges; the pictures are mixed anyway |
 | `render/pbr_fragment.wesl` | A clear coat without bumps faces the way the mesh does | With normals from the prepass it was left at nothing, and eyes were mirrors |
+| `render/pbr_functions.wesl`, `render/pbr_fragment.wesl`, `render/pbr_prepass.wesl` | On skin, the occlusion picture holds the lines of a face, a kind in each channel, and the mesh's tag says how much there is of each (`lines_of_a_face`) | Wrinkles that come and go, for one picture and no texture slot more |
 | `render/pbr_functions.wesl` | The volume's light and the sky's are mixed by that much, and the sky is mirrored less where little light comes | So the light has no edge, and a dark room does not shine with the sky |
 
 **When Bevy goes up:** put the new version here as published in a commit of its own, then the `PLAY:` lines again. **When it can go:** once Bevy uses irradiance volumes in web pages and mixes them with the

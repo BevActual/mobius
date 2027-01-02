@@ -27,6 +27,7 @@ mod gait;
 mod input;
 mod lens;
 mod limp;
+mod lines;
 mod live;
 mod grips;
 mod holds;
@@ -184,7 +185,7 @@ fn start(asked: Asked) -> Result<(), String> {
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.add_plugins((flat::plugin, flesh::plugin, face::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, pulls::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
-    app.add_plugins((ways::plugin, gait::plugin, sways::plugin));
+    app.add_plugins((ways::plugin, gait::plugin, sways::plugin, lines::plugin));
     app.add_plugins(lens::plugin);
     app.run();
     Ok(())

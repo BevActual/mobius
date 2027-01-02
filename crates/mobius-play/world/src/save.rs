@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[derive(Serialize, Deserialize)]
 struct Saved { version: u32, level: String, at: [f64; 3], facing: f64, hearts: u32, counts: BTreeMap<String, i64>, levels: BTreeMap<String, Was> }
 #[derive(Default, Serialize, Deserialize)]
-struct Was { lit: BTreeSet<String>, gone: BTreeSet<String>, /** What only happens once and has: the rule's `when`, and for which thing. */ done: BTreeSet<(String, Option<String>)> }
+struct Was { lit: BTreeSet<String>, gone: BTreeSet<String>, /** What only happens once and has: the rule's `when`, and for which thing. */ done: BTreeSet<(String, Option<String>)>, /** How those feel whom a rule gave a mood. */ #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] feels: BTreeMap<String, String> }
 
 /// What a rule waits for, to know it by when its number is another.
 fn waits(r: &Rule) -> String { format!("{:?} {:?} {:?}", r.level, r.when, r.only) }
@@ -26,7 +26,8 @@ pub fn save(world: &mut World) -> String {
     let levels = all.into_iter().map(|(level, d)| {
         let which = |so: fn(&Changed) -> bool| d.changed.iter().filter(|(_, c)| so(c)).map(|(id, _)| id.to_string()).collect();
         let done = d.done.iter().filter_map(|(n, id)| Some((waits(pack.rules.get(*n)?), id.as_ref().map(|i| i.to_string())))).collect();
-        (level, Was { lit: which(|c| c.lit), gone: which(|c| c.gone), done })
+        let feels = d.changed.iter().filter_map(|(id, c)| Some((id.to_string(), crate::moods::all().get(usize::from(c.feels?))?.id.clone()))).collect();
+        (level, Was { lit: which(|c| c.lit), gone: which(|c| c.gone), done, feels })
     }).collect();
     let counts = world.resource::<Rules>().0.counts.iter().cloned().zip(world.resource::<Score>().0.iter().copied()).collect();
     let (at, facing) = start.map_or((pack.game.start, pack.game.facing), |p| { let a = p.turn * Vector::X; (p.at.into(), libm::atan2(a.y, a.x).to_degrees()) });
@@ -44,6 +45,7 @@ pub fn go_on(world: &mut World, saved: &str) -> Result<(), String> {
         let mut d = Done::default();
         for id in w.lit { d.changed.entry(Arc::from(id)).or_default().lit = true }
         for id in w.gone { d.changed.entry(Arc::from(id)).or_default().gone = true }
+        for (id, mood) in w.feels { d.changed.entry(Arc::from(id)).or_default().feels = crate::moods::named(&mood).ok() }
         d.done = w.done.into_iter().filter_map(|(when, id)| Some((*rules.get(&when)?, id.map(Arc::from)))).collect();
         (level, d)
     }).collect();

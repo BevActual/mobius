@@ -227,6 +227,11 @@ impl Running {
                 if it.as_ref().is_some_and(|i| &**i == YOU) { return Err("that is for things, not for you.".into()) }
                 rules::to_each(world, which, it.as_ref(), word);
             }
+            Word::Feel => {
+                let mood = crate::moods::named(&named(given.get(1).unwrap_or(&Val::Nothing))?)?;
+                let (which, it) = which(first)?;
+                rules::feels(world, it.as_ref().is_none_or(|i| **i != *YOU).then_some(which), it.as_ref(), mood);
+            }
             Word::Play => { let name = named(first)?; if !pack.sounds.contains_key(&*name) { return Err(format!("there is no sound called “{name}”.")) } tell(world, What::Sound(name)) }
             Word::Say => { let words = self.words(first); tell(world, What::Said(words.as_str().into())) }
             Word::Shake => tell(world, What::Shook),

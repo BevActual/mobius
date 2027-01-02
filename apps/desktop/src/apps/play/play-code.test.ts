@@ -26,6 +26,9 @@ describe('a rule as code', () => {
   it('writes what comes and what is hurt, and reads it again', () => {
     const steps = [{ hurt: 'it' }, { make: { what: 'coin', at: 'it' } }, { make: { what: 'slime', at: 'gate', most: 8 } }] satisfies Do[];
     expect(stepsOf(codeOf(steps))).toEqual(steps);
+    const moods: Do[] = ['it', 'you', 'guard'].map((who) => ({ feels: { who, mood: 'angry' } }));
+    expect(codeOf(moods)).toBe("feel(it, 'angry');\nfeel(you, 'angry');\nfeel('guard', 'angry');\n");
+    expect(stepsOf(codeOf(moods))).toEqual(moods);
     expect(stepsOf("if (howMany('slime') < 8) { make('coin', it); }")).toBeNull();
   });
   it('shows words the engine has, all of them', () => {

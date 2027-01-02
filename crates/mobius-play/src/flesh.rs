@@ -152,6 +152,7 @@ fn know(mut commands: Commands, mut combed_: ResMut<Combed>, mut meshes: ResMut<
             m.alive = what;
             if what == SKIN { m.reflectance = 0.42 } else { (m.double_sided, m.cull_mode) = (true, None) }
         }
+        if what == SKIN && meshes.get(&mesh.0).is_some_and(|m| m.morph_targets().is_some()) { commands.entity(e).insert(crate::lines::Bare); }
         if what != HAIR { continue }
         // What moves with a face was combed when it came.
         if meshes.get(&mesh.0).is_none_or(|m| m.morph_targets().is_some()) { continue }

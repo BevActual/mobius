@@ -20,7 +20,9 @@ export function movesOf(k: Kind | undefined, data: Readonly<Record<string, strin
 export const hasLegs = (k: Kind | undefined, data: Readonly<Record<string, string>>): boolean => !!k?.look?.model && walks.has(inFile(data[k.look.model]));
 /** Whether someone has hair that hangs, or a skirt (sways.rs in the engine says the same). */
 export const hangs = (k: Kind | undefined, data: Readonly<Record<string, string>>): { hair: boolean; skirt: boolean } => (k?.look?.model && hanging.get(inFile(data[k.look.model]))) || { hair: false, skirt: false };
-const hanging = new WeakMap<object, { hair: boolean; skirt: boolean }>(), walks = new WeakSet<object>(), read = new WeakMap<object, Record<string, number>>(), byText = new Map<string, object>();
+/** Whether someone has a face that moves: shapes under the names most tools give them. */
+export const hasFace = (k: Kind | undefined, data: Readonly<Record<string, string>>): boolean => !!k?.look?.model && faces.has(inFile(data[k.look.model]));
+const hanging = new WeakMap<object, { hair: boolean; skirt: boolean }>(), walks = new WeakSet<object>(), faces = new WeakSet<object>(), read = new WeakMap<object, Record<string, number>>(), byText = new Map<string, object>();
 function inFile(base64: string | undefined): Record<string, number> {
   if (!base64) return {};
   // A model is large, so it is known by its length and its end, and read once.
@@ -30,9 +32,10 @@ function inFile(base64: string | undefined): Record<string, number> {
   try {
     const head = Uint8Array.from(atob(base64.slice(0, 28)), (c) => c.charCodeAt(0)), long = new DataView(head.buffer).getUint32(12, true);
     const bytes = Uint8Array.from(atob(base64.slice(0, Math.ceil((20 + long) / 3) * 4)), (c) => c.charCodeAt(0));
-    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long))) as { nodes?: { name?: string; mesh?: number }[]; materials?: { name?: string }[]; accessors?: { min?: number[]; max?: number[] }[]; meshes?: { primitives: { material?: number; attributes: { POSITION?: number } }[] }[]; animations?: { name?: string; extras?: { pace?: number } }[] };
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long))) as { nodes?: { name?: string; mesh?: number }[]; materials?: { name?: string }[]; accessors?: { min?: number[]; max?: number[] }[]; meshes?: { extras?: { targetNames?: string[] }; primitives: { material?: number; attributes: { POSITION?: number } }[] }[]; animations?: { name?: string; extras?: { pace?: number } }[] };
     found = Object.fromEntries((json.animations ?? []).flatMap((a) => (a.name ? [[a.name, a.extras?.pace ?? 0]] : [])));
     if (json.nodes?.some((n) => /left.?up.?leg|thigh[._-]?l|l[._-]?thigh|left.?upper.?leg|left.?thigh/i.test(n.name ?? ''))) walks.add(found);
+    if (json.meshes?.some((m) => m.extras?.targetNames?.some((n) => /mouth.?smile/i.test(n)))) faces.add(found);
     const parts = (json.meshes ?? []).flatMap((m) => m.primitives).map((p) => ({ name: (json.materials?.[p.material ?? -1]?.name ?? '').toLowerCase(), at: json.accessors?.[p.attributes.POSITION ?? -1] }));
     // What is on the head and comes more than about 24 cm down hangs free.
     hanging.set(found, { hair: parts.some((p) => p.name.includes('hair') && (p.at?.max?.[1] ?? 0) - (p.at?.min?.[1] ?? 0) > 0.24), skirt: parts.some((p) => /skirt|gown|robe|kilt|dress/.test(p.name) && !p.name.includes('shoe')) });

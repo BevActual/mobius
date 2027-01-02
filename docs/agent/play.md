@@ -98,7 +98,8 @@ A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do t
   `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
 - **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
   `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
-  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
+  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `feels` `{"who":"it","mood":"angry"}` is how somebody's face looks from now on (`who` is `"it"`, `"you"` or a kind; the moods: `calm` `glad` `laughing` `serious` `angry` `sad` `surprised` `afraid` `disgusted` `tired`);
+  `"shake"` the picture; `wait` seconds before what comes after; and
   `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
 - Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
   `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
@@ -224,7 +225,7 @@ falls more than about five times is too hard.
   how many metres a second each goes. Keep them as they are. Standing, walking and running
   flow into each other, and a move named for it is done when you jump, fall, throw, swing, dash, block, win or are hurt; where a name does not say what
   it is for, `"does":{"walk":"Stroll_A"}` does (`""` is none of them). Who has bones also puts their feet on slopes and steps, leans, and looks at who
-  is near; `"stiff":true` leaves that out. Long hair and skirts swing by themselves, and a skirt goes round the legs: `"sways"` in the `look` says how loose they are, from 0 (held close) to 1, and is half where it is not said. Materials called Skin, Face, Hair, Brows, Lashes and Eyes in the file are drawn as that, and a face with the usual shapes (`jawOpen`, `eyeBlinkLeft`) blinks, looks at people and speaks the words it says by itself. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
+  is near; `"stiff":true` leaves that out. Long hair and skirts swing by themselves, and a skirt goes round the legs: `"sways"` in the `look` says how loose they are, from 0 (held close) to 1, and is half where it is not said. `"mood"` in the `look` is how their face looks from the start, one of the moods that `feels` has; who chases you, flees or talks to you shows that by themselves. Materials called Skin, Face, Hair, Brows, Lashes and Eyes in the file are drawn as that, and a face with the usual shapes (`jawOpen`, `eyeBlinkLeft`) blinks, looks at people and speaks the words it says by itself. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## The ground
@@ -324,7 +325,7 @@ for (const door of all('door')) {
 - It is a small part of JavaScript: `let`, `const`, `if`, `while`, `for`, `for … of`, `break`, `continue`, `return`, `function` (it sees only what it is given),
   lists with `push`, `pop` and `length`, `{x, y, z}`, text and `Math`. No arrow functions, classes, `switch`, `import`, `async`, or web page. What is kept from one time to the next is a count.
 - `it` is what the rule is about, `you` who plays. A kind's name in quotes means all of them where that makes sense.
-- **Does**: `light` `dark` `vanish` `runAway` (a thing or kind), `play` `say` `shake()`, `add(name, n)` `take(name, n)` `set(name, n)` for counts, `loseHeart()` `gainHeart()` `keep()` `goBack()` `backToStart()` `goTo(level)` `win()`,
+- **Does**: `light` `dark` `vanish` `runAway` (a thing or kind), `feel(who, 'glad')` (a thing, a kind or `you`, and a mood), `play` `say` `shake()`, `add(name, n)` `take(name, n)` `set(name, n)` for counts, `loseHeart()` `gainHeart()` `keep()` `goBack()` `backToStart()` `goTo(level)` `win()`,
   `put(thing, {x, y, z})` `turn(thing, degrees)` `launch(metres)` (throws you up), `hurt(thing)`, `make(kind, where)` (gives the new thing).
 - **Asks**: `count(name)` `hearts()` `isLit(thing)` `allLit(kind)` `all(kind)` `near(thing, kind, metres)` `distance(a, b)` `place(thing)` `exists(thing)` `random()` `time()` `heartsOf(thing)` `howMany(kind)`.
 - `wait(seconds)` goes on later; `wait()` in the next step, sixty in a second. A loop that goes on for long must wait in it, or it is stopped.

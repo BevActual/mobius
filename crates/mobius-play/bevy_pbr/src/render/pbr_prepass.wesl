@@ -107,7 +107,7 @@ fn fragment(
 @else
         let sampler_ = pbr_bindings::normal_map_sampler;
 @if(MESHLET_MESH_MATERIAL_PASS)
-        let Nt =
+        var Nt =
             textureSampleGrad(
                 texture,
                 sampler_,
@@ -116,13 +116,30 @@ fn fragment(
                 bias.ddy_uv,
             ).rgb;
 @if(!MESHLET_MESH_MATERIAL_PASS)
-        let Nt =
+        var Nt =
             textureSampleBias(
                 texture,
                 sampler_,
                 uv,
                 bias.mip_bias,
             ).rgb;
+        // PLAY: the lines of a face, where this is one.
+        @if(!MESHLET_MESH_MATERIAL_PASS) {
+        if (((flags >> 21u) & 3u) == 1u && (flags & pbr_types::STANDARD_MATERIAL_FLAGS_OCCLUSION_TEXTURE_BIT) != 0u) {
+            @if(BINDLESS)
+            let lines = bindless_textures_2d[material_indices[slot].occlusion_texture];
+            @else
+            let lines = pbr_bindings::occlusion_texture;
+            @if(BINDLESS)
+            let lines_sampler = bindless_samplers_filtering[material_indices[slot].occlusion_sampler];
+            @else
+            let lines_sampler = pbr_bindings::occlusion_sampler;
+            let here = textureSampleBias(lines, lines_sampler, uv, bias.mip_bias);
+            let along = textureSampleBias(lines, lines_sampler, uv + vec2(pbr_functions::LINES_STEP, 0.0), bias.mip_bias);
+            let down = textureSampleBias(lines, lines_sampler, uv + vec2(0.0, pbr_functions::LINES_STEP), bias.mip_bias);
+            Nt += vec3(pbr_functions::lines_of_a_face(mesh[in.instance_index].tag, here, along, down).xy, 0.0);
+        }
+        }
         let TBN = pbr_functions::calculate_tbn_mikktspace(normal, in.world_tangent);
 
         normal = pbr_functions::apply_normal_mapping(
