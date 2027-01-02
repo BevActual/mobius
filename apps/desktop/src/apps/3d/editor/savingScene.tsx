@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { PictureMaker, renderShape } from '../scene-render';
+import { MADE } from '../scene-made';
 import { DEFAULT_MATERIAL, PICTURED, picturesOf } from '../scene-format';
 import { solidsReady } from '../scene-solids';
 import { momentOf, recordScene, base64Of, filmSeconds } from '../scene-film';
@@ -53,7 +54,7 @@ export function savingScene(had: WithSceneKeys) {
     try {
       await solidsReady(doc);
       // The pictures on its materials first: one still on its way would be left out.
-      for (const ref of new Set(doc.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) for (let i = 0; i < 100 && !pictureOf(ref) && pictures.current.get(ref) === 'loading'; i++) await new Promise((r) => window.setTimeout(r, 50));
+      for (const ref of new Set(doc.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) for (let i = 0; i < 100 && !pictureOf(ref) && (MADE.test(ref) || pictures.current.get(ref) === 'loading'); i++) await new Promise((r) => window.setTimeout(r, 50));
       maker = new PictureMaker([PICTURE[0] * scale, PICTURE[1] * scale], samples(), geometryCache(renderShape), pictureOf);
       const said = (u: number) => setTaking((t) => (t && Math.floor(u * 100) !== Math.floor(t.done * 100) ? { ...t, done: u } : t));
       const moment = c?.camera?.shutter && saved ? momentOf(await fallen(saved), frameNo, c.id) : null;
@@ -86,7 +87,7 @@ export function savingScene(had: WithSceneKeys) {
     const got = await api.attach(path, file.name || 'Picture.png', data.slice(data.indexOf(',') + 1));
     if (isNotesFailure(got)) { setNote(got.message); return; }
     const ids = chosen;
-    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; o.material.texture = got.ref; delete o.material.surface; } });
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; if (o.material.made) { delete o.material.made; delete o.material.bumps; delete o.material.shine; o.material.metal = 0; o.material.rough = 0.6; } o.material.texture = got.ref; delete o.material.surface; } });
   };
   /**
    * A film of the animation through the scene's camera (Ctrl+F12): recorded as it plays, then kept with the scene's

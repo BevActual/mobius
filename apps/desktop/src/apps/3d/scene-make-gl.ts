@@ -95,22 +95,28 @@ void look(vec2 q, vec4 f, float hollow, float wide, inout vec3 col, inout float 
   col = mix(soil, stone, f.y); rough = mix(0.96, 0.78 + 0.12 * dust, f.y); col *= 1.0 - 0.45 * f.w;
 }`,
   rock: `
-// v: 0 broken, 1 piece size, 2 layers, 3 cracks, 4 worn smooth, 5 rough
+// v: 0 broken, 1 piece size, 2 layers, 3 cracks, 4 rough
 vec4 form(vec2 q) {
   vec2 w = bend(q, v[1] * 1.3, 3, v[1] * 0.22, 3.0); vec2 flat_ = vec2(1.0 + 1.6 * v[2], 1.0);
   float h = cloud(q, v[1] * 2.4, 3, 0.5, 10.0) * v[1] * 0.16, amp = v[1] * 0.30, s = v[1];
   for (int i = 0; i < 5; i++) { if (s < 4.0 * T / res.x) break; vec2 b = bend(w, s * 0.5, 2, s * 0.14, 15.0 + float(i) * 3.0); float a = chips(b, s * flat_, 2.3, 20.0 + float(i)), here = sat(0.55 + 0.9 * cloud(q, s * 3.0, 2, 0.5, 40.0 + float(i))); h += amp * v[0] * (i == 0 ? 1.0 : here) * (a - 0.3); amp *= 0.46; s *= 0.47; }
-  float lie = w.y * T / (v[1] * 0.28) ; float bed = 0.0;
-  if (v[2] > 0.0) { vec2 m = many(vec2(v[1] * 5.0, v[1] * 0.3)), p = bend(q, v[1] * 2.0, 3, v[1] * 0.3, 60.0) * m; float row = floor(p.y), u = p.y - row; vec4 r = rnd(vec2(0.0, row), m, 61.0); bed = r.x; float r2 = rnd(vec2(0.0, row + 1.0), m, 61.0).x; h += v[2] * v[1] * 0.24 * mix(r.x, r2, smoothstep(0.9, 1.0, u + 0.05 * cloud(q, 0.05, 4, 0.7, 62.0))); }
+  float bed = 0.5;
+  if (v[2] > 0.0) {
+    // Beds laid one on another: hard ones stand out, soft ones between them are eaten back, all a little bent.
+    vec2 b = bend(bend(q, v[1] * 2.4, 2, v[1] * 0.22, 60.0), 0.05, 4, 0.012, 64.0); float thick = v[1] * 0.42;
+    float a = noise(b, vec2(T, thick), 61.0), m = noise(b, vec2(T * 0.5, thick * 0.37), 62.0), f = noise(b, vec2(T * 0.34, thick * 0.11), 63.0);
+    float hard = smoothstep(-0.12, 0.16, a + 0.35 * m), ledge = smoothstep(-0.1, 0.12, m + 0.3 * f); bed = sat(0.5 + 0.55 * a + 0.4 * m + 0.25 * f);
+    h += v[2] * v[1] * (0.13 * hard + 0.055 * ledge + 0.016 * f) * (0.75 + 0.35 * cloud(q, v[1] * 0.8, 3, 0.5, 66.0));
+  }
   vec4 k = cells(bend(w, v[1] * 0.3, 4, v[1] * 0.2, 70.0), v[1] * 1.9, 1.0, 71.0); float open = 0.0008 + 0.0045 * v[1] * 3.0 * k.z * v[3], crack = v[3] > 0.0 ? (1.0 - smoothstep(open * 0.4, open * 2.2, k.x)) * smoothstep(0.1, 0.45, v[3] * 0.7 + cloud(q, v[1] * 1.5, 2, 0.5, 75.0)) : 0.0;
   h -= crack * v[1] * 0.1;
-  h += (cloud(q, 0.03, 5, 0.62, 80.0) * 0.0032 + cloud(q, 0.004, 2, 0.8, 90.0) * 0.0006) * (0.25 + 1.3 * v[5]);
-  float pit = cells(q, 0.014, 1.0, 95.0).y; h -= (1.0 - smoothstep(0.001, 0.0035, pit)) * 0.0018 * v[5];
+  h += (cloud(q, 0.03, 5, 0.62, 80.0) * 0.0032 + cloud(q, 0.004, 2, 0.8, 90.0) * 0.0006) * (0.25 + 1.3 * v[4]);
+  float pit = cells(q, 0.014, 1.0, 95.0).y; h -= (1.0 - smoothstep(0.001, 0.0035, pit)) * 0.0018 * v[4];
   return vec4(h, bed, k.w, crack);
 }
 void look(vec2 q, vec4 f, float hollow, float wide, inout vec3 col, inout float rough, inout float metal, inout float h) {
   float big = cloud(bend(q, 0.3, 3, 0.1, 99.0), 0.55, 5, 0.55, 300.0), mid = cloud(q, 0.05, 5, 0.65, 310.0), grain = cloud(q, 0.004, 2, 0.8, 320.0);
-  col = mix(c[0], c[1], sat(0.5 + big * 0.95 + mid * 0.4 + (f.y - 0.5) * v[2] * 0.9)); col = mix(col, c[2], sat(wide * 26.0 / max(0.15, v[1] * 4.0) * 0.8 + mid * 0.5 - 0.1) * 0.55);
+  col = mix(c[0], c[1], sat(0.5 + big * 0.95 + mid * 0.4 + (f.y - 0.5) * v[2] * 1.5)); col = mix(col, c[2], sat(wide * 26.0 / max(0.15, v[1] * 4.0) * 0.8 + mid * 0.5 - 0.1) * 0.55);
   float vein = ridge(bend(q, 0.1, 3, 0.05, 340.0), 0.35, 2, 0.5, 341.0); col = mix(col, c[3], smoothstep(0.9, 0.985, vein) * 0.55 * smoothstep(0.0, 0.4, big + 0.1));
   col *= 1.0 + mid * 0.22 + grain * 0.17; col *= 1.0 - sat(-hollow * 130.0) * 0.38; col = mix(col, col * 1.22 + 0.02, sat(hollow * 120.0) * 0.5); col *= 1.0 - 0.5 * f.w; rough = 0.82 + 0.1 * mid;
 }`,
@@ -232,41 +238,42 @@ void look(vec2 q, vec4 f, float hollow, float wide, inout vec3 col, inout float 
 }`,
 };
 
-/** What can lie over a material. Each takes how much of it there is, its size and its color. */
-const OVER = `
-uniform int lk[6]; uniform vec4 la[6]; uniform vec3 lc[6]; uniform sampler2D A, B, C;
-void over(int kind, vec4 a, vec3 tint, float salt, vec2 q, float hollow, float wide, inout vec3 col, inout float rough, inout float metal, inout float h) {
-  float much = a.x, size = a.y, deep = a.z, fine = cloud(q, 0.02, 5, 0.7, salt + 5.0), spread = cloud(bend(q, size, 3, size * 0.4, salt), size, 5, 0.55, salt + 10.0), low = sat(0.5 - hollow / max(deep * 0.25, 1e-5)), lowWide = sat(0.5 - wide / max(deep, 1e-5));
-  if (kind == 1) { float m = smoothstep(0.0, 0.35, much * 1.5 - 0.75 + (low * 0.6 + lowWide * 0.4 - 0.5) * 1.3 + spread * 0.45 + fine * 0.2); col = mix(col, tint * (0.9 + 0.25 * fine), m * 0.92); rough = mix(rough, 0.96, m); metal *= 1.0 - m; h += m * low * deep * 0.1; }
-  if (kind == 2) { float m = smoothstep(0.0, 0.16, much * 1.7 - 0.95 + lowWide * 0.35 + low * 0.25 + spread * 0.8 + fine * 0.22), tuft = 1.0 - sat(cells(bend(q, 0.006, 2, 0.002, salt + 20.0), 0.0055, 1.0, salt + 21.0).y / 0.0042), lump = cloud(q, 0.03, 4, 0.6, salt + 30.0), blade = cloud(q, 0.003, 2, 0.8, salt + 35.0); h += m * (0.0025 + 0.0032 * tuft + 0.004 * sat(lump + 0.4) + blade * 0.0011); col = mix(col, mix(tint * vec3(0.42, 0.5, 0.38), tint * vec3(1.18, 1.12, 0.9), sat(0.12 + tuft * 0.75 + lump * 0.45 + blade * 0.35)) * (1.0 + spread * 0.25), m); rough = mix(rough, 0.97, m); metal *= 1.0 - m; }
-  if (kind == 3) { float soak = smoothstep(-0.15, 0.3, much * 1.6 - 0.8 + lowWide * 0.7 - 0.2 + spread * 0.5), pool = smoothstep(0.0, 0.05, much * 1.5 - 1.05 + lowWide * 0.9 - 0.25 + spread * 0.3); col = mix(col, pow(max(col, 0.0), vec3(1.35)) * 0.78, soak * (1.0 - metal)); rough = mix(rough, mix(0.38, 0.22, much), soak * 0.85); col = mix(col, mix(col * 0.82, tint, 0.12), pool); rough = mix(rough, 0.03, pool); h = mix(h, h - hollow - wide * 0.0, pool * 0.0); h = mix(h, -1e3, 0.0); h = mix(h, texture(B, uv).g, pool); }
-  if (kind == 4) { float m = smoothstep(0.15, 0.6, much * 1.1 + hollow / max(deep * 0.12, 1e-5) * 0.7 - 0.55 + spread * 0.4 + fine * 0.25); col = mix(col, mix(col * 1.35 + 0.05, tint, 0.6), m * 0.8); rough = mix(rough, rough * 0.8, m); }
-  if (kind == 5) { float m = smoothstep(0.0, 0.3, much * 1.5 - 0.95 + sat(0.5 + hollow / max(deep * 0.4, 1e-5)) * 0.3 + sat(0.5 + wide / max(deep, 1e-5)) * 0.5 + spread * 0.5 + fine * 0.1); col = mix(col, tint * (1.0 + 0.05 * fine), m); rough = mix(rough, 0.8, m); metal *= 1.0 - m; h = mix(h, mix(h, texture(B, uv).g, 0.75) + 0.004 * m, m); }
-  if (kind == 6) { // Fallen leaves, one on another.
+/** What can lie over a material, a pass each: how much of it there is (a.x), how large (a.y) and how thick (a.z), and its color. `hollow` and `wide` say how far a place stands over what is near it, and over what is about it. */
+const OVER: Record<string, string> = {
+  dirt: `{ float m = smoothstep(0.0, 0.35, much * 1.5 - 0.75 + (low * 0.6 + lowWide * 0.4 - 0.5) * 1.3 + spread * 0.45 + fine * 0.2); col = mix(col, tint * (0.9 + 0.25 * fine), m * 0.92); rough = mix(rough, 0.96, m); metal *= 1.0 - m; h += m * low * deep * 0.1; }`,
+  moss: `{ float m = smoothstep(0.0, 0.16, much * 1.7 - 0.95 + lowWide * 0.35 + low * 0.25 + spread * 0.8 + fine * 0.22), tuft = 1.0 - sat(cells(bend(q, 0.006, 2, 0.002, salt + 20.0), 0.0055, 1.0, salt + 21.0).y / 0.0042), lump = cloud(q, 0.03, 4, 0.6, salt + 30.0), blade = cloud(q, 0.003, 2, 0.8, salt + 35.0); h += m * (0.0025 + 0.0032 * tuft + 0.004 * sat(lump + 0.4) + blade * 0.0011); col = mix(col, mix(tint * vec3(0.42, 0.5, 0.38), tint * vec3(1.18, 1.12, 0.9), sat(0.12 + tuft * 0.75 + lump * 0.45 + blade * 0.35)) * (1.0 + spread * 0.25), m); rough = mix(rough, 0.97, m); metal *= 1.0 - m; }`,
+  wet: `{ float soak = smoothstep(-0.15, 0.3, much * 1.6 - 0.8 + lowWide * 0.7 - 0.2 + spread * 0.5), pool = smoothstep(0.0, 0.05, much * 1.5 - 1.05 + lowWide * 0.9 - 0.25 + spread * 0.3); col = mix(col, pow(max(col, 0.0), vec3(1.35)) * 0.78, soak * (1.0 - metal)); rough = mix(rough, mix(0.38, 0.22, much), soak * 0.85); col = mix(col, mix(col * 0.82, tint, 0.12), pool); rough = mix(rough, 0.03, pool); h = mix(h, ground, pool); }`,
+  edges: `{ float m = smoothstep(0.15, 0.6, much * 1.1 + hollow / max(deep * 0.12, 1e-5) * 0.7 - 0.55 + spread * 0.4 + fine * 0.25); col = mix(col, mix(col * 1.35 + 0.05, tint, 0.6), m * 0.8); rough = mix(rough, rough * 0.8, m); }`,
+  snow: `{ float m = smoothstep(0.0, 0.3, much * 1.5 - 0.95 + sat(0.5 + hollow / max(deep * 0.4, 1e-5)) * 0.3 + sat(0.5 + wide / max(deep, 1e-5)) * 0.5 + spread * 0.5 + fine * 0.1); col = mix(col, tint * (1.0 + 0.05 * fine), m); rough = mix(rough, 0.8, m); metal *= 1.0 - m; h = mix(h, mix(h, ground, 0.75) + 0.004 * m, m); }`,
+  leaves: `{ // Fallen leaves, one on another.
     for (int i = 0; i < 7; i++) { vec2 n = many(size * (1.0 - 0.08 * float(i))), p = q * n, c0 = floor(p), g = p - c0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); vec4 r = rnd(c0 + o, n, salt + 50.0 + float(i) * 3.0), e = rnd(c0 + o, n, salt + 51.0 + float(i) * 3.0); if (r.w > much * (0.7 + 0.8 * spread)) continue; vec2 d = g - o - 0.5 - (r.xy - 0.5) * 0.8; float t = r.z * 6.2831853, big = 0.34 + 0.2 * e.x; d = mat2(cos(t), sin(t), -sin(t), cos(t)) * d / big; d.y += 0.25 * (e.y - 0.5) * d.x * d.x; float u = d.x * 0.5 + 0.5; if (u < -0.25 || u > 1.0) continue;
       float wide_ = u > 0.0 ? 0.62 * pow(u, 0.55) * pow(1.0 - u, 0.8) * (1.0 + 0.035 * sin(u * 60.0 + e.w * 9.0) * e.y) : 0.012, in_ = wide_ - abs(d.y); if (u < 0.0 && abs(d.y) > 0.02) continue; if (in_ < 0.0 && u >= 0.0) continue; float rib = 1.0 - smoothstep(0.0, 0.028, abs(d.y)), vein = 1.0 - smoothstep(0.0, 0.2, abs(fract((u * 0.9 - abs(d.y) * 0.75) * 9.0) - 0.5)); float curl = (e.z - 0.3) * 0.5;
-      float base_ = texture(B, uv).g, up = base_ + size * big * (0.035 + 0.02 * float(i) + curl * d.y * d.y + 0.05 * (e.y - 0.3) * d.x * d.x + 0.012 * rib + 0.006 * vein); if (up < h - 0.25 * deep) continue; h = max(h, up); vec3 leaf = mix(tint, tint * mix(vec3(0.42, 0.38, 0.4), vec3(1.15, 1.15, 0.7), e.w), 0.9); float rot = cloud(q, 0.012, 4, 0.7, salt + 70.0); leaf *= 0.82 + 0.35 * e.x + 0.3 * rot; leaf = mix(leaf, leaf * 1.4 + 0.03, max(rib, vein * 0.35) * 0.55); leaf *= 0.7 + 0.3 * smoothstep(0.0, 0.05, in_); col = leaf; rough = 0.62 + 0.15 * rot; metal = 0.0; } }
-  }
-}
-`;
+      float base_ = ground, up = base_ + size * big * (0.035 + 0.02 * float(i) + curl * d.y * d.y + 0.05 * (e.y - 0.3) * d.x * d.x + 0.012 * rib + 0.006 * vein); if (up < h - 0.25 * deep) continue; h = max(h, up); vec3 leaf = mix(tint, tint * mix(vec3(0.42, 0.38, 0.4), vec3(1.15, 1.15, 0.7), e.w), 0.9); float rot = cloud(q, 0.012, 4, 0.7, salt + 70.0); leaf *= 0.82 + 0.35 * e.x + 0.3 * rot; leaf = mix(leaf, leaf * 1.4 + 0.03, max(rib, vein * 0.35) * 0.55); leaf *= 0.7 + 0.3 * smoothstep(0.0, 0.05, in_); col = leaf; rough = 0.62 + 0.15 * rot; metal = 0.0; } }
+  }`,
+};
 export const FORM = (rule: string) => `${COMMON}${RULES[rule]}\nout vec4 o; void main() { o = form(uv); }`;
 /** Blurred along one way: the height, near about (x) and wide about (y). */
 export const BLUR = `#version 300 es
 precision highp float; uniform sampler2D A; uniform vec2 way, by; uniform int first; in vec2 uv; out vec4 o;
-void main() { vec4 s = vec4(0); float t = 0.0; for (int i = -12; i <= 12; i++) { float k = float(i) / 12.0, w = exp(-k * k * 3.0); vec4 a = texture(A, uv + way * by.x * k), b = texture(A, uv + way * by.y * k); s.x += w * a.x; s.y += w * (first == 1 ? b.x : b.y); t += w; } o = vec4(s.xy / t, 0, 1); }`;
-export const FINISH = (rule: string) => `${COMMON}${RULES[rule]}${OVER}
-layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1;
+void main() { vec4 s = vec4(0); float t = 0.0; for (int i = -12; i <= 12; i++) { float k = float(i) / 12.0, w = exp(-k * k * 3.0); vec4 a = textureLod(A, uv + way * by.x * k, 0.0), b = textureLod(A, uv + way * by.y * k, 0.0); s.x += w * a.x; s.y += w * (first == 1 ? b.x : b.y); t += w; } o = vec4(s.xy / t, 0, 1); }`;
+const TWO = `layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; uniform sampler2D A, B, C, D;
+void done(vec3 col, float h, float rough, float metal) { o0 = vec4(clamp(col, 0.0, 1.0), 1); o1 = vec4(h, clamp(rough, 0.02, 1.0), clamp(metal, 0.0, 1.0), 1); }`;
+export const FINISH = (rule: string) => `${COMMON}${RULES[rule]}${TWO}
+void main() { vec4 f = textureLod(A, uv, 0.0); vec2 b = textureLod(B, uv, 0.0).xy; vec3 col = vec3(0.5); float rough = 0.8, metal = 0.0, h = f.x; look(uv, f, f.x - b.x, b.x - b.y, col, rough, metal, h); done(col, h, rough, metal); }`;
+/** One thing laid over what is there: C its colors, D its height and finish, B the height blurred. */
+export const LAID = (kind: string) => `${COMMON}${TWO} uniform vec4 a; uniform vec3 tint; uniform float salt;
 void main() {
-  vec4 f = texture(A, uv); vec2 b = texture(B, uv).xy; vec3 col = vec3(0.5); float rough = 0.8, metal = 0.0, h = f.x; look(uv, f, f.x - b.x, b.x - b.y, col, rough, metal, h);
-  for (int i = 0; i < 6; i++) if (lk[i] > 0) over(lk[i], la[i], lc[i], 700.0 + float(i) * 100.0, uv, h - b.x, b.x - b.y, col, rough, metal, h);
-  o0 = vec4(clamp(col, 0.0, 1.0), 1); o1 = vec4(h, clamp(rough, 0.02, 1.0), clamp(metal, 0.0, 1.0), 1);
+  vec3 col = textureLod(C, uv, 0.0).rgb, d = textureLod(D, uv, 0.0).xyz; vec2 b = textureLod(B, uv, 0.0).xy, q = uv; float h = d.x, rough = d.y, metal = d.z, hollow = h - b.x, wide = b.x - b.y, ground = b.y;
+  float much = a.x, size = a.y, deep = a.z, fine = cloud(q, 0.02, 5, 0.7, salt + 5.0), spread = cloud(bend(q, size, 3, size * 0.4, salt), size, 5, 0.55, salt + 10.0), low = sat(0.5 - hollow / max(deep * 0.25, 1e-5)), lowWide = sat(0.5 - wide / max(deep, 1e-5));
+  ${OVER[kind]}
+  done(col, h, rough, metal);
 }`;
 export const RELIEF = `#version 300 es
 precision highp float; uniform sampler2D A, C; uniform float T, felt; uniform vec2 res; in vec2 uv; layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2;
-float at(vec2 d) { return texture(A, uv + d).x; }
+float at(vec2 d) { return textureLod(A, uv + d, 0.0).x; }
 void main() {
   vec2 e = 1.0 / res; float m = T / res.x; vec2 g = vec2(at(vec2(e.x, 0)) - at(vec2(-e.x, 0)), at(vec2(0, e.y)) - at(vec2(0, -e.y))) * 0.5 + 0.25 * vec2(at(e) - at(-e) + at(vec2(e.x, -e.y)) - at(vec2(-e.x, e.y)), at(e) - at(-e) - at(vec2(e.x, -e.y)) + at(vec2(-e.x, e.y))); g *= 0.5 * felt / m;
-  vec3 n = normalize(vec3(-g, 1)), a = texture(A, uv).xyz; float open = 0.0, turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 n = normalize(vec3(-g, 1)), a = textureLod(A, uv, 0.0).xyz; float open = 0.0, turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   for (int i = 0; i < 12; i++) { float an = (float(i) + turn) * 0.5235988, rise = 0.0; for (int k = 1; k <= 8; k++) { float r = 0.045 * pow(float(k) / 8.0, 2.0) + 1.0 / res.x; rise = max(rise, (at(vec2(cos(an), sin(an)) * r) - a.x) * felt / (r * T)); } open += 1.0 - rise / sqrt(1.0 + rise * rise); }
-  o0 = vec4(texture(C, uv).rgb, 1); o1 = vec4(n * 0.5 + 0.5, 1); o2 = vec4(clamp(pow(open / 12.0, 1.1), 0.0, 1.0), a.yz, 1);
+  o0 = vec4(textureLod(C, uv, 0.0).rgb, 1); o1 = vec4(n * 0.5 + 0.5, 1); o2 = vec4(clamp(pow(open / 12.0, 1.1), 0.0, 1.0), a.yz, 1);
 }`;

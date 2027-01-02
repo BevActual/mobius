@@ -282,7 +282,9 @@ export function geometryKey(o: SceneObject): string {
   // A join, a cut or letters are worked out in its own time: until its answer is in, what was drawn is asked for again.
   const solid = comesLater(o) ? `|${o.id}|${solidsVersion()}` : '';
   const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}${o.modifiers.some((m) => m.on !== false && IN_METRES.has(m.type)) ? o.scale.join() : ''}` : '';
-  return plainKey(o) + mods + solid;
+  // A made material lies on it at its real size.
+  const laid = o.material?.made ? `|laid ${o.material.made.metres} ${o.scale.join()}` : '';
+  return plainKey(o) + mods + solid + laid;
 }
 function plainKey(o: SceneObject): string {
   if (o.kind === 'mesh' && o.mesh) {

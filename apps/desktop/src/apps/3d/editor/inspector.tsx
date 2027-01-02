@@ -2,6 +2,7 @@
 import { useState, type ReactNode, type CSSProperties, useRef, useEffect } from 'react';
 import { AllSettings, Slider, Button, Switch, Segmented, Select, Menu } from '../../../ui';
 import { SCENE_MATERIALS, isMaterial, materialName, sizeOf, sized } from '../scene-materials';
+import { ballOf, startOf } from '../MaterialMaker';
 import { type Vec3, type SceneObject, DEFAULT_MATERIAL, KIND_NAMES, type LightKind, lightSize, type Letters, MAX_LETTERS, LETTER_STYLES, type LetterStyle, type ModifierType, newModifier, IN_METRES, type Modifier, MAX_MODIFIERS, MODIFIER_NAMES, MAX_SUBDIVIDE, type SolidOp, SOLID_NAMES, type SceneDoc, type SkyKind } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';
 import { letterProblem } from '../scene-letters';
@@ -53,12 +54,13 @@ const allOpen = () => { try { return localStorage.getItem(ALL) === '1'; } catch 
 export const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls, light = null }: {
+export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls, onMaker, light = null }: {
   /** The scene's light, where the settings are a card beside what is chosen (docs/design/apps-and-the-desk.md): the card has the name, the finish and the light, and the rest once All settings is pressed. */ light?: Light | null;
   /** What it does when the scene plays, while animating. */ falls: ReactNode; /** How large one is along its own x, y and z. */ sidesOf: (o: SceneObject) => Vec3;
   /** Every part of one group is chosen: its name, and how to let its parts go. */ group: { name: string; names: string[]; rename: (name: string) => void; ungroup: () => void } | null;
   /** A part of a join or a cut back as a shape of its own. */ onTakeOut: (mod: number, part: number) => void; /** Why its joins and cuts cannot be done. */ problem: string | null;
   /** The point chosen of a line. */ linePoint: number | null;
+  /** Opens the material maker. */ onMaker?: (() => void) | undefined;
   o: SceneObject; count: number; size: string | null; isCamera: boolean; animate: boolean; edit: (fn: (o: SceneObject) => void, drag?: string) => void; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
   frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void; /** The object chosen beside a camera, and how far in front of it it is. */ focus: { name: string; far: number } | null;
 }) {
@@ -86,35 +88,36 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
       {o.material && (
         <div className="scene-group" role="group" aria-label="Material">
           <strong>Material</strong>
+          {onMaker && <div className="scene-made">{mat.made ? <><i style={ballOf(startOf(mat.made))} aria-hidden="true" /><span>{materialName(mat)}</span></> : <span>Brick, rock, cloth…</span>}<Button kind="quiet" onClick={onMaker}>{mat.made ? 'Change it…' : 'Make a material…'}</Button></div>}
           <div className="scene-swatches">
             {SCENE_MATERIALS.map((m) => (
               <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} data-glass={m.glass ? true : undefined} style={{ '--ball': m.colour } as CSSProperties}
-                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; delete x.material.surface; delete x.material.soft; } })} />
+                onClick={() => edit((x) => { if (x.material?.made) x.material = { ...DEFAULT_MATERIAL }; if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; delete x.material.surface; delete x.material.soft; } })} />
             ))}
           </div>
           <div className="scene-more" {...full}><SurfaceBalls now={mat.surface?.kind} onPick={(kind) => edit((x) => {
             if (!x.material) return;
             x.material = withSurface(x.material, kind, sidesOf(x));
           })} />
-          <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label></div>
+          {!mat.made && <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>}</div>
           {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
           <div className="scene-line" {...full}><span>Picture</span>
-            {mat.texture ? <span className="scene-picture">
+            {mat.texture && !mat.made ? <span className="scene-picture">
               <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>
               <Button kind="quiet" onClick={onPicture}>Change…</Button>
               <Button kind="quiet" onClick={() => edit((x) => { if (x.material) delete x.material.texture; })}>Remove picture</Button>
             </span> : <Button kind="quiet" onClick={onPicture} title="A picture over its surface, tinted by its color">Add a picture…</Button>}
           </div>
-          {mat.texture && !mat.surface && finish('Relief', mat.relief ?? 0, 1, (m, v) => { if (v > 0) m.relief = v; else delete m.relief; })}
+          {mat.texture && !mat.surface && !mat.made && finish('Relief', mat.relief ?? 0, 1, (m, v) => { if (v > 0) m.relief = v; else delete m.relief; })}
         </div>
       )}
       {o.material && (
         <div className="scene-group" role="group" aria-label="Finish">
           <strong>Finish</strong>
-          {finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
-          {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}
-          <div className="scene-more" {...full}>{finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
-          {finish('Soft', mat.soft ?? 0, 1, (m, v) => { if (v > 0) m.soft = v; else delete m.soft; })}
+          {!mat.made && <>{finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
+          {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}</>}
+          <div className="scene-more" {...full}>{!mat.made && <>{finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
+          {finish('Soft', mat.soft ?? 0, 1, (m, v) => { if (v > 0) m.soft = v; else delete m.soft; })}</>}
           {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
           {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} /></div>
