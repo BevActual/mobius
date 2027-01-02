@@ -34,8 +34,9 @@ pub fn engine_file(name: &str) -> Option<(Vec<u8>, &'static str)> {
         "play.js" | "mobius-play.js" => "text/javascript",
         // Unpacked by the page itself, so that a shared page can do the same.
         "mobius-play.wasm.gz" => "application/gzip",
-        // A surface something is made of, as `surfaces/<name>/colour.jpg`, or a sky, and the lists of them.
+        // A surface something is made of, as `surfaces/<name>/colour.jpg`, or a sky, and the lists of them; and the ways people move.
         "surfaces/surfaces.json" | "skies/skies.json" => "application/json",
+        _ if name.strip_prefix("ways/").and_then(|f| f.strip_suffix(".way")).is_some_and(|id| play_world::ways::named(id).is_some()) => "application/octet-stream",
         _ if surface_file(name) => "image/jpeg",
         _ => return None,
     };

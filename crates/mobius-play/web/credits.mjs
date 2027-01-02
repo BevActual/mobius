@@ -33,6 +33,8 @@ export function credits(root) {
     crates.map((p) => `${p.name} ${p.version}: ${p.license}`).join('\n'),
     ...(without.length ? [`These carry no licence text of their own; each is offered under the licence named:\n${without.join('\n')}`] : []),
     ...[...words].map(([text, names]) => `${names.join(', ')}\n\n${text}`),
+    // Its licence asks that it is named, in every game it is used in too.
+    'How people walk and run comes from the 100STYLE dataset by Ian Mason (https://www.ianxmason.com/100style/), cut into pieces and laid on other bones, under Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).',
     `The letters are Inter\n\n${font}`,
   ].join(`\n\n${line}\n\n`) + '\n';
 }

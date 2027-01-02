@@ -42,10 +42,12 @@ pub struct Bones {
     once: [f32; 3],
     /// Where whoever it looks at has their face.
     pub sees: Option<Vec3>,
+    /// How much of how it walks is by its `way` (gait.rs), which leans by itself.
+    pub walks: f32,
 }
 
 /// A bone's name without what stands before it in other apps, and which side it is on.
-fn plain(name: &str) -> (String, Option<usize>) {
+pub fn plain(name: &str) -> (String, Option<usize>) {
     let n = name.rsplit([':', '|']).next().unwrap_or(name);
     let n = n.trim_start_matches("mixamorig").to_lowercase();
     let side = if n.contains("left") || n.ends_with("_l") || n.ends_with(".l") || n.ends_with("-l") { Some(0) } else if n.contains("right") || n.ends_with("_r") || n.ends_with(".r") || n.ends_with("-r") { Some(1) } else { None };
@@ -64,7 +66,7 @@ impl Bones {
         let found = Bones {
             whose, hips: find(None, &["hips", "pelvis", "hip"]), arms: [arm(0), arm(1)], back: find(None, &["spine", "spine01", "spine1", "chest", "torso", "abdomen"]), head: find(None, &["head", "neck"]),
             arm: find(Some(1), &["arm", "upperarm", "uparm", "armupper"]), legs: [leg(0), leg(1)], had: Vec::new(),
-            facing: 0.0, speed: 0.0, height: 0.0, new: true, lean: 0.0, pitch: 0.0, behind: 0.0, hips_down: 0.0, feet: [0.0; 2], looks: [0.0; 2], once: [f32::INFINITY; 3], sees: None,
+            facing: 0.0, speed: 0.0, height: 0.0, new: true, lean: 0.0, pitch: 0.0, behind: 0.0, hips_down: 0.0, feet: [0.0; 2], looks: [0.0; 2], once: [f32::INFINITY; 3], sees: None, walks: 0.0,
         };
         (found.head.is_some() || found.legs.iter().any(Option::is_some)).then_some(found)
     }
@@ -76,7 +78,7 @@ impl Bones {
 }
 
 /// Where the knee goes, when a leg from `from` with its knee and foot as they are has its foot put at `to`.
-fn knee(from: Vec3, knee: Vec3, foot: Vec3, to: Vec3, ahead: Vec3) -> (Vec3, Vec3) {
+pub fn knee(from: Vec3, knee: Vec3, foot: Vec3, to: Vec3, ahead: Vec3) -> (Vec3, Vec3) {
     let (upper, lower) = (from.distance(knee), knee.distance(foot));
     let far = from.distance(to).clamp((upper - lower).abs() + 1e-4, upper + lower - 1e-4);
     let way = (to - from).normalize_or(Vec3::NEG_Y);
@@ -133,7 +135,7 @@ pub fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), playing: Res<
         let quicker = (speed - b.speed) / dt.max(1e-3);
         let step = root.translation.y - b.height;
         (b.facing, b.speed, b.height) = (facing, speed, root.translation.y);
-        let (lean, pitch) = if still || !grounded { (0.0, 0.0) } else { ((turned * speed * 0.016).clamp(-0.19, 0.19), (quicker * 0.007).clamp(-0.08, 0.11)) };
+        let (lean, pitch) = if still || !grounded || b.walks > 0.5 { (0.0, 0.0) } else { ((turned * speed * 0.016).clamp(-0.19, 0.19), (quicker * 0.007).clamp(-0.08, 0.11)) };
         b.lean += (lean - b.lean) * ease(9.0);
         b.pitch += (pitch - b.pitch) * ease(9.0);
 

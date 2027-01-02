@@ -34,7 +34,7 @@ fs.writeFileSync(path.join(out, 'mobius-play.wasm.gz'), gzipSync(fs.readFileSync
 fs.rmSync(program);
 fs.writeFileSync(path.join(out, 'licences.txt'), credits(root));
 for (const file of ['play.html', 'play.js']) fs.copyFileSync(path.join(here, file), path.join(out, file));
-// What things can be made of, and the photographed skies, each read when a game first uses it.
-const beside = ['surfaces', 'skies'];
+// What things can be made of, the photographed skies and the ways people move, each read when a game first uses it.
+const beside = ['surfaces', 'skies', 'ways'];
 for (const folder of beside) fs.cpSync(path.join(root, folder), path.join(out, folder), { recursive: true });
 for (const file of fs.readdirSync(out).filter((f) => !beside.includes(f))) console.log(`${file}  ${(fs.statSync(path.join(out, file)).size / 1e6).toFixed(2)} MB`);

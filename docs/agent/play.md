@@ -216,6 +216,9 @@ falls more than about five times is too hard.
 - **People who should look real** are written, not modelled: `"look":{"person":{"sex":0,"age":34,"height":1.68,"real":{"faces":[{"face":14,"share":1}],"skin":0.3},"hair":{"style":"strands","colour":"#2a1a12","strands":{"long":0.24}},"wear":["tee","trousers","trainers"]}}`.
   What a `person` can have is in 3D's guide: read skills.read app:scene, **People**. Play makes the model with its moves, and fills in `model`, `moves` and `body.solid`: leave those out for someone new, and when changing
   someone change only what is in `person`. Who they are in the game (`mind`, what they say) is written as for anyone. About 15 MB each, so a handful of real ones in a level; many in a crowd are simpler kinds.
+- `"way":"relaxed"` in a person's `look` is how they stand, walk and run, as real people were filmed doing it: `relaxed`, `hurried`, `proud`, `swagger`, `joyful`, `angry`, `downcast`, `old`, `heavy`, `stiff`, `limping`, `unsteady`, `careful`,
+  `crouching`, `tiptoe`, `hands-in-pockets`, `on-the-phone`, `marching`, `robot` or `zombie`. Give everyone the one that is like them. It needs a model with legs, and only people in Play or 3D are sure to have them.
+- In a game that should look real, `"moves":{"speed":4.2,"quick":10}`: one gets to one's speed as a person does. Without `quick` one is there at once, which is better for jumping from place to place.
 - A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
   how many metres a second each goes. Keep them as they are. Standing, walking and running
   flow into each other, and a move named for it is done when you jump, fall, throw, swing, dash, block, win or are hurt; where a name does not say what

@@ -27,11 +27,11 @@ export async function makePerson(given: unknown, name: string): Promise<MadePers
   if (!person) throw new Error(`${name} is not written as a person.`);
   const doc = parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name, person }] }));
   const made = modelKind({ kinds: new Map() } as unknown as Game, name, await sceneGlb('', doc, name, undefined, { moves: BRINGS }), []), kind = JSON.parse(made.patch[`kinds/${made.kind}.json`]!) as Kind, file = fileOf(given);
-  return { file, bytes: made.bytes, look: { ...kind.look, person: given as Person, model: file }, body: kind.body!, reach: made.reach };
+  return { file, bytes: made.bytes, look: { way: 'relaxed', ...kind.look, person: given as Person, model: file }, body: kind.body!, reach: made.reach };
 }
 /** A kind is someone now; what else it is stays. */
 export const isNow = (texts: Texts, kind: string, made: MadePerson): Patch => changeKind(texts, kind, (k) => {
   const { does: _, ...was } = k.look ?? {};
-  k.look = { ...was, ...made.look };
+  k.look = { ...was, ...made.look, ...(was.way ? { way: was.way } : null) };
   k.body = { as: 'stays', ...k.body, solid: made.body.solid };
 });

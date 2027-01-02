@@ -425,7 +425,7 @@ test('a person is made in the game, and made someone else later', async () => {
   await start([callsTool('files-write', { path: 'play/Games/Open ground files/kinds/ada.json', content: JSON.stringify({ version: 1, name: 'Ada', look: { person: { sex: 0, age: 34, wear: ['tee', 'trousers'] } } }) }), says(['Ada is in the game.'])]);
   await shell().getByRole('button', { name: /^Open ground/ }).click();
   await mode('Build').click();
-  const files = path.join(folder(), 'Open ground files'), look = () => { try { return (JSON.parse(fs.readFileSync(path.join(files, 'kinds/person.json'), 'utf8')) as { look: { model: string; person: { age: number }; moves: Record<string, number> } }).look; } catch { return null; } };
+  const files = path.join(folder(), 'Open ground files'), look = () => { try { return (JSON.parse(fs.readFileSync(path.join(files, 'kinds/person.json'), 'utf8')) as { look: { model: string; person: { age: number }; way?: string; moves: Record<string, number> } }).look; } catch { return null; } };
   await shell().getByRole('button', { name: 'Something new' }).click();
   const ready = shell().getByRole('group', { name: 'Ready to put in' });
   await ready.getByRole('radio', { name: 'People' }).click();
@@ -450,6 +450,14 @@ test('a person is made in the game, and made someone else later', async () => {
   // Who they were is still there to go back to.
   await shell().keyboard.press('Control+z');
   await expect.poll(() => look()?.model).toBe(first);
+  // They walk as people do from the start, and as one says from then on.
+  expect(look()).toMatchObject({ way: 'relaxed' });
+  await inspector().getByRole('radio', { name: 'Looks' }).click();
+  const ways = inspector().getByRole('group', { name: 'Way of moving' });
+  await expect(ways.getByRole('radio', { name: 'Relaxed' })).toBeChecked();
+  await ways.getByRole('radio', { name: 'Proud' }).check({ force: true });
+  await expect.poll(() => look()).toMatchObject({ way: 'proud' });
+  await shot('play-24-way.png');
   // Mobius writes only who someone is, and their model is made.
   const box = shell().getByRole('textbox', { name: 'Message Mobius' });
   await box.fill('Put Ada in the game');

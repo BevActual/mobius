@@ -4,6 +4,7 @@ import { Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, TextFi
 import { canDrive } from './play-drive';
 import { KEYS, canOf } from './play-fight';
 import { surfaceOf } from './play-surfaces';
+import { WEIGHTS, weightOf } from './play-ways';
 import { keyName, AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, doWords, howMany, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 import { makerOf, partsIn } from './play-makers';
 
@@ -74,7 +75,8 @@ export function GamePanel({ game: g, part, onPart, can, light, lens, feels, car,
       {part === 'you' && <>
         <Select label="Who you play" value={f.play} choices={[...bodies.map((k) => ({ value: k, label: nameOf(g, k) })), ...(cars ? [] : [{ value: '+', label: 'A car' }])]} onChange={(v) => onPlayAs(v === '+' ? null : v)} />
         {drives ? car : <><Amount label="Speed" value={f.moves?.speed ?? 4.2} min={1} max={12} step={0.1} format={(v) => `${rounded(v, 10)} m/s`} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, speed: rounded(v, 10) }; })} />
-          <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} /></>}
+          <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} />
+          <Select label="Gets going" value={String(weightOf(f))} choices={WEIGHTS.map((w) => ({ value: String(w.quick), label: w.name }))} onChange={(v) => onChange((n) => { n.moves = { ...n.moves, quick: Number(v) }; if (v === '38') delete n.moves.quick; })} /></>}
         {can}
       </>}
       {part === 'seen' && <>

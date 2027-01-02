@@ -94,10 +94,10 @@ const playBundle = path.join(root, 'target', 'play-bundle');
 
 const filesIn = (folder, to = '') =>
   fs.readdirSync(folder, { withFileTypes: true }).filter((one) => one.isFile()).map(({ name }) => ({ from: path.join(folder, name), to: `${to}${name}` }));
-/** What things can be made of, and the skies. */
+/** What things can be made of, the skies, and the ways people move. */
 const surfaceFiles = () => {
   const from = path.join(playBundle, 'surfaces');
-  return [...filesIn(path.join(playBundle, 'skies'), 'play/skies/'), ...filesIn(from, 'play/surfaces/'), ...fs.readdirSync(from, { withFileTypes: true }).filter((one) => one.isDirectory()).flatMap(({ name }) => filesIn(path.join(from, name), `play/surfaces/${name}/`))];
+  return [...filesIn(path.join(playBundle, 'skies'), 'play/skies/'), ...filesIn(path.join(playBundle, 'ways'), 'play/ways/'), ...filesIn(from, 'play/surfaces/'), ...fs.readdirSync(from, { withFileTypes: true }).filter((one) => one.isDirectory()).flatMap(({ name }) => filesIn(path.join(from, name), `play/surfaces/${name}/`))];
 };
 const playFiles = () => {
   const play = fs.existsSync(path.join(playBundle, 'play.html')) ? [...filesIn(playBundle, 'play/'), ...surfaceFiles()] : [];
