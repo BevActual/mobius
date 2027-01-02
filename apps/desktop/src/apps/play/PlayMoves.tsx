@@ -2,8 +2,8 @@
 import { useId, useState } from 'react';
 import { Button, Switch, ValueRow } from '../../ui';
 import { cap, type Game, type Patch, type Texts } from './play-format';
-import { doingsOf, hasLegs, moveFor, movesOf, setMove, setPace, setStiff, type Doing } from './play-moves';
-import { Pick } from './PlayPanels';
+import { doingsOf, hangs, hasLegs, moveFor, movesOf, setMove, setPace, setStiff, setSways, type Doing } from './play-moves';
+import { Amount, Pick } from './PlayPanels';
 import { WAYS, setWay } from './play-ways';
 
 const PICTURES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/ways/*.webp', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]));
@@ -29,7 +29,7 @@ export function MovesPanel({ game: g, texts, data, kind, onChange, onSee }: { ga
     if (!move || !all.includes(what)) return null;
     return <ValueRow key={what} label={what === 'walk' ? 'A walk takes' : 'A run takes'} value={live?.move === move ? live.v : Math.round((moves[move] ?? 0) * 10) / 10 || (what === 'walk' ? 1.1 : 2.4)} min={0.1} max={30} step={0.1} unit="m/s" onChange={(v, moving) => { if (moving) setLive({ move, v }); else { setLive(null); onChange(setPace(texts, kind, move, v)); } }} />;
   };
-  const you = kind === g.file.play, legs = hasLegs(k, data), way = (legs && k.look.way) || null;
+  const you = kind === g.file.play, legs = hasLegs(k, data), loose = hangs(k, data), way = (legs && k.look.way) || null;
   // Standing, walking and running are the way's own.
   const own = way ? all.filter((what) => !['stand', 'walk', 'run'].includes(what)) : all;
   return (
@@ -45,6 +45,7 @@ export function MovesPanel({ game: g, texts, data, kind, onChange, onSee }: { ga
         </dd></div>;
       })}</dl>
       {!way && pace('walk')}{!way && pace('run')}
+      {!k.look.stiff && legs && (loose.hair || loose.skirt) && <Amount label={loose.hair && loose.skirt ? 'How loose hair and skirt are' : loose.hair ? 'How loose the hair is' : 'How loose the skirt is'} value={k.look.sways ?? 0.5} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onSet={(v) => { onChange(setSways(texts, kind, v)); if (way) onSee('way:run'); }} />}
       <Switch label="Comes alive" checked={!k.look.stiff} onChange={(on) => onChange(setStiff(texts, kind, !on))} />
       <p className="muted">{k.look.stiff ? 'Only the moves that were made in 3D.' : 'Feet find the ground, the body leans into turns, and the head looks at who is near.'}</p>
     </details>

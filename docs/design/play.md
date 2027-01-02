@@ -138,6 +138,11 @@ start, shorten a step before they turn and take two to stop. What differs betwee
 changed by it: it is only how it looks, and a game plays the same with it or without. What someone does besides, a jump or a throw, is their model's own move, over the way or in its place. Runs faster than were filmed are made from the way's own run and a
 faster one, leaning into bends. People made in Play are *Relaxed* from the start. `moves.quick` is how heavy the one you play is: 38 gets them to their speed at once, as in most games; 10 is as people do, and shows a way at its best.
 
+**Long hair and skirts go after whoever has them.** What hangs more than about ten centimetres below a head, and what is called a skirt, a dress, a gown, a robe or a kilt, is hung on bones of its own when the model comes in: three below each other in
+twelve columns round the head or the hips, each a small weight on a spring (`src/sways.rs`). Hair lies on the shoulders and a skirt is a band round both legs, pushed out by whichever is farthest. It is drawn as any body with bones is, so it costs
+some hundreds of small sums for each person and frame and no shader of its own. It is only how it looks, and is worked out from the picture's own time, not the game's. `look.sways`, *How loose hair and skirt are* on the card, is how far they go.
+What it does not do: one column does not know the one across from it, hair does not know a wall, and a jacket's tails or a cape stay as they are.
+
 **Objects can be made by rule.** A kind can say `look.made` in place of `look.objects`: what it is (one of `crates/mobius-play/world/makers.json`: barrel, chair, rock, stone wall and so on), how it is set, what its parts are made
 of, and a number that makes it another one of them. The engine works its shapes out as the game is read (`world/src/make.rs`), the same on every computer, and what is solid of it, which is simpler; so a barrel in a game's files is a line and not
 half a megabyte. Boards are single shapes with broken, uneven edges, a little crooked, each with its own piece of the picture along its grain; what is turned is a line taken round; a rock is a ball split along planes and weathered. In the app

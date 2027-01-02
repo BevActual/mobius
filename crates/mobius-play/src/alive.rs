@@ -70,6 +70,9 @@ impl Bones {
         };
         (found.head.is_some() || found.legs.iter().any(Option::is_some)).then_some(found)
     }
+    pub fn shoulders(&self) -> Option<[Entity; 2]> { Some([self.arms[0]?[0], self.arms[1]?[0]]) }
+    /// The hips, and each leg from its top down.
+    pub fn below(&self) -> Option<(Entity, [[Entity; 3]; 2])> { let leg = |l: Leg| [l.thigh, l.shin, l.foot]; Some((self.hips?, [leg(self.legs[0]?), leg(self.legs[1]?)])) }
     /// The hips, and all that hangs on them in the order of `limp.rs`; none for who has not all of them.
     pub fn limbs(&self) -> Option<(Entity, [Entity; 13])> {
         let ([l, r], [a, b]) = ([self.legs[0]?, self.legs[1]?], [self.arms[0]?, self.arms[1]?]);

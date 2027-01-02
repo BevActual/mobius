@@ -132,6 +132,9 @@ fn in_locks(mesh: &Mesh) -> bool { mesh.contains_attribute(Mesh::ATTRIBUTE_UV_0)
 
 pub fn plugin(app: &mut App) { app.init_resource::<Combed>().add_systems(Update, know); }
 
+/// Hair that is on a head or the like, and moves as one with it unless it hangs (sways.rs).
+#[derive(Component)]
+pub struct Strands;
 /// Hair that was combed already, by the mesh it was, and where its middle is.
 #[derive(Resource, Default)]
 struct Combed(HashMap<AssetId<Mesh>, (Vec3, Vec<Handle<Mesh>>)>);
@@ -176,7 +179,7 @@ fn know(mut commands: Commands, mut combed_: ResMut<Combed>, mut meshes: ResMut<
         let there = *stands * Transform::from_translation(middle);
         for (n, (level, (_, _, _, from, to))) in levels.iter().zip(far).enumerate() {
             let range = VisibilityRange { start_margin: if n == 0 { -2.0..-1.0 } else { from * 0.9..from * 1.1 }, end_margin: if to.is_finite() { to * 0.9..to * 1.1 } else { 1.0e6..1.1e6 }, use_aabb: false };
-            if n == 0 { commands.entity(e).insert((Mesh3d(level.clone()), range, there)); } else { commands.spawn((Mesh3d(level.clone()), MeshMaterial3d(material.0.clone()), range, there, ChildOf(on.0))); }
+            if n == 0 { commands.entity(e).insert((Mesh3d(level.clone()), range, there, Strands)); } else { commands.spawn((Mesh3d(level.clone()), MeshMaterial3d(material.0.clone()), range, there, Strands, ChildOf(on.0))); }
         }
     }
 }
