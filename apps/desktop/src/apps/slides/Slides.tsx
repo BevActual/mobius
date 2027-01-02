@@ -21,7 +21,7 @@ import { type Start } from '../../common/library/StartChoices';
 import { WorkWall } from '../../common/library/WorkWall';
 import { fillTemplate } from '../../common/pages/docs-view';
 import { DECK_STARTS } from '../../common/library/starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeBox, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, wideBox, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeBox, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, layoutOf, dropIndex, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import { DECK_WORDS, inDeckWords, indexAfter, keepCaret, useCaretStays } from './slides-undo';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
@@ -949,8 +949,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setAdding(true);
     try {
       const data = await dataUrl(file);
-      const got = await attach(path, file.name || 'Pasted.png', data);
+      const got = await attach(path, file.name || 'Pasted.png', data), img = new Image();
+      img.src = data;
+      await img.decode().catch(() => undefined);
+      const wide = 'ref' in got && place === 'on' ? wideBox(current, got.ref, img.naturalWidth / img.naturalHeight || 1) : null;
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
+      else if (wide) { setBoxes([wide]); setBoxAt({ slide: at, i: 0, editing: null }); }
       else if (place === 'behind') change({ background: got.ref });
       else if (place === 'replace' || !current.picture) change({ picture: got.ref });
       else {

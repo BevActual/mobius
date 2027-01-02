@@ -1139,6 +1139,13 @@ A board for thinking out loud. (It was called Board before.)
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
   An arrow has its line, route, heads and label there, a shape its kind and a text its size. With several chosen,
   **Tidy up** lines them up in a grid.
+- **An arrow finds its way.** Curved or square, it goes around a note that stands between the two it joins. Drag its
+  middle (the dot, or its label) to pull it aside; it stays so when the notes move. Pull it back into line, or right-click
+  it and choose **Let go of the bend**, and it finds its own way again. A straight one stays straight until you pull it.
+- **Right-click on the empty board** to add a sticky note there, paste, or select all.
+- **On a slide or a page.** Right-click what you chose: **Use as a picture in…** gives it as it looks, arrows and all, and
+  **Use the words in…** only its lines. **Use in…** under Share gives the whole board as a picture, and whiteboards are
+  listed wherever you pick a picture **From Mobius**.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
 - **Make a task** of a note: right-click it, or look in **Mobius…** beside it. With several chosen, each becomes a task,

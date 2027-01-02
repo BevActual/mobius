@@ -652,3 +652,106 @@ test('with the Desk on, the tools are at the foot, a note says who wrote it, and
     await shell().keyboard.press('Escape');
   }
 });
+
+/** Four steps in a row, and the arrow back from the last to the first. */
+const LOOP = {
+  version: 1,
+  items: [
+    ...['Plan', 'Build', 'Try', 'Learn'].map((text, i) => ({ id: `s${i}`, type: 'sticky', x: i * 250, y: 0, w: 160, h: 160, color: ['yellow', 'green', 'blue', 'pink'][i], text })),
+    ...[0, 1, 2].map((i) => ({ id: `a${i}`, type: 'arrow', from: `s${i}`, to: `s${i + 1}`, route: 'curve' })),
+    { id: 'back', type: 'arrow', from: 's3', to: 's0', text: 'again', route: 'curve' },
+  ],
+};
+const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}.png`) }); } };
+const startLoop = async () => {
+  fs.writeFileSync(file(), JSON.stringify(LOOP));
+  await start([], true);
+  await expect(board().getByLabel('Sticky: Learn')).toBeVisible();
+  await shell().getByRole('button', { name: 'Fit', exact: true }).click();
+};
+
+test('an arrow goes around the notes in its way, is pulled aside by its middle, and its label is one step of undo', async () => {
+  await startLoop();
+  const label = board().locator('.canvas-arrow-label', { hasText: 'again' });
+  const top = async () => (await board().getByLabel('Sticky: Build').boundingBox())!;
+  await expect.poll(async () => { const l = (await label.boundingBox())!; return l.y + l.height / 2 < (await top()).y; }).toBe(true);
+  await shot('whiteboard-loop');
+  // Pulled under the notes by its middle, and back with one undo.
+  const from = (await label.boundingBox())!, note = await top();
+  await shell().mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(from.x + from.width / 2, note.y + note.height + 90, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => (saved().items.find((x) => x.id === 'back') as { bend?: number[] }).bend?.[1] ?? 0).toBeGreaterThan(80);
+  expect((await label.boundingBox())!.y).toBeGreaterThan(note.y + note.height);
+  await shot('whiteboard-loop-pulled');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => (saved().items.find((x) => x.id === 'back') as { bend?: number[] }).bend).toBeUndefined();
+  // A label typed letter by letter goes with one undo, still in the field.
+  await label.click();
+  const field = chosen().getByRole('textbox', { name: 'Arrow label' });
+  await field.click();
+  await field.press('Control+a');
+  await field.pressSequentially('and round');
+  await expect.poll(() => saved().items.find((x) => x.id === 'back')!.text).toBe('and round');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().items.find((x) => x.id === 'back')!.text).toBe('again');
+  await expect(field).toHaveValue('again');
+});
+
+test('the empty board has a menu: a note where it was pressed, paste and select all', async () => {
+  await startLoop();
+  const area = (await board().boundingBox())!, at = { x: area.x + 120, y: area.y + 140 };
+  const menu = shell().getByRole('menu', { name: 'Board' });
+  const ask = async (entry: string) => { await expect(menu).toHaveCount(0); await shell().mouse.click(at.x, at.y, { button: 'right' }); await menu.getByRole('menuitem', { name: new RegExp(`^${entry}`) }).click(); };
+  await shell().mouse.click(at.x, at.y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await shot('whiteboard-board-menu');
+  await shell().keyboard.press('Escape');
+  await ask('Select all');
+  await expect(board().getByRole('toolbar', { name: 'Chosen' })).toBeVisible();
+  await ask('Add a sticky note');
+  await shell().keyboard.type('Here');
+  await shell().keyboard.press('Escape');
+  await expect.poll(() => saved().items.some((x) => x.text === 'Here')).toBe(true);
+  const box = (await board().getByLabel('Sticky: Here').boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - at.x)).toBeLessThan(30);
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await shell().evaluate(() => navigator.clipboard.writeText('Milk\nBread'));
+  at.y += area.height / 2; // The note is where it was pressed: below the others now.
+  await ask('Paste');
+  await expect.poll(() => saved().items.filter((x) => x.text === 'Milk' || x.text === 'Bread').length).toBe(2);
+});
+
+test('a sketch goes on a slide as a picture, from what is chosen, from Share and from From Mobius', async () => {
+  const deck = path.join(userData, 'workspace', 'slides', 'Talks', 'Review.md');
+  fs.mkdirSync(path.dirname(deck), { recursive: true });
+  fs.writeFileSync(deck, '# Review\n\n---\n\n## How we work\n');
+  await startLoop();
+  await shell().mouse.click((await board().boundingBox())!.x + 120, (await board().boundingBox())!.y + 140);
+  await shell().keyboard.press('Control+a');
+  await board().getByLabel('Sticky: Build').click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Use the words in…' })).toBeVisible();
+  await shell().getByRole('menuitem', { name: 'Use as a picture in…' }).click();
+  await shot('whiteboard-use-in');
+  await expect(shell().getByRole('dialog')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('dialog')).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Share', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Use in…/ }).click();
+  await expect(shell().getByRole('dialog')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Review');
+  await shell().getByRole('option', { name: /^Review/ }).first().click();
+  await shell().getByRole('button', { name: /^Slide 2: How we work/ }).click();
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Picture from Mobius…' }).click();
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  await shot('whiteboard-from-mobius');
+  await picker.getByRole('option', { name: /^Ideas/ }).dblclick();
+  await expect.poll(() => fs.readFileSync(deck, 'utf8')).toMatch(/"picture".*Ideas\.png/);
+  // Whole, under the title: the slide's own place for a picture would cut two notes off.
+  await expect(shell().locator('.slides-canvas img.slide-box-picture')).toBeVisible();
+  await shot('whiteboard-on-a-slide');
+});

@@ -11,7 +11,7 @@
  *       ] }
  *
  * Stickies, shapes and text sit where their x and y say, first drawn first; an arrow joins two of them by id and
- * follows them when they move, straight or, with `route`, in right angles ("elbow") or a curve ("curve"); ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
+ * follows them when they move, straight or, with `route`, in right angles ("elbow") or a curve ("curve"), and `"bend": [0, -120]` is how far its middle was pulled aside; ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
  * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
  * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result, and a sticky `"by": "Priya"`, who
  * wrote it.
@@ -53,7 +53,7 @@ export type ArrowHeads = 'end' | 'both' | 'none';
 /** How an arrow runs: straight from edge to edge, in right angles (elbow), or in a curve; the last two leave and meet a side at its middle. */
 export type ArrowRoute = 'straight' | 'elbow' | 'curve';
 export const ARROW_ROUTES: readonly { id: ArrowRoute; label: string }[] = [{ id: 'straight', label: 'Straight' }, { id: 'elbow', label: 'Elbow' }, { id: 'curve', label: 'Curved' }];
-export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string; line?: ArrowLine; heads?: ArrowHeads; route?: Exclude<ArrowRoute, 'straight'> }
+export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string; line?: ArrowLine; heads?: ArrowHeads; route?: Exclude<ArrowRoute, 'straight'>; /** Pulled aside by hand: where its middle is, from halfway between the middles of the two it joins. */ bend?: [number, number] }
 export interface Ink extends Base { type: 'ink'; color: BoardColor; points: [number, number][] }
 /** A section: a titled area, drawn behind everything, that carries what sits inside it when it moves (FigJam's sections, Miro's frames). */
 export interface Section extends Base { type: 'section'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
@@ -99,6 +99,7 @@ function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
     if (o.line === 'dashed') item.line = 'dashed';
     if (o.heads === 'both' || o.heads === 'none') item.heads = o.heads;
     if (o.route === 'elbow' || o.route === 'curve') item.route = o.route;
+    if (Array.isArray(o.bend) && o.bend.length === 2) { const bend: [number, number] = [num(o.bend[0], 0, -20_000, 20_000), num(o.bend[1], 0, -20_000, 20_000)]; if (bend[0] || bend[1]) item.bend = bend; }
   }
   else if (type === 'section') item = { id, type: 'section', ...box(640, 420), color: color(o.color, 'grey'), text: str(o.text, 'Section', 200) };
   else if (type === 'image' && typeof o.src === 'string' && o.src.trim() && !o.src.includes('..')) item = { id, type: 'image', ...box(320, 240), src: str(o.src, '', 500), text: str(o.text, '', 200) };
@@ -131,7 +132,7 @@ export function writeBoard(board: Board): string {
       case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text, ...(x.votes ? { votes: x.votes } : {}), ...(x.by ? { by: x.by } : {}) };
       case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}), ...(x.votes ? { votes: x.votes } : {}) };
       case 'text': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, text: x.text, ...(x.size !== 20 ? { size: x.size } : {}) };
-      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}), ...(x.route ? { route: x.route } : {}) };
+      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}), ...(x.route ? { route: x.route } : {}), ...(x.bend ? { bend: x.bend } : {}) };
       case 'ink': return { id: x.id, type: x.type, color: x.color, points: x.points };
       case 'section': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text };
       case 'image': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, src: x.src, ...(x.text ? { text: x.text } : {}) };
@@ -157,7 +158,7 @@ export function boundsOf(item: BoardItem): Rect | null {
 
 /** The box around everything on the board, or null when it is empty. */
 export function boardBounds(board: Board): Rect | null {
-  const boxes = board.items.map(boundsOf).filter((b): b is Rect => b !== null);
+  const boxes = board.items.map((x) => (x.type === 'arrow' ? arrowPath(board, x)?.box ?? null : boundsOf(x))).filter((b): b is Rect => b !== null);
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
@@ -187,35 +188,129 @@ export function arrowEnds(board: Board, arrow: Arrow, moved?: (item: Boxed) => R
   return { x1: p.x, y1: p.y, x2: q.x, y2: q.y };
 }
 
-/**
- * An arrow's line as an SVG path, and the middle of it (where its label sits). Straight runs edge to edge toward the
- * other's centre; elbow and curve leave from the middle of the side facing the other item (left/right when they are
- * further apart across than down, else top/bottom) and meet the facing side of the other.
- */
-export function arrowPath(board: Board, arrow: Arrow, moved?: (item: Boxed) => Rect): { d: string; mid: { x: number; y: number }; x1: number; y1: number; x2: number; y2: number } | null {
-  const ends = arrowEnds(board, arrow, moved);
-  if (!ends) return null;
-  if (!arrow.route) return { d: `M${ends.x1} ${ends.y1}L${ends.x2} ${ends.y2}`, mid: { x: (ends.x1 + ends.x2) / 2, y: (ends.y1 + ends.y2) / 2 }, ...ends };
-  const a = board.items.find((x) => x.id === arrow.from) as Boxed, b = board.items.find((x) => x.id === arrow.to) as Boxed;
-  const ra = moved ? moved(a) : a, rb = moved ? moved(b) : b;
-  const ca = { x: ra.x + ra.w / 2, y: ra.y + ra.h / 2 }, cb = { x: rb.x + rb.w / 2, y: rb.y + rb.h / 2 };
+type Point = { x: number; y: number };
+export interface ArrowRun { d: string; mid: Point; x1: number; y1: number; x2: number; y2: number; /** The box the line stays in, where it goes outside the things it joins. */ box?: Rect }
+const round1 = (v: number) => Math.round(v * 10) / 10;
+const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+const shapeOf = (x: Boxed): ShapeKind => (x.type === 'shape' ? x.shape : 'rect');
+const boxOf = (points: readonly Point[]): Rect => {
+  const x = Math.min(...points.map((p) => p.x)), y = Math.min(...points.map((p) => p.y));
+  return { x, y, w: Math.max(...points.map((p) => p.x)) - x, h: Math.max(...points.map((p) => p.y)) - y };
+};
+/** A few points along a curve, close enough to say what it passes behind. */
+const along = (p: Point, c1: Point, c2: Point, q: Point): Point[] => Array.from({ length: 33 }, (_, i) => {
+  const t = i / 32, u = 1 - t, at = (k: 'x' | 'y') => u * u * u * p[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * q[k];
+  return { x: at('x'), y: at('y') };
+});
+/** Whether a line through these points passes through `r`, grown by `by`. */
+function crosses(points: readonly Point[], r: Rect, by: number): boolean {
+  const l = r.x - by, t = r.y - by, rt = r.x + r.w + by, bt = r.y + r.h + by;
+  return points.some((p, i) => {
+    if (p.x > l && p.x < rt && p.y > t && p.y < bt) return true;
+    const q = points[i + 1];
+    if (!q || Math.max(p.x, q.x) <= l || Math.min(p.x, q.x) >= rt || Math.max(p.y, q.y) <= t || Math.min(p.y, q.y) >= bt) return false;
+    // Cut to the box, side by side (Liang and Barsky): something left of it is inside.
+    let from = 0, to = 1;
+    for (const [d, a] of [[p.x - q.x, p.x - l], [q.x - p.x, rt - p.x], [p.y - q.y, p.y - t], [q.y - p.y, bt - p.y]] as const) {
+      if (d === 0) { if (a <= 0) return false; } else if (d < 0) from = Math.max(from, a / d); else to = Math.min(to, a / d);
+    }
+    return from < to;
+  });
+}
+
+interface Drawn { points: Point[]; run: ArrowRun }
+const drawn = (points: Point[], d: string, mid: Point, p: Point, q: Point): Drawn => ({ points, run: { d, mid: { x: round1(mid.x), y: round1(mid.y) }, x1: round1(p.x), y1: round1(p.y), x2: round1(q.x), y2: round1(q.y) } });
+
+/** The line from `a` to `b` through `via`, which is its middle: a curve, a square turn or a corner, as its route says. */
+function through(route: Arrow['route'], a: Boxed, b: Boxed, ra: Rect, rb: Rect, via: Point): Drawn {
+  const ca = middle(ra), cb = middle(rb), n = round1;
+  if (route === 'elbow') {
+    const across = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y);
+    // Past both things on the other axis: out of the side that faces there, along, and back in.
+    if (across ? via.y < Math.min(ra.y, rb.y) || via.y > Math.max(ra.y + ra.h, rb.y + rb.h) : via.x < Math.min(ra.x, rb.x) || via.x > Math.max(ra.x + ra.w, rb.x + rb.w)) {
+      if (across) {
+        const up = via.y < ca.y, p = { x: ca.x, y: up ? ra.y : ra.y + ra.h }, q = { x: cb.x, y: up ? rb.y : rb.y + rb.h };
+        return drawn([p, { x: p.x, y: via.y }, { x: q.x, y: via.y }, q], `M${n(p.x)} ${n(p.y)}V${n(via.y)}H${n(q.x)}V${n(q.y)}`, { x: (p.x + q.x) / 2, y: via.y }, p, q);
+      }
+      const left = via.x < ca.x, p = { x: left ? ra.x : ra.x + ra.w, y: ca.y }, q = { x: left ? rb.x : rb.x + rb.w, y: cb.y };
+      return drawn([p, { x: via.x, y: p.y }, { x: via.x, y: q.y }, q], `M${n(p.x)} ${n(p.y)}H${n(via.x)}V${n(q.y)}H${n(q.x)}`, { x: via.x, y: (p.y + q.y) / 2 }, p, q);
+    }
+    // Between them: the piece in the middle stands where it was pulled to.
+    if (across) {
+      const p = { x: via.x < ca.x ? ra.x : ra.x + ra.w, y: ca.y }, q = { x: via.x < cb.x ? rb.x : rb.x + rb.w, y: cb.y };
+      return drawn([p, { x: via.x, y: p.y }, { x: via.x, y: q.y }, q], `M${n(p.x)} ${n(p.y)}H${n(via.x)}V${n(q.y)}H${n(q.x)}`, { x: via.x, y: (p.y + q.y) / 2 }, p, q);
+    }
+    const p = { x: ca.x, y: via.y < ca.y ? ra.y : ra.y + ra.h }, q = { x: cb.x, y: via.y < cb.y ? rb.y : rb.y + rb.h };
+    return drawn([p, { x: p.x, y: via.y }, { x: q.x, y: via.y }, q], `M${n(p.x)} ${n(p.y)}V${n(via.y)}H${n(q.x)}V${n(q.y)}`, { x: (p.x + q.x) / 2, y: via.y }, p, q);
+  }
+  if (!route) {
+    const p = edgePoint(ra, via, shapeOf(a)), q = edgePoint(rb, via, shapeOf(b));
+    return drawn([p, via, q], `M${p.x} ${p.y}L${n(via.x)} ${n(via.y)}L${q.x} ${q.y}`, via, p, q);
+  }
+  // One bow whose middle is `via`: where both ends head is twice as far out.
+  const toward = { x: 2 * via.x - (ca.x + cb.x) / 2, y: 2 * via.y - (ca.y + cb.y) / 2 };
+  const p = edgePoint(ra, toward, shapeOf(a)), q = edgePoint(rb, toward, shapeOf(b));
+  const c = { x: 2 * via.x - (p.x + q.x) / 2, y: 2 * via.y - (p.y + q.y) / 2 };
+  const c1 = { x: p.x + (2 / 3) * (c.x - p.x), y: p.y + (2 / 3) * (c.y - p.y) }, c2 = { x: q.x + (2 / 3) * (c.x - q.x), y: q.y + (2 / 3) * (c.y - q.y) };
+  return drawn(along(p, c1, c2, q), `M${p.x} ${p.y}C${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${q.x} ${q.y}`, via, p, q);
+}
+
+/** The line as its route draws it with nothing in the way: a curve or a square turn leaves from the middle of the side facing the other. */
+function plainly(route: 'elbow' | 'curve', ra: Rect, rb: Rect): Drawn {
+  const ca = middle(ra), cb = middle(rb), r = round1;
   const across = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y);
   const sx = Math.sign(cb.x - ca.x) || 1, sy = Math.sign(cb.y - ca.y) || 1;
   const p = across ? { x: ca.x + sx * ra.w / 2, y: ca.y } : { x: ca.x, y: ca.y + sy * ra.h / 2 };
   const q = across ? { x: cb.x - sx * rb.w / 2, y: cb.y } : { x: cb.x, y: cb.y - sy * rb.h / 2 };
-  const r = (v: number) => Math.round(v * 10) / 10;
-  const out = { x1: r(p.x), y1: r(p.y), x2: r(q.x), y2: r(q.y) };
-  if (arrow.route === 'elbow') {
-    if (across) { const mx = r((p.x + q.x) / 2); return { d: `M${out.x1} ${out.y1}H${mx}V${out.y2}H${out.x2}`, mid: { x: mx, y: r((p.y + q.y) / 2) }, ...out }; }
+  if (route === 'elbow') {
+    if (across) { const mx = r((p.x + q.x) / 2); return drawn([p, { x: mx, y: p.y }, { x: mx, y: q.y }, q], `M${r(p.x)} ${r(p.y)}H${mx}V${r(q.y)}H${r(q.x)}`, { x: mx, y: (p.y + q.y) / 2 }, p, q); }
     const my = r((p.y + q.y) / 2);
-    return { d: `M${out.x1} ${out.y1}V${my}H${out.x2}V${out.y2}`, mid: { x: r((p.x + q.x) / 2), y: my }, ...out };
+    return drawn([p, { x: p.x, y: my }, { x: q.x, y: my }, q], `M${r(p.x)} ${r(p.y)}V${my}H${r(q.x)}V${r(q.y)}`, { x: (p.x + q.x) / 2, y: my }, p, q);
   }
-  // A curve: each end pulled straight out of its side by half the distance between them (at least 40).
+  // Each end pulled straight out of its side by half the distance between them (at least 40).
   const pull = Math.max(40, Math.hypot(q.x - p.x, q.y - p.y) / 2);
   const c1 = across ? { x: p.x + sx * pull, y: p.y } : { x: p.x, y: p.y + sy * pull };
   const c2 = across ? { x: q.x - sx * pull, y: q.y } : { x: q.x, y: q.y - sy * pull };
-  const mid = { x: r((p.x + 3 * c1.x + 3 * c2.x + q.x) / 8), y: r((p.y + 3 * c1.y + 3 * c2.y + q.y) / 8) };
-  return { d: `M${out.x1} ${out.y1}C${r(c1.x)} ${r(c1.y)} ${r(c2.x)} ${r(c2.y)} ${out.x2} ${out.y2}`, mid, ...out };
+  return drawn(along(p, c1, c2, q), `M${r(p.x)} ${r(p.y)}C${r(c1.x)} ${r(c1.y)} ${r(c2.x)} ${r(c2.y)} ${r(q.x)} ${r(q.y)}`, { x: (p.x + 3 * c1.x + 3 * c2.x + q.x) / 8, y: (p.y + 3 * c1.y + 3 * c2.y + q.y) / 8 }, p, q);
+}
+
+/** How far an arrow keeps from what it goes around, and how far out it looks for a way. */
+const CLEAR = 12, LOOK_STEP = 20, LOOK_MOST = 40;
+/** The nearest way around what lies between the two, a little further out each time, to one side and the other; null when there is none. */
+function around(arrow: Arrow, a: Boxed, b: Boxed, ra: Rect, rb: Rect, others: readonly Rect[]): Drawn | null {
+  const ca = middle(ra), cb = middle(rb), m = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2 };
+  const long = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1, across = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y);
+  // Square turns go straight up or along; a bow goes out square to the line between the two. Up, or left, comes first.
+  let out = arrow.route === 'elbow' ? (across ? { x: 0, y: -1 } : { x: -1, y: 0 }) : { x: (cb.y - ca.y) / long, y: -(cb.x - ca.x) / long };
+  if (out.y > 0 || (out.y === 0 && out.x > 0)) out = { x: -out.x, y: -out.y };
+  for (let i = 1; i <= LOOK_MOST; i++) for (const side of [1, -1]) {
+    const far = i * LOOK_STEP * side, way = through(arrow.route, a, b, ra, rb, { x: m.x + out.x * far, y: m.y + out.y * far });
+    if (!others.some((r) => crosses(way.points, r, CLEAR))) return way;
+  }
+  return null;
+}
+
+/**
+ * An arrow's line as an SVG path, and the middle of it (where its label sits). Straight runs edge to edge toward the
+ * other's centre; elbow and curve leave from the middle of the side facing the other item (left/right when they are
+ * further apart across than down, else top/bottom) and meet the facing side of the other. One pulled aside by hand
+ * (`bend`) goes where it was pulled. An elbow or a curve with a note in its way goes around it; a straight one is straight.
+ */
+export function arrowPath(board: Board, arrow: Arrow, moved?: (item: Boxed) => Rect): ArrowRun | null {
+  const a = board.items.find((x) => x.id === arrow.from), b = board.items.find((x) => x.id === arrow.to);
+  if (!a || !b || !isBoxed(a) || !isBoxed(b)) return null;
+  const at = (x: Boxed): Rect => (moved ? moved(x) : x), ra = at(a), rb = at(b), ca = middle(ra), cb = middle(rb);
+  const boxed = ({ points, run }: Drawn): ArrowRun => ({ ...run, box: boxOf(points) });
+  if (arrow.bend) return boxed(through(arrow.route, a, b, ra, rb, { x: (ca.x + cb.x) / 2 + arrow.bend[0], y: (ca.y + cb.y) / 2 + arrow.bend[1] }));
+  if (!arrow.route) { const ends = arrowEnds(board, arrow, moved)!; return { d: `M${ends.x1} ${ends.y1}L${ends.x2} ${ends.y2}`, mid: { x: (ends.x1 + ends.x2) / 2, y: (ends.y1 + ends.y2) / 2 }, ...ends }; }
+  const plain = plainly(arrow.route, ra, rb);
+  // What it could pass behind: not a section, which lies under it, nor what one of its ends lies on.
+  const inside = (p: Point, r: Rect) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+  const others = board.items.flatMap((x): Rect[] => { if (!isBoxed(x) || x === a || x === b || x.type === 'section') return []; const r = at(x); return inside(ca, r) || inside(cb, r) || inside(middle(r), ra) || inside(middle(r), rb) ? [] : [r]; });
+  // A line that only brushes an edge is still seen.
+  if (!others.some((r) => crosses(plain.points, r, -4))) return plain.run;
+  const way = around(arrow, a, b, ra, rb, others);
+  return way ? boxed(way) : plain.run;
 }
 
 /** Ids of items new in `after` or different from `before`. */

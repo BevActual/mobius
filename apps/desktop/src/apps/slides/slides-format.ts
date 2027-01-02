@@ -339,3 +339,16 @@ export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): B
   const tidy = (n: number) => Math.round(n * 10) / 10;
   return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
 }
+
+/**
+ * A picture twice as wide as it is tall or more, such as a diagram: the slide's own place for a picture would cut its ends
+ * off. On a slide with no words but its title it goes in a box instead, whole, under the title; null when it goes as others do.
+ */
+export function wideBox(slide: Slide, src: string, ratio: number): Box | null {
+  if (ratio < 2 || slide.picture || slide.boxes.length || slide.text.trim() || slide.bullets.some((b) => b.trim())) return null;
+  const box = boxFor('picture', src, ratio);
+  if (!slide.title.trim()) return box;
+  const top = 32, room = 62, by = Math.min(1, room / box.h), tidy = (n: number) => Math.round(n * 10) / 10;
+  const w = tidy(box.w * by), h = tidy(box.h * by);
+  return { ...box, x: tidy((100 - w) / 2), y: tidy(Math.min(55, top + (room - h) / 2)), w, h };
+}
