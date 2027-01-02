@@ -1,8 +1,8 @@
 // Types, choices and small pieces that several parts of Design's canvas use.
 import { STAR_INNER, polyPoints } from '../design-shapes';
 import { useState, useRef, useEffect, type CSSProperties } from 'react';
-import { turnId, keptTurns, KEPT_EVENT, keepTurn } from '../../../review/ReviewStrip';
-import { turnShown } from '../../../review/shown-turn';
+import { turnId, fileKept, KEPT_EVENT } from '../../../review/ReviewStrip';
+import { keepShown } from '../../../review/shown-turn';
 import { readBefore } from '../../../review/readBefore';
 import { type DesignNode, type DesignDoc, type TextRun, type Decoration, type Shadow, type DesignFrame, parseDesign, type NodeType, type Blend, shadowsOf, resolveColor, typeOf, fontStack, gradientCss } from '../design-format';
 import type { Guide, Handle } from '../design-view';
@@ -125,7 +125,7 @@ export function useDesignReview(review: { conversation: string } | null | undefi
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('design').includes(id));
+      if (live) setKept(id !== null && file !== null && fileKept(id, file));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
@@ -140,8 +140,7 @@ export function useDesignReview(review: { conversation: string } | null | undefi
   }, [review?.conversation, kept, file, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'design');
-    if (id) keepTurn(id, 'design');
+    if (file) await keepShown(review.conversation, file);
     setKept(true);
   };
   const discard = async () => {

@@ -1,3 +1,4 @@
+import { openPage } from '../../../common/between/web-link';
 import { useState, type FormEvent } from 'react';
 import { Button, OneBarEnd, TextField } from '../../../ui';
 import { aboutOf, inCell, linesOf, linesText, lookWider, nearest, READ_ALL, survey, surveyText, wrongWith, type Look, type Placed, type Plan, type Survey } from './survey';
@@ -7,7 +8,7 @@ const look: Look = async (query, most, wide) => (await window.mobius.papers?.sea
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 const papersOf = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'paper' : 'papers'}`;
-const open = (p: Placed) => void window.mobius.browser.open(p.url);
+const open = (p: Placed) => void openPage(p.url);
 
 /** What to look for: the subject, and the words that stand for each row and column. */
 export function SurveyForm({ plan, busy, onChoose, onDone, onCancel }: {

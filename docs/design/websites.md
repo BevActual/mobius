@@ -53,7 +53,9 @@ it in its strip (page_asks.rs), and `ToolDeps::asks` tells the tools: the steps 
 that it is **not** done yet and what the page asks, and the page can't be read or used until the person has answered there.
 
 An address on this computer or the person's network is refused before the card when Settings don't allow it (`web_only`, sent
-with the core's rules). The core goes by the name alone; a name that only leads there is refused by the host once it is
+with the core's rules): opening one, and using or finishing on one. The person's own pages are on this computer too, so the
+host tells the core where it serves them (`permissions.set_own_site`). `browser.look` and `browser.read` name no site, so with
+**Always ask** the card for them still comes first, and the host refuses after it. The core goes by the name alone; a name that only leads there is refused by the host once it is
 looked up (`net_rules.rs`).
 
 ## Signing in

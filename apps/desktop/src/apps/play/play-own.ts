@@ -1,13 +1,31 @@
 /** Changing what a kind is (its name, its colors, its measures, how solid it is), and several things of a game at once. */
-import { GROUND, addThing, apply, bare, changeKind, inPlace, readGame, squares, tidy, type Game, type Kind, type Patch, type Texts, type Thing, type V3 } from './play-format';
+import { GROUND, addThing, apply, bare, changeKind, inPlace, paper, readGame, squares, tidy, type Game, type Kind, type Patch, type Texts, type Thing, type V3 } from './play-format';
+import { madeReach } from './play-make';
+import { materialsOf, partsIn } from './play-makers';
 
 export const rename = (texts: Texts, kind: string, name: string): Patch => changeKind(texts, kind, (k) => { k.name = name; });
-export const colourPart = (texts: Texts, kind: string, part: string, colour: string): Patch => changeKind(texts, kind, (k) => { for (const o of k.look?.objects ?? []) if ((o.name ?? '') === part) o.material = { ...o.material, colour }; });
+export const colourPart = (texts: Texts, kind: string, part: string, colour: string): Patch => changeKind(texts, kind, (k) => { for (const m of materialsOf(k, part)) m.colour = colour; });
 
 export type Solid = 'stays' | 'falls' | 'nothing';
 export const SOLID: readonly { id: Solid; name: string }[] = [{ id: 'stays', name: 'Solid' }, { id: 'falls', name: 'Can be pushed' }, { id: 'nothing', name: 'Walked through' }];
 export const solidOf = (k: Kind | undefined): Solid => k?.body?.as ?? 'nothing';
 export const setSolid = (texts: Texts, kind: string, as: Solid): Patch => changeKind(texts, kind, (k) => { k.body = { ...k.body, as }; if (as !== 'falls') delete k.body.kg; });
+
+/**
+ * A part is made of a surface just made, whose recipe lies with its pictures. One made out of another takes its place
+ * wherever that was, and how it lies there stays as it was set.
+ */
+export function madeOf(texts: Texts, kind: string, part: string, surface: { id: string; metres: number; recipe: string; was: string | null }): Patch {
+  const { id, metres, recipe, was } = surface, of = (k: string) => JSON.parse(texts[k]!) as Kind;
+  let patch: Patch = { [`surfaces/${id}/recipe.json`]: recipe };
+  if (!was) return { ...patch, ...paper(texts, kind, part, { madeOf: id, across: metres }) };
+  for (const file of Object.keys(texts)) {
+    const k = /^kinds\/(.+)\.json$/.exec(file)?.[1];
+    if (!k || !partsIn(of(file)).some((p) => p.is.made_of === was)) continue;
+    patch = { ...patch, ...changeKind(texts, k, (to) => { for (const name of new Set(partsIn(to).filter((p) => p.is.made_of === was).map((p) => p.name))) for (const m of materialsOf(to, name)) if (m.made_of === was) m.made_of = id; }) };
+  }
+  return patch;
+}
 
 /** How wide, deep and high one is that is a single upright shape, in metres; null for what is made of more. */
 export function measures(k: Kind | undefined): V3 | null {
@@ -84,4 +102,4 @@ export function order(g: Game, ids: readonly string[], how: Order): Patch {
   return placeAll(g, line.map((t, n) => { const part = n / (line.length - 1); return { id: t.id, at: [a[0] + (z[0] - a[0]) * part, a[1] + (z[1] - a[1]) * part, t.at[2]] as V3 }; }));
 }
 /** How far a kind reaches from its middle along the ground, in metres. */
-export const reach = (k: Kind | undefined): number => Math.max(0.4, ...(k?.look?.objects ?? []).map((o) => Math.max(Math.abs(o.at?.[0] ?? 0) + Math.abs(o.scale?.[0] ?? 1), Math.abs(o.at?.[1] ?? 0) + Math.abs(o.scale?.[1] ?? 1))));
+export const reach = (k: Kind | undefined): number => madeReach(k) ?? Math.max(0.4, ...(k?.look?.objects ?? []).map((o) => Math.max(Math.abs(o.at?.[0] ?? 0) + Math.abs(o.scale?.[0] ?? 1), Math.abs(o.at?.[1] ?? 0) + Math.abs(o.scale?.[1] ?? 1))));

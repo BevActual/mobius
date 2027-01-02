@@ -14,6 +14,10 @@ import { madeSheet, takeBack, type BroughtSheets } from '../../common/between/ha
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
 const NEWS_MS = 1200;
+/** How often a sheet on screen is looked at for a change by another program: rarer where reading it takes long. */
+const LOOK_MS = 3000, LOOK_SHARE = 20;
+/** Sheets is on screen and no cell is being typed in. A change shown under a cell in use would be written over as if it had been seen. */
+const mayLook = () => document.visibilityState === 'visible' && document.querySelector('.sheet-page') !== null && !document.activeElement?.matches('.sheet-cell-input, .sheet-formula');
 /** What Mobius just wrote into the open sheet: these cells ("row:column"), and charts it added or changed. */
 export interface SheetNews { cells: ReadonlySet<string> }
 /** Told of each sheet as Sheets' own write left it (whether or not the sheet is still on screen). */
@@ -136,22 +140,25 @@ export function useSheets(active = true) {
 
   // How often the sheet was found changed by another program, so a write knows when that came between.
   const lookedNew = useRef(0);
-  // Another program can change the sheet's file, or one its formulas read, and nobody says so: coming back to Mobius looks again.
+  // Another program can change the sheet's file, or one its formulas read, and nobody says so: it is looked at
+  // again on coming back to Mobius, and every few seconds while it is on screen.
   useEffect(() => {
     if (!active || !api) return undefined;
     let looking = false;
-    const look = () => {
-      if (looking || !live.current) return;
+    const look = async (back: boolean) => {
+      if (looking || !live.current || document.activeElement?.matches('.sheet-cell-input')) return;
       looking = true;
-      void inTurn(async () => {
+      await inTurn(async () => {
         const d = live.current;
         if (!d) return;
         const got = await api.read(d.workbook, d.sheet);
         const now = live.current;
-        if (!now || placeOf(now) !== placeOf(d)) return;
+        // A cell opened for typing meanwhile: its write meets the change itself, and says so.
+        if (!now || placeOf(now) !== placeOf(d) || document.activeElement?.matches('.sheet-cell-input')) return;
         // Taken away or renamed there: the page stays as it is, and the list tells.
-        if (isNotesFailure(got)) { await refresh(); return; }
-        if (got.version === d.version && JSON.stringify(got.values) === JSON.stringify(d.values)) return;
+        if (isNotesFailure(got)) { if (back) await refresh(); return; }
+        // Worked out anew only on coming back: a RAND() would jump every few seconds.
+        if (got.version === d.version && (!back || JSON.stringify(got.values) === JSON.stringify(d.values))) return;
         if (got.version !== d.version) {
           lookedNew.current++;
           for (const f of elsewhere) f(placeOf(d), changedCells(d.cells, got.cells));
@@ -160,8 +167,18 @@ export function useSheets(active = true) {
         setData(got);
       }).catch(() => undefined).finally(() => { looking = false; });
     };
-    window.addEventListener('focus', look);
-    return () => window.removeEventListener('focus', look);
+    const onBack = () => void look(true);
+    let timer = 0, over = false;
+    const next = (wait: number) => {
+      timer = window.setTimeout(() => void (async () => {
+        const began = performance.now();
+        if (mayLook()) await look(false);
+        if (!over) next(Math.max(LOOK_MS, (performance.now() - began) * LOOK_SHARE));
+      })(), wait);
+    };
+    next(LOOK_MS);
+    window.addEventListener('focus', onBack);
+    return () => { over = true; window.clearTimeout(timer); window.removeEventListener('focus', onBack); };
   }, [active, api, inTurn, refresh]);
 
   useEffect(() => {
