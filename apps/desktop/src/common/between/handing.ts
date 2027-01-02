@@ -12,13 +12,15 @@ import type { MenuEntry } from '../../ui';
  */
 export interface Parcel {
   /** What it is of: its name, and its path in the workspace when it is a file there. */
-  from: { title: string; path?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number; /** The figure of a notebook or the chart of a workbook it is, as its document keeps it (notebook-figure.ts). */ figure?: string };
+  from: { title: string; path?: string; /** What a new document of it is called, where that is not `title`: a web page's passage is not the page. */ fresh?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number; /** The figure of a notebook or the chart of a workbook it is, as its document keeps it (notebook-figure.ts). */ figure?: string };
   /** Made only once it is wanted. An Error says why it can't be, in words to show. */
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
   lines?: readonly string[];
   /** Rows and columns, read only once they are wanted: cells picked in a sheet, a table of a database. */
   table?: () => Promise<HandTable>;
+  /** The numbers behind its picture: an app with charts of its own draws them itself, so they can still be changed there. */
+  chart?: HandChart;
   /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
   words?: string;
   /** A film with its sound, or a sound alone, as a file others play. */
@@ -27,6 +29,8 @@ export interface Parcel {
   /** A shape in 3D as one .glb file: in metres, with y up, as every 3D app reads it. */
   shape?: Make;
 }
+/** A chart's numbers, a value (or a gap) in each series for each label. */
+export interface HandChart { type: 'column' | 'line'; /** What it shows, in a few words. */ title: string; labels: readonly string[]; series: readonly { name: string; values: readonly (number | null)[] }[] }
 /** What takes a while to make: it says how far it is (0 to 1), and can be stopped. */
 export interface Making { progress: (u: number) => void; signal: AbortSignal }
 export type Make = (how: Making) => Promise<File>;
@@ -39,10 +43,13 @@ export function formsOf(parcels: readonly Parcel[]): HandForm[] {
   return [...all((p) => p.words?.trim(), 'words'), ...all((p) => p.table, 'table'), ...all((p) => p.lines?.length, 'lines'), ...all((p) => p.picture, 'picture'), ...all((p) => p.film, 'film'), ...all((p) => p.sound, 'sound'), ...all((p) => p.shape, 'shape')];
 }
 export const formOf = (parcels: readonly Parcel[]): HandForm => formsOf(parcels)[0] ?? 'picture';
-/** What each app that takes one of these is given, one row an app. */
+/** What each app that takes one of these is given, one row an app. An app that names films before pictures (Video) is given the film of what has both. */
 export const waysFor = (parcels: readonly Parcel[]): readonly Takes[] => {
-  const forms = formsOf(parcels);
-  return takersOf(forms).filter((t, _i, all) => forms.find((f) => all.some((o) => o.app === t.app && o.form === f)) === t.form);
+  const forms = formsOf(parcels), moving = forms.includes('film') ? ['film', ...forms.filter((f) => f !== 'film')] : forms;
+  return takersOf(forms).filter((t, _i, all) => {
+    const own = all.filter((o) => o.app === t.app).map((o) => o.form), film = own.indexOf('film');
+    return (film >= 0 && film < own.indexOf('picture') ? moving : forms).find((f) => own.includes(f as HandForm)) === t.form;
+  });
 };
 
 /** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */
@@ -64,7 +71,7 @@ export function underTitle(words: string, title: string): string {
 }
 
 /** What an app is given: files, lines or words (Markdown), with the name of what they are from. Tables come as `words` too, for a page. */
-export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; from?: Parcel['from'] }
+export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; /** The numbers of each picture, when all of them are charts. */ charts?: readonly HandChart[]; from?: Parcel['from'] }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
@@ -93,12 +100,12 @@ export function fits(path: string, into: string): string | null {
 
 const ASK_EVENT = 'mobius:use-in';
 /** What to use, and the thing to use it in when that is known (its path in the workspace, such as `docs/Work/Plan.md`). */
-export interface Asked { parcels: readonly Parcel[]; into?: string }
+export interface Asked { parcels: readonly Parcel[]; into?: string; /** Words go into a document or a note without opening it, so that the next ones can be picked where these were. */ stay?: boolean }
 /**
  * Asks where to use them. Several go into one thing, in this order. With `into`, a thing the person has open, they go
  * straight in there; it is asked all the same when that thing does not take them.
  */
-export const useIn = (parcels: readonly Parcel[], { into }: { into?: string } = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}) } })); };
+export const useIn = (parcels: readonly Parcel[], { into, stay }: Omit<Asked, 'parcels'> = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}), ...(stay ? { stay } : {}) } })); };
 /** Whether the thing at `into` takes these, so a button can say its name before it is pressed. */
 export const goesInto = (parcels: readonly Parcel[], into: string): boolean => { const t = thingOf(into); return !!t && t.ends.some((end) => into.toLowerCase().endsWith(end)) && waysFor(parcels).some((k) => k.app === t.app); };
 export function onUseIn(run: (asked: Asked) => void): () => void {

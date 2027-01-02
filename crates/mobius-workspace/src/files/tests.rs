@@ -136,6 +136,13 @@ fn recents_and_search_everywhere_look_through_every_folder() {
     fs::write(work.join("docs/Documents/Untitled.md"), "# Q4 board update\n\nRevenue is up.").unwrap();
     let first = ws.recent(10).unwrap()["entries"][0].clone();
     assert_eq!((first["name"].as_str(), first["title"].as_str()), (Some("Untitled.md"), Some("Q4 board update")));
+    // A deck nobody has named yet goes by its first slide, and by its own name once it has one.
+    fs::create_dir_all(work.join("slides/Work")).unwrap();
+    fs::write(work.join("slides/Work/Untitled deck.md"), "<!-- style: warm -->\n## The first round\n").unwrap();
+    fs::write(work.join("slides/Work/Review.md"), "## Q4\n").unwrap();
+    let all = ws.recent(10).unwrap();
+    let title = |name: &str| all["entries"].as_array().unwrap().iter().find(|e| e["name"] == name).unwrap()["title"].as_str().map(str::to_owned);
+    assert_eq!((title("Untitled deck.md").as_deref(), title("Review.md")), (Some("The first round"), None));
     assert_eq!(ws.find_named("  ", 10).unwrap()["entries"].as_array().unwrap().len(), 0);
 }
 

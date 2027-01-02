@@ -163,7 +163,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Mail | On its list: what needs an answer, then the rest | Mail to answer | The reply at an email's foot |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days, today the widest | A day, the next seven days | A sentence at the foot adds an event |
-| 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
+| 3D | On its last scene | The scene itself | Tools at the left, three looks and the timeline in the bar, the picture at the foot; what is chosen in a card whose row of icons shows one part of it at a time; what is in the scene in a small card below it (either can stay open at the side) |
 | Design | On its last design | As before | Drawing tools at the foot, settings beside the layer, Try it in the bar |
 | Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
 | Finance | On the month | As before | A sentence at the foot adds what was spent |
@@ -173,7 +173,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
 | Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks at the left, beside the wall and the open note (Andrew, December 31), under the name in a small window |
 | Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches at the left; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
-| Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
+| Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known. An empty film offers a title card, a file from this computer and work from Mobius; files dropped on the timeline are shots where they fall |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
 | Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |
 | Play | On what you want to play, with two games that already play; then on its last game | None yet | Build, Rules and Play in the bar; what the game is made of at the foot while building; what is chosen in a card beside it; the game to the window's edge |

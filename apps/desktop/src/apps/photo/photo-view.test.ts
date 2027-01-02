@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, photoFileName, folderName, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, surveyPick, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
+import { formatOf, type ExportSettings, inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, photoFileName, folderName, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, surveyPick, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -130,6 +130,13 @@ describe('export settings', () => {
     expect(exportMax({ ...EXPORT_DEFAULTS, size: 2048 }, 6000)).toBe(2048);
     expect(exportWords({ ...EXPORT_DEFAULTS, format: 'webp', size: 3840, quality: 80 })).toBe('WebP, 3840 px, quality 80');
     expect(exportWords({ ...EXPORT_DEFAULTS, format: 'png', size: 0, quality: 80, watermark: '© Andrew' })).toBe('PNG, Full size, watermark');
+  });
+  it('keeps what the photo is until a format is chosen: a screenshot stays a PNG, a raw file becomes a JPEG', () => {
+    const as = (path: string, format: ExportSettings['format'] = 'same') => formatOf({ format }, path);
+    expect(['A/shot.png', 'A/shot.PNG~2', 'A/wave.gif', 'A/a.webp', 'A/coast.jpeg', 'A/DSC_1.NEF', 'A/png'].map((p) => as(p))).toEqual(['png', 'png', 'png', 'webp', 'jpg', 'jpg', 'jpg']);
+    expect(as('A/shot.png', 'jpg')).toBe('jpg');
+    expect(exportWords(EXPORT_DEFAULTS, 'A/shot.png')).toBe('PNG, Full size');
+    expect(exportWords(EXPORT_DEFAULTS)).toBe('Same as the photo, Full size, quality 92');
   });
   it('keeps a watermark to one line of text, a known place and sizes in range, and places it by its corner', () => {
     expect(readExportSettings({ watermark: 'a\nb', markPlace: 'middle', markSize: 50, markOpacity: 0 })).toMatchObject({ watermark: 'a b', markPlace: 'bottom-right', markSize: 12, markOpacity: 10 });

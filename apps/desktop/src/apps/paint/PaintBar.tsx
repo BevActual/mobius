@@ -70,7 +70,7 @@ export function PaintBar({ over, layers, guides, part, onPart, tool, add, name, 
   const retouch: BarTool = { label: 'Retouch', title: 'Retouch: the healing brush (J) and the clone stamp (S)', icon: (mending ?? mends[0]!).icon, pressed: !!mending,
     menu: mends.map((t, i) => ({ label: t.label, icon: t.icon, keys: i === 0 ? 'J' : 'S', checked: t.pressed ?? false, run: t.run! })) };
   const groups: Record<PaintPart, BarTool[][]> = {
-    draw: [[...['brush', 'eraser', 'smudge', 'liquify'].map(tool), retouch], ['gradient', 'bucket', 'text'].map(tool), [tool('picker')]],
+    draw: [[...['brush', 'eraser', 'smudge', 'liquify'].map(tool), retouch], ['gradient', 'bucket', 'text', 'shape'].map(tool), [tool('picker')]],
     select: [['select', 'wand', 'move'].map(tool),
       [{ label: 'Selection', name: 'Selection: all, none, invert', title: 'Select all, none, or everything else', icon: ICONS.all, menu: selection }],
       [does('fill', 'Fill with color', 'Fill with the brush color (Alt+Backspace)', tool('bucket').icon), does('describe', 'Generative fill…', 'Fill the selection with what you describe, or remove what is there', ICONS.fill),

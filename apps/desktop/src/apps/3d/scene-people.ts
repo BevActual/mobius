@@ -4,7 +4,7 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
-import { finer as finerCloth, hemmed } from './scene-finer';
+import { evened, finer as finerCloth, hemmed } from './scene-finer';
 import { pulled, type Pull } from './scene-pull';
 import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, bodyRough, clothPicture, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Over, type Real } from './scene-face';
 import { EXPRESS, LOOKS, gazeOf, movesFor, readLook, type Look } from './scene-express';
@@ -116,7 +116,7 @@ const starter = (name: string, face: number, sex: number, age: number, skin: num
 /** Faces to start from, each with a picture of it (`start-1` and on). None of them is anybody. */
 export const STARTERS: readonly { name: string; person: Starter }[] = [
   starter('Short black hair, 32', 13, 1, 32, 0.34, 'brown', '#17110e', CUTS['side-part']!.hair),
-  starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#55301c', strands(0.24), 0.7),
+  starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#7c3a1c', strands(0.24), 0.7),
   starter('Cropped black hair, 27', 2, 0, 27, 0.8, 'brown', '#100c0a', strands(0.012, { curl: 0.8 })),
   starter('Short gray hair, 65', 3, 1, 65, 0.14, 'blue', '#6f6a63', { ...CUTS['swept-back']!.hair, long: 0.045 }),
   starter('Long black hair, 41', 6, 0, 41, 0.52, 'brown', '#15100d', strands(0.3)),
@@ -322,6 +322,7 @@ export function bodyFor(p: Person): Body | null {
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
   let skinWays: Float32Array | undefined;
+  for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '')) shapes[i] = evened(s) as typeof s;
   // Clothes of few corners get more, so that a collar is round.
   for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '') && s.tri.length < 21_000) shapes[i] = finerCloth(s) as typeof s;
   for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '')) { const ref = files.get(s.name)!.get('ref'), out = (skinWays ??= waysOf(f, at)); shapes[i] = hemmed(s, (c) => { const r = ref[c * 3]! * 3; return [out[r]!, out[r + 1]!, out[r + 2]!]; }) as typeof s; }

@@ -2,19 +2,19 @@
 
 Step 3 of the plan in [app-cards.md](app-cards.md). Andrew agreed to the step on 30 December 2026; the choices are the builder's, with the Desk's.
 
-**Built:** `words` (formatted, in Markdown), into Docs and Notes; `useIn(parcels, { into })` puts them straight into a thing that is open. Under an answer from Mobius the button says where: **Add to Report** with that document open beside it, **Use in…** otherwise. Words selected on a web page (right-click, or Selected text… in the page's menu) go quoted with a link back, and as their `lines` where an app takes those. `lines`, picked in a note, on a whiteboard, in an email (right-click) or as a message, into Docs, Slides, Notes and Whiteboard. Lines become tasks
+**Built:** `words` (formatted, in Markdown), into Docs and Notes; `useIn(parcels, { into })` puts them straight into a thing that is open. Under an answer from Mobius the button says where: **Add to Report** with that document open beside it, **Use in…** otherwise. Words selected on a web page (right-click, or Selected text… in the page's menu) go quoted with a link back, and as their `lines` where an app takes those. They are asked for with `stay`: into a document or a note they are written at its end without opening it, so that the next words can be picked where these were, and the Browser's bar says **Added to Report** with **Open** beside it. A new document of them is called "Notes on" and the page's name (`from.fresh`). `lines`, picked in a note, on a whiteboard, in an email (right-click) or as a message, into Docs, Slides, Notes and Whiteboard. Lines become tasks
 with the "Make a task" those apps have. `picture`, from Photo, CAD, Circuits, Design, 3D, Paint and Whiteboard into Docs, Slides, Notes and Whiteboard, in a list or from a card on the
 Desk. Pictures and lines go into a new email too: a draft with the picture attached or the lines as a list, which the person sends.
 Mail takes no `words` yet, as its message box has no tables, and Messages nothing, as it sends a file the moment it is attached. `table`, from cells picked in Sheets, a whole sheet or a table of a database, into Docs, Notes, Slides and Sheets: with its
 header, its numbers on the right, and in Sheets on a new sheet as plain numbers. A slide has room for 20 rows; past what a place has room for, it says so and puts nothing in. A table or picked lines go out of Docs (right-click) and Notes (its Table menu) too, and out of
-Slides a slide's words, a table, or a chart's numbers. Calendar takes `lines` as a new event: the line that says
+Slides a slide's words, a table, or a chart's numbers. A workbook's chart goes to Slides with its numbers (`chart` of the parcel), and is drawn there as the deck's own; other apps get its picture. Calendar takes `lines` as a new event: the line that says
 when is its name, the others its notes, and it waits in its form until the person presses Add. An event and a whole email go out too, as a heading
 with their facts in a page. A parcel can have several forms at once; each app is given the first it takes, `words` before `table`, `lines` and `picture`.
 A new sheet is taken out again by the first step of undo there, unless it was changed since; a workbook made for it goes to the Trash.
 Of a day said with its day of the week, "Monday December 28", the year is the one that fits, also when the day has been; when none fits, the form says so.
 
-`film`, `sound` and `shape`: Video, Motion, 3D and Paint's animations give a film, Music a song, 3D, CAD and Rooms a shape. Video takes a film at the end of its cut
-and a sound under it, Music a sound on a track of its own, Slides a film, 3D a shape at its true size, and Notes and Mail the files. CAD, Rooms and 3D give
+`film`, `sound` and `shape`: Video, Motion, 3D and Paint's animations give a film, Music a song, 3D, CAD and Rooms a shape. Video takes a film or a picture at the end of its cut
+(the film, of what gives both) and a sound under it, Music a sound on a track of its own, Slides a film, 3D a shape at its true size, and Notes and Mail the files. CAD, Rooms and 3D give
 a picture too. These are made only once the person has said where: the dialog says how far it is, and Cancel stops it with nothing changed. A shape
 in a new scene takes the place of the cube the scene starts with. A song's MP3 stays in Exports, and a Paint animation with
 sounds gives no film, as its film would be silent. Paint's film over Video's shots, Recorder's draft in Mail and "Send to Video" in 3D and Paint stay

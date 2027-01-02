@@ -47,6 +47,8 @@ export const SCENE_ICONS = {
   camera: barIcon('m12.500 9 5-2.500v7l-5-2.500', <rect x="2.500" y="6" width="10" height="8" rx="1.500" />),
   film: barIcon('M7 4.500v11M13 4.500v11M3.500 8H7M3.500 12H7M13 8h3.500M13 12h3.500', <rect x="3.500" y="4.500" width="13" height="11" rx="1.500" />),
   finish: barIcon('M3.500 15.500 9 7l3.200 5 1.700-2.500 2.600 6zM14.500 2.500l.7 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z'),
+  line: barIcon('M4 14.500c1-9 5 2 6-4s5-6 6-6', <><circle cx="4" cy="15" r="1.300" /><circle cx="16" cy="4.500" r="1.300" /></>),
+  layers: barIcon('M3.500 7.300 10 4l6.500 3.300L10 10.600zM3.500 10.300 10 13.600l6.500-3.300M3.500 13.200 10 16.500l6.500-3.300'),
   toVideo: barIcon('M4 5.500h7.500v9H4zM11.500 9l4.500-2.500v7L11.500 11'),
 };
 
@@ -77,6 +79,12 @@ export interface SceneBar {
   add: readonly MenuEntry[];
   name: readonly MenuEntry[];
   share: readonly MenuEntry[];
+  look: 'solid' | 'lit' | 'rendered';
+  onLook: (look: 'solid' | 'lit' | 'rendered') => void;
+  /** Drawing a line by hand, over the view. */
+  line: { on: boolean; run: () => void };
+  /** The list of what is in the scene, shown and put away. */
+  objects: { shown: boolean; toggle: () => void };
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
 }
@@ -114,14 +122,23 @@ export function sceneTools({ hand, onHand, mode, act, modifiers, solids, grow, c
   return { hands, groups };
 }
 
-/** The tools stand over the view (SceneTools.tsx); the bar keeps Add, the name and Share, and Ctrl+K finds every tool. */
+/** The three ways the view draws, each a ball drawn that way. */
+const LOOKS = [
+  { id: 'solid', label: 'Shapes only', title: 'Shapes only: no lights and no materials' }, { id: 'lit', label: 'With its light', title: 'With its light: the scene’s own lights and materials (Z)' },
+  { id: 'rendered', label: 'As a photograph', title: 'As a photograph: soft shadows, reflections and glass (Shift+Z)' },
+] as const;
+
+/** The tools stand over the view (SceneTools.tsx); the bar keeps Add, how the view looks, the timeline, the name and Share, and Ctrl+K finds every tool. */
 export function ThreeDBar(bar: SceneBar) {
-  const { add, name, share, more } = bar, { hands, groups } = sceneTools(bar);
-  const all = (p: ScenePart) => groups[p].flat().flatMap(row);
+  const { add, name, share, more, look, onLook, part, onPart, objects } = bar, { hands, groups } = sceneTools(bar);
+  const all = (p: ScenePart) => groups[p].flat().flatMap(row), moving = part === 'animate';
   const drawn = new Set([...all('build'), ...all('look'), ...all('render')].map((e) => e.label));
   return <>
     <OneBarTools app="scene" add={add} name={name}
+      groups={[LOOKS.map((l): BarTool => ({ label: l.label, title: l.title, icon: <i className="scene-ball" data-look={l.id} aria-hidden="true" />, pressed: look === l.id, run: () => onLook(l.id) })),
+        [{ label: 'Timeline', title: moving ? 'Put the timeline away' : 'Move things and people over time', icon: SCENE_ICONS.bones, pressed: moving, run: () => onPart(moving ? 'build' : 'animate') }]]}
       tools={[{ label: 'Build', entries: [...hands.flatMap(row), ...all('build')] }, { label: 'Look', entries: all('look') }, { label: 'Animate', entries: all('animate') }, { label: 'Render', entries: [...all('render'), ...share.filter((e) => !drawn.has(e.label))] }, { label: 'Scene', entries: more }]} />
+    <OneBarEnd><OneTool align="end" tool={{ label: 'Objects', title: objects.shown ? 'Put the objects away' : 'Everything in the scene, by name', icon: SCENE_ICONS.layers, pressed: objects.shown, run: objects.toggle }} /></OneBarEnd>
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: a picture, a film or a glTF file', icon: I.share, menu: share }} /></OneBarEnd>
   </>;
 }

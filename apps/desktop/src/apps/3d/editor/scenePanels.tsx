@@ -4,6 +4,7 @@ import { sceneFilm, scenePicture, sceneShape } from '../scene-give';
 import type { PanelSpec, MenuEntry } from '../../../ui';
 import type { ScenePart } from '../ThreeDBar';
 import { SceneObjects } from '../SceneObjects';
+import { ballOf, startOf } from '../MaterialMaker';
 import { stageOf } from '../scene-materials';
 import type { Vec3 } from '../scene-format';
 import { eyeOf } from '../../cad/cad-view';
@@ -18,7 +19,7 @@ export function scenePanels(had: WithWhatIsChosen) {
     size, rayFor, viewCam, modal, viewFov, sculpting, sculptObj, brush, brushSize, strength, editing, topo, editMode,
     picked, pickedSet, world, look, person, place, ruled, group, addEntries, doc, setEditing, setPicked, setChosen, edit, chosen, active, frame, sel,
     savePicture, taking, saveRendered, filming, makeFilm, setToVideo, openFinish, exportGlb, editMore, setPart,
-    toggleEdit, toggleSculpt, path, scene, saved, frameNo,
+    toggleEdit, toggleSculpt, path, scene, saved, frameNo, setObjectsAt,
   } = had;
   const { w, h } = size();
   /** Where the pointer is on the plane through `p` that faces the eye. */
@@ -34,10 +35,10 @@ export function scenePanels(had: WithWhatIsChosen) {
   const stage = stageOf(look === 'solid' ? null : { colour: doc.world.colour, strength: doc.world.strength });
   const choose = (id: string, more: boolean) => { if (editing && editing !== id) { setEditing(null); setPicked([]); } setChosen((c) => (more ? (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]) : [id])); };
   const hide = (id: string) => edit([id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; });
-  const objects = <SceneObjects doc={doc} chosen={chosen} active={active?.id ?? null} search icon={(o) => (o.material ?? o.light ? <i className="scene-dot" aria-hidden="true" style={{ background: (o.material ?? o.light)!.colour }} /> : <Icon>{KIND_ICON[o.kind]}</Icon>)} add={addEntries} onChoose={choose} onHide={hide}
+  const objectsIn = (card: boolean) => <SceneObjects card={card} doc={doc} chosen={chosen} active={active?.id ?? null} search icon={(o) => (o.material?.made ? <i className="scene-dot" data-ball aria-hidden="true" style={ballOf(startOf(o.material.made))} /> : o.material ?? (!card && o.light) ? <i className="scene-dot" aria-hidden="true" style={{ background: (o.material ?? o.light)!.colour }} /> : <Icon>{KIND_ICON[o.kind]}</Icon>)} add={addEntries} onChoose={choose} onHide={hide}
     onGroup={(name, more) => { if (editing) { setEditing(null); setPicked([]); } const all = doc.objects.filter((o) => o.group === name).map((o) => o.id); setChosen((c) => (more ? [...c.filter((x) => !all.includes(x)), ...all] : all)); }}
     onFrame={(id) => { setChosen([id]); window.setTimeout(() => frame(), 0); }} />;
-  const objectsPanel: PanelSpec = { id: 'objects', name: 'Objects', dock: 'left', group: 'side', over: '', render: () => objects };
+  const objectsPanel: PanelSpec = { id: 'objects', name: 'Objects', dock: 'left', group: 'side', shown: true, onHide: () => setObjectsAt('card'), hideLabel: 'Back to a small card', render: () => objectsIn(false) };
   /** Whose settings stand beside the view. */
   const beside = person?.name ?? ruled?.name ?? place?.name ?? group ?? (sel.length > 1 ? `${sel.length} chosen` : active?.name ?? null);
   const material = sel.some((o) => o.material);
@@ -64,7 +65,7 @@ export function scenePanels(had: WithWhatIsChosen) {
     if (next !== 'build') { if (editing) toggleEdit(); if (sculpting) toggleSculpt(); }
   };
   return {
-    w, h, onFacing, status, lines, sculptWords, editWords, stage, objects, objectsPanel, beside, material, allSmooth, exports,
+    w, h, onFacing, status, lines, sculptWords, editWords, stage, objectsIn, objectsPanel, beside, material, allSmooth, exports,
     own, toPart,
   };
 }

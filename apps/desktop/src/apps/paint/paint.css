@@ -279,7 +279,7 @@
    capsules at the left (PaintHand.tsx), what the tool in hand needs at the foot, and the layers as a small card. */
 .app.app[data-one] .stage .paint-page[data-desk] { padding-top: 0; container: paint / size; --foot-at: var(--sp-3); }
 :is(.paint-hold, .paint-stroke).glass-over { position: absolute; z-index: 4; left: var(--sp-3); top: calc(var(--bar-h) + var(--sp-2)); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 44px; height: auto; padding: 4px; border-radius: 22px; color: var(--ink); }
-.paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2) + 8 * 38px + 6px + 10px); padding: 10px 4px 6px; }
+.paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2) + 9 * 38px + 6px + 10px); padding: 10px 4px 6px; }
 :is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger) { flex: none; display: grid; place-items: center; min-width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; }
 :is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 :is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is([aria-pressed='true'], [aria-checked='true']) { background: var(--pick); color: var(--tint-ink); }
@@ -300,9 +300,11 @@
 .paint-now-part + .paint-now-part { border-left: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); padding-left: 6px; margin-left: 2px; }
 .paint-now-part[data-words]:not(:first-child) { padding-left: var(--sp-3); }
 .paint-now-part[data-words] .ui-segmented { height: 30px; }
+/* On glass the quieter words would fade into a light picture. */
+.paint-now-part[data-words] .ui-segment { color: var(--ink); }
 .paint-now-part[data-words] .ui-segment[aria-checked='true'] { background: var(--pick); color: var(--tint-ink); box-shadow: none; }
 .paint-now .paint-slider { width: 190px; grid-template-columns: max-content minmax(56px, 1fr) 46px; }
-.paint-now .paint-slider .ui-slider-name { color: var(--muted); }
+.paint-now .paint-slider .ui-slider-name { color: var(--ink); }
 
 /* In a smaller window the open thread slides over the page (new-look.css), and so would the layers' own column. Paint keeps
    to the room the thread leaves, and the column stands beside the picture while there is room for both, so nothing of
@@ -338,6 +340,8 @@
 .paint-page[data-desk] .paint-message { z-index: 6; bottom: calc(var(--foot-at) + 52px); }
 .paint-page[data-desk] .paint-transform-bar { z-index: 5; bottom: var(--foot-at); }
 
+/* Less tall: shorter sliders, and how far it is zoomed beside them, before the tools have to lie down. */
+@container paint (max-height: 785px) { .paint-upright-track { height: 44px; } .paint-notes { left: 64px; } }
 /* A small view: the tools lie along the foot, the brush's own stay at the left. */
 @container paint (max-width: 760px) or (max-height: 700px) {
   .paint-hold.glass-over { left: 50%; top: auto; bottom: var(--sp-3); translate: -50% 0; flex-direction: row; width: auto; height: 44px; }

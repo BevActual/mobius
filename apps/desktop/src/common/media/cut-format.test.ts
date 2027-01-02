@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { changedShots, cutLength, freshShotId, locate, mediaUrl, parseCut, shotStart, timecode, writeCut } from './cut-format';
+import { changedShots, cutLength, freshShotId, isPicture, isStill, locate, mediaUrl, parseCut, shotStart, timecode, writeCut } from './cut-format';
 
 const FILE = JSON.stringify({ shots: [{ id: 's1', clip: 'terrace.mp4', in: 2.5, out: 8, title: 'Day one' }, { clip: 'sunset.mov', in: 4, out: 1 }, { in: 3 }] });
 
 describe('cuts', () => {
+  it('have pictures as shots, with looks and moves, and no speed or sound', () => {
+    const cut = parseCut(JSON.stringify({ shots: [{ id: 's1', clip: 'terrace.JPG', in: 0, out: 45, speed: 2, volume: 0, look: 'warm', move: 'in', title: 'Day one' }] }));
+    expect(cut.shots).toEqual([{ id: 's1', clip: 'terrace.JPG', in: 0, out: 45, look: 'warm', move: 'in', title: 'Day one' }]);
+    expect(parseCut(writeCut(cut))).toEqual(cut);
+    expect([isStill(cut.shots[0]!), isPicture(cut.shots[0]!), isStill({ ...cut.shots[0]!, clip: 'a.mp4' }), isPicture({ ...cut.shots[0]!, clip: '', card: '#ffffff' })]).toEqual([true, true, false, false]);
+  });
   it('read shots in order, with defaults, and write them back one to a line', () => {
     const cut = parseCut(FILE);
     expect(cut.shots).toEqual([

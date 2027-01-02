@@ -4,6 +4,7 @@ import { zoomWords, BRUSH_SIZES } from '../paint-doc';
 import { BrushPicker, ColorPicker } from '../PaintPickers';
 import { FONTS, TEXT_SIZES } from '../paint-text';
 import { LIQUIFY_MODES, type LiquifyMode } from '../paint-liquify';
+import { SHAPE_KINDS } from '../paint-shape';
 import { type Tool, OverItem, SHAPES, ALIGNS } from './parts';
 import type { WithPaintKeys } from './usePaintKeys';
 
@@ -11,7 +12,7 @@ export function toolSettings(w: WithPaintKeys) {
   const {
     setTool, setPart, holdRef, fit, fill, zoomTo, turnView, angle, view, part, brush, setBrush, tool, setTyping, shape,
     setShape, typing, textStyle, setTextStyle, tolerance, setTolerance, bucketGap, setBucketGap, referenceNote,
-    bucketAll, setBucketAll, contiguous, setContiguous, guideRows, guideWords, symmetry, repeats, persp, liquifyMode,
+    bucketAll, setBucketAll, contiguous, setContiguous, guideRows, guideWords, symmetry, repeats, persp, mark, setMark, liquifyMode,
     setLiquifyMode, size,
   } = w;
   // Picking up a tool goes to the group it is in.
@@ -30,6 +31,12 @@ export function toolSettings(w: WithPaintKeys) {
     {tool === 'select' && (
       <Item priority="normal">
         <Segmented label="Selection shape" choices={SHAPES} value={shape} onChange={setShape} />
+      </Item>
+    )}
+    {tool === 'shape' && (
+      <Item priority="normal">
+        <Segmented label="Shape" choices={SHAPE_KINDS} value={mark.kind} onChange={(kind) => setMark({ kind })} />
+        {(mark.kind === 'box' || mark.kind === 'oval') && <Checkbox label="Filled" checked={mark.filled} onChange={(filled) => setMark({ filled })} />}
       </Item>
     )}
     {(tool === 'text' || typing) && (
@@ -67,18 +74,18 @@ export function toolSettings(w: WithPaintKeys) {
     {(tool === 'brush' || tool === 'eraser') && <Item priority="normal" menu={guideRows}>
       <Menu label="Guides" entries={guideRows} trigger={<button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry, perspective and repeating" data-on={repeats || symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>} />
     </Item>}
-    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal') && <Item priority="normal">
+    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'shape') && <Item priority="normal">
       <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
         onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
     </Item>}
-    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <Item priority="normal">
+    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'gradient' || tool === 'shape') && <Item priority="normal">
       <Slider className="paint-slider" label={tool === 'liquify' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
     </Item>}
   </>;
   return {
     hold, zoomRows, zoomTools, settings, setColor,
     // Null when there is nothing to set, so nothing stands at the foot for it.
-    ownSettings: typing || ['select', 'text', 'bucket', 'wand', 'liquify'].includes(tool) ? own : null,
+    ownSettings: typing || ['select', 'text', 'bucket', 'wand', 'liquify', 'shape'].includes(tool) ? own : null,
   };
 }
 

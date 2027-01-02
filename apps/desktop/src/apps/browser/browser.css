@@ -411,6 +411,8 @@
 .app[data-one][data-app="browser"] .ui-panels-content { border-top: 1px solid var(--one-line); }
 /* What just happened (saved, copied) is said in the bar beside the address: under it, the page would cover it. */
 .app[data-one] .browser-chrome > .notice { position: static; flex: 0 1 auto; min-width: 60px; max-width: 240px; box-shadow: none; background: none; }
+/* Where words of the page went, with the way there. */
+.browser-chrome > .browser-added { flex: none; margin-left: calc(-1 * var(--sp-1)); font-size: var(--fs-sm); }
 /* Over a web page, which may be white in the dark, Ask's box is solid so its small words stay readable. */
 :root:has(.app[data-one][data-app="browser"]) .ask-box { background: var(--raised); }
 /* A code from Mail, ready for the page: it says what it will fill, so it is as wide as its words. */

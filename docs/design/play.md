@@ -163,12 +163,19 @@ sky is, a sixteenth of its dots at a time, over some seconds, so everything that
 colour and how strong it is come from the same air, so a low sun is red and a covered one casts no shadow. In the app it is *Make your own sky* in *Light*: one begins from one of eight, sets the time of day, or drags the sun on the
 picture, and changes the clouds. `time` decides how high the sun stands, unless the game's `sun` says a `height`.
 
+**A slow card gives up what costs most.** Play counts how long its pictures take (`src/eases.rs`). Where sixty of them in a row come slower than 34 a second, it leaves something out and counts again: first the light that bounces, which
+costs most, above all while one moves, then the fine shade in corners and under things, then edges made fine from several pictures, with smaller shadow maps. It never takes anything back while a game goes on, so the look does not flicker between two, but for one case: where all three together did not make a picture at least 15 percent
+quicker, the card was not what was slow (a screen that shows thirty pictures a second, or a great many things), and all of it comes back for good. A card that is fast enough keeps everything.
+
+**A fast screen gets every second picture.** The page (`web/play.js`) learns from the browser how many pictures a screen shows, and where that is 236 or more it draws every second one, or every third, so that there are about 120 and each is as far from the last as the
+others; screens up to 165 or so get all of theirs. A picture left out costs nothing, as the engine is not asked for it. An RTX 4080 laptop that drew 240 with all the light got so warm in a minute that it slowed itself to 50.
+
 **Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
 is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
 rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
 nothing, and a slow card is given fewer rays. What it finds is handed to Bevy as an irradiance volume, for which the copy of `bevy_pbr` here has a few lines of our own (`bevy_pbr/OURS.md`). Past its edge, and on a computer without a graphics
 card, the sky lights everything as before. Walls thinner than a cube still hold light back; what is smaller than one, like a table leg, throws no soft shadow of its own. Characters are lit by it and do not
-give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is.
+give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is. It is worked out 60 times a second for three seconds as a game opens or its light changes, and 20 times a second after that, whatever the screen shows: where something near you keeps moving it never comes to rest, and a laptop's card that works it out for every picture gets so hot in a minute that it slows itself down. Where pictures come slower than 54 a second, half as many rays are sent, and where slower than 42, a quarter: the light is as bright, and takes longer to be even.
 
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 

@@ -21,15 +21,16 @@ import { type Start } from '../../common/library/StartChoices';
 import { WorkWall } from '../../common/library/WorkWall';
 import { fillTemplate } from '../../common/pages/docs-view';
 import { DECK_STARTS } from '../../common/library/starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeBox, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
+import { mostCells, CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, wideBox, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeBox, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, layoutOf, dropIndex, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import { DECK_WORDS, inDeckWords, indexAfter, keepCaret, useCaretStays } from './slides-undo';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
-import { Button, Dialog, Menu, PanelLayout, PanelTab, useInspector, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
+import { Menu, PanelLayout, PanelTab, useInspector, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { SlidesBeside } from './SlidesBeside';
+import { ChartDataDialog, TablePasteDialog } from './SlidesData';
 import { Play } from './SlidesPlay';
 import { ASK_HERE } from '../../mobius/AskBox';
 import { boxParcel, slideParcel, outEntry } from './slides-out';
@@ -163,10 +164,11 @@ function isCutOut(img: HTMLImageElement): boolean {
   const { data } = ctx.getImageData(0, 0, 16, 16);
   return [0, 15, 240, 255].filter((i) => data[i * 4 + 3]! < 40).length >= 2;
 }
-/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. */
+/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. So does one twice as wide as it is tall, such as a diagram, beside the slide's words (pptx.rs does the same). */
 function SlidePicture({ src }: { src: string }) {
   const [cut, setCut] = useState(false);
-  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} onLoad={(e) => setCut(isCutOut(e.currentTarget))} />;
+  const [wide, setWide] = useState(false);
+  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} data-wide={wide || undefined} onLoad={({ currentTarget: img }) => { setCut(isCutOut(img)); setWide(img.naturalWidth >= img.naturalHeight * 2); }} />;
 }
 
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
@@ -529,37 +531,12 @@ export async function deckForPowerPoint(markdown: string, title: string, deck?: 
   return JSON.stringify({ ...pptxDeck(slides, theme, title, posters), chartColours: chartColours(), pictures });
 }
 
-/** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
-function TablePasteDialog({ table, onDone, onClose }: { table: TableData; onDone: (table: TableData) => void; onClose: () => void }) {
-  const [text, setText] = useState(() => tableText(table));
-  const made = textTable(text, table.header, table);
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Table cells" description={`A row a line. Paste cells from Sheets or Excel, or type with commas. Up to ${MAX_TABLE_ROWS} rows of ${MAX_TABLE_COLS}.`} wide
-      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!made} onClick={() => { if (made) onDone(made); }}>Done</Button></>}>
-      <textarea className="slides-chart-table" aria-label="Table cells as text" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, Math.max(40_000, text.length)))} />
-      {!made && <p className="field-error" role="alert">There are no cells yet.</p>}
-    </Dialog>
-  );
-}
-
-/** A chart's numbers, typed or pasted as a table (from Sheets, or comma-separated). */
-function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone: (chart: ChartData) => void; onClose: () => void }) {
-  const [text, setText] = useState(() => chartTable(chart));
-  const made = tableChart(text, chart.type, chart);
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Chart data" description="A label and its values a row; the first row names the series. Paste cells from Sheets, or type with commas." wide
-      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!made} onClick={() => { if (made) onDone(made); }}>Done</Button></>}>
-      <textarea className="slides-chart-table" aria-label="Chart data table" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, Math.max(20_000, text.length)))} />
-      {!made && <p className="field-error" role="alert">There are no numbers to chart yet.</p>}
-    </Dialog>
-  );
-}
-
 const NEW_BOX: Record<BoxKind, Box> = {
   // 48% by 48% of a 16:9 slide is a 16:9 frame.
   video: { kind: 'video', x: 26, y: 26, w: 48, h: 48 },
   picture: { kind: 'picture', x: 30, y: 25, w: 40, h: 50 },
-  chart: { kind: 'chart', x: 20, y: 22, w: 60, h: 64, chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Sales', values: [12, 18, 15, 22] }] } },
+  // Under a title, whose words end a quarter of the way down.
+  chart: { kind: 'chart', x: 20, y: 28, w: 60, h: 62, chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Sales', values: [12, 18, 15, 22] }] } },
   text: { kind: 'text', x: 30, y: 42, w: 40, h: 14 },
   rect: { kind: 'rect', x: 38, y: 30, w: 24, h: 40 },
   ellipse: { kind: 'ellipse', x: 38, y: 30, w: 24, h: 40 },
@@ -743,7 +720,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
   useEffect(() => { if (path) keepStop(`slides/${path}`, at > 0 ? { words: `Slide ${at + 1} of ${slides.length}`, part: String(at) } : null); }, [path, at, slides.length]);
   const [playing, setPlaying] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; i: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; i: number; /** Pressed on a field of the slide, or on a box of it. */ field?: HTMLInputElement | HTMLTextAreaElement; box?: boolean } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [dropPicture, setDropPicture] = useState(false);
@@ -847,7 +824,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (!printing) return undefined;
     // Pictures are read from the deck's folder: a moment for them to come in before the print dialog.
     const t = window.setTimeout(() => {
-      if (printing !== 'print') { void saveToPdfs(deck.page?.title ?? 'Deck', undefined, printing === 'email').finally(() => setPrinting(false)); return; }
+      if (printing !== 'print') { void saveToPdfs(deck.page?.title ?? 'Deck', setPictureProblem, printing === 'email').finally(() => setPrinting(false)); return; }
       window.print(); setPrinting(false);
     }, 600);
     return () => window.clearTimeout(t);
@@ -921,6 +898,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (patch.minutes === undefined && 'minutes' in patch) delete next.minutes;
     save(slides, 'minutes' in patch ? 'minutes' : '', next);
   };
+  /** The title takes the keys, once the menu that asked for it is gone. */
+  const typeTitle = () => { window.setTimeout(() => titleRef.current?.focus(), 0); };
   const insertAt = (i: number, slide: Slide) => { save([...slides.slice(0, i), slide, ...slides.slice(i)]); setAt(i); };
   const insert = (slide: Slide) => insertAt(at + 1, slide);
   const duplicate = (i = at) => insertAt(i + 1, { ...slides[i]! });
@@ -949,8 +928,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setAdding(true);
     try {
       const data = await dataUrl(file);
-      const got = await attach(path, file.name || 'Pasted.png', data);
+      const got = await attach(path, file.name || 'Pasted.png', data), img = new Image();
+      img.src = data;
+      await img.decode().catch(() => undefined);
+      const wide = 'ref' in got && place === 'on' ? wideBox(current, got.ref, img.naturalWidth / img.naturalHeight || 1) : null;
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
+      else if (wide) { setBoxes([wide]); setBoxAt({ slide: at, i: 0, editing: null }); }
       else if (place === 'behind') change({ background: got.ref });
       else if (place === 'replace' || !current.picture) change({ picture: got.ref });
       else {
@@ -1011,12 +994,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     save([...slides.slice(0, empty ? at : at + 1), ...made, ...slides.slice(at + 1)]);
     setAt(empty ? at : at + 1);
   };
-  useHanded('slides', path, true, ({ files, lines, title, tables = [] }) => {
-    if (files.length) void takePictures(files);
+  useHanded('slides', path, true, ({ files, lines, title, tables = [], charts }) => {
+    // A chart comes as its numbers, drawn in the deck's own look and still to be changed; a picture of it only when it is bigger than a slide's chart can be.
+    const most = mostCells(), own = charts?.every((c) => c.labels.length < most.rows && c.series.length < most.cols) ? charts : undefined;
+    if (files.length && !own) void takePictures(files);
     // As many to a slide as can be read on one.
     // A note nobody has named yet gives no title: the slide shows where one goes instead.
     const name = title === 'Untitled' ? '' : title;
-    const made: Slide[] = [];
+    const made: Slide[] = (own ?? []).map((c) => ({ ...blankSlide(), style: current.style, title: c.title, boxes: [{ ...NEW_BOX.chart, x: 8, w: 84, /* Under a title of two lines. */ ...(c.title.length > 32 ? { y: 38, h: 52 } : {}), chart: { type: c.type, labels: [...c.labels], series: c.series.map((x) => ({ name: x.name, values: [...x.values] })) } }] }));
     for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title: name, bullets: lines.slice(i, i + MOST_BULLETS) });
     // A slide each, as tall as its rows ask for.
     for (const t of tables) made.push({ ...blankSlide(), style: current.style, title: name, boxes: [tableBox({ header: t.header, rows: t.rows.map((r) => [...r]) })] });
@@ -1036,7 +1021,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   // A deck with nothing on its one slide yet takes the title straight away.
   const nothingYet = slides.length === 1 && layoutOf(current) === 'blank' && !current.picture && current.boxes.length === 0;
   useEffect(() => { if (path && deck.page && nothingYet) titleRef.current?.focus(); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.focus(), 0); };
+  const pickLayout = (l: Layout) => { insert(l.make()); typeTitle(); };
   const themeEntries: MenuEntry[] = [
     ...PALETTES.map((p) => ({ label: PALETTE_NAMES[p], checked: deckTheme.palette === p, run: () => setTheme({ palette: p }) })),
     ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} headings`, checked: deckTheme.heading === f, separated: i === 0, run: () => setTheme({ heading: f }) })),
@@ -1226,7 +1211,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const proposing = review && !kept && changed.size > 0;
   const from = { title: deck.page.title, ...(path ? { path: `slides/${path}` } : {}) };
   const menuFor = (i: number): ContextMenuItem[] => [
-    { label: 'New slide', run: () => insertAt(i + 1, LAYOUTS[1]!.make()) },
+    { label: 'New slide', run: () => { insertAt(i + 1, LAYOUTS[1]!.make()); typeTitle(); } },
     { action: 'duplicate', keys: 'Ctrl+D', run: () => duplicate(i) },
     { label: 'Move up', keys: 'Alt+↑', disabled: i === 0, run: () => moveTo(i, i - 1), separated: true },
     { label: 'Move down', keys: 'Alt+↓', disabled: i === slides.length - 1, run: () => moveTo(i, i + 2) },
@@ -1234,6 +1219,24 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { label: 'Play from here', keys: 'Ctrl+Enter', run: () => setPlaying(i) },
     outEntry(slides[i] ? slideParcel(slides[i], from) : null),
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
+  ];
+  /** Cut, Copy and Paste for a field of the slide, which takes the keys again first. */
+  const wordsMenu = (field: HTMLInputElement | HTMLTextAreaElement): ContextMenuItem[] => {
+    const [from, to] = [field.selectionStart ?? 0, field.selectionEnd ?? 0], words = field.value.slice(from, to);
+    const back = (run: () => void) => () => { window.setTimeout(() => { field.focus(); field.setSelectionRange(from, to); run(); }, 0); };
+    return [
+      { action: 'cut', keys: 'Ctrl+X', disabled: !words, run: back(() => { void navigator.clipboard?.writeText(words).then(() => document.execCommand('delete')).catch(() => undefined); }) },
+      { action: 'copy', keys: 'Ctrl+C', disabled: !words, run: back(() => { void navigator.clipboard?.writeText(words).catch(() => undefined); }) },
+      { action: 'paste', keys: 'Ctrl+V', run: back(() => { void navigator.clipboard?.readText().then((t) => { if (t) document.execCommand('insertText', false, t); }).catch(() => undefined); }) },
+    ];
+  };
+  /** What a box offers where it is pressed: its own things, its order, and taking it off. */
+  const boxMenu = (b: BoxTools): ContextMenuItem[] => [
+    ...b.own.map((e) => ({ label: e.label, run: e.run, disabled: e.disabled ?? false, ...(e.separated ? { separated: true } : {}), ...(e.keys ? { keys: e.keys } : {}), ...(e.checked !== undefined ? { checked: e.checked } : {}) })),
+    ...(b.words?.edit ? [{ label: 'Edit words', keys: 'Enter', run: b.words.edit }] : []),
+    ...(b.out ? [{ label: b.out.label, run: b.out.run, disabled: b.out.disabled ?? false }] : []),
+    ...b.arrange.slice(0, 2).map((e, n) => ({ label: e.label, run: e.run, disabled: e.disabled ?? false, ...(n === 0 ? { separated: true } : {}) })),
+    { action: 'delete', label: b.count > 1 ? 'Delete boxes' : 'Delete box', keys: 'Delete', danger: true, separated: true, run: b.remove },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
   const notesField = <textarea key={`notes ${key}`} {...DECK_WORDS} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What you’ll say" rows={1} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
@@ -1318,7 +1321,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </div>
       )}
   </>;
-  const newSlides: MenuEntry[] = [{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))];
+  const newSlides: MenuEntry[] = [{ label: 'New slide', run: () => { insert({ ...blankSlide(), style: current.style }); typeTitle(); } }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))];
   const nav = (
     <nav ref={navRef} className="slides-nav" data-strip aria-label="Slides" onKeyDown={onNavKey} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null); }}>
       {slides.map((s, i) => (
@@ -1391,6 +1394,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           <div className="slides-stage">
             <div ref={canvasRef} {...DECK_WORDS} className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
+              onContextMenu={(e) => {
+                const on = e.target as Element, box = on.closest('.slide-box'), field = on.closest<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+                // A box being typed in keeps the system's own menu for its words.
+                if ((box && field) || on.closest('.slides-beside')) return;
+                e.preventDefault();
+                if (box) { const i = [...canvasRef.current!.querySelectorAll('.slide-boxes > .slide-box')].indexOf(box); if (!boxGroup.includes(i)) pickBox(i); }
+                setMenu({ x: e.clientX, y: e.clientY, i: at, ...(box ? { box: true } : field ? { field } : {}) });
+              }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPicture(false); }}
@@ -1399,7 +1410,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
                 <input key={`kicker ${key}`} className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
-                <textarea key={`title ${key}`} ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
+                <textarea key={`title ${key}`} ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')}
+                  onKeyDown={(e) => {
+                    // Under the first slide's title goes a line, not a list; Shift+Tab from there has the bullets.
+                    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || at !== 0 || current.bullets.length) return;
+                    const line = canvasRef.current?.querySelector<HTMLTextAreaElement>('.slide-text-edit');
+                    if (line) { e.preventDefault(); line.focus(); }
+                  }} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>
                   <ul className="slide-bullets" aria-hidden="true">{current.bullets.map((b, i) => <li key={i}><span>{b || '\u200b'}</span></li>)}</ul>
@@ -1420,7 +1437,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </PanelLayout>
         <PanelTab id="format" name="Format" shown={false}><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
-      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
+      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menu.box && pickedTools ? boxMenu(pickedTools) : [...(menu.field ? wordsMenu(menu.field) : []), ...menuFor(menu.i).map((m, n) => (n === 0 && menu.field ? { ...m, separated: true } : m))]} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (
         <TablePasteDialog table={current.boxes[tablePasting]!.table!} onClose={() => setTablePasting(null)}
           onDone={(table) => { const i = tablePasting; setTablePasting(null); setBoxes(current.boxes.map((x, j) => (j === i ? { ...x, table } : x))); }} />

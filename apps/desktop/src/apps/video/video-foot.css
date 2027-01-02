@@ -9,6 +9,7 @@
 @container video-page (min-width: 900px) {
   .video-page[data-beside] .video-screen { margin-right: calc(var(--beside-w) + var(--sp-1)); }
   .video-page[data-beside] .video-capsule { translate: calc(var(--beside-w) / -2) 0; }
+  .app[data-one] .video-page[data-foot][data-beside] .video-status { left: calc(50% - var(--beside-w) / 2); max-width: calc(100% - var(--beside-w) - var(--sp-8)); }
 }
 .video-page[data-foot] .video-viewer:fullscreen .video-screen { margin-right: 0; }
 
@@ -30,6 +31,12 @@
 
 /* What there is to say (a film saved, listening) lies over the film's foot, and only then. */
 .app[data-one] .video-page[data-foot] .video-status { position: absolute; z-index: 3; left: 50%; bottom: 72px; translate: -50% 0; max-width: calc(100% - var(--sp-8)); height: auto; min-height: 36px; margin: 0; padding: 0 var(--sp-4); border: 0; border-radius: 18px; background: var(--raised); box-shadow: var(--shadow-2); color: var(--ink); font-size: var(--fs-sm); }
+.video-page[data-foot] .video-status .video-done > span { min-width: 0; padding: var(--sp-2) 0; white-space: normal; }
+.video-page[data-foot] .video-status .video-link { flex: none; }
+@container video-page (max-width: 640px) { .video-page[data-foot] .video-status .video-done { flex-wrap: wrap; row-gap: 0; padding-bottom: var(--sp-2); } }
+/* What could not be done stands under the picture's controls, so what was saved is a line higher. */
+.video-page[data-foot] .tasks-message { padding: 0 var(--sp-6) var(--sp-2); }
+.app[data-one] .video-main:has(> .tasks-message) > .video-status { bottom: 104px; }
 .video-page[data-foot] .video-main { position: relative; height: 100%; }
 
 /* The timeline has no head and no ground of its own: its edge above still resizes it. */

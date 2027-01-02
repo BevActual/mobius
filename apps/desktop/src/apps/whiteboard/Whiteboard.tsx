@@ -1,6 +1,6 @@
-import { linesOf, useIn } from '../../common/between/handing';
+import { linesOf, pictureFile, useIn, useInEntry } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -9,7 +9,7 @@ import { useFileReview } from '../../review/useFileReview';
 import { useUndo } from '../../common/basics/useUndo';
 import {
   BOARD_COLORS, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowRoute, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
-  pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, leanOf, ownName, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
+  pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, leanOf, ownName, type Arrow, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
@@ -65,6 +65,8 @@ const NAMES: Record<BoardItem['type'], string> = { sticky: 'Sticky', shape: 'Sha
 
 /** Items copied on a board travel as this beside their words, so they paste on any board, in any window. */
 const ITEMS = 'application/x-mobius-board';
+/** What was last copied here, for Paste in a menu, which the clipboard tells only the words. */
+let copiedThings: { words: string; items: string } | null = null;
 
 /** Pictures read once per board and file, as data: addresses. */
 const pictureCache = new Map<string, string>();
@@ -83,6 +85,28 @@ function BoardPicture({ board, src, label }: { board: string; src: string; label
   useEffect(() => { let live = true; void loadPicture(board, src).then((u) => { if (live) setUrl(u); }); return () => { live = false; }; }, [board, src]);
   return url ? <img className="canvas-picture" src={url} alt={label} draggable={false} /> : <span className="canvas-picture" data-missing aria-label={label} />;
 }
+/** What is on `board` as an SVG drawing, its pictures read from beside the board at `path`; null when there is nothing to see. */
+async function svgOf(board: Board, path: string): Promise<string | null> {
+  const pictures = new Map<string, string>();
+  for (const it of board.items) {
+    if (it.type !== 'image' || pictures.has(it.src)) continue;
+    const got = await loadPicture(path, it.src);
+    if (got) pictures.set(it.src, got);
+  }
+  return boardSvg(board, pictures);
+}
+/** And as a picture file, for a slide or a page. */
+async function pictureOf(board: Board, path: string, title: string): Promise<File> {
+  const svg = await svgOf(board, path), png = svg && await svgToPng(svg).catch(() => null);
+  if (!png) throw new Error(svg ? 'The picture could not be made.' : `There is nothing to see in “${title}” yet.`);
+  return pictureFile(`data:image/png;base64,${png}`, title);
+}
+/** The chosen things alone, with the arrows that join two of them. */
+function onlyChosen(board: Board, chosen: readonly string[]): Board {
+  const ids = new Set(chosen), joined = new Set(board.items.flatMap((x) => (x.type === 'arrow' && ids.has(x.id) ? [x.from, x.to] : [])));
+  return { version: 1, items: board.items.filter((x) => (x.type === 'arrow' ? ids.has(x.id) || (ids.has(x.from) && ids.has(x.to)) : ids.has(x.id) || joined.has(x.id))) };
+}
+
 /** An SVG drawing as a PNG (base64), at twice its size for sharp text. */
 function svgToPng(svg: string): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -105,6 +129,8 @@ function svgToPng(svg: string): Promise<string> {
 type Gesture =
   | { kind: 'move'; ids: string[]; startX: number; startY: number; dx: number; dy: number }
   | { kind: 'resize'; id: string; startX: number; startY: number; dx: number; dy: number }
+  /** An arrow's middle, pulled aside. */
+  | { kind: 'bend'; id: string; startX: number; startY: number; dx: number; dy: number }
   | { kind: 'pan'; startX: number; startY: number; panX: number; panY: number }
   | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'link'; from: string; x: number; y: number }
@@ -167,20 +193,23 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const removed = useMemo(() => (board && beforeBoard !== undefined ? removedItems(beforeBoard, board) : []), [board, beforeBoard]);
 
   const history = useUndo('board', pageKey(boards.page), boards.text, boards.edit);
-  const change = useCallback((fn: (b: Board) => void) => {
+  /** What was last typed in, letter by letter: more typed there is the same step of undo, until the keys go elsewhere. */
+  const typing = useRef<string | null>(null);
+  const change = useCallback((fn: (b: Board) => void, typed: string | null = null) => {
     if (!board) return;
     const next = structuredClone(board);
     fn(next);
     const text = writeBoard(next);
-    history.record(boards.text, text);
+    history.record(boards.text, text, typed !== null && typing.current === typed);
+    typing.current = typed;
     boards.edit(text);
   }, [board, boards, history]);
   // Undo and redo from the keyboard or the Edit menu.
   const historyNow = useRef(history);
   historyNow.current = history;
   useEffect(() => {
-    const offUndo = onCommand('undo', () => { if (historyNow.current.undo()) setSelected([]); });
-    const offRedo = onCommand('redo', () => { if (historyNow.current.redo()) setSelected([]); });
+    const offUndo = onCommand('undo', () => { typing.current = null; if (historyNow.current.undo()) setSelected([]); });
+    const offRedo = onCommand('redo', () => { typing.current = null; if (historyNow.current.redo()) setSelected([]); });
     return () => { offUndo(); offRedo(); };
   }, []);
 
@@ -238,6 +267,14 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     return item;
   }, [gesture]);
 
+  /** Every arrow's line, worked out again only when something on the board moves. */
+  const moving = gesture?.kind === 'move' || gesture?.kind === 'resize' ? moved : undefined, bending = gesture?.kind === 'bend' && (gesture.dx || gesture.dy) ? gesture : null;
+  const runs = useMemo(() => new Map((board?.items ?? []).flatMap((x) => {
+    if (x.type !== 'arrow') return [];
+    const arrow = bending?.id === x.id ? pull(board!, { ...x }, bending.dx, bending.dy, 8 / zoom) : x, run = arrowPath(board!, arrow, moving);
+    return run ? [[x.id, run] as const] : [];
+  })), [board, moving, bending, zoom]);
+
   const resting = useRef<{ x: number; y: number; timer: number } | null>(null);
   const boardNow = useRef(board);
   boardNow.current = board;
@@ -258,7 +295,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     };
     const onMove = (e: PointerEvent) => {
       if (gesture.kind === 'pan') setPan({ x: gesture.panX + e.clientX - gesture.startX, y: gesture.panY + e.clientY - gesture.startY });
-      else if (gesture.kind === 'move' || gesture.kind === 'resize') setGesture({ ...gesture, dx: Math.round((e.clientX - gesture.startX) / zoom), dy: Math.round((e.clientY - gesture.startY) / zoom) });
+      else if (gesture.kind === 'move' || gesture.kind === 'resize' || gesture.kind === 'bend') setGesture({ ...gesture, dx: Math.round((e.clientX - gesture.startX) / zoom), dy: Math.round((e.clientY - gesture.startY) / zoom) });
       else if (gesture.kind === 'marquee') { const p = toBoard(e.clientX, e.clientY); setGesture({ ...gesture, x1: p.x, y1: p.y }); }
       else if (gesture.kind === 'link') { const p = toBoard(e.clientX, e.clientY); setGesture({ ...gesture, x: p.x, y: p.y }); }
       else if (gesture.kind === 'ink') { const p = toBoard(e.clientX, e.clientY); if (!gesture.made) { rest(e); setGesture({ kind: 'ink', points: [...gesture.points, [p.x, p.y]] }); } }
@@ -267,6 +304,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       if (resting.current) { window.clearTimeout(resting.current.timer); resting.current = null; }
       if (gesture.kind === 'move' && (gesture.dx || gesture.dy)) change((b) => { for (const it of b.items) if (gesture.ids.includes(it.id)) moveItem(it, gesture.dx, gesture.dy); });
       else if (gesture.kind === 'resize' && (gesture.dx || gesture.dy)) change((b) => { const it = b.items.find((x) => x.id === gesture.id); if (it && isBoxed(it)) { it.w = Math.max(24, it.w + gesture.dx); it.h = Math.max(24, it.h + gesture.dy); } });
+      else if (gesture.kind === 'bend' && (gesture.dx || gesture.dy)) change((b) => { const it = b.items.find((x) => x.id === gesture.id); if (it?.type === 'arrow') pull(b, it, gesture.dx, gesture.dy, 8 / zoom); });
       else if (gesture.kind === 'marquee') {
         const r = { x: Math.min(gesture.x0, gesture.x1), y: Math.min(gesture.y0, gesture.y1), w: Math.abs(gesture.x1 - gesture.x0), h: Math.abs(gesture.y1 - gesture.y0) };
         if (board && r.w + r.h > 4) setSelected(itemsIn(board, r));
@@ -308,6 +346,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     setSelected(ids);
     if (editing && editing !== item.id) setEditing(null);
     // A section carries what is inside it; a locked item stays where it is.
+    if (item.type === 'arrow' && !item.locked && ids.length === 1) { setGesture({ kind: 'bend', id: item.id, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 }); return; }
     const carried = board ? movingWith(board, ids) : ids;
     if (carried.length) setGesture({ kind: 'move', ids: carried, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 });
   };
@@ -356,29 +395,32 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const copyTo = (data: DataTransfer) => {
     if (!board) return;
     const items = board.items.filter((x) => selected.includes(x.id));
-    data.setData('text/plain', items.flatMap((x) => ('text' in x && x.text.trim() ? [x.text.trim()] : [])).join('\n'));
-    data.setData(ITEMS, writeBoard({ version: 1, items }));
+    copiedThings = { words: items.flatMap((x) => ('text' in x && x.text.trim() ? [x.text.trim()] : [])).join('\n'), items: writeBoard({ version: 1, items }) };
+    data.setData('text/plain', copiedThings.words);
+    data.setData(ITEMS, copiedThings.items);
     pasted.current = { text: '', times: 0 };
   };
-  const pasteFrom = (data: DataTransfer): boolean => {
-    const own = data.getData(ITEMS), text = data.getData('text/plain');
+  const pasteFrom = (data: DataTransfer): boolean => pasteThings(data.getData('text/plain'), data.getData(ITEMS));
+  /** Things from a board or words as notes, a little beside where they came from, or around `at`. */
+  const pasteThings = (text: string, own: string, at?: { x: number; y: number }): boolean => {
     const held = own ? parseBoard(own) : null;
     if (held && 'board' in held && held.board.items.length) {
-      pasted.current = { text: own, times: pasted.current.text === own ? pasted.current.times + 1 : 1 };
-      const off = 24 * pasted.current.times;
+      const box = at && boardBounds(held.board);
+      if (!box) pasted.current = { text: own, times: pasted.current.text === own ? pasted.current.times + 1 : 1 };
+      const off = 24 * pasted.current.times, [dx, dy] = box ? [Math.round(at.x - box.x - box.w / 2), Math.round(at.y - box.y - box.h / 2)] : [off, off];
       let copies: string[] = [];
-      change((b) => { copies = pasteItems(b, held.board.items, off, off); });
+      change((b) => { copies = pasteItems(b, held.board.items, dx, dy); });
       setSelected(copies);
       return true;
     }
     const groups = notesIn(text);
-    if (groups.length) putNotes(groups);
+    if (groups.length) putNotes(groups, at);
     return groups.length > 0;
   };
   /** Words as notes in the middle of the view, chosen, as one step of undo. */
-  const putNotes = (groups: readonly NoteGroup[]) => {
+  const putNotes = (groups: readonly NoteGroup[], at = centre()) => {
     let made: ReturnType<typeof addNotes> | null = null;
-    change((b) => { made = addNotes(b, groups, centre(), paint); for (const x of b.items) if (x.type === 'sticky' && made.ids.includes(x.id)) Object.assign(x, signed()); });
+    change((b) => { made = addNotes(b, groups, at, paint); for (const x of b.items) if (x.type === 'sticky' && made.ids.includes(x.id)) Object.assign(x, signed()); });
     const { ids, box, left } = made!;
     setFresh(ids);
     setSelected(ids);
@@ -398,6 +440,10 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      const steps = (e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y');
+      const again = e.key.toLowerCase() === 'y' || e.shiftKey;
+      // Words typed beside the board are a step of the board: one undo takes back what was typed, and the field stays.
+      if (steps && t?.closest('.canvas-page [data-own-undo]')) { e.preventDefault(); typing.current = null; if (again) history.redo(); else history.undo(); return; }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       // What had the keys can go (a note put behind another, a menu that closed): they stay the board's while it was the last thing pressed.
       if (!t?.closest('.canvas-page') && !(t === document.body && pressedHere.current)) return;
@@ -409,9 +455,9 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         return;
       }
       if (e.key === 'Escape' && votingNow.current) { e.preventDefault(); setVoting(false); return; }
-      if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+      if (steps) {
         e.preventDefault();
-        const again = e.key.toLowerCase() === 'y' || e.shiftKey;
+        typing.current = null;
         if (again ? history.redo() : history.undo()) setSelected([]);
         return;
       }
@@ -485,6 +531,8 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
 
   // Arrange, align, lock: from the bar's Arrange menu and an item's right-click menu.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  /** Right-click on the board itself. */
+  const [boardAt, setBoardAt] = useState<{ x: number; y: number; /** Asked for again while the last one closes, it is a new menu. */ when: number } | null>(null);
   const [exportAt, setExportAt] = useState<{ x: number; y: number } | null>(null);
   const [templatesAt, setTemplatesAt] = useState<{ x: number; y: number } | null>(null);
   const [timerAt, setTimerAt] = useState<{ x: number; y: number } | null>(null);
@@ -525,6 +573,8 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     setSelected(ids);
     setTool('select');
   }, [board, boards.page?.path, change]);
+  const addPicturesNow = useRef(addPictures), pasteNow = useRef(pasteThings);
+  addPicturesNow.current = addPictures; pasteNow.current = pasteThings;
   useHanded('board', boards.page?.path, !!board, ({ files, lines }) => { if (files.length) void addPictures(files, centre()); if (lines.length) putNotes([{ title: null, notes: [...lines] }]); });
   // Copy, cut and paste: pictures (a screenshot, an image from a page), things from a board, and words from anywhere,
   // which become notes.
@@ -551,13 +601,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const exportAs = useCallback(async (kind: 'png' | 'svg', email = false) => {
     if (!board || !boards.page) return;
     const path = boards.page.path;
-    const pictures = new Map<string, string>();
-    for (const it of board.items) {
-      if (it.type !== 'image' || pictures.has(it.src)) continue;
-      const got = await loadPicture(path, it.src);
-      if (got) pictures.set(it.src, got);
-    }
-    const svg = boardSvg(board, pictures);
+    const svg = await svgOf(board, path);
     if (!svg) { setNote(`There is nothing on the board to ${email ? 'email' : 'export'}.`); return; }
     let data: string;
     if (kind === 'svg') data = btoa(unescape(encodeURIComponent(svg)));
@@ -594,7 +638,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   }
 
   const one = selected.length === 1 ? board.items.find((x) => x.id === selected[0]) ?? null : null;
-  const setText = (id: string, text: string) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && it.type !== 'ink') it.text = text; });
+  const setText = (id: string, text: string) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && it.type !== 'ink') it.text = text; }, `text ${id}`);
   const boxStyle = (item: Boxed): CSSProperties => {
     const r = moved(item);
     const c = item.type === 'text' || item.type === 'image' ? null : BOARD_COLORS[item.color];
@@ -625,15 +669,38 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
 
   /** Right-click: what can become of the notes, then how they lie. */
   const pointEntries = (): MenuEntry[] => {
-    const tasks = [...taskEntries(), ...useEntries()], [first, ...rest] = arrangeEntries();
+    const arrow = one?.type === 'arrow' && one.bend && !one.locked ? [{ label: 'Let go of the bend', detail: 'The arrow finds its own way again', run: () => { setMenuAt(null); patch(one.id, (it) => { if (it.type === 'arrow') delete it.bend; }); } }] : [];
+    const tasks = [...arrow, ...taskEntries(), ...useEntries()], [first, ...rest] = arrangeEntries();
     return tasks.length ? [...tasks, { ...first!, separated: true }, ...rest] : [first!, ...rest];
+  };
+  const pointAt = (e: ReactMouseEvent, id: string) => { e.preventDefault(); e.stopPropagation(); if (!selected.includes(id)) setSelected([id]); setMenuAt({ x: e.clientX, y: e.clientY }); };
+  /** Right-click on the empty board: what can come there. */
+  const boardEntries = (point: { x: number; y: number }): MenuEntry[] => {
+    const at = toBoard(point.x, point.y);
+    const then = (run: () => void) => () => { setBoardAt(null); run(); };
+    return [
+      { label: 'Add a sticky note', run: then(() => add('sticky', at)) },
+      { label: 'Paste', keys: 'Ctrl+V', run: then(() => { focusView(); void pasteAt(at); }) },
+      { label: 'Select all', keys: 'Ctrl+A', disabled: !board.items.length, run: then(() => { setSelected(board.items.map((x) => x.id)); focusView(); }) },
+    ];
+  };
+  /** Paste without the keys: the clipboard is read here, and what was copied from a board is known by its words. */
+  const pasteAt = async (at: { x: number; y: number }) => {
+    const got = await navigator.clipboard?.read?.().catch(() => null);
+    if (!got) { setNote('The clipboard could not be read. Ctrl+V pastes too.'); return; }
+    for (const item of got) {
+      const kind = item.types.find((t) => t.startsWith('image/'));
+      if (kind) { const blob = await item.getType(kind); await addPicturesNow.current([new File([blob], `Picture.${kind === 'image/jpeg' ? 'jpg' : 'png'}`, { type: kind })], at); return; }
+    }
+    const words = await got.find((i) => i.types.includes('text/plain'))?.getType('text/plain').then((b) => b.text()) ?? '';
+    pasteNow.current(words, copiedThings && copiedThings.words === words ? copiedThings.items : '', at);
   };
   const patch = (id: string, fn: (it: BoardItem) => void) => change((b) => { const it = b.items.find((x) => x.id === id); if (it) fn(it); });
   const setArrow = (id: string, key: 'line' | 'route' | 'heads', v: string) => patch(id, (it) => {
     if (it.type !== 'arrow') return;
     // The usual way is not written in the file.
     if (key === 'line') { if (v === 'dashed') it.line = 'dashed'; else delete it.line; }
-    else if (key === 'route') { if (v === 'straight') delete it.route; else it.route = v as Exclude<ArrowRoute, 'straight'>; }
+    else if (key === 'route') { delete it.bend; if (v === 'straight') delete it.route; else it.route = v as Exclude<ArrowRoute, 'straight'>; }
     else if (v === 'end') delete it.heads; else it.heads = v as ArrowHeads;
   });
   const setKind = (id: string, v: ShapeKind) => patch(id, (it) => { if (it.type === 'shape') it.shape = v; });
@@ -667,7 +734,12 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const useEntries = (): MenuEntry[] => {
     const { path, title } = boards.page!;
     const lines = wordsToDo(board, new Set(selected)).flatMap(({ words }) => linesOf(words));
-    return lines.length ? [{ label: 'Use in…', run: () => { setMenuAt(null); useIn([{ from: { title, path: `boards/${path}` }, lines }]); } }] : [];
+    const only = onlyChosen(board, selected), from = { title, path: `boards/${path}` };
+    // As it looks, arrows and all, or only its words.
+    return [
+      ...(boardBounds(only) ? [{ label: 'Use as a picture in…', run: () => { setMenuAt(null); useIn([{ from, picture: () => pictureOf(only, path, title) }]); } }] : []),
+      ...(lines.length ? [{ label: 'Use the words in…', run: () => { setMenuAt(null); useIn([{ from, lines }]); } }] : []),
+    ];
   };
   const askEntries = (): MenuEntry[] => {
     const said = picked.filter((x) => 'text' in x && x.text.trim());
@@ -687,6 +759,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   };
   const bare = !boardBounds(board);
   const exports: MenuEntry[] = [
+    useInEntry(() => ({ from: { title: boards.page!.title, path: `boards/${boards.page!.path}` }, picture: () => pictureOf(board, boards.page!.path, boards.page!.title) }), { disabled: bare, detail: bare ? 'The board is empty' : 'As a picture on a slide, a page or whatever takes one' }),
     canEmail ? { label: 'Email as picture', disabled: bare, ...(bare ? { detail: 'The board is empty' } : {}), run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
     { label: 'PNG picture', separated: true, disabled: bare, run: () => void exportAs('png') }, { label: 'SVG drawing', disabled: bare, run: () => void exportAs('svg') },
   ];
@@ -715,7 +788,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   const ink = (c: BoardColor) => (c === 'ink' ? 'var(--ink)' : BOARD_COLORS[c].edge);
 
   return (
-    <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one data-desk data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
+    <section className="canvas-page" onFocusCapture={() => { typing.current = null; }} aria-label="Whiteboard" data-tool={tool} data-one data-desk data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
       <WhiteboardBar timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'Boards as pictures', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={[...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things]} />
@@ -730,6 +803,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         onMouseDown={(e) => { if (placed.current) { placed.current = false; e.preventDefault(); } }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
         onDrop={(e) => { const files = Array.from(e.dataTransfer.files); if (files.length) { e.preventDefault(); void addPictures(files, toBoard(e.clientX, e.clientY)); } }}
+        onContextMenu={(e) => { if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains('canvas-world')) return; e.preventDefault(); if (voting || presenting !== null) return; setSelected([]); setEditing(null); setBoardAt({ x: e.clientX, y: e.clientY, when: e.timeStamp }); }}
         onDoubleClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('canvas-world')) add('sticky', toBoard(e.clientX, e.clientY)); }}
         onWheel={(e) => {
           if (e.ctrlKey || e.metaKey) {
@@ -753,7 +827,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
                 return <path key={it.id} className="canvas-ink" d={d} stroke={ink(it.color)} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
               }
               if (it.type !== 'arrow') return null;
-              const run = arrowPath(board, it, moved);
+              const run = runs.get(it.id);
               if (!run) return null;
               const heads = it.heads ?? 'end';
               return <path key={it.id} className="canvas-arrow" d={run.d} data-route={it.route ?? 'straight'} markerEnd={heads === 'none' ? undefined : 'url(#canvas-head)'} markerStart={heads === 'both' ? 'url(#canvas-head)' : undefined} data-line={it.line} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
@@ -766,14 +840,14 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
             if (it.type === 'ink') {
               const b = boundsOf(it)!;
               const off = gesture?.kind === 'move' && gesture.ids.includes(it.id) ? gesture : { dx: 0, dy: 0 };
-              return <div key={it.id} className="canvas-hit" data-item={it.id} aria-label={NAMES.ink} data-selected={selected.includes(it.id) || undefined} style={{ left: b.x - 6 + off.dx, top: b.y - 6 + off.dy, width: b.w + 12, height: b.h + 12 }} onPointerDown={(e) => pressItem(e, it)} />;
+              return <div key={it.id} className="canvas-hit" data-item={it.id} aria-label={NAMES.ink} data-selected={selected.includes(it.id) || undefined} style={{ left: b.x - 6 + off.dx, top: b.y - 6 + off.dy, width: b.w + 12, height: b.h + 12 }} onPointerDown={(e) => pressItem(e, it)} onContextMenu={(e) => pointAt(e, it.id)} />;
             }
             if (it.type === 'arrow') {
-              const run = arrowPath(board, it, moved);
+              const run = runs.get(it.id);
               if (!run) return null;
               const mx = run.mid.x, my = run.mid.y;
               return (
-                <button key={it.id} type="button" className="canvas-arrow-label" data-item={it.id} data-empty={!it.text || undefined} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} aria-label={`Arrow${it.text ? `: ${it.text}` : ''}`} style={{ left: mx, top: my }} onPointerDown={(e) => pressItem(e, it)}>
+                <button key={it.id} type="button" className="canvas-arrow-label" data-item={it.id} data-empty={!it.text || undefined} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} aria-label={`Arrow${it.text ? `: ${it.text}` : ''}`} title={it.locked || selected.includes(it.id) ? undefined : 'Drag to pull the arrow aside'} style={{ left: mx, top: my }} onPointerDown={(e) => pressItem(e, it)} onContextMenu={(e) => pointAt(e, it.id)}>
                   {it.text}
                 </button>
               );
@@ -798,7 +872,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
                 style={fresh.includes(it.id) ? { ...boxStyle(it), '--nth': fresh.indexOf(it.id) } as CSSProperties : boxStyle(it)}
                 onPointerDown={(e) => pressItem(e, it)}
                 onDoubleClick={(e) => { e.stopPropagation(); setSelected([it.id]); setEditing(it.id); }}
-                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!selected.includes(it.id)) setSelected([it.id]); setMenuAt({ x: e.clientX, y: e.clientY }); }}
+                onContextMenu={(e) => pointAt(e, it.id)}
               >
                 {it.type === 'image' && <BoardPicture board={boards.page!.path} src={it.src} label={it.text || 'Picture'} />}
                 {votable(it) && it.votes ? <span className="canvas-votes" aria-label={`${it.votes} ${it.votes === 1 ? 'vote' : 'votes'}`}>{it.votes}</span> : null}
@@ -870,6 +944,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null || (tool !== 'select') !== true ? '' : hint}</div>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
+      {boardAt && <PointMenu key={boardAt.when} x={boardAt.x} y={boardAt.y} label="Board" onClose={() => setBoardAt(null)} entries={boardEntries(boardAt)} />}
       {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={pointEntries()} />}
       {templatesAt && <PointMenu x={templatesAt.x} y={templatesAt.y} label="Templates" onClose={() => setTemplatesAt(null)} entries={templates} />}
       {timerAt && <PointMenu x={timerAt.x} y={timerAt.y} label="Timer" onClose={() => setTimerAt(null)} entries={TIMER_MINUTES.map((m) => ({ label: m === 1 ? '1 minute' : `${m} minutes`, run: () => { setTimerAt(null); startTimer.current(m); } }))} />}
@@ -877,7 +952,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false} beside={null} title={one ? label(one) : undefined}
         onSay={onAsk && one ? (words) => onAsk(`On this board, change the item with id ${one.id}: "${words}". Leave everything else as it is.`, true) : undefined}>
-        <WhiteboardInspector onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
+        <WhiteboardInspector onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; }, `${key} ${id}`)} />
       </PanelTab>
     </section>
   );
@@ -892,6 +967,16 @@ function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board;
   if (s.kind === 'section') return <rect {...at} x={x} y={y} width={w} height={h} rx={18} data-section />;
   if (s.shape === 'ellipse') return <ellipse {...at} cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} />;
   return s.shape === 'rect' ? <rect {...at} x={x} y={y} width={w} height={h} rx={10} /> : <path {...at} d={`M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z`} />;
+}
+
+/** An arrow with its middle pulled this far from where it is; pulled back into line, it lets go and is as its route says. */
+function pull(board: Board, arrow: Arrow, dx: number, dy: number, near: number): Arrow {
+  const { bend: _bend, ...free } = arrow, now = arrowPath(board, arrow), straight = arrowPath(board, free), a = board.items.find((x) => x.id === arrow.from), b = board.items.find((x) => x.id === arrow.to);
+  if (!now || !straight || !a || !b || !isBoxed(a) || !isBoxed(b)) return arrow;
+  const x = now.mid.x + dx, y = now.mid.y + dy;
+  if (Math.hypot(x - straight.mid.x, y - straight.mid.y) < near) delete arrow.bend;
+  else arrow.bend = [Math.round(x - (a.x + a.w / 2 + b.x + b.w / 2) / 2), Math.round(y - (a.y + a.h / 2 + b.y + b.h / 2) / 2)];
+  return arrow;
 }
 
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));
@@ -931,7 +1016,7 @@ export function WhiteboardInspector({ onChange, board, selected, onText, onBox }
       {one.type !== 'ink' && (
         <label className="canvas-inspector-field">
           <span>{one.type === 'arrow' ? 'Label' : 'Text'}</span>
-          <textarea rows={one.type === 'arrow' ? 1 : 3} value={one.text} maxLength={4000} onChange={(e) => onText(one.id, e.target.value)} />
+          <textarea rows={one.type === 'arrow' ? 1 : 3} value={one.text} maxLength={4000} data-own-undo="" onChange={(e) => onText(one.id, e.target.value)} />
         </label>
       )}
       {isBoxed(one) && (

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BONE_NAMES } from './scene-character';
+import { BONE_NAMES, PERSON_BONES, PERSON_ON } from './scene-character';
 import { newFigure } from './scene-figure';
 import { newObject, parseScene, geometryOf, withUvs, type SceneDoc } from './scene-format';
 import { gameMoves, type ForGame } from './scene-game';
@@ -64,6 +64,30 @@ describe('a character for a game', () => {
     expect(Math.max(...hips) - hips.at(-1)!).toBeLessThan(0.05);
   });
 
+  it('gives a whole person a back, a head, toes and fingers, and every corner stands where it does here', () => {
+    const doc = parseScene(JSON.stringify({ version: 1, animation: { start: 1, end: 31, fps: 30 }, objects: [], characters: [{ name: 'Ada', person: { real: { faces: [{ face: 1, share: 1 }], skin: 0.5 } }, moves: [{ move: 'walk', start: 1, end: 31 }] }] }));
+    const { json, buffers } = readGltfFile(toGlb(doc)), raw = json as unknown as Omit<Raw, 'nodes'> & { nodes: { name?: string; mesh?: number; translation?: number[]; rotation?: number[]; skin?: number }[]; skins: { joints: number[] }[] }, data = buffers[0]!;
+    const bones = raw.skins[0]!.joints, names = bones.map((n) => raw.nodes[n]!.name);
+    expect(names).toEqual(PERSON_BONES);
+    expect(names).toEqual(expect.arrayContaining([...BONE_NAMES, 'Spine', 'Spine1', 'Head', 'LeftToeBase', 'RightToeBase', 'LeftHandIndex1', 'RightHandThumb3']));
+    const numbers = (a: number, wide: number) => { const acc = raw.accessors[a]!, from = data.byteOffset + (raw.bufferViews[acc.bufferView]!.byteOffset ?? 0); return new Float32Array(data.buffer.slice(from, from + acc.count * wide * 4)); };
+    const frame = 12, anim = raw.animations[0]!, local = bones.map((n) => ({ t: [...raw.nodes[n]!.translation!], q: [...raw.nodes[n]!.rotation!] }));
+    for (const c of anim.channels) { const b = bones.indexOf(c.target.node); if (b < 0) continue; const wide = c.target.path === 'rotation' ? 4 : 3, v = [...numbers(anim.samplers[c.sampler]!.output, wide).subarray((frame - 1) * wide, frame * wide)]; if (wide === 4) local[b]!.q = v; else local[b]!.t = v; }
+    const onto = (q: number[], v: number[]) => { const [x, y, z, w] = q as [number, number, number, number], t = [2 * (y * v[2]! - z * v[1]!), 2 * (z * v[0]! - x * v[2]!), 2 * (x * v[1]! - y * v[0]!)]; return [v[0]! + w * t[0]! + y * t[2]! - z * t[1]!, v[1]! + w * t[1]! + z * t[0]! - x * t[2]!, v[2]! + w * t[2]! + x * t[1]! - y * t[0]!]; };
+    /** A point of a bone's own, in the world, at the frame or as built (when nothing is turned). */
+    const stand = (b: number, v: number[], posed: boolean): number[] => { const { t, q } = posed ? local[b]! : { t: raw.nodes[bones[b]!]!.translation!, q: [0, 0, 0, 1] }, at = onto(q, v).map((n, k) => n + t[k]!); return PERSON_ON[b]! < 0 ? at : stand(PERSON_ON[b]!, at, posed); };
+    const built = bones.map((_, b) => stand(b, [0, 0, 0], false)), skin = raw.nodes.find((n) => n.skin !== undefined && /Skin|Body/i.test(n.name ?? ''))!, prim = raw.meshes[skin.mesh!]!.primitives[0]!.attributes, P = numbers(prim.POSITION!, 3), W = numbers(prim.WEIGHTS_0!, 4);
+    const ja = raw.accessors[prim.JOINTS_0!]! as unknown as { bufferView: number; count: number; componentType: number }, jf = data.byteOffset + (raw.bufferViews[ja.bufferView]!.byteOffset ?? 0), J = ja.componentType === 5121 ? new Uint8Array(data.buffer.slice(jf, jf + ja.count * 4)) : new Uint16Array(data.buffer.slice(jf, jf + ja.count * 8));
+    const here = geometryOf(posedScene(doc, frame).objects.find((o) => o.name === skin.name)!)!.positions;
+    let most = 0;
+    for (let i = 0; i < P.length / 3; i += 37) {
+      const at = [0, 0, 0];
+      for (let k = 0; k < 4; k++) { const w = W[i * 4 + k]!, b = J[i * 4 + k]!; if (w) stand(b, [0, 1, 2].map((n) => P[i * 3 + n]! - built[b]![n]!), true).forEach((v, n) => { at[n]! += w * v; }); }
+      most = Math.max(most, Math.hypot(at[0]! - here[i * 3]!, at[1]! - here[i * 3 + 2]!, at[2]! + here[i * 3 + 1]!));
+    }
+    expect(most).toBeLessThan(0.002);
+  });
+
   it('works for a person, and names two people’s moves apart', () => {
     const two = parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person: {} }, { name: 'Ben', person: { sex: 1 }, at: [2, 0, 0] }] }));
     expect(made(two, { moves: ['walk'] }).raw.animations.map((a) => a.name)).toEqual(['Ada: walk', 'Ben: walk']);
@@ -115,12 +139,12 @@ describe('a lighter copy', () => {
   });
 
   it('brings a lifelike face that talks and blinks by the names most tools know, eyes that turn, and hair that stays on', () => {
-    const who = { ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: [{ what: 'tee' }, { what: 'trousers' }] }, person = { ...who, real: { ...who.real!, grows: { beard: { much: 0.05, long: 0.01 }, arms: { much: 0.05, long: 0.01 } } } };
+    const who = { ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: [{ what: 'tee' }, { what: 'trousers' }] }, person = { ...who, real: { ...who.real!, grows: { beard: { much: 0.05, long: 0.01 }, arms: { much: 0.05, long: 0.01, curl: 0.6 } } } };
     const doc = posedScene(parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person, at: [1, 2, 0], turn: [0, 0, 90], moves: [] }] })), 0, true);
     type Node = { name: string; mesh?: number; skin?: number; children?: number[]; translation?: number[] };
     type Acc = { count: number; max?: number[]; min?: number[]; sparse?: { count: number } };
     const { json } = readGltfFile(toGlb(doc, undefined, 'Ada', undefined, undefined, {})), raw = json as unknown as { nodes: Node[]; accessors: Acc[]; meshes: { extras?: { targetNames?: string[] }; primitives: { attributes: Record<string, number>; targets?: { POSITION: number }[] }[] }[]; scenes: { nodes: number[] }[] };
-    const named = (n: string) => raw.nodes.filter((x) => x.name === n), names = (n: Node) => raw.meshes[n.mesh!]!.extras?.targetNames ?? [], head = named('Neck')[0]!, kids = head.children!.map((i) => raw.nodes[i]!);
+    const named = (n: string) => raw.nodes.filter((x) => x.name === n), names = (n: Node) => raw.meshes[n.mesh!]!.extras?.targetNames ?? [], head = named('Head')[0]!, kids = head.children!.map((i) => raw.nodes[i]!);
     expect(names(named('Face')[0]!)).toHaveLength(FACE_SHAPES.length - 1); // All but the tongue's, which is in the mouth.
     expect(names(named('Mouth')[0]!)).toEqual(expect.arrayContaining(['jawOpen', 'tongueOut']));
     expect(names(named('Lashes')[0]!)).toContain('eyeBlinkLeft');
@@ -136,7 +160,7 @@ describe('a lighter copy', () => {
     expect(['Hair', 'Beard', 'Arms'].map((n) => named(n).length)).toEqual([3, 3, 3]); expect(kids.filter((k) => k.name === 'Hair' || k.name === 'Beard')).toHaveLength(6); expect(named('Arms').every((h) => h.skin !== undefined)).toBe(true);
     const beards = kids.filter((k) => k.name === 'Beard'); expect(beards.every((k) => names(k).includes('jawOpen') && names(k).every((n) => /^(jawOpen|mouth)/.test(n)))).toBe(true);
     // Short hair has four places along a strand there, of the nine it has here.
-    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0);
+    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0); expect(has(named('Arms')[0]!) % 34).toBe(0); // Curls keep all of theirs.
     // What grows is called what it is, though the head's and the arms' are of the same stuff.
     const more = json as unknown as { materials: { name: string }[]; accessors: { componentType: number; normalized?: boolean }[]; meshes: { primitives: { material: number; indices: number }[] }[] }, first = (n: string) => more.meshes[named(n)[0]!.mesh!]!.primitives[0]!;
     for (const n of ['Hair', 'Beard', 'Arms', 'Brows', 'Lashes']) expect(more.materials[first(n).material]!.name).toBe(n);

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
 import { onPaint, paintClip, paintOf, renamedIn } from '../../common/media/paint-link';
-import { mediaUrl, parseCut, writeCut, type Cut } from '../../common/media/cut-format';
+import { isPictureFile, mediaUrl, parseCut, writeCut, type Cut } from '../../common/media/cut-format';
+import { pictureAddress } from '../../common/media/picture-address';
 import { mergeFile } from '../../common/pages/text-merge';
 import { setOpenFilm } from './film-maker';
 
@@ -31,14 +32,15 @@ export function useVideo(active = true) {
   const changes = useRef(0);
   const url = useCallback((clip: string) => (project ? mediaUrl(project, clip, window.mobius.platform) : ''), [project]);
   // Linux's player does not read the media address itself, so there the clip is read through it once and played
-  // from memory. Elsewhere the player reads it directly, in parts.
+  // from memory. Elsewhere the player reads it directly, in parts. A picture is read whole everywhere (picture-address.ts).
   const blobs = useRef(new Map<string, Promise<string>>());
   const playable = useCallback((clip: string): Promise<string> => {
     const direct = url(clip);
-    if (window.mobius.platform !== 'linux' || !direct) return Promise.resolve(direct);
+    const still = isPictureFile(clip);
+    if ((window.mobius.platform !== 'linux' && !still) || !direct) return Promise.resolve(direct);
     let got = blobs.current.get(direct);
     if (!got) {
-      got = fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
+      got = still ? pictureAddress(direct).catch(() => { blobs.current.delete(direct); return direct; }) : fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
       blobs.current.set(direct, got);
     }
     return got;
@@ -77,6 +79,7 @@ export function useVideo(active = true) {
   useEffect(() => {
     if (!project) return;
     for (const c of clips) {
+      if (c.kind === 'picture') continue;
       const key = `${project}/${c.name}`;
       if (lengths[key] !== undefined) continue;
       const el = document.createElement(c.kind === 'audio' ? 'audio' : 'video');
@@ -93,6 +96,7 @@ export function useVideo(active = true) {
     }
   }, [project, clips.map((c) => c.name).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const saveSaid = useRef(false);
   const save = useCallback(async () => {
     window.clearTimeout(timer.current);
     let now = live.current;
@@ -115,9 +119,10 @@ export function useVideo(active = true) {
       flushSync(() => { setCut(now.cut); setBase(there.modified); });
       done = await api.saveCut(name, text, there.modified);
     }
-    if (isNotesFailure(done)) { setMessage(done.conflict ? 'The cut changed elsewhere. Open the project again to see it.' : done.message); return; }
+    if (isNotesFailure(done)) { saveSaid.current = true; setMessage(done.conflict ? 'The cut changed elsewhere. Open the project again to see it.' : done.message); return; }
     inFile.current = text;
-    setMessage('');
+    // What was said of the last try is over; anything else said stays to be read.
+    if (saveSaid.current) { saveSaid.current = false; setMessage(''); }
     setBase(done.modified);
     if (live.current.cut === now.cut) setSaved(true);
   }, [api]);

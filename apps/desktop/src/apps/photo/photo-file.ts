@@ -1,5 +1,5 @@
 import { applyEdits, base64ToBytes, correctLens, coverScale, heal, isPlainLens, parseEdits, placedSize, plainGeometry, turnedSize, unedited, type Geometry, type Lens, type PhotoEdits, type Spot } from './photo-edit';
-import { EXPORT_FORMATS, photoFileName, watermarkAt, type ExportSettings } from './photo-view';
+import { PICTURE_FORMATS, formatOf, photoFileName, watermarkAt, type ExportSettings, type PictureFormat } from './photo-view';
 
 /** Draws photos with their edits, for the Photo app and for other apps that take one (`editedPhoto`). */
 
@@ -131,10 +131,10 @@ function stamp(c: HTMLCanvasElement, s: ExportSettings): void {
   g.restore();
 }
 /** A drawn photo as the export settings say, watermarked if it has one: its file's data (base64) and extension. */
-export function encode(c: HTMLCanvasElement, s: ExportSettings): { data: string; ext: ExportSettings['format'] } {
+export function encode(c: HTMLCanvasElement, s: ExportSettings, path: string): { data: string; ext: PictureFormat } {
   stamp(c, s);
-  const type = EXPORT_FORMATS.find((f) => f.value === s.format)!.type;
-  return { data: c.toDataURL(type, s.quality / 100).replace(/^data:[^,]*,/, ''), ext: s.format };
+  const ext = formatOf(s, path), type = PICTURE_FORMATS.find((f) => f.value === ext)!.type;
+  return { data: c.toDataURL(type, s.quality / 100).replace(/^data:[^,]*,/, ''), ext };
 }
 
 /** The largest a copied photo is on its long side: a PNG of it stays under the 20 MB Slides takes. */

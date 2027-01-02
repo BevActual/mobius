@@ -6,7 +6,6 @@ import { CellInput, LinkCell, type At, type GridLink, type Step } from './DbPart
 import type { DbMarks } from './db-changed';
 import { choiceOf, columnDecimals, editText, showCellIn, type Browse } from './db-view';
 import { wordsIn, type ColumnLook } from './db-look';
-import { afterPaint } from '../../ui/frame';
 
 /** What the Data view's grid needs to change its rows: typing a cell's new value, and a cell's menu. */
 export interface GridEdit {
@@ -53,6 +52,8 @@ export function Grid({ after, columns, rows, sort, onSort, edit, head, foot, cho
     if (!edit || edit.editing || !table.current?.contains(document.activeElement)) return;
     table.current.querySelector<HTMLElement>('td[tabindex="0"]')?.focus();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // At once, not with the next picture: a key pressed right after belongs to the grid too.
+  const back = () => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus();
   // The next row is made once the cell before it is kept, so the two never cross.
   const then = (on: boolean | 'row' | void, kept: boolean | Promise<boolean>) => { void Promise.resolve(kept).then((ok) => { if (on === 'row') edit?.nextRow(ok); }); };
   return (
@@ -93,17 +94,17 @@ export function Grid({ after, columns, rows, sort, onSort, edit, head, foot, cho
                   onContextMenu={edit ? (e) => { edit.setActive({ row: i, col: j }); edit.menu(e, i, j); } : undefined}>
                   {typing && links[j] ? <LinkInput database={links[j]!.database} to={links[j]!.to} start={linkId(v)} typed={edit.editing!.typed} steps onDone={(id, byKey, step) => {
                     const on = step ? edit.along({ row: i, col: j }, step, id) : edit.setEditing(null);
-                    if (byKey && !on) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
+                    if (byKey && !on) back();
                     then(on, id !== undefined && id !== linkId(v) && edit.saveValue ? edit.saveValue(i, j, id) : true);
                   }} /> : typing && choices[j] ? <ChoiceInput start={editText(v)} choices={choices[j]!} typed={edit.editing!.typed} steps onDone={(text, byKey, added, step) => {
                     const on = step ? edit.along({ row: i, col: j }, step, text === null ? undefined : edit.valueOf(j, text)) : edit.setEditing(null);
-                    if (byKey && !on) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
+                    if (byKey && !on) back();
                     if (text === null) { then(on, true); return; }
                     then(on, (added && edit.addChoice ? edit.addChoice(j, added) : Promise.resolve(true)).then(() => edit.save(i, j, text)));
                   }} /> : typing ? <CellInput start={editText(v)} typed={edit.editing!.typed} steps onDone={(text, byKey, step) => {
                     const on = step ? edit.along({ row: i, col: j }, step, text === null ? undefined : edit.valueOf(j, text)) : edit.setEditing(null);
                     // Finished from the keyboard, the cell keeps focus, so the keys go on working in the grid.
-                    if (byKey && !on) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
+                    if (byKey && !on) back();
                     then(on, text === null ? true : edit.save(i, j, text));
                   }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(looks[j]?.states ?? choices[j], v); return c ? <ChoiceChip choice={c} /> : raw && v === null ? 'NULL' : looks[j] ? wordsIn(v, looks[j]) : showCellIn(v, decimals[j] ?? 0); })()}
                 </td>

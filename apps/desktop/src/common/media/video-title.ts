@@ -50,14 +50,53 @@ export function titleTime(shot: Shot, dt: number): { come: number; stay: number 
   return { come: Math.min(1, Math.max(0, dt / a)), stay: Math.min(1, Math.max(0, (len - dt) / b)) };
 }
 
+/** What a title stands on: how light the picture is there (0 to 1), and whether something in it would hide some of the words. */
+export interface Ground { light: number; mixed: boolean }
+export const PLAIN_GROUND: Ground = { light: 0, mixed: false };
+/** How light a picture is under a title before its words are dark. */
+const LIGHT = 0.58;
+/**
+ * What is under a title, from how light each bit of it is (0 to 1), in rows of `across`. It is looked at a letter at a
+ * time (`letter` bits wide), as one dark button hides one word however plain the rest is: one letter with much of the
+ * words' own shade under it is enough, and so are small words or texture under a quarter of them. White words have a
+ * shadow, so they bear more than dark ones do.
+ */
+export function groundFrom(bits: ArrayLike<number>, across: number, letter: number): Ground {
+  const down = Math.floor(bits.length / across), count = Math.max(1, Math.round(across / Math.max(1, letter)));
+  let sum = 0;
+  for (let i = 0; i < bits.length; i++) sum += bits[i]!;
+  const light = sum / Math.max(1, bits.length), dark = light > LIGHT, much = dark ? 0.15 : 0.35, busy = dark ? 0.095 : 0.2;
+  let hidden = false, textured = 0;
+  for (let n = 0; n < count; n++) {
+    const from = Math.floor((n * across) / count), to = Math.floor(((n + 1) * across) / count), all = Math.max(1, (to - from) * down);
+    let near = 0, total = 0, squares = 0;
+    for (let y = 0; y < down; y++) for (let x = from; x < to; x++) {
+      const v = bits[y * across + x]!;
+      total += v; squares += v * v;
+      if (dark ? v < 0.5 : v > 0.7) near++;
+    }
+    if (near / all >= much) hidden = true;
+    if (Math.sqrt(Math.max(0, squares / all - (total / all) ** 2)) > busy) textured++;
+  }
+  return { light, mixed: hidden || textured / count >= 0.25 };
+}
+/** What `g`'s frame has where the shot's title goes: about as wide as its words, and as tall as their letters. */
+export function lightUnder(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number): Ground {
+  const box = titleBox(shot), set = SET[shot.titleStyle ?? ''], asked = Math.min(h * box.size, w * box.size * 0.8) * set.size, each = 0.56 + Math.max(0, set.space) + (set.caps ? 0.1 : 0);
+  const long = Math.min(w * 0.88, Math.max(asked * 2, shot.title.length * each * asked, shot.titleUnder ? shot.titleUnder.length * (0.56 + set.underSpace) * asked * set.small : 0));
+  const px = Math.min(asked, (w * 0.88) / Math.max(1, shot.title.length * each)), top = Math.max(0, Math.round(h * box.y - px * 0.85 - (shot.titleUnder ? px * 0.5 : 0))), left = Math.round(set.left ? w * 0.065 : (w - long) / 2);
+  const across = Math.max(1, Math.min(w - left, Math.round(long))), { data } = g.getImageData(left, top, across, Math.max(1, Math.min(h - top, Math.round(px * (shot.titleUnder ? 1.9 : 1.15)))));
+  return groundFrom(Array.from({ length: data.length / 4 }, (_, i) => (0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!) / 255), across, px * 0.8);
+}
+
 interface Line { text: string; font: string; px: number; space: number; y: number; from: number; to: number }
 
-/** Draws the shot's title `dt` seconds in, over a frame of `w` × `h`; `alpha` is what its fades leave of it. */
-export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w: number, h: number, alpha = 1): void {
+/** Draws the shot's title `dt` seconds in, over a frame of `w` × `h`; `alpha` is what its fades leave of it, `ground` what the picture has under it (`titleGround`). */
+export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w: number, h: number, alpha = 1, ground = PLAIN_GROUND): void {
   if (!shot.title && !shot.titleUnder) return;
   const style = shot.titleStyle ?? '', set = SET[style], box = titleBox(shot), { come, stay } = titleTime(shot, dt);
   if (alpha * stay <= 0) return;
-  const ink = shot.card ? cardInk(shot.card) : '#ffffff', tint = shot.titleColor ?? (style ? TITLE_COLOURS[style] : '#ffffff');
+  const onLight = !shot.card && ground.light > LIGHT, ink = shot.card ? cardInk(shot.card) : onLight ? '#111111' : '#ffffff', tint = shot.titleColor ?? (style ? TITLE_COLOURS[style] : '#ffffff');
   const words = set.caps ? shot.title.toUpperCase() : shot.title, below = shot.titleUnder ? (set.underCaps ? shot.titleUnder.toUpperCase() : shot.titleUnder) : '';
   g.save();
   g.textBaseline = 'alphabetic';
@@ -81,11 +120,25 @@ export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w
     // A line of color beside the name, drawn from the bottom up as it comes in.
     const top = y - px * 0.86, end = lines[lines.length - 1]!.y + (below ? small : px) * 0.22, k = out3(come * 1.8);
     const shade = g.createLinearGradient(0, 0, w * 0.6, 0);
-    shade.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
-    shade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const under = onLight ? '255, 255, 255' : '0, 0, 0';
+    shade.addColorStop(0, `rgba(${under}, ${ground.mixed ? 0.8 : 0.42})`);
+    shade.addColorStop(1, `rgba(${under}, 0)`);
     if (!shot.card) { g.save(); g.globalAlpha *= k; g.fillStyle = shade; g.fillRect(0, top - px * 0.7, w * 0.6, end - top + px * 1.4); g.restore(); }
     g.fillStyle = tint;
     g.fillRect(left, end - (end - top) * k, Math.max(2, h * 0.005), (end - top) * k);
+  }
+  // Over a picture that would hide some of the words, a soft plate holds them apart from it.
+  if (!shot.card && ground.mixed && style !== 'name' && style !== 'poster' && lines.length) {
+    const first = lines[0]!, last = lines[lines.length - 1]!, half = Math.max(...lines.map((l) => wide(l.text, l.font, l.px, l.space))) / 2 + first.px * 0.45;
+    const top = first.y - first.px * 1.15, end = last.y + last.px * 0.5;
+    g.save();
+    g.globalAlpha *= out3(come * 2);
+    g.fillStyle = g.shadowColor = onLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.5)';
+    g.shadowBlur = first.px * 0.3;
+    g.beginPath();
+    g.roundRect(w / 2 - half, top, half * 2, end - top, first.px * 0.3);
+    g.fill();
+    g.restore();
   }
   for (const [n, line] of lines.entries()) {
     const p = Math.min(1, Math.max(0, (come - line.from) / (line.to - line.from))), e = out3(p);
@@ -108,7 +161,7 @@ export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w
     g.fillStyle = boxed ? cardInk(tint) : ink;
     if (n > 0 && !boxed) g.globalAlpha *= 0.86;
     if (style === 'glow') { g.shadowColor = tint; g.shadowBlur = line.px * 0.55; }
-    else if (!shot.card && !boxed && style !== 'outline') { g.shadowColor = 'rgba(0, 0, 0, 0.6)'; g.shadowBlur = line.px * 0.4; g.shadowOffsetY = line.px * 0.06; }
+    else if (!shot.card && !boxed && style !== 'outline') { g.shadowColor = onLight ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.6)'; g.shadowBlur = line.px * 0.4; g.shadowOffsetY = onLight ? 0 : line.px * 0.06; }
     const put = (text: string, tx: number, ty: number) => {
       if (style === 'outline' && n === 0) {
         g.strokeStyle = ink;

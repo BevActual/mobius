@@ -13,7 +13,7 @@ export const SYM_KEY = 'mobius.paint.symmetry';
 export const LIQUIFY_KEY = 'mobius.paint.liquify';
 /** Twirl, pinch and bloat keep working while the brush is held still, a dab this often (ms). */
 export const LIQUIFY_REPEAT = 40;
-export type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'liquify' | 'clone' | 'heal' | 'gradient' | 'bucket' | 'text' | 'picker' | 'hand';
+export type Tool = 'move' | 'select' | 'wand' | 'brush' | 'eraser' | 'smudge' | 'liquify' | 'clone' | 'heal' | 'gradient' | 'bucket' | 'text' | 'shape' | 'picker' | 'hand';
 export const TOOLS: readonly { id: Tool; name: string; key: string; icon: string }[] = [
   { id: 'move', name: 'Move', key: 'V', icon: 'M10 2.5v15M2.5 10h15M10 2.5 8 4.5M10 2.5l2 2M10 17.5l-2-2M10 17.5l2-2M2.5 10l2-2M2.5 10l2 2M17.5 10l-2-2M17.5 10l-2 2' },
   { id: 'select', name: 'Select', key: 'M', icon: 'M3.5 6V3.5H6M9 3.5h2M14 3.5h2.5V6M16.5 9v2M16.5 14v2.5H14M11 16.5H9M6 16.5H3.5V14M3.5 11V9' },
@@ -27,12 +27,15 @@ export const TOOLS: readonly { id: Tool; name: string; key: string; icon: string
   { id: 'gradient', name: 'Gradient', key: 'G', icon: 'M3.5 3.5h13v13h-13zM3.5 16.5l13-13M7.5 16.5l9-9M11.5 16.5l5-5' },
   { id: 'bucket', name: 'Paint bucket', key: 'F', icon: 'M4 9.5 9.5 4l6 6-5.5 5.5a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2zM4 10h11.5M16.5 13s1.5 1.8 1.5 2.8a1.5 1.5 0 0 1-3 0c0-1 1.5-2.8 1.5-2.8z' },
   { id: 'text', name: 'Text', key: 'T', icon: 'M4.5 5.5V4h11v1.5M10 4v12M7.5 16h5' },
+  { id: 'shape', name: 'Shape', key: 'U', icon: 'M3.5 10.5h7v6h-7zM9 8l7.5-4.500M12.500 3.300l4 .2-1.800 3.500' },
   { id: 'picker', name: 'Eyedropper', key: 'I', icon: 'M12.5 3.5l4 4M14.5 5.5l-8.8 8.8-2.2.5.5-2.2 8.8-8.8M11 7l2 2' },
   { id: 'hand', name: 'Hand', key: 'H', icon: 'M7 10V4.8a1.1 1.1 0 0 1 2.2 0V9M9.2 8.5V3.8a1.1 1.1 0 0 1 2.2 0v4.7M11.4 8.6V4.8a1.1 1.1 0 0 1 2.2 0v5M13.6 9.4V7.2a1.1 1.1 0 0 1 2.2 0V12c0 2.8-2 4.5-4.6 4.5H10c-1.6 0-2.6-.6-3.5-1.8L4 11.2a1.1 1.1 0 0 1 1.8-1.3L7 11.5' },
 ];
 export const BRUSH_KEY = 'mobius.paint.brush';
 export const GRID_KEY = 'mobius.paint.grid';
 export const QUICKSHAPE_KEY = 'mobius.paint.quickshape';
+/** The shape last drawn with the Shape tool, and whether boxes and ovals are filled. */
+export const MARK_KEY = 'mobius.paint.shape';
 export const PERSP_KEY = 'mobius.paint.perspective';
 /** How near, in screen pixels, a press must be to a vanishing point to drag it. */
 export const HANDLE_REACH = 10;

@@ -69,7 +69,11 @@ export function readHair(v: unknown): Hair | undefined {
 // ---- The strands, once for a shape. ----
 /** Places along a strand after its root, and rows of corners. */
 const STEPS = 8;
-export const ROWS = STEPS + 1;
+/** How often a curly strand goes round. It has more pieces for it, and there are fewer of them. */
+const turnsOf = (h: Hair): number => Math.min(4, h.curl * (2 + h.long * 12));
+const ROWS = STEPS + 1;
+/** How many places a strand of this has, its root with them. */
+export const rowsOf = (m: { positions: ArrayLike<number>; roots?: ArrayLike<number> }): number => (m.roots?.length ? Math.round(m.positions.length / 6 / m.roots.length) : ROWS);
 /** How many strands are worked out as they swing. */
 const GUIDES = 240;
 /** Each strand goes with this many guides, the nearer the more. */
@@ -88,6 +92,8 @@ const BENDS = [0.014, 0.03, 0.045, 0.055];
 const HEAD = 0.09;
 interface Skin { positions: ArrayLike<number>; indices: ArrayLike<number> }
 interface Coat {
+  /** Pieces along each strand, and how much wider each is where they are fewer. */
+  steps: number; wide: number;
   /** Which way was down for each guide, seen from its own triangle. */
   falls: Float32Array;
   count: number;
@@ -122,13 +128,14 @@ function frame(m: Skin, t: number): { a: Vec3; e1: Vec3; e2: Vec3; x: Vec3; y: V
 
 /** The strands of a shape standing as it does at the start, `down` being the way things fall. `masked` keeps them off, corner by corner. */
 export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>, combed?: (root: Vec3, n: Vec3) => Vec3, locks = false, worn?: (root: Vec3, n: Vec3) => Worn): Coat {
-  const T = Math.floor(m.indices.length / 3), sum = new Float64Array(T + 1), rnd = chance(7919 + T);
+  const T = Math.floor(m.indices.length / 3), sum = new Float64Array(T + 1), rnd = chance(7919 + T), head = locks && h.thick >= 0.0006, turns = locks && h.curl >= 0.3 ? turnsOf(h) : 0, steps = turns ? Math.min(24, Math.max(STEPS, Math.ceil((turns * 6.5) / 8) * 8)) : STEPS;
   for (let t = 0; t < T; t++) {
     const f = frame(m, t), kept = masked ? 1 - (masked[m.indices[t * 3]!]! + masked[m.indices[t * 3 + 1]!]! + masked[m.indices[t * 3 + 2]!]!) / 3 : 1;
     const up = h.top ? Math.min(1, Math.max(0, (-dot(f.z, down) - 0.05) / 0.35)) : 1;
-    sum[t + 1] = sum[t]! + f.twice * kept * up;
+    // Where a head's hair begins it is not fewer hairs but finer ones, and single: so more of them.
+    sum[t + 1] = sum[t]! + f.twice * kept * up * (head ? 1 + 6 * (1 - kept) : 1);
   }
-  const all = sum[T]!, count = all > 0 ? h.many : 0, on = new Uint32Array(count), u = new Float32Array(count), v = new Float32Array(count), roots = new Float32Array(count * 3), ways = new Float32Array(count * 3);
+  const all = sum[T]!, many = Math.round(h.many * Math.min(1, (STEPS / steps) * 1.3)), count = all > 0 ? many : 0, on = new Uint32Array(count), u = new Float32Array(count), v = new Float32Array(count), roots = new Float32Array(count * 3), ways = new Float32Array(count * 3);
   // Evenly over the shape: one in each equal share of it.
   for (let i = 0, t = 0; i < count; i++) {
     const at = ((i + rnd()) / count) * all;
@@ -142,22 +149,24 @@ export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>,
   const some = (n: number) => Uint32Array.from({ length: Math.min(count, n) }, (_, i) => Math.floor(((i + 0.5) * count) / Math.min(count, n)));
   const tufts = some(Math.max(1, Math.round(count / 28))), guides = some(GUIDES), tuftOf = nearest(roots, count, tufts, 1).ones, beside = nearest(roots, count, guides, BESIDE), near = Uint16Array.from(beside.ones), skin = spotsOn(m, rnd), share = new Float32Array(count * BESIDE);
   for (let i = 0; i < count; i++) { let all_ = 0; for (let b = 0; b < BESIDE; b++) all_ += share[i * BESIDE + b] = 1 / (beside.far[i * BESIDE + b]! + 1e-7); for (let b = 0; b < BESIDE; b++) share[i * BESIDE + b]! /= all_; }
-  const places = new Float32Array(count * STEPS * 3), turn = new Float32Array(count), lock = locks ? new Uint8Array(count) : null, lit = new Float32Array(count);
+  const places = new Float32Array(count * steps * 3), turn = new Float32Array(count), lock = locks ? new Uint8Array(count) : null, lit = new Float32Array(count);
   for (let i = 0; i < count; i++) {
     // Where hair begins to grow it is thin and short; here and there one stands off the others.
-    const T_ = on[i]! * 3, thin = lock && masked ? masked[m.indices[T_]!]! * (1 - u[i]! - v[i]!) + masked[m.indices[T_ + 1]!]! * u[i]! + masked[m.indices[T_ + 2]!]! * v[i]! : 0, stray = !!lock && h.long > 0.02 && rnd() < 0.05, fine = h.thick >= 0.0006;
-    if (lock) lock[i] = stray ? 6 : fine && thin < 0.45 ? Math.floor(rnd() * 5) : 5;
+    const T_ = on[i]! * 3, thin = lock && masked ? masked[m.indices[T_]!]! * (1 - u[i]! - v[i]!) + masked[m.indices[T_ + 1]!]! * u[i]! + masked[m.indices[T_ + 2]!]! * v[i]! : 0, stray = !!lock && h.long > 0.02 && rnd() < 0.05 * (1 - thin) ** 2, kind = rnd();
+    if (lock) lock[i] = stray ? 6 : !head ? 5 : thin < 0.1 + 0.15 * kind ? Math.floor(rnd() * 5) : thin < 0.25 + 0.3 * kind ? 5 : 6;
     const high_ = rnd(); lit[i] = lock ? (stray ? 1 : 0.5 + 0.5 * high_) : 1;
-    const n = corner(ways, i), root = corner(roots, i), less = rnd(), w_ = worn?.(root, n), flat = w_?.flat ?? h.flat, long = h.long * (w_?.long ?? 1) * (1 - h.vary * 0.7 * (lock ? less * less : less)) * (1 - 0.55 * thin), lean = (h.vary * 0.55 + 0.04) * (stray ? 2.2 : 1), to = w_?.to ?? combed?.(root, n) ?? h.comb ?? down, over_ = dot(to, n), lies = unit([to[0] - n[0] * over_, to[1] - n[1] * over_, to[2] - n[2] * over_]), stand = 1 - flat * 0.9, lift = lock ? Math.min(long * 0.22, 0.013) * (0.4 + high_) * (stray ? 1.8 : 1) : long * (0.02 + 0.05 * rnd());
+    const n = corner(ways, i), root = corner(roots, i), less = rnd(), w_ = worn?.(root, n), flat = w_?.flat ?? h.flat, grown_ = h.long * (w_?.long ?? 1) * (1 - h.vary * 0.7 * (lock ? less * less : less)) * (1 - 0.55 * thin), long = head && lock![i]! > 4 && !stray ? Math.min(grown_, mix(0.035, 0.008, thin) * (0.6 + 0.8 * less)) : grown_, lean = (h.vary * 0.55 + 0.04) * (stray ? (h.long > 0.07 ? 1.4 : 2.2) : 1), to = w_?.to ?? combed?.(root, n) ?? h.comb ?? down, over_ = dot(to, n), lies = unit([to[0] - n[0] * over_, to[1] - n[1] * over_, to[2] - n[2] * over_]), stand = 1 - flat * 0.9, lift = lock ? Math.min(long * 0.22, 0.013) * (0.4 + high_) * (stray && h.long <= 0.07 ? 1.8 : 1) : long * (0.02 + 0.05 * rnd());
+    // Where short hair ends, hairs stand by themselves or a few together.
+    if (lock && long < 0.035 && thin > 0.15) lock[i] = lit[i]! % 0.01 < (thin - 0.15) * 0.016 ? 6 : 5;
     const wild = unit([0, 1, 2].map((k) => n[k]! * stand + lies[k]! * flat * 1.2 + (rnd() * 2 - 1) * lean) as Vec3);
     turn[i] = lock ? (rnd() - 0.5) * 1.7 : rnd() * Math.PI * 2;
-    const side = unit(cross(wild, Math.abs(wild[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), over = cross(wild, side), phase = rnd() * 6.283, round = 1.5 + h.curl * 2.5 + rnd(), wide = h.curl * 0.16 * long;
+    const side = unit(cross(wild, Math.abs(wild[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), over = cross(wild, side), mine = tuftOf[i]!, apart = soft(h.curl, 0.4, 0.9), phase = turns ? root[0] * 30 + root[1] * 18 + mine * 2.4 * apart + (rnd() - 0.5) * 0.9 : rnd() * 6.283, round = turns ? turns * (1 + 0.3 * apart * (((mine * 0.618) % 1) - 0.5)) * Math.min(1, long / h.long) : 1.5 + h.curl * 2.5 + rnd(), wide = turns ? (Math.min(0.22, 0.28 * h.curl ** 2) * long) / Math.max(0.5, round) : h.curl * 0.16 * long;
     // Long hair bends most near its roots, over what it grows on.
-    const firsts = BENDS.map((b) => Math.min(long / STEPS, b)), rest = (long - firsts.reduce((a, b) => a + b, 0)) / (STEPS - BENDS.length), piece = (s: number) => firsts[s - 1] ?? rest;
-    let p = root, gone = 0, went = wild;
-    for (let s = 1; s <= STEPS; s++) {
+    const firsts = BENDS.map((b) => Math.min(long / steps, b)), rest = (long - firsts.reduce((a, b) => a + b, 0)) / (steps - BENDS.length), piece = (s: number) => firsts[s - 1] ?? rest;
+    const path: Vec3[] = [root]; let p = root, gone = 0, went = wild;
+    for (let s = 1; s <= steps; s++) {
       const far = piece(s); gone += far;
-      const t = gone / long, pull = h.hang * 0.4 + h.hang ** 2 * 7 * Math.max(t, gone / 0.25) ** 2;
+      const t = gone / long, pull = ((h.hang * 0.4 + h.hang ** 2 * 7 * Math.max(t, gone / 0.25) ** 2) * STEPS) / steps;
       // On a head a lock goes on the way it went, round the head and then down, and not back to the way its root points.
       const by_ = lock && h.long > 0.07 ? (s > 1 ? h.hang * 1.6 * (far / Math.min(0.05, long / 6)) * Math.min(1, gone / 0.06) : 0) : pull;
       let d = unit([went[0] + down[0] * by_, went[1] + down[1] * by_, went[2] + down[2] * by_]);
@@ -167,25 +176,36 @@ export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>,
       const into = dot(d, n), up = 0.12 * (1 - t) * stand; if (s === 1 && into < up) { const by = up - into; d = unit([d[0] + n[0] * by, d[1] + n[1] * by, d[2] + n[2] * by]); }
       const from = p; p = [0, 1, 2].map((k) => p[k]! + d[k]! * far) as Vec3;
       // Laid over the shape where it would go into it, as far on as it is long.
-      const spot = skin.near(p); if (spot >= 0) { const high = skin.high(spot, p), least = lift * (0.4 + t) + (lock && s > 1 ? (far * far) / (8 * HEAD) : 0); if (high < least) { const z = skin.way(spot); p = [0, 1, 2].map((k) => p[k]! + z[k]! * (least - high)) as Vec3; const e = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3); p = [0, 1, 2].map((k) => from[k]! + e[k]! * far) as Vec3; } }
+      const spot = skin.near(p); if (spot >= 0) { const high = skin.high(spot, p), least = lift * (0.4 + t) + (turns ? wide * 0.8 * Math.min(1, t * 3) : 0) + (lock && s > 1 ? (far * far) / (8 * HEAD) : 0); if (high < least) { const z = skin.way(spot); p = [0, 1, 2].map((k) => p[k]! + z[k]! * (least - high)) as Vec3; const e = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3); p = [0, 1, 2].map((k) => from[k]! + e[k]! * far) as Vec3; } }
       if (lock && h.long > 0.07) went = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3);
+      if (turns) { path.push(p); continue; }
       const c = Math.cos(phase + t * round * 6.283) * wide * Math.min(1, t * 2), w = Math.sin(phase + t * round * 6.283) * wide * Math.min(1, t * 2);
-      for (let k = 0; k < 3; k++) places[(i * STEPS + s - 1) * 3 + k] = p[k]! + side[k]! * c + over[k]! * w;
+      for (let k = 0; k < 3; k++) places[(i * steps + s - 1) * 3 + k] = p[k]! + side[k]! * c + over[k]! * w;
+    }
+    // A curl goes round the way its lock goes at each place, and that way is made smooth first.
+    if (turns) {
+      for (let pass = 0; pass < 6; pass++) for (let s = 1, was = path[0]!; s < steps; s++) { const now = path[s]!, on_ = path[s + 1]!; path[s] = [0, 1, 2].map((k) => (was[k]! + 2 * now[k]! + on_[k]!) / 4) as Vec3; was = now; }
+      let across = side;
+      for (let s = 1; s <= steps; s++) {
+        const on_ = unit([0, 1, 2].map((k) => path[Math.min(steps, s + 1)]![k]! - path[s - 1]![k]!) as Vec3), al = dot(across, on_), t = s / steps, r_ = wide * Math.min(1, t * 2), at = phase + t * round * 6.283;
+        across = unit([across[0] - on_[0] * al, across[1] - on_[1] * al, across[2] - on_[2] * al]); const up = cross(on_, across);
+        for (let k = 0; k < 3; k++) places[(i * steps + s - 1) * 3 + k] = path[s]![k]! + (across[k]! * Math.cos(at) + up[k]! * Math.sin(at)) * r_;
+      }
     }
   }
   // A lock has no corners in it.
-  if (lock && h.curl < 0.5) for (let i = 0; i < count; i++) for (let pass = 0; pass < 2; pass++) { let a0 = roots[i * 3]!, a1 = roots[i * 3 + 1]!, a2 = roots[i * 3 + 2]!; for (let s = 0; s < STEPS - 1; s++) { const q = (i * STEPS + s) * 3, b0 = places[q]!, b1 = places[q + 1]!, b2 = places[q + 2]!; places[q] = (a0 + 2 * b0 + places[q + 3]!) / 4; places[q + 1] = (a1 + 2 * b1 + places[q + 4]!) / 4; places[q + 2] = (a2 + 2 * b2 + places[q + 5]!) / 4; a0 = b0; a1 = b1; a2 = b2; } }
+  if (lock && !turns) for (let i = 0; i < count; i++) for (let pass = 0; pass < 2; pass++) { let a0 = roots[i * 3]!, a1 = roots[i * 3 + 1]!, a2 = roots[i * 3 + 2]!; for (let s = 0; s < steps - 1; s++) { const q = (i * steps + s) * 3, b0 = places[q]!, b1 = places[q + 1]!, b2 = places[q + 2]!; places[q] = (a0 + 2 * b0 + places[q + 3]!) / 4; places[q + 1] = (a1 + 2 * b1 + places[q + 4]!) / 4; places[q + 2] = (a2 + 2 * b2 + places[q + 5]!) / 4; a0 = b0; a1 = b1; a2 = b2; } }
   if (h.tuft > 0) {
     const was = places.slice();
-    for (let i = 0; i < count; i++) { const c = tufts[tuftOf[i]!]!; if (c !== i) for (let s = 0; s < STEPS; s++) { const t = h.tuft * 0.85 * ((s + 1) / STEPS) ** 1.3; for (let k = 0; k < 3; k++) { const q = (i * STEPS + s) * 3 + k; places[q] = mix(was[q]!, was[(c * STEPS + s) * 3 + k]!, t); } } }
+    for (let i = 0; i < count; i++) { const c = tufts[tuftOf[i]!]!; if (c !== i) for (let s = 0; s < steps; s++) { const t = h.tuft * 0.85 * ((s + 1) / steps) ** 1.3; for (let k = 0; k < 3; k++) { const q = (i * steps + s) * 3 + k; places[q] = mix(was[q]!, was[(c * steps + s) * 3 + k]!, t); } } }
   }
   // Kept by each root's own triangle, so that they go along however the shape bends.
   for (let i = 0; i < count; i++) {
     const f = frame(m, on[i]!), root = corner(roots, i);
-    for (let s = 0; s < STEPS; s++) { const q = (i * STEPS + s) * 3, d: Vec3 = [places[q]! - root[0], places[q + 1]! - root[1], places[q + 2]! - root[2]]; places[q] = dot(d, f.x); places[q + 1] = dot(d, f.y); places[q + 2] = dot(d, f.z); }
+    for (let s = 0; s < steps; s++) { const q = (i * steps + s) * 3, d: Vec3 = [places[q]! - root[0], places[q + 1]! - root[1], places[q + 2]! - root[2]]; places[q] = dot(d, f.x); places[q + 1] = dot(d, f.y); places[q + 2] = dot(d, f.z); }
   }
-  const under = new Uint32Array(guides.length * STEPS), spot: Vec3 = [0, 0, 0], tip = new Float32Array(ROWS * 3), c: Coat = { count, of: m.indices.length, on, u, v, shape: places, turn, lock, lit, near, share, guides, under, falls: new Float32Array(guides.length * 3) };
-  guides.forEach((i, g) => { const f = frame(m, on[i]!); c.falls.set([dot(down, f.x), dot(down, f.y), dot(down, f.z)], g * 3); strandOn(m, c, i, tip); for (let s = 0; s < STEPS; s++) { for (let k = 0; k < 3; k++) spot[k] = tip[s * 3 + 3 + k]!; const at = skin.near(spot); under[g * STEPS + s] = at < 0 ? NONE : skin.on[at]!; } });
+  const under = new Uint32Array(guides.length * steps), spot: Vec3 = [0, 0, 0], tip = new Float32Array((steps + 1) * 3), c: Coat = { steps, wide: count ? (h.many / count) ** 0.6 : 1, count, of: m.indices.length, on, u, v, shape: places, turn, lock, lit, near, share, guides, under, falls: new Float32Array(guides.length * 3) };
+  guides.forEach((i, g) => { const f = frame(m, on[i]!); c.falls.set([dot(down, f.x), dot(down, f.y), dot(down, f.z)], g * 3); strandOn(m, c, i, tip); for (let s = 0; s < steps; s++) { for (let k = 0; k < 3; k++) spot[k] = tip[s * 3 + 3 + k]!; const at = skin.near(spot); under[g * steps + s] = at < 0 ? NONE : skin.on[at]!; } });
   return c;
 }
 const NONE = 0xffffffff;
@@ -236,25 +256,25 @@ function nearest(p: Float32Array, count: number, ones: Uint32Array, want: number
 function strandOn(m: Skin, c: Coat, i: number, out: Float32Array, at = 0): Vec3 {
   const f = frame(m, c.on[i]!), u = c.u[i]!, v = c.v[i]!;
   for (let k = 0; k < 3; k++) out[at + k] = f.a[k]! + f.e1[k]! * u + f.e2[k]! * v;
-  for (let s = 0; s < STEPS; s++) { const q = (i * STEPS + s) * 3, a = c.shape[q]!, b = c.shape[q + 1]!, d = c.shape[q + 2]!; for (let k = 0; k < 3; k++) out[at + (s + 1) * 3 + k] = out[at + k]! + f.x[k]! * a + f.y[k]! * b + f.z[k]! * d; }
+  for (let s = 0; s < c.steps; s++) { const q = (i * c.steps + s) * 3, a = c.shape[q]!, b = c.shape[q + 1]!, d = c.shape[q + 2]!; for (let k = 0; k < 3; k++) out[at + (s + 1) * 3 + k] = out[at + k]! + f.x[k]! * a + f.y[k]! * b + f.z[k]! * d; }
   return f.z;
 }
 
 /** How thick a strand is at each of its places, next to its root. */
-const TAPER = Array.from({ length: ROWS }, (_, s) => 1 - 0.85 * (s / STEPS) ** 1.5);
+const taper = (t: number): number => 1 - 0.85 * t ** 1.5;
 /** How much light there is at each place of a lock: its roots are under the others. A normal's length says it, as the view reads it. */
-const ROOTS = Array.from({ length: ROWS }, (_, s) => 0.5 + 0.5 * Math.min(1, (s / STEPS) * 1.8));
+const rootLight = (t: number): number => 0.5 + 0.5 * Math.min(1, t * 1.8);
 export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array; /** The triangle each strand grows from. */ roots: Uint32Array; /** Which way a strand runs at each corner, for its shine. */ ways: Float32Array }
 /** Ribbons for every `SHADES.length`th strand from `first`, moved by how far the guides are from where they would stand (`swing`: a place for each of a guide's). */
 export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32Array | null): Strands {
-  const by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * ROWS * 6), normals = new Float32Array(n * ROWS * 6), uvs = new Float32Array(n * ROWS * 4), indices = new Uint32Array(n * (STEPS * 2 - 1) * 3), ways = new Float32Array(n * ROWS * 6), p = new Float32Array(ROWS * 3);
-  let q = 0, x = 0, uv = 0; const wide = (h.thick / 2) * (c.lock ? LOCK_WIDE * (h.long < 0.05 ? 1.35 : 1) : 1);
+  const steps = c.steps, rows = steps + 1, by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * rows * 6), normals = new Float32Array(n * rows * 6), uvs = new Float32Array(n * rows * 4), indices = new Uint32Array(n * (steps * 2 - 1) * 3), ways = new Float32Array(n * rows * 6), p = new Float32Array(rows * 3);
+  let q = 0, x = 0, uv = 0; const wide = (h.thick / 2) * (c.lock ? LOCK_WIDE * (h.long < 0.05 ? 1.35 : 1) * c.wide : 1);
   for (let i = first; i < c.count; i += by) {
     const z = strandOn(m, c, i, p);
     if (swing) {
-      const g = [0, 1, 2].map((b) => c.near[i * BESIDE + b]! * STEPS * 3), sh = [0, 1, 2].map((b) => c.share[i * BESIDE + b]!), off = (k: number) => swing[g[0]! + k]! * sh[0]! + swing[g[1]! + k]! * sh[1]! + swing[g[2]! + k]! * sh[2]!; let bx = p[0]!, by_ = p[1]!, bz = p[2]!, wx = bx, wy = by_, wz = bz;
+      const g = [0, 1, 2].map((b) => c.near[i * BESIDE + b]! * steps * 3), sh = [0, 1, 2].map((b) => c.share[i * BESIDE + b]!), off = (k: number) => swing[g[0]! + k]! * sh[0]! + swing[g[1]! + k]! * sh[1]! + swing[g[2]! + k]! * sh[2]!; let bx = p[0]!, by_ = p[1]!, bz = p[2]!, wx = bx, wy = by_, wz = bz;
       // Moved as its guide is, each piece as long as it was.
-      for (let s = 1; s < ROWS; s++) {
+      for (let s = 1; s < rows; s++) {
         const k = s * 3, l = Math.sqrt((p[k]! - bx) ** 2 + (p[k + 1]! - by_) ** 2 + (p[k + 2]! - bz) ** 2); bx = p[k]!; by_ = p[k + 1]!; bz = p[k + 2]!;
         const dx = bx + off(k - 3) - wx, dy = by_ + off(k - 2) - wy, dz = bz + off(k - 1) - wz, r = l / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
         wx += dx * r; wy += dy * r; wz += dz * r; p[k] = wx; p[k + 1] = wy; p[k + 2] = wz;
@@ -267,19 +287,20 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
     let ax = c.lock ? oy * zz - oz * zy : Math.abs(oz) < 0.9 ? oy : 0, ay = c.lock ? oz * zx - ox * zz : Math.abs(oz) < 0.9 ? -ox : oz, az = c.lock ? ox * zy - oy * zx : Math.abs(oz) < 0.9 ? 0 : -oy; l = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= l; ay /= l; az /= l;
     let sx = ax * ca + (oy * az - oz * ay) * sa, sy = ay * ca + (oz * ax - ox * az) * sa, sz = az * ca + (ox * ay - oy * ax) * sa;
     const from = c.lock ? c.lock[i]! / 8 : 0, over = c.lock ? 1 / 8 : 1, lit = c.lit[i]!;
-    for (let s = 0; s < ROWS; s++) {
+    const broad = c.lock?.[i] === 5 && Math.hypot(p[3 * steps]! - p[0]!, p[3 * steps + 1]! - p[1]!, p[3 * steps + 2]! - p[2]!) < 0.03 ? wide * (0.3 + (lit - 0.5) * 0.8) : wide;   // No two such few are as wide.
+    for (let s = 0; s < rows; s++) {
       const k = s * 3;
       const bx = ox, by_ = oy, bz = oz;
-      if (s < ROWS - 1) { ox = p[k + 3]! - p[k]!; oy = p[k + 4]! - p[k + 1]!; oz = p[k + 5]! - p[k + 2]!; l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l; }
+      if (s < rows - 1) { ox = p[k + 3]! - p[k]!; oy = p[k + 4]! - p[k + 1]!; oz = p[k + 5]! - p[k + 2]!; l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l; }
       l = sx * ox + sy * oy + sz * oz; sx -= ox * l; sy -= oy * l; sz -= oz * l; l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= l; sy /= l; sz /= l;
       const fx = sy * oz - sz * oy, fy = sz * ox - sx * oz, fz = sx * oy - sy * ox, f = fx * zx + fy * zy + fz * zz < 0 ? -0.55 : 0.55;
       // Lit partly as what it grows on is: a coat has one light side and one in the shade.
-      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) / (c.lock ? lit * ROOTS[s]! : 1), w = c.lock ? (s ? wide : wide * (c.lock[i]! > 4 ? 0.3 : 0.55)) : wide * TAPER[s]!;
-      uvs[uv] = from; uvs[uv + 1] = s / STEPS; uvs[uv + 2] = from + over; uvs[uv + 3] = s / STEPS; uv += 4;
+      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) / (c.lock ? lit * rootLight(s / steps) : 1), w = c.lock ? (s ? broad : broad * (c.lock[i]! > 4 ? 0.3 : 0.55)) : wide * taper(s / steps);
+      uvs[uv] = from; uvs[uv + 1] = s / steps; uvs[uv + 2] = from + over; uvs[uv + 3] = s / steps; uv += 4;
       ways[q] = ways[q + 3] = ox + bx; ways[q + 1] = ways[q + 4] = oy + by_; ways[q + 2] = ways[q + 5] = oz + bz;
       positions[q] = p[k]! - sx * w; positions[q + 1] = p[k + 1]! - sy * w; positions[q + 2] = p[k + 2]! - sz * w; positions[q + 3] = p[k]! + sx * w; positions[q + 4] = p[k + 1]! + sy * w; positions[q + 5] = p[k + 2]! + sz * w;
       normals[q] = normals[q + 3] = nx / n_; normals[q + 1] = normals[q + 4] = ny / n_; normals[q + 2] = normals[q + 5] = nz / n_; q += 6;
-      if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < STEPS) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
+      if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < steps) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
     }
   }
   return { positions, normals, indices, uvs, ways, roots: Uint32Array.from({ length: n }, (_, i) => c.on[first + i * by]!) };
@@ -291,7 +312,7 @@ export const BROW_ROWS = 5;
 export function lighterHair(g: { positions: ArrayLike<number> }, of = ROWS, keep?: readonly number[]): { keeps: Uint32Array; indices: Uint32Array } {
   const P = g.positions, strand = of * 6, all = Math.floor(P.length / strand), some = Math.min(40, all); let long = 0;
   for (let i = 0; i < some; i++) { const q = Math.floor((i * all) / some) * strand; for (let s = 1; s < of; s++) long += Math.hypot(P[q + s * 6]! - P[q + s * 6 - 6]!, P[q + s * 6 + 1]! - P[q + s * 6 - 5]!, P[q + s * 6 + 2]! - P[q + s * 6 - 4]!) / some; }
-  const rows = keep ?? (long < 0.07 ? [0, 2, 5, STEPS] : [0, 1, 2, 3, 4, 6, STEPS]), each = rows.length * 2, n = all, keeps = new Uint32Array(n * each), indices = new Uint32Array(n * (each - 2) * 3);
+  const rows = keep ?? (of > ROWS ? Array.from({ length: of }, (_, s) => s) : long < 0.07 ? [0, 2, 5, STEPS] : [0, 1, 2, 3, 4, 6, STEPS]), each = rows.length * 2, n = all, keeps = new Uint32Array(n * each), indices = new Uint32Array(n * (each - 2) * 3);
   let x = 0;
   for (let i = 0; i < n; i++) rows.forEach((row, r) => {
     const b = i * each + r * 2; keeps[b] = (i * of + row) * 2; keeps[b + 1] = keeps[b]! + 1;
@@ -352,26 +373,26 @@ const PARTS = 4;
 const FALL = 9.8;
 /** One frame on: every place is drawn to where it would stand, and has its own weight. */
 function swung(w: Swing, m: Skin, c: Coat, fps: number, stiff: number, long: number, flat: number): void {
-  const G = c.guides.length, goal = new Float32Array(ROWS * 3), end = new Float32Array(ROWS * 3), dt = 1 / (fps * PARTS), off = new Float32Array(G * STEPS * 3), first = !w.frames.length;
+  const steps = c.steps, rows = steps + 1, G = c.guides.length, goal = new Float32Array(rows * 3), end = new Float32Array(rows * 3), dt = 1 / (fps * PARTS), off = new Float32Array(G * steps * 3), first = !w.frames.length;
   for (let g = 0; g < G; g++) {
-    const at = g * STEPS * 3; strandOn(m, c, c.guides[g]!, end);
-    if (first) { w.p.set(end.subarray(3), at); w.goals.set(end, g * ROWS * 3); }
-    const was = w.goals.subarray(g * ROWS * 3, (g + 1) * ROWS * 3), go = [0, 1, 2].map((k) => (end[k]! - was[k]!) * fps) as Vec3;
+    const at = g * steps * 3; strandOn(m, c, c.guides[g]!, end);
+    if (first) { w.p.set(end.subarray(3), at); w.goals.set(end, g * rows * 3); }
+    const was = w.goals.subarray(g * rows * 3, (g + 1) * rows * 3), go = [0, 1, 2].map((k) => (end[k]! - was[k]!) * fps) as Vec3;
     // It is under way already where the scene begins.
-    if (w.frames.length === 1) w.v.fill(0, at, at + STEPS * 3);
-    if (w.frames.length === 1) for (let k = 0; k < STEPS * 3; k++) w.v[at + k] = (end[k + 3]! - was[k + 3]!) * fps;
+    if (w.frames.length === 1) w.v.fill(0, at, at + steps * 3);
+    if (w.frames.length === 1) for (let k = 0; k < steps * 3; k++) w.v[at + k] = (end[k + 3]! - was[k + 3]!) * fps;
     // A head that leans has its hair hang another way than it was combed, less so where it is combed flat.
     const f0 = frame(m, c.on[c.guides[g]!]!), fa = c.falls[g * 3]!, fb = c.falls[g * 3 + 1]!, fc = c.falls[g * 3 + 2]!, tip = [0, 1, 2].map((k) => ((k === 2 ? -1 : 0) - (f0.x[k]! * fa + f0.y[k]! * fb + f0.z[k]! * fc)) * FALL * (1 - 0.6 * flat)) as Vec3;
-    const under = Array.from({ length: STEPS }, (_, s) => { const t = c.under[g * STEPS + s]!; return t === NONE ? null : frame(m, t); });
+    const under = Array.from({ length: steps }, (_, s) => { const t = c.under[g * steps + s]!; return t === NONE ? null : frame(m, t); });
     // Where the scene begins it has hung a while already.
     const parts = first ? fps * PARTS : PARTS;
     for (let part = 0; part < parts; part++) {
-      for (let k = 0; k < ROWS * 3; k++) goal[k] = mix(was[k]!, end[k]!, (part + 1) / parts);
+      for (let k = 0; k < rows * 3; k++) goal[k] = mix(was[k]!, end[k]!, (part + 1) / parts);
       let bx = goal[0]!, by = goal[1]!, bz = goal[2]!;
       // What it lies on is under way too.
       const lx = bx - end[0]!, ly = by - end[1]!, lz = bz - end[2]!;
-      for (let s = 0; s < STEPS; s++) {
-        const q = at + s * 3, k = s * 3 + 3, pull = stiff / (1 + s * 0.9) + (FALL * STEPS) / (long * (s + 1)), slow = Math.exp(-9 * dt), air = Math.exp(-4 * dt), x0 = w.p[q]!, y0 = w.p[q + 1]!, z0 = w.p[q + 2]!;
+      for (let s = 0; s < steps; s++) {
+        const q = at + s * 3, k = s * 3 + 3, pull = stiff / (1 + (s * STEPS * 0.9) / steps) + (FALL * steps) / (long * (s + 1)), slow = Math.exp(-9 * dt), air = Math.exp(-4 * dt), x0 = w.p[q]!, y0 = w.p[q + 1]!, z0 = w.p[q + 2]!;
         for (let d = 0; d < 3; d++) { w.v[q + d] = (go[d]! + (w.v[q + d]! - go[d]! + ((goal[k + d]! - w.p[q + d]!) * pull + tip[d]!) * dt) * slow) * air; w.p[q + d]! += w.v[q + d]! * dt; }
         // As long as it is, and not through what it grows on.
         const l = Math.hypot(goal[k]! - goal[k - 3]!, goal[k + 1]! - goal[k - 2]!, goal[k + 2]! - goal[k - 1]!);
@@ -390,7 +411,7 @@ function swung(w: Swing, m: Skin, c: Coat, fps: number, stiff: number, long: num
         bx = w.p[q]!; by = w.p[q + 1]!; bz = w.p[q + 2]!;
       }
     }
-    for (let k = 0; k < STEPS * 3; k++) off[at + k] = w.p[at + k]! - end[k + 3]!;
+    for (let k = 0; k < steps * 3; k++) off[at + k] = w.p[at + k]! - end[k + 3]!;
     was.set(end);
   }
   w.frames.push(off);
@@ -421,7 +442,7 @@ export function withHair(now: SceneDoc, frame: number, run: { start: number; fps
     let swing: Float32Array | null = null, skin = mine, key = `${id} ${h.thick}`, place: Pick<SceneObject, 'at' | 'turn'> = { at: o.at, turn: o.turn };
     if (moves && run) {
       if (moves.swings && coat.count) {
-        const w = kept(swings, id, (): Swing => { const n = coat.guides.length * STEPS * 3; return { p: new Float32Array(n), v: new Float32Array(n), goals: new Float32Array(coat.guides.length * ROWS * 3), frames: [] }; }), f = Math.max(0, frame - run.start), low = Math.floor(f), t = f - low;
+        const w = kept(swings, id, (): Swing => { const n = coat.guides.length * coat.steps * 3; return { p: new Float32Array(n), v: new Float32Array(n), goals: new Float32Array(coat.guides.length * (coat.steps + 1) * 3), frames: [] }; }), f = Math.max(0, frame - run.start), low = Math.floor(f), t = f - low;
         // Longer hair is slower to follow; bristles hardly bend.
         const stiff = Math.min(6000, (440 * (1 - h.hang) ** 2) / Math.max(0.03, h.long) ** 0.7);
         while (w.frames.length <= Math.ceil(f)) { const then = run.at(run.start + w.frames.length).objects.find((x) => x.id === o.id), s = then && skinOf(then); if (!then || !s || s.indices.length !== coat.of) return []; swung(w, standing(then, s), coat, run.fps, stiff, Math.max(0.02, h.long), h.flat); }

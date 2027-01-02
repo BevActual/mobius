@@ -27,7 +27,7 @@ const ZONES: Record<string, string> = {
 };
 const HALF = '(?:[ap]\\.?m\\b\\.?)';
 const TIME = new RegExp(
-  `(?<!\\w)(?:(?<lead>at|@|from|around|about|between)\\s*)?(?:(?<word>noon|midday)(?!\\w)|(?<![\\d:/.,$€£#-])(?<h>\\d{1,2})(?::(?<m>[0-5]\\d))?(?![\\d:/%]|[.,]\\d)\\s?(?<p>${HALF})?`
+  `(?<!\\w)(?:(?<lead>at|@|from|after|around|about|between)\\s*)?(?:(?<word>noon|midday)(?!\\w)|(?<![\\d:/.,$€£#-])(?<h>\\d{1,2})(?::(?<m>[0-5]\\d))?(?![\\d:/%]|[.,]\\d)\\s?(?<p>${HALF})?`
   + `(?:\\s*(?:-|–|—|to|until|and)\\s*(?<h2>\\d{1,2})(?::(?<m2>[0-5]\\d))?(?![\\d:/%]|[.,]\\d)\\s?(?<p2>${HALF})?)?)(?:\\s*\\(?(?<zone>UTC|GMT|E[SD]?T|C[SD]?T|M[SD]?T|P[SD]?T|BST|CEST|CET)\\b\\)?)?`, 'gi');
 
 interface Day { from: number; to: number; at: Date | null }
@@ -122,7 +122,7 @@ function clocksIn(text: string, days: readonly Day[]): Clock[] {
     // "10:00 and 14:00" is two times: the words end at the first.
     const until = joined ? from + hit[0].search(/\s*\band\b/i) : to;
     TIME.lastIndex = until;
-    out.push({ from, to: until, start, end, zone: g.zone ? ZONES[g.zone.toLowerCase()] ?? null : null, clear: Boolean(g.word || g.m || g.p || g.p2) || Boolean(g.lead && !/^(around|about)$/i.test(g.lead) && h2) });
+    out.push({ from, to: until, start, end, zone: g.zone ? ZONES[g.zone.toLowerCase()] ?? null : null, clear: Boolean(g.word || g.m || g.p || g.p2) || Boolean(g.lead && !/^(after|around|about)$/i.test(g.lead) && h2) });
   }
   return out;
 }
@@ -145,11 +145,33 @@ export function quotedIn(text: string): (at: number) => boolean {
   return (at) => quoted.some(([a, b]) => at >= a && at < b);
 }
 
+/** What "after 3" may count instead of the hour: "after 3 days", "after 2 more meetings". */
+const COUNTED = /^\s+(?!works\b|suits\b|is\b|this\b|as\b)(?:more\s|people\b|[a-z-]+s\b|(?:day|week|hour|minute)\b)/i;
+const COUNTS: Record<string, number> = { one: 1, an: 1, a: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60, ninety: 90 };
+const COUNT = `(?:\\d{1,3}|${Object.keys(COUNTS).sort((a, b) => b.length - a.length).join('|')})`;
+const SPAN = `(?:(?<half>half an hour|half[- ]hour)|(?<more>(?:an|one) hour and a half)|(?<n>${COUNT})[ -](?<unit>min(?:ute)?s?|hours?)(?:\\s+or\\s+so)?)`;
+const LENGTHS = [
+  new RegExp(`(?<![\\w:.-])${SPAN}\\s+(?:is|are|will be|would be|should be|will do|should do|would do)\\b(?!\\s+(?:too|not))`, 'gi'),
+  new RegExp(`\\b(?:for|takes?|taking|need|lasts?|have|got|spare|only|just)\\s+(?:(?:about|around|up to|just|only|another|roughly|maybe|you for)\\s+)*${SPAN}(?![\\w-])(?!\\s+(?:from|away|late|later|before|after|early|earlier|ago|walk|drive|notice)\\b)`, 'gi'),
+  new RegExp(`(?<![\\w:.-])${SPAN}\\s+(?:phone |video |quick |short )?(?:call|chat|talk|meeting|session|slot|demo|sync|visit|review|catch-?up)\\b`, 'gi'),
+];
+/** How long what an email asks for takes, in minutes ("Twenty minutes is enough"); null when it doesn't say, or says more than one. */
+export function lengthSaid(text: string): number | null {
+  const inQuote = quotedIn(text), found = new Set<number>();
+  for (const find of LENGTHS) for (const hit of text.matchAll(find)) {
+    if (inQuote(hit.index)) continue;
+    const g = hit.groups!, n = g.n ? COUNTS[g.n.toLowerCase()] ?? Number(g.n) : 0;
+    found.add(g.half ? 30 : g.more ? 90 : /^h/i.test(g.unit!) ? n * 60 : n);
+  }
+  const [only] = found;
+  return found.size === 1 && only! >= 5 && only! <= 480 ? only! : null;
+}
+
 /**
  * The times said in `text`, written at `said`, that are still to come at `now`. The day and the time stand side by side
  * ("tomorrow, 3pm", "10:00 on Friday"), or the day came shortly before ("Wednesday works. Does 10:00 suit?").
  */
-export function saidTimes(text: string, said: Date, now: Date = new Date()): SaidTime[] {
+export function saidTimes(text: string, said: Date, now: Date = new Date(), { length = calendarPrefs().length, after: later = false }: { /** In minutes, for one that doesn't say when it is over. */ length?: number; /** "Thursday after 3" counts too, as three o'clock. */ after?: boolean } = {}): SaidTime[] {
   const days = daysIn(text, said);
   if (days.length === 0) return [];
   const inQuote = quotedIn(text);
@@ -172,10 +194,10 @@ export function saidTimes(text: string, said: Date, now: Date = new Date()): Sai
     const beside = last && /^['’]?s?\s*(?:,|\(|-|–|·)?\s*$/.test(gap);
     const shortly = last && c.clear && gap.length <= 60 && !/\n\s*\n/.test(gap);
     const day = beside ? last : next && !shortly ? next : shortly ? last : next;
-    if (!day?.at || (!c.clear && !(beside || day === next) ) || (!c.clear && !/^(?:at|@|from|between)/i.test(text.slice(c.from, c.to)))) continue;
+    if (!day?.at || (!c.clear && !(beside || day === next) ) || (!c.clear && !(later && !COUNTED.test(text.slice(c.to)) ? /^(?:at|@|from|between|after)/i : /^(?:at|@|from|between)/i).test(text.slice(c.from, c.to)))) continue;
     const start = moment(day.at, c.start, c.zone);
     if (start < now) continue;
-    const end = c.end === null ? new Date(start.getTime() + calendarPrefs().length * 60_000) : moment(day.at, c.end, c.endZone ?? c.zone);
+    const end = c.end === null ? new Date(start.getTime() + length * 60_000) : moment(day.at, c.end, c.endZone ?? c.zone);
     const from = beside || day === next ? Math.min(day.from, c.from) : c.from;
     const to = beside || day === next ? Math.max(day.to, c.to) : c.to;
     if (out.some((s) => from < s.to && to > s.from)) { out.push({ from: c.from, to: c.to, start: isoTime(start), end: isoTime(end) }); continue; }

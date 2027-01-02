@@ -36,7 +36,7 @@ export function savingScene(had: WithSceneKeys) {
     const c = doc.objects.find((o) => o.id === camId);
     await solidsReady(doc);
     v.look = 'lit'; v.clean = true;
-    v.draw(drawn!, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE);
+    v.draw(drawn!, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE, true);
     const url = canvas.current!.toDataURL('image/png');
     v.clean = false;
     drawNow.current();

@@ -16,6 +16,7 @@ pub mod docx;
 pub mod docx_math;
 pub mod docx_picture;
 pub mod code;
+pub mod code_found;
 pub mod code_links;
 pub mod files;
 pub mod facts;

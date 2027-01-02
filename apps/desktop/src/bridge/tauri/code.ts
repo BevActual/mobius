@@ -43,6 +43,8 @@ export function codeCalls(): CodeBridge {
       localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
       openFolder: () => call('code', 'openFolder', [], () => ({ ok: false as const, message: 'Code is not available.' })),
+      folderIsAt: (project, path) => call('code', 'folderIsAt', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
+      saveCopies: (project, files) => call('code', 'saveCopies', [project, files], () => ({ ok: false as const, message: 'Code is not available.' })),
       forgetFolder: (project) => call('code', 'forgetFolder', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       clone: (url, name) => call('code', 'clone', name ? [url, name] : [url], () => ({ ok: false as const, message: 'Code is not available.' })),
       projectServers: (project) => call('code', 'projectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),

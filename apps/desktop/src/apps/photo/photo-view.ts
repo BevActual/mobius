@@ -228,11 +228,13 @@ export const hasKeyword = (p: { keywords?: readonly string[] }, keyword: string)
  * and a text watermark (none when `watermark` is empty): where it sits, its height as a share of the photo's shorter
  * side (percent) and how opaque it is (percent).
  */
-export type ExportFormat = 'jpg' | 'png' | 'webp';
+export type PictureFormat = 'jpg' | 'png' | 'webp';
+/** `same`: what the photo itself is, so a screenshot's small letters stay sharp (`formatOf`). */
+export type ExportFormat = PictureFormat | 'same';
 export type WatermarkPlace = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left' | 'centre';
 export type ExportTo = 'album' | 'folder';
 export interface ExportSettings { format: ExportFormat; size: number; quality: number; watermark: string; markPlace: WatermarkPlace; markSize: number; markOpacity: number; /** Beside the photo, or in the folder on this computer last chosen. */ to: ExportTo }
-export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70, to: 'album' };
+export const EXPORT_DEFAULTS: ExportSettings = { format: 'same', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70, to: 'album' };
 export const WATERMARK_PLACES: readonly { value: WatermarkPlace; label: string }[] = [
   { value: 'bottom-right', label: 'Bottom right' }, { value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }, { value: 'top-left', label: 'Top left' }, { value: 'centre', label: 'Center' },
 ];
@@ -253,9 +255,16 @@ export function watermarkAt(w: number, h: number, s: Pick<ExportSettings, 'markP
     default: return { font, x: w - m, y: h - m, align: 'right', baseline: 'bottom' };
   }
 }
-export const EXPORT_FORMATS: readonly { value: ExportFormat; label: string; type: string }[] = [
+export const PICTURE_FORMATS: readonly { value: PictureFormat; label: string; type: string }[] = [
   { value: 'jpg', label: 'JPEG', type: 'image/jpeg' }, { value: 'png', label: 'PNG', type: 'image/png' }, { value: 'webp', label: 'WebP', type: 'image/webp' },
 ];
+export const EXPORT_FORMATS: readonly { value: ExportFormat; label: string }[] = [{ value: 'same', label: 'Same as the photo' }, ...PICTURE_FORMATS];
+/** The format photo `path` (or a copy of it) is exported in: a PNG or GIF stays sharp as PNG, a camera's raw file becomes a JPEG. */
+export function formatOf(s: Pick<ExportSettings, 'format'>, path: string): PictureFormat {
+  if (s.format !== 'same') return s.format;
+  const ext = /\.([a-z0-9]+)(?:~\d+)?$/i.exec(path)?.[1]?.toLowerCase();
+  return ext === 'png' || ext === 'gif' ? 'png' : ext === 'webp' ? 'webp' : 'jpg';
+}
 export const EXPORT_SIZES: readonly { value: number; label: string }[] = [
   { value: 0, label: 'Full size' }, { value: 3840, label: '3840 px (4K)' }, { value: 2048, label: '2048 px' }, { value: 1600, label: '1600 px' }, { value: 1080, label: '1080 px' },
 ];
@@ -275,9 +284,9 @@ export const exportMax = (s: ExportSettings, largest: number): number => (s.size
 /** A folder's own name, from its whole path on this computer. */
 export const folderName = (folder: string): string => folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
 /** The settings in words, for the Export button's tooltip ("JPEG, 2048 px, quality 92"). */
-export function exportWords(s: ExportSettings): string {
-  const f = EXPORT_FORMATS.find((x) => x.value === s.format)!;
-  return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(s.format === 'png' ? [] : [`quality ${s.quality}`]), ...(s.watermark.trim() ? ['watermark'] : [])].join(', ');
+export function exportWords(s: ExportSettings, /** The one photo it is for. */ path?: string): string {
+  const as = path === undefined ? s.format : formatOf(s, path), f = EXPORT_FORMATS.find((x) => x.value === as)!;
+  return [f.label, EXPORT_SIZES.find((x) => x.value === s.size)?.label.replace(/ \(.*\)$/, '') ?? 'Full size', ...(as === 'png' ? [] : [`quality ${s.quality}`]), ...(s.watermark.trim() ? ['watermark'] : [])].join(', ');
 }
 
 /** A photo's name as shown, from its path: a copy (`album/photo.jpg~1`) is "photo.jpg (copy 1)". */

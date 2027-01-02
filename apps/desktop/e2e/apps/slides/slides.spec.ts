@@ -330,13 +330,38 @@ test('a chart is put on a slide, its numbers typed as a table, and shown as a pi
   await tool('Chart').click();
   await shell().getByRole('menuitem', { name: 'Edit data…' }).click();
   const sheet = shell().getByRole('dialog', { name: 'Chart data' });
-  await sheet.getByRole('textbox', { name: 'Chart data table' }).fill('Team,People\nDesign,3\nBuild,4\nSales,1');
+  // Small cells, each in reach of Tab, Enter and the arrows; a block pasted goes over as many as it has.
+  const at = (r: number, c: number) => sheet.getByRole('textbox', { name: `Row ${r} column ${c}`, exact: true });
+  await expect(at(2, 2)).toBeFocused();
+  await expect(at(2, 1)).toHaveValue('Q1');
+  await at(1, 2).evaluate((el) => { const d = new DataTransfer(); d.setData('text/plain', 'People\n3\n4\n1\n'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
+  await at(2, 1).fill('Design');
+  await at(2, 1).press('Enter');
+  await expect(at(3, 1)).toBeFocused();
+  await shell().keyboard.type('Build');
+  await at(4, 1).fill('Sales');
+  await at(5, 1).fill('');
+  await at(5, 2).fill('');
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"labels":["Design","Build","Sales"],"series":[{"name":"People","values":[3,4,1]}]');
+  // A table is typed through with Tab: a click takes the whole cell, and the end of a row goes on to the next. A new column is clicked into.
+  await tool('Chart').click();
+  await shell().getByRole('menuitem', { name: 'Edit data…' }).click();
+  await at(1, 2).click();
+  await shell().keyboard.type('Before');
+  await at(1, 3).click();
+  for (const word of ['After', 'Jan', '5', '6', 'Feb', '7', '8', 'Mar', '9', '10', 'Apr', '11', '12']) {
+    await shell().keyboard.type(word);
+    await shell().keyboard.press('Tab');
+  }
+  await expect(at(6, 1)).toBeFocused();
+  await expect(at(1, 5)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"labels":["Jan","Feb","Mar","Apr"],"series":[{"name":"Before","values":[5,7,9,11]},{"name":"After","values":[6,8,10,12]}]');
   await tool('Chart').click();
   await shell().getByRole('menuitemcheckbox', { name: 'Pie' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('"type":"pie"');
-  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Pie chart of People' })).toBeVisible();
+  await expect(page().locator('.slides-canvas').getByRole('img', { name: 'Pie chart of Before' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-chart.png') });
@@ -700,7 +725,8 @@ test("PowerPoint's charts open as charts whose numbers can be changed", async ()
   await expect.poll(async () => { const [title, box] = [await canvas.locator('.slide-title').first().boundingBox(), await over.boundingBox()]; return title!.y + title!.height <= box!.y; }).toBe(true);
   await canvas.locator('.slide-box[data-kind="chart"]').click();
   await runTool(shell(), 'Edit data…');
-  await expect(shell().getByRole('textbox', { name: 'Chart data table' })).toHaveValue('\tLisbon\tFaro\nJanuary\t120\t40\nFebruary\t135.5\t\nMarch\t180\t75');
+  const cells = shell().getByRole('dialog', { name: 'Chart data' }).getByRole('textbox');
+  await expect.poll(() => cells.evaluateAll((all) => all.map((c) => (c as HTMLInputElement).value).filter(Boolean).join(' '))).toBe('Lisbon Faro January 120 40 February 135.5 March 180 75');
   await shell().keyboard.press('Escape');
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();
@@ -831,6 +857,49 @@ test('Undo takes back a whole run of typing in a title, by the bar or the keys, 
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('# Zq S1 Lisbon, together');
 });
 
+test('a new slide takes its title straight away, a chart keeps clear of it, and a right-click has the slide and its words', async () => {
+  await start();
+  const canvas = page().locator('.slides-canvas');
+  const title = page().getByRole('textbox', { name: 'Title', exact: true });
+  // On a first slide Tab goes from the title to the line under it, not to a list.
+  await title.click();
+  await title.press('Tab');
+  await expect(page().getByRole('textbox', { name: 'Body text' })).toBeFocused();
+  await page().getByRole('button', { name: 'New slide', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'New slide', exact: true }).click();
+  await expect(title).toBeFocused();
+  await shell().keyboard.type('Every job');
+  await expect(title).toHaveValue('Every job');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('## Every job');
+  const clear = async () => { const [t, c] = [await title.boundingBox(), await canvas.locator('.slide-chart').boundingBox()]; return t!.y + t!.height <= c!.y; };
+  await title.fill('');
+  await runTool(shell(), 'Chart');
+  await expect.poll(clear).toBe(true);
+  await title.fill('Every job takes fewer steps');
+  await expect.poll(clear).toBe(true);
+  expect(await canvas.locator('.slide-chart text').first().evaluate((el) => getComputedStyle(el).stroke)).toBe('none');
+  // Right-click: the slide's words, a box, the slide.
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const menu = shell().getByRole('menu');
+  await title.selectText();
+  await title.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: /^Cut/ }).click();
+  await expect(title).toHaveValue('');
+  await expect(title).toBeFocused();
+  await title.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: /^Paste/ }).click();
+  await expect(title).toHaveValue('Every job takes fewer steps');
+  await canvas.locator('.slide-box').click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: 'Edit data…' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-box-menu.png') }); }
+  await menu.getByRole('menuitem', { name: 'Edit data…' }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-data.png') }); }
+  await shell().getByRole('dialog', { name: 'Chart data' }).getByRole('button', { name: 'Cancel' }).click();
+  await canvas.click({ button: 'right', position: { x: 12, y: 12 } });
+  await menu.getByRole('menuitem', { name: /^Duplicate/ }).click();
+  await expect(nav().getByRole('button', { name: /^Slide \d/ })).toHaveCount(4);
+});
+
 test('Ctrl+N makes a new deck', async () => {
   await start();
   await shell().keyboard.press('Control+n');
@@ -897,6 +966,8 @@ test('a drawing (SVG) on a slide shows when its deck is opened, and goes to Powe
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   await expect.poll(() => page().locator('.slides-canvas img.slide-picture').evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
+  // Twice as wide as tall, as a diagram is: whole beside the words, where the 4:3 place would cut its ends off.
+  await expect.poll(() => page().locator('.slides-canvas img.slide-picture').evaluate((e: HTMLImageElement) => Math.round((e.clientWidth / e.clientHeight) * 10))).toBe(20);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-svg.png') });
   await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();

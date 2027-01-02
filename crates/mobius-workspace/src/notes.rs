@@ -160,7 +160,7 @@ fn deck_starter(title: &str) -> String {
 }
 
 /// Whether a deck still has the name it was made with: "Untitled deck", "Untitled 2".
-fn deck_unnamed(stem: &str) -> bool {
+pub(crate) fn deck_unnamed(stem: &str) -> bool {
     stem.strip_prefix("Untitled").is_some_and(|rest| {
         let rest = rest.strip_prefix(" deck").unwrap_or(rest);
         rest.is_empty() || rest.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))

@@ -7,7 +7,7 @@ import { formatWith, longDateLabel } from '../../common/time/dates';
 import { daysNamed, eventNameFor, eventNameFrom, type SaidTime } from '../../common/time/said-times';
 import { askedBy, marksIn, type MailMark } from './mail-days';
 import { meetingSaid, placeFor } from '../../common/time/said-places';
-import { AnchoredPopover, Button, DateField } from '../../ui';
+import { AnchoredPopover, Button, DateField, TimeField, TimeRange } from '../../ui';
 import './mail-times.css';
 
 /** A time in the open email that was picked, the text it stands in, and where its words are on screen now. */
@@ -142,6 +142,13 @@ export function movedTo<T extends { start: string; end: string }>(time: T, to: D
   return { ...time, start: stamp(start), end: stamp(new Date(start.getTime() + long)) };
 }
 
+const clockAt = (iso: string): number => { const d = localDate(iso); return d.getHours() * 60 + d.getMinutes(); };
+/** It starts and is over at these minutes of its day; an end at or before the start is the next day's. */
+export function between<T extends { start: string; end: string }>(time: T, from: number, to: number): T {
+  const day = localDate(time.start), at = (m: number) => stamp(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, m));
+  return { ...time, start: at(from), end: at(to > from ? to : to + 1440) };
+}
+
 /** Addresses nobody reads: a booking's or a shop's, never a guest. */
 const NOBODY = /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon|bounces?)\b/i;
 
@@ -219,6 +226,10 @@ export function TimeGlance({ picked, source, choose = false, onClose, onEvent }:
       {!there && (
         <div className="mail-glance-fields">
           {choose && <DateField label="When" hideLabel showTime={!whole} placeholder="Choose a day and time" value={time.start ? localDate(time.start) : null} onChange={(to) => setTime(to ? movedTo(time, to) : { ...time, start: '', end: '' })} />}
+          {/* Its length is a guess where the words don't give one, so it is always here to change. */}
+          {time.start && !whole && (choose
+            ? <TimeField label="Ends" hideLabel value={clockAt(time.end)} from={clockAt(time.start)} onChange={(to) => { if (to !== null) setTime(between(time, clockAt(time.start), to)); }} />
+            : <TimeRange start={clockAt(time.start)} end={clockAt(time.end)} onChange={(from, to) => { if (from !== null && to !== null) setTime(between(time, from, to)); }} />)}
           {choose && time.start && <label className="mail-glance-guest"><input type="checkbox" checked={whole} onChange={(e) => setTime(allDayOr(time, e.target.checked))} /><span>All day</span></label>}
           <input className="mail-glance-name" aria-label="Event name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
           <input className="mail-glance-name" aria-label="Place" placeholder="Place" value={place} maxLength={200} onChange={(e) => setPlace(e.target.value)} onKeyDown={onEnter} />

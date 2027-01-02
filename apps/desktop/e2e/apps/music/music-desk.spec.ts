@@ -220,3 +220,40 @@ test('the sounds are one column: into a place and out again, by mouse and keys, 
   await search.fill('');
   await expect(places).toBeVisible();
 });
+
+test('Space plays and pauses wherever the keyboard is, and a ready-made song waits in the first scene', async () => {
+  const shell = await open();
+  const bar = barTools(shell), playing = shell.getByRole('group', { name: 'Playing' });
+  const play = playing.getByRole('button', { name: 'Play', exact: true }), pause = playing.getByRole('button', { name: 'Pause', exact: true });
+  // Export opened and closed again has the keyboard; clicking Play takes it back to the song.
+  const share = shell.getByRole('button', { name: 'Export', exact: true });
+  await share.click();
+  await expect(shell.getByRole('menu')).toBeVisible();
+  await shell.keyboard.press('Escape');
+  await expect(share).toBeFocused();
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect(share).not.toBeFocused();
+  // On a button in the bar or on the page Space plays and pauses, and presses nothing.
+  await share.focus();
+  await shell.keyboard.press('Space');
+  await expect(play).toBeVisible();
+  await expect(shell.getByRole('menu')).toHaveCount(0);
+  await place(shell, 'Mixer').focus();
+  await shell.keyboard.press('Space');
+  await expect(pause).toBeVisible();
+  await expect(place(shell, 'Sound')).toHaveAttribute('aria-checked', 'true');
+  // Where words are typed it is a space.
+  await shell.getByRole('region', { name: 'Library' }).getByRole('searchbox').or(shell.getByRole('region', { name: 'Library' }).getByRole('textbox')).first().focus();
+  await shell.keyboard.type('a b');
+  await expect(pause).toBeVisible();
+  await pause.click();
+
+  await bar.getByRole('button', { name: 'Add', exact: true }).click();
+  await shell.getByRole('menuitem', { name: 'New song from a template…' }).click();
+  await shell.getByRole('menuitem', { name: 'Slow and wide' }).click();
+  await expect(shell.getByRole('list', { name: 'Tracks' }).getByRole('listitem', { name: 'Half Time' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Play it live', exact: true }).click();
+  const clips = shell.getByRole('grid', { name: 'Clips' });
+  for (const part of ['Slow Lift', 'Falling Arp', 'Half Time']) await expect(clips.getByRole('button', { name: `Launch ${part}, scene 1` })).toBeVisible();
+});

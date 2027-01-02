@@ -1,6 +1,6 @@
 import { isNotesFailure, type FilmPart, type FilmPlan, type NotesFailure, type ShotTake } from '@mobius/shared';
 import { playFrom } from './video-give';
-import { parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
+import { isPictureFile, parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
 import { beforeOf, followerFor, isShown, kept, lengthOf, planCut, putMusic, putShot, putSound, quoteOf, songMaker, willMake, withPart, withoutCards, type FilmMeans } from './film-plan';
 import { followerKey, isShot, SENT } from '../3d/scene-finish';
 import { lengthAt, nearestSeconds, pictureAt, shotShape } from './video-shots';
@@ -225,7 +225,7 @@ async function askShot(run: Run, p: FilmPart, means: FilmMeans, beside: (FilmPar
     const frame = async (b: FilmPart | undefined, end: boolean) => {
       if (!b?.clip || b.kind === 'new') return undefined;
       const from = b.kind === 'footage' ? b.in ?? 0 : 0;
-      return pictureAt(await playFrom(project, b.clip), end ? from + lengthOf(b) - 0.04 : from);
+      return pictureAt(await playFrom(project, b.clip), end ? from + lengthOf(b) - 0.04 : from, isPictureFile(b.clip));
     };
     const first = await frame(beside[0], true), last = first ? await frame(beside[1], false) : undefined;
     if (!first && !p.words) throw new Error('The shot before it has no picture to start on.');

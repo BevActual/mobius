@@ -140,7 +140,7 @@ export function useCanvasDrawing(w: WithPaintView, later: Later) {
     }
     // The gradient's line while it is dragged.
     const gr = grad.current;
-    if (gr) ants(() => { const [ax, ay] = scr(gr.a.x, gr.a.y), [bx, by] = scr(gr.b.x, gr.b.y); g.moveTo(ax, ay); g.lineTo(bx, by); });
+    if (gr && !gr.shape) ants(() => { const [ax, ay] = scr(gr.a.x, gr.a.y), [bx, by] = scr(gr.b.x, gr.b.y); g.moveTo(ax, ay); g.lineTo(bx, by); });
     // The transform's box and handles.
     if (L) {
       const c = cornersOf(L.t, L.src.w, L.src.h).map(([x, y]) => scr(x, y));

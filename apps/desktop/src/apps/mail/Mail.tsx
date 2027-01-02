@@ -42,6 +42,8 @@ import { REMIND_AFTER, remindAt, remindDay, useFollowUps, waitingOn } from './ma
 import './mail.css';
 import { foldWhile, unfold } from '../../common/basics/app-motion';
 import { AccountDialog } from './MailAccounts';
+import { MAIL_GONE } from './mail-gone';
+import { notAddressed, unaddressed } from './mail-to';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from '../../common/time/dates';
 import { Face } from '../../common/people/Face';
 import { earlierIn, previewFor, type Thread } from './mail-threads';
@@ -345,7 +347,7 @@ export function nextAt(hour: number, weekday: number | null, now = new Date()): 
 }
 
 /** Send later: tomorrow at 8:00, Monday at 9:00, or when the person it is to is usually on mail (Mobius's suggestion). */
-function SendLater({ mail, draft, before, onScheduled }: { mail: MailState; draft: MailDraft; /** Second look, before it is left to go by itself. */ before: (go: () => void) => void; onScheduled: (at: number) => void }) {
+function SendLater({ mail, draft, off, before, onScheduled }: { mail: MailState; draft: MailDraft; /** No one to send it to yet, as with Send. */ off: boolean; /** Second look, before it is left to go by itself. */ before: (go: () => void) => void; onScheduled: (at: number) => void }) {
   const [open, setOpen] = useState(false);
   const [suggested, setSuggested] = useState<{ atMs: number; why: string } | null>(null);
   useEffect(() => {
@@ -357,8 +359,8 @@ function SendLater({ mail, draft, before, onScheduled }: { mail: MailState; draf
   const pick = (at: number) => { setOpen(false); before(() => void mail.schedule(draft.id, at).then((ok) => { if (ok) onScheduled(at); })); };
   return (
     <span className="mail-later">
-      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>Send later</button>
-      {open && (
+      <button type="button" className="btn" aria-expanded={open} disabled={off} onClick={() => setOpen((o) => !o)}>Send later</button>
+      {open && !off && (
         <span className="mail-later-menu" role="group" aria-label="Send later">
           <button type="button" className="btn" onClick={() => void pick(nextAt(8, null))}>Tomorrow 8:00</button>
           <button type="button" className="btn" onClick={() => void pick(nextAt(9, 1))}>Monday 9:00</button>
@@ -417,6 +419,19 @@ const written = new WeakMap<MailDraft, MailDraft>();
 const SAVE_AFTER_MS = 600;
 const SAVE_EVERY_MS = 3000;
 const wordsOf = (m: MailDraft): string => JSON.stringify([m.to, m.cc, m.subject, m.body]);
+
+/** Under To or Cc once it is left with a name that is no address: who it could be, as a press. Hidden by mail.css while the field is typed in. */
+function WhoIsIt({ field, people, onPick }: { field: string; people: readonly string[]; onPick: (field: string) => void }) {
+  const names = unaddressed(field);
+  if (names.length === 0) return null;
+  const last = names.at(-1)!;
+  return (
+    <p className="mail-who" role="status">
+      <span>{notAddressed(names)}</span>
+      {field.trim().endsWith(last) && people.slice(0, 3).map((v) => <button key={v} type="button" className="btn" onClick={() => onPick(v)}>{v.slice(v.lastIndexOf(',') + 1).trim()}</button>)}
+    </p>
+  );
+}
 
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const [d, setD] = useState(() => written.get(draft) ?? draft);
@@ -507,7 +522,11 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     const t = window.setTimeout(() => { askOnOpen = null; setChecking({ checks, go: () => void sendNow() }); }, 120);
     return () => window.clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const noAddress = unaddressed(`${d.to}, ${d.cc}`);
   const before = async (go: () => void) => {
+    const names = unaddressed(`${latest.current.to}, ${latest.current.cc}`);
+    if (names.length > 0) { setProblem(notAddressed(names)); return; }
+    setProblem(null);
     setSending(true);
     const checks = await second.before(goingOut(latest.current));
     setSending(false);
@@ -580,7 +599,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   const heading = d.replyTo ? `Reply to ${answering ? answering.from.name || answering.from.email : d.to || 'message'}` : 'New message';
   return (
     <>
-    <MailDraftBar marks={marks} format={format} saved={!!d.id} canSend={!sending && !!d.to.trim()} onSend={() => void send()} onClose={close} onDiscard={discard}
+    <MailDraftBar marks={marks} format={format} saved={!!d.id} canSend={!sending && !!d.to.trim() && !noAddress.length} onSend={() => void send()} onClose={close} onDiscard={discard}
       {...(window.mobius.mail?.attach ? { onAttach: () => picker.current?.click(), onAttachWork: () => void attachWork() } : {})} onSnippet={() => { const r = document.querySelector<HTMLElement>('.mail-compose .mail-body')?.getBoundingClientRect(); openSnippets(r?.left ?? 320, (r?.top ?? 200) + 24); }} />
     {checking && createPortal(<SecondLookCard title="Before you send" checks={checking.checks} goText="Send" anywayText="Send anyway" onFix={putRight} onUndo={putBack} onLeave={(c) => second.leave(c.key)}
       onGo={() => { const go = checking.go; setChecking(null); if (go) go(); else void sendNow(); }} onClose={() => { setChecking(null); body.current?.focus(); }} />, document.body)}
@@ -605,7 +624,9 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       }}>
       {inline ? <p className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">{heading}</span></p> : <h1 className="mail-subject mail-compose-title">{heading}</h1>}
       <label className="mail-field"><span>To</span><input ref={to} data-bare aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <WhoIsIt field={d.to} people={toPeople} onPick={(v) => { const next = { ...latest.current, to: v }; setD(next); void keep(next); }} />
       <label className="mail-field"><span>Cc</span><input data-bare aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
+      <WhoIsIt field={d.cc} people={ccPeople} onPick={(v) => { const next = { ...latest.current, cc: v }; setD(next); void keep(next); }} />
       {/* Names from the address book as an address is typed. */}
       <datalist id="mail-to-people">{toPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
@@ -639,7 +660,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       ) : (
         <div className="mail-compose-bar">
           {/* Not a submit button: with one, Enter in To or Subject would press it and send a message not finished yet. */}
-          <button type="button" className="btn primary" disabled={sending || !d.to.trim()} onClick={() => send()}>{sending ? 'Sending…' : 'Send'}</button>
+          <button type="button" className="btn primary" disabled={sending || !d.to.trim() || noAddress.length > 0} title={noAddress.length ? notAddressed(noAddress) : undefined} onClick={() => send()}>{sending ? 'Sending…' : 'Send'}</button>
           {/* Close sits next to Send: Send later appears once the draft is saved, and must not move Close under the pointer. */}
           <button type="button" className="btn" title="Close (Esc)" onClick={close}>Close</button>
           {window.mobius.mail?.attach && <>
@@ -651,7 +672,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           <button type="button" className="btn mail-attach" aria-label="Snippets" aria-haspopup="menu" title="Put in a snippet (Ctrl+;)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left, r.top - 4); }}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5H4zM6 7h5M6 9.5h5M6 12h3" /></svg>
           </button>
-          {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} before={(go) => void before(go)} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
+          {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} off={!d.to.trim() || noAddress.length > 0} before={(go) => void before(go)} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
           {d.id && <button type="button" className="btn cal-delete" onClick={discard}>Delete draft</button>}
@@ -747,8 +768,11 @@ function useSenderMail(email: string, id: string): SenderMail {
   const [found, setFound] = useState<{ of: string; mail: SenderMail } | null>(null);
   useEffect(() => {
     let live = true;
-    void findSenderMail(email, id).then((mail) => { if (live) setFound({ of: `${email} ${id}`, mail }); });
-    return () => { live = false; };
+    const find = () => void findSenderMail(email, id).then((mail) => { if (live) setFound({ of: `${email} ${id}`, mail }); });
+    find();
+    // An answer that has just gone is said at once.
+    window.addEventListener(MAIL_GONE, find);
+    return () => { live = false; window.removeEventListener(MAIL_GONE, find); };
   }, [email, id]);
   return found?.of === `${email} ${id}` ? found.mail : senderMailNow(email, id);
 }

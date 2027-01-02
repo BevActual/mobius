@@ -584,8 +584,30 @@ const OWN: Record<string, { on: number; clip: string; same?: true }> = {
     ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => ['01', '02', '03'].map((n) => [`${f}_${n}_${s.toLowerCase()}`, { on: 6 + k * 4, clip: `${f === 'thumb' ? '' : 'f_'}${f}.${n}.${s}` }] as const)),
   ])),
 };
-/** The bone a head hangs on, and the character's bone each of a person's own goes with. */
-export const headBone = BONE_NAMES.indexOf('Neck'), personBones = (names: readonly string[]): number[] => names.map((n) => OWN[n]!.on);
+/**
+ * The bones of a whole person in files other apps read: the character's own, by the names they have there, and after
+ * them the finer ones of its back, head, toes and fingers. Each with the one it hangs from, and the person's own bone it
+ * stands as; none for those that stand as the character's.
+ */
+const FINE: readonly { name: string; on: number; own?: string }[] = (() => {
+  const all: { name: string; on: number; own?: string }[] = BONE_NAMES.map((name, i) => ({ name, on: BONE_ON[i]! })), N = all.length, hand = { l: BONE_NAMES.indexOf('LeftHand'), r: BONE_NAMES.indexOf('RightHand') };
+  all.push({ name: 'Spine', on: 0, own: 'spine_01' }, { name: 'Spine1', on: N, own: 'spine_02' }, { name: 'Head', on: 2, own: 'head' }, { name: 'LeftToeBase', on: BONE_NAMES.indexOf('LeftFoot'), own: 'ball_l' }, { name: 'RightToeBase', on: BONE_NAMES.indexOf('RightFoot'), own: 'ball_r' });
+  for (const [s, side] of [['l', 'Left'], ['r', 'Right']] as const) for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) for (const n of [1, 2, 3]) all.push({ name: `${side}Hand${f}${n}`, on: n === 1 ? hand[s] : all.length - 1, own: `${f.toLowerCase()}_0${n}_${s}` });
+  // The chest hangs on the back now, and where the person's own bone is finer than the character's, it is that one.
+  for (const [name, more] of [['Chest', { on: N + 1 }], ['Neck', { own: 'neck_01' }], ['LeftShoulder', { own: 'clavicle_l' }], ['RightShoulder', { own: 'clavicle_r' }]] as const) Object.assign(all[BONE_NAMES.indexOf(name)]!, more);
+  return all;
+})();
+export const PERSON_BONES: readonly string[] = FINE.map((b) => b.name), PERSON_ON: readonly number[] = FINE.map((b) => b.on);
+const headOf = PERSON_BONES.indexOf('Head'), fineOf = (own: string): number => { const i = FINE.findIndex((b) => b.own === own); return i < 0 ? OWN[own]!.on : i; };
+/** The bone a head hangs on, whole person or not, and the one in a file each of a person's own goes with. */
+export const headBone = BONE_NAMES.indexOf('Neck'), headIn = (fine: boolean) => (fine ? headOf : headBone), personBones = (names: readonly string[]): number[] => names.map(fineOf);
+/** What a whole person's bones are in a file, as built and in a pose: those of `PERSON_BONES`. Null for a character that is no whole person. */
+export function fineBones(c: Character, objects: readonly SceneObject[]): ((pose: Pose, bones: readonly Placed[]) => Placed[]) | null {
+  const o = objects.find((x) => x.group === c.name && x.person), own = o && skinOf(c.joints, o).own;
+  if (!own) return null;
+  const at = new Map(own.map((b, i) => [b.name, i]));
+  return (pose, bones) => { const mine = placeOwn(bodyOf(c.joints), own, pose, bones); return FINE.map((b, i) => (b.own ? mine[at.get(b.own)!]! : bones[i]!)); };
+}
 /** What lines a person's fingers up with the figure's, at rest. */
 const fingerLines = new WeakMap<readonly Bone[], { of: MoveLibrary; lines: M3[] }>();
 function lineFingers(b: Body, own: readonly Bone[], lib: MoveLibrary): M3[] {
@@ -666,13 +688,14 @@ function fit(joints: Joints, o: SceneObject): Skin {
 /** How many bones hold one corner. */
 const HELD = 4;
 /** How a thing hangs on its character's bones, for files: whole on one bone, or its shape as built with what holds each corner (by where the corner is). */
-export function rigOf(joints: Joints, o: SceneObject): { bone: number } | { built: SceneObject; holds: (x: number, y: number, z: number) => { bones: readonly number[]; holds: readonly number[] } } {
+export function rigOf(joints: Joints, o: SceneObject, /** On a whole person's own bones (`PERSON_BONES`). */ fine = false): { bone: number } | { built: SceneObject; holds: (x: number, y: number, z: number) => { bones: readonly number[]; holds: readonly number[] } } {
   const skin = skinOf(joints, o);
-  if (skin.bone !== undefined) return { bone: skin.bone };
+  const on = (n: number) => (fine && n === headBone ? headOf : n);
+  if (skin.bone !== undefined) return { bone: on(skin.bone) };
   const P = skin.mesh!.positions, key = (x: number, y: number, z: number) => `${Math.round(Math.fround(x) * 1e4)},${Math.round(Math.fround(y) * 1e4)},${Math.round(Math.fround(z) * 1e4)}`, at = new Map<string, number>();
   for (let i = 0; i < P.length; i += 3) at.set(key(P[i]!, P[i + 1]!, P[i + 2]!), i / 3);
   const { modifiers: _made, ...rest } = o;
-  return { built: { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: skin.mesh! }, holds: (x, y, z) => { const i = (at.get(key(x, y, z)) ?? 0) * HELD; return { bones: [...skin.bones!.subarray(i, i + HELD)].map((n) => (skin.own ? OWN[skin.own[n]!.name]!.on : n)), holds: [...skin.holds!.subarray(i, i + HELD)] }; } };
+  return { built: { ...rest, kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], mesh: skin.mesh! }, holds: (x, y, z) => { const i = (at.get(key(x, y, z)) ?? 0) * HELD; return { bones: [...skin.bones!.subarray(i, i + HELD)].map((n) => (!skin.own ? on(n) : fine ? fineOf(skin.own[n]!.name) : OWN[skin.own[n]!.name]!.on)), holds: [...skin.holds!.subarray(i, i + HELD)] }; } };
 }
 const mid = (a: Vec3, b: Vec3): Vec3 => times(add(a, b), 0.5);
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ShotAsk, type ShotTake, type VideoModelChoice } from '@mobius/shared';
 import { freshShotId, isCard, type Cut, type Shape, type Shot } from '../../common/media/cut-format';
+import { loadPicture } from '../../common/media/picture-clip';
 
 /**
  * Make a shot in Video: what is asked for, the shots being made and made, and trying one in the film. The core asks the
@@ -49,8 +50,16 @@ export function tryTake(cut: Cut, take: Pick<ShotTake, 'clip' | 'seconds'>, afte
 export const keepDraft = (cut: Cut): Cut => ({ ...cut, shots: cut.shots.map((s) => { if (!s.draft) return s; const { draft: _draft, ...rest } = s; return rest; }) });
 
 const FRAME_MAX = 1280;
+function framed(from: CanvasImageSource, w: number, h: number): string {
+  const k = Math.min(1, FRAME_MAX / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  c.getContext('2d')!.drawImage(from, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.92);
+}
 /** One picture of a clip, as it was filmed, to start or end a shot on. */
-export async function pictureAt(src: string, seconds: number): Promise<string> {
+export async function pictureAt(src: string, seconds: number, still = false): Promise<string> {
+  if (still) { const img = await loadPicture(src); return framed(img, img.naturalWidth, img.naturalHeight); }
   const el = document.createElement('video');
   // The clip is served from another address than the window (on Windows), and its picture is read back.
   el.crossOrigin = 'anonymous';
@@ -61,11 +70,7 @@ export async function pictureAt(src: string, seconds: number): Promise<string> {
     await new Promise<void>((ok, fail) => { el.onloadeddata = () => ok(); el.onerror = () => fail(new Error('The clip could not be opened, so its picture cannot be used.')); });
     await new Promise<void>((ok) => { el.onseeked = () => ok(); window.setTimeout(ok, 2500); el.currentTime = Math.max(0, Math.min(seconds, (Number.isFinite(el.duration) ? el.duration : seconds) - 0.04)); });
     if (!el.videoWidth) throw new Error('The clip has no picture to use.');
-    const k = Math.min(1, FRAME_MAX / Math.max(el.videoWidth, el.videoHeight)), c = document.createElement('canvas');
-    c.width = Math.round(el.videoWidth * k);
-    c.height = Math.round(el.videoHeight * k);
-    c.getContext('2d')!.drawImage(el, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.92);
+    return framed(el, el.videoWidth, el.videoHeight);
   } finally { el.removeAttribute('src'); }
 }
 

@@ -70,8 +70,21 @@ async function openDeck(): Promise<void> {
 }
 /** Export opens with the settings as they were; its own Export saves. */
 const exportBox = (): Locator => shell().getByRole('dialog', { name: /^Export (this photo|\d+ photos)$/ });
+/** Export, from the open photo's Share. */
+async function openExport(): Promise<void> {
+  await shell().getByRole('button', { name: 'Share', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Export…' }).click();
+}
+const shareSays = async (what: RegExp): Promise<void> => {
+  await shell().getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Export…' })).toHaveAccessibleDescription(what);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menuitem', { name: 'Export…' })).toHaveCount(0);
+};
 async function exportNow(): Promise<void> {
-  await shell().getByRole('button', { name: /^Export (a copy|\d+ photos?)$/ }).click();
+  const many = shell().getByRole('button', { name: /^Export \d+ photos?$/ });
+  await expect(many.or(shell().getByRole('button', { name: 'Share', exact: true })).first()).toBeVisible();
+  if (await many.isVisible()) await many.click(); else await openExport();
   await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
 }
 
@@ -110,21 +123,21 @@ test('adjustments are kept beside the photo, which never changes, and Export sav
   await panel().getByRole('button', { name: 'Color', exact: true }).click();
 
   await exportNow();
-  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
-  expect(fs.readFileSync(path.join(album(), 'coastline edited.jpg')).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.png' })).toBeVisible();
+  expect(fs.readFileSync(path.join(album(), 'coastline edited.png')).subarray(0, 2)).toEqual(Buffer.from([0x89, 0x50]));
   // Escape goes back to the album, which now has the exported picture in it.
   // In a narrow window the inspector floats over the right of the page, so the photo is clicked at its corner.
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
   await shell().keyboard.press('Escape');
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
-  await expect(grid.getByRole('button', { name: 'coastline edited.jpg' })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'coastline edited.png' })).toBeVisible();
   await grid.getByRole('button', { name: 'coastline.png' }).click();
   await expect(shell().getByRole('img', { name: 'The photo with edits' })).toBeVisible();
   // The Filmstrip, under the photo, marks the open one and steps to another.
   const strip = shell().getByRole('list', { name: 'Lisbon, one after another' });
   await expect(strip.getByRole('button', { name: 'coastline.png' })).toHaveAttribute('aria-current', 'true');
-  await strip.getByRole('button', { name: 'coastline edited.jpg' }).click();
-  await expect(strip.getByRole('button', { name: 'coastline edited.jpg' })).toHaveAttribute('aria-current', 'true');
+  await strip.getByRole('button', { name: 'coastline edited.png' }).click();
+  await expect(strip.getByRole('button', { name: 'coastline edited.png' })).toHaveAttribute('aria-current', 'true');
 });
 
 test('photos are renamed, moved and deleted with their edits, and come back from Recently Deleted', async () => {
@@ -337,7 +350,7 @@ test('another picture from the album is placed over the photo, moved, faded and 
   await expect.poll(async () => (await at(0.2, 0.25))[2]).toBeLessThan(80);
   // Export carries it; Delete takes it away.
   await exportNow();
-  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.png' })).toBeVisible();
   await panel().getByRole('button', { name: 'Delete picture' }).click();
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images).toBeUndefined();
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
@@ -420,7 +433,7 @@ test('export settings choose the format and size, and the album exports every ph
   fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
   await start();
   // On the photo: PNG at 1080 px.
-  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
+  await openExport();
   const box = exportBox();
   await box.getByRole('combobox', { name: 'Format' }).click();
   await shell().getByRole('option', { name: 'PNG', exact: true }).click();
@@ -431,7 +444,7 @@ test('export settings choose the format and size, and the album exports every ph
   const made = path.join(album(), 'coastline edited.png');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
   expect(fs.readFileSync(made).subarray(1, 4).toString()).toBe('PNG');
-  await expect(shell().getByRole('button', { name: 'Export a copy', exact: true })).toHaveAttribute('title', /PNG, 1080 px$/);
+  await shareSays(/PNG, 1080 px$/);
   // In the album, Export saves every photo shown, with the same settings.
   await shell().keyboard.press('Escape');
   await exportNow();
@@ -458,7 +471,7 @@ function greyPng(w: number, h: number, f?: (x: number, y: number) => number | re
 test('an export can carry a text watermark, placed in a corner at the size and opacity chosen', async () => {
   fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(300, 200));
   await start();
-  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
+  await openExport();
   const box = exportBox();
   await box.getByRole('combobox', { name: 'Format' }).click();
   await shell().getByRole('option', { name: 'PNG', exact: true }).click();
@@ -469,7 +482,7 @@ test('an export can carry a text watermark, placed in a corner at the size and o
   await box.getByRole('button', { name: 'Export', exact: true }).click();
   const made = path.join(album(), 'coastline edited.png');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
-  await expect(shell().getByRole('button', { name: 'Export a copy', exact: true })).toHaveAttribute('title', /PNG, Full size, watermark$/);
+  await shareSays(/PNG, Full size, watermark$/);
   // The top left has the light text on it; the bottom right is the grey as it was.
   const bright = await shell().evaluate(async (b64: string) => {
     const img = new Image();
@@ -484,7 +497,7 @@ test('an export can carry a text watermark, placed in a corner at the size and o
   expect(bright.topLeft).toBeGreaterThan(20);
   expect(bright.bottomRight).toBe(0);
   // The setting is kept: off again with no text.
-  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
+  await openExport();
   await expect(box.getByRole('textbox', { name: 'Watermark' })).toHaveValue('MOBIUS');
   await box.getByRole('textbox', { name: 'Watermark' }).fill('');
   await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
@@ -1440,7 +1453,7 @@ test('the bar follows what is open: five ways to edit a photo with their own too
   await shot('edit');
   await runTool(shell(), 'Take a snapshot');
   await exportNow();
-  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.png' })).toBeVisible();
   // Where you are stands over the photo.
   await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
   await expect.poll(words).toEqual(['Add photos', 'Make pictures', 'Play slideshow']);
@@ -1666,30 +1679,30 @@ test('Export saves in a folder on this computer once one is chosen, and remember
   const folder = path.join(userData, 'For the printer');
   fs.mkdirSync(folder);
   await start([], { MOBIUS_TEST_PHOTO_FOLDER: folder });
-  await shell().getByRole('button', { name: 'Export a copy' }).click();
+  await openExport();
   await expect(exportBox().getByRole('combobox', { name: 'Save in' })).toContainText('The same album');
   await exportBox().getByRole('combobox', { name: 'Save in' }).click();
   await shell().getByRole('option', { name: 'A folder on this computer…' }).click();
   await expect(exportBox().getByRole('combobox', { name: 'Save in' })).toContainText('For the printer');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'photo-export-folder.png') });
   await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg in For the printer' })).toBeVisible();
-  expect(fs.readdirSync(folder)).toEqual(['coastline edited.jpg']);
-  expect(fs.readdirSync(album())).not.toContain('coastline edited.jpg');
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.png in For the printer' })).toBeVisible();
+  expect(fs.readdirSync(folder)).toEqual(['coastline edited.png']);
+  expect(fs.readdirSync(album())).not.toContain('coastline edited.png');
   // Again: the folder is still the one, and nothing is written over.
   await exportNow();
-  await expect.poll(() => fs.readdirSync(folder).sort()).toEqual(['coastline edited 2.jpg', 'coastline edited.jpg']);
+  await expect.poll(() => fs.readdirSync(folder).sort()).toEqual(['coastline edited 2.png', 'coastline edited.png']);
   // Gone since: it says so, and nothing is saved anywhere else.
   fs.rmSync(folder, { recursive: true });
   await exportNow();
   await expect(shell().getByRole('alert').filter({ hasText: 'is not there any more' })).toBeVisible();
-  expect(fs.readdirSync(album())).not.toContain('coastline edited.jpg');
+  expect(fs.readdirSync(album())).not.toContain('coastline edited.png');
   // Back to the album.
-  await shell().getByRole('button', { name: 'Export a copy' }).click();
+  await openExport();
   await exportBox().getByRole('combobox', { name: 'Save in' }).click();
   await shell().getByRole('option', { name: 'The same album' }).click();
   await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
-  await expect.poll(() => fs.readdirSync(album())).toContain('coastline edited.jpg');
+  await expect.poll(() => fs.readdirSync(album())).toContain('coastline edited.png');
 });
 
 test('a photo is seen on the paper, whichever apps were opened before', async () => {

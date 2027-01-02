@@ -5,6 +5,7 @@
  * the file; otherwise each picture goes over as a JPEG and the shell encodes it. Where
  * the system's writer is not there (another system, the preview), `open` says so and the apps make the film as before.
  */
+import { afterPaint } from '../../ui/frame';
 import type { Mp4Shape } from '@mobius/shared';
 
 type Mp4Api = NonNullable<Window['mobius']['mp4']>;
@@ -317,7 +318,7 @@ export async function encodeFrames(
   let done = false;
   // Pictures on their way to the shell, which takes them in order while the next is drawn.
   const going: Promise<void>[] = [];
-  let last = Promise.resolve();
+  let last = Promise.resolve(), drawn = performance.now();
   try {
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -336,8 +337,9 @@ export async function encodeFrames(
       }
       progress((i + 1) / frames);
       if ((i + 1) % 15 === 0) say(`${i + 1} frames in ${Math.round(performance.now() - began)} ms`);
-      // A breath now and then, so the window still answers (Stop) while a long film is made.
-      if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0));
+      // A breath now and then, so the window still answers (Cancel) while a long film is made; four times a second a
+      // whole frame of its own, which a slow computer otherwise never comes to.
+      if (performance.now() - drawn > 250) { await new Promise<void>((r) => { afterPaint(r, 30); }); drawn = performance.now(); } else if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0));
     }
     await last;
     if (coder) await coder.finish();

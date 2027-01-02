@@ -239,10 +239,12 @@ Your pictures, with edits you can always take back.
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
   **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
-  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Export**, at the right, asks for the format and size, set as they were last time;
-  Enter saves.
+  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Share**, at the right of
+  an open photo, has **Export…**, **Copy photo**, **Use in…** and **Email…**; over an album it is **Export**. Export asks for
+  the format and size, set as they were last time; Enter saves.
 - There is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
-  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
+  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots**, **Draw on it in Paint** (brushes, words
+  and layers) and **Show clipping** behind **⋯**. Adjust starts with
   what is used most: **Improve** lets Photo set the light and color (press it again to take that off), and under it are
   **Brightness**, **Contrast**, **Shadows**, **Highlights**, **Warmth** and **Color**. They change all of the photo, or the part
   picked in the row of small pictures: the **Subject** and the **Sky** are there when Photo finds them, on your computer,
@@ -254,6 +256,7 @@ Your pictures, with edits you can always take back.
   **Pick** is in the bar beside Compare. Stars, info, keywords and
   people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
+  In **All Photos**, where no one album is open, they go into **Photos** too.
   **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
@@ -333,7 +336,7 @@ Your pictures, with edits you can always take back.
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo, or in a folder on your computer you choose under **Save in**, which it remembers. It asks for the export
-  settings first: format, size, quality, and a text **Watermark** (such as © Your name) with its place, size and
+  settings first: format (**Same as the photo** until you choose one, so a PNG screenshot stays sharp), size, quality, and a text **Watermark** (such as © Your name) with its place, size and
   opacity; leave the watermark empty for none.
 - **Copy photo** (**Ctrl+C**, or right-click it) copies the photo with its edits, to paste in a slide, a document or
   another program, at up to 2560 pixels on its long side. **Email…**, in the same menu, puts it on a new message in Mail,
@@ -424,6 +427,10 @@ library and for adjusting photos.
   the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
   words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
   layers keep their words in the `.ora` file; other apps see their pixels.
+- **Shape** (**U**) draws an **Arrow**, a **Box**, an **Oval** or a **Line** where you drag, to point at something in a
+  screenshot or put a frame round it. Hold Shift for a square, a circle or steps of 15°. The brush's color, size and
+  opacity are the shape's, and **Filled** fills a box or an oval. Over a photo or a screenshot the shapes go on a layer of
+  their own, so you can move them or take them away.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
   from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
@@ -541,7 +548,7 @@ A studio for writing, recording and mixing songs.
 
 - **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
   beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
-  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **A song
+  (or press Space on it); press it and it is a song of your own, with its parts also waiting in the first scene of **Play it live** (not the film score's). Your own templates are there too. Below them, **A song
   from words** makes a whole one with singing (below), **Hum a
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
@@ -751,7 +758,8 @@ A studio for writing, recording and mixing songs.
   to loop the whole song again; its menu also turns the metronome on (K), adds or removes four bars, and zooms.
 - Mobius writes songs as notes, not finished audio. A song is a JSON file it can read and write like a score, with your
   recordings beside it.
-- A song just opened has the keyboard, so **Space** plays it straight away.
+- A song just opened has the keyboard, so **Space** plays it straight away. It plays and pauses from any button in
+  Music too, in the bar or on the page (Enter presses the button), and is a space only where words are typed.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
   Its change is a proposal until you keep it, and the card names each setting it moved ("Pad: cutoff 4.2 kHz →
   1.8 kHz"); Edit opens it. While the
@@ -765,8 +773,12 @@ Cut footage into a short film.
 
 ![The Video app in Mobius](../readme/apps/video.png)
 
-- **Projects** in the Videos panel, each with its footage. Add footage with + beside Footage or by dropping files on the
-  window, then add a clip to the cut or drag it into the timeline.
+- **Start a film** with a title card, a picture or a clip. Drop films, pictures and sounds on the timeline and they are in
+  the film where you let go; dropped anywhere else on the page, or chosen with **+**, **From this computer…** or **From
+  Mobius…**, they go at its end, and sounds under it from the playhead. Photo and the other apps send pictures with
+  **Use in…**. A picture shows for five seconds until you drag its end or type another length.
+- **Projects** in the Videos panel, each with its footage. Files dropped on the panel, or added with + beside Footage, stay
+  out of the film until you put them in.
 - **The timeline** shows each shot as a numbered filmstrip, with what is heard in it drawn along its foot, so a pause is
   a gap you can see. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
@@ -795,7 +807,8 @@ Cut footage into a short film.
 - **From the shot before**, in **Look**, is how a shot takes over: a cut, a dissolve, a wipe, a push, a zoom through, an
   iris, a blur, a light leak, a white flash or a dip to black, each drawn on your own two shots.
 - **Title styles**, in **Titles**: Plain, Cinema, Story, Name, Poster, Outline and Glow, with a smaller second line and
-  a way to come in. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
+  a way to come in. Words are dark over a light picture and white over the rest, with a soft
+  plate behind them where the picture would hide them. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
 - **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
@@ -840,7 +853,8 @@ Cut footage into a short film.
 
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
-  takes two minutes; Stop ends it early.
+  takes two minutes; Stop ends it early. Music and sounds longer than the film fade out with it. Once it is saved, **Use
+  in…** and **Email…** take it further.
 
 **Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. What shots Mobius made were
 made from is in `made.json`, and discarded ones go to `Discarded/`. Your clips are never changed.
@@ -913,6 +927,9 @@ A code editor for projects in your workspace.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
+- **A project's folder renamed by another program** (Explorer, git, a script) while it is open is found again under its new
+  name, and what you typed saves there. One that was moved away or deleted says so above the file: **Choose its folder…**
+  goes on where it is now, and **Save a copy…** puts what you typed in a folder you choose, over nothing.
 - **The editor** types like a text field and reads like code, as in Xcode: the current line is lit, brackets and quotes
   close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines (in a block comment for CSS, HTML and Markdown), Ctrl+F finds and Ctrl+G goes to a line. Every
   change can be undone with Ctrl+Z.
@@ -1139,6 +1156,13 @@ A board for thinking out loud. (It was called Board before.)
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
   An arrow has its line, route, heads and label there, a shape its kind and a text its size. With several chosen,
   **Tidy up** lines them up in a grid.
+- **An arrow finds its way.** Curved or square, it goes around a note that stands between the two it joins. Drag its
+  middle (the dot, or its label) to pull it aside; it stays so when the notes move. Pull it back into line, or right-click
+  it and choose **Let go of the bend**, and it finds its own way again. A straight one stays straight until you pull it.
+- **Right-click on the empty board** to add a sticky note there, paste, or select all.
+- **On a slide or a page.** Right-click what you chose: **Use as a picture in…** gives it as it looks, arrows and all, and
+  **Use the words in…** only its lines. **Use in…** under Share gives the whole board as a picture, and whiteboards are
+  listed wherever you pick a picture **From Mobius**.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
 - **Make a task** of a note: right-click it, or look in **Mobius…** beside it. With several chosen, each becomes a task,

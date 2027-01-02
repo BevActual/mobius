@@ -57,3 +57,28 @@ test('a film left part way says where on the Desk, shows that moment, and opens 
   await shell().keyboard.press('Alt+Home');
   await expect(film.locator('.dk-stop')).toHaveText(/^0:02.* of 0:04/);
 });
+
+test('a film whose cut is late to be read opens where it was left, and stays said on the Desk', async () => {
+  fs.writeFileSync(path.join(project(), 'cut.json'), JSON.stringify(ROUGH));
+  deskFrom(userData);
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().evaluate(() => {
+    localStorage.setItem('mobius.places', JSON.stringify([['video:Offsite recap', 2.5]]));
+    localStorage.setItem('mobius.stops', JSON.stringify([['video/Offsite recap', '0:02 of 0:04', '2.5']]));
+    // The disk answers late.
+    const video = window.mobius.video!, read = video.readCut;
+    video.readCut = async (name) => { const got = await read(name); await new Promise<void>((go) => { window.setTimeout(go, 1000); }); return got; };
+  });
+  const stops = () => shell().evaluate(() => localStorage.getItem('mobius.stops') ?? '');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().getByRole('option', { name: 'Video', exact: true }).first().click();
+  await expect(timeline().getByRole('option', { name: /^Shot 2: terrace/ })).toBeVisible();
+  await expect(shell().locator('.video-time').first()).toHaveText(/^0:02\.5/);
+  // Past the moment it is written down again.
+  await shell().waitForTimeout(600);
+  expect(await stops()).toContain('0:02');
+});

@@ -1146,7 +1146,7 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   await expect.poll(prints).toBe(1);
 });
 
-test('Email from Share: a document goes as Word, a workbook as Excel, a deck as PowerPoint and a photo as JPEG on a new message, and nothing is sent until Send', async () => {
+test('Email from Share: a document goes as Word, a workbook as Excel, a deck as PowerPoint and a photo as it is kept on a new message, and nothing is sent until Send', async () => {
   const workspace = path.join(userData, 'workspace');
   const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true }); fs.writeFileSync(path.join(workspace, file), text); };
   write('docs/Work/Autumn plan.md', '# Autumn plan\n\nWe go on the 13th.\n');
@@ -1222,7 +1222,7 @@ test('Email from Share: a document goes as Word, a workbook as Excel, a deck as 
   await shell().getByRole('img', { name: 'The photo with edits' }).click({ button: 'right' });
   if (shots) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(shots, 'photo-menu.png') }); }
   await shell().getByRole('menuitem', { name: 'Email…' }).click();
-  await expect(attached).toContainText('coastline.jpg');
+  await expect(attached).toContainText('coastline.png');
   await expect(letter.getByRole('textbox', { name: 'Subject' })).toHaveValue('coastline');
   expect(left()).toEqual([]);
   expect(servers.sent).toHaveLength(1);

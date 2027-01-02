@@ -1,4 +1,4 @@
-import { cutLength, freshShotId, isCard, moveToPoints, shotLength, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
+import { cutLength, freshShotId, isCard, isStill, moveToPoints, shotLength, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 
 /**
  * Taking stretches out of the film's shots and closing it up: what "Cut the pauses" does. Everything placed on the film
@@ -97,7 +97,7 @@ export function pausesIn(shot: Shot, heard: readonly Span[]): Span[] {
 }
 
 /** The shots to listen to: `only` that one, or every one with its sound on. */
-export const talking = (cut: Cut, only: string | null): Shot[] => cut.shots.filter((s) => !isCard(s) && (s.volume ?? 1) > 0 && (only === null || s.id === only));
+export const talking = (cut: Cut, only: string | null): Shot[] => cut.shots.filter((s) => !isStill(s) && (s.volume ?? 1) > 0 && (only === null || s.id === only));
 
 /** The longest pauses first when there are more than the film has room for. */
 export function withRoom(cut: Cut, pauses: ReadonlyMap<string, readonly Span[]>): Map<string, Span[]> {

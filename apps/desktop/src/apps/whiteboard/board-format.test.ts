@@ -110,6 +110,36 @@ describe('arrow routes', () => {
     expect(run.d).toMatch(/^M100 50C\S+ 50 \S+ 150 400 150$/);
     expect(run.mid).toEqual({ x: 250, y: 100 });
   });
+  const row = (route?: 'elbow' | 'curve', bend?: [number, number]): Board => ({ version: 1, items: [
+    ...[0, 1, 2, 3].map((i) => ({ id: `s${i}`, type: 'sticky' as const, x: i * 250, y: 0, w: 160, h: 160, color: 'yellow' as const, text: '' })),
+    { id: 'back', type: 'arrow', from: 's3', to: 's0', text: 'again', ...(route ? { route } : {}), ...(bend ? { bend } : {}) },
+  ] });
+  const run = (b: Board) => arrowPath(b, b.items.find((x) => x.type === 'arrow') as never)!;
+  it('a curve or an elbow goes around the notes in its way, and the board is as large as its line', () => {
+    for (const route of ['curve', 'elbow'] as const) {
+      const b = row(route), got = run(b);
+      expect(got.mid.y, route).toBeLessThan(-10);
+      expect(got.y1, route).toBeLessThan(40);
+      expect(boardBounds(b)!.y, route).toBeLessThan(-10);
+    }
+    // A straight one is straight, a section is no wall, and a note out of the way changes nothing.
+    expect(run(row()).mid.y).toBe(80);
+    const sect = row('curve');
+    sect.items = [{ id: 'z', type: 'section', x: 200, y: -50, w: 400, h: 300, color: 'grey', text: '' }, ...sect.items.filter((x) => x.id !== 's1' && x.id !== 's2')];
+    expect(run(sect).mid.y).toBe(80);
+  });
+  it('one pulled aside goes where it was pulled, moves with its ends and is kept in the file', () => {
+    for (const route of [undefined, 'curve', 'elbow'] as const) {
+      const b = row(route, [0, 200]);
+      expect(run(b).mid, String(route)).toEqual({ x: 455, y: 280 });
+      for (const x of b.items) if (x.type === 'sticky') x.y += 50;
+      expect(run(b).mid.y).toBe(330);
+      const read = parseBoard(writeBoard(b));
+      expect('board' in read && read.board.items[4]).toMatchObject({ bend: [0, 200] });
+    }
+    const odd = parseBoard(JSON.stringify({ version: 1, items: [...row().items.slice(0, 4), { id: 'a', type: 'arrow', from: 's0', to: 's1', bend: ['x', 0] }] }));
+    expect('board' in odd && odd.board.items[4]).not.toHaveProperty('bend');
+  });
   it('is kept in the file', () => {
     const got = parseBoard(writeBoard(two('curve')));
     expect('board' in got && got.board.items[2]).toMatchObject({ route: 'curve' });

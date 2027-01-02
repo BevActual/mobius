@@ -16,6 +16,9 @@ describe('song templates', () => {
       expect([t.clips.length, t.clips[0]!.start, t.clips[0]!.length]).toEqual([1, 0, 32]);
       // It goes round its own length.
       expect(t.clips[0]!.loop!.end).toBeLessThanOrEqual(16);
+      // And waits in the first scene to play live: the same notes, once round.
+      expect(t.slots).toHaveLength(1);
+      expect([t.slots![0]!.bars * 4, t.slots![0]!.notes.length]).toEqual([t.clips[0]!.loop!.end, t.clips[0]!.notes.length]);
     }
     expect(s.tracks[3]!.fx!.map((e) => e.kind)).toEqual(['delay']);
     // The bass is in the song's key: D.

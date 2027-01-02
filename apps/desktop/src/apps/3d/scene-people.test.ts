@@ -109,6 +109,19 @@ const I = body.parts.get('body')!.mesh.indices, spots: Vec3[] = [];
     const heights = strands({ legs: { much: 0.3 } }, 'legs').flatMap((o) => Array.from(o.mesh!.positions).filter((_, i) => i % 3 === 2));
     expect(heights.some((z) => z < 0.15)).toBe(true); expect(heights.some((z) => z > 0.45 && z < 0.6)).toBe(false);
   }, 20_000);
+  it('have curls that go round, not in corners, and single fine hairs where a head’s hair begins', () => {
+    const hair = (cut: string) => withHair(parseScene(scene({ ...startFrom(NEW_PERSON, STARTERS[4]!.person), hair: { style: 'strands', colour: '#332211', strands: cut } })), 0, null).objects.filter((o) => /hair\d$/.test(o.id));
+    /** Each strand's places, its root first. */
+    const lines = (o: SceneObject) => { const P = o.mesh!.positions, n = o.mesh!.roots!.length, rows = P.length / 6 / n; return Array.from({ length: n }, (_, i) => Array.from({ length: rows }, (_, s) => [0, 1, 2].map((k) => (P[(i * rows + s) * 6 + k]! + P[(i * rows + s) * 6 + 3 + k]!) / 2) as Vec3)); };
+    const way = (a: Vec3, b: Vec3) => { const d = a.map((v, k) => b[k]! - v), l = Math.hypot(...d) || 1; return d.map((v) => v / l); };
+    for (const cut of ['long', 'waves', 'curls']) {
+      const all = hair(cut).flatMap(lines), sharp = all.filter((l) => l.slice(2).some((p, s) => { const a = way(l[s]!, l[s + 1]!), b = way(l[s + 1]!, p); return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! < 0.5; }));
+      expect(all.length, cut).toBeGreaterThan(6000); expect(sharp.length / all.length, cut).toBeLessThan(0.04);
+    }
+    // Which of the eight in the picture a strand shows: 6 is one hair. Those at the edge are short, in long hair too.
+    const ones = hair('long').flatMap((o) => { const u = o.mesh!.uvs!, each = u.length / o.mesh!.roots!.length; return lines(o).filter((_, i) => Math.round(u[i * each]! * 8) === 6).map((l) => l.slice(1).reduce((t, p, s) => t + Math.hypot(...p.map((v, k) => v - l[s]![k]!)), 0)); });
+    expect(ones.length).toBeGreaterThan(600); expect(ones.filter((l) => l < 0.04).length / ones.length).toBeGreaterThan(0.25);
+  }, 20_000);
   it('keep a lifelike face as a few numbers, a mix of faces among them', () => {
     const doc = parseScene(scene({ sex: 0, real: { faces: [14, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 }, wear: ['tee'] })), text = writeScene(doc);
     expect(JSON.parse(text)).toMatchObject({ characters: [{ person: { real: { faces: [{ face: 14, share: 1 }, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 } } }] });

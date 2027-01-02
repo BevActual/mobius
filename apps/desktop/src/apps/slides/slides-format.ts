@@ -104,6 +104,8 @@ export const CHART_TYPES: ChartType[] = ['column', 'line', 'pie'];
 /** A chart's numbers: one label per value, and one or more named series. */
 export interface ChartData { type: ChartType; labels: string[]; series: { name: string; values: (number | null)[] }[] }
 const MAX_LABELS = 60, MAX_SERIES = 8;
+/** How many cells a chart's numbers can take, its names with them: the limits, or as many as it has. */
+export const mostCells = (was?: ChartData) => ({ rows: 1 + Math.max(MAX_LABELS, was?.labels.length ?? 0), cols: 1 + Math.max(MAX_SERIES, was?.series.length ?? 0) });
 /** A chart's numbers from its JSON, made safe: values numbers or gaps, one for each label. */
 export function readChart(raw: unknown): ChartData | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -121,7 +123,7 @@ export function readChart(raw: unknown): ChartData | null {
 }
 /** A chart's numbers as a table to edit: a header row of series names, then a label and its values a row, tab-separated. */
 export function chartTable(chart: ChartData): string {
-  return [['', ...chart.series.map((s) => s.name)], ...chart.labels.map((l, i) => [l, ...chart.series.map((s) => (s.values[i] === null || s.values[i] === undefined ? '' : String(s.values[i])))])].map((row) => row.join('\t')).join('\n');
+  return chartCells(chart).map((row) => row.join('\t')).join('\n');
 }
 /** A table typed or pasted (from Sheets, or comma-separated) as a chart's numbers, up to the limits or as much as
  *  the chart it takes the place of (`was`) had; null when it holds no numbers. */
@@ -129,13 +131,22 @@ export function tableChart(text: string, type: ChartType, was?: ChartData): Char
   const rows = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim() !== '');
   if (rows.length < 2) return null;
   const sep = rows[0]!.includes('\t') ? '\t' : ',';
-  const cells = rows.map((l) => l.split(sep).map((c) => c.trim()));
+  return cellsChart(rows.map((l) => l.split(sep).map((c) => c.trim())), type, was);
+}
+/** A chart's numbers as cells, the way `chartTable` has them. */
+export const chartCells = (chart: ChartData): string[][] => [['', ...chart.series.map((s) => s.name)], ...chart.labels.map((l, i) => [l, ...chart.series.map((s) => String(s.values[i] ?? ''))])];
+/** Cells (the first row names the series) as a chart's numbers; rows and columns with nothing in them are left out. */
+export function cellsChart(all: readonly (readonly string[])[], type: ChartType, was?: ChartData): ChartData | null {
+  const wide = all.reduce((most, r) => Math.max(most, r.length), 0), said = (c: string | undefined) => (c ?? '').trim() !== '';
+  const used = Array.from({ length: wide }, (_, j) => j).filter((j) => j === 0 || all.some((r) => said(r[j])));
+  const cells = all.filter((r, i) => i === 0 || r.some(said)).map((r) => used.map((j) => r[j] ?? ''));
+  if (cells.length < 2) return null;
   const long = longest(NAME, [...(was?.labels ?? []), ...(was?.series.map((x) => x.name) ?? [])]);
   const names = cells[0]!.slice(1).map((n) => n.slice(0, long));
-  const width = Math.min(cells.reduce((most, r) => Math.max(most, r.length), 0) - 1, Math.max(MAX_SERIES, was?.series.length ?? 0));
+  const width = Math.min(cells.reduce((most, r) => Math.max(most, r.length), 0) - 1, mostCells(was).cols - 1);
   if (width < 1) return null;
   const num = (c: string | undefined) => { const n = Number((c ?? '').replace(/[,\s$€£%]/g, '')); return c && c.trim() !== '' && Number.isFinite(n) ? n : null; };
-  const body = cells.slice(1, 1 + Math.max(MAX_LABELS, was?.labels.length ?? 0));
+  const body = cells.slice(1, mostCells(was).rows);
   return readChart({ type, labels: body.map((r) => (r[0] ?? '').slice(0, long)), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
@@ -328,7 +339,7 @@ export function newOnSlide(before: Slide | null, now: Slide): { kicker: boolean;
  * clip that would otherwise lie on it.
  */
 export function titleAtTop(s: Slide): boolean {
-  if (!s.title.trim() || s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
+  if (s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
   return s.boxes.some((b) => ['chart', 'table', 'picture', 'video'].includes(b.kind) && b.x < 50 && b.y < 58 && b.y + b.h > 42);
 }
 
@@ -338,4 +349,17 @@ export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): B
   const w = ratio >= slide ? room : (room * ratio) / slide, h = ratio >= slide ? (room * slide) / ratio : room;
   const tidy = (n: number) => Math.round(n * 10) / 10;
   return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
+}
+
+/**
+ * A picture twice as wide as it is tall or more, such as a diagram: the slide's own place for a picture would cut its ends
+ * off. On a slide with no words but its title it goes in a box instead, whole, under the title; null when it goes as others do.
+ */
+export function wideBox(slide: Slide, src: string, ratio: number): Box | null {
+  if (ratio < 2 || slide.picture || slide.boxes.length || slide.text.trim() || slide.bullets.some((b) => b.trim())) return null;
+  const box = boxFor('picture', src, ratio);
+  if (!slide.title.trim()) return box;
+  const top = 32, room = 62, by = Math.min(1, room / box.h), tidy = (n: number) => Math.round(n * 10) / 10;
+  const w = tidy(box.w * by), h = tidy(box.h * by);
+  return { ...box, x: tidy((100 - w) / 2), y: tidy(Math.min(55, top + (room - h) / 2)), w, h };
 }

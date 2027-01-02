@@ -1,5 +1,6 @@
 import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Instrument, type Song } from './song-format';
 import { dropLibraryItem, libraryItem, setEffect } from './music-device-drops';
+import { asSessionClip } from './music-moves';
 import { applyInstrumentPreset, instrumentPresets } from './music-presets';
 
 /**
@@ -39,7 +40,7 @@ export const TEMPLATE_BARS = 8;
 
 /**
  * Fills `song` from template `id`: its tempo, eight bars, and a track for each part, its clip going round them, with
- * its effects. The song keeps its key and signature. Only for a song with no tracks; returns whether it was filled.
+ * its effects, and the same clip in its first scene, to play live. The song keeps its key and signature. Only for a song with no tracks; returns whether it was filled.
  */
 export function applyTemplate(song: Song, id: string): boolean {
   const t = TEMPLATES.find((x) => x.id === id);
@@ -60,7 +61,8 @@ export function applyTemplate(song: Song, id: string): boolean {
       track.instrument = plays.instrument;
       applyInstrumentPreset(track, preset.settings);
     }
-    // Round its loop for the whole song.
+    // Once round it waits in Play it live's first scene, and in the song it goes round to the end.
+    track.slots = [asSessionClip({ ...clip, length: clip.loop ? clip.loop.end - clip.loop.start : clip.length }, track.name, barBeats(song))];
     clip.length = length;
     first ||= track.id;
     if (part.volume !== undefined) track.volume = part.volume;

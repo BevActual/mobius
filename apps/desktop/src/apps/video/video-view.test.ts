@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Cut } from '../../common/media/cut-format';
-import { dropIndex, duplicateShot, editPoints, filmstrip, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
+import { dropIndex, duplicateShot, editPoints, filmstrip, indexNear, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 
 const cut: Cut = { version: 1, shots: [
   { id: 's1', clip: 'a.mp4', in: 1, out: 4, title: 'Hello' },
@@ -11,6 +11,17 @@ describe('changing the cut', () => {
   it('adds a clip as a shot of up to six seconds, where asked', () => {
     expect(insertClip(cut, 'c.mp4', 10).shots.at(-1)).toMatchObject({ id: 's3', clip: 'c.mp4', in: 0, out: 6 });
     expect(insertClip(cut, 'c.mp4', 2.5, 0).shots[0]).toMatchObject({ clip: 'c.mp4', out: 2.5 });
+  });
+  it('puts a picture in for five seconds, as long as it likes from either end', () => {
+    const got = insertClip(cut, 'logo.PNG', undefined, 1), id = got.shots[1]!.id;
+    expect(got.shots[1]).toMatchObject({ clip: 'logo.PNG', in: 0, out: 5 });
+    expect(trimShot(got, id, 'out', 90, undefined).shots[1]).toMatchObject({ in: 0, out: 90 });
+    expect(trimShot(got, id, 'in', -3, undefined).shots[1]).toMatchObject({ in: 0, out: 8 });
+    expect(trimShot(got, id, 'in', 60, undefined).shots[1]).toMatchObject({ in: 0, out: 0.1 });
+  });
+  it('finds the edit point nearest the playhead', () => {
+    expect([0, 1.4, 1.6, 3.9, 4.1, 5].map((t) => indexNear(cut, t))).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(indexNear({ version: 1, shots: [] }, 0)).toBe(0);
   });
   it('splits the shot under the playhead, keeping the title on the first part', () => {
     const got = splitAt(cut, 1.5)!;

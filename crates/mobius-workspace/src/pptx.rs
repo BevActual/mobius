@@ -436,15 +436,17 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             if let Some(bytes) = picture(&picture_link) {
                 let size = picture_size(&bytes);
                 if let Some(rel) = add_media(bytes, &mut rels, &mut media) {
-                    // Beside the words: the right column, 4:3; filling a slide with no words: all of it.
-                    let frame = if fit == "full" {
-                        (0, 0, SLIDE_W, SLIDE_H)
+                    // Beside the words: the right column, 4:3, or whole when it is twice as wide as it is tall (a
+                    // diagram, which a crop would cut the ends off); filling a slide with no words: all of it.
+                    let wide = size.filter(|(pw, ph)| *ph > 0 && *pw >= ph.saturating_mul(2));
+                    let (frame, crop) = if fit == "full" {
+                        ((0, 0, SLIDE_W, SLIDE_H), cover_crop(size, SLIDE_W, SLIDE_H))
                     } else {
                         let w = emu_x(40.0);
-                        let h = w * 3 / 4;
-                        (emu_x(52.0), (SLIDE_H - h) / 2, w, h)
+                        let h = wide.map_or(w * 3 / 4, |(pw, ph)| w * i64::from(ph) / i64::from(pw));
+                        ((emu_x(52.0), (SLIDE_H - h) / 2, w, h), if wide.is_some() { String::new() } else { cover_crop(size, w, h) })
                     };
-                    picture_shape(&mut shapes, &rel, frame, cover_crop(size, frame.2, frame.3));
+                    picture_shape(&mut shapes, &rel, frame, crop);
                 }
             }
         }
@@ -1599,8 +1601,13 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                             name
                         }
                     };
-                    // A small one (a logo, an icon) or a cropped one is no slide's main picture.
-                    let main = shape.crop == [0; 4] && shape.at.is_none_or(|(_, _, w, h)| (w as f64 / size_w as f64) * (h as f64 / size_h as f64) >= 0.1);
+                    // A small one (a logo, an icon) or a cropped one is no slide's main picture; a low one that has the
+                    // right side to itself (a wide diagram beside the words) is.
+                    let main = shape.crop == [0; 4]
+                        && shape.at.is_none_or(|(x, _, w, h)| {
+                            let (left, wide) = (x as f64 / size_w as f64, w as f64 / size_w as f64);
+                            wide * (h as f64 / size_h as f64) >= 0.1 || (left >= 0.5 && wide >= 0.35)
+                        });
                     if slide.picture.is_none() && main && !shape.name.starts_with(PICTURE_BOX) {
                         slide.picture = Some(name);
                     } else if let Some((x, y, w, h)) = shape.at.filter(|a| a.2 > 0 && a.3 > 0) {
@@ -2194,6 +2201,20 @@ mod tests {
         let mut one = String::new();
         std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").unwrap(), &mut one).unwrap();
         assert!(one.contains("<a:srcRect l=\"25000\" b=\"12500\"/>"));
+    }
+
+    #[test]
+    fn a_wide_diagram_beside_the_words_goes_whole_and_comes_back_as_the_slides_picture() {
+        let mut wide = tiny_png();
+        wide[16..24].copy_from_slice(&[0, 0, 0, 40, 0, 0, 0, 10]);
+        let deck = json!({ "slides": [ { "title": "How we work", "bullets": ["One"], "picture": "a.png", "fit": "side" } ] });
+        let made = deck_to_pptx(&deck, &|_| Some(wide.clone())).unwrap();
+        let mut one = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(Cursor::new(made.as_slice())).unwrap().by_name("ppt/slides/slide1.xml").unwrap(), &mut one).unwrap();
+        let w = emu_x(40.0);
+        assert!(one.contains(&format!("cx=\"{w}\" cy=\"{}\"", w / 4)) && !one.contains("<a:srcRect"), "{one}");
+        let back = pptx_to_deck(&made).unwrap().slides.remove(0);
+        assert!(back.picture.is_some() && back.boxes.is_empty(), "{:?}", back.boxes);
     }
 
     #[test]

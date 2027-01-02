@@ -454,6 +454,21 @@ export function joined(s: WorkState, known: ReadonlySet<string>, space: string, 
   return s.tabs.some(mine) ? { ...s, tabs: s.tabs.map((t) => (mine(t) ? { ...t, group: space } : t)) } : s;
 }
 
+/** What was last seen of a tab, to tell a thing just opened from one that was there before (`seenOf`, `knownOf`). */
+export interface SeenTab { key: string; /** It held nothing, or what its app had opened by itself. */ loose: boolean; /** A page that came behind the one on screen, and has not been shown yet. */ unseen: boolean }
+/** An address bar with nothing in it yet: the page put in it is a new thing. */
+const emptyPage = (t: WorkItem): boolean => pageOf(t) !== null && /^(about:blank)?$/.test(urlOf(t));
+/** The tabs as they are now. `isNew`: whether a page that comes now is a new one, not one of the last run's coming back. */
+export const seenOf = (s: WorkState, were: ReadonlyMap<string, SeenTab> | null, isNew: (page: string) => boolean): Map<string, SeenTab> => new Map(s.tabs.map((t) => {
+  const was = were?.get(t.id), id = pageOf(t), page = id !== null;
+  return [t.id, { key: page ? urlOf(t) : keyOf(t.ref) || `app:${t.app}`, loose: page ? emptyPage(t) : !t.ref || !!t.passing, unseen: t.id !== s.active && (was ? was.unseen : were !== null && page && isNew(id)) }];
+}));
+/** The tabs `joined` leaves where they are: there before, with the same thing in them, and seen. */
+export const knownOf = (s: WorkState, were: ReadonlyMap<string, SeenTab>, now: ReadonlyMap<string, SeenTab>): Set<string> => new Set(s.tabs.filter((t) => {
+  const was = were.get(t.id);
+  return was !== undefined && !(was.unseen && t.id === s.active) && !(t.ref && was.loose && was.key !== now.get(t.id)!.key);
+}).map((t) => t.id));
+
 /** Where to go when a space is chosen: the tab shown there last if it is still the space's, else its first tab that is not pinned, else its first; null when it has none. */
 export function spaceTab(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string, last: string | undefined): WorkItem | null {
   const mine = tabs.filter((t) => projectOf(t, projects) === space);

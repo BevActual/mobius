@@ -7,6 +7,8 @@ import { asksFirst, foldedOf, nothingIn, oneList, sentIn, withAsks, type Folded 
 import { useOlder } from './useOlder';
 import { undoSendMs } from './mail-prefs';
 import { mailLabel, sayMail } from './mail-gone';
+import { noteWrote } from './sender-mail';
+import { addressesIn } from '../../mobius/second-look';
 import { listOf } from '../../common/between/handing';
 import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailGroup, type MailMessage } from '@mobius/shared';
@@ -373,6 +375,7 @@ export function useMail() {
           return;
         }
         // Said once the server has taken it, which can be a while after Undo is gone.
+        noteWrote(addressesIn(`${saved.to}, ${saved.cc}`));
         sayMail({ id: saved.id, subject: saved.subject });
         await refresh();
       });

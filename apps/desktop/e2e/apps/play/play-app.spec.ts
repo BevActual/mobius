@@ -433,7 +433,8 @@ test('a person is made in the game, and made someone else later', async () => {
   await shot('play-21-people.png');
   await ready.getByRole('button', { name: /^Short gray hair/ }).click();
   const maker = shell().getByRole('dialog', { name: 'Person maker' });
-  await expect(maker.getByRole('button', { name: 'Build' })).toBeVisible();
+  // Its people are drawn first: Windows' test machines, which draw in software, take longer than five seconds.
+  await expect(maker.getByRole('button', { name: 'Build' })).toBeVisible({ timeout: 30_000 });
   await shot('play-22-person-maker.png');
   await maker.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => look()?.person.age, { timeout: 90_000 }).toBe(65);

@@ -8,6 +8,7 @@
   "gives": ["film"],
   "takes": [
     { "form": "film", "as": "At the end", "new": "A new film" },
+    { "form": "picture", "as": "As a shot at the end", "new": "A new film" },
     { "form": "sound", "as": "Under the film", "new": "A new film" }
   ],
   "mobius": {

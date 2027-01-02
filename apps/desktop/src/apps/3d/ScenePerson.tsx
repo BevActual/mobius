@@ -1,3 +1,4 @@
+import './person-maker.css';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SceneObject } from './scene-format';
 import { HairLines } from './SceneHair';
@@ -5,7 +6,8 @@ import { WAYS, type Hair, type HairWay } from './scene-hair';
 import { LOOKS, lookNamed } from './scene-express';
 import { withLook } from './PersonLook';
 import { AS_MADE, CUTS, MOODS, NEW_STRANDS, PARTS, STARTERS, STRANDS, WORN, cutNamed, dressed, grown, lookOf, ourPicture, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person, type Tone } from './scene-people';
-import { Button, Segmented, Select, Slider, Switch } from '../../ui';
+import { CardTabs, type CardTab } from './SceneCard';
+import { Button, Select, Slider, Switch, barIcon, type MenuEntry } from '../../ui';
 
 const NONE = 'none', OWN_LOOK = 'own';
 const TONES: { value: Tone; label: string }[] = [{ value: 'light', label: 'Light' }, { value: 'tan', label: 'Tan' }, { value: 'dark', label: 'Dark' }];
@@ -28,20 +30,15 @@ export function PartSliders({ p, id, apart, onApart, set, short = false }: { /**
 const called = (of: string, name: string) => { const rest = name.startsWith(`${of} `) ? name.slice(of.length + 1) : name; return `${rest[0]!.toUpperCase()}${rest.slice(1)}`; };
 /** Those of its sliders that are not where they began. */
 export const touchedIn = (p: Person, id: string) => Object.keys(p[PARTS[id]!.on] ?? {}).filter((k) => k.replace(/:[lr]$/, '') in PARTS[id]!.has);
-/** The parts of a body or a face, one open at a time, each with its few sliders. */
+/** The parts of a body or a face to choose from, and the few sliders of the one chosen. */
 function PartsOfIt({ p, on, set }: { p: Person; on: 'build' | 'face'; set: SetPerson }) {
-  const [open, setOpen] = useState<string | null>(null), [apart, setApart] = useState(false);
+  const [open, setOpen] = useState(on === 'face' ? 'nose' : 'chest'), [apart, setApart] = useState(false), of = Object.entries(PARTS).filter(([, g]) => g.on === on), here = of.some(([id]) => id === open) ? open : of[0]![0];
   return (
-    <div className="scene-group" role="group" aria-label={on === 'build' ? 'Parts of the body' : 'Parts of the face'}>
-      {Object.entries(PARTS).filter(([, g]) => g.on === on).map(([id, g]) => {
-        const touched = touchedIn(p, id);
-        return (
-          <details key={id} className="scene-part" data-apart={(Object.values(g.has).some((s) => s.sides) && apart) || undefined} open={open === id}>
-            <summary onClick={(e) => { e.preventDefault(); setOpen(open === id ? null : id); setApart(touched.some((k) => k.includes(':'))); }}>{g.name}{touched.length > 0 && <span className="scene-part-touched">Changed</span>}</summary>
-            {open === id && <PartSliders p={p} id={id} apart={apart} onApart={setApart} set={set} />}
-          </details>
-        );
-      })}
+    <div className="scene-group scene-part" role="group" aria-label={on === 'build' ? 'Parts of the body' : 'Parts of the face'} data-apart={apart || undefined}>
+      <div className="person-chips" role="radiogroup" aria-label={on === 'build' ? 'Part of the body' : 'Part of the face'}>
+        {of.map(([id, g]) => <button key={id} type="button" role="radio" aria-checked={here === id} data-touched={touchedIn(p, id).length > 0 || undefined} onClick={() => { setOpen(id); setApart(touchedIn(p, id).some((k) => k.includes(':'))); }}>{g.name}</button>)}
+      </div>
+      <PartSliders short p={p} id={here} apart={apart} onApart={setApart} set={set} />
     </div>
   );
 }
@@ -66,7 +63,7 @@ function FacesOfIt({ p, set, onPerson }: { p: Person; set: (more: Partial<Person
 }
 
 /** How old, tall, heavy and strong it is. */
-export function BodyOf({ p, set, skin = false }: { p: Person; set: SetPerson; skin?: boolean }) {
+export function BodyOf({ p, set }: { p: Person; set: SetPerson }) {
   return (
     <div className="scene-group" role="group" aria-label="Body">
       <Slider label="Age" value={p.age} min={18} max={90} step={1} onChange={(age) => set({ age }, 'age')} />
@@ -74,10 +71,10 @@ export function BodyOf({ p, set, skin = false }: { p: Person; set: SetPerson; sk
       <Slider label="Weight" value={p.weight} min={0} max={1} step={0.01} reset={0.5} format={part} onChange={(weight) => set({ weight }, 'weight')} />
       <Slider label="Muscle" value={p.muscle} min={0} max={1} step={0.01} reset={0.5} format={part} onChange={(muscle) => set({ muscle }, 'muscle')} />
       <Slider label="Sex" value={p.sex} min={0} max={1} step={0.01} format={(v) => (v <= 0.2 ? 'Woman' : v >= 0.8 ? 'Man' : 'Between')} onChange={(sex) => set({ sex }, 'sex')} />
-      {skin && (p.real ? <Slider label="Skin" value={p.real.skin} min={0} max={1} step={0.01} format={part} onChange={(skin) => set({ tone: toneOf(skin), real: { ...p.real!, skin } }, 'skin')} /> : <Select label="Skin" value={p.tone} choices={TONES} onChange={(v) => set({ tone: v as Tone })} />)}
     </div>
   );
 }
+const SkinTone = ({ p, set }: { p: Person; set: SetPerson }) => (p.real ? <Slider label="Skin" value={p.real.skin} min={0} max={1} step={0.01} format={part} onChange={(skin) => set({ tone: toneOf(skin), real: { ...p.real!, skin } }, 'skin')} /> : <Select label="Skin" value={p.tone} choices={TONES} onChange={(v) => set({ tone: v as Tone })} />);
 /** Its hair: a style, or strand by strand. `swatch`: how its color is picked, when that is not the person's own. */
 export function HairOf({ p, set, onPerson, swatch }: { p: Person; set: SetPerson; onPerson: (p: Person) => void; swatch: ReactNode }) {
   const now = { ...NEW_STRANDS, ...p.hair?.strands }, give = (strands: Omit<Hair, 'colour'>, drag?: string) => set({ hair: { ...p.hair!, strands } }, drag);
@@ -98,13 +95,27 @@ export function HairOf({ p, set, onPerson, swatch }: { p: Person; set: SetPerson
   );
 }
 
+/** What a person's card shows: itself, or how it moves and talks (SceneCharacter.tsx, while the timeline is there). */
+export type PersonTab = 'face' | 'body' | 'hair' | 'skin' | 'wears';
+const TABS: readonly CardTab[] = [
+  { id: 'face', label: 'Face', icon: barIcon('M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600ZM7 11.800c1.500 2.200 4.500 2.200 6 0M7.800 8v.5M12.200 8v.5') },
+  { id: 'body', label: 'Body', icon: barIcon('M10 2.800a1.900 1.900 0 1 0 0 3.800 1.900 1.900 0 0 0 0-3.800ZM10 6.800v5.400M5 8.800h10M10 12.200 7.600 17M10 12.200l2.400 4.800') },
+  { id: 'hair', label: 'Hair', icon: barIcon('M4.500 16.500C3 8 6 3.500 10 3.500s7.500 4.500 5.500 13M7.500 15.500c-.8-5 0-7.500 2.500-9 1.700 1.700 3 4 2.500 9') },
+  { id: 'skin', label: 'Skin and eyes', icon: barIcon('M10 3c3 3.800 4.500 6 4.500 8.700a4.500 4.500 0 0 1-9 0C5.500 9 7 6.800 10 3Z') },
+  { id: 'wears', label: 'Clothes', icon: barIcon('M7 3.500 3 6l1.500 3L6 8.300v8.200h8V8.300l1.500.7L17 6l-4-2.500c-.8 1.600-5.200 1.600-6 0Z') },
+  { id: 'moves', label: 'Moves and talks', icon: barIcon('M4.500 4h11a1.500 1.500 0 0 1 1.500 1.500v6a1.500 1.500 0 0 1-1.500 1.500H10l-3.500 3v-3h-2A1.500 1.500 0 0 1 3 11.500v-6A1.500 1.500 0 0 1 4.500 4Z') },
+];
+export const PersonTabs = ({ name, now, onTab, more }: { name: string; now: PersonTab | 'moves'; onTab: (to: PersonTab | 'moves') => void; more?: readonly MenuEntry[] | undefined }) => <CardTabs label={`Settings of ${name}`} tabs={TABS} now={now} onTab={(id) => onTab(id as PersonTab | 'moves')} {...(more ? { more } : {})} />;
+const NEAR: readonly string[] = ['face', 'hair', 'skin'];
+
 /** A whole person in the Inspector: its build, its face, and what it wears. */
-export function PersonInspector({ name, title, person: p, things, onPerson, onColour, onFace, onLeave, onShape }: {
+export function PersonInspector({ name, title, person: p, things, tab, onTab, onMoves, more, onPerson, onColour, onFace, onLeave, onShape }: {
+  tab: PersonTab; onTab: (to: PersonTab) => void; /** How it moves and talks, on the timeline. */ onMoves: () => void; /** What is done to it, behind its last tab. */ more?: readonly MenuEntry[];
   /** Opens the person maker. */ onShape?: () => void;
   name: string; /** Its name, to change in place. */ title: ReactNode; person: Person; /** Its parts as they are now, for their colors. */ things: readonly SceneObject[];
   /** The view goes to its face, or back to all of it. */ onFace: (face: boolean) => void; onLeave: () => void; onPerson: (p: Person, drag?: string) => void; onColour: (part: string, colour: string) => void;
 }) {
-  const [tab, setTab] = useState<'body' | 'face' | 'wears'>('body');
+  const [starting, setStarting] = useState(false), toTab = (to: PersonTab | 'moves') => { if (to === 'moves') { onMoves(); return; } if (NEAR.includes(to) !== NEAR.includes(tab)) onFace(NEAR.includes(to)); onTab(to); };
   useEffect(() => onLeave, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (more: Partial<Person>, drag?: string) => onPerson({ ...p, ...more }, drag);
   const colour = (what: string, label: string) => {
@@ -125,23 +136,25 @@ export function PersonInspector({ name, title, person: p, things, onPerson, onCo
   return (
     <div className="scene-inspector" aria-label={name}>
       <div className="scene-title">{title}<span className="muted">Person</span></div>
-      {onShape && <Button onClick={onShape}>Shape it by hand…</Button>}
-      <Segmented<'body' | 'face' | 'wears'> label="Body, face or clothes" wide value={tab} onChange={(to) => { if ((to === 'face') !== (tab === 'face')) onFace(to === 'face'); setTab(to); }} choices={[{ value: 'body', label: 'Body' }, { value: 'face', label: 'Face' }, { value: 'wears', label: 'Clothes' }]} />
+      <PersonTabs name={name} now={tab} onTab={toTab} more={more} />
+      {onShape && (tab === 'body' || tab === 'hair' || tab === 'skin') && <Button kind="primary" className="scene-big" onClick={onShape}>Shape it by hand…</Button>}
       {tab === 'body' ? <>
-        <BodyOf p={p} set={set} skin />
-        <PartsOfIt p={p} on="build" set={set} />
+        <BodyOf p={p} set={set} />
+        <PartsOfIt key="build" p={p} on="build" set={set} />
       </> : tab === 'face' ? <>
-        <FacesOfIt p={p} set={set} onPerson={onPerson} />
-        <div className="scene-group" role="group" aria-label="Face">
-          {p.real ? <Select label="Expression" value={lookOf(p) ? lookNamed(lookOf(p)) ?? OWN_LOOK : NONE} choices={[{ value: NONE, label: 'At ease' }, ...(lookOf(p) && !lookNamed(lookOf(p)) ? [{ value: OWN_LOOK, label: 'Your own' }] : []), ...Object.entries(LOOKS).map(([value, l]) => ({ value, label: l.name }))]} onChange={(v) => { if (v !== OWN_LOOK) onPerson(withLook(p, v === NONE ? undefined : LOOKS[v]!.face)); }} />
+        <Button kind="primary" className="scene-big" aria-expanded={starting} onClick={() => setStarting(!starting)}>Start from another face</Button>
+        {onShape && <Button title="The face alone and large: pull on any part of it" onClick={onShape}>Pull on the face…</Button>}
+        {starting && <FacesOfIt p={p} set={set} onPerson={onPerson} />}
+        {p.real ? <Select label="Expression" value={lookOf(p) ? lookNamed(lookOf(p)) ?? OWN_LOOK : NONE} choices={[{ value: NONE, label: 'At ease' }, ...(lookOf(p) && !lookNamed(lookOf(p)) ? [{ value: OWN_LOOK, label: 'Your own' }] : []), ...Object.entries(LOOKS).map(([value, l]) => ({ value, label: l.name }))]} onChange={(v) => { if (v !== OWN_LOOK) onPerson(withLook(p, v === NONE ? undefined : LOOKS[v]!.face)); }} />
           : <Select label="Expression" value={p.mood ?? NONE} choices={[{ value: NONE, label: 'At ease' }, ...(Object.keys(MOODS) as Mood[]).map((value) => ({ value, label: MOODS[value].name }))]}
             onChange={(v) => { const { mood: _mood, ...rest } = p; onPerson(v === NONE ? rest : { ...rest, mood: v as Mood }); }} />}
-          {p.real && <Slider label="Freckles" value={p.real.freckles ?? 0} min={0} max={1} step={0.02} format={part} onChange={(freckles) => set({ real: { ...p.real!, freckles } }, 'freckles')} />}
-          <Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />
-          <HairOf p={p} set={set} onPerson={onPerson} swatch={p.hair && !grown(p) ? colour(p.hair.style, 'hair') : null} />
-        </div>
-        <PartsOfIt p={p} on="face" set={set} />
-      </> : (
+        <PartsOfIt key="face" p={p} on="face" set={set} />
+      </> : tab === 'hair' ? <div className="scene-group" role="group" aria-label="Hair"><HairOf p={p} set={set} onPerson={onPerson} swatch={p.hair && !grown(p) ? colour(p.hair.style, 'hair') : null} /></div>
+      : tab === 'skin' ? <div className="scene-group" role="group" aria-label="Skin and eyes">
+        <SkinTone p={p} set={set} />
+        {p.real && <Slider label="Freckles" value={p.real.freckles ?? 0} min={0} max={1} step={0.02} format={part} onChange={(freckles) => set({ real: { ...p.real!, freckles } }, 'freckles')} />}
+        <Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />
+      </div> : (
         <div className="scene-group" role="group" aria-label="Clothes">
           {wears(outfit ? 'Outfit' : 'Top', ['top', 'outfit'])}
           {!outfit && wears('Bottom', ['bottom'])}

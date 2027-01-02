@@ -101,13 +101,25 @@ workbook as Excel, a deck as PowerPoint. The original is not touched.
 ## Deadlines
 
 A deadline in an email ("by Wednesday", "due Jan 6") is underlined like a time (`mail-days.ts`), until its day has gone by. A
-press offers a task: what the sentence asks for, without the day, and the day as its deadline. Nothing is made until Add, and
-Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
+press offers a task: what the sentence asks for, as a task is written ("And could you send me the deck by Monday evening?" is
+"Send the deck"), and the day as its deadline. Nothing is made until Add, and Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
 after its subject.
 
 **Make an event…** stands beside it, and in the list's right-click menu. It opens the form a time in the email opens, on the
 first time still to come, with a day and time to change. One that names only a day, or days ("January 4 to 6"), gives them
 as an all-day event; without **All day**, it is at nine. An email that names none gets no guess: a day is chosen first.
+
+An event lasts as long as the email says ("twenty minutes is enough"), else as long as a new event in Calendar, and its start
+and end are always in the form to change. "Thursday after 3" counts as a time, at three.
+
+Lines chosen in an email become tasks from the right-click menu, one a line, with Undo. Where some of them are a list, the
+others ("Please bring:") are left out.
+
+## Writing to someone
+
+**Send** waits until every name in To and Cc is an address. Left with "ruth" in it, the field says so, and offers the people
+it could be from Contacts and the mail sent before. An answer that has gone is said in the email at once ("You wrote 1:30 PM").
+Adding an account, the provider follows the address (`providerOf`) until it is chosen by hand.
 
 ## At a glance
 

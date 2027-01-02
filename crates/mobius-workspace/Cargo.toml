@@ -52,6 +52,8 @@ biblatex = "0.12"
 [target.'cfg(windows)'.dependencies]
 # The agent reads words in pictures of pages with Windows' own OCR (reading/ocr.rs).
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
+# Knowing a Code project's folder again when another program renamed it (code_found.rs). MIT or Unlicense.
+winapi-util = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

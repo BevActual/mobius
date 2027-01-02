@@ -1,8 +1,9 @@
 /** Makes a material's pictures from its recipe on the graphics card (scene-make-gl.ts), one at a time, and keeps the last ones. */
+import { addressOf } from '../../common/media/picture-address';
 import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
 import { isNotesFailure } from '@mobius/shared';
 import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';
-import { LAST, NODES, bypassed, inOrder, insOf, isOver, isRule, nodesOf } from './scene-nodes';
+import { LAST, NODES, flat, inOrder, insOf, isOver, isRule, nodesOf } from './scene-nodes';
 import { MADE, madeName, madePictures, type Recipe } from './scene-made';
 
 export interface Made { colour: OffscreenCanvas; bumps: OffscreenCanvas; shine: OffscreenCanvas }
@@ -40,7 +41,7 @@ class Maker {
   }
   /** Its three pictures; or, when `seen` is given, how each of its nodes looks by itself, one after another. */
   async make(r: Recipe, n: number, seen?: (id: string, picture: ImageData) => void): Promise<Made | null> {
-    const gl = this.gl, mine = new Set<Target>(), nodes = inOrder(bypassed(nodesOf(r)), !!seen), kinds = gl.RGBA32F;
+    const gl = this.gl, mine = new Set<Target>(), nodes = inOrder(flat(nodesOf(r)), !!seen), kinds = gl.RGBA32F;
     const drop = (t: Target) => { if (!mine.delete(t)) return; gl.deleteFramebuffer(t.f); t.t.forEach((x) => gl.deleteTexture(x)); };
     const target = (...formats: number[]): Target => {
       const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
@@ -149,7 +150,7 @@ export const split = (ref: string): [MadeKind, string] | null => { const m = MAD
 /** One of its pictures as an address, for what reads files. */
 export async function madePicture(ref: string, n = ACROSS): Promise<string> {
   const [kind, json] = split(ref)!, blob = await (await madeOf(json, n))[kind].convertToBlob(kind === 'colour' ? { type: 'image/jpeg', quality: 0.93 } : { type: 'image/jpeg', quality: 0.95 });
-  return new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(f.result as string); f.onerror = () => fail(new Error('The picture could not be read.')); f.readAsDataURL(blob); });
+  return addressOf(blob);
 }
 
 /**

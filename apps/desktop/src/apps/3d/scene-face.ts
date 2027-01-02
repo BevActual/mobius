@@ -5,6 +5,7 @@
  * body's head under it is drawn into its shape, so that hair and hats made for the body fit it. What its skin looks like
  * is worked out here, for any color of skin, from where on a face each place is.
  */
+import { addressOf } from '../../common/media/picture-address';
 import type { PersonFile } from './scene-people';
 import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
 import { gazeOf, movesFor, type Look } from './scene-express';
@@ -109,7 +110,7 @@ export function strandsOn(f: PersonFile, face: Float32Array, calm: Float32Array,
   for (let i = 0; i < many; i++) {
     const j = from + i, a = i * each, lean = leansOn(calm, face, ref[j * 3]!, ref[j * 3 + 1]!, ref[j * 3 + 2]!);
     // Each is as wide as the piece of the picture of hair it shows: a few fine ones in a brow, one alone for a lash.
-    const wide = part === 'brows' ? 3.5 : 5, across = part === 'brows' ? (i % 3 ? 5 : i % 5) : 7;
+    const wide = part === 'brows' ? 2.6 : 4.5, across = part === 'brows' ? (i % 4 ? 5 : i % 5) : 7;
     for (let v = 0; v < each; v++) {
       const o = (j * each + v) * 3, pair = (j * each + (v ^ 1)) * 3, [dx, dy, dz] = [0, 1, 2].map((c) => { const mid = (off[o + c]! + off[pair + c]!) / 2; return mid + (off[o + c]! - mid) * wide; }) as [number, number, number];
       for (let k = 0; k < 3; k++) { let x = lean ? lean[k * 3]! * dx + lean[k * 3 + 1]! * dy + lean[k * 3 + 2]! * dz : k === 0 ? dx : k === 1 ? dy : dz; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
@@ -176,11 +177,10 @@ export function pictureMade(name: string, url: (file: string) => string, skinOf:
   const now = (async () => {
     const work = { 'made-face': () => faceSkin(of as FaceSkin, url, skinOf), 'made-bumps': () => bumpsAt(of as Bumps, url, skinOf), 'made-shine': () => shineAt(of as Shine, url, skinOf), 'made-body': () => bodySkin(of as BodySkin, url, skinOf), 'made-grain': () => grainAt(of as Grain, url, skinOf), 'made-cloth': async () => clothBumps(of as ClothBumps, await pixels(url(`${(of as ClothBumps).of}-folds`), SIZE)) }[kind]; if (!work) throw new Error('No such picture.');
     const [d, size, quality] = await work(), c = new OffscreenCanvas(size, size); c.getContext('2d')!.putImageData(new ImageData(d, size, size), 0, 0);
-    return URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality }));
+    return addressOf(await c.convertToBlob({ type: 'image/jpeg', quality }));
   })();
   made.set(name, now); now.catch(() => made.delete(name));
-  // What is shown has been read by then: an address is only for reading it.
-  while (made.size > MOST) { const [first, old] = made.entries().next().value!; made.delete(first); void old.then((u) => URL.revokeObjectURL(u), () => undefined); }
+  while (made.size > MOST) made.delete(made.keys().next().value!);
   return now;
 }
 type Made = [data: Uint8ClampedArray<ArrayBuffer>, size: number, quality: number];
@@ -252,9 +252,16 @@ async function faceSkin(f: FaceSkin, url: (file: string) => string, skinOf: (on:
   const on_ = f.marks && await skinOf('face'); if (on_) layMarks(f.marks!, on_, out, SIZE, skinColour(s), 'colour');
   return [out, SIZE, 0.95];
 }
+/** Skin is small cells, each a little higher in its middle than at its edges: how high it is here, for cells of `wide` pixels. */
+function cellAt(x: number, y: number, wide: number): number {
+  const cx = (x / wide) | 0, cy = (y / wide) | 0; let one = 9, two_ = 9;
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const r = scattered(cx + a, cy + b), e = Math.hypot((cx + a + r) * wide - x, (cy + b + ((r * 71) % 1)) * wide - y) / wide; if (e < one) { two_ = one; one = e; } else if (e < two_) two_ = e; }
+  return Math.min(0.35, two_ - one);
+}
 async function bumpsAt(f: Bumps, url: (file: string) => string, skinOf: (on: 'face') => Promise<Surface | null>): Promise<Made> {
-  const [a, b, blood, marks, dark] = await Promise.all(['face-bumps', 'face-bumps-old', 'face-blood', 'face-marks', 'face-dark'].map((n) => pixels(url(n), SIZE))), out = new Uint8ClampedArray(SIZE * SIZE * 4), open = f.pores ?? USUAL.pores, deep = 0.3 + open * 1.4;
-  for (let p = 0; p < out.length; p += 4) { for (const k of [0, 1]) { const young = a![p + k]!; out[p + k] = 127.5 + (young - 127.5) * deep + (b![p + k]! - young) * f.old; } if (marks![p]! < 60 && dark![p + 2]! < 20) { const i = p >> 2, h = poreAt(i % SIZE, (i / SIZE) | 0), v = h.in * (0.3 + 0.7 * (blood![p + 1]! / 255)) * open * 84; out[p] = out[p]! + h.x * v; out[p + 1] = out[p + 1]! - h.y * v; } out[p + 2] = a![p + 2]! + (b![p + 2]! - a![p + 2]!) * f.old; out[p + 3] = 255; }
+  const [a, b, blood, marks, dark] = await Promise.all(['face-bumps', 'face-bumps-old', 'face-blood', 'face-marks', 'face-dark'].map((n) => pixels(url(n), SIZE))), out = new Uint8ClampedArray(SIZE * SIZE * 4), open = f.pores ?? USUAL.pores, deep = (0.3 + open * 1.4) * 2, cells = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < cells.length; i++) if (dark![i * 4 + 2]! < 20) cells[i] = cellAt(i % SIZE, (i / SIZE) | 0, 5);
+  for (let p = 0; p < out.length; p += 4) { for (const k of [0, 1]) { const young = a![p + k]!; out[p + k] = 127.5 + (young - 127.5) * deep + (b![p + k]! - young) * f.old; } if (marks![p]! < 60 && dark![p + 2]! < 20) { const i = p >> 2, h = poreAt(i % SIZE, (i / SIZE) | 0), v = h.in * (0.3 + 0.7 * (blood![p + 1]! / 255)) * open * 84; out[p] = out[p]! + h.x * v; out[p + 1] = out[p + 1]! - h.y * v; const c = open * 68 * (1 - (blood![p + 1]! / 255) * 0.5); out[p] = out[p]! + (cells[i - 1]! - cells[i + 1]!) * c; out[p + 1] = out[p + 1]! + (cells[i + SIZE]! - cells[i - SIZE]!) * c; } out[p + 2] = a![p + 2]! + (b![p + 2]! - a![p + 2]!) * f.old; out[p + 3] = 255; }
   const on = f.marks && await skinOf('face'); if (on) layMarks(f.marks!, on, out, SIZE, '#ffffff', 'bumps');
   return [out, SIZE, 0.95];
 }
@@ -282,8 +289,7 @@ async function bodySkin(f: BodySkin, url: (file: string) => string, skinOf: (on:
 async function grainAt(f: Grain, url: (file: string) => string, skinOf: (on: 'body') => Promise<Surface | null>): Promise<Made> {
   const WIDE = 2048, d = await pixels(url(f.of), WIDE), high = new Float32Array(WIDE * WIDE), out = new Uint8ClampedArray(WIDE * WIDE * 4), deep = (f.pores ?? USUAL.pores) * 2;
   for (let i = 0; i < high.length; i++) high[i] = (d[i * 4]! + d[i * 4 + 1]! * 2 + d[i * 4 + 2]!) * 0.0011;
-  // Small cells, each a little higher in its middle than at its edges.
-  const CELL = 4; for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) { const cx = (x / CELL) | 0, cy = (y / CELL) | 0; let one = 9, two_ = 9; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const r = scattered(cx + a, cy + b), e = Math.hypot((cx + a + r) * CELL - x, (cy + b + ((r * 71) % 1)) * CELL - y) / CELL; if (e < one) { two_ = one; one = e; } else if (e < two_) two_ = e; } high[y * WIDE + x]! += Math.min(0.35, two_ - one) * 0.13 * deep; }
+  for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) high[y * WIDE + x]! += cellAt(x, y, 4) * 0.13 * deep;
   for (let y = 0; y < WIDE; y++) for (let x = 0; x < WIDE; x++) { const i = y * WIDE + x, a = high[x ? i - 1 : i]! - high[x < WIDE - 1 ? i + 1 : i]!, b = high[y < WIDE - 1 ? i + WIDE : i]! - high[y ? i - WIDE : i]!, l = Math.hypot(a, b, 1); out[i * 4] = (a / l) * 127.5 + 127.5; out[i * 4 + 1] = (b / l) * 127.5 + 127.5; out[i * 4 + 2] = (1 / l) * 127.5 + 127.5; out[i * 4 + 3] = 255; }
   const on = f.marks && await skinOf('body'); if (on) layMarks(f.marks!, on, out, WIDE, '#ffffff', 'bumps');
   return [out, WIDE, 0.93];

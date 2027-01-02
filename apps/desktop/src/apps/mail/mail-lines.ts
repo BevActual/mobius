@@ -1,5 +1,8 @@
 import type { MailContent } from '@mobius/shared';
 import { linesOf, plainly, type Parcel } from '../../common/between/handing';
+import { tasksSaid, withoutMark, type SaidTask } from '../../common/time/said-tasks';
+import { daysSaid } from '../../common/time/days-said';
+import { askedBy, toDo } from './mail-days';
 import { formatWith } from '../../common/time/dates';
 
 /** Mail made to fit a screen of 80 letters breaks its lines somewhere between here and there. */
@@ -27,6 +30,19 @@ function unbroken(picked: string, whole: string): string[] {
     before = (i === 0 ? full : line).trimEnd();
   }
   return out;
+}
+
+/**
+ * What picked lines ask for, a task each. Where some of them are a list, the others only say what it is ("Please bring:"),
+ * and so does a line that ends with a colon. `written` is the email's own day, whose "Monday" is meant.
+ */
+export function tasksIn(picked: string, whole: string, written: Date): SaidTask[] {
+  const lines = unbroken(picked, whole), listed = lines.filter((l) => l.trim() !== withoutMark(l));
+  return (listed.length > 1 ? listed : lines.filter((l) => !/:\s*$/.test(l))).flatMap((l) => tasksSaid(l, written)).map((t) => {
+    // A deadline in a question ("could you send it by Monday evening?") is read as it is when it is pressed in the email.
+    const day = t.due || /[.!?]\s+\S/.test(t.text) ? undefined : daysSaid(t.text, written)[0];
+    return day ? { ...t, text: askedBy(t.text, day, written) || t.text, due: day.due, ...(day.time ? { time: day.time } : {}) } : { ...t, text: toDo(t.text) };
+  });
 }
 
 type Content = Pick<MailContent, 'id' | 'subject' | 'dateMs' | 'text' | 'from'>;

@@ -3,11 +3,11 @@
  * it, by the 52 names most tools know; each eye by itself; and hair that stays on the head it grows on.
  * scene-gltf.ts writes them.
  */
-import { headBone, personBones } from './scene-character';
+import { headIn, personBones } from './scene-character';
 import { leansOn, strandsOn } from './scene-face';
 import { AWAKE } from './scene-express';
 import { matrixOf, smoothNormals, type Geometry, type SceneObject, type Vec3 } from './scene-format';
-import { ROWS } from './scene-hair';
+import { rowsOf } from './scene-hair';
 import { bodyFor, faceFile } from './scene-people';
 
 const sides = (name: string, of: string): [string, string[]][] => [[`${name}Left`, [`${of}_l`]], [`${name}Right`, [`${of}_r`]]];
@@ -33,11 +33,11 @@ const rootsOf = (o: SceneObject, skin: { indices: ArrayLike<number> }, strand: n
 /** How hair on a person goes with its bones: what is on the head hangs on the head, and the rest moves as the skin under it. */
 export function hairRig(o: SceneObject, all: readonly SceneObject[]): { bone: number } | { built: SceneObject; holds: (x: number, y: number, z: number, i: number) => { bones: readonly number[]; holds: readonly number[] } } | null {
   const on = under(o, all), body = on && bodyFor(on.person!.who), part = on && body?.parts.get(on.person!.part); if (!on || !part || !o.mesh?.roots) return null;
-  if (on.person!.part === 'face' || on.person!.who.hair?.style === 'strands' && o.id.startsWith(`${on.id}/hair`)) return { bone: headBone };
+  if (on.person!.part === 'face' || on.person!.who.hair?.style === 'strands' && o.id.startsWith(`${on.id}/hair`)) return { bone: headIn(true) };
   const M = matrixOf({ ...o, scale: [1, 1, 1] }), turned = (P: ArrayLike<number>, move: number) => { const out = new Array<number>(P.length); for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] = M[k]! * P[i]! + M[4 + k]! * P[i + 1]! + M[8 + k]! * P[i + 2]! + M[12 + k]! * move; return out; };
   const names = personBones(body!.bones.map((b) => b.name));
   return { built: { ...o, at: [0, 0, 0], turn: [0, 0, 0], mesh: { ...o.mesh, key: undefined, positions: turned(o.mesh.positions, 1), normals: Float32Array.from(turned(o.mesh.normals!, 0)) } },
-    holds: (_x, _y, _z, i) => { const c = rootsOf(o, part.mesh, Math.floor(i / (ROWS * 2)))[0] * 4; return { bones: [...part.bones.subarray(c, c + 4)].map((n) => names[n]!), holds: [...part.holds.subarray(c, c + 4)] }; } };
+    holds: (_x, _y, _z, i) => { const c = rootsOf(o, part.mesh, Math.floor(i / (rowsOf(o.mesh!) * 2)))[0] * 4; return { bones: [...part.bones.subarray(c, c + 4)].map((n) => names[n]!), holds: [...part.holds.subarray(c, c + 4)] }; } };
 }
 
 /** The shapes of the face that move this: the face itself, its mouth, brows and lashes, and the hair on it. `g` is as it is written. */
@@ -58,7 +58,7 @@ export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObjec
     for (const [m, much] of goes) { const I = file.get(`${m}.i`), D = file.get(`${m}.d`), k = (much * most[m]!) / 32767; for (let j = 0; j < I.length; j++) for (let a = 0; a < 3; a++) { const c = I[j]! * 3 + a, v = (D[j * 3 + a]! * k * own[I[j]!]!) / 255; by[c]! += v; now[c]! += v; } }
     const out = new Float32Array(g.positions.length);
     if (o.hairOf) {
-      for (let s = 0, each = ROWS * 2; s * each * 3 < out.length; s++) {
+      for (let s = 0, each = rowsOf(o.mesh!) * 2; s * each * 3 < out.length; s++) {
         const [a, b, c] = rootsOf(o, part.mesh, s).map((i) => part.from[i]!) as [number, number, number], lean = leansOn(face, now, a, b, c), start = s * each * 3, root = [0, 1, 2].map((k) => (g.positions[start + k]! + g.positions[start + 3 + k]!) / 2), go = [0, 1, 2].map((k) => (by[a * 3 + k]! + by[b * 3 + k]! + by[c * 3 + k]!) / 3); if (Math.hypot(...go) < 8e-4) continue;
         for (let i = start; i < start + each * 3; i += 3) { const d = [0, 1, 2].map((k) => g.positions[i + k]! - root[k]!); for (let k = 0; k < 3; k++) out[i + k] = go[k]! + (lean ? lean[k * 3]! * d[0]! + lean[k * 3 + 1]! * d[1]! + lean[k * 3 + 2]! * d[2]! - d[k]! : 0); }
       }

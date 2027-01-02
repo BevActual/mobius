@@ -17,8 +17,8 @@ const KINDS: readonly { name: string; of: readonly Tool[] }[] = [
   { name: 'Select a part', of: ['select', 'wand'] },
 ];
 /** The capsule's order; a kind stands where its first tool is. */
-const ORDER: readonly Tool[] = ['brush', 'eraser', 'smudge', 'heal', 'bucket', 'text', 'select', 'move'];
-const SIZED: readonly Tool[] = ['brush', 'eraser', 'smudge', 'heal', 'clone', 'liquify'];
+const ORDER: readonly Tool[] = ['brush', 'eraser', 'smudge', 'heal', 'bucket', 'text', 'shape', 'select', 'move'];
+const SIZED: readonly Tool[] = ['brush', 'eraser', 'smudge', 'heal', 'clone', 'liquify', 'shape'];
 
 /** A slider that stands up, with what it is at beside it while it is dragged. `scale` "log" gives small sizes their room. */
 function Upright({ label, value, min, max, log = false, unit, disabled, icon, onChange }: { label: string; value: number; min: number; max: number; log?: boolean; unit: string; disabled: boolean; icon: ReactNode; onChange: (v: number) => void }) {

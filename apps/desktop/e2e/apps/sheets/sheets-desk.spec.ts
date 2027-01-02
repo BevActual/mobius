@@ -269,6 +269,25 @@ test('a pivot starts from the chosen column and counts when the only numbers are
   await shot('pivot-column');
 });
 
+test('a chart sent to a deck is the deck\'s own chart with its numbers, and the deck goes by what its first slide says', async () => {
+  const deck = path.join(userData, 'workspace', 'slides', 'Work', 'Untitled deck.md'), read = () => fs.readFileSync(deck, 'utf8');
+  fs.mkdirSync(path.dirname(deck), { recursive: true });
+  fs.writeFileSync(deck, '<!-- style: warm -->\n## The first round\n');
+  await start();
+  await shell().getByRole('tab', { name: 'Timeline', exact: true }).click();
+  await cards().getByRole('figure').first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use / }).getByRole('button', { name: /^The first round/ }).click();
+  await expect(shell().locator('.slides-canvas').getByRole('img', { name: 'Line chart of Spent' })).toBeVisible();
+  await expect.poll(read).toContain('"chart":{"type":"line","labels":["Oct","Nov","Dec"],"series":[{"name":"Spent","values":[4000,12500,31000]}]}');
+  expect(read()).not.toContain('"kind":"picture"');
+  const [words, drawn] = [await shell().getByRole('textbox', { name: 'Title', exact: true }).boundingBox(), await shell().locator('.slides-canvas .slide-chart').boundingBox()];
+  expect(words!.y + words!.height).toBeLessThanOrEqual(drawn!.y);
+  await shot('chart-on-slide');
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(read).toBe('<!-- style: warm -->\n## The first round\n');
+});
+
 test('a chosen chart goes into a document, by “Use in…” and by Ctrl+C and Ctrl+V, and its menu opens where it is pressed', async () => {
   const doc = path.join(userData, 'workspace', 'docs', 'Work', 'Review.md'), read = () => fs.readFileSync(doc, 'utf8');
   fs.mkdirSync(path.dirname(doc), { recursive: true });

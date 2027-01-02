@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, cellsChart, chartCells, titleAtTop, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck, wideBox } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -250,4 +250,27 @@ it('a deck with more in it than Slides lets a person type is written back whole'
   expect(parseDeck(writeDeck([{ ...slide!, title: 'Two' }]))[0]!.boxes).toEqual(boxes);
   const chart = slide!.boxes[2]!.chart!;
   expect(tableChart(chartTable(chart), 'line', chart)).toEqual(chart);
+});
+
+it('a chart\'s cells become its numbers, without the rows and columns left empty', () => {
+  const chart = cellsChart([['', 'Before', '', 'After', ''], ['Code', '25', '', '8', ''], ['', '', '', '', ''], ['Tasks', '14', '', '', '']], 'column')!;
+  expect(chart).toEqual({ type: 'column', labels: ['Code', 'Tasks'], series: [{ name: 'Before', values: [25, 14] }, { name: 'After', values: [8, null] }] });
+  expect(cellsChart(chartCells(chart), 'column', chart)).toEqual(chart);
+  expect(cellsChart([['', 'Before'], ['', '']], 'column')).toBeNull();
+});
+
+it('the places for words make way for a chart before anything is typed in them', () => {
+  const [slide] = parseDeck('<!-- box: {"kind":"chart","x":20,"y":28,"w":60,"h":62,"chart":{"labels":["a"],"series":[{"name":"s","values":[1]}]}} -->');
+  expect(titleAtTop(slide!)).toBe(true);
+  expect(titleAtTop({ ...slide!, text: 'A line' })).toBe(false);
+  expect(titleAtTop(blankSlide())).toBe(false);
+});
+
+it('a diagram stands whole under the title, where the place for a picture would cut its ends off', () => {
+  const s = { ...blankSlide(), title: 'How we work' };
+  const box = wideBox(s, 'a.png', 3.7)!;
+  expect(box.w / box.h * (16 / 9)).toBeCloseTo(3.7, 1);
+  expect([box.w, box.y >= 32, box.y + box.h <= 94, titleAtTop({ ...s, boxes: [box] })]).toEqual([88, true, true, true]);
+  for (const ratio of [2, 30]) { const b = wideBox(s, 'a.png', ratio)!; expect([b.y >= 32, b.y + b.h <= 95, titleAtTop({ ...s, boxes: [b] })], String(ratio)).toEqual([true, true, true]); }
+  expect([wideBox(s, 'a.png', 1.5), wideBox({ ...s, bullets: ['One'] }, 'a.png', 3), wideBox({ ...s, picture: 'b.png' }, 'a.png', 3)]).toEqual([null, null, null]);
 });

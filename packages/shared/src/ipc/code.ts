@@ -121,6 +121,9 @@ export interface CodeTestsEvent { project: string; running: boolean; result?: Co
 /** One check on a pull request (CI), as a person reads it. */
 export interface CodeCheck { name: string; state: 'pass' | 'fail' | 'pending'; link: string }
 
+/** `gone` when the project it was for is no longer in its place. */
+export interface CodeFailure extends NotesFailure { gone?: boolean }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface CodeBridge {
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
@@ -130,14 +133,18 @@ export interface CodeBridge {
     createProject(name: string): Promise<{ name: string } | NotesFailure>;
     /** Asks the person to choose a folder on this computer and opens it as a project, where it is. */
     openFolder?(): Promise<{ ok: true; name: string } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Asks the person where a project's folder is now, once it is gone from its place; `path` is a file it must hold. */
+    folderIsAt?(project: string, path: string | null): Promise<{ ok: true; name: string } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Asks the person for a folder and writes what was typed in a project's files there, over nothing. */
+    saveCopies?(project: string, files: { path: string; text: string }[]): Promise<{ ok: true; at: string; files: number } | { ok: false; cancelled: true } | NotesFailure>;
     /** Takes a linked folder off the list of projects; its files stay where they are. */
     forgetFolder?(project: string): Promise<{ name: string; removed: true } | NotesFailure>;
     /** Copies a repository from its address into a new project (the system's git). */
     clone?(url: string, name?: string): Promise<{ ok: true; name: string } | NotesFailure>;
     tree(project: string): Promise<{ project: string; entries: CodeEntry[]; truncated: boolean } | NotesFailure>;
-    read(project: string, path: string): Promise<CodeFile | NotesFailure>;
+    read(project: string, path: string): Promise<CodeFile | CodeFailure>;
     /** Refused with `conflict` when the file changed since `base`. */
-    save(project: string, path: string, text: string, base: number | null): Promise<{ project: string; path: string; modified: number } | NotesFailure>;
+    save(project: string, path: string, text: string, base: number | null): Promise<{ project: string; path: string; modified: number } | CodeFailure>;
     createFile(project: string, path: string): Promise<{ project: string; path: string; modified: number } | NotesFailure>;
     removeFile(project: string, path: string): Promise<{ project: string; path: string } | NotesFailure>;
     /** The project's folder served on this computer only, for its preview in the Browser beside Code. */
