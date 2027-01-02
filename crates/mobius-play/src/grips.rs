@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 /// How near a handle the pointer takes hold of it, in points.
 const TAKES: f32 = 15.0;
+/// How far out they stand, in points: apart on a coin, and within reach on an island.
+const OUT: std::ops::RangeInclusive<f64> = 46.0..=230.0;
 // Over white, since what is drawn is brought down to what a screen can show.
 const LINE: Color = Color::linear_rgb(3.0, 3.0, 3.0);
 
@@ -37,13 +39,15 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, draw.in_set(Do::Show).run_if(|b: Res<Building>| b.on));
 }
 
-fn find(b: Res<Building>, mut grips: ResMut<Grips>, playing: Res<Playing>, kinds: Res<Kinds>, brush: Res<crate::brush::Brush>, paint: Res<crate::paint::Paint>, things: Query<(&Thing, &Place, &Size)>) {
+fn find(b: Res<Building>, mut grips: ResMut<Grips>, playing: Res<Playing>, kinds: Res<Kinds>, origin: Res<Origin>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, brush: Res<crate::brush::Brush>, paint: Res<crate::paint::Paint>, things: Query<(&Thing, &Place, &Size)>) {
     if grips.held() { return }
     grips.at = b.chosen().filter(|_| !brush.on() && !paint.on() && playing.0.game.flat.is_none()).and_then(|id| things.iter().find(|(t, ..)| t.id == *id)).and_then(|(t, p, s)| {
         let d = kinds.get(t)?;
         let front = p.turn * Vector::X;
         let wide = f64::from([d.low.x, d.low.y, d.high.x, d.high.y].into_iter().fold(0.0f32, |a, v| a.max(v.abs()))) * s.0;
-        Some(Shape { middle: p.at, wide: wide.max(0.3) * 1.15 + 0.25, tall: f64::from(d.high.z) * s.0 + 0.55, way: front.y.atan2(front.x) })
+        let point = cameras.single().ok().and_then(|c| Some(1.0 / f64::from(on_screen(p.at, *origin, c)?.distance(on_screen(p.at + b.right(), *origin, c)?)).max(0.01)));
+        let out = |far: f64| point.map_or(far, |m| far.clamp(OUT.start() * m, OUT.end() * m));
+        Some(Shape { middle: p.at, wide: out(wide.max(0.3) * 1.15 + 0.25), tall: out(f64::from(d.high.z) * s.0 + 0.55), way: front.y.atan2(front.x) })
     });
 }
 
@@ -137,7 +141,7 @@ fn draw(grips: Res<Grips>, origin: Res<Origin>, cameras: Query<(&Camera, &Global
     for i in 1..=6 { lines.rect(Isometry3d::new(small(square), face), Vec2::splat(sized(square, if strong(By::Size) { 17.0 } else { 13.0 }) * i as f32 / 6.0), LINE); }
     let top = at.middle + lift + Vector::Z * at.tall;
     let much = f64::from(sized(top, if strong(By::Lift) { 15.0 } else { 12.0 }));
-    lines.line(small(top - Vector::Z * 0.45), small(top), colour(By::Lift));
+    lines.line(small(top - Vector::Z * (at.tall * 0.5).min(0.45)), small(top), colour(By::Lift));
     let right = b.right() * (much * 0.55);
     for i in 0..=6 { let t = f64::from(i) / 6.0; lines.line(small(top + right * t), small(top + Vector::Z * much), LINE); lines.line(small(top - right * t), small(top + Vector::Z * much), LINE); }
 }
