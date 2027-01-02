@@ -132,6 +132,12 @@ mouse rests on it, and nothing is changed until one is pressed.
 someone's card opens it again. The app makes the model (`play-people.ts`, 3D's `sceneGlb`) and keeps it as `models/person-<sum>.glb`, named after all they are, so undoing finds the one before. When Mobius writes or
 changes a `person`, the model is made the same way as soon as the game is open. The engine does not read `person`.
 
+**People move as people were filmed.** A kind with bones can say `look.way`: one of twenty ways to stand, walk and run (`crates/mobius-play/ways/`). Each is some minutes of film, and the engine plays no walk over and over:
+eight times a second it looks for the moment in them that goes on best from how someone is held, and how their feet move, to where they will be and face in a third of a second, two and three (motion matching, `src/ways.rs`). So they lean into a
+start, shorten a step before they turn and take two to stop. What differs between one moment and the next flows away over a tenth of a second, and a foot that is down stays where it was put until it is lifted (`src/gait.rs`). Where the game goes is not
+changed by it: it is only how it looks, and a game plays the same with it or without. What someone does besides, a jump or a throw, is their model's own move, over the way or in its place. Runs faster than were filmed are made from the way's own run and a
+faster one, leaning into bends. People made in Play are *Relaxed* from the start. `moves.quick` is how heavy the one you play is: 38 gets them to their speed at once, as in most games; 10 is as people do, and shows a way at its best.
+
 **Objects can be made by rule.** A kind can say `look.made` in place of `look.objects`: what it is (one of `crates/mobius-play/world/makers.json`: barrel, chair, rock, stone wall and so on), how it is set, what its parts are made
 of, and a number that makes it another one of them. The engine works its shapes out as the game is read (`world/src/make.rs`), the same on every computer, and what is solid of it, which is simpler; so a barrel in a game's files is a line and not
 half a megabyte. Boards are single shapes with broken, uneven edges, a little crooked, each with its own piece of the picture along its grain; what is turned is a line taken round; a rock is a ball split along planes and weathered. In the app

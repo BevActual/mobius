@@ -31,6 +31,7 @@ pub mod lens;
 pub mod squares;
 pub mod starts;
 pub mod surfaces;
+pub mod ways;
 pub mod things;
 pub mod trial;
 pub mod tri;

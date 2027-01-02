@@ -201,6 +201,10 @@ pub fn page(engine: &Path, game: &Kept) -> Result<String, String> {
         let file = format!("skies/{id}.jpg");
         files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
     }
+    for id in pack.ways() {
+        let file = format!("ways/{id}.way");
+        files.insert(file.clone(), json!(base.encode(std::fs::read(engine.join(file)).map_err(missing)?)));
+    }
     // Inside a page's script, "</" would end it.
     let held = json!({ "name": name, "files": files }).to_string().replace("</", "<\\/");
     let program = base.encode(std::fs::read(engine.join("mobius-play.wasm.gz")).map_err(missing)?);

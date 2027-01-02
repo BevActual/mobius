@@ -138,9 +138,9 @@ fn reach() -> f64 { 200.0 }
 /// How the one you play moves: metres a second, and how high a full jump goes in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
-pub struct Moves { pub speed: f64, pub jump: f64, /** How many times it jumps before it stands again. */ pub jumps: u32 }
+pub struct Moves { pub speed: f64, /** How quickly it gets to that speed and off it, in metres a second each second: 38 at once, 10 as a person does. */ pub quick: f64, pub jump: f64, /** How many times it jumps before it stands again. */ pub jumps: u32 }
 impl Default for Moves {
-    fn default() -> Self { Moves { speed: 4.2, jump: 1.2, jumps: 1 } }
+    fn default() -> Self { Moves { speed: 4.2, quick: 38.0, jump: 1.2, jumps: 1 } }
 }
 
 /// Where a game is seen from: behind the one you play, above it, beside it, or its own eyes.
@@ -426,6 +426,9 @@ pub struct Look {
     pub moves: BTreeMap<String, f64>,
     /// Which of its moves is for what, where the names do not say so: `{ "walk": "Stroll_A" }`. An empty one is none.
     pub does: BTreeMap<String, String>,
+    /// How someone with bones stands, walks and runs, by the name of one of the ways the engine has (ways.rs), in place of the
+    /// model's own moves for it.
+    pub way: Option<String>,
     /// Someone with bones is not helped by the engine: feet on slopes, leaning, looking at who is near.
     pub stiff: bool,
     /// In a flat game: it is a picture, or drawings one after the other.
@@ -887,6 +890,7 @@ impl Pack {
             if !pictures.iter().any(|p| path.strip_prefix("pictures/") == Some(p.as_str())) { return Err(format!("kinds/{kind}.json: there is no picture “{path}” in the game.")) }
         }
         for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
+        for (kind, way) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.way.as_ref()?))) { crate::ways::check(way).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {
             let Some(stem) = name.strip_suffix(".js") else { continue };
             let text = files.read(&format!("scripts/{name}")).and_then(|b| String::from_utf8(b).ok()).ok_or_else(|| format!("scripts/{name} could not be read."))?;
@@ -957,6 +961,8 @@ impl Pack {
     pub fn pictures(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::pictures).chain(self.levels.values().flat_map(|l| &l.sheet.layers).map(|l| &*l.picture)).collect() }
     /// Every surface something in it is made of.
     pub fn surfaces(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::surfaces).collect() }
+    /// The ways its people move.
+    pub fn ways(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().filter_map(|k| k.look.way.as_deref()).collect() }
     /// The photographed skies of its levels.
     pub fn skies(&self) -> std::collections::BTreeSet<&str> { self.levels.values().filter_map(|l| l.own.sky.as_ref()?.real.as_deref()).chain(self.game.sky.real.as_deref()).collect() }
     /// Everything that stands in the game.
@@ -975,6 +981,7 @@ impl Pack {
         if !(8.0..=4096.0).contains(&g.square) { return Err("game.json: a square is from 8 to 4096 metres wide.".into()) }
         if !(1.0..=20_000.0).contains(&g.reach) { return Err("game.json: reach is from 1 to 20000 metres.".into()) }
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
+        if !(2.0..=100.0).contains(&g.moves.quick) { return Err("game.json: quick is how fast one gets to one's speed, from 2 (very heavy) to 100; 38 is at once, and 10 is as people do.".into()) }
         if !(1..=5).contains(&g.moves.jumps) { return Err("game.json: jumps is how many times one jumps before one stands again, from 1 to 5.".into()) }
         if g.flat.is_some_and(|f| !(0.1..=20.0).contains(&f.square)) { return Err("game.json: a square of a flat game's ground is from 0.1 to 20 metres wide.".into()) }
         self.game.lens.check().map_err(|why| format!("game.json: {why}"))?;

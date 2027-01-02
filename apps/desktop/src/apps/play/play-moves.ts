@@ -16,7 +16,9 @@ export function movesOf(k: Kind | undefined, data: Readonly<Record<string, strin
   const said = k?.look?.moves ?? {};
   return k?.look?.model ? { ...inFile(data[k.look.model]), ...said } : said;
 }
-const read = new WeakMap<object, Record<string, number>>(), byText = new Map<string, object>();
+/** Whether a model has the legs that a way of moving needs, under the names most tools give them. */
+export const hasLegs = (k: Kind | undefined, data: Readonly<Record<string, string>>): boolean => !!k?.look?.model && walks.has(inFile(data[k.look.model]));
+const walks = new WeakSet<object>(), read = new WeakMap<object, Record<string, number>>(), byText = new Map<string, object>();
 function inFile(base64: string | undefined): Record<string, number> {
   if (!base64) return {};
   // A model is large, so it is known by its length and its end, and read once.
@@ -26,8 +28,9 @@ function inFile(base64: string | undefined): Record<string, number> {
   try {
     const head = Uint8Array.from(atob(base64.slice(0, 28)), (c) => c.charCodeAt(0)), long = new DataView(head.buffer).getUint32(12, true);
     const bytes = Uint8Array.from(atob(base64.slice(0, Math.ceil((20 + long) / 3) * 4)), (c) => c.charCodeAt(0));
-    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long))) as { animations?: { name?: string; extras?: { pace?: number } }[] };
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long))) as { nodes?: { name?: string }[]; animations?: { name?: string; extras?: { pace?: number } }[] };
     found = Object.fromEntries((json.animations ?? []).flatMap((a) => (a.name ? [[a.name, a.extras?.pace ?? 0]] : [])));
+    if (json.nodes?.some((n) => /left.?up.?leg|thigh[._-]?l|l[._-]?thigh|left.?upper.?leg|left.?thigh/i.test(n.name ?? ''))) walks.add(found);
   } catch { /* Not a model that can be read here: the game says so itself. */ }
   const it = {};
   if (byText.size > 60) byText.clear();

@@ -123,6 +123,14 @@ Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/move
 come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
 CC0 1.0 Universal.
 
+## 100STYLE (how people move in Play)
+
+The ways people move in Play (`crates/mobius-play/ways/`, made by `scripts/people/ways.py`) come from the 100STYLE dataset by
+Ian Mason (https://www.ianxmason.com/100style/), licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). They were cut into pieces, mirrored, and mixed with a run from the Universal
+Animation Library for faster ones. Mason, Starke and Komura, "Real-Time Style Modelling of Human Locomotion via
+Feature-Wise Transformations and Local Motion Phases", 2022. Every game shared from Play names it too.
+
 ## Poly Haven (Play's surfaces and skies)
 
 The surfaces things in Play can be made of (`crates/mobius-play/surfaces/`, with their small pictures in

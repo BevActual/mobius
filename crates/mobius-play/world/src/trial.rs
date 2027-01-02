@@ -352,6 +352,14 @@ impl Bot {
         // Slower as it gets there, so that it stops on the spot and not past it.
         let pace = if jump { (far * 6.0).min(1.0) } else { (far * 4.0).clamp(0.25, 1.0) };
         let go = if far > 1e-6 { [gap.x / far * pace, gap.y / far * pace] } else { [0.0; 2] };
+        // Who is heavy slows down in time, and leans against where it still slides to.
+        let moves = world.resource::<Playing>().0.game.moves;
+        let go = if moves.quick < 30.0 && !jump && p.grounded && far > 1e-6 {
+            let want = Vector::new(gap.x, gap.y, 0.0) / far * (1.2 * moves.quick * far).sqrt().min(moves.speed);
+            let to = (want + (want - Vector::new(p.speed.x, p.speed.y, 0.0)) * 1.5) / moves.speed;
+            let to = if to.length() > 1.0 { to.normalize() } else { to };
+            [to.x, to.y]
+        } else { go };
         // At the top of one jump it lets go, and presses again for the next.
         if jump && !p.grounded && self.more > 0 && p.speed.z < 1.0 {
             let pressed = p.speed.z < 1.0 - DT * player::RISING;

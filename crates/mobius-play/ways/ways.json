@@ -1,0 +1,22 @@
+[
+{"id": "relaxed", "name": "Relaxed", "from": "Neutral"},
+{"id": "hurried", "name": "In a hurry", "from": "Rushed"},
+{"id": "proud", "name": "Proud", "from": "Proud"},
+{"id": "swagger", "name": "With a swagger", "from": "Strutting"},
+{"id": "joyful", "name": "Joyful", "from": "Elated"},
+{"id": "angry", "name": "Angry", "from": "Angry"},
+{"id": "downcast", "name": "Downcast", "from": "Depressed"},
+{"id": "old", "name": "Old", "from": "Old"},
+{"id": "heavy", "name": "Heavy", "from": "Heavyset"},
+{"id": "stiff", "name": "Stiff", "from": "Stiff"},
+{"id": "limping", "name": "Limping", "from": "LimpLeft"},
+{"id": "unsteady", "name": "Unsteady", "from": "Drunk"},
+{"id": "careful", "name": "Feeling their way", "from": "InTheDark"},
+{"id": "crouching", "name": "Crouching", "from": "Crouched"},
+{"id": "tiptoe", "name": "On tiptoe", "from": "Tiptoe"},
+{"id": "hands-in-pockets", "name": "Hands in pockets", "from": "HandsInPockets"},
+{"id": "on-the-phone", "name": "On the phone", "from": "OnPhoneRight"},
+{"id": "marching", "name": "Marching", "from": "March"},
+{"id": "robot", "name": "Like a robot", "from": "Robot"},
+{"id": "zombie", "name": "Like a zombie", "from": "Zombie"}
+]

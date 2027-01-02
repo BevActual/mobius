@@ -50,7 +50,7 @@ pub struct Dressed { model: String, body: Entity }
 /// The part of something that plays its moves, and whose they are: how much of each it does, how far through a step it is,
 /// and what it does once.
 #[derive(Component)]
-struct Doing { whose: Entity, much: [f32; THROW], step: f32, speed: f32, once: Option<(Move, f32)>, /** One that is looked at while building. */ seen: Option<AnimationNodeIndex> }
+pub struct Doing { pub whose: Entity, /** How much of it is standing, walking and running: with the legs, and with the arms. */ pub walks: [f32; 2], much: [f32; THROW], step: f32, speed: f32, once: Option<(Move, f32)>, /** One that is looked at while building. */ seen: Option<AnimationNodeIndex> }
 /// One of someone's moves is shown by itself for a while: whose, and its name.
 #[derive(Resource, Default)]
 pub struct Show(pub Option<(std::sync::Arc<str>, String, f32)>);
@@ -126,7 +126,7 @@ fn arrive(mut commands: Commands, playing: Res<Playing>, mut models: ResMut<Mode
 
 type Parts<'w, 's> = Query<'w, 's, (&'static Name, Option<&'static AnimationTargetId>)>;
 #[expect(clippy::too_many_arguments, reason = "one look at what came")]
-fn ready(what: On<WorldInstanceReady>, mut commands: Commands, mut models: ResMut<Models>, mut graphs: ResMut<Assets<AnimationGraph>>, whose: Query<(Entity, &Dressed)>, below: Query<&Children>, players: Query<(), With<AnimationPlayer>>, parts: Parts, skins: Query<&bevy::mesh::skinning::SkinnedMesh>) {
+fn ready(what: On<WorldInstanceReady>, mut commands: Commands, mut models: ResMut<Models>, mut graphs: ResMut<Assets<AnimationGraph>>, whose: Query<(Entity, &Dressed)>, below: Query<&Children>, players: Query<(), With<AnimationPlayer>>, parts: Parts, skins: Query<&bevy::mesh::skinning::SkinnedMesh>, held: Query<(Option<&Name>, &Transform)>) {
     let Some((whose, dressed)) = whose.iter().find(|(_, d)| d.body == what.entity) else { return };
     let named: Vec<(Entity, &str)> = below.iter_descendants(what.entity).filter_map(|e| Some((e, parts.get(e).ok()?.0.as_str()))).collect();
     // Where it has bones, a shape called a head is not the head that turns.
@@ -141,9 +141,9 @@ fn ready(what: On<WorldInstanceReady>, mut commands: Commands, mut models: ResMu
         for e in below.iter_descendants(what.entity).filter(|e| back.is_some() && !above.contains(e)) { if let Ok((_, Some(id))) = parts.get(e) { graph.add_target_to_mask_group(*id, LEGS) } }
     }
     for e in below.iter_descendants(what.entity).filter(|e| players.contains(*e)) {
-        commands.entity(e).insert((AnimationGraphHandle(moves.graph.clone()), Doing { whose, much: [0.0; THROW], step: 0.0, speed: 0.0, once: None, seen: None }));
+        commands.entity(e).insert((AnimationGraphHandle(moves.graph.clone()), Doing { whose, walks: [1.0; 2], much: [0.0; THROW], step: 0.0, speed: 0.0, once: None, seen: None }));
     }
-    if let Some(bones) = bones { commands.entity(what.entity).insert(bones); }
+    if let Some(bones) = bones { commands.entity(what.entity).insert(bones); if let Some(rig) = crate::gait::Rig::of(what.entity, &below, &held) { commands.entity(what.entity).insert(rig); } }
 }
 
 /// Whether someone has a move of their own for this.
@@ -179,7 +179,7 @@ fn act(time: Res<Time>, state: Res<State>, playing: Res<Playing>, models: Res<Mo
         let seen = show.0.as_ref().filter(|(id, ..)| still && thing.map_or(&**id == "you", |t| t.id == *id)).and_then(|(_, name, _)| moves.all.iter().find(|(n, _)| n == name)).map(|(_, m)| m.whole);
         if seen != doing.seen || seen.is_some() {
             if seen != doing.seen { player.stop_all(); (doing.seen, doing.much, doing.once) = (seen, [0.0; THROW], None); }
-            if let Some(node) = seen { player.play(node).set_weight(1.0).repeat(); continue }
+            if let Some(node) = seen { doing.walks = [0.0; 2]; player.play(node).set_weight(1.0).repeat(); continue }
         }
         let speed = if still { 0.0 } else { p.map_or_else(|| mind.map_or(0.0, |m| m.speed as f32), |p| (p.speed.x as f32).hypot(p.speed.y as f32)) };
         doing.speed += (speed - doing.speed) * (1.0 - (-dt * 16.0).exp());
@@ -226,6 +226,10 @@ fn act(time: Res<Time>, state: Res<State>, playing: Res<Playing>, models: Res<Mo
                 if doing.once.is_none() || much == 0.0 { player.stop(node); } else { player.play(node).set_weight(much).set_speed(0.0).set_seek_time(at); }
             }
         }
+        // What it stands, walks and runs with, of all it does now.
+        let all: f32 = doing.much.iter().sum();
+        let legs = if all > 0.0 { (doing.much[STAND] + doing.much[WALK] + doing.much[RUN]) / all } else { 1.0 };
+        doing.walks = [if arms { legs } else { legs * (1.0 - over) }, legs * (1.0 - over)];
         for (does, much) in doing.much.iter().enumerate() {
             let Some(m) = moves.of[does] else { continue };
             // Two names can be one move, which then goes by the one it is most.

@@ -14,8 +14,7 @@ use rapier3d_f64::prelude::{Collider, ColliderBuilder, ColliderHandle, QueryFilt
 /// Half as wide as it is, and how tall, in metres.
 pub const WIDE: f64 = 0.27;
 pub const TALL: f64 = 1.6;
-/// Metres a second faster each second: on the ground, and in the air, where there is less to push on.
-const QUICK: f64 = 38.0;
+/// Metres a second faster each second in the air, where there is less to push on.
 pub const QUICK_IN_AIR: f64 = 16.0;
 /// Going up, coming down, and going up with the key let go: a jump that feels quick, and is as high as it is held for.
 pub const RISING: f64 = 20.0;
@@ -134,7 +133,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         let flat = Vector::new(p.speed.x, p.speed.y, 0.0);
         let dashes = p.feats.dash.0 > 0.0;
         let more = go * moves.speed - flat;
-        let most = if p.grounded { QUICK } else { QUICK_IN_AIR } * DT;
+        let most = if p.grounded { moves.quick } else { QUICK_IN_AIR } * DT;
         let flat = flat + if more.length() > most { more.normalize() * most } else { more };
         let mut flat = if dashes { p.feats.dash.1 } else if flat.length() > moves.speed * 1.6 && !p.thrown && p.safe <= 0.0 { flat.normalize() * moves.speed } else { flat };
         // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
@@ -202,7 +201,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         place.at = from + moved.translation;
         if on_sheet { place.at.y = 0.0 }
         if p.feats.faces.0 > 0.0 { p.facing = turn_to(p.facing, p.feats.faces.1, 1.0 - libm::exp(-30.0 * DT)) }
-        else if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), if on_sheet { 1.0 } else { 1.0 - libm::exp(-16.0 * DT) }) }
+        else if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), if on_sheet { 1.0 } else { 1.0 - libm::exp(-(moves.quick * 0.42).min(16.0) * DT) }) }
         place.turn = Rotation::from_rotation_z(p.facing);
         p.moving = if p.climbing { Moving::Climbs } else if !p.grounded { if p.speed.z > 0.0 { Moving::Rises } else { Moving::Drops } } else if kept.length() > 0.3 { Moving::Runs } else { Moving::Stands };
         // Firm once it has stood there a moment, so going back never puts it on the edge it slipped from.
