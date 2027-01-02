@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, changeThing, readGame, removeThing, type Game, type Patch, type Texts, type Thing } from './play-format';
 import { drag, edgeOf, edges, holdBy, holders, least, motionOf, setHeld, setMotion, setWay, type Box } from './play-hold';
-import { copyAll } from './play-own';
+import { copyAll, withHolder } from './play-own';
 import { PIECES, SHOWN, makePiece } from './play-pieces';
 
 const BARE: Texts = { 'game.json': '{"version":1,"name":"Test","play":"me","start":[0,0,0]}', 'rules.json': '{"version":1,"rules":[]}', 'kinds/me.json': '{"version":1,"name":"Me"}', 'kinds/beam.json': '{"version":1,"name":"Beam","body":{"as":"stays"}}', 'kinds/ball.json': '{"version":1,"name":"Ball","body":{"as":"stays"}}', 'squares/0_0.json': '{"version":1,"things":[{"id":"beam-1","kind":"beam","at":[10,10,5]},{"id":"ball-1","kind":"ball","at":[10,10,1]}]}' };
@@ -53,6 +53,18 @@ describe('what holds a thing', () => {
     expect(w.of('ball-1').held).toBeUndefined();
     w.do(setHeld(w.g, 'ball-1', { by: 'rope' }));
     expect(w.of('ball-1').held).toBeUndefined();
+  });
+  it('one more of a door is one more of its frame, but not of what holds others or of the ground', () => {
+    const w = work();
+    w.do(makePiece(w.t, w.g, 'swing-door', [20, 20, 0]).patch);
+    const door = w.g.things.find((t) => t.kind === 'swing-door')!, frame = w.of(door.held!.to!), all = withHolder(w.g, door);
+    expect(all.map((t) => t.id)).toEqual([door.id, frame.id]);
+    const { own, patch } = copyAll(w.t, w.g, all, [40, 20, 0]);
+    w.do(patch);
+    expect(w.of(own.get(door.id)!).held!.to).toBe(own.get(frame.id));
+    expect(withHolder(w.g, frame)).toEqual([frame]);
+    w.do(setHeld(w.g, own.get(door.id)!, { to: frame.id }));
+    expect(withHolder(w.g, w.of(door.id)).length).toBe(1);
   });
   it('each ready piece that is held comes with what holds it', () => {
     for (const p of PIECES.filter((x) => x.on)) {

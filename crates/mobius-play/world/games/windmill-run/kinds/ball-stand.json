@@ -1,0 +1,106 @@
+{
+ "version": 1,
+ "name": "Ball stand",
+ "look": {
+  "objects": [
+   {
+    "name": "Post",
+    "kind": "cube",
+    "at": [0,1.7,2.35],
+    "scale": [0.13,0.13,2.35],
+    "smooth": true,
+    "material": {
+     "colour": "#6e4629",
+     "rough": 0.85,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Foot",
+    "kind": "cube",
+    "at": [0,1.7,0.08],
+    "scale": [0.5,0.2,0.08],
+    "smooth": true,
+    "material": {
+     "colour": "#55351f",
+     "rough": 0.9,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Post",
+    "kind": "cube",
+    "at": [0,-1.7,2.35],
+    "scale": [0.13,0.13,2.35],
+    "smooth": true,
+    "material": {
+     "colour": "#6e4629",
+     "rough": 0.85,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Foot",
+    "kind": "cube",
+    "at": [0,-1.7,0.08],
+    "scale": [0.5,0.2,0.08],
+    "smooth": true,
+    "material": {
+     "colour": "#55351f",
+     "rough": 0.9,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Beam",
+    "kind": "cube",
+    "at": [0,0,4.82],
+    "scale": [0.17,2,0.14],
+    "smooth": true,
+    "material": {
+     "colour": "#6e4629",
+     "rough": 0.85,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays"
+ }
+}

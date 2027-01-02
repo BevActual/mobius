@@ -188,6 +188,15 @@ fn ember_court_is_won_and_what_it_shows_is_read() {
 }
 
 #[test]
+fn windmill_run_is_won_over_its_seesaw_past_its_straw_men() {
+    let p = pack(&play_world::starts::start("windmill-run").expect("Windmill Run"));
+    // It is longer than one sees at once, and its seesaw is the only way over the last gap.
+    assert!(p.stands().any(|s| s.id == "flag-1" && s.at[0] > 45.0));
+    let report = trial::play(p, 90.0).expect("it plays");
+    assert!(report.won && report.falls == 0, "{report:?}");
+}
+
+#[test]
 fn what_cannot_be_is_named() {
     for (slimes, can, rules, says) in [
         (slime(STILL, r#"{"has":0}"#), CAN, "", "from 1 to 1000 hearts"),

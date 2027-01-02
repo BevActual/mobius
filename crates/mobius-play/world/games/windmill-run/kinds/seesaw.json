@@ -1,0 +1,75 @@
+{
+ "version": 1,
+ "name": "Seesaw",
+ "look": {
+  "objects": [
+   {
+    "name": "Board",
+    "kind": "cube",
+    "at": [0,0,0],
+    "scale": [2.1,0.45,0.06],
+    "smooth": true,
+    "material": {
+     "colour": "#c28a4e",
+     "rough": 0.8,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.03,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "End",
+    "kind": "cube",
+    "at": [1.9,0,0.01],
+    "scale": [0.16,0.46,0.07],
+    "smooth": true,
+    "material": {
+     "colour": "#e4572e",
+     "rough": 0.7,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.03,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "End",
+    "kind": "cube",
+    "at": [-1.9,0,0.01],
+    "scale": [0.16,0.46,0.07],
+    "smooth": true,
+    "material": {
+     "colour": "#e4572e",
+     "rough": 0.7,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.03,
+      "segments": 3
+     }
+    ]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "kg": 40,
+  "solid": [
+   {
+    "kind": "cube",
+    "scale": [2.1,0.45,0.06]
+   }
+  ]
+ }
+}

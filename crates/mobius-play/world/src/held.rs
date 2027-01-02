@@ -5,7 +5,7 @@ use crate::physics::{GRAVITY, Physics, Pose, Rotation, Solid, Vector, rapier::*}
 use crate::things::{Clock, Known, Place, Thing, Was};
 use crate::DT;
 use bevy_ecs::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Everything that never moves is of every group but this one, and what turns on a hinge meets only this one: a door does
@@ -69,6 +69,12 @@ impl Hung {
     }
 }
 
+/// What tips on a hinge only so far, and is walked over: a seesaw, a drawbridge that is down.
+pub(crate) fn tips(world: &World) -> HashSet<RigidBodyHandle> {
+    let Some(mut q) = world.try_query::<(&Hung, &Solid)>() else { return HashSet::new() };
+    q.iter(world).filter(|(h, _)| h.by.by == Holds::Hinge && !h.loose && h.by.opens.is_some() && h.by.spins.is_none() && h.by.swings.is_none() && h.axis().z.abs() < 0.3).map(|(_, s)| s.0).collect()
+}
+
 /// The body everything hangs from that hangs from the world itself.
 #[derive(Resource, Clone, Copy)]
 pub struct Peg(RigidBodyHandle);
@@ -80,7 +86,7 @@ pub fn hold(world: &mut World) {
     let hung: Vec<(Entity, RigidBodyHandle)> = { let mut q = world.query_filtered::<(Entity, &Solid), With<Hung>>(); q.iter(world).map(|(e, s)| (e, s.0)).collect() };
     if hung.is_empty() { return }
     let wanted: HashMap<Arc<str>, Entity> = {
-        let names: std::collections::HashSet<Arc<str>> = { let mut q = world.query::<&Hung>(); q.iter(world).filter_map(|h| h.other.as_ref().map(|o| o.0.clone())).collect() };
+        let names: HashSet<Arc<str>> = { let mut q = world.query::<&Hung>(); q.iter(world).filter_map(|h| h.other.as_ref().map(|o| o.0.clone())).collect() };
         let mut q = world.query_filtered::<(Entity, &Thing), With<Solid>>();
         q.iter(world).filter(|(_, t)| names.contains(&t.id)).map(|(e, t)| (t.id.clone(), e)).collect()
     };

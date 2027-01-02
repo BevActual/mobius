@@ -1,0 +1,9 @@
+{"version":1,"rules":[
+ {"when": {"touches": {"what": "coin"}}, "do": [{"vanish": "it"}, {"play": "coin"}, {"count": "coins"}]},
+ {"when": {"touches": {"what": "heart"}}, "do": [{"vanish": "it"}, {"play": "pick-up"}, "gain_heart"]},
+ {"when": {"touches": {"what": "wrecking-ball"}}, "do": ["lose_heart", "shake"]},
+ {"when": {"touches": {"what": "straw-man"}}, "do": ["lose_heart"]},
+ {"when": {"touches": {"what": "swing-door", "first_time": true}}, "do": [{"play": "door-open"}]},
+ {"when": {"falls_below": -5}, "do": [{"play": "back"}, "go_back"]},
+ {"when": {"touches": {"what": "flag"}}, "do": [{"play": "win"}, "win"]}
+]}

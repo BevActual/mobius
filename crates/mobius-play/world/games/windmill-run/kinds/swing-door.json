@@ -1,0 +1,86 @@
+{
+ "version": 1,
+ "name": "Swinging door",
+ "look": {
+  "objects": [
+   {
+    "name": "Door",
+    "kind": "cube",
+    "at": [0,0,1.03],
+    "scale": [0.05,0.5,1],
+    "smooth": true,
+    "material": {
+     "colour": "#a5633a",
+     "rough": 0.8,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.02,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Band",
+    "kind": "cube",
+    "at": [0,0,0.45],
+    "scale": [0.06,0.5,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#4b4654",
+     "rough": 0.5,
+     "metal": 0.5
+    }
+   },
+   {
+    "name": "Band",
+    "kind": "cube",
+    "at": [0,0,1.6],
+    "scale": [0.06,0.5,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#4b4654",
+     "rough": 0.5,
+     "metal": 0.5
+    }
+   },
+   {
+    "name": "Knob",
+    "kind": "sphere",
+    "at": [0.08,-0.4,1],
+    "scale": [0.05,0.05,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#e9b949",
+     "rough": 0.3,
+     "metal": 0.5
+    }
+   },
+   {
+    "name": "Knob",
+    "kind": "sphere",
+    "at": [-0.08,-0.4,1],
+    "scale": [0.05,0.05,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#e9b949",
+     "rough": 0.3,
+     "metal": 0.5
+    }
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "kg": 25,
+  "solid": [
+   {
+    "kind": "cube",
+    "at": [0,0,1.03],
+    "scale": [0.05,0.5,1]
+   }
+  ]
+ }
+}

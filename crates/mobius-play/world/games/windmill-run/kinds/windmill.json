@@ -1,0 +1,120 @@
+{
+ "version": 1,
+ "name": "Windmill",
+ "look": {
+  "objects": [
+   {
+    "name": "Hub",
+    "kind": "sphere",
+    "at": [0.04,0,0],
+    "scale": [0.16,0.16,0.16],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Arm",
+    "kind": "cube",
+    "at": [0,0,1.05],
+    "scale": [0.04,0.05,1.05],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Sail",
+    "kind": "cube",
+    "at": [0,0.24,1.25],
+    "scale": [0.02,0.22,0.8],
+    "smooth": true,
+    "material": {
+     "colour": "#f2ead9",
+     "rough": 0.95,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Arm",
+    "kind": "cube",
+    "at": [0,1.05,0],
+    "scale": [0.04,1.05,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Sail",
+    "kind": "cube",
+    "at": [0,1.25,-0.24],
+    "scale": [0.02,0.8,0.22],
+    "smooth": true,
+    "material": {
+     "colour": "#f2ead9",
+     "rough": 0.95,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Arm",
+    "kind": "cube",
+    "at": [0,0,-1.05],
+    "scale": [0.04,0.05,1.05],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Sail",
+    "kind": "cube",
+    "at": [0,-0.24,-1.25],
+    "scale": [0.02,0.22,0.8],
+    "smooth": true,
+    "material": {
+     "colour": "#f2ead9",
+     "rough": 0.95,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Arm",
+    "kind": "cube",
+    "at": [0,-1.05,0],
+    "scale": [0.04,1.05,0.05],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Sail",
+    "kind": "cube",
+    "at": [0,-1.25,0.24],
+    "scale": [0.02,0.8,0.22],
+    "smooth": true,
+    "material": {
+     "colour": "#f2ead9",
+     "rough": 0.95,
+     "metal": 0
+    }
+   }
+  ]
+ },
+ "body": {
+  "as": "stays",
+  "kg": 60
+ }
+}
