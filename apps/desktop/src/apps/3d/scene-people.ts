@@ -4,8 +4,10 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
+import { finer as finerCloth } from './scene-finer';
 import { pulled, type Pull } from './scene-pull';
 import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, type Grows, type GrowsOn, type Real } from './scene-face';
+import { EXPRESS, LOOKS, movesFor, readLook, type Look } from './scene-express';
 import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
@@ -77,6 +79,8 @@ export const MOODS = {
   asleep: { name: 'Eyes closed', units: { 'eye-left-closure': 1, 'eye-right-closure': 1 } },
 } as const;
 export type Mood = keyof typeof MOODS;
+/** What a lifelike face does: its own sliders, or one of the looks by name. */
+export const lookOf = (p: Person): Look | undefined => p.real?.express ?? (p.mood && LOOKS[p.mood]?.face);
 /** What a lifelike face has of its own. */
 const FACE_PARTS: Record<string, string> = { face: 'Face', mouth: 'Mouth' };
 type Kind = 'top' | 'bottom' | 'outfit' | 'shoes' | 'hat' | 'hair' | 'eyes' | 'brows' | 'lashes';
@@ -245,7 +249,7 @@ const made = new Map<string, Body>();
 const KEEP = 24;
 
 /** What its shape depends on, and which of its files are there. */
-export const personKey = (p: Person): string => JSON.stringify([p.sex, p.age, p.tone, p.weight, p.muscle, p.height, p.face, p.build, p.real?.faces, p.mood, grown(p), allOf(p).filter((n) => files.has(n))]);
+export const personKey = (p: Person): string => JSON.stringify([p.sex, p.age, p.tone, p.weight, p.muscle, p.height, p.face, p.build, p.real?.faces, p.real?.express, p.mood, grown(p), allOf(p).filter((n) => files.has(n))]);
 /** Its bones and its parts as built, standing at 0, 0, 0 on its soles; null while the body is read; what it wears is there once that is read too. */
 export function bodyFor(p: Person): Body | null {
   const key = personKey(p), had = made.get(key);
@@ -266,8 +270,8 @@ export function bodyFor(p: Person): Body | null {
   const now = tallOf(at), way = p.height < now ? -1 : 1, whole = Float32Array.from(at), only = (share: number) => new Map([...sharesOf(p, share)].filter(([name]) => name.endsWith('height')));
   give(only(way), whole);
   give(only(way * clamp((p.height - now) / (tallOf(whole) - now || 1), 0, 1.3)), at);
-  const shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[] = [], hidden = new Set<number>();
-  const life = p.real ? files.get('face') : undefined, ways = life && waysOf(f, at), face = life && faceOn(life, p.real!, p.mood, at, middling(f), ways!);
+  const shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number>; was?: Uint32Array }[] = [], hidden = new Set<number>();
+  const life = p.real ? files.get('face') : undefined, ways = life && waysOf(f, at), faced = life && faceOn(life, p.real!, lookOf(p), at, middling(f), ways!), face = faced?.face;
   for (const name of wearing(p)) {
     if (face && OWN.includes(name)) continue;
     const g = files.get(name);
@@ -283,10 +287,12 @@ export function bodyFor(p: Person): Body | null {
     if (g.head.parts.hide) for (const i of g.get('hide')) hidden.add(i);
     shapes.push({ name, at: own, of: g.get('of'), uv: g.get('uv'), tri: g.get('tri'), bone: g.get('bone'), hold: g.get('hold') });
   }
-  const scalp = face && life ? addFace(life, face, f, at, ways!, hidden, shapes) : null;
+  const scalp = face && life ? addFace(life, face, faced!.calm, f, at, ways!, hidden, shapes) : null;
   // A shirt is worn over what is on the legs: that ends under its hem, a little nearer the body.
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
+  // Clothes of few corners get more, so that a collar is round.
+  for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '') && s.tri.length < 21_000) shapes[i] = finerCloth(s) as typeof s;
   // The skin its clothes cover is not there, so it never shows through them.
   const of = f.get('of'), all = f.get('tri'), seen: number[] = [];
   for (let t = 0; t < all.length; t += 3) if (!(hidden.has(of[all[t]!]!) && hidden.has(of[all[t + 1]!]!) && hidden.has(of[all[t + 2]!]!))) seen.push(all[t]!, all[t + 1]!, all[t + 2]!);
@@ -303,7 +309,7 @@ export function bodyFor(p: Person): Body | null {
     for (const i of s.tri) { let n = go.get(i); if (n === undefined) { n = go.size; go.set(i, n); } indices.push(n); }
     const N = go.size, from = new Uint32Array(N), positions = new Array<number>(N * 3), uvs = new Array<number>(N * 2), round = new Array<number>(N), b = new Uint8Array(N * 4), h = new Float32Array(N * 4), first = new Map<number, number>();
     for (const [i, n] of go) {
-      const c = s.of[i]!; from[n] = c;
+      const c = s.of[i]!; from[n] = s.was?.[c] ?? c;
       if (!first.has(c)) first.set(c, n);
       round[n] = first.get(c)!;
       for (let k = 0; k < 3; k++) positions[n * 3 + k] = s.at[c * 3 + k]! - (k === 2 ? floor : 0);
@@ -333,7 +339,7 @@ function middling(f: PersonFile): Float32Array {
   return (middle = at);
 }
 /** A lifelike face with its eyes, mouth, brows and lashes, hung on the body's bones as the skin under it is. Gives where hair grows on it. */
-function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Float32Array, faces: Float32Array, hidden: Set<number>, shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[]): ArrayLike<number> {
+function addFace(life: PersonFile, face: Float32Array, calm: Float32Array, body: PersonFile, at: Float32Array, faces: Float32Array, hidden: Set<number>, shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[]): ArrayLike<number> {
   const n = face.length / 3, near = life.get('near'), part = life.get('nearPart'), B = body.get('bone'), H = body.get('hold'), bone = new Uint8Array(n * 4), hold = new Float32Array(n * 4), by = new Map<number, number>();
   for (let i = 0; i < n; i++) {
     by.clear();
@@ -342,7 +348,7 @@ function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Flo
   }
   for (const name of ['face', 'eyes', 'mouth']) shapes.push({ name, at: face, of: life.get(`${name}.of`), uv: life.get(`${name}.uv`), tri: life.get(`${name}.tri`), bone, hold });
   for (const name of ['brows', 'lashes'] as const) {
-    const s = strandsOn(life, face, name), m = s.root.length, b = new Uint8Array(m * 4), h = new Float32Array(m * 4);
+    const s = strandsOn(life, face, calm, name), m = s.root.length, b = new Uint8Array(m * 4), h = new Float32Array(m * 4);
     for (let i = 0; i < m; i++) for (let k = 0; k < 4; k++) { b[i * 4 + k] = bone[s.root[i]! * 4 + k]!; h[i * 4 + k] = hold[s.root[i]! * 4 + k]!; }
     shapes.push({ name, at: s.at, of: Uint32Array.from({ length: m }, (_, i) => i), uv: s.uv, tri: s.tri, bone: b, hold: h });
   }
@@ -457,8 +463,8 @@ function readReal(v: unknown): Real | null {
     return typeof face === 'number' && Number.isInteger(face) && Math.abs(face) < 2 ** 31 ? [{ face, share: num((x as { share?: unknown }).share, 1, 0.01) }] : [];
   }).slice(0, MOST_FACES);
   if (!faces.length) return null;
-  const own = (k: keyof typeof USUAL) => (num(r![k], USUAL[k]) !== USUAL[k] ? { [k]: num(r![k], USUAL[k]) } : {}), makeup = readMakeup(r!.makeup), grows = readGrows(r!.grows), nails = r!.nails as { colour?: unknown; much?: unknown } | null | undefined, marks = readMarks(r!.marks);
-  return { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}), ...own('red'), ...own('pores'), ...own('oil'), ...own('tired'), ...own('moles'), ...(typeof r!.stubble === 'number' ? { stubble: num(r!.stubble, 0) } : {}), ...(makeup ? { makeup } : {}), ...(grows ? { grows } : {}), ...(hex(nails?.colour) ? { nails: { colour: hex(nails!.colour)!, much: num(nails!.much, 1) } } : {}), ...(marks ? { marks } : {}) };
+  const own = (k: keyof typeof USUAL) => (num(r![k], USUAL[k]) !== USUAL[k] ? { [k]: num(r![k], USUAL[k]) } : {}), makeup = readMakeup(r!.makeup), express = readLook(r!.express), grows = readGrows(r!.grows), nails = r!.nails as { colour?: unknown; much?: unknown } | null | undefined, marks = readMarks(r!.marks);
+  return { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}), ...own('red'), ...own('pores'), ...own('oil'), ...own('tired'), ...own('moles'), ...(typeof r!.stubble === 'number' ? { stubble: num(r!.stubble, 0) } : {}), ...(express ? { express } : {}), ...(makeup ? { makeup } : {}), ...(grows ? { grows } : {}), ...(hex(nails?.colour) ? { nails: { colour: hex(nails!.colour)!, much: num(nails!.much, 1) } } : {}), ...(marks ? { marks } : {}) };
 }
 /** One of each kind; an outfit in place of a top and a bottom, and never without either. */
 export function dressed(wear: Person['wear']): Person['wear'] {
@@ -541,14 +547,32 @@ export function pullsAt(p: Person, part: string, corner: number, apart = false):
     return s.sides && apart ? sides.flatMap((side) => give(`${k}:${side}`, [side])) : give(k, sides);
   });
 }
+/** The sliders of its expression that move one spot of its face, for `pulled`. */
+export function facesAt(p: Person, part: string, corner: number, apart = false): Pull[] {
+  const drawn = bodyFor(p)?.parts.get(part), life = files.get('face'); if (!drawn || !life || !['face', 'brows', 'lashes'].includes(part)) return [];
+  let c = drawn.from[corner]!; if (part !== 'face') { const s = life.head.strands as { rows: number; brows: number }; c = life.get('strand.ref')[((part === 'brows' ? 0 : s.brows) + Math.floor(c / (s.rows * 2))) * 3]!; }
+  const most = life.head.moves as Record<string, number>, of = (look: Look): { by: [number, number, number]; whole: number } => {
+    const by: [number, number, number] = [0, 0, 0]; let whole = 0;
+    for (const [name, v] of movesFor(look)) { const k = (v * (most[name] ?? 0)) / 32767; if (!k) continue; const I = life.get(`${name}.i`), D = life.get(`${name}.d`), i = I.indexOf(c); if (i >= 0) for (let a = 0; a < 3; a++) by[a]! += D[i * 3 + a]! * k; whole += v * (weighs.get(name) ?? weigh(life, name)); }
+    return { by, whole };
+  };
+  return Object.values(EXPRESS).flatMap((g) => Object.entries(g.has)).flatMap(([k, e]): Pull[] => (e.sides && apart ? [`${k}:l`, `${k}:r`] : [k]).flatMap((key): Pull[] => {
+    const plus = of({ [key]: 1 }), minus = e.up ? null : of({ [key]: -1 }); if (Math.hypot(...plus.by) + Math.hypot(...(minus?.by ?? [0, 0, 0])) < 4e-4) return [];
+    return [{ key, on: 'express', plus: plus.by, minus: minus && minus.by, whole: Math.max(1e-7, plus.whole + (minus?.whole ?? 0)) }];
+  }));
+}
+/** How much of a face goes with each of its movements, all corners together. */
+const weighs = new Map<string, number>();
+function weigh(life: PersonFile, name: string): number { const D = life.get(`${name}.d`), k = (life.head.moves as Record<string, number>)[name]! / 32767; let t = 0; for (let i = 0; i < D.length; i++) t += (D[i]! * k) ** 2; weighs.set(name, t); return t; }
 /** The person with one spot pulled `by` metres. */
 export function pulledPerson(p: Person, pulls: readonly Pull[], by: Vec3): Person {
-  const was = Object.fromEntries(pulls.map((x) => { const all = p[x.on] ?? {}, k = x.key.replace(/:[lr]$/, ''); return [x.key, all[x.key] ?? all[k] ?? all[`${k}:l`] ?? 0]; })), to = pulled(pulls, was, by), next: Person = { ...p };
-  for (const on of ['build', 'face'] as const) {
+  const of = (on: Pull['on']): Look => (on === 'express' ? lookOf(p) : p[on]) ?? {};
+  const was = Object.fromEntries(pulls.map((x) => { const all = of(x.on), k = x.key.replace(/:[lr]$/, ''); return [x.key, all[x.key] ?? all[k] ?? all[`${k}:l`] ?? 0]; })), to = pulled(pulls, was, by), next: Person = { ...p };
+  for (const on of ['build', 'face', 'express'] as const) {
     const mine = pulls.filter((x) => x.on === on && Math.abs(to[x.key]! - was[x.key]!) > 0.002); if (!mine.length) continue;
-    const all: Record<string, number> = { ...p[on] };
+    const all: Record<string, number> = { ...of(on) };
     for (const x of mine) { if (!x.key.includes(':')) { delete all[`${x.key}:l`]; delete all[`${x.key}:r`]; } if (to[x.key] || x.key.includes(':')) all[x.key] = to[x.key]!; else delete all[x.key]; }
-    next[on] = all;
+    if (on === 'express') { delete next.mood; next.real = { ...next.real!, express: all }; } else next[on] = all;
   }
   return next;
 }

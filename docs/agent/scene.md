@@ -184,6 +184,10 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     "freckles": 0.4}`. Each `face` is any whole number and is always the same made-up face; two or three with their `share` are mixed. `skin` is 0
     (lightest) to 1 (darkest), every color between; set `tone` to go with it (`light` under 0.3, `tan` under 0.62, then `dark`). `strands` hair looks
     best on it: short hair is `long` 0.02, `hang` 0.2, `flat` 0.7. Keep a person's `real` as it is when asked for something else.
+    Its expression is `"express"`: a look by name (`smile`, `laugh`, `serious`, `angry`, `sad`, `surprised`, `afraid`, `disgusted`, `doubting`, `thinking`, `wink`,
+    `kiss`, `asleep`) or its own numbers, 0 to 1, those marked ± from -1: `{"smile": 0.4, "browsUp:l": 0.6, "eyesAcross": -0.5}`. ±`browsUp`, `browsInner`,
+    ±`eyesAcross` (its own left is +), ±`eyesUp`, ±`lids` (-1 closed), `squint`, `wrinkle`, ±`puff`, ±`smile`, `wide`, `dimple`, `upperLip`, `lowerLip`, `pucker`, `round`, `press`,
+    `rollIn`, ±`mouthAcross`, `open`, ±`jawAcross`, `jawOut`, `chin`, `tongue`; `:l` or `:r` after a name for one side.
     Hair elsewhere grows strand by strand too: `"grows": {"beard": {"much": 0.7, "long": 0.015, "curl": 0.3, "cut": "full"}, "moustache": {"much": 0.6, "long": 0.011},
     "chest": {...}, "arms": {...}, "legs": {...}}`: `much` 0 to 1, `long` in metres, `colour` the head's when left out; a beard's `cut`: `full`, `chin`, `jaw`, `sides`.
     Its skin, each 0 to 1 with 0.5 as most are: `red`, `pores`, `oil` (how it shines), `tired` (dark under the eyes), `moles`; and `stubble`, 0 to 1.
