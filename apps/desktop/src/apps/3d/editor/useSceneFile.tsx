@@ -6,6 +6,8 @@ import { useUndo } from '../../../common/basics/useUndo';
 import { type SceneDoc, writeScene } from '../scene-format';
 import { DEFAULT_ANIMATION, movedFrom, setKey } from '../scene-anim';
 import { ourPicture } from '../scene-people';
+import { MADE } from '../scene-made';
+import { MadeForView } from '../scene-make';
 import type { WithSceneState } from './useSceneState';
 
 export function useSceneFile(had: WithSceneState) {
@@ -17,7 +19,11 @@ export function useSceneFile(had: WithSceneState) {
   /** Pictures on materials, loaded from the scene's files as they are first needed; the view is drawn again as each comes. */
   const pictures = useRef(new Map<string, HTMLImageElement | 'loading' | 'failed'>());
   const [picturesIn, setPicturesIn] = useState(0);
-  const pictureOf = useCallback((ref: string): HTMLImageElement | null => {
+  // Those of made materials are worked out, again and again while one is being changed.
+  const made = useRef<MadeForView | null>(null);
+  useEffect(() => { if (doc?.objects.some((o) => o.material?.made)) (made.current ??= new MadeForView(() => setPicturesIn((n) => n + 1))).only(doc.objects.flatMap((o) => (o.material?.made ? [o.material.texture!] : []))); }, [doc]);
+  const pictureOf = useCallback((ref: string): HTMLImageElement | OffscreenCanvas | null => {
+    if (MADE.test(ref)) return (made.current ??= new MadeForView(() => setPicturesIn((n) => n + 1))).get(ref);
     const had = pictures.current.get(ref);
     if (had instanceof HTMLImageElement) return had;
     const ours = ref.startsWith('data:') ? ref : ourPicture(ref);

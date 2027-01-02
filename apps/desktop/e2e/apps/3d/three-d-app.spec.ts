@@ -1339,6 +1339,43 @@ test('a person: any age and build, dressed, moving with every finger, and only a
   await expect.poll(() => people().map((c) => c.name)).toEqual(['Person']);
 });
 
+test('a material made by rule: picked, changed, moss laid on it, eight more like it, and kept in the scene as its recipe', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' });
+  await expect(maker.getByRole('heading', { name: 'What would you like to make?' })).toBeVisible();
+  await shot('54-maker-start.png');
+  await maker.getByRole('button', { name: 'Brick', exact: true }).click();
+  await maker.getByRole('slider', { name: 'Worn' }).focus();
+  await shell().keyboard.press('End');
+  await maker.getByRole('button', { name: 'Put something on it' }).click();
+  await shell().getByRole('menuitem', { name: 'Moss' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveAttribute('aria-pressed', 'true');
+  await shot('55-maker.png');
+  // Taken back and done again.
+  await maker.getByRole('button', { name: 'Undo' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveCount(0);
+  await maker.getByRole('button', { name: 'Redo' }).click();
+  await expect(maker.getByRole('button', { name: /^Moss/ })).toHaveCount(1);
+  await maker.getByRole('button', { name: 'Show eight' }).click();
+  await expect(maker.getByRole('button', { name: /^Number/ })).toHaveCount(8);
+  await expect(maker.getByRole('button', { name: 'Keep' })).toBeDisabled();
+  await maker.getByRole('button', { name: 'Number 3' }).click();
+  await maker.getByRole('button', { name: 'Keep' }).click();
+  await maker.getByRole('radio', { name: 'Cube' }).click();
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect(maker).toHaveCount(0);
+  const made = () => (saved().objects[0]!.material as unknown as { made?: { rule: string; seed: number; over: { kind: string }[] }; texture?: string }) ?? {};
+  await expect.poll(() => made().made?.rule).toBe('brick');
+  expect(made().made!.over.map((o) => o.kind)).toEqual(['moss']);
+  expect(made().made!.seed).not.toBe(1);
+  // What it comes to is worked out, never kept.
+  expect(made().texture).toBeUndefined();
+  await expect(inspector().getByRole('button', { name: 'Change it…' })).toBeVisible();
+  await shot('56-made-cube.png');
+});
+
 test('a person made by hand: any part of the body, one arm alone, a face to start from, and a mix of two', async () => {
   await start();
   await tool('Add').click();

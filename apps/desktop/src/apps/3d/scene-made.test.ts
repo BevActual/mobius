@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import { parseScene, writeScene, geometryOf, type SceneObject } from './scene-format';
+import { laid } from './scene-lay';
+import { MADE, RULE, STARTS, another, madeName, readRecipe } from './scene-made';
+import { shapeOf } from './scene-modifiers';
+
+const cube = (material: unknown, more: object = {}): SceneObject => parseScene(JSON.stringify({ objects: [{ id: 'a', name: 'A', kind: 'cube', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], material, ...more }] })).objects[0]!;
+const span = (uvs: Float32Array, k: 0 | 1) => { const v = [...uvs].filter((_, i) => i % 2 === k); return Math.max(...v) - Math.min(...v); };
+
+test('every start is a whole recipe within its bounds, with a name of its own', () => {
+  for (const s of STARTS) { assert.deepEqual(readRecipe(s.recipe), s.recipe, s.name); assert.equal(madeName(s.recipe), s.name); assert.equal(s.recipe.values.length, RULE[s.recipe.rule].turns.length); }
+});
+test('a recipe is read from a start and what differs, its numbers by the names of the sliders; nonsense is left out', () => {
+  const r = readRecipe({ from: 'Old boards', values: { knots: 1, 'board width': 99, other: 3 }, over: [{ kind: 'moss', much: 0.2 }, { kind: 'lava' }] })!;
+  assert.equal(r.rule, 'wood'); assert.equal(r.values[2], 1); assert.equal(r.values[0], 0.6); assert.equal(r.values[3], 0.9); assert.deepEqual(r.over.map((o) => o.kind), ['moss']);
+  assert.equal(readRecipe({ rule: 'cheese' }), null); assert.equal(readRecipe(null), null);
+  assert.deepEqual(readRecipe({ rule: 'brick', colours: ['red', '#ABCDEF'], metres: -4 })!.colours.slice(0, 2), ['#7c4031', '#abcdef']);
+});
+test('a scene keeps the recipe, and its pictures come from it again', () => {
+  const doc = parseScene(JSON.stringify({ objects: [{ id: 'a', kind: 'cube', material: { made: { from: 'Brick', seed: 7 }, coat: 0.5 } }] })), m = doc.objects[0]!.material!;
+  for (const k of ['texture', 'bumps', 'shine'] as const) assert.match(m[k]!, MADE);
+  const text = writeScene(doc); assert.ok(!text.includes('made:')); assert.deepEqual(parseScene(text).objects[0]!.material, m); assert.equal(m.made!.seed, 7); assert.equal(m.coat, 0.5);
+});
+test('it lies at its real size, however large the thing is', () => {
+  const made = { from: 'Brick', metres: 0.5 }, small = shapeOf(cube({ made }))!, large = shapeOf(cube({ made }, { scale: [3, 1, 1] }))!;
+  assert.equal(Math.round(span(small.uvs!, 0) * 100) / 100, 4); assert.equal(Math.round(span(large.uvs!, 0) * 100) / 100, 12); assert.equal(Math.round(span(large.uvs!, 1) * 100) / 100, 4);
+  assert.equal(small.indices.length, 36);
+});
+test('round a wall it goes a whole number of times, with no piece that runs back across it', () => {
+  const o = { ...cube({ made: { from: 'Brick', metres: 1 } }), kind: 'cylinder' as const, smooth: true as const }, g = laid(geometryOf(o)!, o, 1);
+  for (let t = 0; t < g.indices.length; t += 3) if (Math.abs(g.normals[g.indices[t]! * 3 + 2]!) < 0.5) { const u = [0, 1, 2].map((k) => g.uvs![g.indices[t + k]! * 2]!); assert.ok(Math.max(...u) - Math.min(...u) < 0.5); }
+});
+test('another one is the same stuff in other numbers, still within its bounds', () => {
+  let n = 0; const chance = () => (n = (n * 9301 + 49297) % 233280) / 233280, r = STARTS.find((s) => s.name === 'Mossy rock')!.recipe;
+  for (let i = 0; i < 50; i++) { const a = another(r, 1, chance); assert.deepEqual(readRecipe(a), a); assert.equal(a.rule, 'rock'); assert.equal(a.over.length, 1); }
+  assert.deepEqual({ ...another(r, 0, chance), seed: 0 }, { ...r, seed: 0 });
+});

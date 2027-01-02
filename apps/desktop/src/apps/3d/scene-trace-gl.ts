@@ -583,7 +583,7 @@ export class SceneTracer {
   setPictures(images: readonly (CanvasImageSource | null)[], holes: readonly boolean[] = []) {
     const gl = this.gl, n = Math.max(1, Math.min(images.length, 32)), c = document.createElement('canvas');
     // As fine as the finest of them: a face needs 2048, a card that is short of room gets no more than 32 at 1024.
-    const fine = Math.max(0, ...images.map((im) => (im instanceof HTMLImageElement ? im.naturalWidth : 0))), N = fine > 1024 && n <= 16 ? 2048 : 1024;
+    const fine = Math.max(0, ...images.map((im) => (im instanceof HTMLImageElement ? im.naturalWidth : im instanceof OffscreenCanvas ? im.width : 0))), N = fine > 1024 && n <= 16 ? 2048 : 1024;
     c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true })!;
     this.pictures ??= gl.createTexture()!;

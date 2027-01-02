@@ -112,6 +112,11 @@ strong.scene-name { padding-bottom: 0; }
 input.scene-name:hover { background: var(--soft); }
 .scene-inspector { gap: 20px; padding: 14px; }
 .scene-group { gap: 8px; }
+.scene-made { display: flex; align-items: center; gap: 8px; }
+.scene-made i { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.scene-made span { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.scene-made i + span { color: inherit; }
+.scene-made .ui-button { flex: none; }
 .scene-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; justify-items: center; }
 .scene-swatch { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--ball) 55%, #fff), var(--ball) 46%, color-mix(in srgb, var(--ball) 68%, #000)); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 20%, transparent); }
 .scene-swatch[data-metal] { background: linear-gradient(165deg, color-mix(in srgb, var(--ball) 40%, #fff) 12%, var(--ball) 40%, color-mix(in srgb, var(--ball) 55%, #000) 62%, color-mix(in srgb, var(--ball) 70%, #fff) 88%); }
