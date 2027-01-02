@@ -28,6 +28,7 @@ import { GamePanel, InThisGame, RulesPanel, Surfaces, colourOf, type GamePart } 
 import { KindCard, ThingCard, type Part } from './PlayThing';
 import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
 import { CanPanel, FeelsPanel, HeartsPanel } from './PlayFight';
+import { MovesPanel } from './PlayMoves';
 import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
 import { lookOf } from './play-look';
 import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
@@ -559,6 +560,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
     {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
   const deleteKind = (kind: string) => { if (game && texts) { change(removeKind(texts, game, kind)); chooseNothing(); } };
+  const moves = (kind: string, id: string) => game && texts && <MovesPanel key={kind} game={game} texts={texts} data={data} kind={kind} onChange={change} onSee={(move) => ask({ do: 'show', id, move })} />;
   const feels = (kind: string) => game && texts && momentsOf(game, kind).length > 0 && <FeelsPanel key={kind} game={game} texts={texts} kind={kind} onChange={change} onHear={(sound) => ask({ do: 'hear', sound })} onTry={() => { if (thing && kind === thing.kind) near.current = thing.id; chooseMode('play'); }} />;
   /** What is at the wheel, and how it goes: for the one you play, and for any that stands there. */
   const car = (kind: string, id?: string) => game && texts && <CarPanel game={game} kind={kind} onWho={(who: Who) => { change(setWho(texts, game, kind, who, id)); if (who === 'you' || kind === game.file.play) chooseNothing(); }}
@@ -741,11 +743,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
             : thing && texts ? <ThingCard key={thing.id} game={game} thing={thing} part={part} onPart={setPart} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)}
                 mind={game.kinds.get(thing.kind)?.mind ? { onMind: mind, onMeets: (kind, id) => change(setMeets(texts, game, kind, id)) } : null} onTry={() => { near.current = thing.id; chooseMode('play'); }}
                 health={canBeHurt(game, thing.kind) && <HeartsPanel game={game} texts={texts} kind={thing.kind} onChange={change} onYou={() => { setGamePart('you'); chooseNothing(); showPanel('inspector'); }} />} feels={feels(thing.kind)}
-                looks={looks(thing.kind, thing.id)}
+                looks={<>{looks(thing.kind, thing.id)}{moves(thing.kind, thing.id)}</>}
                 onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
              : flat && texts ? <FlatPanel game={game} drawings={drawings(game.file.play)} onPlayAs={(kind) => change(playAs(texts, game, kind))} onMoves={(to) => change(setMoves(texts, to))}
                 onCamera={(back) => change(changeFile(texts, (f) => { f.camera = { ...f.camera, back }; }, game.level))} onMusic={(music) => change(changeFile(texts, (f) => { if (music) f.music = music; else delete f.music; }, game.level))} />
-             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <><CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />{moves(game.file.play, 'you')}</>} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>

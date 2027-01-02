@@ -11,6 +11,7 @@
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
+mod alive;
 mod back;
 mod brush;
 mod build;
@@ -163,7 +164,7 @@ fn start(asked: Asked) -> Result<(), String> {
         // A computer that draws without a graphics card: the costlier light is slow there, and its driver gives up over it.
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
     });
-    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
+    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, screen::plugin));
     app.run();
     Ok(())

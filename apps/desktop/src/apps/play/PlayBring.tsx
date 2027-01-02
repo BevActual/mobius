@@ -6,19 +6,22 @@ import { WorkTiles } from '../../common/between/PickFromMobius';
 import { shownName } from '../../common/library/files-view';
 import { appOf } from '../../things';
 import { Button, Dialog } from '../../ui';
+import type { MoveName } from '../3d/scene-character';
 import type { Game } from './play-format';
 import type { Brought } from './play-model';
 
 /** What is in the games already is not offered again. */
 const model = (path: string) => appOf(path) !== 'play' && (/\.glb$/i.test(path) || (appOf(path) === 'scene' && /\.json$/i.test(path)));
 const SHOWN = 60;
+/** What someone made in 3D can do in a game: more than they do in their scene, for what the game may ask of them. */
+const BRINGS: readonly MoveName[] = ['stand', 'walk', 'run', 'jump', 'punch', 'sword', 'roll', 'push', 'talk', 'sit', 'wave', 'dance', 'fall'];
 
 /** The model of a scene as 3D gives it to a game, its people with their moves, or a file as it is. */
 async function read(path: string): Promise<{ title: string; bytes: Uint8Array }> {
   const title = path.slice(path.lastIndexOf('/') + 1).replace(/\.(json|glb)$/i, '');
   if (/\.glb$/i.test(path)) return { title, bytes: new Uint8Array(await (await workspaceFile(path)).arrayBuffer()) };
   const { sceneGlb, sceneOf } = await import('../3d/scene-give'), inside = path.slice(path.indexOf('/') + 1);
-  return { title, bytes: await sceneGlb(inside, await sceneOf(inside), title, undefined, {}) };
+  return { title, bytes: await sceneGlb(inside, await sceneOf(inside), title, undefined, { moves: BRINGS }) };
 }
 
 export function PlayBring({ game, files, onBring, onClose }: { game: Game; /** The models it has. */ files: readonly string[]; onBring: (brought: Brought, base64: string) => Promise<string | null>; onClose: () => void }) {

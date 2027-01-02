@@ -62,6 +62,11 @@ dragged to one of eight places, so that it fits a screen of any size.
 **How it feels** is what is seen and heard when something happens: sparks, a shake, time that stops for a blink, and a sound from there (`feel.rs`). Each moment has what
 is usual already, so a game feels right before anyone sets it.
 
+**Somebody from 3D moves like a body, not like a film of one.** Standing, walking and running are one flow, mixed by how fast one goes, with both feet in step while it
+changes (`model.rs`). What is done once, such as a throw, is done by the arms while the legs run on. Over that (`alive.rs`), each foot is put on the ground that is under it,
+the body leans into a turn and into a start, the head looks at who is near, and where a model has no throw, swing or flinch of its own, its arm or back does one.
+Bones are found by the names 3D, Mixamo and most engines give them. *How you move*, on the card, says which of the model's moves is for what, and shows each in the game.
+
 **Somebody who moves by themselves is a sentence.** Chosen, a shade's card says "It walks its round. When it sees you, it chases you. When it
 catches you, you lose a heart." The words with a color are pressed to make them others. On the ground round it are what it sees and where it
 walks, with handles to drag. *Try this one* starts you just out of its sight. Sentences were chosen over a diagram of states

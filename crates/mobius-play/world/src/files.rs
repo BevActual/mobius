@@ -380,6 +380,8 @@ pub enum Then { #[default] Chases, Flees, Follows, Talks, Throws, /** The others
 #[serde(rename_all = "snake_case")]
 pub enum After { #[default] GoesHome, StaysThere }
 
+/// What someone made in 3D can be seen doing, as `does` has it.
+pub const DOES: [&str; 12] = ["stand", "walk", "run", "jump", "fall", "climb", "cheer", "block", "throw", "swing", "hurt", "dash"];
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Look {
@@ -389,6 +391,10 @@ pub struct Look {
     pub model: Option<String>,
     /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.
     pub moves: BTreeMap<String, f64>,
+    /// Which of its moves is for what, where the names do not say so: `{ "walk": "Stroll_A" }`. An empty one is none.
+    pub does: BTreeMap<String, String>,
+    /// Someone with bones is not helped by the engine: feet on slopes, leaning, looking at who is near.
+    pub stiff: bool,
     /// In a flat game: it is a picture, or drawings one after the other.
     pub drawn: Option<Drawing>,
     /// In a flat game: ground that is painted square by square.
@@ -862,6 +868,7 @@ impl Pack {
         for (name, &k) in &self.names {
             let look = &self.kinds[k].look;
             let wrong = |why: &str| Err(format!("kinds/{name}.json: {why}"));
+            if let Some(word) = look.does.keys().find(|w| !DOES.contains(&w.as_str())) { return Err(format!("kinds/{name}.json: “{word}” in “does” is nothing one does; it is one of {}.", DOES.join(", "))) }
             if let Some(d) = &look.drawn {
                 if !(0.01..=500.0).contains(&d.wide) || !(0.01..=500.0).contains(&d.high) { return wrong("it is drawn from 0.01 to 500 metres wide and high.") }
                 if d.moves.is_empty() { return wrong("it is drawn, and “moves” has no picture; one that only stands there has “stand”.") }

@@ -188,7 +188,7 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await shell().getByRole('button', { name: /^Open ground/ }).click();
   await mode('Build').click();
   const files = path.join(folder(), 'Open ground files'), json = (name: string) => JSON.parse(fs.readFileSync(path.join(files, name), 'utf8')) as Record<string, unknown>;
-  const all = () => fs.readdirSync(path.join(files, 'squares')).flatMap((f) => json(`squares/${f}`).things as Thing[]), now = () => JSON.parse(fs.readFileSync(path.join(folder(), 'Open ground.json'), 'utf8')) as { hearts?: number; screen?: unknown[]; start: number[] };
+  const all = () => fs.readdirSync(path.join(files, 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => json(`squares/${f}`).things as Thing[]), now = () => JSON.parse(fs.readFileSync(path.join(folder(), 'Open ground.json'), 'utf8')) as { hearts?: number; screen?: unknown[]; start: number[] };
   const piece = async (name: string) => { await shell().getByRole('button', { name: 'Something new' }).click(); await shell().getByRole('group', { name: 'Ready to put in' }).getByRole('button', { name, exact: true }).click(); };
   const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
 
@@ -215,6 +215,16 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await shell().getByRole('menuitem', { name: /^Throw/ }).click();
   await expect.poll(() => JSON.stringify(json('kinds/explorer.json').can)).toContain('"throw":{"what":"spark"}');
   await shot('play-20-what-you-can-do.png');
+
+  // Which of the model's moves is for what, seen in the game as it is chosen.
+  await shell().getByText('How you move', { exact: true }).click();
+  await shell().getByRole('button', { name: 'Throwing: An arm thrown over' }).click();
+  await shell().getByRole('menuitemradio', { name: 'Cheer' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ does: { throw: 'cheer' } });
+  await expect(asked().filter({ hasText: '{"do":"show","id":"you","move":"cheer"}' })).toBeAttached();
+  await shell().getByRole('switch', { name: 'Comes alive' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ stiff: true });
+  await shot('play-23-how-you-move.png');
 
   // What is on the screen is put where it will be.
   await barTools(shell()).getByRole('button', { name: 'On the screen' }).click();
@@ -446,7 +456,7 @@ async function openTrail(): Promise<void> {
 
 test('one goes back to before a fall, makes the gap smaller, and plays on from there', async () => {
   await island();
-  const kinds = () => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
+  const kinds = () => fs.readdirSync(path.join(folder(), 'Lantern Island files', 'squares')).filter((f) => f.endsWith('.json')).flatMap((f) => read(`Lantern Island files/squares/${f}`).things).filter((t) => t.kind === 'middle-island');
   const was = kinds()[0]!.at;
   await expect(asked().filter({ hasText: '{"do":"remember","on":true}' })).toBeAttached();
   await barTools(shell()).getByRole('button', { name: 'Go back' }).click();
@@ -495,7 +505,7 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect.poll(() => mind().sees).toBe(9.5);
   await expect(inspector().getByRole('slider', { name: 'Sees' })).toHaveAttribute('aria-valuetext', '9.5 m');
   await game().getByRole('button', { name: 'Round' }).click();
-  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
   await part('Place');
   await expect(inspector().getByRole('slider', { name: 'Size' })).toBeVisible();
 
