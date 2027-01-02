@@ -799,7 +799,8 @@ Cut footage into a short film.
 - **From the shot before**, in **Look**, is how a shot takes over: a cut, a dissolve, a wipe, a push, a zoom through, an
   iris, a blur, a light leak, a white flash or a dip to black, each drawn on your own two shots.
 - **Title styles**, in **Titles**: Plain, Cinema, Story, Name, Poster, Outline and Glow, with a smaller second line and
-  a way to come in. Words are dark over a light picture and white over the rest. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
+  a way to come in. Words are dark over a light picture and white over the rest, with a soft
+  plate behind them where the picture would hide them. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
 - **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as

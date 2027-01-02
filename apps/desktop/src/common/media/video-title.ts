@@ -50,25 +50,31 @@ export function titleTime(shot: Shot, dt: number): { come: number; stay: number 
   return { come: Math.min(1, Math.max(0, dt / a)), stay: Math.min(1, Math.max(0, (len - dt) / b)) };
 }
 
-/** How light a picture is under a title (0 to 1) before its words are dark. */
+/** What a title stands on: how light the picture is there (0 to 1), and whether enough of it is as dark or as light as the words to hide them. */
+export interface Ground { light: number; mixed: boolean }
+export const PLAIN_GROUND: Ground = { light: 0, mixed: false };
+/** How light a picture is under a title before its words are dark. */
 const LIGHT = 0.58;
-/** How light `g`'s frame is where the shot's title goes, from 0 (black) to 1 (white). */
-export function lightUnder(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number): number {
+/** What is under a title, from how light each bit of it is (0 to 1). White words have a shadow, so they bear more light than dark ones do dark. */
+export function groundFrom(bits: readonly number[]): Ground {
+  const light = bits.reduce((n, v) => n + v, 0) / Math.max(1, bits.length), near = bits.filter((v) => (light > LIGHT ? v < 0.5 : v > 0.7)).length / Math.max(1, bits.length);
+  return { light, mixed: near > (light > LIGHT ? 0.04 : 0.15) };
+}
+/** What `g`'s frame has where the shot's title goes. */
+export function lightUnder(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number): Ground {
   const box = titleBox(shot), tall = h * box.size * 1.6, top = Math.max(0, Math.round(h * box.y - tall * 0.8));
   const left = shot.titleStyle === 'name' ? 0.05 : 0.2, { data } = g.getImageData(Math.round(w * left), top, Math.max(1, Math.round(w * (shot.titleStyle === 'name' ? 0.4 : 0.6))), Math.max(1, Math.min(h - top, Math.round(tall))));
-  let sum = 0;
-  for (let i = 0; i < data.length; i += 4) sum += 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
-  return sum / (data.length / 4) / 255;
+  return groundFrom(Array.from({ length: data.length / 4 }, (_, i) => (0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!) / 255));
 }
 
 interface Line { text: string; font: string; px: number; space: number; y: number; from: number; to: number }
 
-/** Draws the shot's title `dt` seconds in, over a frame of `w` × `h`; `alpha` is what its fades leave of it, `ground` how light the picture is under it (`titleGround`). */
-export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w: number, h: number, alpha = 1, ground = 0): void {
+/** Draws the shot's title `dt` seconds in, over a frame of `w` × `h`; `alpha` is what its fades leave of it, `ground` what the picture has under it (`titleGround`). */
+export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w: number, h: number, alpha = 1, ground = PLAIN_GROUND): void {
   if (!shot.title && !shot.titleUnder) return;
   const style = shot.titleStyle ?? '', set = SET[style], box = titleBox(shot), { come, stay } = titleTime(shot, dt);
   if (alpha * stay <= 0) return;
-  const onLight = !shot.card && ground > LIGHT, ink = shot.card ? cardInk(shot.card) : onLight ? '#111111' : '#ffffff', tint = shot.titleColor ?? (style ? TITLE_COLOURS[style] : '#ffffff');
+  const onLight = !shot.card && ground.light > LIGHT, ink = shot.card ? cardInk(shot.card) : onLight ? '#111111' : '#ffffff', tint = shot.titleColor ?? (style ? TITLE_COLOURS[style] : '#ffffff');
   const words = set.caps ? shot.title.toUpperCase() : shot.title, below = shot.titleUnder ? (set.underCaps ? shot.titleUnder.toUpperCase() : shot.titleUnder) : '';
   g.save();
   g.textBaseline = 'alphabetic';
@@ -93,11 +99,24 @@ export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w
     const top = y - px * 0.86, end = lines[lines.length - 1]!.y + (below ? small : px) * 0.22, k = out3(come * 1.8);
     const shade = g.createLinearGradient(0, 0, w * 0.6, 0);
     const under = onLight ? '255, 255, 255' : '0, 0, 0';
-    shade.addColorStop(0, `rgba(${under}, 0.42)`);
+    shade.addColorStop(0, `rgba(${under}, ${ground.mixed ? 0.8 : 0.42})`);
     shade.addColorStop(1, `rgba(${under}, 0)`);
     if (!shot.card) { g.save(); g.globalAlpha *= k; g.fillStyle = shade; g.fillRect(0, top - px * 0.7, w * 0.6, end - top + px * 1.4); g.restore(); }
     g.fillStyle = tint;
     g.fillRect(left, end - (end - top) * k, Math.max(2, h * 0.005), (end - top) * k);
+  }
+  // Over a picture with as much of the words' own shade in it, a soft plate holds them apart from it.
+  if (!shot.card && ground.mixed && style !== 'name' && style !== 'poster' && lines.length) {
+    const first = lines[0]!, last = lines[lines.length - 1]!, half = Math.max(...lines.map((l) => wide(l.text, l.font, l.px, l.space))) / 2 + first.px * 0.45;
+    const top = first.y - first.px * 1.15, end = last.y + last.px * 0.5;
+    g.save();
+    g.globalAlpha *= out3(come * 2);
+    g.fillStyle = g.shadowColor = onLight ? 'rgba(255, 255, 255, 0.82)' : 'rgba(0, 0, 0, 0.5)';
+    g.shadowBlur = first.px * 0.3;
+    g.beginPath();
+    g.roundRect(w / 2 - half, top, half * 2, end - top, first.px * 0.3);
+    g.fill();
+    g.restore();
   }
   for (const [n, line] of lines.entries()) {
     const p = Math.min(1, Math.max(0, (come - line.from) / (line.to - line.from))), e = out3(p);

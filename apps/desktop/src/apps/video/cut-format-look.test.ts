@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clipTimeAt, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, titleBox, writeCut, type Shot } from '../../common/media/cut-format';
 import { splitAt } from './video-view';
+import { groundFrom } from '../../common/media/video-title';
 import { exportSize } from '../../common/media/video-export';
 
 const shot = (o: Partial<Shot> = {}): Shot => ({ id: 's1', clip: 'a.mp4', in: 2, out: 8, title: '', ...o });
@@ -87,4 +88,15 @@ it('keeps a grade, a transition, a title\u2019s style and the cinema\u2019s bars
   const odd = parseCut(JSON.stringify({ version: 1, bars: 'yes', shots: [{ ...shot, dissolve: 0, between: 'light', titleStyle: 'comic', titleIn: 'spin', titleColor: 'red', grade: { temp: 'hot' } }] }));
   expect(odd.shots[0]).toEqual({ id: 's1', clip: 'a.mp4', in: 0, out: 4, title: 'Cape', titleUnder: 'Two oceans' });
   expect(odd.bars).toBeUndefined();
+});
+
+describe('what is under a title', () => {
+  const bits = (...parts: [number, number][]) => parts.flatMap(([n, v]) => Array.from({ length: n }, () => v));
+  it('is mixed when enough of it is the shade the words would be', () => {
+    expect(groundFrom(bits([100, 0.95]))).toMatchObject({ mixed: false });
+    expect(groundFrom(bits([92, 0.95], [8, 0.1]))).toMatchObject({ mixed: true });
+    // White words have a shadow: a few lights behind them are no trouble.
+    expect(groundFrom(bits([92, 0.2], [8, 0.9]))).toMatchObject({ mixed: false });
+    expect(groundFrom(bits([75, 0.2], [25, 0.9]))).toMatchObject({ mixed: true });
+  });
 });

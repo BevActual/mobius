@@ -535,13 +535,13 @@ test('a title card: a color and a title in place of a clip, put in after a shot,
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-title-card.png') }); }
 });
 
-/** A picture of one grey, 1600 × 900. */
-function picture(grey: number): Buffer {
+/** A picture of one grey, 1600 × 900, or with black stripes down it. */
+function picture(grey: number, striped = false): Buffer {
   const part = (kind: string, body: Buffer) => { const head = Buffer.alloc(4), crc = Buffer.alloc(4), named = Buffer.concat([Buffer.from(kind), body]); head.writeUInt32BE(body.length); crc.writeUInt32BE(zlib.crc32(named)); return Buffer.concat([head, named, crc]); };
   const size = Buffer.alloc(13);
   size.writeUInt32BE(1600, 0); size.writeUInt32BE(900, 4); size[8] = 8;
   const rows = Buffer.alloc(900 * 1601, grey);
-  for (let y = 0; y < 900; y++) rows[y * 1601] = 0;
+  for (let y = 0; y < 900; y++) { rows[y * 1601] = 0; if (striped) for (let x = 0; x < 1600; x += 200) rows.fill(0, y * 1601 + 1 + x, y * 1601 + 41 + x); }
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', size), part('IDAT', zlib.deflateSync(rows)), part('IEND', Buffer.alloc(0))]);
 }
 /** Files let go over `onto`, `at` of the way across it. */
@@ -617,9 +617,30 @@ test('a picture dropped on the timeline is a shot where it was dropped, its titl
   await expect(done.getByRole('button', { name: 'Email…' })).toBeVisible();
   await done.getByRole('button', { name: 'Use in…' }).click();
   const into = shell().getByRole('dialog', { name: 'Use “Offsite recap” in' });
+  // Never into itself.
+  await expect(into.getByRole('button', { name: 'A new note' })).toBeVisible();
+  await expect(into.getByText('Nothing it can go in yet')).toBeVisible();
   await into.getByRole('button', { name: 'A new note' }).click();
   await expect(into).toHaveCount(0, { timeout: 15_000 });
   await expect(shell().getByRole('region', { name: 'Notes' }).or(shell().locator('.note-page, .notes-page')).first()).toBeVisible();
+});
+
+test('a title over a picture with dark and light in it stands on a soft plate', async () => {
+  fs.writeFileSync(path.join(project(), 'stripes.png'), picture(242, true));
+  fs.writeFileSync(path.join(project(), 'plain.png'), picture(242));
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'stripes.png', in: 0, out: 2, title: 'After: written and kept' }, { id: 's2', clip: 'plain.png', in: 0, out: 2, title: 'Plain' }] }));
+  await start([], {}, { 'stripes.png': picture(242, true), 'plain.png': picture(242) });
+  const plated = () => shell().locator('.video-frame canvas.video-over').first().evaluate((el) => {
+    const c = el as HTMLCanvasElement, { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+    let light = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 195 && data[i]! > 240) light++;
+    return light / (data.length / 4) > 0.03;
+  });
+  await expect.poll(plated).toBe(true);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-plate.png') }); }
+  await timeline().getByRole('option', { name: /^Shot 2/ }).click();
+  await expect(shell().getByRole('img', { name: 'plain.png' })).toBeVisible();
+  await expect.poll(plated).toBe(false);
 });
 
 test('an empty film starts with a title card, a file from this computer or work kept in Mobius', async () => {
