@@ -54,11 +54,13 @@ pub struct Link {
 }
 
 impl Link {
-    /// Opens the computer's end. `key` is the computer's own secret, from the system's secret store. Must be called in a
-    /// tokio runtime.
+    /// Opens the computer's end. A phone's page is in a browser, which reaches the computer only through the relay, so no
+    /// port is opened on the network and Windows has nothing to ask about. `key` is the computer's own secret, from the
+    /// system's secret store. Must be called in a tokio runtime.
     pub async fn open(key: [u8; 32], relay: &str, phones: Phones, answer: Arc<dyn Answer>) -> Res<Link> {
         let relay: RelayUrl = relay.parse().map_err(|e| format!("That isn't a relay's address: {e}"))?;
         let endpoint = Endpoint::builder(presets::Minimal)
+            .clear_ip_transports()
             .secret_key(SecretKey::from_bytes(&key))
             .relay_mode(RelayMode::custom([relay.clone()]))
             .alpns(vec![ALPN.to_vec()])
@@ -201,4 +203,24 @@ async fn write(tx: &mut SendStream, said: Res<(Value, Vec<u8>)>) -> Res<()> {
         tx.write_all(part).await.map_err(|e| e.to_string())?;
     }
     tx.finish().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    struct Nobody;
+    impl Answer for Nobody {
+        fn answer(&self, _: &Phone, _: Value, _: Vec<u8>) -> Res<(Value, Vec<u8>)> {
+            Err("No.".into())
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn waiting_for_phones_opens_no_port_on_the_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = Link::open([7; 32], "http://127.0.0.1:1", Phones::open(dir.path().join("phones.json")).unwrap(), Arc::new(Nobody)).await.unwrap();
+        assert_eq!(link.endpoint.bound_sockets(), Vec::new());
+    }
 }
