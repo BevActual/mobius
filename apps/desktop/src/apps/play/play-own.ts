@@ -46,10 +46,13 @@ const middle = (all: readonly Thing[]): V3 => [0, 1, 2].map((i) => all.reduce((a
 export function copyAll(texts: Texts, g: Game, all: readonly Thing[], to: V3 | null): { ids: string[]; patch: Patch } {
   const kinds = all.filter((t) => g.kinds.has(t.kind)), mid = middle(kinds), low = Math.min(...kinds.map((t) => t.at[2])), flat = g.file.flat !== undefined, ids: string[] = [];
   let patch: Patch = {}, now = g;
-  for (const t of kinds) {
+  // What holds another comes before it, so that the new one hangs on the new one.
+  const own = new Map<string, string>(), deep = (t: Thing, n = 0): number => { const on = kinds.find((x) => x.id === t.held?.to); return on && n < 20 ? deep(on, n + 1) : n; };
+  for (const t of [...kinds].sort((a, b) => deep(a) - deep(b))) {
     const at: V3 = to ? [t.at[0] - mid[0] + to[0], flat ? 0 : t.at[1] - mid[1] + to[1], t.at[2] - low + to[2]] : [t.at[0] + 1.5, t.at[1], t.at[2]];
-    const { id: _, ground: _g, ...rest } = bare(t as Thing & { in?: string }), more = addThing(now, { ...rest, at });
+    const { id: _, ground: _g, ...rest } = bare(t as Thing & { in?: string }), more = addThing(now, { ...rest, ...(rest.held?.to && { held: { ...rest.held, to: own.get(rest.held.to) ?? rest.held.to } }), at });
     ids.push(more.id);
+    own.set(t.id, more.id);
     patch = { ...patch, ...more.patch };
     const next = readGame(apply(texts, patch), [], g.level);
     if ('problem' in next) break;

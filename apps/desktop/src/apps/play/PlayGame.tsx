@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Past, Shaped, Texts, V3, View } from './play-format';
 import type { Paved, RoadAt } from './play-drive';
 import type { Placed } from './play-own';
+import type { Box, Dragged } from './play-hold';
 import type { Painted } from './play-flat';
 import type { Ran } from './play-rules';
 
@@ -15,10 +16,10 @@ export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) 
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { view?: View; wide?: number; high?: number; dots?: string; here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; also?: string[]; placed?: Placed[]; menu?: AskedAt; place?: { at: V3; way: number }; you?: true; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; road?: RoadAt | null; paved?: Paved; painted?: Painted; layer?: number | null; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+type Said = { view?: View; wide?: number; high?: number; dots?: string; here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; also?: string[]; placed?: Placed[]; menu?: AskedAt; place?: { at: V3; way: number }; you?: true; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; /** How large the chosen thing is, and what of what holds it was dragged. */ box?: Box; held?: Dragged; round?: { id: string; to: V3[] }; shaped?: Shaped; road?: RoadAt | null; paved?: Paved; painted?: Painted; layer?: number | null; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
 /** Where the right button was pressed: on the screen, on what, and where in the game. */
 export interface AskedAt { at: [number, number]; id: string | null; place: V3 | null; way: number }
-export interface Hears { /** What is chosen, and what besides it. */ chosen: (id: string | null, also: readonly string[]) => void; /** Things were turned, sized or moved together. */ placed: (all: readonly Placed[]) => void; menu: (asked: AskedAt) => void; /** In a flat game: the one you play was pressed. */ you: () => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** The road whose points are shown, and what was drawn or bent of one. */ road: (at: RoadAt | null) => void; paved: (what: Paved) => void; /** Squares of a flat game's ground that were painted, and the layer that was pressed, or null for the game's own sheet. */ painted: (what: Painted) => void; layer: (n: number | null) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
+export interface Hears { /** What is chosen, and what besides it. */ chosen: (id: string | null, also: readonly string[]) => void; /** Things were turned, sized or moved together. */ placed: (all: readonly Placed[]) => void; menu: (asked: AskedAt) => void; /** In a flat game: the one you play was pressed. */ you: () => void; moved: (id: string, at: V3) => void; /** How large the chosen thing is, and what of what holds it was dragged. */ box: (box: Box) => void; held: (what: Dragged) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** The road whose points are shown, and what was drawn or bent of one. */ road: (at: RoadAt | null) => void; paved: (what: Paved) => void; /** Squares of a flat game's ground that were painted, and the layer that was pressed, or null for the game's own sheet. */ painted: (what: Painted) => void; layer: (n: number | null) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
@@ -108,6 +109,8 @@ export function usePlayGame({ name, texts, data, building, brush, paint, depths,
       if (said.place) { places.current?.(said.place); places.current = null; }
       if (said.you) h.you();
       if (said.moved) h.moved(said.moved.id, said.moved.at);
+      if (said.box) h.box(said.box);
+      if (said.held) h.held(said.held);
       if (said.sees) h.sees(said.sees.kind, said.sees.to);
       if (said.round) h.round(said.round.id, said.round.to);
       if (said.shaped) h.shaped(said.shaped);

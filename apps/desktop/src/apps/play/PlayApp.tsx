@@ -29,6 +29,8 @@ import { KindCard, ThingCard, type Part } from './PlayThing';
 import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
 import { CanPanel, FeelsPanel, HeartsPanel } from './PlayFight';
 import { MovesPanel } from './PlayMoves';
+import { HoldPanel } from './PlayHold';
+import { drag, type Box } from './play-hold';
 import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
 import { lookOf } from './play-look';
 import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
@@ -278,7 +280,7 @@ const keepSaved = (path: string, how: string | null) => { try { if (how) window.
 const FOOT = 6;
 /** The squares of the grid things can come to rest on, in metres. */
 const GRID = [0, 0.25, 0.5, 1, 2];
-const likeIt = ({ kind, at, turn, size, travels, round }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
+const likeIt = ({ kind, at, turn, size, travels, round, held }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }), ...(held && { held }) });
 
 type Mode = 'build' | 'rules' | 'play';
 const MODES = [
@@ -331,6 +333,8 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const [also, setAlso] = useState<readonly string[]>([]), [part, setPart] = useState<Part | null>(null), [gamePart, setGamePart] = useState<GamePart>('you');
   /** A kind of which none stands here, whose card is shown. */
   const [kindShown, setKindShown] = useState<string | null>(null);
+  /** How large the chosen thing is. */
+  const [box, setBox] = useState<Box | null>(null);
   const [snap, setSnap] = useState(0), [asked, setAsked] = useState<AskedAt | null>(null);
   /** What is on the screen while one plays is laid out, with the piece that is chosen. */
   const [screen, setScreenOn] = useState<{ n: number | null } | null>(null);
@@ -383,6 +387,8 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       },
       you: () => showPanel('inspector'),
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
+      box: setBox,
+      held: (what) => { const g = gameNow.current; if (g) change(drag(g, what)); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
       round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
       shaped: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(shapeGround(g, t, what)); },
@@ -742,6 +748,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
             : several ? <SeveralPanel game={game} ids={several} onOrder={(how) => change(order(game, several, how))} onCopy={() => more(chosenAll(), null)} onDelete={takeAway} />
             : thing && texts ? <ThingCard key={thing.id} game={game} thing={thing} part={part} onPart={setPart} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)}
                 mind={game.kinds.get(thing.kind)?.mind ? { onMind: mind, onMeets: (kind, id) => change(setMeets(texts, game, kind, id)) } : null} onTry={() => { near.current = thing.id; chooseMode('play'); }}
+                hold={texts && <HoldPanel key={thing.id} game={game} thing={thing} box={box} onChange={change} onWeight={(kg) => change(setWeight(texts, thing.kind, kg))} onMeets={(id) => change(setMeets(texts, game, thing.kind, id))} />}
                 health={canBeHurt(game, thing.kind) && <HeartsPanel game={game} texts={texts} kind={thing.kind} onChange={change} onYou={() => { setGamePart('you'); chooseNothing(); showPanel('inspector'); }} />} feels={feels(thing.kind)}
                 looks={<>{looks(thing.kind, thing.id)}{moves(thing.kind, thing.id)}</>}
                 onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
