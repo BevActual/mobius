@@ -256,15 +256,15 @@ export const FORM = (rule: string) => `${COMMON}${RULES[rule]}\nout vec4 o; void
 export const BLUR = `#version 300 es
 precision highp float; uniform sampler2D A; uniform vec2 way, by; uniform int first; in vec2 uv; out vec4 o;
 void main() { vec4 s = vec4(0); float t = 0.0; for (int i = -12; i <= 12; i++) { float k = float(i) / 12.0, w = exp(-k * k * 3.0); vec4 a = textureLod(A, uv + way * by.x * k, 0.0), b = textureLod(A, uv + way * by.y * k, 0.0); s.x += w * a.x; s.y += w * (first == 1 ? b.x : b.y); t += w; } o = vec4(s.xy / t, 0, 1); }`;
-const TWO = `layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; uniform sampler2D A, B, C, D;
+export const TWO = `layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; uniform sampler2D A, B, C, D;
 void done(vec3 col, float h, float rough, float metal) { o0 = vec4(clamp(col, 0.0, 1.0), 1); o1 = vec4(h, clamp(rough, 0.02, 1.0), clamp(metal, 0.0, 1.0), 1); }`;
 export const FINISH = (rule: string) => `${COMMON}${RULES[rule]}${TWO}
 void main() { vec4 f = textureLod(A, uv, 0.0); vec2 b = textureLod(B, uv, 0.0).xy; vec3 col = vec3(0.5); float rough = 0.8, metal = 0.0, h = f.x; look(uv, f, f.x - b.x, b.x - b.y, col, rough, metal, h); done(col, h, rough, metal); }`;
 /** One thing laid over what is there: C its colors, D its height and finish, B the height blurred. */
-export const LAID = (kind: string) => `${COMMON}${TWO} uniform vec4 a; uniform vec3 tint; uniform float salt;
+export const LAID = (kind: string) => `${COMMON}${TWO} uniform vec4 a; uniform vec3 tint; uniform float salt; uniform sampler2D t_much; uniform int ch_much;
 void main() {
   vec3 col = textureLod(C, uv, 0.0).rgb, d = textureLod(D, uv, 0.0).xyz; vec2 b = textureLod(B, uv, 0.0).xy, q = uv; float h = d.x, rough = d.y, metal = d.z, hollow = h - b.x, wide = b.x - b.y, ground = b.y;
-  float much = a.x, size = a.y, deep = a.z, fine = cloud(q, 0.02, 5, 0.7, salt + 5.0), spread = cloud(bend(q, size, 3, size * 0.4, salt), size, 5, 0.55, salt + 10.0), low = sat(0.5 - hollow / max(deep * 0.25, 1e-5)), lowWide = sat(0.5 - wide / max(deep, 1e-5));
+  float much = ch_much == -2 ? a.x : clamp(ch_much < 0 ? textureLod(t_much, uv, 0.0).g : textureLod(t_much, uv, 0.0)[ch_much], 0.0, 1.0), size = a.y, deep = a.z, fine = cloud(q, 0.02, 5, 0.7, salt + 5.0), spread = cloud(bend(q, size, 3, size * 0.4, salt), size, 5, 0.55, salt + 10.0), low = sat(0.5 - hollow / max(deep * 0.25, 1e-5)), lowWide = sat(0.5 - wide / max(deep, 1e-5));
   ${OVER[kind]}
   done(col, h, rough, metal);
 }`;

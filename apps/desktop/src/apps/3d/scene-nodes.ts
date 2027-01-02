@@ -1,0 +1,102 @@
+/**
+ * A made material as nodes: each makes a pattern, changes one, gives it colors or is a whole stuff of its own, and wires
+ * carry what it makes to the next, until it comes to the material at the end. A recipe of sliders (scene-made.ts) is the
+ * same thing in a row: its stuff, then what lies on it. Every pattern repeats with the square, so any of it can be tiled.
+ */
+import type { Recipe } from './scene-made';
+import { MADE_OF, OVER, OVERS, RULE, type OverKind, type Rule, type Turn } from './scene-rules';
+
+/** What a wire carries: a number at every spot, a color, or a whole material (its color, height, roughness and metal). */
+export type Carries = 'number' | 'colour' | 'material';
+export interface Port { id: string; name: string; carries: Carries }
+/** A setting; `wire`: a wire can give it instead, another number at every spot. */
+export interface Setting extends Turn { id: string; wire?: true }
+export interface NodeSpec { name: string; group: 'pattern' | 'change' | 'colour' | 'material'; ins: readonly Port[]; outs: readonly Port[]; settings: readonly Setting[]; colours: readonly { id: string; name: string; usual: string }[] }
+export interface MadeNode {
+  id: string; kind: string; x: number; y: number;
+  /** Another number, another piece of the same pattern. */
+  own: number;
+  values: number[]; colours: string[];
+  /** What comes in: the input, and the node and output it comes from. */
+  wires: Record<string, readonly [string, string]>;
+}
+export const LAST = 'material';
+export const MOST_NODES = 60;
+
+const n = (id: string, name: string): Port => ({ id, name, carries: 'number' }), c = (id: string, name: string): Port => ({ id, name, carries: 'colour' }), m = (id: string, name: string): Port => ({ id, name, carries: 'material' });
+const part = (id: string, name: string, usual = 0.5, wire = true, to = 1): Setting => ({ id, name, from: 0, to, usual, ...(wire ? { wire: true as const } : {}) });
+const long = (id: string, name: string, from: number, to: number, usual: number): Setting => ({ id, name, from, to, usual, long: true });
+const pick = (id: string, name: string, names: readonly string[]): Setting => ({ id, name, from: 0, to: names.length - 1, usual: 0, pick: names });
+const spec = (name: string, group: NodeSpec['group'], ins: Port[], outs: Port[], settings: Setting[], colours: [string, string, string][] = []): NodeSpec => ({ name, group, ins, outs, settings, colours: colours.map(([id, called, usual]) => ({ id, name: called, usual })) });
+
+const WHOLE = [m('all', 'Material'), c('colour', 'Color'), n('height', 'Height'), n('rough', 'Rough'), n('metal', 'Metal')];
+export const NODES: Record<string, NodeSpec> = {
+  clouds: spec('Clouds', 'pattern', [], [n('v', 'Value')], [long('size', 'Size', 0.005, 4, 0.3), part('detail', 'Detail', 0.6, false), part('ridges', 'Ridges', 0), long('stretch', 'Stretched', 1, 20, 1)]),
+  cells: spec('Cells', 'pattern', [], [n('edge', 'From the edge'), n('middle', 'From the middle'), n('own', 'Each its own')], [long('size', 'Size', 0.005, 2, 0.2), part('loose', 'Uneven', 0.9, false)]),
+  bricks: spec('Bricks', 'pattern', [], [n('body', 'Brick'), n('own', 'Each its own'), n('along', 'Along it')], [long('wide', 'Long', 0.02, 2, 0.225), long('tall', 'Tall', 0.01, 2, 0.075), long('joint', 'Joint', 0.001, 0.05, 0.011), part('shift', 'Shifted', 0.5, false), part('round', 'Rounded', 0.3)]),
+  stones: spec('Stones', 'pattern', [], [n('height', 'Height'), n('own', 'Each its own')], [long('size', 'Size', 0.01, 1, 0.12), part('often', 'How many', 0.6, false), part('sharp', 'Sharp')]),
+  stripes: spec('Stripes', 'pattern', [], [n('v', 'Value'), n('own', 'Each its own')], [long('wide', 'Width', 0.002, 1, 0.1), part('soft', 'Soft'), pick('way', 'Run', ['Up', 'Across', 'Slanted'])]),
+  marks: spec('Scratches', 'pattern', [], [n('v', 'Value')], [long('len', 'Length', 0.01, 1, 0.25), long('thick', 'Thick', 0.0002, 0.01, 0.001), part('often', 'How many', 0.5, false), part('spread', 'Every way', 0.4, false)]),
+  math: spec('Math', 'change', [n('a', 'A'), n('b', 'B')], [n('v', 'Value')], [pick('how', 'Do', ['Add', 'Take away', 'Times', 'Larger', 'Smaller']), part('x', 'A is', 0.5, false), part('y', 'B is', 0.5, false)]),
+  levels: spec('Levels', 'change', [n('a', 'Value')], [n('v', 'Value')], [part('dark', 'Darkest at', 0.25), part('light', 'Lightest at', 0.75)]),
+  bend: spec('Bend', 'change', [c('a', 'What'), n('by', 'By')], [c('v', 'Bent')], [long('far', 'How far', 0.0005, 0.5, 0.03)]),
+  soften: spec('Soften', 'change', [c('a', 'What')], [c('v', 'Soft')], [long('size', 'How wide', 0.001, 0.3, 0.02)]),
+  hollows: spec('Hollows and edges', 'change', [n('a', 'Height')], [n('low', 'Hollows'), n('high', 'Edges')], [long('size', 'How wide', 0.002, 0.3, 0.02), part('strong', 'Strong')]),
+  ramp: spec('Colors by value', 'colour', [n('a', 'Value')], [c('v', 'Color')], [part('first', 'First ends', 0.2, false), part('last', 'Last begins', 0.8, false)], [['0', 'First', '#3a2b29'], ['1', 'Second', '#7c4031'], ['2', 'Third', '#96604a'], ['3', 'Last', '#b98a6a']]),
+  mix: spec('Mix colors', 'colour', [c('a', 'A'), c('b', 'B')], [c('v', 'Color')], [part('much', 'How much B'), pick('how', 'Do', ['Mix', 'Times', 'Lighten'])], [['a', 'A', '#8d8477'], ['b', 'B', '#7c4031']]),
+  shift: spec('Shift color', 'colour', [c('a', 'Color')], [c('v', 'Color')], [part('light', 'Lighter'), part('strong', 'Stronger'), part('warm', 'Warmer')], [['a', 'Color', '#7c4031']]),
+  join: spec('Put together', 'material', [c('colour', 'Color'), n('height', 'Height')], [m('all', 'Material')], [long('deep', 'How high', 0.0002, 0.3, 0.012), part('rough', 'Rough', 0.8), part('metal', 'Metal', 0)], [['colour', 'Color', '#8d8477']]),
+  blend: spec('Blend two', 'material', [m('a', 'A'), m('b', 'B')], [...WHOLE], [part('much', 'How much B'), part('soft', 'Soft edge', 0.3, false), part('tall', 'The taller wins', 0.5, false)]),
+  ...Object.fromEntries(MADE_OF.map((k) => [k, { name: RULE[k].name, group: 'material', ins: [], outs: WHOLE, settings: RULE[k].turns.map((t) => ({ ...t, id: t.name })), colours: RULE[k].colours.map((name, i) => ({ id: String(i), name, usual: '#808080' })) } satisfies NodeSpec])),
+  ...Object.fromEntries(OVERS.map((k) => [k, { name: OVER[k].name, group: 'material', ins: [m('a', 'On')], outs: WHOLE, settings: [part('much', 'How much', OVER[k].much), long('size', OVER[k].size, ...OVER[k].sized), long('deep', 'Thick', ...(OVER[k].deep ?? [0.0005, 0.5, 0.02] as const))], colours: [{ id: '0', name: 'Color', usual: OVER[k].colour }] } satisfies NodeSpec])),
+  [LAST]: spec('Material', 'material', [m('all', 'Material'), c('colour', 'Color'), n('height', 'Height'), n('rough', 'Rough'), n('metal', 'Metal')], [], [long('deep', 'How high', 0.0002, 0.3, 0.012)], [['colour', 'Color', '#8d8477']]),
+};
+export const isRule = (kind: string): kind is Rule => (MADE_OF as readonly string[]).includes(kind);
+export const isOver = (kind: string): kind is OverKind => (OVERS as readonly string[]).includes(kind);
+/** All a wire can come into: its inputs, and the settings that can be driven. */
+export const insOf = (s: NodeSpec): Port[] => [...s.ins, ...s.settings.flatMap((t) => (t.wire ? [{ id: t.id, name: t.name, carries: 'number' as const }] : []))];
+/** A number can stand for a grey and a color for how light it is; a material only for a material. */
+export const fits = (from: Carries, to: Carries) => (from === 'material') === (to === 'material');
+
+export const newNode = (kind: string, id: string, x: number, y: number, own = 0): MadeNode => ({ id, kind, x, y, own, values: NODES[kind]!.settings.map((t) => t.usual), colours: NODES[kind]!.colours.map((d) => d.usual), wires: {} });
+/** The same material as nodes. */
+export function nodesOf(r: Recipe): MadeNode[] {
+  if (r.nodes) return r.nodes;
+  const row: MadeNode[] = [{ id: 'n1', kind: r.rule, x: 0, y: 0, own: 0, values: r.values, colours: r.colours, wires: {} }];
+  r.over.forEach((o, i) => row.push({ id: `n${i + 2}`, kind: o.kind, x: (i + 1) * 260, y: 0, own: 700 + i * 100, values: [o.much, o.size, o.deep], colours: [o.colour], wires: { a: [`n${i + 1}`, 'all'] } }));
+  return [...row, { ...newNode(LAST, 'end', row.length * 260, 0), wires: { all: [`n${row.length}`, 'all'] } }];
+}
+/** Whether `to` comes, by any way, from `from`: a wire back would go round for ever. */
+export function comesFrom(nodes: readonly MadeNode[], to: string, from: string): boolean {
+  const seen = new Set<string>(), look = (id: string): boolean => { if (id === from) return true; if (seen.has(id)) return false; seen.add(id); return Object.values(nodes.find((x) => x.id === id)?.wires ?? {}).some(([of]) => look(of)); };
+  return look(to);
+}
+/** Those the end needs, each after what it comes from. */
+export function inOrder(nodes: readonly MadeNode[], all = false): MadeNode[] {
+  const by = new Map(nodes.map((x) => [x.id, x])), done = new Set<string>(), out: MadeNode[] = [];
+  const go = (x: MadeNode | undefined) => { if (!x || done.has(x.id)) return; done.add(x.id); for (const [of] of Object.values(x.wires)) go(by.get(of)); out.push(x); };
+  if (all) nodes.forEach(go); else go(nodes.find((x) => x.kind === LAST));
+  return out;
+}
+
+const num = (v: unknown, usual: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1e5) / 1e5 : usual);
+/** Read from a file: only kinds, settings and wires that are known, one end, and nothing that goes round. */
+export function readNodes(v: unknown): MadeNode[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const nodes: MadeNode[] = [], raw = new Map<string, Record<string, unknown>>();
+  for (const [i, x] of v.slice(0, MOST_NODES).entries()) {
+    const o = (x ?? {}) as Record<string, unknown>, kind = typeof o.kind === 'string' && Object.hasOwn(NODES, o.kind) ? o.kind : null;
+    if (!kind || (kind === LAST && nodes.some((a) => a.kind === LAST))) continue;
+    const id = typeof o.id === 'string' && /^[\w-]{1,24}$/.test(o.id) && !raw.has(o.id) ? o.id : `n${i + 1}x`, s = NODES[kind]!;
+    const list = Array.isArray(o.values) ? o.values : [], named = o.values && !Array.isArray(o.values) ? new Map(Object.entries(o.values).map(([k, y]) => [k.toLowerCase(), y as unknown])) : null, dyes = Array.isArray(o.colours) ? o.colours : [];
+    raw.set(id, o);
+    nodes.push({ id, kind, x: Math.round(num(o.x, nodes.length * 240, -20000, 20000)), y: Math.round(num(o.y, 0, -20000, 20000)), own: Math.round(num(o.own, 0, 0, 999999)),
+      values: s.settings.map((t, k) => num(named ? named.get(t.name.toLowerCase()) ?? named.get(t.id) : list[k], t.usual, t.from, t.to)), colours: s.colours.map((d, k) => (typeof dyes[k] === 'string' && /^#[0-9a-f]{6}$/i.test(dyes[k] as string) ? (dyes[k] as string).toLowerCase() : d.usual)), wires: {} });
+  }
+  if (!nodes.some((x) => x.kind === LAST)) return undefined;
+  for (const x of nodes) for (const [to, w] of Object.entries((raw.get(x.id)!.wires ?? {}) as Record<string, unknown>)) {
+    const port = insOf(NODES[x.kind]!).find((p) => p.id === to), from = Array.isArray(w) ? nodes.find((a) => a.id === w[0]) : undefined, out = from && NODES[from.kind]!.outs.find((p) => p.id === (w as unknown[])[1]);
+    if (port && from && out && fits(out.carries, port.carries) && !comesFrom(nodes, from.id, x.id)) x.wires[to] = [from.id, out.id];
+  }
+  return nodes;
+}
