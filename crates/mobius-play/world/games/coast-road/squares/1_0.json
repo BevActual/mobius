@@ -1,0 +1,14 @@
+{"version":1,"things":[
+ {"id":"tree-34","kind":"tree","at":[84.27,20.67,1.52],"turn":[0,0,182],"size":3.02},
+ {"id":"tree-44","kind":"tree","at":[71.77,60.17,4.96],"turn":[0,0,191],"size":3.12},
+ {"id":"tree-48","kind":"tree","at":[82.7,49.84,4.9],"turn":[0,0,324],"size":2.17},
+ {"id":"tree-54","kind":"tree","at":[89.56,30.16,2.8],"turn":[0,0,217],"size":1.95},
+ {"id":"tree-58","kind":"tree","at":[93.5,16.92,1.81],"turn":[0,0,335],"size":2.34},
+ {"id":"tree-66","kind":"tree","at":[90.41,18.66,1.52],"turn":[0,0,24],"size":2.28},
+ {"id":"tree-77","kind":"tree","at":[80.69,53.24,5.13],"turn":[0,0,160],"size":1.91},
+ {"id":"lighthouse-1","kind":"lighthouse","at":[81,62,5.79],"size":1.6},
+ {"id":"cone-1","kind":"cone","at":[76.85,17.59,2.58]},
+ {"id":"cone-2","kind":"cone","at":[77.43,20.77,2.9]},
+ {"id":"cone-3","kind":"cone","at":[77.76,23.97,3.25]},
+ {"id":"cone-4","kind":"cone","at":[77.85,27.17,3.62]}
+]}

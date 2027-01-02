@@ -6,6 +6,7 @@ use crate::build::{Building, Hands, Things, line, nearest};
 use crate::creature::on_screen;
 use crate::gl;
 use crate::live::say;
+use crate::roads::{self, Chosen, Way};
 use crate::show::{Do, Kinds, Origin, Shown, placed};
 use bevy::math::DVec2;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
@@ -14,16 +15,17 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 use bevy::window::PrimaryWindow;
 use play_world::ground::{Ground, Shaping, Stroke, can};
+use play_world::road::Track;
 use play_world::{Place, Player, Playing, Shaped, Size, Thing, Vector, Was};
 use serde::Deserialize;
 use serde_json::json;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Hand { Raise, Lower, Smooth, Path, Grass, Water, Trees, Rocks }
+pub enum Hand { Raise, Lower, Smooth, Path, Grass, Water, Road, Trees, Rocks }
 impl Hand {
     fn shapes(self) -> Option<Shaping> {
-        Some(match self { Hand::Raise => Shaping::Raise, Hand::Lower => Shaping::Lower, Hand::Smooth => Shaping::Smooth, Hand::Path => Shaping::Path, Hand::Grass => Shaping::Grass, Hand::Water => Shaping::Water, Hand::Trees | Hand::Rocks => return None })
+        Some(match self { Hand::Raise => Shaping::Raise, Hand::Lower => Shaping::Lower, Hand::Smooth => Shaping::Smooth, Hand::Path => Shaping::Path, Hand::Grass => Shaping::Grass, Hand::Water => Shaping::Water, Hand::Road => Shaping::Road, Hand::Trees | Hand::Rocks => return None })
     }
 }
 
@@ -39,21 +41,31 @@ pub struct Brush {
     sized: bool,
     /// Where it lies, and which way is up there.
     at: Option<(Vector, Vector)>,
-    doing: Option<Doing>,
+    pub doing: Option<Doing>,
+    /// The ground it last worked out and what from, for whoever draws it next.
+    pub made: Option<(Shaped, Ground)>,
     puts: Vec<(Entity, Vector)>,
 }
-impl Default for Brush { fn default() -> Self { Brush { hand: None, next: None, wide: 2.0, sized: false, at: None, doing: None, puts: Vec::new() } } }
+impl Default for Brush { fn default() -> Self { Brush { hand: None, next: None, wide: 2.0, sized: false, at: None, doing: None, made: None, puts: Vec::new() } } }
 impl Brush {
     /// A stroke that was let go of as another tool was taken is still its own.
-    pub fn take(&mut self, hand: Option<Hand>) { self.next = hand; if self.doing.is_none() { self.hand = hand } }
+    pub fn take(&mut self, hand: Option<Hand>) {
+        // A road is wider than most of what else is done to ground.
+        match (self.next == Some(Hand::Road), hand == Some(Hand::Road)) { (false, true) => self.wide = crate::roads::WIDE, (true, false) if hand.is_some() => self.wide = 2.0, _ => {} }
+        self.next = hand; if self.doing.is_none() { self.hand = hand } }
+    pub fn hand(&self) -> Option<Hand> { self.hand }
+    /// The roads on a thing as they are while it is worked at.
+    pub fn tracks(&self, on: Entity) -> Option<Vec<Track>> { match &self.doing { Some(Doing::Shapes(s)) if s.on == on => s.tracks.clone(), _ => None } }
     pub fn on(&self) -> bool { self.hand.is_some() }
     /// The mouse is its own: it is over ground, or at work.
     pub fn works(&self) -> bool { self.doing.is_some() }
     pub fn over(&self) -> bool { self.at.is_some() }
 }
-enum Doing { Shapes(Box<Shapes>), Scatters { /** How far from each other they stand. */ apart: f64, spots: Vec<Vector>, last: Option<Vector>, any: u64, /** What was shaped of the ground it is over. */ known: Option<(Entity, Option<Box<Ground>>)> } }
+pub enum Doing { Shapes(Box<Shapes>), Scatters { /** How far from each other they stand. */ apart: f64, spots: Vec<Vector>, last: Option<Vector>, any: u64, /** What was shaped of the ground it is over. */ known: Option<(Entity, Option<Box<Ground>>)> } }
 /// One stroke that is being made on a thing.
-struct Shapes {
+pub struct Shapes {
+    /// The road it works at, if it is one, and all there are now.
+    pub road: Option<Way>, tracks: Option<Vec<Track>>,
     on: Entity, place: Place, size: f64, kind: usize,
     had: Vec<Stroke>, now: Stroke, was: Ground,
     /// What rests on it, and where that is on the ground and was in the game.
@@ -82,7 +94,7 @@ fn round(v: f64, to: f64) -> f64 { (v * to).round() / to }
 
 type Mouse<'w> = (Res<'w, ButtonInput<MouseButton>>, Res<'w, ButtonInput<KeyCode>>, Res<'w, AccumulatedMouseScroll>);
 #[expect(clippy::too_many_arguments, reason = "a system takes what it reads")]
-fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mouse, keys, wheel): Mouse, playing: Res<Playing>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, shaped: Query<&Shaped>, player: Query<(Entity, &Place), With<Player>>) {
+fn work(mut commands: Commands, mut brush: ResMut<Brush>, mut chosen: ResMut<Chosen>, time: Res<Time>, (mouse, keys, wheel): Mouse, playing: Res<Playing>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, shaped: Query<&Shaped>, player: Query<(Entity, &Place), With<Player>>) {
     let b = &mut *brush;
     b.puts.clear();
     if b.doing.is_none() { b.hand = b.next }
@@ -116,11 +128,20 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                     let (_, far, _) = nearest(&things, &kinds, from, down, &|x, _, _| x == e)?;
                     (far < 3.2).then(|| { let own = back * (at - place.at) / size.0; [own.x, own.y] })
                 };
-                let on = things.iter().filter(|(x, t, _, s)| *x != e && !ground(&playing, &kinds, t, s.0)).filter_map(|(x, t, p, _)| Some((x, t.id.to_string(), rests(p.at)?, p.at))).collect();
+                let mut on: Vec<_> = things.iter().filter(|(x, t, _, s)| *x != e && !ground(&playing, &kinds, t, s.0)).filter_map(|(x, t, p, _)| Some((x, t.id.to_string(), rests(p.at)?, p.at))).collect();
                 let begin = Vector::from(playing.0.game.start);
-                let start = rests(begin).map(|own| (player.iter().next().map(|p| p.0), own, begin));
+                // In a race one stands in its row, and not where the level starts.
+                let you = player.iter().next().filter(|(_, p)| p.at.distance(begin) < 0.6 || !p.at.is_finite());
+                if you.is_none() && let Some((e, p)) = player.iter().next() && let Some(own) = rests(p.at) { on.push((e, format!("{}you", play_world::race::RACER), own, p.at)) }
+                let start = rests(begin).map(|own| (you.map(|p| p.0), own, begin));
                 let was = Ground::of(kind, &had);
-                Doing::Shapes(Box::new(Shapes { on: e, place: *place, size: size.0, kind: thing.kind, had, was, rests: on, start, pointer: Vec2::INFINITY, other: true, drawn: Instant::now(), took: 0.0, now: Stroke { does, along: Vec::new(), wide: round(wide, 1000.0), by: round(by, 1000.0) } }))
+                let (road, had) = if does == Shaping::Road {
+                    let high = |p: [f64; 2]| was.roads.iter().flat_map(|t| &t.at).min_by(|a, b| (a.x - p[0]).hypot(a.y - p[1]).total_cmp(&(b.x - p[0]).hypot(b.y - p[1]))).map_or(0.0, |a| a.z);
+                    let seen = |p: [f64; 2]| crate::creature::on_screen(place.at + place.turn * (Vector::new(p[0], p[1], high(p) + 0.06) * size.0), *origin, camera);
+                    let (way, had) = roads::press(&mut chosen, &had, &thing.id, &seen, window.cursor_position().unwrap_or_default());
+                    (Some(way), had)
+                } else { (None, had) };
+                Doing::Shapes(Box::new(Shapes { road, tracks: None, on: e, place: *place, size: size.0, kind: thing.kind, had, was, rests: on, start, pointer: Vec2::INFINITY, other: true, drawn: Instant::now(), took: 0.0, now: Stroke { does, along: Vec::new(), wide: round(wide, 1000.0), by: round(by, 1000.0), ..Stroke::default() } }))
             }
         });
     }
@@ -131,7 +152,20 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
             let mut still = true;
             let pointer = window.cursor_position().unwrap_or(s.pointer);
             let went = pointer.distance(s.pointer) > 1.0;
-            if held && went && let Some((_, at, _)) = hit {
+            if s.road.is_some() {
+                let own = hit.map(|(_, at, _)| { let own = s.place.turn.inverse() * (at - s.place.at) / s.size; [round(own.x, 100.0), round(own.y, 100.0)] });
+                if held && went && let Some(own) = own {
+                    match &mut s.road {
+                        Some(Way::Draws(line)) => if line.last().is_none_or(|p| (p[0] - own[0]).hypot(p[1] - own[1]) > s.now.wide * 0.12) && line.len() < 4000 { line.push(own); s.other = true },
+                        // A press that goes nowhere moves nothing.
+                        Some(Way::Bends { n, point, went }) => if let Some(p) = s.had.get_mut(*n).and_then(|r| r.along.get_mut(*point)) && (*went || s.pointer.is_finite()) { *p = own; (*went, s.other) = (true, true) },
+                        None => {}
+                    }
+                    s.pointer = pointer;
+                }
+                if let Some(Way::Draws(line)) = &s.road && s.other { (s.now.along, s.now.round) = roads::points(line, s.now.wide) }
+            }
+            else if held && went && let Some((_, at, _)) = hit {
                 s.pointer = pointer;
                 let own = s.place.turn.inverse() * (at - s.place.at) / s.size;
                 let own = [round(own.x, 100.0), round(own.y, 100.0)];
@@ -152,10 +186,12 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
             // What was made is said once it is let go, and is drawn as it is said.
             if end { (s.now.by, s.other) = (round(s.now.by, 1000.0), true) }
             // Drawn again as often as leaves time for the rest.
-            if s.other && !s.now.along.is_empty() && (end || s.took == 0.0 || s.drawn.elapsed().as_secs_f64() > (s.took * 2.5).max(0.05)) {
+            let draws = matches!(s.road, Some(Way::Draws(_)));
+            let nothing = match &s.road { Some(Way::Draws(_)) => s.now.along.len() < 2, Some(Way::Bends { went, .. }) => !went, None => s.now.along.is_empty() };
+            if s.other && !nothing && (end || s.took == 0.0 || s.drawn.elapsed().as_secs_f64() > (s.took * 2.5).max(0.05)) {
                 let began = Instant::now();
                 let mut all = s.had.clone();
-                all.push(s.now.clone());
+                if s.road.is_none() || draws { all.push(s.now.clone()) }
                 let now = Ground::of(&playing.0.kinds[s.kind], &all);
                 let gone = |own: [f64; 2]| (now.up(own[0], own[1]) - s.was.up(own[0], own[1])) * s.size;
                 // Only what the stroke reached: the rest stays to the last thousandth where it was.
@@ -165,7 +201,7 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                     let long = (b - a).length_squared();
                     p.distance(a + (b - a) * if long > 0.0 { ((p - a).dot(b - a) / long).clamp(0.0, 1.0) } else { 0.0 }) < reach
                 });
-                let gone = |own: [f64; 2]| if near(&own) { gone(own) } else { 0.0 };
+                let gone = |own: [f64; 2]| if s.road.is_some() || near(&own) { gone(own) } else { 0.0 };
                 let moved: Vec<(&String, Vector)> = s.rests.iter().filter_map(|(e, id, own, at)| {
                     let by = gone(*own);
                     let to = *at + s.place.turn * Vector::Z * by;
@@ -174,10 +210,20 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, time: Res<Time>, (mous
                     (by.abs() > 0.004).then_some((id, to))
                 }).collect();
                 let start = s.start.and_then(|(e, own, at)| { let to = at + Vector::Z * round(gone(own), 1000.0); if let Some(e) = e { b.puts.push((e, to)) } (to != at).then_some(to) });
-                if end {
+                if end && let Some(road) = &s.road {
+                    let n = match road { Way::Bends { n, .. } => Some(*n), Way::Draws(_) => None };
+                    let stroke = n.and_then(|n| s.had.get(n)).unwrap_or(&s.now);
+                    let id = things.get(s.on).map_or_else(|_| "".into(), |t| t.1.id.clone());
+                    let cleared = roads::in_the_way((&s.was.roads, &now.roads), &s.rests, &playing, &things);
+                    say(&json!({ "paved": { "id": &*id, "n": n, "stroke": stroke, "moved": moved.iter().filter(|(id, _)| !cleared.contains(id) && !id.starts_with(play_world::race::RACER)).map(|(id, at)| json!({ "id": id, "at": [at.x, at.y, at.z] })).collect::<Vec<_>>(), "start": start.map(|at| [at.x, at.y, round(at.z, 1000.0)]), "cleared": cleared } }));
+                    if n.is_none() { (chosen.road, chosen.point) = (Some((id, s.had.len())), None) }
+                } else if end {
                     say(&json!({ "shaped": { "id": things.get(s.on).map_or("", |t| &t.1.id), "stroke": &s.now, "moved": moved.iter().map(|(id, at)| json!({ "id": id, "at": [at.x, at.y, at.z] })).collect::<Vec<_>>(), "start": start.map(|at| [at.x, at.y, round(at.z, 1000.0)]) } }));
                 }
-                commands.entity(s.on).insert(Shaped(all.into())).remove::<Shown>().despawn_related::<Children>();
+                s.tracks = Some(now.roads.clone());
+                let all = Shaped(all.into());
+                b.made = Some((all.clone(), now));
+                commands.entity(s.on).insert(all).remove::<Shown>().despawn_related::<Children>();
                 // Making what is drawn of it comes after this, and takes about as long again and more.
                 (s.other, s.drawn, s.took) = (false, began, began.elapsed().as_secs_f64() * 4.0 + 1e-6);
             }
@@ -225,7 +271,9 @@ const WIDE: f32 = 10.0;
 type Lies<'w, 's, T> = Query<'w, 's, (Entity, &'static mut Node), T>;
 #[expect(clippy::too_many_arguments, reason = "a system takes what it reads")]
 fn show(mut commands: Commands, brush: Res<Brush>, origin: Res<Origin>, kept: Res<crate::creature::Kept>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, mut lines: Gizmos, mut dots: Lies<(With<Dot>, Without<Hint>)>, mut hints: Lies<(With<Hint>, Without<Dot>)>) {
-    let at = brush.at.zip(cameras.single().ok());
+    // One of a road's points is taken hold of as it is, not with a brush.
+    let bends = matches!(&brush.doing, Some(Doing::Shapes(s)) if matches!(s.road, Some(crate::roads::Way::Bends { .. })));
+    let at = brush.at.filter(|_| !bends).zip(cameras.single().ok());
     let Some(((at, up), camera)) = at else { for (e, _) in dots.iter().chain(&hints) { commands.entity(e).despawn() } return };
     let small = |v: Vector| gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32));
     let lie = |at: Vector, up: Vector| Isometry3d::new(small(at + up * 0.05 - origin.0), Quat::from_rotation_arc(Vec3::Z, small(up).normalize_or(Vec3::Y)));

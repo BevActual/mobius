@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Past, Shaped, Texts, V3, View } from './play-format';
+import type { Paved, RoadAt } from './play-drive';
 import type { Ran } from './play-rules';
 
 /** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
@@ -12,8 +13,8 @@ export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) 
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { view?: View; wide?: number; high?: number; dots?: string; here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
-export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
+type Said = { view?: View; wide?: number; high?: number; dots?: string; here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; road?: RoadAt | null; paved?: Paved; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** The road whose points are shown, and what was drawn or bent of one. */ road: (at: RoadAt | null) => void; paved: (what: Paved) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
@@ -99,6 +100,8 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
       if (said.sees) h.sees(said.sees.kind, said.sees.to);
       if (said.round) h.round(said.round.id, said.round.to);
       if (said.shaped) h.shaped(said.shaped);
+      if (said.road !== undefined) h.road(said.road);
+      if (said.paved) h.paved(said.paved);
       if (said.scattered) h.scattered(said.scattered.what, said.scattered.at);
       if (said.level) h.level(said.level);
       if (said.saved) h.saved(said.saved);

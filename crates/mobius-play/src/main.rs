@@ -16,11 +16,13 @@ mod brush;
 mod build;
 mod camera;
 mod creature;
+mod drive;
 mod input;
 mod live;
 mod look;
 mod measure;
 mod model;
+mod roads;
 mod show;
 mod sky;
 mod sound;
@@ -148,7 +150,7 @@ fn start(asked: Asked) -> Result<(), String> {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / asked.fps)));
     } else {
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
-        app.add_plugins(sound::plugin);
+        app.add_plugins((sound::plugin, drive::sounds));
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
@@ -156,7 +158,7 @@ fn start(asked: Asked) -> Result<(), String> {
         // A computer that draws without a graphics card: the costlier light is slow there, and its driver gives up over it.
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
     });
-    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin));
+    app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.run();
     Ok(())
 }

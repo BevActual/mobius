@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "name": "Coast Road",
+ "play": "car-red",
+ "start": [
+  -6,
+  1,
+  4.54
+ ],
+ "facing": -7,
+ "camera": {
+  "view": "behind",
+  "back": 7,
+  "down": 16,
+  "wide": 56
+ },
+ "sky": {
+  "top": "#3f86c9",
+  "middle": "#9cc9e6",
+  "horizon": "#ffe9c9",
+  "below": "#7fb0c4",
+  "strength": 1,
+  "clear": 520,
+  "sun": {
+   "from": 235,
+   "height": 34,
+   "colour": "#fff0d2",
+   "strength": 1
+  }
+ }
+}

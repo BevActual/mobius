@@ -14,13 +14,16 @@ import type { NotesState } from '../../common/library/useNotes';
 import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, type Game, type Patch, type Texts, type Thing, type Do, type Rule } from './play-format';
 import { usePlayGame } from './PlayGame';
+import { canDrive, paveRoad, playAs, readyCar, roadOf, setDrive, setWeight, setWho, type Drive, type RoadAt, type Who } from './play-drive';
 import { PlayBack } from './PlayBack';
 import { PlayBring } from './PlayBring';
 import { pictureFor, pictureHere } from './play-picture';
+import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
 import { GamePanel, InThisGame, MindPanel, RulesPanel, Surfaces, ThingPanel, colourOf } from './PlayPanels';
 import islandPicture from '../../assets/play-lantern-island.jpg';
+import coastPicture from '../../assets/play-coast-road.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
 import type { Brought } from './play-model';
@@ -50,6 +53,7 @@ type ViewProps = {
 const STARTS = [
   { id: 'lantern-island', name: 'Lantern Island', line: 'Run and jump, and light every lantern', picture: islandPicture },
   { id: 'lantern-trail', name: 'Lantern Trail', line: 'Three levels, and shades that chase you', picture: trailPicture },
+  { id: 'coast-road', name: 'Coast Road', line: 'Three laps by the sea, against two others', picture: coastPicture },
   { id: 'open-ground', name: 'Open ground', line: 'One island, ready to build on', picture: openPicture },
 ] as const;
 
@@ -269,12 +273,13 @@ const ICONS = {
 };
 
 /** What the brush does to the ground, in the order of the foot. */
-type Shaping = 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'trees' | 'rocks' | 'water';
+type Shaping = 'raise' | 'lower' | 'smooth' | 'path' | 'road' | 'grass' | 'trees' | 'rocks' | 'water';
 const SHAPING: readonly { id: Shaping; label: string; title: string; icon: ReactNode }[] = [
   { id: 'raise', label: 'Raise', title: 'Raise: drag over the ground, or hold still to go higher', icon: barIcon('M3 14.500c4 0 4.500-8.500 7-8.500s3 8.500 7 8.500') },
   { id: 'lower', label: 'Lower', title: 'Lower: drag over the ground, or hold still to go deeper', icon: barIcon('M3 5.500c4 0 4.500 8.500 7 8.500s3-8.500 7-8.500') },
   { id: 'smooth', label: 'Smooth', title: 'Smooth: softens hills and hollows', icon: barIcon('M3.500 11c2.200-3 4.300-3 6.500-1s4.300 2 6.500-1') },
   { id: 'path', label: 'Path', title: 'Path: trodden earth, with no grass on it', icon: barIcon('M11.500 3.500c-2 2-1 3.500.300 5.200 1.700 2.300-.800 4.800-3.300 7.800') },
+  { id: 'road', label: 'Road', title: 'Road: drag to draw one, and drag its points to bend it', icon: barIcon('M7.500 3.500 4.500 16.500M12.500 3.500l3 13M10 4v2.500M10 9v2.500M10 14v2.500') },
   { id: 'grass', label: 'Grass', title: 'Grass: grows where you drag, and over paths', icon: barIcon('M10 15.500v-9M6.500 15.500c0-3-.800-5-2.500-7M13.500 15.500c0-3 .800-5 2.500-7') },
   { id: 'trees', label: 'Trees', title: 'Trees: this game’s own, scattered where you drag', icon: barIcon('M10 3 5.500 12h9zM10 12v5') },
   { id: 'rocks', label: 'Rocks', title: 'Rocks: this game’s own, scattered where you drag', icon: barIcon('M3.500 15.500 5 9.500l4.500-4 4.500 2 2.500 8z') },
@@ -308,6 +313,8 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
   const [more, setMore] = useState(false);
   /** What the brush does to the ground, while it is being shaped. */
   const [shaping, setShaping] = useState<Shaping | null>(null);
+  /** The road whose points are shown, while roads are drawn. */
+  const [road, setRoad] = useState<RoadAt | null>(null);
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   /** How much of the game lies under the bar. */
@@ -333,6 +340,8 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
       round: (id, to) => { const g = gameNow.current; if (g) change(changeThing(g, id, { round: to.map(tidy) })); },
       shaped: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(shapeGround(g, t, what)); },
+      road: setRoad,
+      paved: (what) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(paveRoad(g, t, what)); },
       scattered: (what, at) => { const g = gameNow.current; if (g) change(scatter(g, scattered(g, what), at)); },
       level: (id) => { levelShown.current?.(id); setLevel(id); },
       saved: (how) => { if (modeNow.current === 'play') keepSaved(path, how); },
@@ -443,6 +452,10 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     } catch (e) { setNote(e instanceof Error ? e.message : 'That picture could not be read.'); }
   };
   const surfaces = game && texts && thing && <Surfaces game={game} kind={thing.kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(thing.kind, part, from)} onPaper={(part, to) => change(paper(texts, thing.kind, part, to))} />;
+  /** What is at the wheel, and how it goes: for the one you play, and for any that stands there. */
+  const car = (kind: string, id?: string) => game && texts && <CarPanel game={game} kind={kind} onWho={(who: Who) => { change(setWho(texts, game, kind, who, id)); if (who === 'you' || kind === game.file.play) chooseNothing(); }}
+    onDrive={(to: Partial<Drive>) => change(setDrive(texts, kind, to))} onWeight={(kg) => change(setWeight(texts, kind, kg))} />;
+  const laidRoad = game && shaping === 'road' ? roadOf(game, road) : null;
   const takeAway = () => { if (game && thing) { change(removeThing(game, thing.id)); chooseNothing(); } };
   // The engine marks what is chosen once it has the thing, which for a new one is after the change.
   useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -471,6 +484,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
       if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
       else if (e.key === 'Backspace' && mode === 'play' && !e.repeat) does(goBack);
       else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (shaping) setShaping(null); else if (opened && mode === 'rules') setRule(null); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && shaping === 'road') does(() => ask({ do: 'less_road' }));
       else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
     };
     window.addEventListener('keydown', onKey);
@@ -496,7 +510,10 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
 
   // ---- What is drawn ----
   // What there is to add, at the foot while building: what the game is about first, then the world, the rest under More.
-  const all = game ? [...listed(game).who, ...listed(game).find, ...listed(game).world] : [];
+  const there = game ? listed(game) : null;
+  // Cars can be added before any stands in it: those one only races against do not.
+  const cars = game && there ? [...game.kinds.keys()].filter((k) => game.kinds.get(k)?.drive && k !== game.file.play && ![...there.who, ...there.find, ...there.world].includes(k)) : [];
+  const all = there ? [...there.who, ...cars, ...there.find, ...there.world] : [];
   const dot = (kind: string) => <span className="play-dot" style={{ background: (game && colourOf(game, kind)) ?? undefined }} />;
   const foot: BarTool[] = game ? [
     ...(onAsk ? [{ label: 'New…', name: 'Something new', title: 'Something new: say what, and Mobius makes it', icon: BAR_ICONS.add, run: () => setAsking(true) }] : []),
@@ -515,7 +532,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     { label: 'Fill the screen', title: 'Fill the screen', icon: ICONS.fill, run: fill },
     ...(onAsk ? [{ label: 'Change it', title: 'Change it: say what should be different, and go on playing', icon: BAR_ICONS.write, run: () => setAsking(true) }] : []),
   ]] : mode === 'build' && game ? [[{ label: 'Levels', title: 'Levels: all of them, and how one gets from one to the next', icon: ICONS.levels, pressed: map, run: () => (map ? setMap(false) : openMap()) },
-    { label: 'Ground', title: 'Ground: shape it with a brush, and put paths, grass, trees, rocks and water on it', icon: ICONS.ground, pressed: !!shaping, run: shape }]] : [];
+    { label: 'Ground', title: 'Ground: shape it with a brush, and put paths, roads, grass, trees, rocks and water on it', icon: ICONS.ground, pressed: !!shaping, run: shape }]] : [];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Change it with Mobius…', run: () => setAsking(true) }] : []),
     ...(mode === 'build' ? [{ label: 'How it plays and is lit', run: () => { chooseNothing(); showPanel('inspector'); } }] : []),
@@ -541,7 +558,7 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
     ...(game?.rules.some(wins) ? [{ label: 'Can it be won? Let Mobius play it', run: () => { setNote('Mobius is playing it…'); void tryIt().then(setNote); } }] : []),
   ];
   const sky = game?.file.sky;
-  const beside = mode === 'rules' ? (chosen && game ? nameOf(game, chosen.kind) : 'What happens when') : thing && game ? nameOf(game, thing.kind) : null;
+  const beside = laidRoad ? 'Road' : mode === 'rules' ? (chosen && game ? nameOf(game, chosen.kind) : 'What happens when') : thing && game ? nameOf(game, thing.kind) : null;
   // Said once it has not been put right in a moment: a change of several files comes one by one.
   const refused = !busy && (wrong ?? play.refused);
   return (
@@ -573,12 +590,13 @@ function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: View
         {game && mode !== 'play' && !map && !opened && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={beside}
           onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>
           {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={withRules} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} onOpen={setRule} />
+            : laidRoad && road ? <RoadPanel key={`${road.id} ${road.n}`} game={game} at={road} road={laidRoad} onChange={change} onCar={() => { if (texts) change(readyCar(texts, game)); }} />
             : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
                 onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
                 <ThingPanel game={game} thing={thing} surfaces={surfaces} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
               </MindPanel>
-            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} surfaces={surfaces} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
-            : <GamePanel game={game} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} surfaces={surfaces} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
+             : <GamePanel game={game} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>

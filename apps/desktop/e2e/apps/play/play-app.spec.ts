@@ -12,7 +12,7 @@ import { callsTool, says, startModel, type ModelFixture, type ModelReply } from 
  */
 const STAND_IN = `<!doctype html><meta charset="utf-8"><title>Play</title><!--game-->
 <style>body { margin: 0; height: 100vh; background: #46559a } </style>
-<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button>
+<canvas tabindex="0"></canvas><ol></ol><button id="move">Move</button><button id="pick">Pick</button><button id="sees">Sees</button><button id="round">Round</button><button id="road">Draw road</button>
 <script type="module" src="play.js"></script>`;
 const STAND_IN_JS = `
 const tell = (what) => parent.postMessage(what, '*');
@@ -42,6 +42,8 @@ document.querySelector('#move').onclick = () => tell({ moved: { id: 'lantern-2',
 document.querySelector('#pick').onclick = () => tell({ chosen: 'lantern-1' });
 document.querySelector('#sees').onclick = () => tell({ sees: { kind: 'shade', to: 9.5 } });
 document.querySelector('#round').onclick = () => tell({ round: { id: 'shade-1', to: [[1, 2, 0], [3.00049, 0, 0]] } });
+const LINE = { do: 'road', along: [[0, 0], [20, 0], [20, 20]], wide: 8, by: 0.5, round: true };
+document.querySelector('#road').onclick = () => { tell({ paved: { id: 'start-island-1', n: null, stroke: LINE, moved: [{ id: 'lantern-1', at: [1, 2, 3] }], start: null, cleared: ['tree-1'] } }); tell({ road: { id: 'start-island-1', n: 0 } }); };
 addEventListener('pointerdown', () => tell({ pressed: true }), true);
 addEventListener('keydown', (e) => { document.body.dataset.keys = (document.body.dataset.keys ?? '') + e.key; if (e.key === 'Escape' || e.key === 'Backspace') tell({ key: { key: e.key, code: e.key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false } }); });
 tell({ here: true });`;
@@ -449,7 +451,7 @@ test('the ground is shaped with a brush, and trees are scattered over it', async
   const ground = barTools(shell()).getByRole('button', { name: 'Ground' });
   await ground.click();
   const brushes = shell().getByRole('toolbar', { name: 'Shape the ground' });
-  await expect(brushes.getByRole('button')).toHaveText(['Raise', 'Lower', 'Smooth', 'Path', 'Grass', 'Trees', 'Rocks', 'Water']);
+  await expect(brushes.getByRole('button')).toHaveText(['Raise', 'Lower', 'Smooth', 'Path', 'Road', 'Grass', 'Trees', 'Rocks', 'Water']);
   await expect(brushes.getByRole('button', { name: 'Path' })).toHaveAttribute('aria-pressed', 'true');
   await expect(asked().last()).toHaveText('{"do":"brush","with":"path"}');
   const stroke = { do: 'path', along: [[0, 0], [1, 0.5]], wide: 1.4, by: 0.5 }, id = 'start-island-1';
@@ -467,6 +469,53 @@ test('the ground is shaped with a brush, and trees are scattered over it', async
   await expect(brushes).toHaveCount(0);
   await expect(asked().last()).toHaveText('{"do":"brush","with":null}');
   await expect(ground).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a road is drawn and made a race, and a car is driven along it', async () => {
+  await island();
+  expect(thing('tree-1')).toBeTruthy();
+  await mode('Build').click();
+  await barTools(shell()).getByRole('button', { name: 'Ground' }).click();
+  await shell().getByRole('toolbar', { name: 'Shape the ground' }).getByRole('button', { name: 'Road' }).click();
+  await expect(asked().last()).toHaveText('{"do":"brush","with":"road"}');
+  await game().getByRole('button', { name: 'Draw road' }).click();
+  const road = () => (thing('start-island-1') as Thing & { ground?: { do: string; of?: string; race?: { laps: number; others: string[] } }[] })?.ground?.[0];
+  await expect.poll(() => road()?.do).toBe('road');
+  await expect.poll(() => thing('lantern-1')?.at).toEqual([1, 2, 3]);
+  expect(thing('tree-1')).toBeUndefined();
+
+  // Its card: what it is made of, and the race along it, which needs a car.
+  await inspector().getByRole('radio', { name: 'Gravel' }).click();
+  await expect.poll(() => road()?.of).toBe('gravel');
+  await inspector().getByRole('button', { name: /^The race along it/ }).click();
+  await shell().getByRole('menuitemradio', { name: 'A race' }).click();
+  await expect.poll(() => road()?.race?.laps).toBe(3);
+  await expect(inspector()).toContainText('It begins once you drive a car.');
+  await inspector().getByRole('button', { name: 'Drive a car' }).click();
+  await expect.poll(() => (read('Lantern Island.json') as unknown as { play: string }).play).toBe('car');
+  await inspector().getByRole('button', { name: /^Laps/ }).click();
+  await shell().getByRole('menuitemradio', { name: '5 laps' }).click();
+  await expect.poll(() => road()?.race?.laps).toBe(5);
+  await inspector().getByRole('button', { name: /^Against/ }).click();
+  await shell().getByRole('menuitemradio', { name: '2 others' }).click();
+  await expect.poll(() => road()?.race?.others).toEqual(['car', 'car']);
+  await shot('play-30-road.png');
+  await shell().keyboard.press('Delete');
+  await expect(asked().last()).toHaveText('{"do":"less_road"}');
+
+  // The car's own card, once the brush is put away: how it goes, and getting out of it.
+  await barTools(shell()).getByRole('button', { name: 'Ground' }).click();
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await expect(inspector()).toContainText('You drive it. It is quick, it grips well and it slides a little in a sharp bend.');
+  await shot('play-31-car.png');
+  await inspector().getByRole('button', { name: /^It grips/ }).click();
+  await shell().getByRole('menuitemradio', { name: 'Badly' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island files', 'kinds', 'car.json'), 'utf8')).toContain('"grip": 0.7');
+  await inspector().getByRole('button', { name: /^Who drives it/ }).click();
+  await shell().getByRole('menuitemradio', { name: 'You can get in and out' }).click();
+  await expect.poll(() => thing('car-1')?.kind).toBe('car');
+  await expect.poll(() => (read('Lantern Island.json') as unknown as { play: string }).play).toBe('explorer');
 });
 
 test('levels are a map with how each went, and one is added, named, joined another way and taken out', async () => {

@@ -1,6 +1,7 @@
 //! The one you play: a person that runs and jumps. Its feet are its place. It is moved, not pushed: the keys say where it
 //! goes, and Rapier's character controller keeps it out of walls, up steps and on slopes.
 use crate::DT;
+use crate::drive::{self, Car};
 use crate::files::Pack;
 use crate::physics::{Physics, Pose, Rotation, Solid, Travelling, Vector};
 use crate::rules::{Happened, What};
@@ -27,7 +28,7 @@ const KG: f64 = 40.0;
 
 /// What is held down now. `go` is along the ground, at most 1 long; the camera's way is already worked in.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct Keys { pub go: [f64; 2], pub jump: bool }
+pub struct Keys { pub go: [f64; 2], pub jump: bool, /** The same as they are held, to the right and ahead: how something on wheels is driven. */ pub drive: [f64; 2], /** Nobody holds them, and what has wheels finds its own way. */ pub itself: bool, /** To get in or out. */ pub enter: bool }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Moving { #[default] Stands, Runs, Rises, Drops }
@@ -45,7 +46,7 @@ pub struct Player {
     held: bool,
     /// Where it last stood on firm ground, and for how long it has.
     pub firm: Place,
-    stood: f64,
+    pub(crate) stood: f64,
     /// Where it goes back to: the level's start, or the last place kept.
     pub start: Place,
     /// Seconds in which nothing hurts, after something did.
@@ -66,10 +67,20 @@ const UP: f64 = 4.2;
 pub fn enter(world: &mut World, pack: &Pack) {
     let facing = pack.game.facing.to_radians();
     let place = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(facing) };
+    let player = Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false };
+    make(world, pack, None, place, player);
+}
+/// The one you play is there: in the car one got into, or as what the game says one plays.
+pub(crate) fn make(world: &mut World, pack: &Pack, car: Option<(usize, f64)>, place: Place, player: Player) {
+    if let Some((kind, size)) = car.or_else(|| Some((pack.kind(&pack.game.play).filter(|k| pack.kinds[*k].drive.is_some())?, 1.0))) {
+        let e = drive::enter(world, pack, kind, size, place);
+        world.entity_mut(e).insert(player);
+        return;
+    }
     let mut physics = world.resource_mut::<Physics>();
     let handle = physics.0.insert_body(RigidBodyBuilder::kinematic_position_based().pose(Pose::from_parts(place.at, Rotation::IDENTITY)));
     physics.0.insert_collider(ColliderBuilder::capsule_from_endpoints(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE).friction(0.0).user_data(u128::MAX), Some(handle));
-    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false }));
+    world.spawn((place, Was(place), Solid(handle), player));
 }
 
 /// The shape it has, `grown` by some metres all round, from its feet.
@@ -93,7 +104,7 @@ pub fn turn_to(from: f64, to: f64, part: f64) -> f64 {
     from + ((to - from + PI).rem_euclid(TAU) - PI) * part
 }
 
-pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Playing>, mut happened: ResMut<Happened>, mut physics: ResMut<Physics>, mut who: Query<(&mut Player, &mut Place, &Solid)>, travelling: Query<&Travelling>) {
+pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Playing>, mut happened: ResMut<Happened>, mut physics: ResMut<Physics>, mut who: Query<(&mut Player, &mut Place, &Solid), Without<Car>>, travelling: Query<&Travelling>) {
     let moves = playing.0.game.moves;
     for (mut p, mut place, solid) in &mut who {
         let keys = if *state == State::Going { *keys } else { Keys::default() };
@@ -191,15 +202,22 @@ pub fn launch(world: &mut World, high: f64) {
 
 /// Puts it somewhere else, standing still.
 pub fn put(world: &mut World, to: impl Fn(&Player) -> Place) {
-    let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid)>();
-    let mut bodies = Vec::new();
-    for (mut p, mut place, mut was, solid) in who.iter_mut(world) {
+    let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid, Option<&mut Car>)>();
+    let (mut bodies, mut cars) = (Vec::new(), Vec::new());
+    for (mut p, mut place, mut was, solid, car) in who.iter_mut(world) {
         let to = to(&p);
+        if let Some(mut car) = car {
+            let to = Place { at: to.at + Vector::Z * 0.1, ..to };
+            (*place, was.0, p.speed, car.steer, car.speed) = (to, to, Vector::ZERO, 0.0, 0.0);
+            cars.push((solid.0, to));
+            continue;
+        }
         (*place, was.0) = (to, to);
         p.speed = Vector::ZERO;
         p.grounded = false;
         bodies.push((solid.0, to.at));
     }
+    for (body, to) in cars { drive::set(&mut world.resource_mut::<Physics>(), body, to) }
     for (body, at) in bodies {
         if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(at, Rotation::IDENTITY), true) }
     }

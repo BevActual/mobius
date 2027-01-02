@@ -4,20 +4,21 @@
  * the few files it touches, so what else is in them stays as it was written, and undo puts just those back.
  */
 import { withSteps } from '@mobius/shared';
+import type { Drive, Race } from './play-drive';
 export type Texts = Readonly<Record<string, string>>;
 /** Files changed: their new text, or null for one taken away. */
 export type Patch = Record<string, string | null>;
 export type V3 = [number, number, number];
 
 /** One stroke of a brush on the ground (the engine's `Stroke`, ground.rs), in the metres of the thing it is on. */
-export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water'; along: [number, number][]; wide?: number; by?: number }
+export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water' | 'road'; along: [number, number][]; wide?: number; by?: number; /** Of a road: whether it ends where it begins, what it is made of, and the race along it. */ round?: boolean; of?: 'asphalt' | 'dirt' | 'gravel'; race?: Race }
 /** What the brush did: the stroke, and where what rests on that ground and the start of the level are now. */
 export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V3 }[]; start: V3 | null }
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
-export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { lit: string } | { hearts_left: number } | { chance: number };
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; kg?: number }; /** It goes on wheels. */ drive?: Drive }
+export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
@@ -80,7 +81,7 @@ export function written(value: unknown, deep = 0): string {
 }
 /** A list of things or rules: a line each, so two people's changes to different ones stand side by side. */
 const lines = (name: string, all: readonly unknown[]) => `{"version":1,"${name}":[${all.length ? `\n ${all.map((x) => JSON.stringify(x)).join(',\n ')}\n` : ''}]}\n`;
-const bare = ({ in: _, ...t }: Thing & { in?: string }): Thing => t;
+export const bare = ({ in: _, ...t }: Thing & { in?: string }): Thing => t;
 
 const SQUARE = 64;
 /** The file a thing is in: that of the square it stands in. */
@@ -89,7 +90,7 @@ const near = (n: number) => Math.round(n * 1000) / 1000 + 0;
 export const tidy = (at: readonly number[]): V3 => [near(at[0] ?? 0), near(at[1] ?? 0), near(at[2] ?? 0)];
 
 /** Every thing's place in the files after `all` is what there is: only the squares that differ. */
-function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
+export function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
   const now = new Map<string, Thing[]>();
   // A thing that did not move stays in the file it is in, even one written in another square's.
   for (const t of all) { const to = keep.get(t.id) ?? squareOf(g, t.at); now.set(to, [...(now.get(to) ?? []), t]); }
@@ -106,7 +107,7 @@ export function changeThing(g: Game, id: string, to: Partial<Omit<Thing, 'id' | 
   const keep = new Map(g.things.filter((t) => t.id !== id || !to.at).map((t) => [t.id, t.in]));
   return squares(g, g.things.map((t) => { if (t.id !== id) return bare(t); const next = { ...bare(t), ...to }; for (const k of ['turn', 'size', 'travels', 'round'] as const) if (next[k] === undefined) delete next[k]; return next; }), keep);
 }
-const inPlace = (g: Game) => new Map(g.things.map((t) => [t.id, t.in]));
+export const inPlace = (g: Game) => new Map(g.things.map((t) => [t.id, t.in]));
 export const removeThing = (g: Game, id: string): Patch => squares(g, g.things.filter((t) => t.id !== id).map(bare), inPlace(g));
 /** One more of a kind; answers the file change and the name it was given. */
 export function addThing(g: Game, thing: Omit<Thing, 'id'>): { id: string; patch: Patch } {
@@ -181,6 +182,7 @@ const those = (g: Game, kind: string) => (howMany(g, kind) === 1 ? `the ${lower(
 
 /** Whether one of this kind comes after you once it sees you. */
 export const comesAfter = (g: Game, kind: string): boolean => ['chases', 'calls'].includes(g.kinds.get(kind)?.mind ? g.kinds.get(kind)!.mind!.then ?? 'chases' : '');
+const ORDER: Readonly<Record<number, string>> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth' };
 /** A rule's first words: when, and what must be so as well. */
 export const ruleWords = (g: Game, r: Rule): string => `${whenWords(g, r.when)}${r.if ? `, once ${ifWords(g, r.if)}` : ''}`;
 export function whenWords(g: Game, when: When): string {
@@ -194,6 +196,7 @@ export function whenWords(g: Game, when: When): string {
   if ('counted' in when) return `When ${when.counted.what} gets to ${when.counted.reaches}`;
   if ('all_lit' in when) { const n = howMany(g, when.all_lit); return n === 1 ? `When the ${lower(nameOf(g, when.all_lit))} is lit` : `When all ${n} ${lower(several(nameOf(g, when.all_lit)))} are lit`; }
   if ('every' in when) return when.every === 1 ? 'Every second' : `Every ${when.every} seconds`;
+  if ('finishes' in when) return `When you come ${when.finishes === 1 ? 'first' : `${ORDER[when.finishes] ?? `${when.finishes}th`} or better`} in the race`;
   if ('falls_below' in when) return `When ${you} falls off`;
   return `When ${ifWords(g, when)}`;
 }
@@ -203,6 +206,7 @@ export function ifWords(g: Game, when: When): string {
   if ('lit' in when) return `${when.lit === 'it' ? 'it' : those(g, when.lit)} ${when.lit === 'it' || howMany(g, when.lit) === 1 ? 'is' : 'are'} lit`;
   if ('hearts_left' in when) return `you have ${when.hearts_left} ${when.hearts_left === 1 ? 'heart' : 'hearts'} left${when.hearts_left > 1 ? ' or fewer' : ''}`;
   if ('chance' in when) return `a ${Math.round(when.chance * 100)}% chance comes up`;
+  if ('finishes' in when) return `you came ${when.finishes === 1 ? 'first' : `${ORDER[when.finishes] ?? `${when.finishes}th`} or better`}`;
   return whenWords(g, when).replace(/^When /, '');
 }
 export function doWords(g: Game, does: Do): string {

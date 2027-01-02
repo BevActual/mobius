@@ -79,7 +79,7 @@ A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do t
 
 - **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
   `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
-  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
+  `every` so many seconds; `finishes` a race in this place or better (1 is first). `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
   `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
 - **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
   `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
@@ -144,7 +144,7 @@ and water. It is a list of strokes of a round brush, done in order:
   {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
 ```
 
-`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
+`do` is `raise`, `lower`, `smooth`, `path`, `grass`, `water` or `road` (below). `along` is where it goes, in metres from the thing's own
 place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
 metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
 `wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
@@ -153,6 +153,29 @@ away, `grass` sows it and covers a path.
 Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
 game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
 end of the list; never take out strokes you did not write unless you are asked to.
+
+## Cars, roads and races
+
+A kind with `drive` goes on wheels: `{"version":1,"name":"Van","look":{"objects":[…]},"body":{"as":"stays","kg":1400},"drive":{"speed":25,"quick":7,"grip":1,"slides":0.3}}`.
+
+- `speed` is the most it does, in metres a second (25 is 90 km/h); `quick` how fast it gets there, 3 slow to 11 very; `grip` 1 on a dry road, 0.5 on
+  snow; `slides` from 0 to 1, how far its back goes out in a bend. Its look faces +x. Its wheels are found by themselves: cylinders or rings with
+  `"turn":[90,0,0]` down at the ground, two or more, with what is on the same axle end.
+- It is driven when it is the game's `play`. `"enter":true` lets the person get in and out of one that stands in a square (F), and
+  `"itself":true` makes one go along the nearest road alone.
+
+A road is a stroke of the ground (`do` is `road`), on one wide, flat thing:
+
+```json
+{"do":"road","along":[[0,0],[40,-5],[68,9],[47,53],[3,56],[-46,19]],"wide":8,"round":true,"of":"asphalt",
+ "race":{"laps":3,"flags":4,"others":["car-blue","car-yellow"]}}
+```
+
+- `along` are the few points it bends through, 15 m or more from each other; it makes the land under it level by itself. `round` joins its end to its beginning.
+  `of` is `asphalt`, `dirt` or `gravel` (less grip). `wide` 8 is two cars. Keep what stands in the game off it, and it off the edge.
+- `race` begins at its first point, toward the second, when the person drives: `others` are kinds with `drive` to race against. Everybody is put in their place at the start.
+  Coming in ends the game, unless a rule has `finishes`: `{"when":{"finishes":1},"do":["win"]}` is won only by coming first.
+- To change a road that is there, change its stroke; the game to start from is `coast-road`.
 
 ## Scripts
 

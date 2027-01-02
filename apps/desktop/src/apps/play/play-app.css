@@ -51,8 +51,6 @@
 .play-views input:checked + .play-seen { outline: 2px solid var(--accent); outline-offset: 2px; }
 .play-views label:has(input:checked) { color: var(--ink); font-weight: var(--fw-semibold); }
 .play-views input:focus-visible + .play-seen { outline: 3px solid var(--accent); outline-offset: 2px; }
-.play-who { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-.play-who .muted { font-size: var(--fs-sm); font-weight: var(--fw-regular, 400); }
 .play-view .ui-foot-tools .play-dot { width: 18px; height: 18px; margin: 1px 0; }
 .play-rule h3, .play-rule li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin: 0; border-bottom: 0.5px solid var(--hairline); }
 .play-rule h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
@@ -71,8 +69,8 @@
 .play-say { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px 8px 18px; border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px -14px rgb(0 0 0 / 0.35); }
 .play-say:focus-within { box-shadow: 0 0 0 1.5px var(--app-play), 0 8px 24px -14px rgb(0 0 0 / 0.35); }
 .play-say input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg, 16px); outline: none; box-shadow: none; }
-.play-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; width: 100%; }
-.play-start { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; }
+.play-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px 16px; width: 100%; }
+.play-start { display: grid; align-content: start; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; }
 .play-start img { display: block; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; border-radius: 14px; object-fit: cover; }
 .play-start:hover img { box-shadow: 0 0 0 2px var(--app-play); }
 .play-start strong { font-weight: var(--fw-semibold); }
@@ -81,8 +79,8 @@
 
 /* What one that moves by itself does, as sentences whose words are pressed (docs/design/play.md). */
 .play-says { display: grid; gap: 8px; font-size: var(--fs-md); }
-.play-says p { line-height: 30px; }
-.play-pick { display: inline; min-height: 0; padding: 4px 9px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--app-play) 15%, transparent); color: color-mix(in srgb, var(--app-play) 72%, var(--ink)); font: inherit; font-weight: var(--fw-medium); }
+.play-says p { line-height: 34px; }
+.play-pick { display: inline; min-height: 0; padding: 3px 9px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--app-play) 15%, transparent); color: color-mix(in srgb, var(--app-play) 72%, var(--ink)); font: inherit; line-height: 22px; font-weight: var(--fw-medium); }
 .play-pick:hover { background: color-mix(in srgb, var(--app-play) 24%, transparent); }
 .play-pick[data-popup-open] { background: var(--app-play); color: #fff; }
 .play-pick:focus-visible { outline: 2px solid var(--app-play); outline-offset: 1px; }
@@ -208,3 +206,19 @@
 .play-code-words button { display: block; width: 100%; min-height: 26px; padding: 2px 8px; overflow: hidden; border: 0; border-radius: 7px; background: none; color: var(--ink); font: var(--fs-sm) var(--font-mono); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .play-code-words button:hover { background: var(--soft); }
 @container (max-width: 760px) { .play-code { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .play-code-words { display: none; } }
+
+/* What goes on wheels, and what a road is made of. */
+.play-car { gap: 16px; }
+.play-inspector p.play-fact { display: flex; justify-content: space-between; gap: 12px; }
+/* As the shared settings say beside them. */
+.play-fact .muted.muted { color: var(--muted); }
+.play-made { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 3px 0 0; border: 0; }
+.play-made label { position: relative; display: grid; gap: 6px; color: var(--muted); text-align: center; cursor: pointer; }
+.play-made input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.play-made span { height: 52px; border-radius: 10px; background: #736a68; }
+.play-made span[data-of="asphalt"] { background: linear-gradient(90deg, transparent calc(50% - 1.5px), #ece3cf 0 calc(50% + 1.5px), transparent 0) #736a68; }
+.play-made span[data-of="dirt"] { background: #a98152; }
+.play-made span[data-of="gravel"] { background: radial-gradient(circle, #8b877e 1.6px, transparent 2px) 0 0 / 8px 8px #b6b1a6; }
+.play-made input:checked + span { outline: 2px solid var(--app-play); outline-offset: 2px; }
+.play-made label:has(input:checked) { color: var(--ink); font-weight: var(--fw-semibold); }
+.play-made input:focus-visible + span { outline: 3px solid var(--app-play); outline-offset: 2px; }

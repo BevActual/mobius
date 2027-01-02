@@ -43,11 +43,11 @@ fn it_stands_runs_and_jumps_as_high_as_it_says() {
     run(&mut w, 0.5, Keys::default());
     assert!(me(&mut w).at.z.abs() < 0.05, "{:?}", me(&mut w).at);
     let from = me(&mut w).at;
-    run(&mut w, 0.5, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 0.5, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     let went = me(&mut w).at.x - from.x;
     assert!((1.7..2.15).contains(&went), "{went}");
     let mut top: f64 = 0.0;
-    *w.resource_mut::<Keys>() = Keys { go: [0.0; 2], jump: true };
+    *w.resource_mut::<Keys>() = Keys { go: [0.0; 2], jump: true, ..Keys::default() };
     for _ in 0..60 { step(&mut w); top = top.max(me(&mut w).at.z) }
     assert!((1.05..1.3).contains(&top), "{top}");
     assert!(me(&mut w).at.z < 0.05, "it is down again, and holding the key does not jump twice");
@@ -56,10 +56,10 @@ fn it_stands_runs_and_jumps_as_high_as_it_says() {
 #[test]
 fn a_crate_is_pushed_and_a_wall_is_not() {
     let mut w = world(&files(r#",{"id":"c","kind":"crate","at":[3,1,0.3]},{"id":"wall","kind":"floor","at":[3,8.6,1]}"#));
-    run(&mut w, 0.6, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 0.6, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     let c = thing(&mut w, "c").expect("the crate").at;
     assert!(c.x > 3.3 && c.z > 0.2, "{c:?}");
-    run(&mut w, 2.0, Keys { go: [0.0, 1.0], jump: false });
+    run(&mut w, 2.0, Keys { go: [0.0, 1.0], jump: false, ..Keys::default() });
     assert!(me(&mut w).at.y < 5.4, "{:?}", me(&mut w).at);
 }
 
@@ -73,7 +73,7 @@ fn what_travels_takes_the_player_along() {
     assert!((raft.x - 7.0).abs() < 0.05, "{raft:?}");
     assert!((me.x - raft.x).abs() < 0.15 && me.z.abs() < 0.1, "{me:?}");
     // Running on it goes as far over it as over the ground.
-    run(&mut w, 0.3, Keys { go: [0.0, 1.0], jump: false });
+    run(&mut w, 0.3, Keys { go: [0.0, 1.0], jump: false, ..Keys::default() });
     let (raft, now) = (thing(&mut w, "raft").expect("the raft").at, self::me(&mut w).at);
     assert!((now.x - raft.x).abs() < 0.2 && (0.8..1.3).contains(&(now.y - me.y)), "{now:?} {raft:?}");
 }
@@ -82,7 +82,7 @@ fn what_travels_takes_the_player_along() {
 fn falling_off_goes_back_to_firm_ground() {
     let mut w = world(&files(""));
     run(&mut w, 0.6, Keys::default());
-    *w.resource_mut::<Keys>() = Keys { go: [-1.0, 0.0], jump: false };
+    *w.resource_mut::<Keys>() = Keys { go: [-1.0, 0.0], jump: false, ..Keys::default() };
     let mut low: f64 = 0.0;
     for _ in 0..180 { step(&mut w); low = low.min(me(&mut w).at.z) }
     assert!(low < -7.0, "{low}");
@@ -115,7 +115,7 @@ fn a_square_goes_and_comes_back_as_it_was_left() {
     held.0.insert("squares/9_0.json".into(), r#"{"version":1,"things":[{"id":"there","kind":"floor","at":[150,3,0]},{"id":"far","kind":"lamp","at":[151,4,0]}]}"#.into());
     let mut w = world(&held);
     assert!(thing(&mut w, "far").is_none(), "only what is near is there");
-    run(&mut w, 0.4, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 0.4, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     assert_eq!(w.resource::<Score>().0, [1]);
     let c = thing(&mut w, "c").expect("the crate");
     play_world::player::put(&mut w, |_| Place { at: [150.0, 3.0, 0.1].into(), turn: Default::default() });
@@ -176,7 +176,7 @@ fn lantern_island_can_be_won() {
 fn it_is_changed_while_it_plays() {
     let mut held = files(r#",{"id":"a","kind":"lamp","at":[2,1,0]},{"id":"b","kind":"lamp","at":[5,5,0]},{"id":"c","kind":"crate","at":[1,5,2]}"#);
     let mut w = world(&held);
-    run(&mut w, 0.6, Keys { go: [0.3, 0.0], jump: false });
+    run(&mut w, 0.6, Keys { go: [0.3, 0.0], jump: false, ..Keys::default() });
     let (at, crate_at) = (me(&mut w).at, thing(&mut w, "c").expect("the crate").at);
     assert_eq!(w.resource::<Score>().0, [1], "the first lamp is lit");
     assert!(crate_at.z < 1.9, "the crate falls: {crate_at:?}");
@@ -197,10 +197,10 @@ fn it_is_changed_while_it_plays() {
     run(&mut w, 0.2, Keys::default());
     assert_eq!(w.resource::<Score>().0, [1]);
     let mut top: f64 = 0.0;
-    *w.resource_mut::<Keys>() = Keys { go: [0.0; 2], jump: true };
+    *w.resource_mut::<Keys>() = Keys { go: [0.0; 2], jump: true, ..Keys::default() };
     for _ in 0..60 { step(&mut w); top = top.max(me(&mut w).at.z) }
     assert!(top > 2.7, "{top}");
-    run(&mut w, 2.0, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 2.0, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     assert_eq!(*w.resource::<State>(), State::Won);
 }
 
@@ -232,7 +232,7 @@ fn a_rule_chooses_waits_and_says_which_way_it_went() {
     let heard = |w: &mut World| std::mem::take(&mut w.resource_mut::<Happened>().0);
     let words = |all: &[What]| all.iter().filter_map(|h| match h { What::Said(s) => Some(s.to_string()), _ => None }).collect::<Vec<_>>();
     let lit = |w: &mut World| w.query_filtered::<&Thing, With<Lit>>().iter(w).count();
-    run(&mut w, 0.3, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 0.3, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     let all = heard(&mut w);
     assert_eq!(words(&all), ["Two keys"]);
     assert!(all.contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: true })), "{all:?}");
@@ -241,8 +241,8 @@ fn a_rule_chooses_waits_and_says_which_way_it_went() {
     assert_eq!(lit(&mut w), 1);
     assert!(heard(&mut w).contains(&What::Ran(Ran { rule: 0, not: false, chose: vec![(0, false), (1, false)], lines: vec![], waits: false })));
     // Away and back again: the second key opens it, and both are used up.
-    run(&mut w, 0.35, Keys { go: [-1.0, 0.0], jump: false });
-    run(&mut w, 0.9, Keys { go: [1.0, 0.0], jump: false });
+    run(&mut w, 0.35, Keys { go: [-1.0, 0.0], jump: false, ..Keys::default() });
+    run(&mut w, 0.9, Keys { go: [1.0, 0.0], jump: false, ..Keys::default() });
     assert_eq!(words(&heard(&mut w)), ["Open"]);
     assert_eq!(w.resource::<Score>().0, [0]);
 
