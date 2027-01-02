@@ -73,6 +73,8 @@ pub struct Drawn {
     /// Its shape, z up, to find what is under the pointer, and the box round it. What only grows on it is left out.
     pub shape: std::sync::Arc<Tri>, pub low: Vec3, pub high: Vec3,
     pub tracks: Vec<play_world::road::Track>,
+    /// What grows on it, in pieces, each with what it was made of.
+    green: Vec<(Piece, u64, Handle<Mesh>)>,
 }
 
 /// The finishes made so far, shared by every kind.
@@ -173,18 +175,18 @@ fn finish(o: &Object, grass: bool) -> Finish {
 /// Light given off, for a colour with this `emit`, against the brightness the scene is seen at.
 pub fn glow(colour: LinearRgba, emit: f64) -> LinearRgba { colour * (emit as f32 * 2.5) }
 
-/// `ground` is what was shaped of it by hand.
-pub fn draw(kind: &Kind, ground: Option<&Ground>, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, mut picture: impl FnMut(&Arc<str>) -> Option<Handle<Image>>) -> Drawn {
+/// `ground` is what was shaped of it by hand, and `had` how it was drawn before: what grows where nothing changed is kept.
+pub fn draw(kind: &Kind, ground: Option<&Ground>, had: Option<&Drawn>, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, mut picture: impl FnMut(&Arc<str>) -> Option<Handle<Image>>) -> Drawn {
     let mut parts: BTreeMap<Finish, Coloured> = BTreeMap::new();
     let mut drawn = Drawn::default();
     let mut whole = Tri::default();
     // A model is taken hold of by what it is solid as.
     let shape = |o: &Object| { let t = shape(o); ground.map_or_else(|| t.clone(), |g| g.shaped(&t)) };
     let held = if kind.look.model.is_some() && kind.look.objects.is_empty() { kind.body.solid.as_deref().unwrap_or_default() } else { &kind.look.objects };
-    for o in held {
-        let t = shape(o);
+    let all: Vec<Tri> = held.iter().map(shape).collect();
+    for t in &all {
         let n = whole.at.len() as u32;
-        whole.at.extend(t.at);
+        whole.at.extend(&t.at);
         whole.sides.extend(t.sides.iter().map(|s| s.map(|i| i + n)));
     }
     if let Some(d) = &kind.look.drawn {
@@ -196,10 +198,10 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, finishes: &mut Finishes, meshe
     (drawn.low, drawn.high) = whole.at.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(*p), b.max(*p)));
     if kind.look.drawn.is_some() { drawn.low.y -= 0.05; drawn.high.y += 0.05 }
     drawn.shape = std::sync::Arc::new(whole);
-    for o in &kind.look.objects {
+    for (o, t) in kind.look.objects.iter().zip(&all) {
         if let Some(lit) = &o.lit {
             let mut c = Coloured::default();
-            c.add(&shape(o), |_| [1.0; 4]);
+            c.add(t, |_| [1.0; 4]);
             let plain = StandardMaterial { base_color: colour(&o.material.colour), metallic: o.material.metal as f32, perceptual_roughness: o.material.rough as f32, ..default() };
             let on = StandardMaterial { emissive: glow(colour(&lit.colour).to_linear(), lit.emit), ..plain.clone() };
             drawn.bulbs.push(Bulb { mesh: meshes.add(c.mesh()), off: materials.add(plain), on: materials.add(on) });
@@ -207,31 +209,35 @@ pub fn draw(kind: &Kind, ground: Option<&Ground>, finishes: &mut Finishes, meshe
         }
         let c = colour(&o.material.colour).to_linear().to_f32_array();
         let part = parts.entry(finish(o, false)).or_default();
-        if o.material.picture.is_some() { part.papered(&shape(o), o) } else { part.add(&shape(o), |_| c) }
+        if o.material.picture.is_some() { part.papered(t, o) } else { part.add(t, |_| c) }
     }
-    for grows in &kind.look.grows { grow(kind, ground, grows, &mut parts) }
-    if let Some(g) = ground && let Some(top) = kind.look.objects.get(g.top).map(shape) { lie_over(kind, g, &top, &mut parts); for t in &g.roads { crate::drive::road(t, &mut parts) } drawn.tracks.clone_from(&g.roads) }
-    for (f, part) in parts {
-        let material = finishes.0.entry(f.clone()).or_insert_with(|| {
-            let emit = f32::from(f.emit) / 20.0;
-            if f.over != Over::No {
-                let water = f.over == Over::Water;
-                return materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: if water { 0.08 } else { 0.95 }, reflectance: if water { 0.6 } else { 0.2 }, alpha_mode: AlphaMode::Blend, depth_bias: if water { 2.0 } else { 1.0 }, ..default() });
-            }
-            materials.add(StandardMaterial {
-                base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(&mut picture), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
-                // The corners' colours do not reach what is given off, so that is white, and only for things nearly so.
-                emissive: LinearRgba::WHITE * emit, cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
-            })
-        }).clone();
-        drawn.parts.push((meshes.add(part.mesh()), material, !f.grass && f.over == Over::No));
+    let mut green = Green::default();
+    for grows in &kind.look.grows { if let Some(on) = kind.look.objects.iter().find(|o| o.name == grows.on) { grow(&play_world::tri::shape(on), ground, grows, &mut green) } }
+    if let Some(g) = ground && let Some(top) = kind.look.objects.get(g.top).and(all.get(g.top)) { lie_over(kind, g, top, &mut parts, &mut green); for t in &g.roads { crate::drive::road(t, &mut parts) } drawn.tracks.clone_from(&g.roads) }
+    let mut material = |f: &Finish| finishes.0.entry(f.clone()).or_insert_with(|| {
+        let emit = f32::from(f.emit) / 20.0;
+        if f.over != Over::No {
+            let water = f.over == Over::Water;
+            return materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: if water { 0.08 } else { 0.95 }, reflectance: if water { 0.6 } else { 0.2 }, alpha_mode: AlphaMode::Blend, depth_bias: if water { 2.0 } else { 1.0 }, ..default() });
+        }
+        materials.add(StandardMaterial {
+            base_color: Color::WHITE, base_color_texture: f.picture.as_ref().and_then(&mut picture), metallic: f32::from(f.metal) / 10.0, perceptual_roughness: (f32::from(f.rough) / 10.0).max(0.05), reflectance: if f.grass { 0.15 } else { 0.4 },
+            // The corners' colours do not reach what is given off, so that is white, and only for things nearly so.
+            emissive: LinearRgba::WHITE * emit, cull_mode: if f.grass { None } else { Some(bevy::render::render_resource::Face::Back) }, double_sided: false, ..default()
+        })
+    }).clone();
+    for (f, part) in parts { drawn.parts.push((meshes.add(part.mesh()), material(&f), f.over == Over::No)) }
+    for (piece, (made_of, blades)) in green.pieces {
+        let mesh = had.and_then(|h| h.green.binary_search_by(|o| o.0.cmp(&piece)).ok().map(|n| &h.green[n])).filter(|o| o.1 == made_of).map_or_else(|| meshes.add(grown(&green.sorts, &blades).mesh()), |o| o.2.clone());
+        drawn.parts.push((mesh.clone(), material(&piece.0), false));
+        drawn.green.push((piece, made_of, mesh));
     }
     drawn
 }
 
 /// Puts small things on the parts of an object that face up, spread by its area, the same way each time.
-fn grow(kind: &Kind, ground: Option<&Ground>, grows: &Grows, parts: &mut BTreeMap<Finish, Coloured>) {
-    let Some(on) = kind.look.objects.iter().find(|o| o.name == grows.on).map(shape) else { return };
+/// `on` is that object as it was made: where each stands is found on it, and then how high that is now.
+fn grow(on: &Tri, ground: Option<&Ground>, grows: &Grows, green: &mut Green) {
     let mut total = 0.0;
     let sides: Vec<(f32, [Vec3; 3])> = on.sides.iter().filter_map(|s| {
         let [a, b, c] = s.map(|i| on.at[i as usize]);
@@ -239,7 +245,7 @@ fn grow(kind: &Kind, ground: Option<&Ground>, grows: &Grows, parts: &mut BTreeMa
         (n.normalize_or_zero().z > 0.9).then(|| { total += n.length(); (total, [a, b, c]) })
     }).collect();
     if sides.is_empty() { return }
-    let small: Vec<(Finish, [f32; 4], Tri)> = grows.objects.iter().map(|o| (finish(o, true), colour(&o.material.colour).to_linear().to_f32_array(), shape(o))).collect();
+    let small: Vec<(Finish, usize)> = grows.objects.iter().map(|o| green.sort(o)).collect();
     let mut mix = grows.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
     let mut any = || { mix ^= mix << 13; mix ^= mix >> 7; mix ^= mix << 17; (mix >> 40) as f32 / 16_777_216.0 };
     for _ in 0..grows.count.min(20_000) {
@@ -247,9 +253,9 @@ fn grow(kind: &Kind, ground: Option<&Ground>, grows: &Grows, parts: &mut BTreeMa
         let [a, b, c] = sides[sides.partition_point(|g| g.0 < pick).min(sides.len() - 1)].1;
         let (mut u, mut v) = (any(), any());
         if u + v > 1.0 { (u, v) = (1.0 - u, 1.0 - v) }
-        let (at, turn, size, shade) = (a + (b - a) * u + (c - a) * v, Quat::from_rotation_z(any() * TAU), 0.75 + any() * 0.6, 0.85 + any() * 0.3);
+        let (at, turn, size, shade) = (a + (b - a) * u + (c - a) * v, any() * TAU, 0.75 + any() * 0.6, 0.85 + any() * 0.3);
         let Some(at) = (match ground { Some(g) => stands_on(g, at, (shade - 0.85) / 0.3), None => Some(at) }) else { continue };
-        for (f, c, t) in &small { blade(f, *c, t, (at, turn, size, shade), parts) }
+        for (f, sort) in &small { green.add(f, Blade { sort: *sort, at, turn, size, shade }, ground.is_some()) }
     }
 }
 /// Where something that grows stands now that the ground was shaped, if neither a path nor water is there.
@@ -257,12 +263,37 @@ fn stands_on(g: &Ground, at: Vec3, chance: f32) -> Option<Vec3> {
     let at = at + Vec3::Z * g.up(f64::from(at.x), f64::from(at.y)) as f32;
     (g.path(at) <= 0.1 + chance * 0.6 && g.bare(at) < 0.3 && g.water(at).is_none()).then_some(at)
 }
-fn blade(f: &Finish, c: [f32; 4], t: &Tri, (at, turn, size, shade): (Vec3, Quat, f32, f32), parts: &mut BTreeMap<Finish, Coloured>) {
-    let mut one = t.clone();
-    for p in &mut one.at { *p = turn * (*p * size) + at }
-    // Lit as the ground under it is, or a field of blades is a field of specks; darker at its foot.
-    for n in &mut one.out { *n = (turn * *n * 0.25 + Vec3::Z).normalize() }
-    parts.entry(f.clone()).or_default().add(&one, |p| { let k = shade * (0.55 + 0.45 * ((p.z - at.z) / 0.1).clamp(0.0, 1.0)); [c[0] * k, c[1] * k, c[2] * k, 1.0] });
+/// One that grows: what it looks like, where it stands, and how it is turned, how large and how bright it is.
+struct Blade { sort: usize, at: Vec3, turn: f32, size: f32, shade: f32 }
+/// What grows on ground that was shaped is drawn in pieces so wide, in metres: where nothing changes they stay as they are
+/// while the rest is shaped, and those out of sight are not drawn.
+const PIECE: f32 = 16.0;
+type Piece = (Finish, [i32; 2]);
+#[derive(Default)]
+struct Green { sorts: Vec<([f32; 4], Tri)>, pieces: BTreeMap<Piece, (u64, Vec<Blade>)> }
+impl Green {
+    fn sort(&mut self, o: &Object) -> (Finish, usize) { self.sorts.push((colour(&o.material.colour).to_linear().to_f32_array(), shape(o))); (finish(o, true), self.sorts.len() - 1) }
+    fn add(&mut self, f: &Finish, b: Blade, parted: bool) {
+        let at = if parted { [b.at.x, b.at.y].map(|v| (v / PIECE).floor() as i32) } else { [0; 2] };
+        let (made_of, all) = self.pieces.entry((f.clone(), at)).or_default();
+        // A road moves the land a long way off by less than anybody sees: that is no reason to draw it anew.
+        for v in [b.sort as u32, b.at.x.to_bits(), b.at.y.to_bits(), (b.at.z * 50.0).round().to_bits(), b.shade.to_bits()] { *made_of = (made_of.rotate_left(5) ^ u64::from(v)).wrapping_mul(0x517c_c1b7_2722_0a95) }
+        all.push(b);
+    }
+}
+fn grown(sorts: &[([f32; 4], Tri)], blades: &[Blade]) -> Coloured {
+    let (mut all, mut one) = (Coloured::default(), Tri::default());
+    for b in blades {
+        let (c, t) = &sorts[b.sort];
+        let turn = Quat::from_rotation_z(b.turn);
+        one.at.clear(); one.out.clear();
+        one.sides.clone_from(&t.sides);
+        one.at.extend(t.at.iter().map(|p| turn * (*p * b.size) + b.at));
+        // Lit as the ground under it is, or a field of blades is a field of specks; darker at its foot.
+        one.out.extend(t.out.iter().map(|n| (turn * *n * 0.25 + Vec3::Z).normalize()));
+        all.add(&one, |p| { let k = b.shade * (0.55 + 0.45 * ((p.z - b.at.z) / 0.1).clamp(0.0, 1.0)); [c[0] * k, c[1] * k, c[2] * k, 1.0] });
+    }
+    all
 }
 
 /// Blades in a square metre of grass that was sown, and in one piece of ground at most.
@@ -272,7 +303,7 @@ const MOST_SOWN: f32 = 24_000.0;
 const PATH: &str = "#c4ab82";
 const WATER: &str = "#4aa2b6";
 /// What was sown, trodden and filled with water.
-fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Coloured>) {
+fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Coloured>, green: &mut Green) {
     let over = |over: Over| Finish { metal: 0, rough: 0, emit: 0, grass: false, over, picture: None };
     let (path, much) = g.paths(top);
     if !path.sides.is_empty() {
@@ -287,7 +318,7 @@ fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Col
     static GRASS: std::sync::LazyLock<Vec<Grows>> = std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../assets/grass.json")).unwrap_or_default());
     let had: Vec<&Grows> = kind.look.grows.iter().filter(|w| w.on == kind.look.objects[g.top].name && w.objects.len() == 1).collect();
     let sorts = if had.is_empty() { GRASS.iter().collect() } else { had };
-    let small: Vec<(Finish, [f32; 4], Tri)> = sorts.iter().filter_map(|w| w.objects.first()).map(|o| (finish(o, true), colour(&o.material.colour).to_linear().to_f32_array(), shape(o))).collect();
+    let small: Vec<(Finish, usize)> = sorts.iter().filter_map(|w| w.objects.first()).map(|o| green.sort(o)).collect();
     if small.is_empty() { return }
     let sides: Vec<([Vec3; 3], f32)> = top.sides.iter().map(|s| s.map(|i| top.at[i as usize])).filter_map(|[a, b, c]| {
         let n = (b - a).cross(c - a);
@@ -305,10 +336,10 @@ fn lie_over(kind: &Kind, g: &Ground, top: &Tri, parts: &mut BTreeMap<Finish, Col
             let (mut u, mut v) = (any(), any());
             if u + v > 1.0 { (u, v) = (1.0 - u, 1.0 - v) }
             let (at, sort) = (a + (b - a) * u + (c - a) * v, (any() * small.len() as f32) as usize);
-            let how = (Quat::from_rotation_z(any() * TAU), 0.75 + any() * 0.6, 0.85 + any() * 0.3);
+            let (turn, size, shade) = (any() * TAU, 0.75 + any() * 0.6, 0.85 + any() * 0.3);
             if g.path(at) > 0.1 + any() * 0.6 || g.bare(at) > 0.3 || g.water(at).is_some() { continue }
-            let (f, c, t) = &small[sort.min(small.len() - 1)];
-            blade(f, *c, t, (at, how.0, how.1, how.2), parts);
+            let (f, sort) = &small[sort.min(small.len() - 1)];
+            green.add(f, Blade { sort: *sort, at, turn, size, shade }, true);
         }
     }
 }
@@ -353,10 +384,11 @@ mod tests {
         let of = |strokes: &[(Shaping, [f64; 2])]| {
             let g = Ground::of(kind, &strokes.iter().map(|(does, at)| Stroke { does: *does, along: vec![*at], wide: 2.0, by: 0.4, ..Stroke::default() }).collect::<Vec<_>>());
             let top = g.shaped(&shape(&kind.look.objects[g.top]));
-            let mut parts = BTreeMap::new();
-            for w in &kind.look.grows { grow(kind, Some(&g), w, &mut parts) }
-            lie_over(kind, &g, &top, &mut parts);
-            let blades = |x: f32, y: f32| parts.iter().filter(|(f, _)| f.grass).flat_map(|(_, p)| &p.at).filter(|p| Vec2::new(p[0] - x, p[2] + y).length() < 0.35).count();
+            let (mut parts, mut green) = (BTreeMap::new(), Green::default());
+            for w in &kind.look.grows { let on = kind.look.objects.iter().find(|o| o.name == w.on).map(shape).expect("what it grows on"); grow(&on, Some(&g), w, &mut green) }
+            lie_over(kind, &g, &top, &mut parts, &mut green);
+            let all: Vec<[f32; 3]> = green.pieces.values().flat_map(|(_, b)| grown(&green.sorts, b).at).collect();
+            let blades = |x: f32, y: f32| all.iter().filter(|p| Vec2::new(p[0] - x, p[2] + y).length() < 0.35).count();
             (blades(0.0, 0.0), [Over::Path, Over::Water].map(|o| parts.iter().filter(|(f, _)| f.over == o).map(|(_, p)| p.sides.len()).sum::<usize>()))
         };
         let (plain, over) = of(&[]);
@@ -368,6 +400,23 @@ mod tests {
         let (sown, over) = of(&[(Shaping::Path, [0.0, 0.0]), (Shaping::Grass, [0.0, 0.0])]);
         assert!(sown > plain && over[0] == 0, "{sown} of {plain}, {over:?}");
         assert_eq!(of(&[(Shaping::Grass, [0.0, 0.0])]), of(&[(Shaping::Grass, [0.0, 0.0])]));
+    }
+
+    /// A road bent at one end leaves what grows at the other as it is, and what changed is drawn anew.
+    #[test]
+    fn what_grows_where_nothing_changed_is_kept() {
+        let pack = Pack::read(&play_world::starts::start("coast-road").expect("Coast Road")).expect("a good game");
+        let kind = &pack.kinds[pack.kind("land").expect("land")];
+        let (mut f, mut m, mut s) = (Finishes::default(), Assets::<Mesh>::default(), Assets::<StandardMaterial>::default());
+        let mut of = |x: f64, had: Option<&Drawn>| {
+            let road = play_world::ground::Stroke { does: play_world::ground::Shaping::Road, along: vec![[-50.0, 20.0], [0.0, 25.0], [30.0, 20.0], [x, 10.0]], wide: 8.0, ..play_world::ground::Stroke::default() };
+            draw(kind, Some(&Ground::of(kind, &[road])), had, &mut f, &mut m, &mut s, |_| None)
+        };
+        let first = of(60.0, None);
+        let then = of(66.0, Some(&first));
+        let kept = then.green.iter().filter(|(p, _, mesh)| first.green.iter().any(|(q, _, had)| p == q && mesh == had)).count();
+        assert!(kept * 2 > then.green.len() && kept < then.green.len(), "{kept} of {}", then.green.len());
+        assert!(of(60.0, Some(&then)).green.iter().zip(&first.green).all(|(a, b)| a.0 == b.0 && a.1 == b.1));
     }
 
     /// Bricks are the size they say on a wall of any size, upright whichever way it faces, and never mirrored.

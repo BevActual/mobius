@@ -37,7 +37,7 @@ type Bare = (With<Car>, Without<Shown>);
 fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut cars: ResMut<Cars>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), all: Query<(Entity, &Car, &Place, Option<&Size>, Has<Thing>), Bare>) {
     for (e, car, place, size, thing) in &all {
         let Some(kind) = playing.0.kinds.get(car.kind) else { continue };
-        let mut draw = |kind: &Kind| look::draw(kind, None, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1));
+        let mut draw = |kind: &Kind| look::draw(kind, None, None, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1));
         // To be taken hold of while building, it is one thing.
         if thing { kinds.hold(car.kind, || draw(kind)) }
         if cars.0.get(&car.kind).is_none_or(|p| p.of != *kind) {
@@ -157,6 +157,9 @@ enum Says { Place, Th, Lap, Time, Best, Before, Speed }
 /// All of them, and whether they were laid out with a race.
 #[derive(Component)]
 struct Board(bool);
+/// Round who is before you, when somebody is.
+#[derive(Component)]
+struct Before;
 #[derive(Component)]
 struct AtTop(f32);
 /// The number before it begins.
@@ -171,34 +174,38 @@ fn lay_out(mut commands: Commands, words: Option<Res<Words>>, race: Res<Race>, b
     if !want || boards.iter().any(|(_, b)| b.0 == race.on) { return }
     let font = &words.font;
     let corner = |left: bool| Node { position_type: PositionType::Absolute, flex_direction: FlexDirection::Column, align_items: if left { AlignItems::FlexStart } else { AlignItems::FlexEnd }, ..default() };
-    let all = |node: Node| (Board(race.on), Lies, node);
-    commands.spawn(all(Node { right: px(28), bottom: px(24), ..corner(false) })).with_children(|on| {
+    // On dark glass, or they are lost over a light sky.
+    let all = |node: Node| (Board(race.on), Lies, crate::words::glass(), Node { padding: UiRect::axes(px(16), px(9)), border_radius: BorderRadius::all(px(18)), ..node });
+    commands.spawn(all(Node { right: px(20), bottom: px(18), ..corner(false) })).with_children(|on| {
         on.spawn((Says::Speed, shaded(font, "0", 52.0)));
         on.spawn(shaded(font, "km/h", 15.0));
     });
     if !race.on { return }
     let top = 16.0;
-    commands.spawn((AtTop(top), all(Node { left: px(26), top: px(top + below.0), ..corner(true) }))).with_children(|on| {
+    commands.spawn((AtTop(top), all(Node { left: px(20), top: px(top + below.0), ..corner(true) }))).with_children(|on| {
         on.spawn(Node { align_items: AlignItems::Baseline, ..default() }).with_children(|on| { on.spawn((Says::Place, shaded(font, "", 40.0))); on.spawn((Says::Th, shaded(font, "", 20.0))); });
         on.spawn((Says::Lap, shaded(font, "", 15.0)));
     });
-    commands.spawn((AtTop(top + 6.0), all(Node { right: px(26), top: px(top + 6.0 + below.0), ..corner(false) }))).with_children(|on| { on.spawn((Says::Time, shaded(font, "", 26.0))); on.spawn((Says::Best, shaded(font, "", 15.0))); });
-    commands.spawn((AtTop(top + 54.0), all(Node { left: px(0), right: px(0), top: px(top + 54.0 + below.0), align_items: AlignItems::Center, ..corner(true) }))).with_child((Says::Before, shaded(font, "", 17.0)));
+    commands.spawn((AtTop(top), all(Node { right: px(20), top: px(top + below.0), ..corner(false) }))).with_children(|on| { on.spawn((Says::Time, shaded(font, "", 26.0))); on.spawn((Says::Best, shaded(font, "", 15.0))); });
+    commands.spawn((AtTop(top + 54.0), Board(race.on), Lies, Node { left: px(0), right: px(0), top: px(top + 54.0 + below.0), align_items: AlignItems::Center, ..corner(true) }))
+        .with_child((Before, crate::words::glass(), Node { padding: UiRect::axes(px(16), px(8)), border_radius: BorderRadius::MAX, display: Display::None, ..default() }, children![(Says::Before, shaded(font, "", 15.0))]));
 }
 pub fn th(n: u32) -> &'static str { match (n % 10, n % 100) { (_, 11..=13) => "th", (1, _) => "st", (2, _) => "nd", (3, _) => "rd", _ => "th" } }
 /// 1:02.3
 pub fn clock(seconds: f64) -> String { let tenths = (seconds.max(0.0) * 10.0).floor() as u64; format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10) }
 
-fn tell(race: Res<Race>, time: Res<Time>, mut looked: Local<(f32, String)>, you: Query<&Car, With<Player>>, mut all: Query<(&Says, &mut Text)>) {
+fn tell(race: Res<Race>, time: Res<Time>, mut looked: Local<(f32, String)>, you: Query<&Car, With<Player>>, mut all: Query<(&Says, &mut Text)>, mut round: Query<&mut Node, With<Before>>) {
     let Some(car) = you.iter().next() else { return };
     let me: Option<&Runner> = race.you();
     // Who is before you changes too often to read at each step.
     looked.0 -= time.delta_secs();
     if looked.0 <= 0.0 {
-        let speed = car.speed.abs().max(6.0);
+        // Seconds at a good pace: from the grid, or in a sharp bend, they would be far too many.
+        let speed = car.speed.abs().max(car.build.drive.speed * 0.6);
         looked.0 = 0.5;
         looked.1 = race.before().filter(|(o, gap)| race.time > 4.0 && o.done.is_none() && *gap < 200.0 && me.is_some_and(|m| m.done.is_none())).map_or(String::new(), |(o, gap)| format!("{} is {:.1} s ahead", o.name, gap / speed));
     }
+    for mut node in &mut round { let want = if looked.1.is_empty() { Display::None } else { Display::Flex }; if node.display != want { node.display = want } }
     let place = me.map_or(0, |m| race.came.unwrap_or_else(|| race.place(m)));
     for (says, mut text) in &mut all {
         let now = match says {
@@ -237,20 +244,22 @@ fn count_down(mut commands: Commands, words: Option<Res<Words>>, time: Res<Time>
 }
 
 /// What to press beside one that can be got into.
-#[derive(Component)]
-struct Door;
-fn by_the_door(mut commands: Commands, words: Option<Res<Words>>, playing: Res<Playing>, building: Res<Building>, doors: Res<play_world::doors::Doors>, mut since: Local<f32>, time: Res<Time>, you: Query<&Place, (With<Player>, Without<Car>)>, cars: Query<(&Car, &Place, &Thing)>, said: Query<Entity, With<Door>>) {
+/// What one is told by a door: how to get in or out, or that it goes too fast for that.
+#[derive(Component, Clone, Copy, PartialEq)]
+struct Door(&'static str);
+fn by_the_door(mut commands: Commands, words: Option<Res<Words>>, playing: Res<Playing>, building: Res<Building>, doors: Res<play_world::doors::Doors>, (mut since, mut fast): (Local<f32>, Local<f32>), time: Res<Time>, keys: Res<play_world::Keys>, you: Query<&Place, (With<Player>, Without<Car>)>, driven: Query<&Car, With<Player>>, cars: Query<(&Car, &Place, &Thing)>, said: Query<(Entity, &Door)>) {
     let Some(words) = words else { return };
     // Once in, how to get out is said for a moment.
     *since = if doors.inside.is_some() { *since + time.delta_secs() } else { 0.0 };
     let near = you.iter().next().is_some_and(|me| cars.iter().any(|(c, at, t)| play_world::doors::opens(&playing.0, t.kind) && play_world::doors::reach(me.at, c, at).is_some()));
-    let want = !building.on && (near || (doors.inside.is_some() && *since < 4.0));
-    if want == !said.is_empty() && !doors.is_changed() { return }
-    for e in &said { commands.entity(e).despawn() }
-    if !want { return }
     let inside = doors.inside.is_some();
-    commands.spawn((Door, Lies, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(92), justify_content: JustifyContent::Center, ..default() })).with_children(|on| {
-        on.spawn((Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, crate::words::glass())).with_child(shaded(&words.font, if inside { "F to get out" } else { "F to get in" }, 15.0));
+    *fast = if inside && keys.enter && driven.iter().any(|c| c.speed.abs() > play_world::doors::SLOW) { 1.6 } else { (*fast - time.delta_secs()).max(0.0) };
+    let want = if building.on { None } else if *fast > 0.0 && inside { Some("Slow down to get out") } else if inside && *since < 4.0 { Some("F to get out") } else if near { Some("F to get in") } else { None };
+    if said.iter().next().map(|(_, d)| d.0) == want { return }
+    for (e, _) in &said { commands.entity(e).despawn() }
+    let Some(want) = want else { return };
+    commands.spawn((Door(want), Lies, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(92), justify_content: JustifyContent::Center, ..default() })).with_children(|on| {
+        on.spawn((Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, crate::words::glass())).with_child(shaded(&words.font, want, 15.0));
     });
 }
 

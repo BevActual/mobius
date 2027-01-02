@@ -92,8 +92,8 @@ pub fn begin(world: &mut World) {
         let (place, at) = spot(n);
         let id = racer(n);
         let same = how.others[..n].iter().filter(|o| pack.kind(o) == Some(kind)).count();
-        let name = &pack.kinds[kind].name;
-        race.all.push(runner(Some(id.clone()), if same > 0 { format!("{name} {}", same + 1) } else { name.clone() }, at));
+        let (name, more) = (&pack.kinds[kind].name, how.others.iter().filter(|o| pack.kind(o) == Some(kind)).count() > 1);
+        race.all.push(runner(Some(id.clone()), if more { format!("{name} {}", same + 1) } else { name.clone() }, at));
         let mut car = Car::new(kind, &pack, 1.0);
         car.road = Some((road, at));
         join(world, id, car, place);

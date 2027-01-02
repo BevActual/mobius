@@ -63,7 +63,7 @@ pub fn press(chosen: &mut Chosen, strokes: &[Stroke], id: &Arc<str>, seen: &dyn 
             if all[n].along.len() >= 400 { continue }
             all[n].along.insert(after, at);
             chosen.point = Some(after);
-            return (Way::Bends { n, point: after, went: false }, all);
+            return (Way::Bends { n, point: after, went: true }, all);
         }
     }
     (Way::Draws(Vec::new()), all)

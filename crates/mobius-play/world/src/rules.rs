@@ -344,7 +344,9 @@ fn act(world: &mut World, acts: &[Act], mut at: usize, it: Option<&Arc<str>>, me
 
 pub(crate) fn back(world: &mut World, start: bool, someone: bool) {
     world.resource_mut::<Touching>().someone = someone;
-    player::put(world, |p| if start { p.start } else { p.firm });
+    // What goes on wheels is put back on its road, the way that goes, and not at the edge it went over.
+    let on_road = if start { None } else { crate::drive::nearest_road(world) };
+    player::put(world, |p| if start { p.start } else { on_road.unwrap_or(p.firm) });
     minds::forget(world);
     tell(world, What::WentBack);
 }

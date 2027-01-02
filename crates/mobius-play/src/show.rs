@@ -113,13 +113,13 @@ pub fn placed(place: &Place, origin: Origin) -> Transform {
 pub fn between(was: &Place, now: &Place, part: f64) -> Place { Place { at: was.at.lerp(now.at, part), turn: was.turn.slerp(now.turn, part) } }
 
 type Undressed = (With<Thing>, Without<Shown>, Without<play_world::drive::Car>);
-fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>, Option<&Shaped>), Undressed>) {
+fn dress(mut commands: Commands, playing: Res<Playing>, origin: Res<Origin>, mut kinds: ResMut<Kinds>, mut brush: ResMut<crate::brush::Brush>, mut finishes: ResMut<Finishes>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut pictures: (ResMut<Pictures>, ResMut<Assets<Image>>, Res<crate::Models>), things: Query<(Entity, &Thing, &Place, &Size, Has<Lit>, Option<&Shaped>), Undressed>) {
     for (e, thing, place, size, lit, shaped) in &things {
         let kind = &playing.0.kinds[thing.kind];
-        let mut draw = |ground: Option<&Ground>| look::draw(kind, ground, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1));
+        let mut draw = |ground: Option<&Ground>, had: Option<&Drawn>| look::draw(kind, ground, had, &mut finishes, &mut meshes, &mut materials, |path| pictures.0.get(path, &pictures.2.0, &mut pictures.1));
         let kinds = &mut *kinds;
-        if let Some(by) = shaped && kinds.own.get(&thing.id).is_none_or(|(k, had, _)| *k != thing.kind || had != by) { kinds.own.insert(thing.id.clone(), (thing.kind, by.clone(), draw(Some(&Ground::of(kind, &by.0))))); }
-        let drawn = match (shaped, kinds.own.get(&thing.id)) { (Some(_), Some(own)) => &own.2, _ => { kinds.own.remove(&thing.id); kinds.all.entry(thing.kind).or_insert_with(|| draw(None)) } };
+        if let Some(by) = shaped && kinds.own.get(&thing.id).is_none_or(|(k, had, _)| *k != thing.kind || had != by) { let had = kinds.own.remove(&thing.id).filter(|o| o.0 == thing.kind); let ground = brush.made.take().filter(|m| m.0 == *by).map_or_else(|| Ground::of(kind, &by.0), |m| m.1); let now = draw(Some(&ground), had.as_ref().map(|o| &o.2)); kinds.own.insert(thing.id.clone(), (thing.kind, by.clone(), now)); }
+        let drawn = match (shaped, kinds.own.get(&thing.id)) { (Some(_), Some(own)) => &own.2, _ => { kinds.own.remove(&thing.id); kinds.all.entry(thing.kind).or_insert_with(|| draw(None, None)) } };
         // What nothing touches and is large is sky and distance: it neither throws shade nor takes any.
         let far = kind.body.does == play_world::files::Does::Nothing;
         commands.entity(e).insert((Shown, placed(place, *origin).with_scale(Vec3::splat(size.0 as f32)), Visibility::Inherited)).with_children(|on| {

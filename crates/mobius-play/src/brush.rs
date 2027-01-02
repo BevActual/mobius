@@ -42,9 +42,11 @@ pub struct Brush {
     /// Where it lies, and which way is up there.
     at: Option<(Vector, Vector)>,
     pub doing: Option<Doing>,
+    /// The ground it last worked out and what from, for whoever draws it next.
+    pub made: Option<(Shaped, Ground)>,
     puts: Vec<(Entity, Vector)>,
 }
-impl Default for Brush { fn default() -> Self { Brush { hand: None, next: None, wide: 2.0, sized: false, at: None, doing: None, puts: Vec::new() } } }
+impl Default for Brush { fn default() -> Self { Brush { hand: None, next: None, wide: 2.0, sized: false, at: None, doing: None, made: None, puts: Vec::new() } } }
 impl Brush {
     /// A stroke that was let go of as another tool was taken is still its own.
     pub fn take(&mut self, hand: Option<Hand>) {
@@ -218,8 +220,10 @@ fn work(mut commands: Commands, mut brush: ResMut<Brush>, mut chosen: ResMut<Cho
                 } else if end {
                     say(&json!({ "shaped": { "id": things.get(s.on).map_or("", |t| &t.1.id), "stroke": &s.now, "moved": moved.iter().map(|(id, at)| json!({ "id": id, "at": [at.x, at.y, at.z] })).collect::<Vec<_>>(), "start": start.map(|at| [at.x, at.y, round(at.z, 1000.0)]) } }));
                 }
-                s.tracks = Some(now.roads);
-                commands.entity(s.on).insert(Shaped(all.into())).remove::<Shown>().despawn_related::<Children>();
+                s.tracks = Some(now.roads.clone());
+                let all = Shaped(all.into());
+                b.made = Some((all.clone(), now));
+                commands.entity(s.on).insert(all).remove::<Shown>().despawn_related::<Children>();
                 // Making what is drawn of it comes after this, and takes about as long again and more.
                 (s.other, s.drawn, s.took) = (false, began, began.elapsed().as_secs_f64() * 4.0 + 1e-6);
             }
