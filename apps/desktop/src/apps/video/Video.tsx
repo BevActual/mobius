@@ -7,7 +7,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeDrawn, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from '../../common/media/cut-format';
 import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from '../../common/media/cut-points';
-import { backgroundCss, FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, isPicture, isStill, soundGain, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from '../../common/media/cut-format';
+import { backgroundCss, FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, isCard, isPicture, isStill, soundGain, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from '../../common/media/cut-format';
 import { keepView, keptView } from '../../common/pages/doc-places';
 import { useAtRest } from '../../common/pages/useKeptPlace';
 import { keepStop } from '../../common/pages/where-stopped';
@@ -16,10 +16,11 @@ import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
 import { emptyHistory, recorded, redone, undone, type History } from '../photo/photo-view';
-import { dropIndex, duplicateShot, filmstrip, indexNear, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { audible, useWaves, waveBars, type Wave } from './video-wave';
+import { dropIndex, duplicateShot, indexNear, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
+import { useWaves, waveBars } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { PARTS, VideoBar, VideoFoot, type VideoPart } from './VideoBar';
+import { ShotBlock, WaveBars } from './VideoShotBlock';
 import { VideoShotQuick } from './VideoShotQuick';
 import { shotPrompt } from './video-looks';
 import { useVoiceOver } from './useVoiceOver';
@@ -74,7 +75,6 @@ const SHOT_TYPE = 'application/x-mobius-shot';
 const TAKEN = 'video/*,audio/*,image/png,image/jpeg,image/webp,image/gif';
 /** A clip that goes over the shots rather than among them: a drawing from Paint. */
 const OVER_TYPE = 'application/x-mobius-over';
-const FRAME_W = 80;
 const FPS = 30;
 const MOD = () => (window.mobius?.platform === 'darwin' ? '⌘' : 'Ctrl+');
 const FULL = 'M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4';
@@ -213,61 +213,6 @@ export function VideoSidebar({ video, pin, changed, animations, onVideo }: { vid
       <FromMobius items={video.projects.filter((p) => changed?.has(p.name)).map((p) => ({ key: p.name, name: p.name, current: !onVideo && video.project === p.name, onOpen: () => openProject(p.name) }))} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
     </AppSidebar>
-  );
-}
-
-/** A sound's shape as thin bars: from its middle, or `up` from the foot. */
-function WaveBars({ bars, className, up }: { bars: readonly number[]; className: string; up?: boolean }) {
-  return (
-    <svg className={className} viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
-      {bars.map((h, i) => (up ? <rect key={i} x={i * 3} y={100 - Math.max(4, h * 96)} width={2} height={Math.max(4, h * 96)} /> : <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />))}
-    </svg>
-  );
-}
-
-/** One shot in the timeline: its filmstrip, its title above it, and handles at its ends to trim it. */
-function ShotBlock({ shot, index, width, wave, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
-  shot: Shot; index: number; width: number; /** Its clip's sound, drawn along its foot. */ wave?: Wave | undefined; selected: boolean; playing: boolean; proposed: boolean;
-  frame: (clip: string, t: number) => string | undefined;
-  onSelect: () => void; /** Go to a point of its move (clip seconds). */ onPoint: (at: number) => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
-  onMenu: (e: ReactMouseEvent) => void;
-}) {
-  const card = isCard(shot);
-  const times = card ? [] : filmstrip(shot, width, FRAME_W);
-  const heard = !card && audible(wave) ? waveBars(wave, shot.in, shot.out, Math.max(1, Math.floor(width / 3))) : [];
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      aria-label={`Shot ${index + 1}: ${shot.making ? 'to make' : card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
-      className="video-shot"
-      data-card={card || undefined}
-      data-sound={heard.length > 0 || undefined}
-      data-muted={shot.volume === 0 || undefined}
-      data-proposed={proposed || undefined}
-      data-draft={shot.draft || undefined}
-      data-making={shot.making ? true : undefined}
-      data-playing={playing || undefined}
-      style={{ width }}
-      draggable
-      onDragStart={onDragStart}
-      onClick={onSelect}
-      onContextMenu={onMenu}
-    >
-      <span className="video-shot-film" aria-hidden="true" style={card ? { background: shot.card, color: cardInk(shot.card!) } : undefined}>
-        {card && <span className="video-shot-card">{shot.title || (shot.making ? 'To make' : 'Title card')}</span>}
-        {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} style={{ filter: lookFilter(shot) }} /> : null}</span>; })}
-      </span>
-      {heard.length > 0 && <WaveBars className="video-shot-wave" bars={heard} up />}
-      {selected && shot.points?.filter((p) => p.at >= shot.in && p.at <= shot.out).map((p) => <span key={p.at} className="video-shot-point" aria-hidden="true" title={`Move point at ${timecode(p.at)}`} style={{ left: `${((p.at - shot.in) / (shot.out - shot.in)) * 100}%` }} onClick={(e) => { e.stopPropagation(); onPoint(p.at); }} />)}
-      {shot.title && !card && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
-      <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? (card ? 'Title card' : shot.clip.replace(/\.[^.]+$/, '')) : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
-      {selected && <>
-        <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={onTrim('in')} />
-        <span className="video-trim" data-edge="out" title="Drag to trim the end" onPointerDown={onTrim('out')} />
-      </>}
-    </button>
   );
 }
 
