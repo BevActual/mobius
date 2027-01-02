@@ -342,6 +342,9 @@ test('a picture is laid over one part of a thing, made larger, and taken off aga
     say(`focus ${document.hasFocus()} active ${of(document.activeElement)}`);
     for (const k of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin', 'focusout', 'pointercancel']) window.addEventListener(k, (e) => say(`${k} ${of(e.target)}`), true);
     window.addEventListener('blur', () => say('window blur')); window.addEventListener('focus', () => say('window focus'));
+    window.addEventListener('scroll', (e) => say(`scroll ${of(e.target)} ${(e.target as Element).scrollTop}`), true);
+    const r = (q: string) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height].map((n) => n.toFixed(1)).join(' ') : 'none'; };
+    let at = ''; const place = () => { const now = `window ${innerWidth} ${innerHeight} ${devicePixelRatio} gallery ${r('.play-gallery')} balls ${r('.play-balls')} footer ${r('.play-gallery > footer')} menu ${r('.ui-menu')} pick ${r('.play-pick')} style ${document.querySelector('.play-gallery')?.parentElement?.getAttribute('style')} | ${document.querySelector('.ui-menu')?.parentElement?.getAttribute('style')}`; if (now !== at) say(at = now); requestAnimationFrame(place); }; place();
     let was = ''; const look = () => { const now = `gallery ${!!document.querySelector('.play-gallery')} menu ${!!document.querySelector('.ui-menu')} input ${document.querySelectorAll('body > input[type=file]').length}`; if (now !== was) say(was = now); };
     new MutationObserver(look).observe(document.body, { childList: true, subtree: true }); look();
     const click = HTMLInputElement.prototype.click;
