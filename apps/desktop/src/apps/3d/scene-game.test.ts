@@ -139,7 +139,7 @@ describe('a lighter copy', () => {
   });
 
   it('brings a lifelike face that talks and blinks by the names most tools know, eyes that turn, and hair that stays on', () => {
-    const who = { ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: [{ what: 'tee' }, { what: 'trousers' }] }, person = { ...who, real: { ...who.real!, grows: { beard: { much: 0.05, long: 0.01 }, arms: { much: 0.05, long: 0.01 } } } };
+    const who = { ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: [{ what: 'tee' }, { what: 'trousers' }] }, person = { ...who, real: { ...who.real!, grows: { beard: { much: 0.05, long: 0.01 }, arms: { much: 0.05, long: 0.01, curl: 0.6 } } } };
     const doc = posedScene(parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person, at: [1, 2, 0], turn: [0, 0, 90], moves: [] }] })), 0, true);
     type Node = { name: string; mesh?: number; skin?: number; children?: number[]; translation?: number[] };
     type Acc = { count: number; max?: number[]; min?: number[]; sparse?: { count: number } };
@@ -160,7 +160,7 @@ describe('a lighter copy', () => {
     expect(['Hair', 'Beard', 'Arms'].map((n) => named(n).length)).toEqual([3, 3, 3]); expect(kids.filter((k) => k.name === 'Hair' || k.name === 'Beard')).toHaveLength(6); expect(named('Arms').every((h) => h.skin !== undefined)).toBe(true);
     const beards = kids.filter((k) => k.name === 'Beard'); expect(beards.every((k) => names(k).includes('jawOpen') && names(k).every((n) => /^(jawOpen|mouth)/.test(n)))).toBe(true);
     // Short hair has four places along a strand there, of the nine it has here.
-    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0);
+    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0); expect(has(named('Arms')[0]!) % 34).toBe(0); // Curls keep all of theirs.
     // What grows is called what it is, though the head's and the arms' are of the same stuff.
     const more = json as unknown as { materials: { name: string }[]; accessors: { componentType: number; normalized?: boolean }[]; meshes: { primitives: { material: number; indices: number }[] }[] }, first = (n: string) => more.meshes[named(n)[0]!.mesh!]!.primitives[0]!;
     for (const n of ['Hair', 'Beard', 'Arms', 'Brows', 'Lashes']) expect(more.materials[first(n).material]!.name).toBe(n);
