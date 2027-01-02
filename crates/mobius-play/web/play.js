@@ -65,6 +65,7 @@ async function start(files) {
 
 /** Pictures asked for, as wide as asked: taken when the engine has just drawn, since what is drawn is gone once it is shown. */
 const pictures = [];
+let building = false;
 globalThis.playDrew = () => {
   for (const { wide, id } of pictures.splice(0)) {
     const small = document.createElement('canvas');
@@ -85,13 +86,18 @@ if (own) {
     if (e.source !== window.parent || !e.data) return;
     if (e.data.picture) pictures.push(e.data.picture);
     if (!e.data.ask) return;
+    if (e.data.ask.startsWith('{"do":"build"')) building = JSON.parse(e.data.ask).on;
     if (started) globalThis.playAsks.push(e.data);
     else if (e.data.files && JSON.parse(e.data.ask).do === 'open') void start(e.data.files);
   });
   // Keys that are Mobius's, not the game's, go to Mobius.
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && globalThis.playHolds && !document.pointerLockElement) return;
+    // One of these alone goes with what the mouse does, which is the game's.
+    if (/^(Control|Meta|Alt|Shift)$/.test(e.key)) return;
     const mobius = e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Delete|Backspace|F\d+)$/.test(e.key);
+    // While it is built in, a few letters are for both: looking at a thing, and the grid.
+    if (building && !mobius && /^[fg]$/i.test(e.key)) tell({ key: { key: e.key, code: e.code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: e.shiftKey, repeat: e.repeat } });
     if (!mobius) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -100,6 +106,16 @@ if (own) {
     const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
     tell({ key: { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } });
   }, true);
-  addEventListener('pointerdown', () => { canvas.focus(); tell({ pressed: true }); }, true);
+  // A key held since before the game had the keyboard is told to it as the mouse goes down, so that Shift adds to what is chosen.
+  const held = new Set();
+  const ONES = { Shift: 'shiftKey', Control: 'ctrlKey', Meta: 'metaKey' };
+  addEventListener('keydown', (e) => { if (ONES[e.key]) held.add(e.key); }, true);
+  addEventListener('keyup', (e) => held.delete(e.key), true);
+  addEventListener('blur', () => held.clear());
+  addEventListener('pointerdown', (e) => {
+    canvas.focus();
+    for (const [key, is] of Object.entries(ONES)) if (e[is] && !held.has(key)) canvas.dispatchEvent(new KeyboardEvent('keydown', { key, code: `${key}Left`, bubbles: true }));
+    tell({ pressed: true });
+  }, true);
   tell({ here: true });
 }

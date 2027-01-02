@@ -34,6 +34,7 @@ addEventListener('message', (e) => {
   }
   if (ask.do === 'again') tell({ ran: { rule: 0, not: false, chose: [[0, false]], waits: false } });
   if (ask.do === 'views') for (const view of ['behind', 'above', 'side', 'eyes']) tell({ view, wide: 2, high: 1, dots: btoa('abcdefgh') });
+  if (ask.do === 'place') tell({ place: { at: [2, 1, 0], way: 90 } });
   if (ask.do === 'play_on') tell({ looks: null });
   if (ask.do === 'level') tell({ level: ask.id });
   if (ask.do === 'change') { const bad = Object.entries(files).find(([p, t]) => p.endsWith('.json') && t.includes('wrongword')); tell(bad ? { refused: bad[0] + ' has a word it should not.' } : { opened: 'x', changed: true }); }
@@ -83,6 +84,8 @@ const list = (): Locator => shell().locator('.play-list');
 const openList = async () => { await shell().getByRole('button', { name: 'File: Lantern Island' }).click(); await shell().getByRole('menuitem', { name: /^In this game/ }).click(); };
 const game = (): FrameLocator => shell().frameLocator('.play-frame');
 const asked = (): Locator => game().locator('li');
+/** One part of a card: what it does, how it looks, where it stands. */
+const part = (name: string) => inspector().getByRole('radio', { name, exact: true }).click();
 const mode = (name: string) => barTools(shell()).getByRole('radio', { name });
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
@@ -150,6 +153,7 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   await shell().getByRole('button', { name: 'The next one' }).click();
   await expect(inspector()).toContainText('2 of 8');
   await shot('play-03-thing.png');
+  await part('Place');
   await inspector().getByRole('slider', { name: 'Size' }).focus();
   await shell().keyboard.press('ArrowRight');
   await expect.poll(() => thing('lantern-2')?.size ?? 1).toBeGreaterThan(1);
@@ -173,9 +177,85 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   // How it is played and lit is in the game's own file.
   await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
   await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await part('Picture');
   await inspector().getByRole('radio', { name: 'Night' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
   await expect(asked().filter({ hasText: 'change' }).last()).toHaveText('{"do":"change"} game.json');
+});
+
+test('a game is made by hand: pieces, who throws and who is hurt, what is on the screen, and several things at once', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files'), json = (name: string) => JSON.parse(fs.readFileSync(path.join(files, name), 'utf8')) as Record<string, unknown>;
+  const all = () => fs.readdirSync(path.join(files, 'squares')).flatMap((f) => json(`squares/${f}`).things as Thing[]), now = () => JSON.parse(fs.readFileSync(path.join(folder(), 'Open ground.json'), 'utf8')) as { hearts?: number; screen?: unknown[]; start: number[] };
+  const piece = async (name: string) => { await shell().getByRole('button', { name: 'Something new' }).click(); await shell().getByRole('group', { name: 'Ready to put in' }).getByRole('button', { name, exact: true }).click(); };
+  const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
+
+  // A shape: its name, its measure and its color are its own.
+  await piece('Block');
+  await expect(inspector()).toHaveAttribute('aria-label', 'This block');
+  await inspector().getByRole('textbox', { name: 'Name' }).fill('Step');
+  await inspector().getByRole('textbox', { name: 'Name' }).press('Enter');
+  await expect.poll(() => json('kinds/block.json').name).toBe('Step');
+  const high = inspector().getByRole('spinbutton', { name: 'High' });
+  await high.fill('3');
+  await high.press('Enter');
+  await expect.poll(() => (json('kinds/block.json') as { look: { objects: { scale: number[] }[] } }).look.objects[0]!.scale).toEqual([0.5, 0.5, 1.5]);
+  await inspector().getByLabel('Color of block').fill('#ff8800');
+  await expect.poll(() => JSON.stringify(json('kinds/block.json'))).toContain('#ff8800');
+
+  // Somebody to fight, who comes again and again, and something to do about it.
+  await piece('Slime');
+  await expect.poll(() => now().hearts).toBe(3);
+  await inspector().getByRole('switch', { name: 'More slimes come' }).click();
+  await expect.poll(() => JSON.stringify(json('rules.json'))).toContain('"make"');
+  await inspector().getByRole('button', { name: 'Give yourself something to do' }).click();
+  await shell().getByRole('button', { name: 'Something you can do' }).click();
+  await shell().getByRole('menuitem', { name: /^Throw/ }).click();
+  await expect.poll(() => JSON.stringify(json('kinds/explorer.json').can)).toContain('"throw":{"what":"spark"}');
+  await shot('play-20-what-you-can-do.png');
+
+  // What is on the screen is put where it will be.
+  await barTools(shell()).getByRole('button', { name: 'On the screen' }).click();
+  await shell().getByRole('button', { name: 'Add: Small map' }).click();
+  await expect.poll(() => JSON.stringify(now().screen)).toBe('[{"show":"hearts","at":"top left"},{"show":"map","at":"bottom right"}]');
+  const map = (await shell().getByRole('button', { name: 'Small map', exact: true }).boundingBox())!, box = (await shell().locator('.play-screen').boundingBox())!;
+  await shell().mouse.move(map.x + 20, map.y + 20);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + 60, box.y + box.height - 60, { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => JSON.stringify(now().screen)).toContain('"map","at":"bottom left"');
+  await shot('play-21-on-the-screen.png');
+  await shell().locator('.play-view').press('Delete');
+  await expect.poll(() => now().screen).toHaveLength(1);
+  await barTools(shell()).getByRole('button', { name: 'On the screen' }).click();
+
+  // Two at once: in order, one more of each, turned by their handles, and gone.
+  const [a, b] = [all().find((t) => t.kind === 'block')!.id, all().find((t) => t.kind === 'slime')!.id];
+  await say({ chosen: a, also: [b] });
+  await expect(inspector()).toHaveAttribute('aria-label', '2 things');
+  await inspector().getByRole('button', { name: 'One more of each' }).click();
+  await expect.poll(() => all().filter((t) => ['block', 'slime'].includes(t.kind))).toHaveLength(4);
+  await say({ placed: [{ id: a, at: [7, 1, 0], turn: [0, 0, 45] }, { id: b, size: 2 }] });
+  await expect.poll(() => [all().find((t) => t.id === a)?.at, all().find((t) => t.id === b)?.size]).toEqual([[7, 1, 0], 2]);
+  await shell().locator('.play-view').press('Delete');
+  await expect.poll(() => all().filter((t) => ['block', 'slime'].includes(t.kind))).toHaveLength(2);
+
+  // The right button: about a thing, and about a place.
+  await say({ menu: { at: [400, 300], id: a, place: [4, 1, 0], way: 90 } });
+  await shell().getByRole('menuitem', { name: /^Copy/ }).click();
+  await say({ menu: { at: [420, 320], id: 'start-island-1', place: [-3, 2, 0], way: 90 } });
+  await expect(shell().getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
+  await shell().getByRole('menuitem', { name: /^Paste here/ }).click();
+  await expect.poll(() => all().filter((t) => t.kind === 'block').map((t) => t.at)).toContainEqual([-3, 2, 0]);
+  await say({ menu: { at: [420, 320], id: null, place: [-2, 1, 0], way: 90 } });
+  await shell().getByRole('menuitem', { name: 'The game starts here' }).click();
+  await expect.poll(() => now().start).toEqual([-2, 1, 0.05]);
+  await say({ menu: { at: [420, 320], id: null, place: [-2, 1, 0], way: 90 } });
+  await shell().getByRole('menuitem', { name: 'Play from here' }).click();
+  await expect(asked().last()).toHaveText('{"do":"here","at":[-2,1,0],"way":90}');
+  await expect(mode('Play')).toBeChecked();
 });
 
 test('a scene made in 3D comes into the game with what it is solid as, and goes again with one step back', async () => {
@@ -416,7 +496,7 @@ test('one that moves by itself is a sentence whose words are pressed, and is tri
   await expect(inspector().getByRole('slider', { name: 'Sees' })).toHaveAttribute('aria-valuetext', '9.5 m');
   await game().getByRole('button', { name: 'Round' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', '0_0.json'), 'utf8') + fs.readdirSync(path.join(folder(), 'Lantern Trail files', 'squares')).map((f) => fs.readFileSync(path.join(folder(), 'Lantern Trail files', 'squares', f), 'utf8')).join('')).toContain('"round":[[1,2,0],[3,0,0]]');
-  await inspector().getByRole('button', { name: 'All settings' }).click();
+  await part('Place');
   await expect(inspector().getByRole('slider', { name: 'Size' })).toBeVisible();
 
   await inspector().getByRole('button', { name: 'Try this one' }).click();
@@ -431,6 +511,7 @@ test('where a game is seen from is chosen from small pictures of it', async () =
   await shell().getByRole('button', { name: 'File: Lantern Trail' }).click();
   await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
   const camera = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Trail.json'), 'utf8')) as { camera?: object }).camera;
+  await part('Picture');
   const views = inspector().getByRole('group', { name: 'View' });
   await expect(views.locator('img')).toHaveCount(4);
   await expect(views.getByRole('radio', { name: 'From behind' })).toBeChecked();

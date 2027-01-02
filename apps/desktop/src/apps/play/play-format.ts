@@ -5,6 +5,7 @@
  */
 import { withSteps } from '@mobius/shared';
 import type { Drive, Race } from './play-drive';
+import type { Can, Feel, Health, Moment, Piece } from './play-fight';
 import type { Drawing, Tiles } from './play-flat';
 export type Texts = Readonly<Record<string, string>>;
 /** Files changed: their new text, or null for one taken away. */
@@ -18,9 +19,9 @@ export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; kg?: number; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive }
-export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
-export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; kind?: string; at?: V3; turn?: V3; scale?: V3; smooth?: boolean; modifiers?: unknown[]; material?: { colour?: string; rough?: number; metal?: number; emit?: number; picture?: string; across?: number }; lit?: { colour?: string; emit?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; solid?: unknown[]; kg?: number; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive; /** How often it can be hurt; what it can do by a key, when it is who you play; and what one sees and hears of it. */ hearts?: Health; can?: Can[]; feels?: Partial<Record<Moment, Feel>> }
+export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { hits: string } | { runs_out: string } | { pressed: string } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
+export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { make: { what: string; at?: string; most?: number } } | { hurt: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 /** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
@@ -34,7 +35,7 @@ export const VIEWS: readonly { id: View; name: string; back: number; from: numbe
 export const viewOf = (f: GameFile) => VIEWS.find((v) => v.id === f.camera?.view) ?? VIEWS[0]!;
 /** How wide one sees through somebody's eyes when the game does not say, from top to bottom in degrees. */
 export const EYES_WIDE = 65;
-export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
+export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What is on the screen while one plays; without it, hearts and what is to be lit. */ screen?: Piece[]; /** What the place it starts in is called, when there are more. */ level?: string }
 /** A place of the game: the one it starts in is the game's own, the others have a folder in `levels/`. */
 export interface Level { id: string; name: string; start: V3; facing?: number; sky?: Sky; music?: string }
 export const FIRST = 'first';
@@ -183,6 +184,8 @@ export const howMany = (g: Game, kind: string): number => g.things.filter((t) =>
 /** A kind as one thing of the game or all of them: "the lighthouse", "all lanterns". */
 const those = (g: Game, kind: string) => (howMany(g, kind) === 1 ? `the ${lower(nameOf(g, kind))}` : `all ${lower(several(nameOf(g, kind)))}`);
 
+/** A key as it is written on a keyboard. */
+export const keyName = (key: string): string => cap(key);
 /** Whether one of this kind comes after you once it sees you. */
 export const comesAfter = (g: Game, kind: string): boolean => ['chases', 'calls'].includes(g.kinds.get(kind)?.mind ? g.kinds.get(kind)!.mind!.then ?? 'chases' : '');
 const ORDER: Readonly<Record<number, string>> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth' };
@@ -196,10 +199,13 @@ export function whenWords(g: Game, when: When): string {
   if ('lands_on' in when) return `When ${you} jumps on ${one(when.lands_on)}`;
   if ('sees' in when) return `When ${one(when.sees)} sees ${you}`;
   if ('touches' in when) return `When ${you} ${when.touches.first_time ? 'first ' : ''}touches ${howMany(g, when.touches.what) === 1 ? `the ${lower(nameOf(g, when.touches.what))}` : a(nameOf(g, when.touches.what))}`;
-  if ('counted' in when) return `When ${when.counted.what} gets to ${when.counted.reaches}`;
+  if ('counted' in when) return `When you have ${when.counted.reaches} ${when.counted.what}`;
   if ('all_lit' in when) { const n = howMany(g, when.all_lit); return n === 1 ? `When the ${lower(nameOf(g, when.all_lit))} is lit` : `When all ${n} ${lower(several(nameOf(g, when.all_lit)))} are lit`; }
   if ('every' in when) return when.every === 1 ? 'Every second' : `Every ${when.every} seconds`;
   if ('finishes' in when) return `When you come ${when.finishes === 1 ? 'first' : `${ORDER[when.finishes] ?? `${when.finishes}th`} or better`} in the race`;
+  if ('hits' in when) return `When you hit ${one(when.hits)}`;
+  if ('runs_out' in when) return `When ${one(when.runs_out)} has no hearts left`;
+  if ('pressed' in when) return `When you press ${keyName(when.pressed)}`;
   if ('falls_below' in when) return `When ${you} falls off`;
   return `When ${ifWords(g, when)}`;
 }
@@ -223,6 +229,8 @@ export function doWords(g: Game, does: Do): string {
   if ('choose' in does) return `It depends on whether ${ifWords(g, does.choose.if)}`;
   if ('take' in does) return `Takes ${does.take.how_many} from ${does.take.what}`;
   if ('run' in does) return 'Runs its code';
+  if ('make' in does) { const { what, at = 'it', most } = does.make; return `${cap(a(nameOf(g, what)))} comes ${at === 'you' ? 'beside you' : at === 'it' ? 'where it was' : `from ${howMany(g, at) === 1 ? `the ${lower(nameOf(g, at))}` : `any ${lower(nameOf(g, at))}`}`}${most ? `, at most ${most} at once` : ''}`; }
+  if ('hurt' in does) return `${cap(does.hurt === 'it' ? 'it' : those(g, does.hurt))} ${does.hurt === 'it' || howMany(g, does.hurt) === 1 ? 'loses' : 'lose'} a heart`;
   if ('wait' in does) return `Waits ${does.wait === 1 ? 'a second' : `${does.wait} seconds`}`;
   if ('go_to' in does) return `On to ${g.levels.find((l) => l.id === does.go_to)?.name ?? does.go_to}`;
   const [what, of] = Object.entries(does)[0] as [string, string];
@@ -243,7 +251,7 @@ export const everyDo = (list: readonly Do[]): Do[] => list.flatMap((d) => (typeo
 export const mapDo = (list: readonly Do[], to: (d: Do) => Do): Do[] => list.map((d) => (typeof d === 'object' && 'choose' in d ? { choose: { ...d.choose, ...(d.choose.yes && { yes: mapDo(d.choose.yes, to) }), ...(d.choose.no && { no: mapDo(d.choose.no, to) }) } } : to(d)));
 export const wins = (r: Rule): boolean => everyDo(r.do).includes('win');
 /** Whether a rule has to do with a kind of thing. */
-export const ruleIsAbout = (rule: Rule, kind: string): boolean => ('touches' in rule.when && rule.when.touches.what === kind) || ('lands_on' in rule.when && rule.when.lands_on === kind) || ('sees' in rule.when && rule.when.sees === kind) || ('all_lit' in rule.when && rule.when.all_lit === kind) || everyDo(rule.do).some((d) => typeof d === 'object' && ('light' in d || 'dark' in d || 'vanish' in d || 'runs_away' in d) && Object.values(d)[0] === kind);
+export const ruleIsAbout = (rule: Rule, kind: string): boolean => ('touches' in rule.when && rule.when.touches.what === kind) || ('lands_on' in rule.when && rule.when.lands_on === kind) || ('sees' in rule.when && rule.when.sees === kind) || ('all_lit' in rule.when && rule.when.all_lit === kind) || ('hits' in rule.when && rule.when.hits === kind) || ('runs_out' in rule.when && rule.when.runs_out === kind) || everyDo(rule.do).some((d) => typeof d === 'object' && (('make' in d && (d.make.what === kind || d.make.at === kind)) || ('hurt' in d && d.hurt === kind))) || everyDo(rule.do).some((d) => typeof d === 'object' && ('light' in d || 'dark' in d || 'vanish' in d || 'runs_away' in d) && Object.values(d)[0] === kind);
 
 /** What there is in a game, as its list has it: who you play, what the rules are about, and the rest of the world. */
 export function listed(g: Game): { you: string; who: string[]; find: string[]; world: string[] } {
@@ -509,11 +517,11 @@ export function changePrompt(words: string, path: string, g: Game, chosen: strin
 export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys({ ...game.kinds.get(kind)?.look?.moves, ...game.kinds.get(kind)?.look?.drawn?.moves }).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));
 
 /** A named part of how a kind looks, such as an island's grass, and the picture over it. */
-export interface Part { name: string; picture: string | null; across: number }
+export interface Part { /** Its color, where no picture is over it. */ colour: string; name: string; picture: string | null; across: number }
 /** The parts a kind is made of, by their names; those without one are the kind itself. */
 export function partsOf(g: Game, kind: string): Part[] {
   const found = new Map<string, Part>();
-  for (const o of g.kinds.get(kind)?.look?.objects ?? []) if (!found.has(o.name ?? '')) found.set(o.name ?? '', { name: o.name ?? '', picture: o.material?.picture ?? null, across: o.material?.across ?? 1 });
+  for (const o of g.kinds.get(kind)?.look?.objects ?? []) if (!found.has(o.name ?? '')) found.set(o.name ?? '', { name: o.name ?? '', picture: o.material?.picture ?? null, across: o.material?.across ?? 1, colour: /^#[0-9a-f]{6}$/i.test(o.material?.colour ?? '') ? o.material!.colour! : '#c8c8cc' });
   return [...found.values()];
 }
 /** A picture over a part, in its own colors, or the color it had again. */

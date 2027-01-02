@@ -61,6 +61,8 @@ pub struct Mind {
     thinks: u64,
     stands: f64,
     threw: f64,
+    /// It was pushed, and goes on so for a moment.
+    pushed: Vector,
     said: usize,
     up: f64,
     grounded: bool,
@@ -96,12 +98,14 @@ impl Mind {
         // With no round of its own it goes about its place.
         if round.len() == 1 && what.alone == Alone::Round { if flat { round.push(home + Vector::X * 2.4) } else { round.extend([[1.6, 0.0, 0.0], [1.6, 1.6, 0.0], [0.0, 1.6, 0.0]].map(|p| home + Vector::from(p))) } }
         let ahead = at.turn * Vector::X;
-        Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, scared: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
+        Mind { what: Arc::new(what.clone()), round, next: 1, doing: Doing::Alone, since: 0.0, hidden: 0.0, blind: 0.0, scared: 0.0, way: Vec::new(), thinks: 0, stands: 0.0, threw: 0.6, pushed: Vector::ZERO, said: 0, up: 0.0, grounded: false, facing: libm::atan2(ahead.y, ahead.x), speed: 0.0, wide, tall }
     }
     /// Where it is going and what it is doing in another moment, when it is still the same one that stands there.
     pub fn same(&self, other: &Mind) -> bool { self.what == other.what && self.round.first() == other.round.first() && (self.what.alone == Alone::Wanders || self.what.after == After::StaysThere || self.round == other.round) }
     /// Runs from you, whatever it does when it sees you.
     pub fn scare(&mut self) { self.now(Doing::Acts); (self.scared, self.blind) = (SCARED, 0.0) }
+    /// Something hit it from somewhere: it gives way, and knows that you are there.
+    pub fn push(&mut self, by: Vector) { self.pushed = by; if matches!(self.doing, Doing::Alone | Doing::GoesHome | Doing::Looks) { self.now(Doing::Acts) } }
     fn now(&mut self, doing: Doing) { (self.doing, self.since, self.hidden, self.thinks) = (doing, 0.0, 0.0, 0); self.way.clear() }
     fn shape(&self) -> Capsule { Capsule::new(Vector::Z * self.wide, Vector::Z * (self.tall - self.wide).max(self.wide + 0.01), self.wide) }
 }
@@ -345,7 +349,8 @@ pub fn go(world: &mut World) {
                 max_slope_climb_angle: 50f64.to_radians(), min_slope_slide_angle: 55f64.to_radians(),
                 snap_to_ground: m.grounded.then_some(CharacterLength::Absolute(0.4)), ..Default::default()
             };
-            let moved = control.move_shape(DT, &physics.0.query_pipeline_with_filter(filter), &m.shape(), &Pose::from_translation(from), (go + Vector::Z * m.up) * DT, |_| {});
+            let moved = control.move_shape(DT, &physics.0.query_pipeline_with_filter(filter), &m.shape(), &Pose::from_translation(from), (go * if m.pushed.length() > 1.0 { 0.2 } else { 1.0 } + m.pushed + Vector::Z * m.up) * DT, |_| {});
+            m.pushed *= libm::exp(-9.0 * DT);
             m.grounded = moved.grounded;
             m.speed = flat(moved.translation) / DT;
             place.at = from + moved.translation;
@@ -374,17 +379,17 @@ fn flat(v: Vector) -> f64 { libm::hypot(v.x, v.y) }
 
 /// Thrown by someone: it flies until it meets something.
 #[derive(Component)]
-pub struct Flies { speed: Vector, left: f64 }
+pub struct Flies { pub(crate) speed: Vector, pub(crate) left: f64, /** You threw it (feats.rs). */ pub(crate) yours: bool, pub(crate) drops: bool }
 const THROWN: f64 = 9.0;
 
 fn throw(world: &mut World, from: Vector, to: Vector, kind: String, id: &str) {
-    let stands = Stands { id: id.to_owned(), kind, at: from.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new() };
+    let stands = Stands::new(id, &kind, from);
     let Some(e) = things::stand(world, &stands) else { return };
     // So that it comes down where you were when it was thrown.
     let (gap, time) = (to - from, (to - from).length() / THROWN);
     let speed = gap / time.max(0.1) + Vector::Z * (GRAVITY * time / 2.0);
     let at = Place { at: from, turn: Rotation::IDENTITY };
-    world.entity_mut(e).remove::<crate::physics::Falls>().insert((Flies { speed, left: 5.0 }, Was(at)));
+    world.entity_mut(e).remove::<crate::physics::Falls>().insert((Flies { speed, left: 5.0, yours: false, drops: true }, Was(at)));
     let Some(Solid(body)) = world.get::<Solid>(e).copied() else { return };
     let physics = &mut world.resource_mut::<Physics>().0;
     // It is met, and pushes nothing.
@@ -396,11 +401,11 @@ fn throw(world: &mut World, from: Vector, to: Vector, kind: String, id: &str) {
 pub fn fly(world: &mut World) {
     let mut gone = Vec::new();
     let mut all = world.query::<(Entity, &mut Flies, &mut Place, Option<&Solid>)>();
-    if all.iter(world).next().is_none() { return }
+    if all.iter(world).all(|(_, f, ..)| f.yours) { return }
     let Playing(_) = world.resource::<Playing>().clone();
     world.resource_scope(|world, mut physics: Mut<Physics>| {
         let touched: Vec<Entity> = all.iter(world).map(|(e, ..)| e).filter(|e| world.resource::<Touching>().touches(*e)).collect();
-        for (e, mut f, mut place, solid) in all.iter_mut(world) {
+        for (e, mut f, mut place, solid) in all.iter_mut(world).filter(|(_, f, ..)| !f.yours) {
             f.speed -= Vector::Z * GRAVITY * DT;
             f.left -= DT;
             let by = f.speed * DT;
