@@ -19,9 +19,11 @@
  *   `titleIn` (how it comes in) and `titleColor` (video-title.ts),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
+ * - a picture is a shot like any other, `{"id","clip":"terrace.jpg","in":0,"out":5}`: shown for `out - in` seconds, as
+ *   long as it likes, with the looks and moves of a clip; speed and volume don't apply to it,
  * - `draft`: true on a shot Mobius made that the person is trying in the film (Make a shot): dashed until they keep it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
- *   left out, the first clip's own shape),
+ *   left out, the first film clip's own shape, or 16:9 when there is none),
  * - the cut's `sounds`: sound clips placed at a moment of the film (a voiceover, an effect), each
  *   `{"id":"a1","clip":"voice.m4a","at":4.5,"in":0,"out":6,"volume":1}` plays its clip from `in` to `out` seconds,
  *   starting `at` seconds into the film, over the shots' own sound and the music,
@@ -130,6 +132,14 @@ export const MAX_CARD = 30;
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Whether a shot is a title card rather than part of a clip. */
 export const isCard = (s: Shot): boolean => s.card !== undefined;
+/** How long a picture shows when it is put in, in seconds. */
+export const PICTURE_SECONDS = 5;
+/** Whether a clip is a still picture rather than a film or a sound. */
+export const isPictureFile = (name: string): boolean => /\.(png|jpe?g|webp|gif)$/i.test(name);
+/** Whether a shot is a picture shown for a while. */
+export const isPicture = (s: Shot): boolean => s.card === undefined && isPictureFile(s.clip);
+/** Whether a shot stands still: a title card or a picture, with nothing to play and no sound, run by the clock. */
+export const isStill = (s: Shot): boolean => isCard(s) || isPicture(s);
 /** The words' colour on a card: dark on a light card, white on a dark one. */
 export function cardInk(card: string): string {
   const n = parseInt(card.slice(1), 16);
@@ -179,9 +189,9 @@ export function parseCut(text: string | null): Cut {
       return [card_];
     }
     const shot: Shot = { id, clip: (o.clip as string).slice(0, 200), in: start, out: Math.round(end * 100) / 100, title };
-    const speed = clampNum(o.speed, 0.25, 4);
+    const speed = isPictureFile(shot.clip) ? undefined : clampNum(o.speed, 0.25, 4);
     if (speed !== undefined && speed !== 1) shot.speed = speed;
-    const volume = clampNum(o.volume, 0, 1);
+    const volume = isPictureFile(shot.clip) ? undefined : clampNum(o.volume, 0, 1);
     if (volume !== undefined && volume !== 1) shot.volume = volume;
     if (typeof o.look === 'string' && LOOK_IDS.includes(o.look)) shot.look = o.look as Look;
     const a = obj(o.adjust);
@@ -327,6 +337,15 @@ export function fadeAt(s: Shot, dt: number): number {
 export function musicGain(music: Music, t: number, total: number): number {
   const left = total - t;
   return music.fadeOut > 0 && left < music.fadeOut ? music.volume * Math.max(0, left / music.fadeOut) : music.volume;
+}
+
+/** How long a sound that runs past the film's end takes to go, in seconds. */
+export const SOUND_FADE = 2;
+/** How loud a sound is at `t` in a film of `total` seconds: one cut short by the film's end fades out with it. */
+export function soundGain(a: Sound, t: number, total: number): number {
+  if (a.at + soundLength(a) <= total + 0.05) return a.volume;
+  const fade = Math.min(SOUND_FADE, (total - a.at) / 2);
+  return fade > 0 ? a.volume * Math.max(0, Math.min(1, (total - t) / fade)) : a.volume;
 }
 
 /** Where a title sits, as a share of the picture's height from the top, and its size as a share of the height. */

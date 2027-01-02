@@ -10,7 +10,7 @@ impl Bridge {
             Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
             None => mobius_workspace::video::read_whole(&file)?,
         };
-        let kind = if project == "@media" { crate::apps::media::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        let kind = if project == "@media" { crate::apps::media::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::clip_type(clip) };
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
     }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { SPEEDS, isCard, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
+import { SPEEDS, isCard, isPicture, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 import { Pictures } from '../../ui/BesideCard';
 import { BETWEENS, type Between } from '../../common/media/video-between';
 import { PARTS, type VideoPart } from './VideoBar';
@@ -28,7 +28,7 @@ export function VideoShotQuick({ cut, index, still, set, setNext, onPart, card }
   set: (tag: string, change: (s: Shot) => void) => void;
   setNext: (tag: string, change: (s: Shot) => void) => void;
   onPart: (part: VideoPart) => void;
-  /** A title card's own settings, in place of a clip's. */
+  /** A title card's own settings, in place of a clip's; a picture's length, over its looks. */
   card: ReactNode;
 }) {
   const shot = cut.shots[index]!, next = cut.shots[index + 1], speed = speedOf(shot), volume = Math.round((shot.volume ?? 1) * 100), warm = shot.grade?.temp ?? 0;
@@ -40,10 +40,11 @@ export function VideoShotQuick({ cut, index, still, set, setNext, onPart, card }
   );
   return (
     <>
-      {isCard(shot) ? card : <section className="video-quick" aria-label="This shot">
+      {(isCard(shot) || isPicture(shot)) && card}
+      {!isCard(shot) && <section className="video-quick" aria-label="This shot">
         <Pictures label="Look" {...looksOf(shot, still, set)} />
-        {slide('Speed', 'Speed', at, `${speed}×`, { min: 0, max: SPEEDS.length - 1, step: 1 }, (i) => set('speed', (s) => { const v = SPEEDS[i]!; if (v === 1) delete s.speed; else s.speed = v; }))}
-        {slide('Volume', 'Volume', volume, volume ? `${volume}%` : 'Muted', { min: 0, max: 100, step: 5 }, (v) => set('volume', (s) => { if (v === 100) delete s.volume; else s.volume = v / 100; }))}
+        {!isPicture(shot) && slide('Speed', 'Speed', at, `${speed}×`, { min: 0, max: SPEEDS.length - 1, step: 1 }, (i) => set('speed', (s) => { const v = SPEEDS[i]!; if (v === 1) delete s.speed; else s.speed = v; }))}
+        {!isPicture(shot) && slide('Volume', 'Volume', volume, volume ? `${volume}%` : 'Muted', { min: 0, max: 100, step: 5 }, (v) => set('volume', (s) => { if (v === 100) delete s.volume; else s.volume = v / 100; }))}
         {slide('Warmth', 'Warmth', warm, `${warm > 0 ? '+' : ''}${warm}`, { min: -100, max: 100, step: 1, tint: 'linear-gradient(to right, #4b8fe0, #cfd2d4, #f0a43c)' }, (v) => set('grade-temp', (s) => { const g = { ...s.grade }; if (v) g.temp = v; else delete g.temp; if (Object.keys(g).length) s.grade = g; else delete s.grade; }))}
       </section>}
       {next && <div className="video-quick-pick"><h3>Into the next shot</h3>

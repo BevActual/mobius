@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isPictureFile } from '../../common/media/cut-format';
+import { loadPicture } from '../../common/media/picture-clip';
 import type { VideoState } from './useVideo';
 
 /**
@@ -20,6 +22,18 @@ export function useFrames(video: VideoState): (clip: string, t: number) => strin
   const read = useCallback(async (key: string, clip: string) => {
     if (BUSY.has(key)) return;
     BUSY.add(key);
+    if (isPictureFile(clip)) {
+      // One picture, whatever the moment.
+      try {
+        const img = await loadPicture(await video.playable(clip)), c = document.createElement('canvas'), k = Math.min(1, 320 / img.naturalWidth);
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+        FRAMES.set(`${key}@0`, c.toDataURL('image/webp', 0.8));
+      } catch { FRAMES.set(`${key}@0`, ''); }
+      BUSY.delete(key);
+      listeners.forEach((l) => l());
+      return;
+    }
     const el = document.createElement('video');
     // The clip is served from another address than the window (on Windows), and its picture is read back.
     el.crossOrigin = 'anonymous';
@@ -49,8 +63,9 @@ export function useFrames(video: VideoState): (clip: string, t: number) => strin
       BUSY.delete(key);
     }
   }, [video]);
-  return (clip, t) => {
+  return (clip, at) => {
     if (!project) return undefined;
+    const t = isPictureFile(clip) ? 0 : at;
     const key = `${project}/${clip}`;
     const name = `${key}@${t}`;
     const got = FRAMES.get(name);

@@ -1,4 +1,4 @@
-import { CARD_COLOURS, freshShotId, shotLength, shotStart, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
+import { CARD_COLOURS, PICTURE_SECONDS, freshShotId, isPicture, isPictureFile, shotLength, shotStart, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 
 /**
  * The Video app's arithmetic, kept apart from the screen so it can be tested: changing the cut (adding, splitting,
@@ -9,9 +9,9 @@ const round = (v: number) => Math.round(v * 100) / 100;
 /** The shortest a shot can be, in seconds. */
 export const MIN_SHOT = 0.1;
 
-/** A clip as a new shot: all of it, up to six seconds. */
+/** A clip as a new shot: all of it, up to six seconds; a picture for five. */
 export function shotOf(cut: Cut, clip: string, length: number | undefined): Shot {
-  return { id: freshShotId(cut), clip, in: 0, out: round(Math.min(length || 5, 6)), title: '' };
+  return { id: freshShotId(cut), clip, in: 0, out: isPictureFile(clip) ? PICTURE_SECONDS : round(Math.min(length || 5, 6)), title: '' };
 }
 
 /** The cut with `clip` put in at `index` (the end when past it). */
@@ -48,6 +48,8 @@ export function trimShot(cut: Cut, id: string, edge: 'in' | 'out', clipTime: num
     ...cut,
     shots: cut.shots.map((s) => {
       if (s.id !== id) return s;
+      // A picture has no start to go back to: its left end makes it longer or shorter, as its right one does.
+      if (edge === 'in' && isPicture(s)) return { ...s, out: round(Math.max(s.in + MIN_SHOT, s.out + s.in - clipTime)) };
       if (edge === 'in') return { ...s, in: round(Math.max(0, Math.min(clipTime, s.out - MIN_SHOT))) };
       const end = clipLength && clipLength > 0 ? clipLength : Infinity;
       return { ...s, out: round(Math.min(end, Math.max(clipTime, s.in + MIN_SHOT))) };
@@ -86,6 +88,11 @@ export function dropIndex(cut: Cut, x: number, pxPerSec: number): number {
     if (x < mid) return i;
   }
   return cut.shots.length;
+}
+
+/** The edit point nearest to `t`, as the index of the shot that would be put there: where a title card made at the playhead goes. */
+export function indexNear(cut: Cut, t: number): number {
+  return editPoints(cut).reduce((best, p, i, all) => (Math.abs(p - t) < Math.abs(all[best]! - t) ? i : best), 0);
 }
 
 /** The ruler's marks: a step in seconds that leaves at least `minGap` pixels between labels, and the marks to `total`. */

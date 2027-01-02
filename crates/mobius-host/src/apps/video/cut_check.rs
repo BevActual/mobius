@@ -2,7 +2,7 @@
 //! settings the app would leave out. How the file is read is in apps/desktop/src/common/media/cut-format.ts.
 
 use crate::apps::{Changed, looked::{self, Found, list, n, quoted, words}};
-use mobius_workspace::video::{CUT, Video, duration_ms};
+use mobius_workspace::video::{CUT, Video, duration_ms, picture_type};
 use serde_json::Value;
 
 /// How long a clip is, when it is there: in seconds, or unknown.
@@ -29,6 +29,12 @@ fn part(x: &Value, who: &str, long: Long, f: &mut Found) -> f64 {
     }
     if clip.starts_with("@paint/") { return (to - from).max(0.0); }
     match long(clip) {
+        // A picture shows for as long as it is asked to, and is a shot: nothing plays it as a sound or over one.
+        Some(_) if picture_type(clip).is_some() => {
+            if !who.starts_with("Shot ") {
+                f.wrong(format!("{who} plays {clip}, which is a picture; a picture can only be a shot."));
+            }
+        }
         None => f.wrong(format!("{who} plays {}, which is not in the project. video.clips lists what is.", quoted(clip))),
         Some(Some(s)) if to > s + 0.1 && x["loop"] != true => f.wrong(format!("{who} plays {clip} to {} s, and the clip is {} s long.", n(to), n((s * 100.0).floor() / 100.0))),
         _ => {}
@@ -130,10 +136,12 @@ mod tests {
             { "id": "s2", "clip": "b.mp4", "in": 4, "out": 2 },
             { "id": "s3", "card": "navy", "out": 60 },
             { "id": "s4", "clip": "a.mp4", "in": 1, "out": 3, "speed": 9, "points": [{ "at": 8, "zoom": 2 }] },
-        ], "music": { "clip": "song.mp3" }, "sounds": [{ "id": "a1", "clip": "a.mp4", "at": 500, "in": 0, "out": 2 }], "shape": "4:3" });
-        let all = look(&cut, &|c| (c == "a.mp4").then_some(Some(10.0))).wrong.join("\n");
-        for part in ["a.mp4 to 12 s, and the clip is 10 s long", "nothing for it to dissolve from", "look can't be \"sepia\"", "out is 2 and in is 4", "\"b.mp4\", which is not in the project", "card is \"navy\"", "card of 60 s", "speed is 9", "one is outside", "music is \"song.mp3\"", "never heard", "shape can't be \"4:3\""] {
+            { "id": "s5", "clip": "logo.png", "in": 0, "out": 90 },
+        ], "overlays": [{ "id": "v1", "clip": "logo.png", "at": 0, "in": 0, "out": 2 }], "music": { "clip": "song.mp3" }, "sounds": [{ "id": "a1", "clip": "a.mp4", "at": 500, "in": 0, "out": 2 }], "shape": "4:3" });
+        let all = look(&cut, &|c| match c { "a.mp4" => Some(Some(10.0)), "logo.png" => Some(None), _ => None }).wrong.join("\n");
+        for part in ["a.mp4 to 12 s, and the clip is 10 s long", "nothing for it to dissolve from", "look can't be \"sepia\"", "out is 2 and in is 4", "\"b.mp4\", which is not in the project", "card is \"navy\"", "card of 60 s", "speed is 9", "one is outside", "music is \"song.mp3\"", "never heard", "shape can't be \"4:3\"", "Overlay v1 plays logo.png, which is a picture"] {
             assert!(all.contains(part), "{part}\n{all}");
         }
+        assert!(!all.contains("s5"), "a picture is a shot for as long as it is asked to be\n{all}");
     }
 }

@@ -24,6 +24,7 @@ const ICONS = {
   loud: barIcon('M4 8v4h2.500L10 15V5L6.500 8zM12.500 7.500a3.500 3.500 0 0 1 0 5M14.500 5.500a6.300 6.300 0 0 1 0 9'),
   mute: barIcon('M4 8v4h2.500L10 15V5L6.500 8zM13 8l4 4M17 8l-4 4'),
   clips: barIcon('M7 5v10M13 5v10M3.500 10H7M13 10h3.500', <rect x="3.500" y="5" width="13" height="10" rx="1.500" />),
+  kept: barIcon('M3.500 15V5.500h4.500l1.500 2h7V15z'),
   make: barIcon('M13.500 11.500v3.500h-10V7h5M16.500 13.500l-3-1.700M14.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z'),
   scissors: barIcon('M7.200 7.500 16 14.500M7.200 12.500 16 5.500', <><circle cx="5.500" cy="6" r="2" /><circle cx="5.500" cy="14" r="2" /></>),
   text: barIcon('M5 7V5h10v2M10 5v10M8 15h4'),
@@ -37,6 +38,11 @@ export const PARTS: readonly { id: Exclude<VideoPart, 'quick'>; label: string; t
 ];
 const row = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
 const nothing = () => undefined;
+/** The two ways a file of one's own comes into the film. */
+const bringing = (film: { onAddClips: () => void; onFromMobius: () => void }): MenuEntry[] => [
+  { label: 'From this computer…', detail: 'Films, pictures and sounds', icon: ICONS.clips, run: film.onAddClips },
+  { label: 'From Mobius…', detail: 'A picture, film or sound kept here', icon: ICONS.kept, run: film.onFromMobius },
+];
 
 export interface VideoTools {
   part: VideoPart;
@@ -60,6 +66,8 @@ export interface VideoTools {
   /** The project's own clips, to put in the film from here too. */
   footage: readonly MenuEntry[];
   onAddClips: () => void;
+  /** Work kept in Mobius, picked to go in the film. */
+  onFromMobius: () => void;
   /** Null when the chosen shot looks as it was filmed. */
   look: (() => void) | null;
   /** The chosen shot's own sound, on or off; null for a title card or no shot. */
@@ -79,7 +87,7 @@ function toolsOf({ shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrit
   const pauses: BarTool = { label: 'Cut the pauses', title: shot ? 'Cut the pauses in the chosen shot: every quiet stretch goes and the rest closes up' : 'Cut the pauses: every quiet stretch in the film goes and the rest closes up', icon: ICONS.pauses, disabled: !onPauses, run: onPauses ?? nothing };
   const words: BarTool = { label: 'Words', name: 'Cut by its words', title: 'Words: read what is said, and cut the film by it', icon: ICONS.words, run: onWords };
   const make: BarTool = { label: 'Make a shot', title: 'Make a shot: from words, from a picture, or to join two shots', icon: ICONS.make, run: onMake };
-  const card: BarTool = { label: 'Title card', title: shot ? 'Put a title card after the chosen shot (T)' : 'Put a title card at the end (T)', icon: ICONS.title, run: onTitleCard };
+  const card: BarTool = { label: 'Title card', title: shot ? 'Put a title card after the chosen shot (T)' : 'Put a title card at the playhead (T)', icon: ICONS.title, run: onTitleCard };
   const caption: BarTool = { label: 'Caption', name: 'Add a caption here', title: 'Add a caption at the playhead', icon: ICONS.caption, run: onCaption };
   const write: BarTool = { label: 'Write captions', title: 'Write captions from what is said', icon: ICONS.write, disabled: !onWrite, run: onWrite ?? nothing };
   const plainLook: BarTool = { label: 'Reset look', title: 'Reset look: as it was filmed', icon: ICONS.reset, disabled: !look, run: look ?? nothing };
@@ -93,12 +101,11 @@ function toolsOf({ shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrit
 }
 
 export function VideoBar({ name, ...film }: VideoTools & { /** What the film's name offers there. */ name: readonly MenuEntry[] }) {
-  const { part, onPart, shot, onAddClips, onMake, onTitleCard, onCaption, footage, more, onExport, exportTitle, exporting } = film;
+  const { part, onPart, shot, onAddClips, onFromMobius, onMake, onTitleCard, onCaption, footage, more, onExport, exportTitle, exporting } = film;
   const { split, starts, ends, pauses, words, make, write, plainLook, mute, chosen } = toolsOf(film);
   const add: MenuEntry[] = [
-    { label: 'Clips from this computer…', icon: ICONS.clips, run: onAddClips },
-    { label: 'Make a shot…', icon: ICONS.make, run: onMake },
-    { label: 'Title card', keys: 'T', icon: ICONS.title, run: onTitleCard }, { label: 'Caption at the playhead', icon: ICONS.caption, run: onCaption },
+    ...bringing({ onAddClips, onFromMobius }),
+    { label: 'Title card', keys: 'T', icon: ICONS.title, run: onTitleCard }, { label: 'Make a shot…', icon: ICONS.make, run: onMake }, { label: 'Caption at the playhead', icon: ICONS.caption, run: onCaption },
     ...footage.map((f, i) => ({ ...f, separated: i === 0 })),
   ];
   return <>
@@ -130,14 +137,14 @@ export function VideoFoot({ over, sounds, voice, onEditTitle, ...film }: VideoTo
     { ...row(words), separated: true }, row(pauses),
   ];
   const put: MenuEntry[] = [
-    { label: 'Clips from this computer…', icon: ICONS.clips, run: film.onAddClips }, { ...row(make), label: 'Make a shot…' },
+    ...bringing(film), { label: 'Title card', keys: 'T', icon: ICONS.title, run: card.run! }, { ...row(make), label: 'Make a shot…' },
     ...film.footage.map((f, i) => ({ ...f, icon: ICONS.clips, separated: i === 0 })), ...sounds.map((f, i) => ({ ...f, icon: ICONS.sound, separated: i === 0 })), ...over.map((f, i) => ({ ...f, separated: i === 0 })),
   ];
   return (
     <FootTools label="Edit the film" tools={[
       { ...split, icon: ICONS.scissors }, { label: 'Words', title: 'Titles, captions and what is said', icon: ICONS.text, menu: said },
       { label: 'Voice', name: seconds === null ? 'Speak over the film' : 'Stop recording', title: seconds === null ? 'Speak over the film, from the playhead' : 'Stop recording', icon: ICONS.mic, pressed: seconds !== null, run: seconds === null ? voice.start : voice.stop },
-      { label: 'Add', name: 'Add to the film', title: 'Add clips, sounds and drawings', icon: ICONS.plus, menu: put },
+      { label: 'Add', name: 'Add to the film', title: 'Add clips, pictures, sounds and drawings', icon: ICONS.plus, menu: put },
     ]}>{seconds !== null && <span className="video-voice" role="status" aria-label="Recording your voice">{`${seconds.toFixed(1)} s`}</span>}</FootTools>
   );
 }

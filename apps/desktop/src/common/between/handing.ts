@@ -39,10 +39,13 @@ export function formsOf(parcels: readonly Parcel[]): HandForm[] {
   return [...all((p) => p.words?.trim(), 'words'), ...all((p) => p.table, 'table'), ...all((p) => p.lines?.length, 'lines'), ...all((p) => p.picture, 'picture'), ...all((p) => p.film, 'film'), ...all((p) => p.sound, 'sound'), ...all((p) => p.shape, 'shape')];
 }
 export const formOf = (parcels: readonly Parcel[]): HandForm => formsOf(parcels)[0] ?? 'picture';
-/** What each app that takes one of these is given, one row an app. */
+/** What each app that takes one of these is given, one row an app. An app that names films before pictures (Video) is given the film of what has both. */
 export const waysFor = (parcels: readonly Parcel[]): readonly Takes[] => {
-  const forms = formsOf(parcels);
-  return takersOf(forms).filter((t, _i, all) => forms.find((f) => all.some((o) => o.app === t.app && o.form === f)) === t.form);
+  const forms = formsOf(parcels), moving = forms.includes('film') ? ['film', ...forms.filter((f) => f !== 'film')] : forms;
+  return takersOf(forms).filter((t, _i, all) => {
+    const own = all.filter((o) => o.app === t.app).map((o) => o.form), film = own.indexOf('film');
+    return (film >= 0 && film < own.indexOf('picture') ? moving : forms).find((f) => own.includes(f as HandForm)) === t.form;
+  });
 };
 
 /** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */

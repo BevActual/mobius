@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { addSound, changeSound, parseCut, removeSound, soundTimeAt, writeCut, MAX_SOUNDS, type Cut } from '../../common/media/cut-format';
+import { addSound, changeSound, parseCut, removeSound, soundGain, soundTimeAt, writeCut, MAX_SOUNDS, type Cut } from '../../common/media/cut-format';
 
 const base: Cut = { version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 10, title: '' }] };
 
 describe('sounds on the cut', () => {
+  it('fade out with the film when it ends before they do, and play whole when it does not', () => {
+    const long = { id: 'a1', clip: 'song.mp3', at: 2, in: 0, out: 60, volume: 0.8 };
+    expect([2, 7.9, 9, 10].map((t) => Math.round(soundGain(long, t, 10) * 100) / 100)).toEqual([0.8, 0.8, 0.4, 0]);
+    expect(soundGain({ ...long, out: 8 }, 9.99, 10)).toBe(0.8);
+    // Over a short film, no more than half of what is heard.
+    expect(soundGain({ ...long, at: 0 }, 0.5, 1)).toBe(0.8);
+  });
   it('are read, cleaned and written back one to a line', () => {
     const cut = parseCut(JSON.stringify({ version: 1, shots: [], sounds: [{ id: 'a1', clip: 'voice.m4a', at: 4.5, in: 1, out: 7, volume: 0.8 }, { clip: '' }, { clip: 'pop.wav', at: -3, out: 0.01, volume: 9 }] }));
     expect(cut.sounds).toEqual([{ id: 'a1', clip: 'voice.m4a', at: 4.5, in: 1, out: 7, volume: 0.8 }, { id: 'a3', clip: 'pop.wav', at: 0, in: 0, out: 0.1, volume: 1 }]);

@@ -765,8 +765,12 @@ Cut footage into a short film.
 
 ![The Video app in Mobius](../readme/apps/video.png)
 
-- **Projects** in the Videos panel, each with its footage. Add footage with + beside Footage or by dropping files on the
-  window, then add a clip to the cut or drag it into the timeline.
+- **Start a film** with a title card, a picture or a clip. Drop films, pictures and sounds on the timeline and they are in
+  the film where you let go; dropped anywhere else on the page, or chosen with **+**, **From this computer…** or **From
+  Mobius…**, they go at its end, and sounds under it from the playhead. Photo and the other apps send pictures with
+  **Use in…**. A picture shows for five seconds until you drag its end or type another length.
+- **Projects** in the Videos panel, each with its footage. Files dropped on the panel, or added with + beside Footage, stay
+  out of the film until you put them in.
 - **The timeline** shows each shot as a numbered filmstrip, with what is heard in it drawn along its foot, so a pause is
   a gap you can see. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
@@ -795,7 +799,7 @@ Cut footage into a short film.
 - **From the shot before**, in **Look**, is how a shot takes over: a cut, a dissolve, a wipe, a push, a zoom through, an
   iris, a blur, a light leak, a white flash or a dip to black, each drawn on your own two shots.
 - **Title styles**, in **Titles**: Plain, Cinema, Story, Name, Poster, Outline and Glow, with a smaller second line and
-  a way to come in. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
+  a way to come in. Words are dark over a light picture and white over the rest. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
 - **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
@@ -840,7 +844,8 @@ Cut footage into a short film.
 
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
-  takes two minutes; Stop ends it early.
+  takes two minutes; Stop ends it early. Music and sounds longer than the film fade out with it. Once it is saved, **Use
+  in…** and **Email…** take it further.
 
 **Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. What shots Mobius made were
 made from is in `made.json`, and discarded ones go to `Discarded/`. Your clips are never changed.
