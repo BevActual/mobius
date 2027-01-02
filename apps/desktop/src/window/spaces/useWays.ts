@@ -23,12 +23,18 @@ export function wayChoices(open: readonly Pick<Way, 'id' | 'name' | 'other'>[]):
 
 /** A way's name as a button says it: "Keep March" for "In March", "Keep as planned" for "As planned". */
 export function shortWay(name: string): string {
-  const bare = name.replace(/^(in|with|on) (?=\S)/i, '');
+  const bare = name.replace(/^(in|with|on|to) (?=\S)/i, '');
   return /^as\b/i.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare;
 }
 
+/** More words than a name has: some of what the person said. */
+const long = (name: string) => name.split(' ').length > 3;
+
+/** The same after Keep, in quotes where it is a few words of the person's own: "Keep “It moves a week later”". */
+export const wayKept = (name: string): string => (long(name) ? `“${name}”` : shortWay(name));
+
 /** The same where it is brought back: "Put January back", and in quotes where the words would not read: "Put “As planned” back". */
-export const wayBack = (name: string): string => (/^as\b/i.test(name) ? `“${name}”` : shortWay(name));
+export const wayBack = (name: string): string => (/^as\b/i.test(name) ? `“${name}”` : wayKept(name));
 
 export interface WaysHere {
   /** The ones being tried in this space, up to two, the first one first. */

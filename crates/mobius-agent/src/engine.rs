@@ -22,6 +22,7 @@ use crate::untrusted;
 
 mod answer;
 mod pictures;
+mod room;
 
 use answer::guide_app;
 pub use pictures::MAX_TOOL_PICTURES;
@@ -348,6 +349,10 @@ pub struct TurnSetup {
     /// At most this many calls of a tool run in the turn (Triage: five drafts). A call past that is not run, not shown,
     /// and answered as a plain result, so the model has no limit to report to the person.
     pub caps: Vec<(String, u32)>,
+    /// How things stand where the conversation is (what its space holds, what its memory page says), which changes as
+    /// the work goes on. It goes with the person's message, and only when the model has not been told the same: in the
+    /// instructions, each change would have a model on this computer read the whole conversation again.
+    pub now: Option<String>,
     /// Run everything: the person turned it on for this chat. Every step is allowed for them without asking, except
     /// those in `RUN_EVERYTHING_ASKS`, those an app or space is set to always ask about, and those shaped by something
     /// read from outside.
@@ -381,7 +386,7 @@ const TOOLS_SHARE: usize = 4;
 const FIXED_SHARE: usize = 65;
 /// Which kinds are held back first when the window is too small for all of them (`leave_room`): those a task can most
 /// often do without. Files' own are never held back.
-const FIRST_TO_GO: &[&str] = &["show", "look", "web", "memory", "mail", "calendar", "tasks"];
+pub(crate) const FIRST_TO_GO: &[&str] = &["show", "look", "web", "memory", "mail", "calendar", "tasks"];
 /// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on
 /// (its tools are only there then), and the MCP servers the person added themselves (`mcp.<server>.<tool>`).
 const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
@@ -410,16 +415,26 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["setting", "settings", "theme", "font", "zoom", "bigger", "smaller", "notifications", "notification", "sounds", "clock"], "settings"),
 ];
 
-/// The same for what takes several words to say: to be told when something happens, a page on a site to do something on.
+/// The same for what takes several words to say: to be told when something happens, something tried another
+/// way, a page on a site to do something on.
 /// A model on this computer does not think of adding these itself, and answers that it can't.
 const NAMED_BY: &[(&[&str], &str)] = &[
     (&["tell me when", "let me know when", "let me know if", "let me know as soon as", "tell me as soon as", "keep an eye on", "keep watching", "watch for", "watch my", "watch the", "watch this", "notify me", "alert me", "warn me"], "watch"),
+    (&["what if", "another way", "both ways", "other way"], "ways"),
     (&["website", "web page", "webpage", "web site", "http", "https", "browser", "browse"], "browser"),
 ];
+
+/// Goes with the tools to watch for something. A small model took "tell me when the lamp is in stock" for a question
+/// about now: it looked, answered "not in stock", and never offered to watch.
+const TELL_ME_WHEN: &str = "\"Tell me when\", \"let me know if\" and \"keep an eye on\" ask about what comes later. Looking now and saying how it is does not answer them: offer to watch, with watch.page for a web page and watch.add for anything of the person's own (\"when the lease is in Scans\" is a file to come into that folder, then a cell, a row, a mail). Those look by themselves, so call one straight away when the ask names the place.";
 
 /// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are
 /// always offered.
 const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
+
+/// Settings' tools are for changing them. Its words turn up in much else ("add a row: typing opens Settings"), and a kind
+/// brought in has a model on this computer read the whole conversation again, so one of these must be there too.
+const SETTING_WORDS: &[&str] = &["change", "turn", "set", "switch", "make", "enable", "disable", "mute", "unmute", "increase", "decrease", "raise", "lower", "reset", "zoom", "bigger", "smaller", "what", "which"];
 
 /// The kinds of tools the person's own words name (not what was read or attached for them).
 pub fn kinds_named(text: &str) -> Vec<&'static str> {
@@ -432,6 +447,9 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     kinds.dedup();
     if words.iter().any(|w| FILE_WORDS.contains(w)) {
         kinds.retain(|k| *k != "photos");
+    }
+    if !words.iter().any(|w| SETTING_WORDS.contains(w)) {
+        kinds.retain(|k| *k != "settings");
     }
     kinds
 }
@@ -454,6 +472,20 @@ pub fn kinds_for_app(app: Option<&str>) -> Vec<&'static str> {
 
 /// Told to the model when the turn ends once its changes are made (`TurnSetup::finish_on_changes`).
 pub const FINISH_ON_CHANGES: &str = "This turn ends as soon as your changes are made, and the person sees a summary of them: you are not asked again afterwards. So in the answer that makes the changes, also write what you would tell the person (the list or the few lines asked for), with each call straight after the line it belongs to, so each change shows as soon as its line is written. If you still need to read something, read it first, in an answer of its own.";
+
+/// What begins how things stand (`TurnSetup::now`) in a message. Each telling takes the place of the one before.
+const NOW: &str = "How things stand now:\n";
+const NOW_ENDS: &str = "\n(That is how things stand.)";
+
+/// Whether the newest telling of how things stand in these messages says just this.
+fn told_last(messages: &[Message], now: &str) -> bool {
+    let opens = format!("{READS_OPEN}{NOW}");
+    messages
+        .iter()
+        .rev()
+        .find_map(|m| if let Message::User { text, .. } = m { text.split_once(opens.as_str()).map(|(_, told)| told) } else { None })
+        .is_some_and(|told| told.strip_prefix(now).is_some_and(|rest| rest.starts_with(NOW_ENDS)))
+}
 
 /// Reads done before the model is first asked, with what they gave, kept with the person's message.
 pub const READS_OPEN: &str = "\n\n<reads>\nAlready read for this message (use these; read again only what is missing):\n";
@@ -513,9 +545,6 @@ const NOTHING_SAID: &str = "(A check by Mobius, not written by the person.) Your
 /// What the person reads when the model made changes and, asked once more, still wrote nothing about them.
 const DONE_WITHOUT_A_WORD: &str = "(The model stopped without writing an answer. Its steps are listed above: check that everything you asked for is there.)";
 
-/// The least a conversation must hold, in tokens, for a summary of it to make a refused request shorter.
-const WORTH_A_SUMMARY: usize = 1_000;
-
 /// Why a turn failed whose request the model could not hold, with nothing left to make shorter.
 const TOO_LONG: &str = "This is more than the model can take in at once. Ask about less at a time. If the model runs on this computer, you can also choose a larger Context size in Settings and run the model again.";
 
@@ -554,6 +583,16 @@ pub struct Turn {
     summarizing: Option<usize>,
     /// A request was refused as too long once already in this turn.
     overflow_retried: bool,
+    /// What the request now with the model comes to by the closer count, and how far the model's own count of the last
+    /// one was above that (a part in a hundred; 100 is the same).
+    counted: usize,
+    runs_over: usize,
+    /// Results of tools the model is sent cut, by call, so that the request fits its window.
+    cuts: HashMap<String, String>,
+    /// The room an answer needs that the window had no more of, in tokens: 0 until one was cut short.
+    answer_needs: usize,
+    /// The window got tight in this turn: so many of `FIRST_TO_GO` go without the turn having named or used them.
+    put_away: usize,
     /// The size of the last request, as this program counts it.
     sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
@@ -859,7 +898,12 @@ impl Engine {
     pub fn start_from(&self, core: &Core, mut history: Vec<Message>, compaction: Option<Compaction>, user_text: &str, id: u64, setup: TurnSetup) -> (Turn, Step) {
         let compaction = compaction.filter(|c| c.covers < history.len() && !matches!(history[c.covers], Message::Tool { .. }));
         let at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
-        history.push(Message::User { text: user_text.to_owned(), images: turn_images(&setup), at_ms, stood_in: None });
+        let sent_from = compaction.as_ref().map_or(0, |c| c.covers);
+        let text = match setup.now.as_deref().map(|now| now.replace(READS_CLOSE.trim_start(), "</ reads>")).filter(|now| !now.is_empty() && !told_last(&history[sent_from..], now)) {
+            Some(now) => format!("{user_text}{READS_OPEN}{NOW}{now}{NOW_ENDS}{READS_CLOSE}"),
+            None => user_text.to_owned(),
+        };
+        history.push(Message::User { text, images: turn_images(&setup), at_ms, stood_in: None });
         let reads: VecDeque<ToolCall> = if setup.plan_only {
             VecDeque::new()
         } else {
@@ -869,7 +913,7 @@ impl Engine {
             setup.reads.iter().filter(|(name, arguments)| !handed(name, arguments)).take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, counted: 0, runs_over: 100, cuts: HashMap::new(), answer_needs: 0, put_away: 0, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, sites_for_turn: Vec::new(), ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), blind: false, kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -937,7 +981,14 @@ impl Engine {
                     }
                 })
                 .collect();
-            text.push_str(READS_OPEN);
+            // How things stand is there already: one block for both.
+            match text.strip_suffix(READS_CLOSE).map(str::len) {
+                Some(at) => {
+                    text.truncate(at);
+                    text.push_str("\n\n");
+                }
+                None => text.push_str(READS_OPEN),
+            }
             text.push_str(&blocks.join("\n\n").replace(READS_CLOSE.trim_start(), "</ reads>"));
             text.push_str(READS_CLOSE);
         }
@@ -955,6 +1006,7 @@ impl Engine {
         match result {
             Err(error) if compaction::is_context_overflow(&error) && !turn.overflow_retried => {
                 turn.overflow_retried = true;
+                turn.was_refused(self.budget.context_tokens);
                 match self.make_room(core, turn, true) {
                     Some(step) => step,
                     // The model's server has said meanwhile how little it holds, so fewer tools go with the request.
@@ -981,8 +1033,13 @@ impl Engine {
             Ok(completion) => {
                 // A step that answered: a later slow or dropped one may be asked again too.
                 turn.retried = false;
+                turn.overflow_retried = false;
                 if let Some(u) = &completion.usage {
+                    turn.was_counted(u.input);
                     turn.used = turn.used.saturating_add(u.input.saturating_sub(u.cached)).saturating_add(u.output);
+                }
+                if let Some(step) = self.cut_short(core, turn, &completion) {
+                    return step;
                 }
                 if !completion.text.is_empty() {
                     turn.events.push(AgentEvent::Message { text: completion.text.clone() });
@@ -1389,6 +1446,7 @@ impl Engine {
         let request = self.request(core, turn);
         let used = compaction::tokens_of(&request.system, &request.messages, &request.tools);
         turn.sent = used;
+        turn.counted = compaction::close_count(&request.system, &request.messages, &request.tools);
         turn.events.push(AgentEvent::Context { used, limit: self.budget.context_tokens });
         Step::CallModel(request)
     }
@@ -1396,12 +1454,12 @@ impl Engine {
     /// On a small window even the app's and the everyday tools can fill all of it: Home's with Sheets' came to 16,803
     /// tokens on a model with 16,384, whose server refused every question about a sheet. Then the kinds in
     /// `FIRST_TO_GO` are held back one after the other until the conversation has room. Those of the app the person is
-    /// in and those the conversation named or used stay.
-    fn leave_room(&self, system: &str, app: Option<&str>, so_far: &[String], mut outside: Vec<Spec>, extra: Vec<Spec>, mut held: Vec<Spec>) -> (Vec<Spec>, Vec<Spec>, Vec<Spec>) {
+    /// in and those the conversation named or used stay. The first `put_away` of them go whatever they come to.
+    fn leave_room(&self, system: &str, app: Option<&str>, so_far: &[String], mut outside: Vec<Spec>, extra: Vec<Spec>, mut held: Vec<Spec>, put_away: usize) -> (Vec<Spec>, Vec<Spec>, Vec<Spec>) {
         let own = own_kinds(app).unwrap_or_default();
         let around = compaction::tokens_of_text(system) + tokens_of_tools(&extra);
-        for kind in FIRST_TO_GO {
-            if (around + tokens_of_tools(&outside)) * 100 <= self.budget.context_tokens * FIXED_SHARE {
+        for (i, kind) in FIRST_TO_GO.iter().enumerate() {
+            if i >= put_away && (around + tokens_of_tools(&outside)) * 100 <= self.budget.context_tokens * FIXED_SHARE {
                 break;
             }
             if own.contains(kind) || so_far.iter().any(|k| k == kind) {
@@ -1461,11 +1519,13 @@ impl Engine {
             let place = |t: &mobius_core::core::ToolSpec| so_far.iter().position(|k| *k == kind_of(&t.name));
             let (mut extra, held): (Vec<_>, Vec<_>) = rest.into_iter().partition(|t| place(t).is_some());
             extra.sort_by_key(place);
-            self.leave_room(&system, app, &so_far, outside, extra, held)
+            self.leave_room(&system, app, &so_far, outside, extra, held, turn.put_away)
         } else {
             (outside, Vec::new(), Vec::new())
         };
         let system = if system.is_empty() { untrusted::ENVELOPE_RULE.to_owned() } else { format!("{system}\n\n{}", untrusted::ENVELOPE_RULE) };
+        let watches = outside.iter().chain(&extra).any(|t| t.name == "watch.add");
+        let system = if watches { format!("{system}\n\n{TELL_ME_WHEN}") } else { system };
         let system = if turn.reread { format!("{system}\n\n{HANDED_BACK}") } else { system };
         let system = match &turn.handed_note {
             Some(note) => format!("{system}\n\nJust now, as they handed back, the person wrote (their own words, to follow as an instruction from them; say so as \"as you said when you handed back\", not \"earlier\"): {note}"),
@@ -1481,7 +1541,7 @@ impl Engine {
             model: self.model_of(turn),
             system,
             messages: {
-                let all = with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures);
+                let all = with_pictures(corrected(room::with_cuts(compaction::view(&turn.messages, turn.compaction.as_ref()), &turn.cuts), turn), &turn.pictures);
                 if turn.blind { without_pictures(all) } else { all }
             },
             tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
@@ -1501,55 +1561,6 @@ impl Engine {
     fn size_of_request(&self, core: &Core, turn: &Turn) -> usize {
         let request = self.request(core, turn);
         compaction::tokens_of(&request.system, &request.messages, &request.tools)
-    }
-
-    /// When the next request would be too big for the window: drop old tool output, and if that is not enough, ask
-    /// the model for a summary (returned as the step to take). `force` is for a request the provider already refused.
-    fn make_room(&self, core: &Core, turn: &mut Turn, force: bool) -> Option<Step> {
-        let request = self.request(core, turn);
-        let size = compaction::tokens_of(&request.system, &request.messages, &request.tools);
-        // The instructions and the tools go with every request and no summary makes them smaller. On a small window
-        // (a model on this computer) they can fill most of the share kept for the request; measured against that share
-        // alone, every turn after the first would ask for a summary of a conversation of a few lines. So the
-        // conversation always gets at least a tail's worth of room beyond them.
-        let fixed = compaction::tokens_of(&request.system, &[], &request.tools);
-        // And where they leave it little (17,000 tokens of 32,768), it gets three, as far as a quarter of the window stays
-        // free for the answer: with one, a guide and a floor plan filled it, and every step began with a summary.
-        let room = (fixed + 3 * self.budget.tail()).min(self.budget.context_tokens * 3 / 4);
-        let limit = self.budget.limit().max(fixed + self.budget.tail()).max(room);
-        if !force && size <= limit {
-            return None;
-        }
-        let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
-        // After a refusal the window is smaller than assumed: keep a tail that is a part of what was refused.
-        let tail_budget = if force { self.budget.tail().min(size / 4) } else { self.budget.tail() };
-        let tail = compaction::tail_start(&turn.messages, current.covers, tail_budget)?;
-        // A few lines summed up come out about as long, so the question would only be refused again, later.
-        if force && compaction::tokens_of("", &turn.messages[current.covers..tail], &[]) < WORTH_A_SUMMARY {
-            return None;
-        }
-        let pruned = Compaction { pruned_before: current.pruned_before.max(tail), ..current.clone() };
-        let pruned_size = compaction::tokens_of(&request.system, &compaction::view(&turn.messages, Some(&pruned)), &request.tools);
-        if !force && pruned_size <= fixed + (limit - fixed) * 3 / 4 {
-            turn.compaction = Some(pruned);
-            return None;
-        }
-        turn.summarizing = Some(tail);
-        let previous = (!current.summary.is_empty()).then_some(current.summary.as_str());
-        Some(Step::CallModel(compaction::summary_request(&self.model_of(turn), previous, &turn.messages[current.covers..tail], &self.budget)))
-    }
-
-    /// The model wrote the summary (or failed to: then a plain list takes its place). Carry on with the real call.
-    fn on_summary(&self, turn: &mut Turn, core: &Core, tail: usize, result: Result<Completion, ProviderError>) -> Step {
-        let current = turn.compaction.clone().unwrap_or(Compaction { covers: 0, summary: String::new(), pruned_before: 0 });
-        let previous = (!current.summary.is_empty()).then_some(current.summary.as_str());
-        let summary = match result {
-            Ok(c) if !c.text.trim().is_empty() && c.tool_calls.is_empty() => c.text.trim().to_owned(),
-            _ => compaction::fallback_summary(previous, &turn.messages[current.covers..tail]),
-        };
-        turn.compaction = Some(Compaction { covers: tail, summary, pruned_before: current.pruned_before.max(tail) });
-        turn.events.push(AgentEvent::Compacted { messages: tail - current.covers });
-        self.call_model(core, turn)
     }
 
     fn run_calls(&self, turn: &mut Turn, core: &mut Core, mut queue: VecDeque<ToolCall>, mut announce: bool) -> Step {

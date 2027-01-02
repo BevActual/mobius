@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type ImageModelChoice, type ModelTake } from '@mobius/shared';
 import { useDeviceMaker } from '../../common/media/OnThisComputer';
 import { HERE, modelKey } from '../../common/media/photo-make';
-import { freshId, freshName, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { PICTURED, freshId, freshName, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { guessFor, joinedTo, type Character } from './scene-character';
 import { GLTF_PICTURE, fromGltf, type PictureBytes } from './scene-gltf';
 import { shapeOf } from './scene-modifiers';
@@ -54,8 +54,10 @@ export function standing(bytes: Uint8Array, name: string, bones: boolean, finish
     if (o.material) {
       const known = f && o.mesh.uvs ? finish(f.picture, o.mesh.uvs) : null;
       Object.assign(o.material, known ?? (f ? { rough: 0.6, metal: 0 } : {}));
-      const at = o.material.texture?.startsWith(GLTF_PICTURE) ? Number(o.material.texture.slice(GLTF_PICTURE.length)) : -1;
-      if (at >= 0 && got.pictures[at]) o.material.texture = dataUrlOf(got.pictures[at]); else delete o.material.texture;
+      for (const k of PICTURED) {
+        const at = o.material[k]?.startsWith(GLTF_PICTURE) ? Number(o.material[k].slice(GLTF_PICTURE.length)) : -1;
+        if (at >= 0 && got.pictures[at]) o.material[k] = dataUrlOf(got.pictures[at]); else delete o.material[k];
+      }
     }
   });
   return { objects, pictures: got.pictures, size: size.map((v) => v * by) as Vec3 };
@@ -83,7 +85,7 @@ export function intoScene(made: MadeModel, name: string, at: Vec3, bones: boolea
   const all = [...existing], groups = existing.flatMap((o) => (o.group ? [{ name: o.group } as SceneObject] : [])), group = bones || made.objects.length > 1 ? freshName([...all, ...groups], name) : null;
   const objects = made.objects.map((o) => {
     const material = o.material && { ...o.material };
-    if (refs && material?.texture) { const kept = refs.get(material.texture); if (kept) material.texture = kept; else delete material.texture; }
+    if (refs && material) for (const k of PICTURED) { const kept = refs.get(material[k] ?? ''); if (kept) material[k] = kept; else delete material[k]; }
     const next: SceneObject = { ...o, id: freshId(all), name: freshName(all, o.name), at: o.at.map((v, k) => Math.round((v + at[k]!) * 1e4) / 1e4) as Vec3, ...(material ? { material } : {}), ...(group ? { group } : {}) };
     all.push(next);
     return next;

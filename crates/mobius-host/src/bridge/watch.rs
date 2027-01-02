@@ -28,6 +28,15 @@ fn local(text: &str) -> Option<i64> {
 }
 
 impl Here<'_> {
+    /// The folders in Files with a name like one that isn't there: a model asked for "Scans", and "Zq scans" is meant.
+    fn close_to(&self, name: &str) -> String {
+        let under = |dir: &std::path::Path| std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).filter_map(|e| e.file_name().into_string().ok()).filter(|n| !n.starts_with('.')).collect::<Vec<_>>();
+        let files = self.0.data_dir.join("workspace").join("files");
+        let all = under(&files).into_iter().flat_map(|first| under(&files.join(&first)).into_iter().map(|n| format!("{first}/{n}")).chain([first.clone()]).collect::<Vec<_>>());
+        let close = crate::watching::like(name, all.collect());
+        if close.is_empty() { String::new() } else { format!(". Folders with a name like it: {}", close.join(", ")) }
+    }
+
     /// A folder's place on this computer, and what its files' paths begin with.
     fn folder(&self, name: &str) -> Option<(PathBuf, String)> {
         let b = self.0;
@@ -93,7 +102,7 @@ impl World for Here<'_> {
     }
 
     fn files(&self, folder: &str) -> Seen<Vec<File>> {
-        let (dir, begins) = self.folder(folder).ok_or_else(|| Trouble::plain(format!("Can’t find the folder {folder}")))?;
+        let (dir, begins) = self.folder(folder).ok_or_else(|| Trouble::plain(format!("Can’t find the folder {folder}{}", self.close_to(folder))))?;
         let list = std::fs::read_dir(&dir).map_err(|_| Trouble::plain(format!("Can’t open the folder {folder}")))?;
         let joint = if begins.starts_with("files") { '/' } else { std::path::MAIN_SEPARATOR };
         Ok(list.flatten().filter_map(|e| {
@@ -186,6 +195,8 @@ impl Bridge {
             let on: Vec<Value> = all["watches"].as_array().into_iter().flatten().filter(|w| w["state"] == "on" || w["state"] == "paused").map(|w| json!({ "title": w["title"], "saw": w["saw"], "paused": w["state"] == "paused", "trouble": w["trouble"]["said"] })).collect();
             return Ok(json!({ "watching": on, "note": "The person stops or changes one on the Desk, under Today." }).to_string());
         }
+        let books: Vec<String> = self.sheets.list().ok().iter().flat_map(|l| l.as_array().into_iter().flatten()).filter_map(|b| Some(b["name"].as_str()?.to_owned())).collect();
+        let args = &crate::watching::with_workbook(args, &books);
         let mut watch = crate::watching::read(args, now_ms())?;
         if (tool == PAGE) != matches!(watch.what, What::Page { .. }) {
             return Err(format!("for a web page use {PAGE}, and for anything else {ADD}"));
@@ -226,7 +237,7 @@ impl Bridge {
             (None, true) => " It is so already: say that, and that they would be told the next time.".to_owned(),
             _ => String::new(),
         };
-        Ok(format!("A card is under your answer with what it sees now. Nothing is watched until they press Watch for it there; they would be told {}.{more} Say in one short sentence that they can turn it on, and not that it is on.", if each { "each time" } else { "once" }))
+        Ok(format!("A card is under your answer with what it sees now. Nothing is watched until they press Watch for it there; they would be told {}.{more} Answer in one or two short sentences, starting with these words: Press Watch for it on the card, and I'll tell you when", if each { "each time" } else { "once" }))
     }
 
     /// The window's calls.

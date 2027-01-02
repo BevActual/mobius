@@ -217,6 +217,34 @@ pub fn moment(text: &str) -> Option<i64> {
     chrono::Local.from_local_datetime(&at).latest().map(|t| t.timestamp_millis())
 }
 
+/// Of these folders, at most three whose own name has all the words asked for, or is all in them; the shortest first.
+pub fn like(asked: &str, folders: Vec<String>) -> Vec<String> {
+    let words = |t: &str| t.rsplit(['/', '\\']).next().unwrap_or("").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let asked = words(asked.trim_end_matches(['/', '\\']));
+    let within = |a: &[String], b: &[String]| !a.is_empty() && a.iter().all(|w| b.contains(w));
+    let mut close: Vec<String> = folders.into_iter().filter(|f| { let own = words(f); within(&asked, &own) || within(&own, &asked) }).collect();
+    close.sort_by_key(|f| (f.len(), f.clone()));
+    close.truncate(3);
+    close
+}
+
+/// A small model leaves out the workbook it has just named in the title ("Zq visitors gets a new row"), or gives half its
+/// name, one there is none of: where the title
+/// has the name of exactly one, it is that one. The card shows what it sees there before anything is watched.
+pub fn with_workbook(args: &Value, books: &[String]) -> Value {
+    let mut args = args.clone();
+    if matches!(args["kind"].as_str(), Some("cell" | "row")) && !books.iter().any(|b| args["workbook"].as_str().is_some_and(|w| w.trim().eq_ignore_ascii_case(b))) {
+        let plain = |t: &str| format!(" {} ", t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+        let title = plain(args["title"].as_str().unwrap_or(""));
+        let named: Vec<&String> = books.iter().filter(|b| !plain(b).trim().is_empty() && title.contains(&plain(b))).collect();
+        // "Zq budget" is in "Zq budget 2027" too: the longer name is the one meant.
+        if let Some(longest) = named.iter().max_by_key(|b| b.len()).filter(|l| named.iter().all(|b| plain(l).contains(&plain(b)))) {
+            args["workbook"] = json!(longest);
+        }
+    }
+    args
+}
+
 /// Reads what a model (or the window) asks to watch. What is wrong is said so that it can be put right.
 pub fn read(args: &Value, now: i64) -> Result<Watch, String> {
     let text = |k: &str, most: usize| -> Result<String, String> {
@@ -526,8 +554,8 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "kind": { "type": "string", "enum": ["mail", "no_reply", "file", "cell", "row", "number", "event", "bill", "balance"] },
                 "from": { "type": "string", "description": "A name or address." }, "about": { "type": "string", "description": "Words it has to have, few." }, "means": { "type": "string", "description": "What it has to be, for a model to judge: a price quote." },
                 "by": { "type": "string", "description": "YYYY-MM-DDTHH:MM, local time." },
-                "folder": { "type": "string", "description": "Downloads, Desktop, Documents, a place linked in Files, or a folder in Files." }, "name": { "type": "string", "description": "Words in the file's name." }, "ends": { "type": "string", "description": "pdf" }, "changes": { "type": "boolean", "description": "When a file there changes, in place of when one arrives." },
-                "workbook": { "type": "string" }, "sheet": { "type": "string" }, "cell": { "type": "string", "description": "B12" }, "database": { "type": "string" }, "sql": { "type": "string" },
+                "folder": { "type": "string", "description": "Downloads, Desktop, Documents, a place linked in Files, or a folder in Files." }, "name": { "type": "string", "description": "Words in the file's name, all of those the person gave: Veltro lease, not Veltro alone." }, "ends": { "type": "string", "description": "pdf" }, "changes": { "type": "boolean", "description": "When a file there changes, in place of when one arrives." },
+                "workbook": { "type": "string", "description": "For a cell or a row, always: the workbook's name." }, "sheet": { "type": "string" }, "cell": { "type": "string", "description": "B12" }, "database": { "type": "string", "description": "For a number, always: the database's name, with sql." }, "sql": { "type": "string" },
                 "minutes": { "type": "integer" }, "after": { "type": "boolean" }, "payee": { "type": "string" }, "account": { "type": "string" },
                 "below": below, "above": above, "name_of_it": about_number }), &["kind", "title"]) }),
         json!({ "name": PAGE, "capability": "web.read", "resource_arg": "url",

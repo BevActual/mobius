@@ -21,6 +21,13 @@ pub fn from_wire_name(name: &str) -> String {
     name.replace('-', ".")
 }
 
+/// A call's arguments as they go back to the model. What it wrote wrongly (text that is no JSON) goes as no arguments:
+/// some models' templates take nothing but an object, and the server then refuses the whole conversation. The error the
+/// call was answered with says what was wrong.
+fn readable(arguments: &Value) -> String {
+    if arguments.is_object() { arguments.to_string() } else { "{}".to_owned() }
+}
+
 pub fn build_request_body(request: &ChatRequest) -> Value {
     let mut messages = Vec::new();
     if !request.system.is_empty() {
@@ -42,7 +49,7 @@ pub fn build_request_body(request: &ChatRequest) -> Value {
                 "tool_calls": tool_calls.iter().map(|call| json!({
                     "id": call.id,
                     "type": "function",
-                    "function": { "name": to_wire_name(&call.name), "arguments": call.arguments.to_string() },
+                    "function": { "name": to_wire_name(&call.name), "arguments": readable(&call.arguments) },
                 })).collect::<Vec<_>>(),
             }),
             Message::Tool { call_id, content, is_error, .. } => json!({
@@ -633,6 +640,13 @@ mod tests {
     fn unexpected_shapes_are_protocol_errors_not_panics() {
         for bad in [json!("a string"), json!([1, 2]), json!({ "choices": "nope" }), json!({ "choices": [{ "delta": { "tool_calls": "nope" } }] }), json!({ "choices": [{ "delta": { "tool_calls": [{ "index": "x" }] } }] })] {
             assert!(matches!(StreamAccumulator::new().feed(&bad), Err(ProviderError::Protocol(_))), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_call_the_model_wrote_wrongly_goes_back_as_one_with_no_arguments() {
+        for broken in [json!("{\"path\": \"a.md"), json!([1]), Value::Null] {
+            assert_eq!(readable(&broken), "{}");
         }
     }
 

@@ -10,6 +10,9 @@ use serde_json::Value;
 /// Said to a model that told the person something was made or changed when nothing was.
 const NOTHING_CHANGED: &str = "(A check by Mobius, not written by the person.) Your last answer says you made or changed something, but no tool that makes or changes anything has worked since the person's message, so nothing was made or changed. If they asked for it, do it now with the right tool, then say in one sentence what you did. If you cannot, or it was done earlier, say so plainly. Do not mention this check.";
 
+/// Said when the person asked for something in a thing of theirs, and was only answered.
+const ONLY_SAID: &str = "(A check by Mobius, not written by the person.) The person asked for something to be written or changed in something of theirs, and nothing has been changed since their message: your answer is only in this conversation. Do it now with your tools, in the place they named, then say in one sentence what you did. If it can't be done, say so plainly. Do not mention this check.";
+
 /// Said when an answer ends on what the model is about to do, and it did not do it.
 const STOPPED_SHORT: &str = "(A check by Mobius, not written by the person.) Your last answer says what you are going to do next and then stops, so that has not been done. Do all of it now with your tools, then say in one or two sentences what you did. If something can't be done, say so plainly. If the person only asked for a plan, or asked you to wait, change nothing and give your answer again. Do not mention this check.";
 
@@ -56,6 +59,9 @@ impl Engine {
             return Some(format!("(A check by Mobius, not written by the person.) The person asked for something that belongs in {name}, and nothing was written there in this turn, so there is no {one} for them to open. If they asked for one, make it now: {folder}/<folder>/<name>{end}, as {name}'s guide shows, and do what else was asked and is not done. Then give the whole answer again, saying only what was really made. If they did not ask for one, give your answer again. Do not mention this check.", name = card.name, one = thing.one, folder = thing.folder));
         }
         let read: Vec<&str> = since.iter().filter_map(|m| if let Message::Tool { content, .. } = m { Some(content.as_str()) } else { None }).chain([asked]).collect();
+        if !(turn.setup.plan_only || turn.setup.read_only || text.trim_end().ends_with('?')) && claims::asks_to_write_in_theirs(said_of(since)) && !Self::changed_something(core, turn) {
+            return Some(ONLY_SAID.to_owned());
+        }
         let wrong = match sums::slip(text, asked, &read)? {
             sums::Slip::Total { listed, said } => format!("The amounts you listed come to {listed}, but you said {said}."),
             sums::Slip::Unfinished { comes_to } => format!("Your answer stops at a sum without saying what it comes to: {comes_to}."),

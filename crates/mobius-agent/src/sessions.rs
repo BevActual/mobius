@@ -13,7 +13,7 @@ const SNIPPET: usize = 160;
 /// The text someone said: a person's words without what they attached, or Mobius's reply.
 fn said(message: &Message) -> Option<(&'static str, String)> {
     match message {
-        Message::User { text, .. } => Some(("person", text.split("<attached").next().unwrap_or("").trim().to_owned())),
+        Message::User { text, .. } => Some(("person", text.split(crate::engine::READS_OPEN).next().unwrap_or("").split("<attached").next().unwrap_or("").trim().to_owned())),
         Message::Assistant { text, .. } if !text.trim().is_empty() => Some(("mobius", text.trim().to_owned())),
         _ => None,
     }

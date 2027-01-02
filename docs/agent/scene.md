@@ -155,8 +155,20 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   - `wear`: a top (`tee`, `tee-fitted`, `polo`, `sweater`) and a bottom (`trousers`, `cargo`, `skirt`), or an outfit (`jacket`, `shirt`,
     `denim`, `overalls`, `suit`, `blouse`); with shoes (`loafers`, `dress-shoes`, `trainers`, `ankle-boots`, `flats`) and a hat (`fedora`).
     An outfit's `colour` tints it, any other thing takes the colour as it is. `looks` holds finishes the person chose: keep it.
-  - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `mouthWide`, `lips`, `chinLong`, `chinWide`, `jaw`,
-    `headWide`, `headLong`, `cheeks`, `eyesBig`, `eyesTurn`, `eyesApart`, `ears`. Vary these, age and build so a crowd is not one face.
+  - `real` gives a lifelike head in place of the plain one, for anyone seen from near by: `"real": {"faces": [{"face": 14, "share": 1}], "skin": 0.3,
+    "freckles": 0.4}`. Each `face` is any whole number and is always the same made-up face; two or three with their `share` are mixed. `skin` is 0
+    (lightest) to 1 (darkest), every color between; set `tone` to go with it (`light` under 0.3, `tan` under 0.62, then `dark`). `strands` hair looks
+    best on it: short hair is `long` 0.02, `hang` 0.2, `flat` 0.7. Keep a person's `real` as it is when asked for something else.
+  - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `bridgeWide`, `noseCurve`, `noseTip`, `noseTipWide`, `nostrils`,
+    `noseHigh`, `mouthWide`, `lips`, `upperLip`, `lowerLip`, `cupidsBow`, `mouthCorners`, `mouthHigh`, `mouthOut`, `laughLines`, `chinLong`, `chinWide`,
+    `chinOut`, `chinCleft`, `jaw`, `jawOut`, `jawDrop`, `cheeks`, `cheekBones`, `cheeksHigh`, `cheeksHollow`, `headWide`, `headLong`, `headDeep`,
+    `faceFull`, `foreheadHigh`, `foreheadOut`, `temples`, `eyesBig`, `eyesTurn`, `eyesApart`, `eyesOpen`, `eyesHigh`, `eyesInner`, `lidFold`, `eyeBags`,
+    `browsHigh`, `browsTilt`, `browsOut`, `ears`, `earsOut`, `earLobes`, `earsHigh`, `earsPointed`. Vary these, age and build so a crowd is not one face.
+  - `build` is the same for the body: `shoulders`, `chest`, `chestDeep`, `pecs`, `bust`, `back`, `taper`, `torsoLong`, `waist`, `waistHigh`, `belly`,
+    `pregnant`, `hips`, `hipsWide`, `seat`, `upperArmLong`, `foreArmLong`, `deltoids`, `upperArmMuscle`, `upperArmThick`, `foreArmMuscle`, `foreArmThick`,
+    `wrists`, `handsBig`, `fingersLong`, `fingersThick`, `thighLong`, `shinLong`, `thighMuscle`, `thighThick`, `knees`, `calfMuscle`, `calfThick`,
+    `legsBow`, `ankles`, `feetBig`, `feetWide`, `neckLong`, `neckThick`, `doubleChin`. Start with `weight` and `muscle`; use these for what they
+    can't say. Arms, hands, legs, feet, eyes, cheeks and ears can differ by side: `"handsBig:l": 0.4` is the left alone.
 - **Characters** are groups with bones, listed beside `objects`: `"characters": [{"name": "Robot", "moves": [{"move": "walk",
   "start": 1, "end": 60}, {"move": "wave", "start": 60, "end": 110}]}]`. `name` is the group's name. Leave `joints` out for a new one: they are
   worked out from its shapes, which must stand upright on the floor facing -y, arms out to the sides a little. Keep the

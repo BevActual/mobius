@@ -20,6 +20,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   says Needs you, and its app has Keep and Discard when it is opened (`useWaiting`, mobius/useWaiting.ts). Opening it is
   not an answer. One that nobody answers stops being said after seven days; a newer thread's change to the same thing
   takes its place. A card whose app Mobius was in, with nothing left to keep, says Changed until it is looked at.
+  Needs you lists the same changes, an app at a time, also after Mobius was started again; in a space, those in the
+  things it holds or has open (`fileInSpace`, window/work-tabs.ts).
 - **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it, and on
   the Desk's own Overview the space it is kept in.
   A web page shows its site's icon.
@@ -46,6 +48,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   list under the name. A photo looked at is not the space's until it is changed, pinned or put there, as with a note.
   A thing given another name or moved stays in its spaces.
   An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
+- **A list of tasks is a space's** when it is the space's own list or among the things it holds (`listsOf`): what is due
+  in it is on that space's Desk as well as on the whole one.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
