@@ -6,7 +6,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { FOV, VIEWS, framing, type ViewName } from '../cad/cad-view';
 import { posedScene } from './scene-anim';
 import { fallen, fallsReady } from './scene-falls';
-import { parseScene, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { parseScene, picturesOf, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { letterProblem } from './scene-letters';
 import { ourPicture, peopleIn } from './scene-people';
 import { shapeOf } from './scene-modifiers';
@@ -20,7 +20,7 @@ const solid = (o: SceneObject) => !o.hidden && !o.hairOf && o.kind !== 'camera' 
 
 async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTMLImageElement>> {
   const out = new Map<string, HTMLImageElement>();
-  for (const ref of new Set(doc.objects.flatMap((o) => (solid(o) && o.material?.texture ? [o.material.texture] : [])))) {
+  for (const ref of new Set(doc.objects.flatMap((o) => (solid(o) ? picturesOf(o.material) : [])))) {
     // One not kept with the scene yet has its picture with it.
     const ours = ref.startsWith('data:') ? ref : ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (!got || isNotesFailure(got)) continue;

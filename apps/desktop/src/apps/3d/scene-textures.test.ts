@@ -60,3 +60,20 @@ describe('Scene pictures on materials', () => {
     expect(plain.images).toBeUndefined();
   });
 });
+
+describe('bumps and shine', () => {
+  const plate = (): SceneDoc => ({ ...starterScene(), objects: [{ id: 'a', name: 'Wall', kind: 'mesh', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], material: { colour: '#ffffff', metal: 1, rough: 1, texture: 'x files/colour.png', bumps: 'x files/bumps.png', shine: 'x files/shine.png' }, mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 0, 1], indices: [0, 1, 2], uvs: [0, 1, 1, 1, 0, 0] } }] });
+  it('stay with the scene, and only as files of its own', () => {
+    expect(parseScene(writeScene(plate())).objects[0]!.material).toMatchObject({ bumps: 'x files/bumps.png', shine: 'x files/shine.png' });
+    const out = plate(); out.objects[0]!.material!.bumps = '../elsewhere.png';
+    expect(parseScene(writeScene(out)).objects[0]!.material!.bumps).toBeUndefined();
+  });
+  it('go into a glTF file where other apps look for them, and the bumps come back', () => {
+    const bytes = toGlb(plate(), undefined, 'x', (ref) => ({ mime: 'image/png', bytes: new TextEncoder().encode(ref) }));
+    const view = new DataView(bytes.buffer, bytes.byteOffset), json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + view.getUint32(12, true)))) as { materials: { normalTexture: { index: number }; pbrMetallicRoughness: { metallicRoughnessTexture: { index: number } } }[]; images: { name: string }[] };
+    const m = json.materials[0]!;
+    expect([json.images[m.normalTexture.index]!.name, json.images[m.pbrMetallicRoughness.metallicRoughnessTexture.index]!.name]).toEqual(['bumps.png', 'shine.png']);
+    const back = fromGltf(bytes);
+    expect(new TextDecoder().decode(back.pictures[Number(back.objects[0]!.material!.bumps!.slice(GLTF_PICTURE.length))]!.bytes)).toBe('x files/bumps.png');
+  });
+});

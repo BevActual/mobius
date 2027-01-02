@@ -6,7 +6,7 @@ import { bakeSurfaces } from './scene-bake';
 import { keptHanging } from './scene-cloth';
 import { fallen, keptAsKeys } from './scene-falls';
 import { filmSeconds, recordScene } from './scene-film';
-import { parseScene, type SceneDoc } from './scene-format';
+import { parseScene, picturesOf, type SceneDoc } from './scene-format';
 import type { ForGame } from './scene-game';
 import { toGlb, type PictureBytes } from './scene-gltf';
 import { drawScene, sceneCamera } from './scene-look';
@@ -42,7 +42,7 @@ export async function filmScene(path: string, doc: SceneDoc, { progress, signal 
   // Shapes joined or cut and places made by rule are worked out first, and so is where what falls has got to in each frame.
   await solidsReady(doc);
   const urls: Record<string, string> = {};
-  for (const ref of new Set(madeWorlds(doc).objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
+  for (const ref of new Set(madeWorlds(doc).objects.flatMap((o) => (picturesOf(o.material))))) {
     const ours = ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (got && !isNotesFailure(got)) urls[ref] = got.dataUrl;
   }
@@ -65,7 +65,7 @@ export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame
   const run = keptAsKeys(await fallen(doc)), geometry = geometryCache(shapeOf), goes = grownScene(posedScene(keptHanging(run, run.run, frame), frame, true));
   // The pictures materials show, read from the scene's files to go inside the file.
   const kept = new Map<string, PictureBytes>();
-  for (const ref of new Set(goes.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) {
+  for (const ref of new Set(goes.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) {
     const ours = ourPicture(ref), got = await (ours ? asPng(ours) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
