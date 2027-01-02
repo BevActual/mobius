@@ -1,0 +1,36 @@
+{
+ "voices": [
+  {"id":"walter","name":"Walter","about":"an old storyteller"},
+  {"id":"victor","name":"Victor","about":"a deep narrator"},
+  {"id":"hank","name":"Hank","about":"a rough sailor"},
+  {"id":"bm_george","name":"George","about":"deep and grown up"},
+  {"id":"bm_lewis","name":"Lewis","about":"deep and calm"},
+  {"id":"miles","name":"Miles","about":"smooth, late at night"},
+  {"id":"edmund","name":"Edmund","about":"a proper butler"},
+  {"id":"theo","name":"Theo","about":"a thoughtful professor"},
+  {"id":"marcus","name":"Marcus","about":"a coach who spurs you on"},
+  {"id":"am_michael","name":"Michael","about":"warm and friendly"},
+  {"id":"ben","name":"Ben","about":"cheerful and easygoing"},
+  {"id":"am_puck","name":"Puck","about":"young and lively"},
+  {"id":"toby","name":"Toby","about":"an awkward teenager"},
+  {"id":"rose","name":"Rose","about":"a grandmother"},
+  {"id":"af_sarah","name":"Sarah","about":"clear and grown up"},
+  {"id":"bf_isabella","name":"Isabella","about":"clear and polished"},
+  {"id":"claire","name":"Claire","about":"reads the news"},
+  {"id":"af_heart","name":"Heart","about":"warm"},
+  {"id":"serena","name":"Serena","about":"slow and soothing"},
+  {"id":"luna","name":"Luna","about":"a whisper"},
+  {"id":"zoe","name":"Zoe","about":"bubbly"},
+  {"id":"bf_lily","name":"Lily","about":"young and soft"},
+  {"id":"pip","name":"Pip","about":"playful and curious"}
+ ],
+ "like": [
+  {"id":"robot","name":"a robot","tune":{"robot":0.9}},
+  {"id":"giant","name":"a giant","tune":{"size":0.8,"echo":0.2}},
+  {"id":"monster","name":"a monster","tune":{"layers":1.0,"echo":0.35}},
+  {"id":"ghost","name":"a ghost","tune":{"breath":0.7,"echo":0.9}},
+  {"id":"goblin","name":"a goblin","tune":{"size":-0.7,"breath":0.3}},
+  {"id":"mask","name":"someone in a mask","tune":{"mask":0.7,"breathing":0.7}},
+  {"id":"radio","name":"someone on a radio","tune":{"radio":0.9}}
+ ]
+}

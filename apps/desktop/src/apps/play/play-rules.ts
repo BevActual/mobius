@@ -88,14 +88,14 @@ export function stepsFor(g: Game, rule: Rule): Offer<Do>[] {
   const you = g.file.play, face = (k: string) => { const { look, mind } = g.kinds.get(k) ?? {}; return look?.model && (look.person || mind); };
   const own = g.sounds.filter((s) => s !== g.file.music && !s.startsWith('step'));
   const all: [string, Do[]][] = [
-    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k })), ...whom((k) => g.kinds.get(k)?.hearts).map((k): Do => ({ hurt: k })), ...[...whom(face), ...(face(you) || g.kinds.get(you)?.look?.person ? ['you'] : [])].map((who): Do => ({ feels: { who, mood: 'glad' } }))]],
+    ['Things', [...whom(light).flatMap((k): Do[] => [{ light: k }, { dark: k }]), ...whom((k) => !/island|ground/i.test(k)).map((k): Do => ({ vanish: k })), ...whom(mind).map((k): Do => ({ runs_away: k })), ...whom((k) => g.kinds.get(k)?.hearts).map((k): Do => ({ hurt: k })), ...[...whom(face), ...(face(you) || g.kinds.get(you)?.look?.person ? ['you'] : [])].map((who): Do => ({ feels: { who, mood: 'glad' } })), ...[...whom((k) => mind(k) || g.kinds.get(k)?.voice || g.kinds.get(k)?.look?.person), 'you'].map((who): Do => ({ speaks: { who, words: 'Hello' } }))]],
     ['Something new', [...g.kinds.keys()].filter((k) => k !== g.file.play && !GROUND.test(k) && !/cloud/i.test(k)).flatMap((what): Do[] => [...(met ? [{ make: { what, at: 'it' } }] : []), { make: { what, at: 'you' } }])],
     ['Counting', countsOf(g, met).flatMap((what): Do[] => [{ count: what }, { take: { what, how_many: 1 } }])],
     ['You', [...(g.file.hearts ? ['lose_heart', 'gain_heart'] as const : []), 'keep', 'go_back', 'back_to_start']],
     ['Seen and heard', [{ say: 'Well done' }, 'shake', ...[...own, ...SOUNDS.filter((s) => !own.includes(s))].map((play): Do => ({ play }))]],
     ['The game', [{ wait: 1 }, ...g.levels.filter((l) => l.id !== (rule.in ?? g.level)).map((l): Do => ({ go_to: l.id })), 'win']],
   ];
-  return all.flatMap(([group, does]) => does.map((value) => ({ group, words: typeof value === 'object' && 'play' in value ? `${soundName(value.play)} plays` : typeof value === 'object' && 'say' in value ? 'Say something' : typeof value === 'object' && 'wait' in value ? 'Wait a moment' : doWords(g, value), value })));
+  return all.flatMap(([group, does]) => does.map((value) => ({ group, words: typeof value === 'object' && 'play' in value ? `${soundName(value.play)} plays` : typeof value === 'object' && 'say' in value ? 'Say something' : typeof value === 'object' && 'speaks' in value ? `${value.speaks.who === 'you' ? 'You say' : `${value.speaks.who === 'it' ? 'It' : nameOf(g, value.speaks.who)} says`} something` : typeof value === 'object' && 'wait' in value ? 'Wait a moment' : doWords(g, value), value })));
 }
 /** Everything that can be asked. */
 export function asksFor(g: Game, rule: Rule): Offer<When>[] {
@@ -106,7 +106,7 @@ export function asksFor(g: Game, rule: Rule): Offer<When>[] {
   ].map((value) => ({ group: '', words: cap(ifWords(g, value)), value }));
 }
 /** The kind a rule meets, which `it` is. */
-const meets = (rule: Rule): string | null => ('touches' in rule.when ? rule.when.touches.what : 'lands_on' in rule.when ? rule.when.lands_on : 'sees' in rule.when ? rule.when.sees : 'hits' in rule.when ? rule.when.hits : 'runs_out' in rule.when ? rule.when.runs_out : null);
+export const meets = (rule: Rule): string | null => ('touches' in rule.when ? rule.when.touches.what : 'lands_on' in rule.when ? rule.when.lands_on : 'sees' in rule.when ? rule.when.sees : 'hits' in rule.when ? rule.when.hits : 'runs_out' in rule.when ? rule.when.runs_out : null);
 /** What is counted in the game, and what could be: the thing that is met. */
 function countsOf(g: Game, met: string | null): string[] {
   const found = new Set<string>();

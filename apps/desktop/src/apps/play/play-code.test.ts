@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 import type { Do } from './play-format';
 import { codeOf, pieces, SAYS, stepsOf } from './play-code';
 
-const STEPS: Do[] = [{ light: 'it' }, { count: 'keys' }, { choose: { if: { counted: { what: 'keys', reaches: 3 } }, yes: [{ take: { what: 'keys', how_many: 3 } }, { say: 'It’s “open”\n\\o/ it\'s' }], no: [{ choose: { if: { lit: 'it' }, yes: ['shake'], no: [] } }, { wait: 1.5 }] } },
+const STEPS: Do[] = [{ speaks: { who: 'it', words: 'It’s \\ me' } }, { speaks: { who: 'you', words: 'Oh' } }, { light: 'it' }, { count: 'keys' }, { choose: { if: { counted: { what: 'keys', reaches: 3 } }, yes: [{ take: { what: 'keys', how_many: 3 } }, { say: 'It’s “open”\n\\o/ it\'s' }], no: [{ choose: { if: { lit: 'it' }, yes: ['shake'], no: [] } }, { wait: 1.5 }] } },
   { choose: { if: { chance: 0.25 }, yes: [], no: ['win'] } }, { choose: { if: { hearts_left: 1 }, yes: [{ runs_away: 'it' }], no: [] } }, { choose: { if: { all_lit: 'lamp' }, yes: [{ go_to: 'snow' }, { vanish: 'gate' }, { dark: 'lamp' }, { play: 'chime' }], no: [] } },
   'go_back', 'back_to_start', 'keep', 'lose_heart', 'gain_heart'];
 
 describe('a rule as code', () => {
   it('is steps again, word for word', () => {
     expect(stepsOf(codeOf(STEPS))).toEqual(STEPS);
-    expect(codeOf(STEPS.slice(0, 3))).toBe("light(it);\nadd('keys');\nif (count('keys') >= 3) {\n  take('keys', 3);\n  say('It’s “open”\\n\\\\o/ it\\'s');\n} else {\n  if (isLit(it)) {\n    shake();\n  }\n  wait(1.5);\n}\n");
+    expect(codeOf(STEPS.slice(2, 5))).toBe("light(it);\nadd('keys');\nif (count('keys') >= 3) {\n  take('keys', 3);\n  say('It’s “open”\\n\\\\o/ it\\'s');\n} else {\n  if (isLit(it)) {\n    shake();\n  }\n  wait(1.5);\n}\n");
   });
   it('stays code where it says more, and while it is half written', () => {
     for (const code of ['let a = 1', 'light(you)', '// why\nshake()', 'shake(', "say('a' + 1)", 'if (hearts() < 2) { shake() }', "add('keys', 2)", 'wait()', "say('a", 'light(it', 'if (isLit(it)) shake()']) expect(stepsOf(code), code).toBeNull();

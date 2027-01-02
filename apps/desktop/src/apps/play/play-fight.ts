@@ -175,7 +175,7 @@ export function removeKind(texts: Texts, g: Game, kind: string): Patch {
     const file = JSON.parse(text) as { things?: { kind: string }[] }, left = (file.things ?? []).filter((t) => t.kind !== kind);
     if (left.length !== file.things?.length) patch[path] = left.length ? `{"version":1,"things":[\n ${left.map((t) => JSON.stringify(t)).join(',\n ')}\n]}\n` : null;
   }
-  const of = (d: Do): boolean => typeof d === 'object' && (Object.values(d)[0] === kind && !('play' in d || 'say' in d || 'count' in d || 'run' in d) || ('make' in d && (d.make.what === kind || d.make.at === kind)));
+  const of = (d: Do): boolean => typeof d === 'object' && (Object.values(d)[0] === kind && !('play' in d || 'say' in d || 'count' in d || 'run' in d) || ('feels' in d && d.feels.who === kind) || ('speaks' in d && d.speaks.who === kind) || ('make' in d && (d.make.what === kind || d.make.at === kind)));
   const gone = (w: Rule['when']): boolean => Object.values(w)[0] === kind || ('touches' in w && w.touches.what === kind);
   const cut = (list: readonly Do[]): Do[] => mapDo(list, (d) => (of(d) ? 'shake' : d)).filter((d, i) => !(d === 'shake' && typeof list[i] === 'object' && of(list[i]!)));
   const rules = g.rules.filter((r) => !gone(r.when) && !(r.if && gone(r.if))).map((r) => ({ ...r, do: cut(r.do) })).filter((r, _i) => r.do.length > 0);

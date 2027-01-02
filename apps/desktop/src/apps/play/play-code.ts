@@ -24,6 +24,7 @@ export function codeOf(steps: readonly Do[], deep = 0): string {
     if ('take' in d) return `${in_}take(${quoted(d.take.what)}, ${d.take.how_many});\n`;
     if ('make' in d) { const { what, at = 'it', most } = d.make, make = `make(${quoted(what)}, ${at === 'it' || at === 'you' ? at : `all(${quoted(at)})[Math.floor(random() * all(${quoted(at)}).length)]`});`; return most ? `${in_}if (howMany(${quoted(what)}) < ${most}) { ${make} }\n` : `${in_}${make}\n`; }
     if ('feels' in d) return `${in_}feel(${d.feels.who === 'you' ? 'you' : whom(d.feels.who)}, ${quoted(d.feels.mood)});\n`;
+    if ('speaks' in d) return `${in_}speak(${d.speaks.who === 'you' ? 'you' : whom(d.speaks.who)}, ${quoted(d.speaks.words)});\n`;
     if ('wait' in d) return `${in_}wait(${d.wait});\n`;
     const [what, of] = Object.entries(d)[0] as [string, string], name = ONE.find(([p]) => p === what)?.[1];
     return name ? `${in_}${name}(${THINGS.includes(what) ? whom(of) : quoted(of)});\n` : '';
@@ -90,6 +91,7 @@ export function stepsOf(text: string): Do[] | null {
     else if (name === 'take') d = call(() => { const what = words(); if (!is(',')) return { take: { what, how_many: 1 } }; i++; return { take: { what, how_many: num() } }; });
     else if (name === 'make') d = made();
     else if (name === 'feel') d = call(() => { const who = is('you') ? all[i++]!.text : thing(); want(','); return { feels: { who, mood: words() } }; });
+    else if (name === 'speak') d = call(() => { const who = is('you') ? all[i++]!.text : thing(); want(','); return { speaks: { who, words: words() } }; });
     else if (name === 'wait') d = { wait: call(num) };
     else throw new More();
     if (is(';')) i++;
@@ -106,7 +108,7 @@ export const scriptOf = (steps: readonly Do[]): string | null => { const d = ste
 
 /** The words code has for the game, as they are shown beside it. */
 export const SAYS: { group: string; all: [string, string][] }[] = [
-  { group: 'Things', all: [['it', 'What the rule is about'], ['you', 'Who plays'], ['light(it)', 'Lights it'], ['dark(it)', 'Puts it out'], ['vanish(it)', 'Takes it away'], ['runAway(it)', 'Frightens it'], ['isLit(it)', 'Is it lit?'], ['allLit(\'lantern\')', 'Are they all lit?'], ['all(\'lantern\')', 'A list of them'], ['near(it, \'door\', 20)', 'The nearest, within 20 m'], ['make(\'coin\', it)', 'One more, where it is'], ['hurt(it)', 'Takes one of its hearts'], ['feel(it, \'angry\')', 'How its face looks: glad, sad, afraid…'], ['heartsOf(it)', 'How many it has left'], ['howMany(\'slime\')', 'How many there are']] },
+  { group: 'Things', all: [['it', 'What the rule is about'], ['you', 'Who plays'], ['light(it)', 'Lights it'], ['dark(it)', 'Puts it out'], ['vanish(it)', 'Takes it away'], ['runAway(it)', 'Frightens it'], ['speak(it, \'Hello\')', 'It says something'], ['isLit(it)', 'Is it lit?'], ['allLit(\'lantern\')', 'Are they all lit?'], ['all(\'lantern\')', 'A list of them'], ['near(it, \'door\', 20)', 'The nearest, within 20 m'], ['make(\'coin\', it)', 'One more, where it is'], ['hurt(it)', 'Takes one of its hearts'], ['feel(it, \'angry\')', 'How its face looks: glad, sad, afraid…'], ['heartsOf(it)', 'How many it has left'], ['howMany(\'slime\')', 'How many there are']] },
   { group: 'Places', all: [['place(it)', 'Where it is: x, y, z'], ['put(it, {x, y, z})', 'Puts it there'], ['turn(it, 90)', 'Turns it, in degrees'], ['distance(it, you)', 'In meters'], ['launch(5)', 'Throws you 5 m up']] },
   { group: 'Counting', all: [['count(\'keys\')', 'How many there are'], ['add(\'keys\', 1)', 'One more'], ['take(\'keys\', 1)', 'One less'], ['set(\'keys\', 0)', 'Exactly this many'], ['hearts()', 'Hearts left'], ['loseHeart()', ''], ['gainHeart()', '']] },
   { group: 'Time', all: [['wait(2)', 'Goes on in 2 seconds'], ['wait()', 'Goes on in the next moment'], ['time()', 'Seconds in this level'], ['random()', 'From 0 to 1']] },

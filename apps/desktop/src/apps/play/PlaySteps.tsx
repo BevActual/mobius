@@ -18,7 +18,7 @@ const DEPTHS = [{ value: 'words' as const, label: 'Words' }, { value: 'steps' as
 
 /** Two that say the same but for the number or the words in them. */
 const alike = (a: unknown, b: unknown): boolean => {
-  const plain = (v: unknown): string => JSON.stringify(v, (k, x: unknown) => (['how_many', 'reaches', 'every', 'wait', 'chance', 'hearts_left', 'say', 'mood'].includes(k) ? 0 : k === 'most' ? undefined : x));
+  const plain = (v: unknown): string => JSON.stringify(v, (k, x: unknown) => (['how_many', 'reaches', 'every', 'wait', 'chance', 'hearts_left', 'say', 'mood', 'words'].includes(k) ? 0 : k === 'most' ? undefined : x));
   return plain(a) === plain(b);
 };
 function Pick<T extends Do | When>({ label, offers, value, words, onPick }: { label: string; offers: readonly Offer<T>[]; value: T; words: string; onPick: (v: T) => void }) {
@@ -108,6 +108,7 @@ export function PlaySteps({ game, rule, ran, depth, code, problem, onCode, onDep
         {isChoice(d) ? <Asked game={game} rule={rule} value={d.choose.if} onSet={(v) => set(way, n, { choose: { ...d.choose, if: v } })} /> : <>
           <Pick label="What happens" offers={offers} value={d} words={laid(game, { ...rule, do: [d] }).cards.at(-1)!.words} onPick={(v) => set(way, n, v)} />
           {typeof d === 'object' && 'say' in d && <Said value={d.say} onSet={(say) => set(way, n, { say })} />}
+          {typeof d === 'object' && 'speaks' in d && <Said value={d.speaks.words} onSet={(words) => set(way, n, { speaks: { ...d.speaks, words } })} />}
           {typeof d === 'object' && 'wait' in d && <Amount label="How long" value={d.wait} min={0.1} max={3600} step={0.1} unit="s" onSet={(wait) => set(way, n, { wait })} />}
           {typeof d === 'object' && 'feels' in d && <Select label="How" value={d.feels.mood} choices={MOODS.map((m) => ({ value: m.id, label: m.name }))} onChange={(mood) => set(way, n, { feels: { ...d.feels, mood } })} />}
           {typeof d === 'object' && 'make' in d && <Amount label="Never more than" value={d.make.most ?? 20} max={400} onSet={(most) => set(way, n, { make: { ...d.make, most } })} />}

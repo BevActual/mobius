@@ -1161,12 +1161,23 @@ impl DeviceVoice {
         if !self.ready(NANO_MODEL) {
             return Err("Singing in this voice needs Mobius’s voice. Set it up in Settings, Voice.".into());
         }
+        self.say_at(line, voice, tune, 1.0)
+    }
+
+    /// [`DeviceVoice::say`] as quickly as asked: a line of somebody in a game.
+    ///
+    /// # Errors
+    /// When that voice isn't here, or could not say it.
+    pub fn say_at(&self, line: &str, voice: &str, tune: &Value, speed: f32) -> Result<Vec<u8>, String> {
+        if !self.ready(NANO_MODEL) {
+            return Err("Mobius’s voice isn’t set up on this computer. Set it up in Settings, Voice.".into());
+        }
         let (family, name, _) = self.pick_voice(voice);
         let here = if voice.starts_with(MINE) { self.mine(voice).is_some_and(|p| p.is_file()) } else { voice == NANO_VOICE || voice.strip_prefix("nano:") == Some(name) };
         if family != NANO_MODEL || !here {
             return Err("That voice isn't on this computer.".into());
         }
-        let said = self.speak_in(line, voice, 1.0, tune);
+        let said = self.speak_in(line, voice, speed, tune);
         let Some(audio) = said["audio"].as_str().and_then(|a| a.split_once("base64,")).map(|(_, b)| b) else {
             return Err(said["error"].as_str().unwrap_or("That voice could not speak.").to_owned());
         };

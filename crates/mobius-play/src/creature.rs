@@ -29,7 +29,7 @@ pub struct Gait { along: f32, pub up: f32, pub lean: f32, /** Pressed together b
 struct Mark { over: Entity, left: f32 }
 /// What one says, over its head.
 #[derive(Component)]
-struct Bubble { over: Entity, left: f32 }
+struct Bubble { over: Entity, who: Arc<str>, left: f32 }
 /// How long words stay: a moment, and a little for each letter.
 fn reads(words: &str) -> f32 { 1.6 + words.chars().count() as f32 * 0.055 }
 #[derive(Component)]
@@ -108,25 +108,29 @@ fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: 
     }
 }
 
-fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, &Mind)>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
+fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, Option<&Mind>, Option<&Size>), Without<Player>>, you: Query<(Entity, &Place), With<Player>>, figure: Res<play_world::flat::Figure>, voices: Res<crate::voices::Voices>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility, &ComputedNode)>) {
     for what in &news.0 {
         let What::Spoke(id, words) = what else { continue };
-        let Some((e, ..)) = things.iter().find(|(_, t, ..)| t.id == *id) else { continue };
+        let yours = **id == *play_world::code::YOU;
+        let Some(e) = things.iter().find(|(_, t, ..)| t.id == *id).map(|(e, ..)| e).or_else(|| you.iter().next().filter(|_| yours).map(|(e, _)| e)) else { continue };
         for (old, b, ..) in &bubbles { if b.over == e { commands.entity(old).despawn() } }
-        commands.spawn((Bubble { over: e, left: reads(words) }, Node { position_type: PositionType::Absolute, width: px(300), justify_content: JustifyContent::Center, ..default() }, Visibility::Hidden)).with_children(|on| {
+        commands.spawn((Bubble { over: e, who: id.clone(), left: reads(words) }, Node { position_type: PositionType::Absolute, width: px(300), justify_content: JustifyContent::Center, ..default() }, Visibility::Hidden)).with_children(|on| {
             on.spawn((Node { padding: UiRect::axes(px(14), px(9)), max_width: px(300), border_radius: BorderRadius::all(px(14)), ..default() }, BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.94))))
                 .with_child((Text::new(words.to_string()), TextFont { font: kept.font.clone().into(), font_size: FontSize::Px(15.0), ..default() }, TextColor(Color::srgb(0.1, 0.1, 0.12)), TextLayout::justify(Justify::Center)));
         });
     }
     let Ok(camera) = cameras.single() else { return };
     // Measured up from the foot of what it is drawn on, so that more words grow upwards.
-    let high = if screen.is_some() { asked.size.1 as f32 } else { windows.iter().next().map_or(0.0, Window::height) };
-    for (e, mut b, mut node, mut seen) in &mut bubbles {
-        b.left -= time.delta_secs();
-        let over = things.get(b.over).ok().filter(|_| b.left > 0.0 && !building.on);
-        let Some((_, _, place, mind)) = over else { commands.entity(e).despawn(); continue };
-        let Some(at) = on_screen(place.at + Vector::Z * (mind.tall + 0.25), *origin, camera) else { *seen = Visibility::Hidden; continue };
-        (node.left, node.bottom) = (px(at.x - 150.0), px(high - at.y));
+    let (wide, high) = if screen.is_some() { (asked.size.0 as f32, asked.size.1 as f32) } else { windows.iter().next().map_or((0.0, 0.0), |w| (w.width(), w.height())) };
+    for (e, mut b, mut node, mut seen, is) in &mut bubbles {
+        // They stay while they are said aloud, and a moment more.
+        b.left = (b.left - time.delta_secs()).max(if voices.of(&b.who).is_some() { 0.6 } else { 0.0 });
+        let over = things.get(b.over).map(|(_, _, p, mind, size)| (p, mind.map_or_else(|| size.map_or(1.0, |s| s.0), |m| m.tall))).or_else(|_| you.get(b.over).map(|(_, p)| (p, figure.tall))).ok().filter(|_| b.left > 0.0 && !building.on);
+        let Some((place, tall)) = over else { commands.entity(e).despawn(); continue };
+        let Some(at) = on_screen(place.at + Vector::Z * (tall + 0.25), *origin, camera) else { *seen = Visibility::Hidden; continue };
+        // Of somebody who stands close or at the edge, they stay on the screen all the same.
+        let tall = is.size().y * is.inverse_scale_factor();
+        (node.left, node.bottom) = (px((at.x - 150.0).clamp(8.0, (wide - 308.0).max(8.0))), px((high - at.y).min(high - tall - 12.0)));
         *seen = Visibility::Inherited;
     }
 }

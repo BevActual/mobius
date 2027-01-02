@@ -17,7 +17,7 @@ const STEP: f32 = 0.2;
 #[derive(Resource)]
 pub struct Sounds { all: HashMap<String, Handle<AudioSource>>, song: Option<Handle<AudioSource>>, counted: usize }
 #[derive(Component)]
-struct Song;
+pub struct Song;
 /// One asked for by its name, to hear what it is.
 #[derive(Resource, Default)]
 pub struct Hear(pub Option<String>);
@@ -38,7 +38,7 @@ fn song(mut commands: Commands, building: Res<crate::build::Building>, resting: 
     let begun = keys.get_pressed().next().is_some() || mouse.get_pressed().next().is_some() || who.iter().any(|p| p.moving == Moving::Runs);
     let still = building.on || resting.0;
     for sink in &playing { if still != sink.is_paused() { if still { sink.pause() } else { sink.play() } } }
-    if begun && !still && let Some(song) = sounds.song.take() { commands.spawn((Song, AudioPlayer(song), PlaybackSettings { mode: PlaybackMode::Loop, volume: Volume::Linear(0.42), ..default() })); }
+    if begun && !still && let Some(song) = sounds.song.take() { commands.spawn((Song, AudioPlayer(song), PlaybackSettings { mode: PlaybackMode::Loop, volume: Volume::Linear(crate::voices::SONG), ..default() })); }
 }
 
 fn once(commands: &mut Commands, sounds: &Sounds, name: &str, loud: f32, speed: f32) {

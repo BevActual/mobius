@@ -24,6 +24,7 @@
   "way": "relaxed"
  },
  "body": {"as": "stays", "solid": [{"kind": "cylinder", "at": [0, 0, 0.84], "scale": [0.26, 0.26, 0.84]}]},
+ "voice": {"of": "walter", "pace": 0.95},
  "mind": {
   "alone": "round",
   "sees": 3.2,

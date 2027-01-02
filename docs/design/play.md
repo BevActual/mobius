@@ -143,6 +143,10 @@ twelve columns round the head or the hips, each a small weight on a spring (`src
 some hundreds of small sums for each person and frame and no shader of its own. It is only how it looks, and is worked out from the picture's own time, not the game's. `look.sways`, *How loose hair and skirt are* on the card, is how far they go.
 What it does not do: one column does not know the one across from it, hair does not know a wall, and a jacket's tails or a cape stay as they are.
 
+**People say their lines aloud.** A kind has a `voice` (`crates/mobius-play/world/voices.json`: whose, and like what: a robot, a giant, someone on a radio). Mobius's own voice says each line once, on the person's computer and at no cost, when the
+line or the voice is new; the sound is kept in the game as `voices/<hash>.ogg`, named after the voice and the words, so going back finds the old one and a shared game needs no voice of its own. The engine plays it from where the speaker stands and turns
+the song down meanwhile. The mouth goes by the sound: how much of the sound has been is how much of the words, and how loud it is how far the mouth opens. Where the voice isn't set up, or a line is put together while one plays, the words are only read.
+
 **Faces show how someone feels.** There are ten moods (`crates/mobius-play/world/moods.json`), each so much of the shapes a face comes with. What a face shows is, first, what a rule said (`feels`), then what someone is doing: who notices you looks
 surprised, who chases you angry, who flees afraid, who talks to you glad. Then `look.mood`, chosen among ten faces on the card. While someone speaks, the mouth belongs mostly to the words. One mood goes over into the next in about a third of a second.
 Where skin folds, lines come and go with it: across the forehead, between the brows, beside the eyes and from the nose to the mouth. Nobody draws them: they are worked out from where the shapes move that very face (`src/lines.rs`), kept as one picture with

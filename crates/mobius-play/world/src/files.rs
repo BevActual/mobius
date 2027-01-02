@@ -65,7 +65,7 @@ impl Files for Held {
 pub fn names(files: &dyn Files) -> Vec<String> {
     let inside = |folder: String| files.list(&folder).into_iter().map(move |n| format!("{folder}/{n}"));
     let levels = files.list("levels").into_iter().flat_map(|l| [format!("levels/{l}/level.json"), format!("levels/{l}/flat.json")].into_iter().chain(inside(format!("levels/{l}/squares"))));
-    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(files.list("surfaces").into_iter().flat_map(|s| inside(format!("surfaces/{s}")))).chain(levels).collect()
+    ["game.json", "flat.json", "rules.json"].map(String::from).into_iter().chain(["kinds", "squares", "models", "pictures", "sounds", "voices", "scripts"].into_iter().flat_map(|f| inside(f.to_owned()))).chain(files.list("surfaces").into_iter().flat_map(|s| inside(format!("surfaces/{s}")))).chain(levels).collect()
 }
 
 /// A path inside the game's own folder, never out of it.
@@ -244,6 +244,9 @@ pub struct Kind {
     /// It moves by itself: what it does alone, and when it sees you.
     #[serde(default)]
     pub mind: Option<Mind>,
+    /// How it sounds when it says something.
+    #[serde(default)]
+    pub voice: Option<crate::voices::Voice>,
     /// It has wheels and can be driven: by you, when it is who the game says you play.
     #[serde(default)]
     pub drive: Option<Drive>,
@@ -812,6 +815,8 @@ pub enum Do {
     RunsAway(String),
     /// How somebody feels from now on: `it`, `you` or a kind, and the name of a mood.
     Feels { who: String, mood: String },
+    /// Somebody says it: `it`, `you`, or the nearest of a kind.
+    Speaks { who: String, words: String },
     /// The picture shakes.
     Shake,
     /// A script: `scripts/<name>.js`.
@@ -839,6 +844,8 @@ pub struct Pack {
     pub scripts: BTreeMap<String, Arc<crate::code::Script>>,
     /// The names of the sounds there are, without their endings, and their files.
     pub sounds: BTreeMap<String, String>,
+    /// The lines there is a voice for, by the paths of their sounds (voices.rs).
+    pub voices: std::collections::BTreeSet<String>,
     /// Which level this is: `game` and `squares` are as they are there.
     pub level: String,
     /// Every level by its name, the first one too.
@@ -879,7 +886,7 @@ impl Pack {
             let usual = Camera { view: View::Side, back: 17.0, down: 0.0, wide: 36.0 };
             game.camera = if game.camera == Camera::default() { usual } else { Camera { view: View::Side, down: 0.0, ..game.camera } };
         }
-        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), sheet: Arc::default(), painted: Arc::default(), rules: Vec::new(), scripts: BTreeMap::new(), sounds: BTreeMap::new(), level: FIRST.to_owned(), levels: Arc::default() };
+        let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), sheet: Arc::default(), painted: Arc::default(), rules: Vec::new(), scripts: BTreeMap::new(), sounds: BTreeMap::new(), voices: files.list("voices").into_iter().map(|n| format!("voices/{n}")).collect(), level: FIRST.to_owned(), levels: Arc::default() };
         for name in files.list("kinds") {
             let Some(stem) = name.strip_suffix(".json") else { continue };
             let mut kind: Kind = json(files, &format!("kinds/{name}"))?;
@@ -897,6 +904,7 @@ impl Pack {
         }
         for (kind, id) in pack.names.iter().flat_map(|(n, k)| pack.kinds[*k].surfaces().map(move |s| (n, s))) { crate::surfaces::check(files, id).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         if let Some((kind, _)) = pack.names.iter().find(|(_, k)| pack.kinds[**k].look.sways.is_some_and(|s| !(0.0..=1.0).contains(&s))) { return Err(format!("kinds/{kind}.json: “sways” is from 0 to 1.")) }
+        for (kind, voice) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].voice.as_ref()?))) { if let Some(why) = voice.wrong() { return Err(format!("kinds/{kind}.json: {why}")) } }
         for (kind, mood) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.mood.as_ref()?))) { crate::moods::named(mood).map_err(|why| format!("kinds/{kind}.json: {why}"))?; }
         for (kind, way) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.way.as_ref()?))) { crate::ways::check(way).map_err(|why| format!("kinds/{kind}.json: {why}"))? }
         for name in files.list("scripts") {

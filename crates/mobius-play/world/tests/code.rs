@@ -155,3 +155,19 @@ fn a_rule_gives_somebody_a_mood_and_it_stays_when_one_goes_on() {
     assert!(Pack::read(&held).is_err_and(|e| e.contains("hungry")));
     assert!(says("feel(you, 'hungry')").first().is_some_and(|s| s.starts_with("! ")));
 }
+
+#[test]
+fn somebody_says_something_in_a_rule_and_in_code() {
+    use play_world::rules::What;
+    let said = |out: &[What]| out.iter().filter_map(|w| if let What::Spoke(who, words) = w { Some(format!("{}: {words}", who.trim_start_matches('\u{1}'))) } else { None }).collect::<Vec<_>>();
+    // Whoever is not there says nothing.
+    let mut w = world("speak(it, 'It is ' + 2); speak(you, 'Oh'); vanish(it); speak(it, 'Gone')");
+    assert_eq!(said(&run(&mut w, 0.2)), ["a: It is 2", "you: Oh"]);
+    let mut held = files("shake()");
+    held.0.insert("rules.json".into(), r#"{"version":1,"rules":[{"when":{"touches":{"what":"lamp"}},"do":[{"speaks":{"who":"lamp","words":"Hello"}}]}]}"#.into());
+    let mut w = World::new();
+    begin(&mut w, Arc::new(Pack::read(&held).expect("a good game"))).expect("it starts");
+    assert_eq!(said(&run(&mut w, 0.2)), ["a: Hello"]);
+    held.0.insert("rules.json".into(), r#"{"version":1,"rules":[{"when":{"touches":{"what":"lamp"}},"do":[{"speaks":{"who":"cat","words":"Hello"}}]}]}"#.into());
+    assert!(Pack::read(&held).is_err_and(|e| e.contains("cat")));
+}
