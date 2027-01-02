@@ -95,7 +95,7 @@ function turnEyes(f: PersonFile, face: Float32Array, [across, up]: readonly [num
 }
 
 /** How the skin at three corners has turned from one face to another (row by row); null where it has not. */
-function leansOn(from: Float32Array, to: Float32Array, a: number, b: number, c: number): number[] | null {
+export function leansOn(from: Float32Array, to: Float32Array, a: number, b: number, c: number): number[] | null {
   const frame = (at: Float32Array) => { const e = [0, 1, 2].map((k) => at[b * 3 + k]! - at[a * 3 + k]!), g = [0, 1, 2].map((k) => at[c * 3 + k]! - at[a * 3 + k]!), l = Math.hypot(...e) || 1, x = e.map((v) => v / l), n = [x[1]! * g[2]! - x[2]! * g[1]!, x[2]! * g[0]! - x[0]! * g[2]!, x[0]! * g[1]! - x[1]! * g[0]!], m = Math.hypot(...n) || 1, z = n.map((v) => v / m); return [x, [z[1]! * x[2]! - z[2]! * x[1]!, z[2]! * x[0]! - z[0]! * x[2]!, z[0]! * x[1]! - z[1]! * x[0]!], z]; };
   const was = frame(from), now = frame(to), out: number[] = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out.push(now[0]![i]! * was[0]![j]! + now[1]![i]! * was[1]![j]! + now[2]![i]! * was[2]![j]!);

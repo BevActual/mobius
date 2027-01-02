@@ -60,7 +60,8 @@ export function readHair(v: unknown): Hair | undefined {
 
 // ---- The strands, once for a shape. ----
 /** Places along a strand after its root, and rows of corners. */
-const STEPS = 5, ROWS = STEPS + 1;
+const STEPS = 5;
+export const ROWS = STEPS + 1;
 /** How many strands are worked out as they swing. */
 const GUIDES = 240;
 /** Each strand goes with this many guides, the nearer the more. */
@@ -208,7 +209,7 @@ function strandOn(m: Skin, c: Coat, i: number, out: Float32Array, at = 0): Vec3 
   return f.z;
 }
 
-export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array }
+export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array; /** The triangle each strand grows from. */ roots: Uint32Array }
 /** Ribbons for every `SHADES.length`th strand from `first`, moved by how far the guides are from where they would stand (`swing`: a place for each of a guide's). */
 export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32Array | null): Strands {
   const by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * ROWS * 6), normals = new Float32Array(n * ROWS * 6), uvs = new Float32Array(n * ROWS * 4).map((_, i) => (i % 2 ? (((i - 1) >> 2) % ROWS) / STEPS : (i >> 1) % 2)), indices = new Uint32Array(n * (STEPS * 2 - 1) * 3), p = new Float32Array(ROWS * 3);
@@ -236,7 +237,7 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
       if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < STEPS) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
     }
   }
-  return { positions, normals, indices, uvs };
+  return { positions, normals, indices, uvs, roots: Uint32Array.from({ length: n }, (_, i) => c.on[first + i * by]!) };
 }
 
 // ---- In a scene ----
@@ -348,7 +349,7 @@ export function withHair(now: SceneDoc, frame: number, run: { start: number; fps
     }
     return SHADES.map((by, i): SceneObject => {
       const s = kept(drawn, `${i} ${key}`, () => ribbons(skin, coat, h, i, swing), 24);
-      return { id: `${o.id}/${more?.id ?? 'hair'}${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], key: `${i} ${key}` } };
+      return { id: `${o.id}/${more?.id ?? 'hair'}${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], roots: s.roots, key: `${i} ${key}` } };
     });
   }
 }

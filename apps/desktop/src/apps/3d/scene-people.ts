@@ -237,7 +237,8 @@ export function sharesOf(p: Person, taller = 0): Map<string, number> {
 
 export interface Shaped { mesh: NonNullable<SceneObject['mesh']>; bones: Uint8Array; holds: Float32Array; /** The corner of its file each of its corners is. */ from: Uint32Array }
 export interface Bone { name: string; on: number; from: Vec3; to: Vec3 }
-export interface Body { bones: Bone[]; joints: Joints; parts: Map<string, Shaped> }
+export interface Body { bones: Bone[]; joints: Joints; parts: Map<string, Shaped>; /** All corners of a lifelike head as it is, in the order of its file. */ face?: Float32Array }
+export const faceFile = (): PersonFile | undefined => files.get('face');
 const BODY_JOINTS: Record<Joint, [bone: string, end: 'from' | 'to']> = {
   hips: ['pelvis', 'from'], chest: ['spine_03', 'from'], neck: ['neck_01', 'from'], head: ['head', 'to'],
   shoulderL: ['upperarm_l', 'from'], elbowL: ['lowerarm_l', 'from'], wristL: ['hand_l', 'from'], handL: ['middle_01_l', 'from'],
@@ -322,7 +323,7 @@ export function bodyFor(p: Person): Body | null {
     return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h, from }];
   }));
   const named = new Map(bones.map((b) => [b.name, b]));
-  const body: Body = { bones, parts, joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
+  const body: Body = { bones, parts, ...(face ? { face } : {}), joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
   made.set(key, body);
   if (made.size > KEEP) made.delete(made.keys().next().value!);
   return body;
