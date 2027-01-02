@@ -102,10 +102,17 @@ Source: https://github.com/sgossner/VSCO-2-CE
 
 Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
 
+## Google GNM (the lifelike heads of 3D's people)
+
+`apps/desktop/src/assets/people/face.bin` is made by `scripts/people/face.py` from the head model of Google's GNM v4
+(https://huggingface.co/google/gnm-v4), Copyright Google LLC, under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0). It is changed: laid over the body below, smaller and with fewer shapes.
+The skin and eye pictures beside it (`face-*.webp`) are our own.
+
 ## MakeHuman (3D's people)
 
 The people of 3D (`apps/desktop/src/assets/people/`: the body, its shapes and bones, the skins, eyes, hair and clothes) are
-made by `scripts/people/body.py` from the files of MPFB, the MakeHuman plugin for Blender
+made by `scripts/people/body.py` and `scripts/people/shapes.py` from the files of MPFB, the MakeHuman plugin for Blender
 (https://github.com/makehumancommunity/mpfb2), and of MakeHuman's asset packs
 (https://static.makehumancommunity.org/assets/assetpacks.html), by the MakeHuman community and the authors named in them.
 Those files are dedicated to the public domain under CC0 1.0 Universal. None of MakeHuman's or MPFB's program code is used.
@@ -116,11 +123,12 @@ Most of the ready moves of 3D's characters (`apps/desktop/src/assets/people/move
 come from the Universal Animation Library by Quaternius (https://quaternius.com), dedicated to the public domain under
 CC0 1.0 Universal.
 
-## Poly Haven (Play's surfaces)
+## Poly Haven (Play's surfaces and skies)
 
-The surfaces things in Play can be made of (`crates/mobius-play/surfaces/`, with each one's own name there in
-`surfaces.json`, and their small pictures in `apps/desktop/src/assets/surfaces/`) come from Poly Haven
-(https://polyhaven.com), made smaller. Dedicated to the public domain under CC0 1.0 Universal.
+The surfaces things in Play can be made of (`crates/mobius-play/surfaces/`, with their small pictures in
+`apps/desktop/src/assets/surfaces/`) and its photographed skies (`crates/mobius-play/skies/`) come from Poly Haven
+(https://polyhaven.com), made smaller and changed. Each one's own name there is in `surfaces.json` and `skies.json`.
+Dedicated to the public domain under CC0 1.0 Universal.
 
 ## A photograph (Photo's example)
 

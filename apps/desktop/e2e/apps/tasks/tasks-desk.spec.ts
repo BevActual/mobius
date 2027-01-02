@@ -251,6 +251,11 @@ test('a new list is ready for its first task, says it is empty, and is the space
   // With nothing planned yet the space's line is its name and the count; the rest waits under Details, and stays once used.
   await expect(goal).toHaveText(/^Kestrel P2\s*0 of 4 done\s*Details$/);
   await shot('goal-quiet');
+  // With the first one done the bar comes, and nothing else.
+  await page().getByRole('checkbox', { name: 'Open every app' }).click();
+  await expect(goal).toHaveText(/^Kestrel P2\s*1 of 4 done\s*Details$/);
+  await expect(goal.locator('.tasks-goal-bar')).toBeVisible();
+  await shot('goal-one-done');
   await goal.getByRole('button', { name: 'Details' }).click();
   await shot('new-list-goal');
   await goal.getByLabel('Target day').fill(day(9));

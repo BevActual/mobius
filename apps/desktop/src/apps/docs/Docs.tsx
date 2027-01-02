@@ -1313,7 +1313,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
   const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow, diff);
-  useOpenAtChange(editor, scroller, opening, key ?? null, changesKey && !busy ? `${review!.conversation} ${before!.length} ${docs.text.length}` : '');
+  useOpenAtChange(editor, scroller, opening, key ?? null, changesKey && !busy ? `${review!.conversation} ${before!.length} ${docs.text.length}` : '', `docs/${path ?? ''}`);
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.

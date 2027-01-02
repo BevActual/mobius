@@ -43,7 +43,7 @@ impl Surfaces {
 
 /// A file as it is: what it becomes depends on which of the three it is.
 #[derive(Asset, TypePath)]
-struct File(Vec<u8>);
+pub struct File(pub Vec<u8>);
 #[derive(Default, TypePath)]
 struct Files;
 impl AssetLoader for Files {

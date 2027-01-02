@@ -192,6 +192,18 @@ test('a document opens with no picture chosen, at the change that waits for an a
   await expect(doc().locator('.doc-change-new')).toHaveText(['Summary', 'Three things are left.']);
   await shell().waitForTimeout(600);
   await expect(doc().getByText('What the sled costs.')).toBeInViewport();
+  // Look on the Desk goes to the change every time; read from the top after it, the page is left there again.
+  for (let i = 0; i < 2; i++) {
+    await shell().keyboard.press('Alt+Home');
+    const desk = shell().getByRole('region', { name: 'The Desk' });
+    await desk.getByRole('radio', { name: 'Overview', exact: true }).click();
+    await desk.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^Test plan: / }).first().click();
+    await expect(change).toBeInViewport();
+    await shell().waitForTimeout(600);
+    await doc().hover();
+    await shell().mouse.wheel(0, -20_000);
+    await expect(doc().getByText('What the sled costs.')).toBeInViewport();
+  }
   await doc().getByRole('button', { name: 'Discard this change' }).click();
   await expect.poll(() => plan()).not.toContain('Summary');
   expect(plan()).toContain('Line 40 of the plan.\n\nThat is all.');

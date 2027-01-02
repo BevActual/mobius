@@ -47,6 +47,11 @@ export interface Material {
   soft?: number;
   /** How deep its picture is felt: bright parts stand higher, 0 to 1. */
   relief?: number;
+  /** A picture of its bumps (a normal map as OpenGL and glTF have it, green up) and one of its shine (glTF's: green how rough, blue how much metal, each times the number above), laid as `texture` is. */
+  bumps?: string;
+  shine?: string;
+  /** What it is made of is strands that run down its picture's place, as hair does: light runs along them. */
+  strands?: true;
 }
 
 /**
@@ -245,6 +250,10 @@ export function newModifier(type: Exclude<ModifierType, 'combine'>, size: Vec3 =
   }
 }
 
+/** The pictures a material shows: its colors, its bumps and its shine. */
+export const PICTURED = ['texture', 'bumps', 'shine'] as const;
+export const picturesOf = (m: Material | undefined): string[] => PICTURED.flatMap((k) => (m?.[k] ? [m[k]] : []));
+
 /** A picture's place among the scene's files: a plain relative path, never out of the workspace. */
 const goodRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300 && !v.split(/[\\/]/).includes('..') && !/^[\\/]|^[a-z]+:/i.test(v);
 
@@ -265,7 +274,7 @@ export function freshName(objects: readonly { name: string }[], base: string): s
 function readMaterial(v: unknown): Material {
   const m = (v ?? {}) as Record<string, unknown>, surface = readSurface(m.surface);
   return { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}), ...(m.cut === true ? { cut: true as const } : {}),
-    ...(surface ? { surface } : {}), ...(num(m.soft, 0) > 0 ? { soft: num(m.soft, 0, 0, 1) } : {}), ...(num(m.relief, 0) > 0 ? { relief: num(m.relief, 0, 0, 1) } : {}) };
+    ...(surface ? { surface } : {}), ...(num(m.soft, 0) > 0 ? { soft: num(m.soft, 0, 0, 1) } : {}), ...(num(m.relief, 0) > 0 ? { relief: num(m.relief, 0, 0, 1) } : {}), ...(goodRef(m.bumps) ? { bumps: m.bumps } : {}), ...(goodRef(m.shine) ? { shine: m.shine } : {}), ...(m.strands === true ? { strands: true as const } : {}) };
 }
 function readObject(o: unknown, seen: Set<string>, deep = 0): SceneObject | null {
   if (!o || typeof o !== 'object') return null;
@@ -343,9 +352,11 @@ function peopleOf(v: unknown, objects: readonly SceneObject[], seen: Set<string>
     if (!who) return [];
     names.add(name);
     const stands: Stands = { at: vec(c!.at, [0, 0, 0]), turn: vec(c!.turn, [0, 0, 0]), scale: vec(c!.scale, [1, 1, 1]), ...(c!.hidden === true ? { hidden: true } : {}) }, looks = (c!.looks ?? {}) as Record<string, unknown>;
-    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), texture: o.material!.texture!, ...(o.material!.cut ? { cut: true as const } : {}) } } : o));
+    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), ...madeWith(o.material!) } } : o));
   });
 }
+/** What of a person's part no one changes: its pictures, and what it is. */
+const madeWith = ({ texture, bumps, shine, cut, strands }: Material): Partial<Material> => ({ ...(texture ? { texture } : {}), ...(bumps ? { bumps } : {}), ...(shine ? { shine } : {}), ...(cut ? { cut } : {}), ...(strands ? { strands } : {}) });
 /** The person among a character's things, as the file has it, with where it stands; nothing for a character that is not one. */
 export function personIn(name: string, objects: readonly SceneObject[]): Record<string, unknown> | null {
   const things = objects.filter((o) => o.group === name && o.person);

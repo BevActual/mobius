@@ -401,6 +401,14 @@ export function keptAs(project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>)
 }
 const holds = (project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>) => keptAs(project, tab) !== null;
 
+/** Whether a workspace file is part of a space: of a thing it holds, its list of tasks, or what is open in it. */
+export function fileInSpace(file: string, project: WorkProject, tabs: readonly Pick<WorkItem, 'app' | 'ref' | 'group'>[], projects: readonly WorkProject[]): boolean {
+  const key = keyOfFile(file);
+  return (project.items ?? []).some((i) => placeOf(i.ref) !== null && keyOf(i.ref) === key)
+    || (!!project.list && keyOfFile(`tasks/${project.list}.md`) === key)
+    || tabs.some((t) => tabHolds(t, file) && projectOf(t, projects) === project.id);
+}
+
 /** Whether a tab's thing can be kept by a project: it is a thing of its own, and not a Browser page (a project keeps a page as a link) or a conversation (as a thread). */
 export function keepable(tab: Pick<WorkItem, 'app' | 'ref'>): boolean {
   return keyOf(tab.ref) !== '' && pageOf(tab) === null && tab.app !== 'browser' && tab.app !== 'agent';

@@ -179,8 +179,8 @@ test('a game starts from one that plays, and its things are picked, moved, sized
   // How it is played and lit is in the game's own file.
   await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
   await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
-  await part('Picture');
-  await inspector().getByRole('radio', { name: 'Night' }).click();
+  await part('Light');
+  await inspector().getByRole('button', { name: 'Night' }).click();
   await expect.poll(() => fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')).toContain('#0b1230');
   await expect(asked().filter({ hasText: 'change' }).last()).toHaveText('{"do":"change"} game.json');
 });
@@ -382,6 +382,32 @@ test('a part is made of a real surface, seen on it before it is taken', async ()
   await shell().keyboard.press('Control+z');
   await shell().keyboard.press('Control+z');
   await expect.poll(() => made().made_of).toBeUndefined();
+});
+
+test('a real sky is seen in the game before it is taken, and its sun is dragged', async () => {
+  await island();
+  await mode('Build').click();
+  await shell().getByRole('button', { name: 'File: Lantern Island' }).click();
+  await shell().getByRole('menuitem', { name: 'How it plays and is lit' }).click();
+  await part('Light');
+  // The sun has its handle for as long as the card shows it.
+  await expect(asked().filter({ hasText: '"sun","on":true' })).toHaveCount(1);
+  const sky = () => (JSON.parse(fs.readFileSync(path.join(folder(), 'Lantern Island.json'), 'utf8')) as { sky: { real?: string; sun?: object } }).sky, was = sky();
+  const changes = asked().filter({ hasText: '"do":"change"} game.json' }), before = await changes.count();
+  await inspector().getByRole('button', { name: 'Small clouds' }).hover();
+  await expect.poll(() => changes.count()).toBeGreaterThan(before);
+  expect(sky()).toEqual(was);
+  await shot('play-13-sky.png');
+  await inspector().getByRole('button', { name: 'Small clouds' }).click();
+  await expect.poll(sky).toEqual({ real: 'small-clouds' });
+  await shell().frameLocator('.play-frame').locator('body').evaluate(() => parent.postMessage({ sun: { from: 300, height: 12 } }, '*'));
+  await expect.poll(sky).toEqual({ real: 'small-clouds', sun: { from: 300, height: 12 } });
+  await expect(inspector().getByText('12° high')).toBeVisible();
+  await part('You');
+  await expect(asked().filter({ hasText: '"sun","on":false' })).toHaveCount(1);
+  await shell().keyboard.press('Control+z');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(sky).toEqual(was);
 });
 
 test('a rule is read as steps, asks something, and shows which way it went', async () => {

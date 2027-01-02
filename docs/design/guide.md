@@ -34,6 +34,23 @@ reviewer can apply to a screenshot.
 One working rule follows: **fix it once, in the shell.** A problem seen in three apps is a missing shared piece, not
 three app fixes. It goes to the Builder.
 
+## Everything by hand too
+
+A person can make and change everything in Mobius without an AI (Andrew, 2 January 2027: "in mobius humans should be able
+to do everything without an ai so we need interfaces that work for humans to create things"). It holds for every app:
+
+- **What Mobius can do in an app, its controls can do.** A tool given to a model comes with a way for a person to do the
+  same thing, in the same pull request. Asking is a faster way there and never the only one.
+- **Making something starts without asking.** An empty app offers a blank one and its starts, and each works with no model
+  chosen and no connection, unless the thing itself needs one.
+- **What Mobius makes is made of the app's own parts**, so a person can open, change and take apart every piece of it.
+  Nothing it made is a picture or code that only it can change.
+- **The controls are good enough to choose.** A form that lists what a tool takes is not an interface: draw how a person
+  would make it, as the app's best rival would.
+
+Only what is a model's own work is different: answering a question, writing or drawing from a description. Its place says
+what it needs, and the same thing can still be made by hand beside it.
+
 ## Keeping it calm
 
 Mobius keeps gaining apps and features. It must not feel fuller each time (Andrew: "i dont want it to feel cluttered we
@@ -666,6 +683,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 7. Is what Mobius did visible, and can it be put back?
 8. Is any word, line or button there that could go?
 9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
+10. Can a person do all of it with no AI chosen ([Everything by hand too](#everything-by-hand-too))?
 
 Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/window/a11y.spec.ts`.
 A rule that a test can check should get one.
@@ -676,6 +694,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 2 Jan 2027 | Everything can be made and changed by hand too: a model's tool comes with a person's way to do the same | Only said as "every app works fully with Mobius closed" | Andrew: "humans should be able to do everything without an ai" |
 | 1 Jan 2027 | Settings stands on the page's own ground with no boxes; Models is a card for each job; Apps is a page of icons; What Mobius can do starts with the permission, then where it differs (Andrew said yes to the drawings) | Gray column, boxed rows of small text, one list for every model | The old page no longer matched the apps, and there was no clear place for a new model, app or website rule |
 | 24 Dec 2026 | One [floating Mobius](floating-mobius.md) over other programs: a field that grows into the answer | Little Mobius, the launcher's own window and the Live bar's card, each with its own look and place | Andrew: "our old little mobius seemed a bit out dated", and "Yes, as drawn" to one in their place |
 | 24 Dec 2026 | Home shows three rows in a group and Foresight's offer as one short card; the Store's rows say what an app is in a few words and show Open under the pointer; What Mobius can do lists only the apps that differ from the permission (Andrew: "Yes, all three") | Five rows, a tall offer, 27 Open buttons beside lines cut off with "…", and a switch for each of 32 apps | Nothing is taken away, and the screens stay calm with every app added |
