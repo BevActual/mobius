@@ -14,6 +14,8 @@ const FLOAT_MAX: f32 = 3.40282347e+38;
 struct EnvironmentMapLight {
     diffuse: vec3<f32>,
     specular: vec3<f32>,
+    // PLAY: what came to it from all round, before its own color.
+    irradiance: vec3<f32>,
 };
 
 struct EnvironmentMapRadiances {
@@ -359,6 +361,7 @@ fn environment_map_light(
     if (all(radiances.irradiance == vec3(0.0)) && all(radiances.radiance == vec3(0.0))) {
         out.diffuse = vec3(0.0);
         out.specular = vec3(0.0);
+        out.irradiance = vec3(0.0);
         return out;
     }
 
@@ -386,6 +389,7 @@ fn environment_map_light(
     }
 
     out.specular = FssEss * radiances.radiance;
+    out.irradiance = radiances.irradiance;
 
     @if(STANDARD_MATERIAL_CLEARCOAT)
     environment_map_light_clearcoat(

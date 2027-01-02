@@ -699,16 +699,17 @@ fn apply_pbr_lighting(
     found_diffuse_indirect = true;
 }
 
-    @if(IRRADIANCE_VOLUME)
     // Irradiance volume light (indirect)
+    // PLAY: the volume and the map round it are mixed by how much of the light is the volume's.
+    var volume_light = vec4(0.0);
+    @if(IRRADIANCE_VOLUME)
     if (!found_diffuse_indirect) {
-        let irradiance_volume_light = irradiance_volume::irradiance_volume_light(
+        volume_light = irradiance_volume::irradiance_volume_light(
             in.world_position.xyz,
             in.N,
             &clusterable_object_index_ranges,
         );
-        indirect_light += irradiance_volume_light * diffuse_color * diffuse_occlusion;
-        found_diffuse_indirect = true;
+        indirect_light += volume_light.rgb * diffuse_color * diffuse_occlusion * volume_light.a;
     }
 
     // Environment map light (indirect)
@@ -738,9 +739,17 @@ fn apply_pbr_lighting(
         found_diffuse_indirect,
     );
 
-    indirect_light += environment_light.diffuse * diffuse_occlusion;
+    // PLAY: in a dark place the sky is not mirrored either: what is mirrored is as bright as what comes there.
+    var mirrored = 1.0;
+    @if(IRRADIANCE_VOLUME)
+    if (volume_light.a > 0.0) {
+        let here = dot(volume_light.rgb, vec3(0.2126, 0.7152, 0.0722));
+        let open = dot(environment_light.irradiance, vec3(0.2126, 0.7152, 0.0722));
+        mirrored = mix(1.0, saturate(here / max(open, 1e-6)), volume_light.a);
+    }
+    indirect_light += environment_light.diffuse * diffuse_occlusion * (1.0 - volume_light.a);
     if (!use_ssr) {
-        indirect_light += environment_light.specular * specular_occlusion;
+        indirect_light += environment_light.specular * specular_occlusion * mirrored;
     }
 }
 
