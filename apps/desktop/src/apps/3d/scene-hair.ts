@@ -275,14 +275,16 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
   return { positions, normals, indices, uvs, ways, roots: Uint32Array.from({ length: n }, (_, i) => c.on[first + i * by]!) };
 }
 
+/** How many places a brow's ribbon has along it. */
+export const BROW_ROWS = 5;
 /** The same ribbons with fewer corners along them, for a game: short hair hardly bends. `keeps` says which of the corners it had they are. */
-export function lighterHair(g: { positions: ArrayLike<number> }): { keeps: Uint32Array; indices: Uint32Array } {
-  const P = g.positions, strand = ROWS * 6, all = Math.floor(P.length / strand), some = Math.min(40, all); let long = 0;
-  for (let i = 0; i < some; i++) { const q = Math.floor((i * all) / some) * strand; for (let s = 1; s < ROWS; s++) long += Math.hypot(P[q + s * 6]! - P[q + s * 6 - 6]!, P[q + s * 6 + 1]! - P[q + s * 6 - 5]!, P[q + s * 6 + 2]! - P[q + s * 6 - 4]!) / some; }
-  const rows = long < 0.07 ? [0, 2, 5, STEPS] : [0, 1, 2, 3, 4, 6, STEPS], each = rows.length * 2, n = all, keeps = new Uint32Array(n * each), indices = new Uint32Array(n * (each - 2) * 3);
+export function lighterHair(g: { positions: ArrayLike<number> }, of = ROWS, keep?: readonly number[]): { keeps: Uint32Array; indices: Uint32Array } {
+  const P = g.positions, strand = of * 6, all = Math.floor(P.length / strand), some = Math.min(40, all); let long = 0;
+  for (let i = 0; i < some; i++) { const q = Math.floor((i * all) / some) * strand; for (let s = 1; s < of; s++) long += Math.hypot(P[q + s * 6]! - P[q + s * 6 - 6]!, P[q + s * 6 + 1]! - P[q + s * 6 - 5]!, P[q + s * 6 + 2]! - P[q + s * 6 - 4]!) / some; }
+  const rows = keep ?? (long < 0.07 ? [0, 2, 5, STEPS] : [0, 1, 2, 3, 4, 6, STEPS]), each = rows.length * 2, n = all, keeps = new Uint32Array(n * each), indices = new Uint32Array(n * (each - 2) * 3);
   let x = 0;
   for (let i = 0; i < n; i++) rows.forEach((row, r) => {
-    const b = i * each + r * 2; keeps[b] = (i * ROWS + row) * 2; keeps[b + 1] = keeps[b]! + 1;
+    const b = i * each + r * 2; keeps[b] = (i * of + row) * 2; keeps[b + 1] = keeps[b]! + 1;
     if (r) { indices.set([b - 2, b - 1, b + 1, b - 2, b + 1, b], x); x += 6; }
   });
   return { keeps, indices };

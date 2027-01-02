@@ -10,7 +10,7 @@
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import type { Baked } from './scene-bake';
-import { LOCKS, lighterHair } from './scene-hair';
+import { BROW_ROWS, LOCKS, lighterHair } from './scene-hair';
 import { BONE_NAMES, BONE_ON, headBone, characterAt, jointsNamed, skeleton, rigOf, type Character } from './scene-character';
 import { gameMoves, type ForGame } from './scene-game';
 import { eyesApart, faceShapes, hairRig, type FaceShape } from './scene-game-face';
@@ -104,6 +104,13 @@ function addData(w: Writer, data: Float32Array | Uint32Array, type: 'VEC3' | 'VE
   return w.accessors.length - 1;
 }
 
+/** Whole numbers in two bytes each, which every app reads: a game's file is so much lighter. */
+function addShort(w: Writer, data: Uint16Array, type: 'VEC2' | 'SCALAR', target: number): number {
+  const view = addBytes(w, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  Object.assign(w.bufferViews[view] as object, { target });
+  w.accessors.push({ bufferView: view, componentType: 5123, count: data.length / (type === 'VEC2' ? 2 : 1), type, ...(type === 'VEC2' ? { normalized: true } : {}) });
+  return w.accessors.length - 1;
+}
 /** Which bones hold each corner, four to a corner. */
 function addJoints(w: Writer, bones: readonly number[]): number {
   const view = addBytes(w, Uint8Array.from(bones));
@@ -254,7 +261,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       if (!g) continue;
       let mesh = meshOf.get(g);
       const mat = o.material ?? DEFAULT_MATERIAL;
-      const key = JSON.stringify(mat) + (paint ? o.id : '');
+      const key = JSON.stringify(mat) + (paint ? o.id : mat.texture === LOCKS ? o.name : '');
       let material = materialOf.get(key);
       const texture = mat.texture ? textureFor(mat.texture) : null, bumps = mat.bumps ? textureFor(mat.bumps) : null, shine = mat.shine ? textureFor(mat.shine) : null;
       if (material === undefined) {
@@ -270,7 +277,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       if (mesh === undefined || (meshes[mesh] as { primitives: { material: number }[] }).primitives[0]!.material !== material) {
         const eyes = person ? eyesApart(from, g) : null, holds = rig && 'holds' in rig && !eyes ? rig.holds : null, uvs = texture !== null || bumps !== null || shine !== null || !!paint;
         const write = (g: Geometry, more: object, faced?: FaceShape[]) => {
-          const less = game && o.hairOf && person ? lighterHair(g) : null, was = (i: number) => (less ? less.keeps[i]! : i) * 3, count = less ? less.keeps.length : g.positions.length / 3, kept = (from: Float32Array, wide: number): Float32Array => (less ? Float32Array.from({ length: count * wide }, (_, i) => from[less.keeps[Math.floor(i / wide)]! * wide + (i % wide)]!) : from);
+          const less = !game || !person ? null : o.hairOf ? lighterHair(g) : from.person?.part === 'brows' ? lighterHair(g, BROW_ROWS, [0, 2, 4]) : null, was = (i: number) => (less ? less.keeps[i]! : i) * 3, count = less ? less.keeps.length : g.positions.length / 3, kept = (from: Float32Array, wide: number): Float32Array => (less ? Float32Array.from({ length: count * wide }, (_, i) => from[less.keeps[Math.floor(i / wide)]! * wide + (i % wide)]!) : from);
           const p = new Float32Array(count * 3), n = new Float32Array(count * 3);
           for (let to = 0; to < p.length; to += 3) {
             const i = was(to / 3);
@@ -279,9 +286,9 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
             const a = g.normals[i]!, b = g.normals[i + 1]!, c = g.normals[i + 2]!, l = o.hairOf ? Math.hypot(a, b, c) || 1 : 1;
             n.set(toGl([a / l, b / l, c / l]), to);
           }
-          const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), idx = addData(w, less?.indices ?? Uint32Array.from(g.indices), 'SCALAR', 34963);
+          const pos = addData(w, p, 'VEC3', 34962, true), nor = addData(w, n, 'VEC3', 34962), corners = less?.indices ?? Uint32Array.from(g.indices), idx = game && count < 65535 ? addShort(w, Uint16Array.from(corners), 'SCALAR', 34963) : addData(w, corners, 'SCALAR', 34963);
           const attributes: Record<string, number> = { POSITION: pos, NORMAL: nor };
-          if (uvs) attributes.TEXCOORD_0 = addUvs(w, kept(withUvs(g).uvs!, 2));
+          if (uvs) { const on = kept(withUvs(g).uvs!, 2); attributes.TEXCOORD_0 = game && on.every((v) => v >= 0 && v <= 1) ? addShort(w, Uint16Array.from(on, (v) => Math.round(v * 65535)), 'VEC2', 34962) : addUvs(w, on); }
           if (holds) {
             const js: number[] = [], ws: number[] = [];
             for (let c = 0; c < count; c++) {
