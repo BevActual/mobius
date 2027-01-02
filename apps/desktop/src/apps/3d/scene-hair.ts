@@ -149,6 +149,8 @@ export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>,
     if (lock) lock[i] = stray ? 6 : fine && thin < 0.45 ? Math.floor(rnd() * 5) : 5;
     const high_ = rnd(); lit[i] = lock ? (stray ? 1 : 0.5 + 0.5 * high_) : 1;
     const n = corner(ways, i), root = corner(roots, i), less = rnd(), w_ = worn?.(root, n), flat = w_?.flat ?? h.flat, long = h.long * (w_?.long ?? 1) * (1 - h.vary * 0.7 * (lock ? less * less : less)) * (1 - 0.55 * thin), lean = (h.vary * 0.55 + 0.04) * (stray ? 2.2 : 1), to = w_?.to ?? combed?.(root, n) ?? h.comb ?? down, over_ = dot(to, n), lies = unit([to[0] - n[0] * over_, to[1] - n[1] * over_, to[2] - n[2] * over_]), stand = 1 - flat * 0.9, lift = lock ? Math.min(long * 0.22, 0.013) * (0.4 + high_) * (stray ? 1.8 : 1) : long * (0.02 + 0.05 * rnd());
+    // Where short hair ends, hairs stand by themselves or a few together.
+    if (lock && long < 0.035 && thin > 0.15) lock[i] = lit[i]! % 0.01 < (thin - 0.15) * 0.016 ? 6 : 5;
     const wild = unit([0, 1, 2].map((k) => n[k]! * stand + lies[k]! * flat * 1.2 + (rnd() * 2 - 1) * lean) as Vec3);
     turn[i] = lock ? (rnd() - 0.5) * 1.7 : rnd() * Math.PI * 2;
     const side = unit(cross(wild, Math.abs(wild[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), over = cross(wild, side), phase = rnd() * 6.283, round = 1.5 + h.curl * 2.5 + rnd(), wide = h.curl * 0.16 * long;
@@ -267,6 +269,7 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
     let ax = c.lock ? oy * zz - oz * zy : Math.abs(oz) < 0.9 ? oy : 0, ay = c.lock ? oz * zx - ox * zz : Math.abs(oz) < 0.9 ? -ox : oz, az = c.lock ? ox * zy - oy * zx : Math.abs(oz) < 0.9 ? 0 : -oy; l = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= l; ay /= l; az /= l;
     let sx = ax * ca + (oy * az - oz * ay) * sa, sy = ay * ca + (oz * ax - ox * az) * sa, sz = az * ca + (ox * ay - oy * ax) * sa;
     const from = c.lock ? c.lock[i]! / 8 : 0, over = c.lock ? 1 / 8 : 1, lit = c.lit[i]!;
+    const broad = c.lock?.[i] === 5 && Math.hypot(p[3 * STEPS]! - p[0]!, p[3 * STEPS + 1]! - p[1]!, p[3 * STEPS + 2]! - p[2]!) < 0.03 ? wide * (0.3 + (lit - 0.5) * 0.8) : wide;   // No two such few are as wide.
     for (let s = 0; s < ROWS; s++) {
       const k = s * 3;
       const bx = ox, by_ = oy, bz = oz;
@@ -274,7 +277,7 @@ export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32
       l = sx * ox + sy * oy + sz * oz; sx -= ox * l; sy -= oy * l; sz -= oz * l; l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= l; sy /= l; sz /= l;
       const fx = sy * oz - sz * oy, fy = sz * ox - sx * oz, fz = sx * oy - sy * ox, f = fx * zx + fy * zy + fz * zz < 0 ? -0.55 : 0.55;
       // Lit partly as what it grows on is: a coat has one light side and one in the shade.
-      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) / (c.lock ? lit * ROOTS[s]! : 1), w = c.lock ? (s ? wide : wide * (c.lock[i]! > 4 ? 0.3 : 0.55)) : wide * TAPER[s]!;
+      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) / (c.lock ? lit * ROOTS[s]! : 1), w = c.lock ? (s ? broad : broad * (c.lock[i]! > 4 ? 0.3 : 0.55)) : wide * TAPER[s]!;
       uvs[uv] = from; uvs[uv + 1] = s / STEPS; uvs[uv + 2] = from + over; uvs[uv + 3] = s / STEPS; uv += 4;
       ways[q] = ways[q + 3] = ox + bx; ways[q + 1] = ways[q + 4] = oy + by_; ways[q + 2] = ways[q + 5] = oz + bz;
       positions[q] = p[k]! - sx * w; positions[q + 1] = p[k + 1]! - sy * w; positions[q + 2] = p[k + 2]! - sz * w; positions[q + 3] = p[k]! + sx * w; positions[q + 4] = p[k + 1]! + sy * w; positions[q + 5] = p[k + 2]! + sz * w;

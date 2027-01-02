@@ -189,17 +189,22 @@ if not PICTURES:
         d = np.gradient(p, axis=1); side = np.cross(d, np.array([0, -1, 0]) * 1. + rng.normal(size=(len(root), 1, 3)) * .25); side /= np.maximum(np.linalg.norm(side, axis=2, keepdims=True), 1e-12); w = thick[:, None, None] * (1 - .85 * K ** 2)[None, :, None]
         off = np.stack([p - side * w, p + side * w], 2) - root[:, None, None]
         strands['ref'].append(ET[t]); strands['part'].append(b); strands['off'].append(off.reshape(len(root), -1)); return len(root)
-    wide = np.interp(ax, [8, 13, 30, 46, 59], [2.5, 4.2, 4.0, 2.8, 1.0]) * .9; thick_ = np.exp(-((ty - brow(None)) / wide) ** 4) * ss(8, 12, ax) * (1 - ss(56, 61, ax)) * (tz > 60)
-    t, b, r, n_, m = roots(1700, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .1
-    brows = grow(t, b, r, lambda u: n_ * (.35 - .2 * u) + np.c_[s_ * .9, .15 + 0 * s_, up] + j, rng.uniform(.005, .009, len(r)), rng.uniform(.00004, .000065, len(r)))
-    # Lashes: along the lids' edge, where the skin turns in to the eye.
+    wide = np.interp(ax, [8, 13, 30, 46, 59], [2.5, 4.2, 4.0, 2.8, 1.0]) * .95; thick_ = np.exp(-np.abs((ty - brow(None)) / wide) ** 2.6) * ss(8, 12, ax) * (1 - ss(56, 61, ax)) * (tz > 60)
+    t, b, r, n_, m = roots(2700, thick_ * out); a0, s_ = np.abs(m[:, 0]), np.sign(m[:, 0]); up = np.interp(a0, [9, 18, 40, 58], [1.1, .55, .1, -.35]) + (brow(a0) - m[:, 1]) * .13; j = rng.normal(size=(len(r), 3)) * .16; edge = np.exp(-np.abs((m[:, 1] - brow(a0)) / np.interp(a0, [8, 13, 30, 46, 59], [2.5, 4.2, 4.0, 2.8, 1.0])) ** 2)   # shorter and finer where the brow ends
+    brows = grow(t, b, r, lambda u: n_ * (.3 - .22 * u) + np.c_[s_ * .9, .15 + 0 * s_, up] + j, rng.uniform(.0045, .0085, len(r)) * (.6 + .4 * edge), rng.uniform(.00003, .00005, len(r)) * (.7 + .3 * edge))
+    # Lashes: along the lids' edge, where the skin turns in to the eye. They grow from its front, or they would come out through the lid.
     so = group('eye_sockets') > .5; rim = np.unique(Q[(so[Q].sum(1) > 0) & (so[Q].sum(1) < 4)]); rim = rim[so[rim] & (tz[rim] > 95)]; tree = cKDTree(X[ET].mean(1)); lash = 0
+    face_ = np.unique(Q[out[Q].all(1)]); face_ = face_[~so[face_]]
+    def front(u, upper):
+        c = face_[np.linalg.norm(X[face_] - X[u], axis=1) < .0034]; c = c[np.abs(X[c, 0] - X[u, 0]) < .0012]
+        return c[np.argmin(X[c, 1] * .35 + X[c, 2] * (1 if upper else -1))] if len(c) else u
     for s in (1, -1):
         v = rim[np.sign(tx[rim]) == s]; e = X[group('left_eye' if s > 0 else 'right_eye') > .5].mean(0); v = v[np.argsort(X[v, 0])]; lo, hi = X[v[0]], X[v[-1]]; cut = np.interp(X[v, 0], [lo[0], hi[0]], [lo[2], hi[2]])
         for upper in (True, False):
-            u = v[X[v, 2] > cut + .0006] if upper else v[X[v, 2] < cut - .0006]; bins = np.round(X[u, 0] / .0012); u = np.array([u[bins == q][np.argmin(X[u[bins == q], 1])] for q in np.unique(bins)]); u = u[np.argsort(X[u, 0])]
-            n = 130 if upper else 70; c = np.sort(rng.random(n)) * (len(u) - 1); i0 = np.minimum(c.astype(int), len(u) - 2); r = X[u[i0]] * (1 - (c - i0))[:, None] + X[u[i0 + 1]] * (c - i0)[:, None]; r[:, 1] -= .0003
-            fan = (r[:, 0] - e[0]) / .014; d0 = np.c_[fan * .75, np.full(n, -1.), np.full(n, .1 if upper else -.3)] + rng.normal(size=(n, 3)) * .09; bend = np.array([0, .35, 1.5 if upper else -.9]); long = (rng.uniform(.0065, .0095, n) if upper else rng.uniform(.003, .005, n)) * (1 - .35 * (1 - np.abs(fan).clip(0, 1)))
+            u = v[X[v, 2] > cut + .0006] if upper else v[X[v, 2] < cut - .0006]; bins = np.round(X[u, 0] / .0012); u = np.array([u[bins == q][np.argmin(X[u[bins == q], 1])] for q in np.unique(bins)]); u = np.array([front(q, upper) for q in u]); u = u[np.argsort(X[u, 0])]
+            n = 190 if upper else 90; c = np.sort(.08 + .84 * rng.random(n)) * (len(u) - 1); c += (np.round(c * 2.2) / 2.2 - c) * .45;   # they stand a few together
+            i0 = np.minimum(c.astype(int), len(u) - 2); r = X[u[i0]] * (1 - (c - i0))[:, None] + X[u[i0 + 1]] * (c - i0)[:, None]; r[:, 1] += .0001
+            fan = (r[:, 0] - e[0]) / .014; d0 = np.c_[fan * .75, np.full(n, -1.), np.full(n, -.25 if upper else -.35)] + rng.normal(size=(n, 3)) * .09; bend = np.array([0, .35, 1.9 if upper else -.7]); long = (rng.uniform(.0065, .0095, n) if upper else rng.uniform(.003, .005, n)) * (1 - .35 * (1 - np.abs(fan).clip(0, 1)))
             t = tree.query(r)[1]; A = X[ET[t]]; w3 = 1 / (np.linalg.norm(A - r[:, None], axis=2) + 1e-4); w3 /= w3.sum(1, keepdims=True); at0 = (A * w3[..., None]).sum(1)
             lash += grow(t, w3, r, lambda q: d0 + bend * q, long, np.full(n, .00004)); strands['off'][-1] = (strands['off'][-1].reshape(n, -1, 3) + (r - at0)[:, None]).reshape(n, -1)
     f.head['strands'] = {'rows': ROWS, 'brows': brows, 'lashes': lash}
