@@ -10,12 +10,14 @@ import { expect, it } from 'vitest';
  * 2026) are in file-sizes.json with a limit of their own, a little over what they had. Those limits only come down.
  */
 const LIMIT = 1500;
+/** Bevy's own, kept as it is published with a few lines changed (its OURS.md says which). */
+const PUBLISHED = 'crates/mobius-play/bevy_pbr/';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const longer = JSON.parse(fs.readFileSync(path.join(root, 'apps/desktop/src/file-sizes.json'), 'utf8')) as Record<string, number>;
 const lines = Object.fromEntries(
   execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'apps', 'crates', 'packages', 'scripts'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\n')
-    .filter((f) => /\.(tsx?|css|rs|mjs)$/.test(f) && !f.includes('/generated/') && fs.existsSync(path.join(root, f)))
+    .filter((f) => /\.(tsx?|css|rs|mjs)$/.test(f) && !f.includes('/generated/') && !f.startsWith(PUBLISHED) && fs.existsSync(path.join(root, f)))
     .map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8').split('\n').length - 1]),
 );
 

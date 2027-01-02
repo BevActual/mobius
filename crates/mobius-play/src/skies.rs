@@ -143,7 +143,10 @@ fn read(id: &str, bytes: &[u8]) -> Result<Photo, String> {
 /// The sun's handle: on while its card is open.
 #[derive(Resource, Default)]
 pub struct Dragged { pub on: bool, by: bool, over: bool, to: Option<(f64, f64)> }
-impl Dragged { pub fn held(&self) -> bool { self.on && (self.by || self.over) } }
+impl Dragged {
+    /// Another sky is there: where the sun was let go no longer counts.
+    pub fn past(&mut self) { if !self.by { self.to = None } }
+    pub fn to(&self) -> Option<(f64, f64)> { self.to } pub fn held(&self) -> bool { self.on && (self.by || self.over) } }
 const TAKES: f32 = 18.0;
 /// The lowest and the highest it can stand, in degrees.
 const LOW: f64 = 2.0;
@@ -187,7 +190,7 @@ fn draw(mut d: ResMut<Dragged>, playing: Res<Playing>, origin: Res<Origin>, came
     let Ok(camera) = cameras.single() else { return };
     let sun = &playing.0.game.sky.sun;
     // What was let go is shown until the game has it.
-    if !d.by && d.to == Some((sun.from, sun.height)) { d.to = None }
+    if !d.by && d.to.is_some_and(|(from, height)| ((from - sun.from + 180.0).rem_euclid(360.0) - 180.0).abs() < 0.6 && (height - sun.height).abs() < 0.6) { d.to = None }
     let (round, high) = d.to.unwrap_or((sun.from, sun.height));
     let (middle, wide) = ball(&camera, *origin);
     let small = |v: Vector| { let v = v - origin.0; gl(Vec3::new(v.x as f32, v.y as f32, v.z as f32)) };

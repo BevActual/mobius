@@ -25,7 +25,9 @@ export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: s
 export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { hits: string } | { runs_out: string } | { pressed: string } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { make: { what: string; at?: string; most?: number } } | { hurt: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
-export interface Sky { /** A photographed sky, by its name; what is not said is as in its picture. */ real?: string; top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
+/** A sky made by rule: its time of day in hours, its clouds (how much they cover, how tall and how low they are in km), thin ones high up, haze and wind, each 0 to 1, and a number that makes them others. */
+export interface MadeSky { time?: number; clouds?: number; tall?: number; low?: number; thin?: number; haze?: number; wind?: number; seed?: number }
+export interface Sky { /** Made by rule; what is not said is as usual. */ made?: MadeSky; /** A photographed sky, by its name; what is not said is as in its picture. */ real?: string; top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; /** What is lit lights what is round it, unless this says no. */ bounces?: boolean; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
 /** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
 export type View = 'behind' | 'above' | 'side' | 'eyes';
 export const VIEWS: readonly { id: View; name: string; back: number; from: number; to: number; words: string }[] = [
@@ -37,7 +39,9 @@ export const VIEWS: readonly { id: View; name: string; back: number; from: numbe
 export const viewOf = (f: GameFile) => VIEWS.find((v) => v.id === f.camera?.view) ?? VIEWS[0]!;
 /** How wide one sees through somebody's eyes when the game does not say, from top to bottom in degrees. */
 export const EYES_WIDE = 65;
-export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What is on the screen while one plays; without it, hearts and what is to be lit. */ screen?: Piece[]; /** What the place it starts in is called, when there are more. */ level?: string }
+/** How a game is photographed: what it does not say is as usual (play-lens.ts). */
+export interface Lens { look?: string; much?: number; /** `you`, a thing's id, or so many metres off; without it everything is. */ focus?: string | number; blur?: number; /** In stops. */ bright?: number; adapts?: boolean; glow?: number; corners?: number; grain?: number; smear?: number }
+export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; lens?: Lens; sky?: Sky; square?: number; music?: string; hearts?: number; /** What is on the screen while one plays; without it, hearts and what is to be lit. */ screen?: Piece[]; /** What the place it starts in is called, when there are more. */ level?: string }
 /** A place of the game: the one it starts in is the game's own, the others have a folder in `levels/`. */
 export interface Level { id: string; name: string; start: V3; facing?: number; sky?: Sky; music?: string }
 export const FIRST = 'first';
@@ -154,6 +158,8 @@ export function changeFile(texts: Texts, change: (file: GameFile) => void, level
   const patch: Patch = {};
   for (const k of ['start', 'facing', 'sky', 'music'] as const) if (JSON.stringify(now[k]) !== JSON.stringify(own[k] ?? file[k])) { if (now[k] === undefined) delete own[k]; else Object.assign(own, { [k]: now[k] }); patch[path] = `${written(own)}\n`; }
   const { name: _n, start: _s, facing: _f, sky: _k, music: _m, ...rest } = now, next = { ...file, ...rest };
+  // What was taken away is not there any more; a level's own things are not the game's.
+  for (const k of Object.keys(file) as (keyof GameFile)[]) if (!(k in now)) delete next[k];
   if (JSON.stringify(next) !== JSON.stringify(file)) patch['game.json'] = `${written(next)}\n`;
   return patch;
 }
@@ -505,7 +511,7 @@ export const LIGHTS: readonly { id: string; name: string; sky: Sky }[] = [
   { id: 'evening', name: 'Evening', sky: { top: '#3d5cae', middle: '#a98fd0', horizon: '#ffc08e', below: '#5f58a6', strength: 0.8, clear: 210, sun: { from: 215, height: 19, colour: '#ffc58f', strength: 1 } } },
   { id: 'night', name: 'Night', sky: { top: '#0b1230', middle: '#1c2850', horizon: '#3a4a78', below: '#151b36', strength: 0.7, clear: 180, sun: { from: 140, height: 40, colour: '#a9bdf0', strength: 0.4 } } },
 ];
-export const lightOf = (sky: Sky | undefined): string | null => sky?.real ?? LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
+export const lightOf = (sky: Sky | undefined): string | null => sky?.made ? null : sky?.real ?? LIGHTS.find((l) => l.sky.top === sky?.top && l.sky.horizon === sky?.horizon)?.id ?? null;
 
 // ---- What Mobius is asked --------------------------------------------------------------------------------------------
 

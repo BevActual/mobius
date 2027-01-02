@@ -12,7 +12,7 @@ use play_world::files::Sky;
 pub const FACE: u32 = 128;
 /// How bright the sky is where its colour is white, in candela a square metre: about right for the camera's usual exposure.
 pub const BRIGHT: f32 = 1100.0;
-const SUN: f32 = 11_000.0;
+pub const SUN: f32 = 11_000.0;
 
 #[derive(Resource, Clone)]
 pub struct SkyPicture { pub seen: Handle<Image>, /** What it lights with, without the sun itself. */ pub light: Handle<Image>, pub turn: Quat, pub bright: f32 }
@@ -72,11 +72,12 @@ pub fn cube(face_wide: u32, seen: impl Fn(Vec3) -> Vec3) -> Image {
     image
 }
 
-pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sunlight>>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut photos: ResMut<crate::skies::Skies>, mut images: ResMut<Assets<Image>>) {
+pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sunlight>>, asked: Res<crate::Asked>, card: Res<RenderDevice>, mut photos: ResMut<crate::skies::Skies>, maker: Res<crate::skymaker::Maker>, mut dragged: ResMut<crate::skies::Dragged>, mut images: ResMut<Assets<Image>>) {
     if !renewed.other(&playing.0, |p| p.game.sky.clone()) { return }
+    dragged.past();
     for e in &old { commands.entity(e).despawn() }
     let sky = &playing.0.game.sky;
-    commands.insert_resource(crate::skies::from_photo(sky, &mut photos, &mut images).unwrap_or_else(|| {
+    commands.insert_resource(crate::skies::from_photo(sky, &mut photos, &mut images).or_else(|| crate::skymaker::had(sky, &maker)).unwrap_or_else(|| {
         let painted = images.add(cube(FACE, |way| seen(sky, way)));
         SkyPicture { seen: painted.clone(), light: painted, turn: Quat::IDENTITY, bright: BRIGHT * 1.7 }
     }));
@@ -85,7 +86,7 @@ pub fn raise(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed
     commands.insert_resource(if card.limits().max_storage_textures_per_shader_stage < 6 { GlobalAmbientLight { color: Color::linear_rgb(middle.x, middle.y, middle.z), brightness: BRIGHT * sky.strength as f32, ..default() } } else { GlobalAmbientLight::NONE });
     commands.spawn((
         Sunlight,
-        DirectionalLight { color: colour(&sky.sun.colour), illuminance: SUN * sky.sun.strength as f32, shadow_maps_enabled: true, contact_shadows_enabled: !asked.plain, shadow_depth_bias: 0.03, shadow_normal_bias: 1.2, ..default() },
+        DirectionalLight { color: colour(&sky.sun.colour), illuminance: SUN * sky.sun.strength as f32, shadow_maps_enabled: true, contact_shadows_enabled: !asked.plain, shadow_depth_bias: 0.02, shadow_normal_bias: if asked.plain { 1.2 } else { 0.6 }, ..default() },
         Transform::default().looking_to(-sun_way(sky), Vec3::Y),
         CascadeShadowConfigBuilder { num_cascades: if asked.plain { 2 } else { 3 }, minimum_distance: 0.5, first_cascade_far_bound: 11.0, maximum_distance: if asked.plain { 45.0 } else { 90.0 }, overlap_proportion: 0.2 }.build(),
     ));
