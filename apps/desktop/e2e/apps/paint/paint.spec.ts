@@ -1754,7 +1754,7 @@ test('the picture runs to the window’s edge, with the tools and the brush over
   await shell().locator('.one-bar').getByRole('button', { name: /Mobius/ }).last().click();
   expect(await still(screen)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
   const held = shell().getByRole('toolbar', { name: 'Paint tools' }), now = shell().getByRole('toolbar', { name: 'Tool settings' });
-  await expect(held.getByRole('button')).toHaveCount(8);
+  await expect(held.getByRole('button')).toHaveCount(9);
   await expect(now).toBeHidden();
   const card = shell().getByRole('complementary', { name: 'Layers' });
   await expect(shell().locator('[data-to-edge][data-under="dark"]').first()).toBeAttached();
@@ -1798,6 +1798,12 @@ test('the picture runs to the window’s edge, with the tools and the brush over
   await shell().getByRole('menuitemcheckbox', { name: 'Animation' }).click();
   await shot('animation');
   await shell().keyboard.press('Control+z');
+  // Less tall, the two capsules still stand one over the other, whole.
+  await resizeWindow(mobius!.app, 1440, 720);
+  await still(screen);
+  expect(await inside(shell().getByRole('toolbar', { name: 'Brush', exact: true }))).toBe(true);
+  expect(await apart(held, shell().getByRole('toolbar', { name: 'Brush', exact: true }))).toBe(true);
+  await shot('less-tall');
   for (const [w, h] of [[1000, 700], [720, 640]] as const) {
     await resizeWindow(mobius!.app, w, h);
     await still(screen);

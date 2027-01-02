@@ -2,6 +2,7 @@
 import { clipRect, hexToRgb, withRecent } from '../paint-doc';
 import { moved, traceOf, simplify } from '../paint-marks';
 import { alphaBounds, placementOf, type Placement, isUnmoved, placedBounds, applyPlacement, placedAt, selectionOf, cornersOf, insidePolygon, combine, shapeMask, type SelectMode, maskFrom, floodMask, clipTo } from '../paint-select';
+import { paintShape } from '../paint-shape';
 import { bucketMask } from '../paint-bucket';
 import { blankCanvas } from '../usePaint';
 import { type Lift, HANDLES, along, HANDLE_CURSOR } from './parts';
@@ -10,7 +11,7 @@ import type { WithStrokes } from './strokes';
 export function movingPieces(w: WithStrokes) {
   const {
     lift, usable, layer, open, selRef, paint, setLifting, redraw, grab, setSelState, viewRef, draft, select, reference,
-    tolerance, contiguous, onMask, bucketAll, asKept, bucketGap, brush, setBrush, commitOver, grad,
+    tolerance, contiguous, onMask, bucketAll, asKept, bucketGap, brush, setBrush, commitOver, grad, repeats, size, mark,
   } = w;
   // Moving and transforming: the pixels are lifted off the layer, placed, then put down as one step.
   const beginLift = (label: string): Lift | null => {
@@ -135,6 +136,16 @@ export function movingPieces(w: WithStrokes) {
   const fillGradient = (G: NonNullable<typeof grad.current>) => {
     const gg = G.canvas.getContext('2d')!;
     gg.clearRect(0, 0, open.width, open.height);
+    if (G.shape) {
+      // Over the edges too in a picture that repeats: the same shape from each neighbor.
+      const by = repeats ? [-1, 0, 1] : [0];
+      for (const i of by) for (const j of by) {
+        const dx = i * open.width, dy = j * open.height;
+        paintShape(gg, G.shape, { x: G.a.x + dx, y: G.a.y + dy }, { x: G.b.x + dx, y: G.b.y + dy }, size, G.onMask ? '#000000' : brush.color, mark.filled);
+      }
+      if (selRef.current) clipTo(gg, selRef.current);
+      return;
+    }
     const [r, gn, bl] = hexToRgb(brush.color) ?? [0, 0, 0];
     const lg = gg.createLinearGradient(G.a.x, G.a.y, G.b.x, G.b.y);
     lg.addColorStop(0, `rgba(${r},${gn},${bl},1)`);

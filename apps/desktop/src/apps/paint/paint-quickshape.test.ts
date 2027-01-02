@@ -12,6 +12,14 @@ describe('quickShape', () => {
     expect(s.kind).toBe('ellipse');
     if (s.kind === 'ellipse') { expect(s.cx).toBeCloseTo(50, 0); expect(s.rx).toBeCloseTo(40, 0); expect(s.ry).toBeCloseTo(20, 0); }
   });
+  it('turns a loop with four corners into a box, drawn a little crooked too', () => {
+    const c = [[10, 12], [200, 8], [204, 90], [8, 94], [14, 16]] as const;
+    const pts = c.slice(1).flatMap(([x, y], i) => Array.from({ length: 12 }, (_, k) => ({ x: c[i]![0] + ((x - c[i]![0]) * k) / 11, y: c[i]![1] + ((y - c[i]![1]) * k) / 11 })));
+    expect(quickShape(pts)).toEqual({ kind: 'box', x0: 8, y0: 8, x1: 204, y1: 94 });
+    const path = shapePath({ kind: 'box', x0: 0, y0: 0, x1: 10, y1: 6 }, 2);
+    expect(path[0]).toEqual(path.at(-1));
+    expect(path).toContainEqual({ x: 10, y: 6 });
+  });
   it('leaves a dab alone', () => {
     expect(quickShape([{ x: 0, y: 0 }, { x: 2, y: 1 }])).toBeNull();
     expect(quickShape([{ x: 0, y: 0 }])).toBeNull();

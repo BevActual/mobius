@@ -427,6 +427,10 @@ library and for adjusting photos.
   the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
   words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
   layers keep their words in the `.ora` file; other apps see their pixels.
+- **Shape** (**U**) draws an **Arrow**, a **Box**, an **Oval** or a **Line** where you drag, to point at something in a
+  screenshot or put a frame round it. Hold Shift for a square, a circle or steps of 15°. The brush's color, size and
+  opacity are the shape's, and **Filled** fills a box or an oval. Over a photo or a screenshot the shapes go on a layer of
+  their own, so you can move them or take them away.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
   from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
