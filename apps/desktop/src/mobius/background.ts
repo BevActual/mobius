@@ -34,13 +34,16 @@ export function addRun(runs: readonly BackgroundRun[], run: BackgroundRun): Back
 export const stopRun = (runs: readonly BackgroundRun[], conversation: string): BackgroundRun[] => runs.map((r) => (r.conversation === conversation ? { ...r, stopped: true } : r));
 export const dropRun = (runs: readonly BackgroundRun[], conversation: string): BackgroundRun[] => runs.filter((r) => r.conversation !== conversation);
 
+/** "1 change to keep": what waits for Keep or Discard, counted. */
+export const changesText = (n: number): string => `${n === 1 ? '1 change' : `${n} changes`} to keep`;
+
 /** "Changed 2 files" for the Inbox row, or what an answer without changes says; a stopped or failed run says so. */
 export function doneText(files: readonly string[], end: { stopped?: boolean; failed?: boolean } = {}, by?: string): string {
   const n = files.filter(reviewable).length;
   // One of the person's own agents did it: the row says which ("Handy finished in the background").
   const said = end.stopped ? 'Stopped before it finished' : end.failed ? 'Did not finish: something went wrong' : 'Finished in the background';
   const how = by ? `${by} ${said.charAt(0).toLowerCase()}${said.slice(1)}` : said;
-  return n === 0 ? how : `${how} · ${n === 1 ? '1 change' : `${n} changes`} to keep`;
+  return n === 0 ? how : `${how} · ${changesText(n)}`;
 }
 
 /** A chat's last answer, as written. */
