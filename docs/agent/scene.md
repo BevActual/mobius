@@ -75,6 +75,9 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   Colors: `ramp` (a; First ends, Last begins; four colors by value) → v; `mix` (a, b, much; Do 0 mix, 1 times, 2 lighten) → v; `shift` (a; Lighter,
   Stronger, Warmer) → v. Materials, → all, colour, height, rough, metal: the seven rules above; the six layers (a, much); `blend` (a, b, much);
   `join` (colour, height, rough, metal; How high) → all. Space them 240 apart in x, in the order they are wired.
+  Several can stand in a group: `{"id": "g", "kind": "group", "name": "Mossy", "inside": [...], "front": [{"of": "<id inside>", "id": "much", "name":
+  "Moss"}], "wires": {}}`; inside it one of kind `in` and one of kind `out`, each with `ports` `[{"id": "i1", "name": "On", "carries": "material"}]` (or
+  `number`, `colour`): wires inside come from `["in", "i1"]` and into `out`'s ports, wires outside go into `i1` and come from `["g", "o1"]`. `front` puts settings on it.
 - **soft** 0 to 1 on a material lets light into it: skin 0.2, wax 0.6, marble 0.3, milk 0.8. **relief** 0 to 1 raises the
   bright parts of its picture.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.

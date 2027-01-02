@@ -2,7 +2,7 @@
 import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
 import { isNotesFailure } from '@mobius/shared';
 import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';
-import { LAST, NODES, bypassed, inOrder, insOf, isOver, isRule, nodesOf } from './scene-nodes';
+import { LAST, NODES, flat, inOrder, insOf, isOver, isRule, nodesOf } from './scene-nodes';
 import { MADE, madeName, madePictures, type Recipe } from './scene-made';
 
 export interface Made { colour: OffscreenCanvas; bumps: OffscreenCanvas; shine: OffscreenCanvas }
@@ -40,7 +40,7 @@ class Maker {
   }
   /** Its three pictures; or, when `seen` is given, how each of its nodes looks by itself, one after another. */
   async make(r: Recipe, n: number, seen?: (id: string, picture: ImageData) => void): Promise<Made | null> {
-    const gl = this.gl, mine = new Set<Target>(), nodes = inOrder(bypassed(nodesOf(r)), !!seen), kinds = gl.RGBA32F;
+    const gl = this.gl, mine = new Set<Target>(), nodes = inOrder(flat(nodesOf(r)), !!seen), kinds = gl.RGBA32F;
     const drop = (t: Target) => { if (!mine.delete(t)) return; gl.deleteFramebuffer(t.f); t.t.forEach((x) => gl.deleteTexture(x)); };
     const target = (...formats: number[]): Target => {
       const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
