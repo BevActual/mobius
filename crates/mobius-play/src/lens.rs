@@ -29,7 +29,8 @@ const SPREAD: f64 = 0.045;
 pub struct Film { dark: Vec4, bright: Vec4, more: Vec4 }
 impl FullscreenMaterial for Film {
     fn fragment_shader() -> ShaderRef { "embedded://mobius_play/film.wgsl".into() }
-    fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> { system.in_set(Core3dSystems::PostProcess).after(tonemapping).after(bevy::anti_alias::smaa::smaa) }
+    // Two that change the picture at once lose what one of them did, now and then: one after the other, always.
+    fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> { system.in_set(Core3dSystems::PostProcess).after(tonemapping).after(bevy::anti_alias::smaa::smaa).after(bevy::anti_alias::contrast_adaptive_sharpening::cas) }
 }
 impl Film {
     /// None where the picture stays as it is.

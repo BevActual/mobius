@@ -399,6 +399,17 @@ fn apply_pbr_lighting(
     lighting_input.F0_dielectric = calculate_F0_dielectric(reflectance);
     lighting_input.F0_metallic = output_color.rgb;
     lighting_input.F_ab = F_ab;
+    // PLAY: skin and hair. How far light goes in skin is measured against how round it is there: far on a nose, hardly on a forehead.
+    lighting_input.alive = (in.material.flags >> 21u) & 3u;
+    if (lighting_input.alive != 0u) {
+        let out = normalize(in.world_normal);
+        lighting_input.out = out;
+        lighting_input.soft = min(vec3(0.07, 0.03, 0.015) + in.round * vec3(0.0037, 0.0014, 0.0007), vec3(0.42, 0.2, 0.12));
+        // Hair without a way of its own hangs down.
+        var strand = in.strand - vec3(0.0, 1e-4, 0.0);
+        if (dot(strand, strand) < 0.01) { strand = -vec3(0.0, 1.0, 0.0) + out * out.y; }
+        lighting_input.strand = normalize(strand + vec3(1e-5, 0.0, 0.0));
+    }
 @if(STANDARD_MATERIAL_CLEARCOAT) {
     lighting_input.layers[LAYER_CLEARCOAT].NdotV = clearcoat_NdotV;
     lighting_input.layers[LAYER_CLEARCOAT].N = clearcoat_N;
@@ -459,6 +470,9 @@ fn apply_pbr_lighting(
     @if(CONTACT_SHADOWS)
     let contact_shadow_enabled = contact_shadow_steps > 0u;
 
+    // PLAY: light that went in a little way off comes out here, so skin asks a little way out of itself whether it is in the shade.
+    let shaded_at = in.world_position + vec4(in.world_normal * select(0.0, 0.004, lighting_input.alive == 1u), 0.0);
+
     // Point lights (direct)
     for (var i: u32 = clusterable_object_index_ranges.first_point_light_index_offset;
             i < clusterable_object_index_ranges.first_spot_light_index_offset;
@@ -477,7 +491,7 @@ fn apply_pbr_lighting(
         var shadow: f32 = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
                 && (view_bindings::clustered_lights.data[light_id].flags & mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
-            shadow = shadows::fetch_point_shadow(light_id, in.world_position, in.world_normal, in.frag_coord.xy);
+            shadow = shadows::fetch_point_shadow(light_id, shaded_at, in.world_normal, in.frag_coord.xy);
         }
 
         @if(CONTACT_SHADOWS && DEPTH_PREPASS)
@@ -488,8 +502,9 @@ fn apply_pbr_lighting(
             shadow *= calculate_contact_shadow(in.world_position.xyz, in.frag_coord.xy, L, contact_shadow_steps);
         }
 
+        lighting_input.shadow = shadow; // PLAY
         let light_contrib = lighting::point_light(light_id, &lighting_input, enable_diffuse, true);
-        direct_light += light_contrib * shadow;
+        direct_light += light_contrib * select(shadow, 1.0, lighting_input.alive != 0u); // PLAY
 
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
         // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
@@ -534,7 +549,7 @@ fn apply_pbr_lighting(
                     mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
             shadow = shadows::fetch_spot_shadow(
                 light_id,
-                in.world_position,
+                shaded_at,
                 in.world_normal,
                 view_bindings::clustered_lights.data[light_id].shadow_map_near_z,
                 in.frag_coord.xy,
@@ -549,8 +564,9 @@ fn apply_pbr_lighting(
             shadow *= calculate_contact_shadow(in.world_position.xyz, in.frag_coord.xy, L, contact_shadow_steps);
         }
 
+        lighting_input.shadow = shadow; // PLAY
         let light_contrib = lighting::spot_light(light_id, &lighting_input, enable_diffuse);
-        direct_light += light_contrib * shadow;
+        direct_light += light_contrib * select(shadow, 1.0, lighting_input.alive != 0u); // PLAY
 
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
         // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
@@ -600,7 +616,7 @@ fn apply_pbr_lighting(
         var shadow: f32 = 1.0;
         if ((in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
                 && (view_bindings::lights.directional_lights[i].flags & mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
-            shadow = shadows::fetch_directional_shadow(i, in.world_position, in.world_normal, view_z, in.frag_coord.xy);
+            shadow = shadows::fetch_directional_shadow(i, shaded_at, in.world_normal, view_z, in.frag_coord.xy);
             shadow *= in.directional_shadow_factor;
         }
 
@@ -612,11 +628,12 @@ fn apply_pbr_lighting(
             shadow *= calculate_contact_shadow(in.world_position.xyz, in.frag_coord.xy, L, contact_shadow_steps);
         }
 
+        lighting_input.shadow = shadow; // PLAY
         var light_contrib = lighting::directional_light(i, &lighting_input, enable_diffuse);
 
         @if(DIRECTIONAL_LIGHT_SHADOW_MAP_DEBUG_CASCADES)
         light_contrib = shadows::cascade_debug_visualization(light_contrib, i, view_z);
-        direct_light += light_contrib * shadow;
+        direct_light += light_contrib * select(shadow, 1.0, lighting_input.alive != 0u); // PLAY
 
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
         // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
@@ -733,6 +750,9 @@ fn apply_pbr_lighting(
     @else   // STANDARD_MATERIAL_ANISOTROPY
     let environment_map_lighting_input = &lighting_input;
 
+    // PLAY: the sky lights skin with its bumps half gone, and is mirrored less than in something hard: pores and other hairs are in the way.
+    if (lighting_input.alive == 1u) { lighting_input.layers[LAYER_BASE].N = normalize(in.N + lighting_input.out); }
+
     let environment_light = environment_map::environment_map_light(
         environment_map_lighting_input,
         &clusterable_object_index_ranges,
@@ -749,7 +769,7 @@ fn apply_pbr_lighting(
     }
     indirect_light += environment_light.diffuse * diffuse_occlusion * (1.0 - volume_light.a);
     if (!use_ssr) {
-        indirect_light += environment_light.specular * specular_occlusion * mirrored;
+        indirect_light += environment_light.specular * specular_occlusion * mirrored * array(1.0, 0.55, 0.07, 1.0)[lighting_input.alive];
     }
 }
 
@@ -761,7 +781,8 @@ fn apply_pbr_lighting(
     @else   // LIGHTMAP
     let enable_ambient = true;
     if (enable_ambient) {
-        indirect_light += ambient::ambient_light(in.world_position, in.N, in.V, NdotV, diffuse_color, F0, perceptual_roughness, diffuse_occlusion);
+        // PLAY: nor is the even light that stands for a sky's, by a hair.
+        indirect_light += ambient::ambient_light(in.world_position, in.N, in.V, NdotV, diffuse_color, F0 * array(1.0, 0.55, 0.0, 1.0)[lighting_input.alive], perceptual_roughness, diffuse_occlusion);
     }
 
     // we'll use the specular component of the transmitted environment

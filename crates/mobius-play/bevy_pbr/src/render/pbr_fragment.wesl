@@ -43,6 +43,9 @@ fn pbr_input_from_vertex_output(
 @else
     pbr_input.flags = mesh[in.instance_index].flags;
 
+    // PLAY: here, because a browser takes no differences between dots where not every dot comes by.
+    pbr_input.round = length(fwidth(in.world_normal)) / max(length(fwidth(in.world_position.xyz)), 1e-6);
+
     pbr_input.is_orthographic = view.clip_from_view[3].w == 1.0;
     pbr_input.V = pbr_functions::calculate_view(in.world_position, pbr_input.is_orthographic);
     pbr_input.frag_coord = in.position;
@@ -546,6 +549,11 @@ pbr_input.material.uv_transform = uv_transform;
 }
         pbr_input.diffuse_occlusion = diffuse_occlusion;
         pbr_input.specular_occlusion = specular_occlusion;
+
+        // PLAY: with normals from the prepass it was left at nothing, and what has a clear coat was a mirror.
+        pbr_input.clearcoat_N = normalize(pbr_input.world_normal);
+@if(VERTEX_TANGENTS)
+        pbr_input.strand = in.world_tangent.xyz; // PLAY
 
         // N (normal vector)
 @if(!LOAD_PREPASS_NORMALS) {

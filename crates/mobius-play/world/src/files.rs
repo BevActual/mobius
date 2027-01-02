@@ -416,6 +416,10 @@ pub const DOES: [&str; 12] = ["stand", "walk", "run", "jump", "fall", "climb", "
 pub struct Look {
     /// 3D's own scene objects, as its files have them.
     pub objects: Vec<Object>,
+    /// Made by rule, in place of objects (make.rs): they are worked out as the file is read.
+    pub made: Option<crate::make::Recipe>,
+    /// Who someone is, as the person maker has it. Mobius makes the model from this; the engine does not read it.
+    pub person: Option<serde_json::Value>,
     /// A model made in 3D (glTF), with its moves by name.
     pub model: Option<String>,
     /// The moves it has, and how fast each takes it in metres a second: 0 for one done on the spot.
@@ -532,7 +536,11 @@ pub struct Object {
     /// Only while it is lit: another colour, and how much light it gives off.
     #[serde(default)]
     pub lit: Option<LitLook>,
+    /// How far along it, in metres, its picture begins, so that two boards made alike are not the same. Never in a file.
+    #[serde(skip)]
+    pub lies: V3,
 }
+impl Default for Object { fn default() -> Self { Object { name: String::new(), kind: Shape::Cube, at: [0.0; 3], turn: [0.0; 3], scale: [1.0; 3], material: Material::default(), smooth: false, mesh: None, modifiers: Vec::new(), lit: None, lies: [0.0; 3] } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shape { Cube, Sphere, Cylinder, Cone, Torus, Plane, Mesh }
@@ -582,6 +590,15 @@ pub fn turned(turn: V3) -> Rotation {
 }
 
 impl Kind {
+    /// Works out the shapes of what is made by rule.
+    fn make(&mut self) -> Result<(), String> {
+        let Some(recipe) = &self.look.made else { return Ok(()) };
+        if !self.look.objects.is_empty() || self.look.model.is_some() { return Err("it is “made”, and has “objects” or a “model” too: it is one of them.".into()) }
+        let made = crate::make::make(recipe)?;
+        self.look.objects = made.looks;
+        self.body.solid.get_or_insert(made.solid);
+        Ok(())
+    }
     /// Made of shapes of its own, with no model and no drawing in their place.
     pub fn is_shapes(&self) -> bool { self.look.model.is_none() && self.look.drawn.is_none() && !self.look.objects.is_empty() }
     /// The surfaces it is made of.
@@ -856,7 +873,9 @@ impl Pack {
         let mut pack = Pack { game, kinds: Vec::new(), names: BTreeMap::new(), squares: BTreeMap::new(), sheet: Arc::default(), painted: Arc::default(), rules: Vec::new(), scripts: BTreeMap::new(), sounds: BTreeMap::new(), level: FIRST.to_owned(), levels: Arc::default() };
         for name in files.list("kinds") {
             let Some(stem) = name.strip_suffix(".json") else { continue };
-            pack.add_kind(stem, json(files, &format!("kinds/{name}"))?);
+            let mut kind: Kind = json(files, &format!("kinds/{name}"))?;
+            kind.make().map_err(|why| format!("kinds/{name}: {why}"))?;
+            pack.add_kind(stem, kind);
         }
         let models = files.list("models");
         for (kind, path) in pack.names.iter().filter_map(|(n, k)| Some((n, pack.kinds[*k].look.model.as_ref()?))) {

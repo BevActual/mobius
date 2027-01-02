@@ -89,6 +89,14 @@ struct LightingInput {
     /// What we call `F_ab` they call `AB`.
     F_ab: vec2<f32>,
 
+    /// PLAY: 1 for skin, 2 for hair; which way its surface faces without bumps, how far light goes round in it, which way a
+    /// hair goes, and how much of a light comes here past what stands before it.
+    alive: u32,
+    out: vec3<f32>,
+    soft: vec3<f32>,
+    strand: vec3<f32>,
+    shadow: f32,
+
     /// The strength of the clearcoat layer.
     @if(STANDARD_MATERIAL_CLEARCOAT)
     clearcoat_strength: f32,
@@ -630,6 +638,70 @@ fn specular_fix_remap(a: f32) -> f32 {
     return 1.0 - inv_a_sq * inv_a_sq;
 }
 
+// PLAY: light on skin and on hair, with the shade on it.
+
+/// What comes back from skin: it goes in and comes out a little further on, red the furthest, so the edge of the shade is soft and
+/// red, and small bumps are seen in what shines more than in the colour.
+fn skin_light(input: ptr<function, LightingInput>, L: vec3<f32>) -> vec3<f32> {
+    let N = (*input).layers[LAYER_BASE].N;
+    let out = (*input).out;
+    let soft = (*input).soft;
+    let shadow = (*input).shadow;
+    let bumpy = dot(N, L);
+    let smooth_ = dot(out, L);
+    let faces = mix(vec3(bumpy), vec3(smooth_), vec3(0.75, 0.45, 0.25));
+    let comes = pow(saturate((faces + soft) / (1.0 + soft)), 1.0 + soft);
+    let shade = pow(vec3(shadow), vec3(0.6, 0.85, 1.0));
+    let diffuse = (*input).diffuse_color / PI * comes * shade;
+
+    // The oil on it shines in two ways at once: wide, and a little sharper.
+    var on = derive_lighting_input(N, (*input).V, L);
+    let a = (*input).layers[LAYER_BASE].roughness;
+    let shine = 0.62 * specular(input, &on, min(a * 1.25, 1.0), 1.0) + 0.13 * specular(input, &on, a * 0.5, 1.0);
+    return diffuse + shine * on.NdotL * shadow;
+}
+
+fn bell(wide: f32, x: f32) -> f32 { return exp(-0.5 * x * x / (wide * wide)) / (sqrt(2.0 * PI) * wide); }
+
+/// What comes back from a hair, after "Light Scattering from Human Hair Fibers" (Marschner and others, 2003): off its outside, through
+/// it, and back from inside it; and what goes on from hair to hair.
+fn hair_light(input: ptr<function, LightingInput>, L: vec3<f32>) -> vec3<f32> {
+    let T = (*input).strand;
+    let V = (*input).V;
+    let colour = max((*input).diffuse_color, vec3(0.002));
+    let shadow = (*input).shadow;
+    let sin_l = clamp(dot(T, L), -0.999, 0.999);
+    let sin_v = clamp(dot(T, V), -0.999, 0.999);
+    let round_l = normalize(L - sin_l * T);
+    let round_v = normalize(V - sin_v * T);
+    let turn = clamp(dot(round_l, round_v), -1.0, 1.0);
+    let half_turn = sqrt(saturate(0.5 + 0.5 * turn));
+    let along = cos(0.5 * (asin(sin_v) - asin(sin_l)));
+    let sum = sin_l + sin_v;
+    let rough = max((*input).layers[LAYER_BASE].roughness, 0.05);
+    let tilt = 0.035;
+
+    let off = F_Schlick(0.046, 1.0, sqrt(saturate(0.5 + 0.5 * dot(L, V))));
+    var back = vec3(bell(rough, sum + 2.0 * tilt) * 0.25 * half_turn * off);
+    // Through it: light from behind, with the colour it took on the way.
+    let past = half_turn * 0.6;
+    let through = pow(colour, vec3(0.5 * sqrt(1.0 - past * past) / along));
+    back += bell(rough * 0.5, sum - tilt) * exp(-3.65 * turn - 3.98) * 0.9 * through;
+    // Into it and back.
+    back += bell(rough * 2.0, sum - 4.0 * tilt) * exp(17.0 * turn - 16.78) * 0.045 * 8.0 * pow(colour, vec3(0.8 / along));
+
+    // From hair to hair, as from something soft the shape of all of it.
+    let faces = saturate((dot((*input).out, L) + 0.5) / 2.25);
+    let bright = max(dot(colour, vec3(0.2126, 0.7152, 0.0722)), 0.001);
+    let many = pow(colour, vec3(0.8)) * faces / PI * pow(colour / bright, vec3(1.0 - shadow));
+    return (back * sqrt(1.0 - sin_l * sin_l) + many) * shadow;
+}
+
+fn alive_light(input: ptr<function, LightingInput>, L: vec3<f32>) -> vec3<f32> {
+    if ((*input).alive == 1u) { return skin_light(input, L); }
+    return hair_light(input, L);
+}
+
 fn point_light(
     light_id: u32,
     input: ptr<function, LightingInput>,
@@ -771,6 +843,9 @@ fn point_light(
 @else   // STANDARD_MATERIAL_CLEARCOAT
     color_times_NdotL = diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL;
 
+    // PLAY
+    if ((*input).alive != 0u) { color_times_NdotL = alive_light(input, L); }
+
     var texture_sample = 1f;
 
 @if(LIGHT_TEXTURES)
@@ -896,6 +971,9 @@ fn directional_light(
         Frc * derived_clearcoat_input.NdotL;
 @else   // STANDARD_MATERIAL_CLEARCOAT
     color = (diffuse + specular_light) * derived_input.NdotL;
+
+    // PLAY
+    if ((*input).alive != 0u) { color = alive_light(input, L); }
 
     var texture_sample = 1f;
 

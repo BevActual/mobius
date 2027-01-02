@@ -778,6 +778,9 @@ pub struct StandardMaterial {
     /// The exposure (brightness) level of the lightmap, if present.
     pub lightmap_exposure: f32,
 
+    /// PLAY: what of someone alive it is, for how light goes in it: 1 is skin, 2 is hair, and 0 is anything else.
+    pub alive: u8,
+
     /// Render method used for opaque materials. (Where `alpha_mode` is [`AlphaMode::Opaque`] or [`AlphaMode::Mask`])
     pub opaque_render_method: OpaqueRendererMethod,
 
@@ -928,6 +931,7 @@ impl Default for StandardMaterial {
             anisotropy_channel: UvChannel::Uv0,
             #[cfg(feature = "pbr_anisotropy_texture")]
             anisotropy_texture: None,
+            alive: 0, // PLAY
             flip_normal_map_y: false,
             double_sided: false,
             cull_mode: Some(Face::Back),
@@ -1004,6 +1008,8 @@ bitflags::bitflags! {
         const SPECULAR_TEXTURE           = 1 << 18;
         const SPECULAR_TINT_TEXTURE      = 1 << 19;
         const METALLIC_ROUGHNESS_RG      = 1 << 20; // Roughness in red, metallic in green
+        const SKIN                       = 1 << 21; // PLAY
+        const HAIR                       = 1 << 22; // PLAY
         const ALPHA_MODE_RESERVED_BITS   = Self::ALPHA_MODE_MASK_BITS << Self::ALPHA_MODE_SHIFT_BITS; // ← Bitmask reserving bits for the `AlphaMode`
         const ALPHA_MODE_OPAQUE          = 0 << Self::ALPHA_MODE_SHIFT_BITS;                          // ← Values are just sequential values bitshifted into
         const ALPHA_MODE_MASK            = 1 << Self::ALPHA_MODE_SHIFT_BITS;                          //   the bitmask, and can range from 0 to 7.
@@ -1105,6 +1111,12 @@ impl AsBindGroupShaderType<StandardMaterialUniform> for StandardMaterial {
         }
         if self.double_sided {
             flags |= StandardMaterialFlags::DOUBLE_SIDED;
+        }
+        // PLAY: light goes into skin and along hair.
+        match self.alive {
+            1 => flags |= StandardMaterialFlags::SKIN,
+            2 => flags |= StandardMaterialFlags::HAIR,
+            _ => {}
         }
         if self.unlit {
             flags |= StandardMaterialFlags::UNLIT;

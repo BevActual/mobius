@@ -2,61 +2,74 @@
  "tee": {
   "kind": "top",
   "name": "T-shirt",
-  "colour": "#ffffff"
+  "colour": "#ffffff",
+  "across": 1.04
  },
  "tee-fitted": {
   "kind": "top",
   "name": "Fitted T-shirt",
-  "colour": "#ffffff"
+  "colour": "#ffffff",
+  "across": 0.96
  },
  "polo": {
   "kind": "top",
   "name": "Polo shirt",
-  "colour": "#b5b5b5"
+  "colour": "#b5b5b5",
+  "across": 1.0
  },
  "sweater": {
   "kind": "top",
   "name": "Sweater",
-  "colour": "#c54444"
+  "colour": "#c54444",
+  "across": 1.01
  },
  "trousers": {
   "kind": "bottom",
   "name": "Trousers",
-  "colour": "#656669"
+  "colour": "#656669",
+  "across": 1.4
  },
  "cargo": {
   "kind": "bottom",
   "name": "Cargo trousers",
-  "colour": "#36362c"
+  "colour": "#36362c",
+  "across": 1.05
  },
  "skirt": {
   "kind": "bottom",
   "name": "Long skirt",
-  "colour": "#adb6b6"
+  "colour": "#adb6b6",
+  "across": 1.69
  },
  "jacket": {
   "kind": "outfit",
-  "name": "Jacket and jeans"
+  "name": "Jacket and jeans",
+  "across": 2.12
  },
  "shirt": {
   "kind": "outfit",
-  "name": "Shirt and jeans"
+  "name": "Shirt and jeans",
+  "across": 1.56
  },
  "denim": {
   "kind": "outfit",
-  "name": "Denim"
+  "name": "Denim",
+  "across": 1.98
  },
  "overalls": {
   "kind": "outfit",
-  "name": "Overalls"
+  "name": "Overalls",
+  "across": 1.58
  },
  "suit": {
   "kind": "outfit",
-  "name": "Suit"
+  "name": "Suit",
+  "across": 1.78
  },
  "blouse": {
   "kind": "outfit",
-  "name": "Blouse and skirt"
+  "name": "Blouse and skirt",
+  "across": 1.35
  },
  "loafers": {
   "kind": "shoes",

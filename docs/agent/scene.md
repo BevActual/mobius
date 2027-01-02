@@ -177,13 +177,16 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   - `hair.style`: `short`, `cropped`, `swept`, `pixie`, `afro`, `bob`, `long`, `ponytail`, `braid`; leave `hair` out for none. `strands` is hair
     grown strand by strand, for a close look or hair that should swing: `"hair": {"style": "strands", "colour": "#4a3020",
     "strands": {"long": 0.24, "curl": 0.15}}`, with the same numbers as hair on a shape. It draws slower: one or two people.
+    A haircut by name in place of the numbers is best to begin with: `"strands": "side-part"`, or `shaved`, `cropped`, `swept-up`, `swept-back`, `fringe`,
+    `curls`, `bob`, `parted`, `long`, `waves`, `long-back`. By numbers, a head has three more: `way` (`side`, `back`, `up`, `forward`), `sides` (how long
+    the sides and back are next to the top, 0 to 1) and `part` (the parting: -1 at the right, 0 in the middle, 1 at the left).
   - `wear`: a top (`tee`, `tee-fitted`, `polo`, `sweater`) and a bottom (`trousers`, `cargo`, `skirt`), or an outfit (`jacket`, `shirt`,
     `denim`, `overalls`, `suit`, `blouse`); with shoes (`loafers`, `dress-shoes`, `trainers`, `ankle-boots`, `flats`) and a hat (`fedora`).
     An outfit's `colour` tints it, any other thing takes the colour as it is. `looks` holds finishes the person chose: keep it.
   - `real` gives a lifelike head in place of the plain one, for anyone seen from near by: `"real": {"faces": [{"face": 14, "share": 1}], "skin": 0.3,
     "freckles": 0.4}`. Each `face` is any whole number and is always the same made-up face; two or three with their `share` are mixed. `skin` is 0
     (lightest) to 1 (darkest), every color between; set `tone` to go with it (`light` under 0.3, `tan` under 0.62, then `dark`). `strands` hair looks
-    best on it: short hair is `long` 0.02, `hang` 0.2, `flat` 0.7. Keep a person's `real` as it is when asked for something else.
+    best on it. Keep a person's `real` as it is when asked for something else.
     Its expression is `"express"`: a look by name (`smile`, `laugh`, `serious`, `angry`, `sad`, `surprised`, `afraid`, `disgusted`, `doubting`, `thinking`, `wink`,
     `kiss`, `asleep`) or its own numbers, 0 to 1, those marked ± from -1: `{"smile": 0.4, "browsUp:l": 0.6, "eyesAcross": -0.5}`. ±`browsUp`, `browsInner`,
     ±`eyesAcross` (its own left is +), ±`eyesUp`, ±`lids` (-1 closed), `squint`, `wrinkle`, ±`puff`, ±`smile`, `wide`, `dimple`, `upperLip`, `lowerLip`, `pucker`, `round`, `press`,

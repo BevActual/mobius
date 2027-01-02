@@ -5,6 +5,7 @@
  */
 import { headBone, personBones } from './scene-character';
 import { leansOn, strandsOn } from './scene-face';
+import { AWAKE } from './scene-express';
 import { matrixOf, smoothNormals, type Geometry, type SceneObject, type Vec3 } from './scene-format';
 import { ROWS } from './scene-hair';
 import { bodyFor, faceFile } from './scene-people';
@@ -52,7 +53,9 @@ export function faceShapes(o: SceneObject, g: Geometry, all: readonly SceneObjec
   return FACE_SHAPES.flatMap(([called, moves]): FaceShape[] => {
     if (o.hairOf && name === 'face' && !BEARD_GOES.test(called)) return [];
     const by = new Float32Array(face.length), now = Float32Array.from(face);
-    for (const m of moves) { const I = file.get(`${m}.i`), D = file.get(`${m}.d`), k = most[m]! / 32767; for (let j = 0; j < I.length; j++) for (let a = 0; a < 3; a++) { const c = I[j]! * 3 + a, v = (D[j * 3 + a]! * k * own[I[j]!]!) / 255; by[c]! += v; now[c]! += v; } }
+    // A lid that shuts lets go of what held it up.
+    const goes: [string, number][] = moves.map((m) => [m, 1]); if (called.startsWith('eyeBlink')) goes.push([moves[0]!.replace('eyes_closed', 'upper_lid_raiser'), -AWAKE]);
+    for (const [m, much] of goes) { const I = file.get(`${m}.i`), D = file.get(`${m}.d`), k = (much * most[m]!) / 32767; for (let j = 0; j < I.length; j++) for (let a = 0; a < 3; a++) { const c = I[j]! * 3 + a, v = (D[j * 3 + a]! * k * own[I[j]!]!) / 255; by[c]! += v; now[c]! += v; } }
     const out = new Float32Array(g.positions.length);
     if (o.hairOf) {
       for (let s = 0, each = ROWS * 2; s * each * 3 < out.length; s++) {

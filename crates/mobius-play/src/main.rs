@@ -19,18 +19,22 @@ mod build;
 mod camera;
 mod creature;
 mod drive;
+mod face;
 mod feel;
 mod flat;
+mod flesh;
 mod input;
 mod lens;
 mod limp;
 mod live;
 mod grips;
 mod holds;
+mod pulls;
 mod look;
 mod measure;
 mod model;
 mod paint;
+mod rest;
 mod roads;
 mod ropes;
 mod screen;
@@ -167,7 +171,7 @@ fn start(asked: Asked) -> Result<(), String> {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / asked.fps)));
     } else {
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
-        app.add_plugins((sound::plugin, drive::sounds));
+        app.add_plugins((sound::plugin, drive::sounds, rest::plugin));
     }
     play_world::begin(app.world_mut(), pack)?;
     app.insert_resource(asked);
@@ -176,7 +180,7 @@ fn start(asked: Asked) -> Result<(), String> {
         if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") && !asked.full { asked.plain = true }
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
-    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
+    app.add_plugins((flat::plugin, flesh::plugin, face::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, pulls::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
     app.add_plugins(lens::plugin);
     app.run();
     Ok(())

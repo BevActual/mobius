@@ -279,3 +279,13 @@ fn a_game_says_where_it_is_seen_from_and_the_rest_is_as_usual() {
     assert_eq!(seen(r#""camera":{"view":"eyes","back":4},"#).map(|c| c.back), Ok(0.0));
     assert!(seen(r#""camera":{"view":"moon"},"#).is_err() && seen(r#""camera":{"near":1},"#).is_err());
 }
+
+#[test]
+fn someone_whose_model_is_not_made_yet_stands_there_unseen() {
+    let mut held = files("");
+    let kind = held.0.keys().find(|path| path.starts_with("kinds/")).unwrap().clone();
+    held.0.insert(kind, r#"{"version":1,"name":"Ada","look":{"person":{"sex":0,"age":34,"wear":["tee"]}}}"#.as_bytes().to_vec());
+    let pack = Pack::read(&held).expect("a good game");
+    let look = &pack.kinds.iter().find(|k| k.name == "Ada").unwrap().look;
+    assert!(look.person.is_some() && look.model.is_none());
+}
