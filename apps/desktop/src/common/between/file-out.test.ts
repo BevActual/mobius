@@ -15,6 +15,8 @@ describe('what can leave Mobius', () => {
     const all = ['sheets/Budget/Sheet 1.csv', 'sheets/Budget/Costs.csv', 'cad/P files/P.png', 'docs/A/B.md'].map(file);
     expect(offered(all, 'any').map((e) => e.path)).toEqual(['sheets/Budget/Sheet 1.csv', 'cad/P files/P.png', 'docs/A/B.md']);
     expect(offered(all, 'picture').map((e) => e.path)).toEqual(['cad/P files/P.png']);
+    // A whiteboard goes as a picture of it, where a picture is asked for.
+    expect([goesOut('boards/Ideas/Plan.json', 'picture'), goesOut('designs/A.json', 'picture'), goesAs('boards/Ideas/Plan.json')]).toEqual([true, false, 'picture']);
   });
   it('says what it goes as', () => {
     expect([goesAs('docs/A/B.md'), goesAs('sheets/A/B.csv'), goesAs('slides/A/B.md'), goesAs('photos/a.png')]).toEqual(['Word', 'Excel', 'PowerPoint', null]);

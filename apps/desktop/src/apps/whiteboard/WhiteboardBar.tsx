@@ -141,7 +141,7 @@ export function BoardChosen({ room = 60, chosen, shapes, onColor, onShape, onSiz
         <Pick label="Line" now={arrow.line ?? 'solid'} options={[{ id: 'solid', label: 'Solid' }, { id: 'dashed', label: 'Dashed' }]} onPick={(v) => onArrow('line', v)} />
         <Pick label="Route" now={arrow.route ?? 'straight'} options={ARROW_ROUTES} onPick={(v) => onArrow('route', v)} />
         <Pick<ArrowHeads> label="Arrow heads" now={arrow.heads ?? 'end'} options={[{ id: 'end', label: 'One head' }, { id: 'both', label: 'Both ends' }, { id: 'none', label: 'No heads' }]} onPick={(v) => onArrow('heads', v)} />
-        <input aria-label="Arrow label" placeholder="Label" value={arrow.text} maxLength={200} onChange={(e) => onLabel(e.target.value)} />
+        <input data-own-undo="" aria-label="Arrow label" placeholder="Label" value={arrow.text} maxLength={200} onChange={(e) => onLabel(e.target.value)} />
       </>}
       {chosen.shape && <Pick label="Shape kind" now={chosen.shape} options={shapes.map((s) => ({ ...s, icon: shapeIcon(s.id) }))} onPick={onShape} />}
       {chosen.size !== null && <Pick label="Text size" now={String(chosen.size)} options={SIZES.some((s) => s.id === String(chosen.size)) ? SIZES : [...SIZES, { id: String(chosen.size), label: `${chosen.size} pt` }]} onPick={(v) => onSize(Number(v))} />}

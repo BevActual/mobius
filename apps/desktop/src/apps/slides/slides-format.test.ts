@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, newOnSlide, slideBefore, cellsChart, chartCells, titleAtTop, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, cellsChart, chartCells, titleAtTop, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck, wideBox } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -264,4 +264,13 @@ it('the places for words make way for a chart before anything is typed in them',
   expect(titleAtTop(slide!)).toBe(true);
   expect(titleAtTop({ ...slide!, text: 'A line' })).toBe(false);
   expect(titleAtTop(blankSlide())).toBe(false);
+});
+
+it('a diagram stands whole under the title, where the place for a picture would cut its ends off', () => {
+  const s = { ...blankSlide(), title: 'How we work' };
+  const box = wideBox(s, 'a.png', 3.7)!;
+  expect(box.w / box.h * (16 / 9)).toBeCloseTo(3.7, 1);
+  expect([box.w, box.y >= 32, box.y + box.h <= 94, titleAtTop({ ...s, boxes: [box] })]).toEqual([88, true, true, true]);
+  for (const ratio of [2, 30]) { const b = wideBox(s, 'a.png', ratio)!; expect([b.y >= 32, b.y + b.h <= 95, titleAtTop({ ...s, boxes: [b] })], String(ratio)).toEqual([true, true, true]); }
+  expect([wideBox(s, 'a.png', 1.5), wideBox({ ...s, bullets: ['One'] }, 'a.png', 3), wideBox({ ...s, picture: 'b.png' }, 'a.png', 3)]).toEqual([null, null, null]);
 });

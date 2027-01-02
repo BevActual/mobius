@@ -24,9 +24,12 @@ export const MOST_BYTES = 200 * 1024 * 1024;
 /** The most a picture or file put on a page may weigh: what Docs, Notes and Slides keep beside one. */
 export const MOST_ATTACHED_TO_PAGE = 20 * 1024 * 1024;
 
+/** A whiteboard: only Mobius reads the file, and it goes on a slide or a page as it looks. */
+const isBoard = (path: string) => appOf(path) === 'board' && /\.json$/i.test(path);
+
 /** Whether other people and programs can open it: never an app's own data (a part, a board, a cut), which only Mobius reads. */
 export function goesOut(path: string, accept: Accept = 'any'): boolean {
-  if (accept === 'picture') return PICTURE.test(path);
+  if (accept === 'picture') return PICTURE.test(path) || isBoard(path);
   const app = appOf(path);
   if (!app) return true;
   if (app === 'code' || app === 'skills') return false;
@@ -53,9 +56,10 @@ export function workbookOf(path: string): string | null {
   return top === 'sheets' && book && sheet && deeper.length === 0 && /\.csv$/i.test(sheet) ? book : null;
 }
 
-/** What it goes as, for the ones that change on the way: "Word", "Excel", "PowerPoint". */
+/** What it goes as, for the ones that change on the way: "Word", "Excel", "PowerPoint", "picture". */
 export function goesAs(path: string): string | null {
   if (workbookOf(path)) return 'Excel';
+  if (isBoard(path)) return 'picture';
   if (!/\.md$/i.test(path)) return null;
   const app = appOf(path);
   return app === 'docs' || app === 'notes' ? 'Word' : app === 'slides' ? 'PowerPoint' : null;
@@ -63,7 +67,7 @@ export function goesAs(path: string): string | null {
 
 /**
  * One file of the workspace, by its path from the top ("docs/Trip/Plan.md"), as a File: a document or a note as Word, a
- * workbook as Excel, a deck as PowerPoint, anything else as it is. Nothing is left in Exports. Throws an Error whose
+ * workbook as Excel, a deck as PowerPoint, a whiteboard as a picture of it, anything else as it is. Nothing is left in Exports. Throws an Error whose
  * message can be shown when it can't go (locked, gone, or over `most` bytes).
  */
 export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?: number } = {}): Promise<File> {
@@ -71,6 +75,12 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
   const failed = (why: string) => new Error(`“${named}” could not be used: ${why.replace(/\.$/, '')}.`);
   const api = window.mobius.files;
   if (!api?.copyOut) throw failed('files are not available here');
+  if (isBoard(path)) {
+    const { parcelOf } = await import('./work-picture');
+    const drawn = await parcelOf(path).picture!();
+    if (drawn.size > most) throw failed(`it is bigger than ${Math.floor(most / (1024 * 1024))} MB`);
+    return drawn;
+  }
   if (!goesOut(path)) throw failed('only Mobius opens this kind of file. Export it from its app first');
   // A photo's edits are kept beside it: it goes looking as it does in Photo.
   if (appOf(path) === 'photo') {
