@@ -9,7 +9,7 @@ import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFA
 import { taskKey, type Chosen, type TasksState } from './useTasks';
 import { useArrivals } from '../../common/basics/arrive';
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { keepTurn, turnId } from '../../review/ReviewStrip';
+import { keepFiles, turnId } from '../../review/ReviewStrip';
 import { useTurnFileChanged } from '../../common/work/liveMarks';
 import { listChangeSaid, tasksWere } from '../../common/time/tasks-view';
 import type { HubTarget } from '../../common/work/search-hub';
@@ -568,12 +568,12 @@ function useListReview(conversation: string | null, list: string | null) {
     /** What it did to the tasks that were there, in words. */
     said: (now: readonly TaskItem[]) => (before ? listChangeSaid(before, now) : null),
     problem,
-    keep: () => { if (turn) keepTurn(turn, 'tasks'); },
+    keep: () => { if (turn && list) keepFiles(turn, [`tasks/${list}.md`]); },
     discard: async () => {
       if (!conversation || !list) return null;
       const result = await window.mobius.changes.undoFile(conversation, `tasks/${list}.md`).catch(() => ({ ok: false as const, error: 'That could not be put back.' }));
       if (!result.ok) { setProblem(result.error); return result.error; }
-      if (turn) keepTurn(turn, 'tasks');
+      if (turn && list) keepFiles(turn, [`tasks/${list}.md`]);
       return null;
     },
   };

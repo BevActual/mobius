@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { KEPT_EVENT, fileKept, keepTurn, scopeOf, turnId } from './ReviewStrip';
-import { turnShown } from './shown-turn';
+import { KEPT_EVENT, fileKept, turnId } from './ReviewStrip';
+import { keepShown } from './shown-turn';
 import { readBefore } from './readBefore';
 import { discardFiles } from './discard-file';
 
@@ -18,7 +18,7 @@ export function useFileReview(review: { conversation: string } | null | undefine
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      // Kept with the whole turn, or with this app's part of it.
+      // Kept by itself, or with the whole turn.
       if (live) setKept(id !== null && file !== null && fileKept(id, file));
     };
     void check();
@@ -30,10 +30,9 @@ export function useFileReview(review: { conversation: string } | null | undefine
     return readBefore(review.conversation, file, setBefore);
   }, [review?.conversation, kept, file, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
-    if (!review) return;
-    const id = await turnShown(review.conversation, file ? scopeOf(file) : 'all');
-    // Only this app's part of the turn: what it changed elsewhere still waits in its own app.
-    if (id) keepTurn(id, file ? scopeOf(file) : 'all');
+    if (!review || !file) return;
+    // Only this one: what the turn changed elsewhere, in this app too, still waits to be seen.
+    await keepShown(review.conversation, file);
     setKept(true);
   };
   const discard = async () => {

@@ -9,8 +9,8 @@ import { useKeptPlace } from '../../common/pages/useKeptPlace';
 import { openWebLink } from '../../common/between/web-link';
 import type { HubTarget } from '../../common/work/search-hub';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
-import { turnShown } from '../../review/shown-turn';
+import { KEPT_EVENT, fileKept, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { keepShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -904,7 +904,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   // The page as it was before the turn; null when the turn made the page.
   const [before, setBefore] = useState<string | null>(null);
   const [reviewProblem, setReviewProblem] = useState<string | null>(null);
-  // Keep here keeps the turn's notes; the strip under the conversation keeps the whole turn. A kept page shows no bar.
+  // Keep here keeps this note alone; the strip under the conversation keeps the whole turn. A kept page shows no bar.
   const [kept, setKept] = useState(false);
   useEffect(() => {
     let live = true;
@@ -912,7 +912,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('notes').includes(id));
+      if (live) setKept(id !== null && path !== undefined && fileKept(id, `notes/${path}`));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
@@ -922,8 +922,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepChanges = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'notes');
-    if (id) keepTurn(id, 'notes');
+    if (path) await keepShown(review.conversation, `notes/${path}`);
     setDiff(null);
     setChanges(null);
     setKept(true);

@@ -17,8 +17,8 @@ import { chartParcel, copyChart } from '../../common/between/sheet-chart';
 import { tableOf } from '../../common/between/hand-table';
 import { onCommand } from '../../common/basics/commands';
 import { SHOW_COMMENTED } from '../../common/pages/Comments';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
-import { turnShown } from '../../review/shown-turn';
+import { KEPT_EVENT, fileKept, turnId } from '../../review/ReviewStrip';
+import { keepShown } from '../../review/shown-turn';
 import { AppSidebar, SidebarSearch } from '../../ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, cellShown, nextError, parseRange, nextShownRow, replaceIn, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, withoutDuplicates, toTableHtml, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { useUndoKeys } from '../../common/basics/undo-keys';
@@ -631,7 +631,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('sheets').includes(id));
+      if (live) setKept(id !== null && file !== null && fileKept(id, file));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
@@ -671,8 +671,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   }, [review?.conversation, kept, data?.workbook, data?.sheet, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'sheets');
-    if (id) keepTurn(id, 'sheets');
+    // The sheet in front, and what its workbook keeps for all of them (its charts, its look): another sheet still waits.
+    if (file && data) await keepShown(review.conversation, file, (f) => f.startsWith(`sheets/${data.workbook}/.`) && f.split('/').length === 3);
     setKept(true);
   };
   const discardAll = async () => {

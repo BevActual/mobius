@@ -24,8 +24,8 @@ import { useLiveLink } from '../../editor/live-editor';
 const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
-import { turnShown } from '../../review/shown-turn';
+import { KEPT_EVENT, fileKept, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { keepShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '../../editor/line-diff';
@@ -1226,7 +1226,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       if (!review) { setKept(false); return; }
       const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
       const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
-      if (live) setKept(id !== null && keptTurns('docs').includes(id));
+      if (live) setKept(id !== null && path !== undefined && fileKept(id, `docs/${path}`));
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
@@ -1272,8 +1272,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
     if (!review) return;
-    const id = await turnShown(review.conversation, 'docs');
-    if (id) keepTurn(id, 'docs');
+    if (path) await keepShown(review.conversation, `docs/${path}`);
     setDiff(null);
     setKept(true);
   };
