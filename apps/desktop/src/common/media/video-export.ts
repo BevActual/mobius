@@ -295,8 +295,9 @@ export function drawFrame(g: CanvasRenderingContext2D, el: Shown | null, shot: S
 export function titleGround(el: Shown, shot: Shot, ratio: number, background?: BackgroundId): Ground {
   if (isCard(shot) || !(shot.title || shot.titleUnder)) return PLAIN_GROUND;
   const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = Math.max(2, Math.round(160 / ratio));
+  // Large enough that a screenshot's own small words are still there to be seen.
+  c.width = 480;
+  c.height = Math.max(2, Math.round(480 / ratio));
   const g = c.getContext('2d', { willReadFrequently: true });
   if (!g) return PLAIN_GROUND;
   // Its picture alone: no words, no fade.

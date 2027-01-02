@@ -50,21 +50,43 @@ export function titleTime(shot: Shot, dt: number): { come: number; stay: number 
   return { come: Math.min(1, Math.max(0, dt / a)), stay: Math.min(1, Math.max(0, (len - dt) / b)) };
 }
 
-/** What a title stands on: how light the picture is there (0 to 1), and whether enough of it is as dark or as light as the words to hide them. */
+/** What a title stands on: how light the picture is there (0 to 1), and whether something in it would hide some of the words. */
 export interface Ground { light: number; mixed: boolean }
 export const PLAIN_GROUND: Ground = { light: 0, mixed: false };
 /** How light a picture is under a title before its words are dark. */
 const LIGHT = 0.58;
-/** What is under a title, from how light each bit of it is (0 to 1). White words have a shadow, so they bear more light than dark ones do dark. */
-export function groundFrom(bits: readonly number[]): Ground {
-  const light = bits.reduce((n, v) => n + v, 0) / Math.max(1, bits.length), near = bits.filter((v) => (light > LIGHT ? v < 0.5 : v > 0.7)).length / Math.max(1, bits.length);
-  return { light, mixed: near > (light > LIGHT ? 0.04 : 0.15) };
+/**
+ * What is under a title, from how light each bit of it is (0 to 1), in rows of `across`. It is looked at a letter at a
+ * time (`letter` bits wide), as one dark button hides one word however plain the rest is: one letter with much of the
+ * words' own shade under it is enough, and so are small words or texture under a quarter of them. White words have a
+ * shadow, so they bear more than dark ones do.
+ */
+export function groundFrom(bits: ArrayLike<number>, across: number, letter: number): Ground {
+  const down = Math.floor(bits.length / across), count = Math.max(1, Math.round(across / Math.max(1, letter)));
+  let sum = 0;
+  for (let i = 0; i < bits.length; i++) sum += bits[i]!;
+  const light = sum / Math.max(1, bits.length), dark = light > LIGHT, much = dark ? 0.15 : 0.35, busy = dark ? 0.095 : 0.2;
+  let hidden = false, textured = 0;
+  for (let n = 0; n < count; n++) {
+    const from = Math.floor((n * across) / count), to = Math.floor(((n + 1) * across) / count), all = Math.max(1, (to - from) * down);
+    let near = 0, total = 0, squares = 0;
+    for (let y = 0; y < down; y++) for (let x = from; x < to; x++) {
+      const v = bits[y * across + x]!;
+      total += v; squares += v * v;
+      if (dark ? v < 0.5 : v > 0.7) near++;
+    }
+    if (near / all >= much) hidden = true;
+    if (Math.sqrt(Math.max(0, squares / all - (total / all) ** 2)) > busy) textured++;
+  }
+  return { light, mixed: hidden || textured / count >= 0.25 };
 }
-/** What `g`'s frame has where the shot's title goes. */
+/** What `g`'s frame has where the shot's title goes: about as wide as its words, and as tall as their letters. */
 export function lightUnder(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number): Ground {
-  const box = titleBox(shot), tall = h * box.size * 1.6, top = Math.max(0, Math.round(h * box.y - tall * 0.8));
-  const left = shot.titleStyle === 'name' ? 0.05 : 0.2, { data } = g.getImageData(Math.round(w * left), top, Math.max(1, Math.round(w * (shot.titleStyle === 'name' ? 0.4 : 0.6))), Math.max(1, Math.min(h - top, Math.round(tall))));
-  return groundFrom(Array.from({ length: data.length / 4 }, (_, i) => (0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!) / 255));
+  const box = titleBox(shot), set = SET[shot.titleStyle ?? ''], asked = Math.min(h * box.size, w * box.size * 0.8) * set.size, each = 0.56 + Math.max(0, set.space) + (set.caps ? 0.1 : 0);
+  const long = Math.min(w * 0.88, Math.max(asked * 2, shot.title.length * each * asked, shot.titleUnder ? shot.titleUnder.length * (0.56 + set.underSpace) * asked * set.small : 0));
+  const px = Math.min(asked, (w * 0.88) / Math.max(1, shot.title.length * each)), top = Math.max(0, Math.round(h * box.y - px * 0.85 - (shot.titleUnder ? px * 0.5 : 0))), left = Math.round(set.left ? w * 0.065 : (w - long) / 2);
+  const across = Math.max(1, Math.min(w - left, Math.round(long))), { data } = g.getImageData(left, top, across, Math.max(1, Math.min(h - top, Math.round(px * (shot.titleUnder ? 1.9 : 1.15)))));
+  return groundFrom(Array.from({ length: data.length / 4 }, (_, i) => (0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!) / 255), across, px * 0.8);
 }
 
 interface Line { text: string; font: string; px: number; space: number; y: number; from: number; to: number }
@@ -105,7 +127,7 @@ export function drawTitle(g: CanvasRenderingContext2D, shot: Shot, dt: number, w
     g.fillStyle = tint;
     g.fillRect(left, end - (end - top) * k, Math.max(2, h * 0.005), (end - top) * k);
   }
-  // Over a picture with as much of the words' own shade in it, a soft plate holds them apart from it.
+  // Over a picture that would hide some of the words, a soft plate holds them apart from it.
   if (!shot.card && ground.mixed && style !== 'name' && style !== 'poster' && lines.length) {
     const first = lines[0]!, last = lines[lines.length - 1]!, half = Math.max(...lines.map((l) => wide(l.text, l.font, l.px, l.space))) / 2 + first.px * 0.45;
     const top = first.y - first.px * 1.15, end = last.y + last.px * 0.5;

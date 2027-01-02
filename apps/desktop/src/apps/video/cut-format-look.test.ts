@@ -91,12 +91,22 @@ it('keeps a grade, a transition, a title\u2019s style and the cinema\u2019s bars
 });
 
 describe('what is under a title', () => {
-  const bits = (...parts: [number, number][]) => parts.flatMap(([n, v]) => Array.from({ length: n }, () => v));
-  it('is mixed when enough of it is the shade the words would be', () => {
-    expect(groundFrom(bits([100, 0.95]))).toMatchObject({ mixed: false });
-    expect(groundFrom(bits([92, 0.95], [8, 0.1]))).toMatchObject({ mixed: true });
-    // White words have a shadow: a few lights behind them are no trouble.
-    expect(groundFrom(bits([92, 0.2], [8, 0.9]))).toMatchObject({ mixed: false });
-    expect(groundFrom(bits([75, 0.2], [25, 0.9]))).toMatchObject({ mixed: true });
+  /** A strip 160 bits wide and 10 tall, each letter of it 10 wide. */
+  const under = (at: (x: number, y: number) => number) => groundFrom(Array.from({ length: 1600 }, (_, i) => at(i % 160, Math.floor(i / 160))), 160, 10).mixed;
+  it('is mixed when one letter of it has much of the shade the words would be', () => {
+    expect(under(() => 0.95)).toBe(false);
+    // A dark button under one word of sixteen letters: little of the whole.
+    expect(under((x, y) => (x >= 120 && x < 135 && y > 5 ? 0.1 : 0.95))).toBe(true);
+    // From light to less light is no trouble.
+    expect(under((x) => 0.95 - x / 800)).toBe(false);
+  });
+  it('is mixed when small words lie under a quarter of it, and not for a speck', () => {
+    const words = (to: number) => under((x, y) => (x < to && y > 3 && y < 7 && x % 2 ? 0.6 : 0.95));
+    expect(words(80)).toBe(true);
+    expect(words(10)).toBe(false);
+  });
+  it('bears more under white words, which have a shadow', () => {
+    expect(under((x, y) => (x < 40 && y === 5 && x % 2 ? 0.9 : 0.2))).toBe(false);
+    expect(under((x) => (x >= 60 && x < 80 ? 0.9 : 0.2))).toBe(true);
   });
 });
