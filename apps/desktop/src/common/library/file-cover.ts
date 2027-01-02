@@ -1,7 +1,7 @@
 import type { FileCover } from './work-cover';
 import { windowPlays } from '../media/clip-play';
 import { isNotesFailure, type FilePeek } from '@mobius/shared';
-import { isCard, locate, mediaUrl, parseCut } from '../media/cut-format';
+import { isCard, isPictureFile, locate, mediaUrl, parseCut } from '../media/cut-format';
 
 /** A cover's longest sides, twice what a tile shows it at. */
 const SIZE: [number, number] = [480, 360];
@@ -85,6 +85,7 @@ async function film(path: string, from: number): Promise<string | null> {
   if (top !== 'video' || !project || !file || deeper.length) return null;
   const shown = file === 'cut.json' ? await clipAt(project, from) : { clip: file }, clip = shown?.clip;
   if (!clip) return null;
+  if (isPictureFile(clip)) return drawFile('picture', `video/${project}/${clip}`);
   // A film this window has no decoder for keeps its icon.
   if (!windowPlays(clip)) return null;
   const el = document.createElement('video');

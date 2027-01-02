@@ -13,8 +13,8 @@ with their facts in a page. A parcel can have several forms at once; each app is
 A new sheet is taken out again by the first step of undo there, unless it was changed since; a workbook made for it goes to the Trash.
 Of a day said with its day of the week, "Monday December 28", the year is the one that fits, also when the day has been; when none fits, the form says so.
 
-`film`, `sound` and `shape`: Video, Motion, 3D and Paint's animations give a film, Music a song, 3D, CAD and Rooms a shape. Video takes a film at the end of its cut
-and a sound under it, Music a sound on a track of its own, Slides a film, 3D a shape at its true size, and Notes and Mail the files. CAD, Rooms and 3D give
+`film`, `sound` and `shape`: Video, Motion, 3D and Paint's animations give a film, Music a song, 3D, CAD and Rooms a shape. Video takes a film or a picture at the end of its cut
+(the film, of what gives both) and a sound under it, Music a sound on a track of its own, Slides a film, 3D a shape at its true size, and Notes and Mail the files. CAD, Rooms and 3D give
 a picture too. These are made only once the person has said where: the dialog says how far it is, and Cancel stops it with nothing changed. A shape
 in a new scene takes the place of the cube the scene starts with. A song's MP3 stays in Exports, and a Paint animation with
 sounds gives no film, as its film would be silent. Paint's film over Video's shots, Recorder's draft in Mail and "Send to Video" in 3D and Paint stay

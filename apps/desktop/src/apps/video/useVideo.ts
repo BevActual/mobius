@@ -77,6 +77,7 @@ export function useVideo(active = true) {
   useEffect(() => {
     if (!project) return;
     for (const c of clips) {
+      if (c.kind === 'picture') continue;
       const key = `${project}/${c.name}`;
       if (lengths[key] !== undefined) continue;
       const el = document.createElement(c.kind === 'audio' ? 'audio' : 'video');
@@ -93,6 +94,7 @@ export function useVideo(active = true) {
     }
   }, [project, clips.map((c) => c.name).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const saveSaid = useRef(false);
   const save = useCallback(async () => {
     window.clearTimeout(timer.current);
     let now = live.current;
@@ -115,9 +117,10 @@ export function useVideo(active = true) {
       flushSync(() => { setCut(now.cut); setBase(there.modified); });
       done = await api.saveCut(name, text, there.modified);
     }
-    if (isNotesFailure(done)) { setMessage(done.conflict ? 'The cut changed elsewhere. Open the project again to see it.' : done.message); return; }
+    if (isNotesFailure(done)) { saveSaid.current = true; setMessage(done.conflict ? 'The cut changed elsewhere. Open the project again to see it.' : done.message); return; }
     inFile.current = text;
-    setMessage('');
+    // What was said of the last try is over; anything else said stays to be read.
+    if (saveSaid.current) { saveSaid.current = false; setMessage(''); }
     setBase(done.modified);
     if (live.current.cut === now.cut) setSaved(true);
   }, [api]);

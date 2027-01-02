@@ -114,7 +114,7 @@ export interface CameraInfo { taken?: string; camera?: string; lens?: string; fN
 export interface PhotoContent { path: string; /** The picture; for a raw camera file, a JPEG made from it (the file is never changed). */ dataUrl: string; /** A raw camera file. */ raw?: boolean; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
 export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
-export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
+export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio' | 'picture'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
 /** What a shot is to be. `first` and `last` are the pictures it starts and ends on, as `data:` addresses. */
 export interface ShotAsk { words: string; seconds: number; shape: string; sound: boolean; first?: string; last?: string }
 /** A shot asked for: being made, made (its `clip` is with the footage) or failed. Costs are in US dollars; `cost` only when the service said. */

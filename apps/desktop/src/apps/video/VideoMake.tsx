@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
 import { isShot } from '../3d/scene-finish';
-import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from '../../common/media/cut-format';
+import { shotStart, clipTimeAt, isCard, isPicture, type Cut, type Shot } from '../../common/media/cut-format';
 import { FromLibrary } from '../photo/PhotoMake';
 import { SetUpHere } from '../../common/media/OnThisComputer';
 import { HERE, MADE_ALBUM, money, readPicture, shrunk } from '../../common/media/photo-make';
@@ -48,8 +48,8 @@ export function MakeShot({ showing, video, shots: s, cut, index, t, aspect, fram
       if (form.from === 'picture') first = form.picture!.dataUrl;
       else if (form.from === 'join') {
         setReading(true);
-        first = await pictureAt(await video.playable(pair!.a.clip), pair!.a.out);
-        last = await pictureAt(await video.playable(pair!.b.clip), pair!.b.in);
+        first = await pictureAt(await video.playable(pair!.a.clip), pair!.a.out, isPicture(pair!.a));
+        last = await pictureAt(await video.playable(pair!.b.clip), pair!.b.in, isPicture(pair!.b));
       }
       setReading(false);
       const after = kept.shots[at]?.id ?? kept.shots.at(-1)?.id ?? null;
@@ -146,7 +146,7 @@ function StartPicture({ video, shots: s, here, t, busy }: { video: VideoState; s
       <Popover label="The picture it starts on" open={open} onOpenChange={setOpen} trigger={<button type="button" className="btn">{picture ? 'Change the picture…' : 'Choose the picture it starts on…'}</button>}>
         <PopoverTitle>Starts on</PopoverTitle>
         {photos.length > 0 && <FromLibrary key={photos.length} list={photos} read={(path) => window.mobius.photos?.read(path, true)} onPick={(p) => void use(() => Promise.resolve(p))} />}
-        <Button kind="quiet" disabled={!here || isCard(here)} onClick={() => void use(async () => ({ dataUrl: await pictureAt(await video.playable(here!.clip), clipTimeAt(here!, t)), name: `From ${bare(here!)}` }))}>The picture at the playhead</Button>
+        <Button kind="quiet" disabled={!here || isCard(here)} onClick={() => void use(async () => ({ dataUrl: await pictureAt(await video.playable(here!.clip), clipTimeAt(here!, t), isPicture(here!)), name: `From ${bare(here!)}` }))}>The picture at the playhead</Button>
         <Button kind="quiet" onClick={() => { setOpen(false); picker.current?.click(); }}>Choose a file…</Button>
       </Popover>
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture to start on" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void use(async () => ({ dataUrl: await shrunk(await readPicture(f)), name: f.name })); }} />

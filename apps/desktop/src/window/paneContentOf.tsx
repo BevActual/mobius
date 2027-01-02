@@ -93,7 +93,7 @@ export function paneContentOf(w: WithRequests) {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (settings?.configured !== true || coreStatus !== 'ready' || conversation.state.busy) { startWithMobius(prompt); return; }
           void conversation.send(prompt, surface.cut ? [sheetItem(surface.cut)] : []);
-        }} video={video} onOpenScene={(path) => { const title = path.split('/').pop()!.replace(/\.json$/, ''); openTarget({ app: 'scene', path, title }, title); }} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} onOpenPaint={(name) => { openApp('canvas'); void paint.openPicture(name); }} review={waits.reviewOf('video', video.project)} />;
+        }} video={video} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onOpenScene={(path) => { const title = path.split('/').pop()!.replace(/\.json$/, ''); openTarget({ app: 'scene', path, title }, title); }} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} onOpenPaint={(name) => { openApp('canvas'); void paint.openPicture(name); }} review={waits.reviewOf('video', video.project)} />;
       case 'studio':
         return <MusicEditor onServices={() => openSettingsAt('providers')} songs={songs} listPanels={listFor('studio')} review={waits.reviewOf('songs', songs.page?.path)} working={conversation.state.busy} />;
       case 'photo':

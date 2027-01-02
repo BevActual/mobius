@@ -48,6 +48,31 @@ pub fn media_type(name: &str) -> Option<&'static str> {
     })
 }
 
+/// A picture that can be a shot: shown for as long as the cut says.
+pub fn picture_type(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    Some(match lower.rsplit_once('.')?.1 {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        _ => return None,
+    })
+}
+
+/// What a project's footage can be: film, sound or a picture.
+pub fn clip_type(name: &str) -> Option<&'static str> {
+    media_type(name).or_else(|| picture_type(name))
+}
+
+fn clip_kind(name: &str) -> Option<&'static str> {
+    Some(match clip_type(name)?.split_once('/')?.0 {
+        "image" => "picture",
+        "audio" => "audio",
+        _ => "video",
+    })
+}
+
 /// How long a clip plays, read from its header without reading the footage: an MP4 or QuickTime movie's `mvhd`
 /// (wherever `moov` is in the file), or a WAV file's data size over its byte rate. `None` for other kinds, or when the
 /// header cannot be read.
@@ -193,7 +218,7 @@ fn name_ok(name: &str) -> bool {
 
 /// The agent's Video tool. It reads only; the agent changes a cut with the file tools, so each change can be reviewed.
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind, length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
+    vec![json!({ "name": "video.clips", "description": "The Video app's projects and their clips: each clip's kind (video, audio or picture), length and size, and whether the project has a cut (video/<project>/cut.json, changed with the file tools). Use the lengths to place clips in a cut.", "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
         "input_schema": { "type": "object", "properties": { "project": { "type": "string", "description": "One project; all of them when left out." } } } })]
 }
 
@@ -239,10 +264,10 @@ impl Video {
         Ok(dir)
     }
 
-    /// The file of a clip, for playing: only a media file directly in a project folder, never a link.
+    /// The file of a clip, for playing or showing: only a media file directly in a project folder, never a link.
     pub fn clip_path(&self, project: &str, clip: &str) -> Res<PathBuf> {
         let dir = self.project(project)?;
-        if !name_ok(clip) || media_type(clip).is_none() {
+        if !name_ok(clip) || clip_type(clip).is_none() {
             return Err("that is not a clip".into());
         }
         let file = dir.join(clip);
@@ -280,7 +305,8 @@ impl Video {
                 .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
                 .filter_map(|e| {
                     let n = e.file_name().to_string_lossy().into_owned();
-                    (name_ok(&n) && media_type(&n).is_some()).then(|| json!({ "name": n, "bytes": e.metadata().map(|m| m.len()).unwrap_or(0), "kind": if media_type(&n).is_some_and(|t| t.starts_with("audio")) { "audio" } else { "video" }, "durationMs": duration_ms(&e.path()) }))
+                    let kind = clip_kind(&n).filter(|_| name_ok(&n))?;
+                    Some(json!({ "name": n, "bytes": e.metadata().map(|m| m.len()).unwrap_or(0), "kind": kind, "durationMs": duration_ms(&e.path()) }))
                 })
                 .collect();
             clips.sort_by_key(|c| c["name"].as_str().unwrap_or("").to_lowercase());
@@ -312,7 +338,7 @@ impl Video {
                 out.push("- no clips".into());
             }
             for c in clips {
-                let length = c["durationMs"].as_u64().map_or_else(|| "length unknown".to_owned(), clock);
+                let length = c["durationMs"].as_u64().map_or_else(|| if c["kind"] == "picture" { "shown as long as you like" } else { "length unknown" }.to_owned(), clock);
                 out.push(format!("- {}: {}, {}, {}", c["name"].as_str().unwrap_or(""), c["kind"].as_str().unwrap_or("video"), length, size_words(c["bytes"].as_u64().unwrap_or(0))));
             }
         }
@@ -378,7 +404,7 @@ impl Video {
             return Err("that clip is too big to drop here; copy it into the project's folder instead".into());
         }
         let name = file_name_for(name);
-        media_type(&name).ok_or("Video plays MP4, MOV and WebM clips, and MP3, M4A and WAV sound")?;
+        clip_type(&name).ok_or("Video takes MP4, MOV and WebM films, MP3, M4A and WAV sounds, and PNG, JPEG, WebP and GIF pictures")?;
         let bytes = base64_decode(base64)?;
         Ok(json!({ "project": project, "clip": write_new(&dir, &name, &bytes)? }))
     }
@@ -552,9 +578,11 @@ mod tests {
         assert_eq!(v.create_project("Offsite recap").unwrap()["name"], "Offsite recap");
         assert_eq!(v.add_clip("Offsite recap", "terrace.mp4", &base64_encode(b"0123456789")).unwrap()["clip"], "terrace.mp4");
         assert!(v.add_clip("Offsite recap", "notes.txt", "AA==").is_err());
+        assert_eq!(v.add_clip("Offsite recap", "logo.PNG", &base64_encode(b"abc")).unwrap()["clip"], "logo.PNG");
         fs::write(v.root.join("Offsite recap/readme.txt"), "x").unwrap();
         let list = v.projects().unwrap();
-        assert_eq!(list[0]["clips"], json!([{ "name": "terrace.mp4", "bytes": 10, "kind": "video", "durationMs": null }]), "not a movie inside: no length");
+        assert_eq!(list[0]["clips"], json!([{ "name": "logo.PNG", "bytes": 3, "kind": "picture", "durationMs": null }, { "name": "terrace.mp4", "bytes": 10, "kind": "video", "durationMs": null }]), "not a movie inside: no length");
+        assert!(v.run("video.clips", &json!({})).unwrap().contains("- logo.PNG: picture, shown as long as you like, 1 KB"));
         assert_eq!(v.read_cut("Offsite recap").unwrap()["text"], Value::Null);
         let saved = v.save_cut("Offsite recap", "{}", None).unwrap();
         assert!(v.save_cut("Offsite recap", "{}", None).is_err());

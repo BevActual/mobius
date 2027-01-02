@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::notes::file_name_for;
 use crate::photos::base64_decode;
-use crate::video::{CUT, Video, media_type};
+use crate::video::{CUT, Video, clip_type};
 
 type Res<T> = Result<T, String>;
 
@@ -229,7 +229,7 @@ impl Recordings {
         let to = video.folder(&project)?;
         for e in fs::read_dir(&from).map_err(|e| e.to_string())?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())) {
             let file = e.file_name().to_string_lossy().into_owned();
-            if file == CUT || media_type(&file).is_some() {
+            if file == CUT || clip_type(&file).is_some() {
                 fs::copy(e.path(), to.join(&file)).map_err(|e| e.to_string())?;
             }
         }

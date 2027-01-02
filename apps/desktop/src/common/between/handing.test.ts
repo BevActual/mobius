@@ -19,7 +19,7 @@ describe('what fits is known from the cards', () => {
   it('every app that takes says how, and what a new one is called', () => {
     for (const form of ['picture', 'lines'] as const) {
       const takes = takersOf([form]);
-      expect(takes.map((t) => t.app)).toEqual([...(form === 'lines' ? ['calendar'] : []), 'board', 'docs', 'mail', 'notes', 'slides'].sort((a, b) => APP_CARDS.findIndex((c) => c.id === a) - APP_CARDS.findIndex((c) => c.id === b)));
+      expect(takes.map((t) => t.app)).toEqual([...(form === 'lines' ? ['calendar'] : []), 'board', 'docs', 'mail', 'notes', 'slides', ...(form === 'picture' ? ['video'] : [])].sort((a, b) => APP_CARDS.findIndex((c) => c.id === a) - APP_CARDS.findIndex((c) => c.id === b)));
       for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
     }
     expect(takersOf(['table']).map((t) => t.app)).toEqual(['docs', 'notes', 'sheets', 'slides']);
@@ -55,6 +55,7 @@ describe('films, sounds and shapes', () => {
   it('a page takes a scene’s picture, a film its film, and another scene its shapes', () => {
     const scene = [{ from: { title: 'Shed' }, picture: make, film: make, shape: make }];
     expect(Object.fromEntries(waysFor(scene).map((t) => [t.app, t.form]))).toEqual({ board: 'picture', docs: 'picture', mail: 'picture', notes: 'picture', slides: 'picture', scene: 'shape', video: 'film' });
+    expect(waysFor([{ from: { title: 'Cape' }, picture: make }]).find((t) => t.app === 'video')).toMatchObject({ form: 'picture', as: 'As a shot at the end' });
   });
   it('a film with no picture goes where films play, and a sound where it is heard', () => {
     expect(waysFor([{ from: { title: 'Logo' }, film: make }]).map((t) => t.app).sort()).toEqual(['mail', 'notes', 'slides', 'video']);
