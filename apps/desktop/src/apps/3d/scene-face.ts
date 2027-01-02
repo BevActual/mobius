@@ -109,7 +109,7 @@ export function strandsOn(f: PersonFile, face: Float32Array, calm: Float32Array,
   for (let i = 0; i < many; i++) {
     const j = from + i, a = i * each, lean = leansOn(calm, face, ref[j * 3]!, ref[j * 3 + 1]!, ref[j * 3 + 2]!);
     // Each is as wide as the piece of the picture of hair it shows: a few fine ones in a brow, one alone for a lash.
-    const wide = part === 'brows' ? 3.5 : 5, across = part === 'brows' ? (i % 3 ? 5 : i % 5) : 7;
+    const wide = part === 'brows' ? 2.6 : 4.5, across = part === 'brows' ? (i % 4 ? 5 : i % 5) : 7;
     for (let v = 0; v < each; v++) {
       const o = (j * each + v) * 3, pair = (j * each + (v ^ 1)) * 3, [dx, dy, dz] = [0, 1, 2].map((c) => { const mid = (off[o + c]! + off[pair + c]!) / 2; return mid + (off[o + c]! - mid) * wide; }) as [number, number, number];
       for (let k = 0; k < 3; k++) { let x = lean ? lean[k * 3]! * dx + lean[k * 3 + 1]! * dy + lean[k * 3 + 2]! * dz : k === 0 ? dx : k === 1 ? dy : dz; for (let c = 0; c < 3; c++) x += share[j * 3 + c]! * face[ref[j * 3 + c]! * 3 + k]!; at[(a + v) * 3 + k] = x; }
