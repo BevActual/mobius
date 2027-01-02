@@ -10,7 +10,7 @@
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import type { Baked } from './scene-bake';
-import { BROW_ROWS, LOCKS, lighterHair } from './scene-hair';
+import { BROW_ROWS, LOCKS, lighterHair, rowsOf } from './scene-hair';
 import { BONE_NAMES, BONE_ON, PERSON_BONES, PERSON_ON, fineBones, headIn, characterAt, jointsNamed, poseOf, skeleton, rigOf, type Character } from './scene-character';
 import { gameMoves, type ForGame } from './scene-game';
 import { eyesApart, faceShapes, hairRig, type FaceShape } from './scene-game-face';
@@ -285,7 +285,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
       if (mesh === undefined || (meshes[mesh] as { primitives: { material: number }[] }).primitives[0]!.material !== material) {
         const eyes = person ? eyesApart(from, g) : null, holds = rig && 'holds' in rig && !eyes ? rig.holds : null, uvs = texture !== null || bumps !== null || shine !== null || !!paint;
         const write = (g: Geometry, more: object, faced?: FaceShape[]) => {
-          const less = !game || !person ? null : o.hairOf ? lighterHair(g) : from.person?.part === 'brows' ? lighterHair(g, BROW_ROWS, [0, 2, 4]) : null, was = (i: number) => (less ? less.keeps[i]! : i) * 3, count = less ? less.keeps.length : g.positions.length / 3, kept = (from: Float32Array, wide: number): Float32Array => (less ? Float32Array.from({ length: count * wide }, (_, i) => from[less.keeps[Math.floor(i / wide)]! * wide + (i % wide)]!) : from);
+          const less = !game || !person ? null : o.hairOf ? lighterHair(g, rowsOf(o.mesh!)) : from.person?.part === 'brows' ? lighterHair(g, BROW_ROWS, [0, 2, 4]) : null, was = (i: number) => (less ? less.keeps[i]! : i) * 3, count = less ? less.keeps.length : g.positions.length / 3, kept = (from: Float32Array, wide: number): Float32Array => (less ? Float32Array.from({ length: count * wide }, (_, i) => from[less.keeps[Math.floor(i / wide)]! * wide + (i % wide)]!) : from);
           const p = new Float32Array(count * 3), n = new Float32Array(count * 3);
           for (let to = 0; to < p.length; to += 3) {
             const i = was(to / 3);
