@@ -232,6 +232,11 @@ impl Running {
                 let (which, it) = which(first)?;
                 rules::feels(world, it.as_ref().is_none_or(|i| **i != *YOU).then_some(which), it.as_ref(), mood);
             }
+            Word::Speak => {
+                let (which, it) = which(first)?;
+                let words = self.words(given.get(1).unwrap_or(&Val::Nothing));
+                rules::speaks(world, it.as_ref().is_none_or(|i| **i != *YOU).then_some(which), it.as_ref(), &words.as_str().into());
+            }
             Word::Play => { let name = named(first)?; if !pack.sounds.contains_key(&*name) { return Err(format!("there is no sound called “{name}”.")) } tell(world, What::Sound(name)) }
             Word::Say => { let words = self.words(first); tell(world, What::Said(words.as_str().into())) }
             Word::Shake => tell(world, What::Shook),

@@ -17,6 +17,7 @@
   "way": "relaxed"
  },
  "body": {"as": "stays", "solid": [{"kind": "cylinder", "at": [0, 0, 0.84], "scale": [0.26, 0.26, 0.84]}]},
+ "voice": {"of": "ben"},
  "mind": {
   "alone": "round",
   "sees": 3.2,

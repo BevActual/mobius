@@ -128,17 +128,43 @@ fn pcm_wav(samples: &[i32], rate: u32, bits: u8) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Somebody's line in a game, as a small Ogg of one channel: as loud as every other, without the silence round it.
+///
+/// # Errors
+/// When there is nothing to hear in it, or it could not be written.
+pub fn spoken(sound: &crate::wav::Sound) -> Result<Vec<u8>, String> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let rate = sound.rate as u32;
+    let all: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| f32::midpoint(*l, *r)).collect();
+    let most = all.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+    let heard = |s: &f32| s.abs() > (most * 0.02).max(0.000_1);
+    let (Some(from), Some(to)) = (all.iter().position(heard), all.iter().rposition(heard)) else { return Err("There is nothing to hear in it.".into()) };
+    // A moment is left at both ends, so that no word is cut.
+    let beside = rate as usize / 20;
+    let line = &all[from.saturating_sub(beside)..(to + beside).min(all.len())];
+    #[allow(clippy::cast_precision_loss)]
+    let usual = (line.iter().map(|s| s * s).sum::<f32>() / line.len() as f32).sqrt().max(1e-5);
+    let gain = (0.13 / usual).min(0.95 / most);
+    let line: Vec<f32> = line.iter().map(|s| s * gain).collect();
+    vorbis(&[&line], rate, 0.3)
+}
+
 fn ogg(left: &[f32], right: &[f32], rate: u32) -> Result<Vec<u8>, String> {
+    vorbis(&[left, right], rate, 0.5)
+}
+
+fn vorbis(channels: &[&[f32]], rate: u32, target_quality: f32) -> Result<Vec<u8>, String> {
     use vorbis_enc::{BitrateManagementStrategy, EncoderBuilder};
     let failed = |e: &dyn std::fmt::Display| format!("The Ogg file could not be made: {e}");
-    let (rate, two) = (std::num::NonZeroU32::new(rate).ok_or("The Ogg file needs a sample rate.")?, std::num::NonZeroU8::MIN.saturating_add(1));
-    let mut encoder = EncoderBuilder::new(rate, two, Vec::new())
-        .bitrate_management_strategy(BitrateManagementStrategy::QualityVbr { target_quality: 0.5 })
+    let many = u8::try_from(channels.len()).ok().and_then(std::num::NonZeroU8::new).ok_or("The Ogg file needs a sound.")?;
+    let mut encoder = EncoderBuilder::new(std::num::NonZeroU32::new(rate).ok_or("The Ogg file needs a sample rate.")?, many, Vec::new())
+        .bitrate_management_strategy(BitrateManagementStrategy::QualityVbr { target_quality })
         .build()
         .map_err(|e| failed(&e))?;
     // A second or so at a time: the encoder keeps what it is given until it has been written.
-    for (l, r) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
-        encoder.encode_audio_block([l, r]).map_err(|e| failed(&e))?;
+    for from in (0..channels.iter().map(|c| c.len()).min().unwrap_or(0)).step_by(1 << 16) {
+        let part: Vec<&[f32]> = channels.iter().map(|c| &c[from..c.len().min(from + (1 << 16))]).collect();
+        encoder.encode_audio_block(&part).map_err(|e| failed(&e))?;
     }
     encoder.finish().map_err(|e| failed(&e))
 }
@@ -161,6 +187,21 @@ mod tests {
 
     fn tone(frames: usize, level: f32) -> Vec<f32> {
         (0..frames).map(|i| (i as f32 * 0.03).sin() * level).collect()
+    }
+
+    #[test]
+    fn a_line_in_a_game_is_as_loud_as_the_others_and_begins_at_once() {
+        let of = |level: f32| {
+            let mut left = vec![0.0; 24_000];
+            left.extend(tone(24_000, level));
+            left.extend(vec![0.0; 12_000]);
+            let heard = crate::hear::decode::read(&spoken(&crate::wav::Sound { rate: 24_000.0, right: left.clone(), left }).unwrap(), "a.ogg").unwrap().sound;
+            (heard.left.len(), (heard.left.iter().map(|s| s * s).sum::<f32>() / heard.left.len() as f32).sqrt())
+        };
+        let (soft, loud) = (of(0.02), of(0.8));
+        assert!((26_000..27_000).contains(&soft.0) && soft.0 == loud.0, "{soft:?} {loud:?}");
+        assert!((soft.1 - 0.13).abs() < 0.01 && (loud.1 - 0.13).abs() < 0.01, "{soft:?} {loud:?}");
+        assert!(spoken(&crate::wav::Sound { rate: 24_000.0, left: vec![0.0; 100], right: vec![0.0; 100] }).is_err());
     }
 
     #[test]

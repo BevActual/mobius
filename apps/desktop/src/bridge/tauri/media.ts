@@ -192,6 +192,8 @@ export function mediaCalls(): MediaBridge {
       files: (path) => call('play', 'files', [path], () => ({ ok: false as const, message: 'Play is not available.' })),
       put: (path, files) => call('play', 'put', [path, files], () => ({ ok: false as const, message: 'Play is not available.' })),
       check: (path) => call('play', 'check', [path], () => ({ ok: false as const, message: 'Play is not available.' })),
+      voiceReady: () => call('play', 'voiceReady', [], () => ({ ok: true as const, ready: false })),
+      voice: (words, voice) => call('play', 'voice', [words, voice], () => ({ ok: false as const, message: 'Play is not available.' })),
       try: (path, level) => call('play', 'try', [path, level ?? null], () => ({ ok: false as const, message: 'Play is not available.' })),
       start: (folder, title, from) => call('play', 'start', [folder, title, from], () => ({ ok: false as const, message: 'Play is not available.' })),
       sharePage: (path) => call('play', 'sharePage', [path], () => ({ ok: false as const, message: 'Play is not available.' })),

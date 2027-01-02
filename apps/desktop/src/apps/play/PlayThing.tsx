@@ -11,12 +11,13 @@ import { MindSays, PlaceRows, Which, rounded } from './PlayPanels';
 export type Part = 'does' | 'looks' | 'place' | 'feels';
 const PARTS: readonly { value: Part; label: string }[] = [{ value: 'does', label: 'Does' }, { value: 'looks', label: 'Looks' }, { value: 'place', label: 'Place' }, { value: 'feels', label: 'Feels' }];
 
-export function ThingCard({ game: g, thing: t, part, onPart, mind, car, hold, health, looks, feels, onTry, onMoves, onSet, onMore, onDelete, onGo }: {
+export function ThingCard({ game: g, thing: t, part, onPart, mind, voice, car, hold, health, looks, feels, onTry, onMoves, onSet, onMore, onDelete, onGo }: {
   game: Game; thing: Thing;
   /** The part that was last asked for; without one, the one that says most about it. */
   part: Part | null; onPart: (part: Part) => void;
   /** What one that moves by itself does, and what its sentences change. */
   mind: Omit<Parameters<typeof MindSays>[0], 'game' | 'thing'> | null;
+  /** Whose voice it has. */ voice: ReactNode;
   /** How it goes on its wheels; what holds it; what it can take; what it looks like; what is seen and heard with it. */
   car: ReactNode; hold: ReactNode; health: ReactNode; looks: ReactNode; feels: ReactNode;
   /** Plays from beside it. */ onTry: () => void; onMoves: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void;
@@ -36,6 +37,7 @@ export function ThingCard({ game: g, thing: t, part, onPart, mind, car, hold, he
       <Segmented wide label="About it" value={now} choices={choices} onChange={onPart} />
       {now === 'does' && <>
         {mind && <MindSays game={g} thing={t} {...mind} />}
+        {voice}
         {car}
         {!car && !travels && !t.held && <Switch label="Moves by itself" checked={!!mind} onChange={onMoves} />}
         {!t.held && travel}

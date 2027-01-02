@@ -620,6 +620,10 @@ export interface MediaBridge {
     put(path: string, files: Record<string, string | null>): Promise<{ ok: true } | NotesFailure>;
     /** The game read as the engine reads it: what is wrong with it, if anything. */
     check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;
+    /** Whether Mobius's own voice is set up on this computer, so that people in a game can say their lines aloud. */
+    voiceReady?(): Promise<{ ok: true; ready: boolean } | NotesFailure>;
+    /** One line said in the voice somebody in a game has, as the file the game keeps it in (`voices/….ogg`). It takes a few seconds, and costs nothing. */
+    voice?(words: string, voice: { of: string; like?: string; high?: number; pace?: number }): Promise<{ ok: true; file: string; base64: string } | NotesFailure>;
     /** The game played by itself, to see whether it can be won: all of it, or one of its levels. `near` is the thing that stands nearest to where it fell or was caught. */
     try(path: string, level?: string): Promise<{ ok: true; won: boolean; seconds: number; falls: number; stuck: string | null; levels?: { level: string; seconds: number; falls: number; caught: number }[]; troubles?: { level: string; how: 'fell' | 'caught'; at: [number, number, number]; near: string | null }[] } | NotesFailure>;
     /** A new game from a finished one (`lantern-island`, `lantern-trail`, `coast-road`, `acorn-wood`, `open-ground`). */

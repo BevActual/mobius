@@ -48,6 +48,7 @@ mod sky;
 mod sound;
 mod surface;
 mod sways;
+mod voices;
 mod ways;
 mod words;
 
@@ -172,6 +173,8 @@ fn start(asked: Asked) -> Result<(), String> {
         let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() });
         app.add_plugins(plugins.set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() }).disable::<bevy::winit::WinitPlugin>().disable::<bevy::audio::AudioPlugin>());
         app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(std::time::Duration::ZERO));
+        // Nothing is heard in it, and mouths go by what would be.
+        app.init_asset::<bevy::audio::AudioSource>().init_asset_loader::<bevy::audio::AudioLoader>();
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / asked.fps)));
     } else {
         app.add_plugins(plugins.set(WindowPlugin { primary_window: Some(window), ..default() }));
@@ -185,7 +188,7 @@ fn start(asked: Asked) -> Result<(), String> {
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
     app.add_plugins((flat::plugin, flesh::plugin, face::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, pulls::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, skymaker::plugin, bounce::plugin));
-    app.add_plugins((ways::plugin, gait::plugin, sways::plugin, lines::plugin));
+    app.add_plugins((ways::plugin, gait::plugin, sways::plugin, lines::plugin, voices::plugin));
     app.add_plugins(lens::plugin);
     app.run();
     Ok(())

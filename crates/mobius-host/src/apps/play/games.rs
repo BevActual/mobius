@@ -70,6 +70,7 @@ impl Kept {
                 ["rules.json" | "flat.json"] => true,
                 ["kinds" | "squares", file] => file.ends_with(".json") && plain(file),
                 ["models", file] => file.ends_with(".glb") && plain(file),
+                ["voices", file] => file.ends_with(".ogg") && plain(file),
                 ["scripts", file] => file.ends_with(".js") && plain(file),
                 ["pictures", file] => [".png", ".jpg"].iter().any(|e| file.ends_with(e)) && plain(file),
                 ["surfaces", id, "recipe.json"] => plain(id),
@@ -83,7 +84,7 @@ impl Kept {
         for (name, text) in files {
             let to = self.beside.0.join(name);
             match text.as_str() {
-                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") || name.starts_with("surfaces/") && !name.ends_with(".json") => {
+                Some(model) if name.starts_with("models/") || name.starts_with("pictures/") || name.starts_with("voices/") || name.starts_with("surfaces/") && !name.ends_with(".json") => {
                     let bytes = base64::engine::general_purpose::STANDARD.decode(model).map_err(|_| format!("{name} did not come whole."))?;
                     mobius_save::whole(&to, bytes).map_err(|e| e.to_string())?;
                 }

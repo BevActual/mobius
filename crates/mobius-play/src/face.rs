@@ -176,7 +176,7 @@ fn know(mut commands: Commands, bodies: Query<Entity, Added<Bones>>, below: Quer
 }
 
 #[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "one look at who is there")]
-fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known): (Res<Playing>, Res<Known>), state: Res<State>, news: Res<News>, mut faces: Query<(Entity, &Bones, &mut Face)>, mut bodies: ParamSet<(Every, Query<(Entity, &Transform), With<Bones>>)>, who: Query<(Option<&Player>, Option<&Thing>, Option<&Mind>), With<Dressed>>, (mut shapes, mut tags, below): (Query<&mut MorphWeights>, Query<&mut MeshTag>, Query<&Children>)) {
+fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known): (Res<Playing>, Res<Known>), (state, voices): (Res<State>, Res<crate::voices::Voices>), news: Res<News>, mut faces: Query<(Entity, &Bones, &mut Face)>, mut bodies: ParamSet<(Every, Query<(Entity, &Transform), With<Bones>>)>, who: Query<(Option<&Player>, Option<&Thing>, Option<&Mind>), With<Dressed>>, (mut shapes, mut tags, below): (Query<&mut MorphWeights>, Query<&mut MeshTag>, Query<&Children>)) {
     let dt = time.delta_secs().min(0.1);
     let still = still.0.on || still.1.0;
     let held: Vec<(Entity, Transform)> = bodies.p1().iter().map(|(e, t)| (e, *t)).collect();
@@ -190,7 +190,7 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known):
         f.hurt += dt;
         for what in &news.0 {
             match what {
-                What::Spoke(id, words) if thing.is_some_and(|t| t.id == *id) => { f.words = words.chars().collect(); f.said = -0.12; }
+                What::Spoke(id, words) if if player.is_some() { **id == *play_world::code::YOU } else { thing.is_some_and(|t| t.id == *id) } => { f.words = words.chars().collect(); f.said = -0.12; }
                 What::Hurt(id, _) if thing.is_some_and(|t| t.id == *id) => f.hurt = 0.0,
                 What::Hearts(_, true) if player.is_some() => f.hurt = 0.0,
                 _ => {}
@@ -238,12 +238,15 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known):
 
         // What it says, a letter going over into the next.
         let mut want = Made::default();
+        // Aloud, the letters go by how much of it is said, and the mouth opens as far as it is loud.
+        let aloud = voices.of(if player.is_some() { play_world::code::YOU } else { thing.map_or("", |t| &*t.id) }).and_then(|(line, t)| line.at(t));
+        if let Some((_, far)) = aloud { f.said = (far * f.words.len() as f32).max(0.01) * LETTER }
         let letter = f.said / LETTER;
         if letter > 0.0 && letter < f.words.len() as f32 + 1.0 {
             let of = |i: usize| f.words.get(i).map_or(Made::default(), |c| says(*c));
             let (a, b, t) = (of(letter as usize), of(letter as usize + 1), letter.fract());
             // Not every one is said as loudly, and a word that matters lifts the brows.
-            let loud = 0.75 + 0.45 * any(f.own ^ (letter as u32 / 5));
+            let loud = aloud.map_or_else(|| 0.75 + 0.45 * any(f.own ^ (letter as u32 / 5)), |(loud, _)| 0.15 + 1.05 * loud);
             for (i, w) in want.iter_mut().enumerate() { *w = (a[i] * (1.0 - t) + b[i] * t) * loud }
             want[BROW_UP] += 0.3 * (any(f.own ^ (letter as u32 / 17 + 99)) - 0.45).max(0.0);
         } else if letter >= f.words.len() as f32 + 1.0 { f.words.clear() }
