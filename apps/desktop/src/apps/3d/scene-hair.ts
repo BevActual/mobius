@@ -344,7 +344,7 @@ export function withHair(now: SceneDoc, frame: number, run: { start: number; fps
     }
     return [o, ...SHADES.map((by, i): SceneObject => {
       const s = kept(drawn, `${i} ${key}`, () => ribbons(skin, coat, h, i, swing), 24);
-      return { id: `${o.id}/hair${i}`, name: o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], key: `${i} ${key}` } };
+      return { id: `${o.id}/hair${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], key: `${i} ${key}` } };
     })];
   }) };
 }
