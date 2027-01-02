@@ -208,6 +208,14 @@ fn another_level(world: &mut World) {
     }
 }
 
+/// Whether programs for the card are still on their way: what is worked out once waits for them.
+pub fn making() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    { door::making() }
+    #[cfg(not(target_arch = "wasm32"))]
+    { false }
+}
+
 /// Puts the models and sounds a game names where they are drawn and played from.
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
@@ -267,6 +275,8 @@ pub mod door {
         list.set_length(0);
         all.iter().filter_map(|a| Some((held(&a, "ask")?.as_string()?, held(&a, "files").map(|f| files(&f)).unwrap_or_default()))).collect()
     }
+    /// Whether the page still has programs for the card made (web/play.js): what is worked out once waits for them.
+    pub fn making() -> bool { held(&global(), "playMaking").and_then(|f| f.dyn_into::<Function>().ok()).and_then(|f| f.call0(&JsValue::NULL).ok()).is_some_and(|v| v.is_truthy()) }
     pub fn drew() {
         if let Some(f) = held(&global(), "playDrew").and_then(|f| f.dyn_into::<Function>().ok()) { let _ = f.call0(&JsValue::NULL); }
     }

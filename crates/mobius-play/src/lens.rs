@@ -2,7 +2,7 @@
 use crate::camera::{Sees, eye_used};
 use crate::show::{Do, Origin};
 use crate::{Asked, gl};
-use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin};
+use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialBindGroup, FullscreenMaterialPlugin};
 use bevy::core_pipeline::{Core3dSystems, tonemapping::tonemapping};
 use bevy::asset::embedded_asset;
 use bevy::ecs::{schedule::{IntoScheduleConfigs, ScheduleConfigs}, system::BoxedSystem};
@@ -11,8 +11,9 @@ use bevy::post_process::bloom::Bloom;
 use bevy::post_process::dof::{DepthOfField, DepthOfFieldMode};
 use bevy::post_process::motion_blur::MotionBlur;
 use bevy::prelude::*;
-use bevy::render::extract_component::ExtractComponent;
-use bevy::render::render_resource::ShaderType;
+use bevy::render::{Render, RenderApp, RenderSystems};
+use bevy::render::extract_component::{ComponentUniforms, ExtractComponent};
+use bevy::render::render_resource::{BufferId, ShaderType};
 use bevy::render::view::ColorGrading;
 use bevy::shader::ShaderRef;
 use play_world::lens::{Focus, Lens, Look, named, stops};
@@ -50,7 +51,19 @@ pub fn plugin(app: &mut App) {
     embedded_asset!(app, "film.wgsl");
     // Bevy's own is refused by browsers, and the game with it: this is the same with that mended.
     app.world().resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>().insert_asset(std::path::PathBuf::new(), std::path::Path::new("bevy_post_process/motion_blur/motion_blur.wesl"), include_bytes!("smear.wesl").as_slice());
+    if let Some(render) = app.get_sub_app_mut(RenderApp) { render.add_systems(Render, lies_elsewhere.after(RenderSystems::PrepareResources).before(RenderSystems::PrepareBindGroups)); }
     app.add_plugins(FullscreenMaterialPlugin::<Film>::default()).init_resource::<Held>().add_systems(Update, (fit, focus).chain().in_set(Do::Show).after(crate::camera::follow));
+}
+
+/// Bevy keeps what its pass reads for each camera, with the place where all of their films lie, until what the camera draws on
+/// is another. With one camera more or less that place may be another, and the game's own camera stands elsewhere in it: then
+/// it would read past the end of the old one, and the game stops. So what is kept goes whenever the place is not the same.
+fn lies_elsewhere(world: &mut World, mut was: Local<Option<BufferId>>) {
+    let now = world.resource::<ComponentUniforms<Film>>().uniforms().buffer().map(|b| b.id());
+    if *was == now { return }
+    *was = now;
+    let kept: Vec<Entity> = world.query_filtered::<Entity, With<FullscreenMaterialBindGroup<Film>>>().iter(world).collect();
+    for e in kept { world.entity_mut(e).remove::<FullscreenMaterialBindGroup<Film>>(); }
 }
 
 type Parts<'w> = (Entity, Option<&'w mut Film>);
