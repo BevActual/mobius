@@ -29,7 +29,7 @@ fn world(files: &Held) -> World {
 fn me(w: &mut World) -> Vector { w.query_filtered::<&Place, With<Player>>().single(w).expect("one player").at }
 fn it(w: &mut World, id: &str) -> Option<(Vector, Doing)> { w.query::<(&Place, &Thing, &Mind)>().iter(w).find(|(_, t, _)| &*t.id == id).map(|(p, _, m)| (p.at, m.doing)) }
 fn run(w: &mut World, seconds: f64, go: [f64; 2]) -> Vec<What> {
-    *w.resource_mut::<Keys>() = Keys { go, jump: false };
+    *w.resource_mut::<Keys>() = Keys { go, jump: false, ..Keys::default() };
     for _ in 0..(seconds * 60.0) as usize { step(w) }
     std::mem::take(&mut w.resource_mut::<Happened>().0)
 }

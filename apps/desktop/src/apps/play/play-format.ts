@@ -4,32 +4,46 @@
  * the few files it touches, so what else is in them stays as it was written, and undo puts just those back.
  */
 import { withSteps } from '@mobius/shared';
+import type { Drive, Race } from './play-drive';
+import type { Drawing, Tiles } from './play-flat';
 export type Texts = Readonly<Record<string, string>>;
 /** Files changed: their new text, or null for one taken away. */
 export type Patch = Record<string, string | null>;
 export type V3 = [number, number, number];
 
 /** One stroke of a brush on the ground (the engine's `Stroke`, ground.rs), in the metres of the thing it is on. */
-export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water'; along: [number, number][]; wide?: number; by?: number }
+export interface Stroke { do: 'raise' | 'lower' | 'smooth' | 'path' | 'grass' | 'water' | 'road'; along: [number, number][]; wide?: number; by?: number; /** Of a road: whether it ends where it begins, what it is made of, and the race along it. */ round?: boolean; of?: 'asphalt' | 'dirt' | 'gravel'; race?: Race }
 /** What the brush did: the stroke, and where what rests on that ground and the start of the level are now. */
 export interface Shaped { id: string; stroke: Stroke; moved: { id: string; at: V3 }[]; start: V3 | null }
 export interface Thing { id: string; kind: string; at: V3; turn?: V3; size?: number; travels?: { by: V3; seconds: number }; /** The places it walks to in turn, from its own. */ round?: V3[]; /** What was shaped of its ground, stroke by stroke. */ ground?: Stroke[] }
 /** What one that moves by itself does (the engine's `Mind`, files.rs). */
 export interface Mind { alone?: 'round' | 'stands' | 'wanders'; sees?: number; then?: 'chases' | 'flees' | 'follows' | 'talks' | 'throws' | 'calls' | 'nothing'; after?: 'goes_home' | 'stays_there'; speed?: number; says?: string[]; throws?: string }
-export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number } }
-export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { lit: string } | { hearts_left: number } | { chance: number };
+export interface Kind { name: string; mind?: Mind; look?: { objects?: { name?: string; material?: { colour?: string; picture?: string; across?: number } }[]; model?: string; moves?: Record<string, number>; light?: unknown; /** In a flat game: what is drawn of it, or what it is painted with as ground. */ drawn?: Drawing; ground?: Tiles }; body?: { as?: 'stays' | 'falls' | 'nothing'; near?: number; kg?: number; from_below?: boolean; climb?: boolean }; /** It goes on wheels. */ drive?: Drive }
+export type When = { touches: { what: string; first_time?: boolean } } | { counted: { what: string; reaches: number } } | { all_lit: string } | { falls_below: number } | { lands_on: string } | { sees: string } | { every: number } | { finishes: number } | { lit: string } | { hearts_left: number } | { chance: number };
 export type Do = 'go_back' | 'back_to_start' | 'keep' | 'lose_heart' | 'gain_heart' | 'win' | { go_to: string } | { light: string } | { dark: string } | { vanish: string } | { play: string } | { count: string } | { say: string } | 'shake' | { take: { what: string; how_many: number } } | { runs_away: string } | { wait: number } | { run: string } | { choose: { if: When; yes?: Do[]; no?: Do[] } };
 export interface Rule { /** The level it is for; without one, all of them. */ in?: string; when: When; /** Only while this is so as well. */ if?: When; do: Do[] }
 export interface Sky { top?: string; middle?: string; horizon?: string; below?: string; strength?: number; clear?: number; sun?: { from?: number; height?: number; colour?: string; strength?: number } }
-export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number }; camera?: { back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
+/** Where a game is seen from, with how far off that usually is, and how near and far it can be set. */
+export type View = 'behind' | 'above' | 'side' | 'eyes';
+export const VIEWS: readonly { id: View; name: string; back: number; from: number; to: number; words: string }[] = [
+  { id: 'behind', name: 'From behind', back: 7.5, from: 2, to: 25, words: 'back' },
+  { id: 'above', name: 'From above', back: 15, from: 5, to: 50, words: 'up' },
+  { id: 'side', name: 'From the side', back: 13, from: 4, to: 40, words: 'away' },
+  { id: 'eyes', name: 'Through their eyes', back: 0, from: 0, to: 0, words: '' },
+];
+export const viewOf = (f: GameFile) => VIEWS.find((v) => v.id === f.camera?.view) ?? VIEWS[0]!;
+/** How wide one sees through somebody's eyes when the game does not say, from top to bottom in degrees. */
+export const EYES_WIDE = 65;
+export interface GameFile { name: string; play: string; start: V3; facing?: number; moves?: { speed?: number; jump?: number; jumps?: number }; /** It is a flat game: one sheet seen from the side, with squares so wide. */ flat?: { square?: number; dots?: boolean }; camera?: { /** Where it is seen from; without it, from behind. */ view?: View; back?: number; down?: number; wide?: number }; sky?: Sky; square?: number; music?: string; hearts?: number; /** What the place it starts in is called, when there are more. */ level?: string }
 /** A place of the game: the one it starts in is the game's own, the others have a folder in `levels/`. */
 export interface Level { id: string; name: string; start: V3; facing?: number; sky?: Sky; music?: string }
 export const FIRST = 'first';
-export interface Game { /** The game's file, with the start, sky and music of the level it is read at. */ file: GameFile; level: string; levels: readonly Level[]; kinds: ReadonlyMap<string, Kind>; /** Each with the file it is in. */ things: readonly (Thing & { in: string })[]; /** Those of every level, by its name. */ all: ReadonlyMap<string, readonly Thing[]>; rules: readonly Rule[]; sounds: readonly string[] }
+export interface Game { /** The game's file, with the start, sky and music of the level it is read at. */ file: GameFile; level: string; levels: readonly Level[]; kinds: ReadonlyMap<string, Kind>; /** Each with the file it is in. */ things: readonly (Thing & { in: string })[]; /** Those of every level, by its name. */ all: ReadonlyMap<string, readonly Thing[]>; rules: readonly Rule[]; sounds: readonly string[]; /** The painted ground and the layers of each level of a flat game, as their files have them. */ sheets: Texts }
 
 const read = <T,>(texts: Texts, path: string): T => { try { return JSON.parse(texts[path] ?? '') as T; } catch { throw new Error(`${path === 'game.json' ? 'This game' : path} could not be read.`); } };
 const inside = (paths: readonly string[], folder: string) => paths.filter((p) => p.startsWith(`${folder}/`) && p.endsWith('.json')).sort();
 
+const SHEET = /^(levels\/[^/]+\/)?flat\.json$/;
 const LEVEL = /^levels\/([^/]+)\/level\.json$/;
 /** Where a level's own files are. */
 const folderOf = (level: string) => (level === FIRST ? '' : `levels/${level}/`);
@@ -55,6 +69,7 @@ export function readGame(texts: Texts, data: readonly string[] = [], at: string 
       things: all.get(level.id)!,
       rules: texts['rules.json'] === undefined ? [] : read<{ rules?: Rule[] }>(texts, 'rules.json').rules ?? [],
       sounds: data.filter((p) => p.startsWith('sounds/')).map((p) => p.slice('sounds/'.length).replace(/\.[^.]+$/, '')).sort(),
+      sheets: Object.fromEntries(paths.filter((p) => SHEET.test(p)).sort().map((p) => { read(texts, p); return [p, texts[p]!]; })),
     };
   } catch (e) { return { problem: (e as Error).message }; }
 }
@@ -69,7 +84,7 @@ export function written(value: unknown, deep = 0): string {
 }
 /** A list of things or rules: a line each, so two people's changes to different ones stand side by side. */
 const lines = (name: string, all: readonly unknown[]) => `{"version":1,"${name}":[${all.length ? `\n ${all.map((x) => JSON.stringify(x)).join(',\n ')}\n` : ''}]}\n`;
-const bare = ({ in: _, ...t }: Thing & { in?: string }): Thing => t;
+export const bare = ({ in: _, ...t }: Thing & { in?: string }): Thing => t;
 
 const SQUARE = 64;
 /** The file a thing is in: that of the square it stands in. */
@@ -78,7 +93,7 @@ const near = (n: number) => Math.round(n * 1000) / 1000 + 0;
 export const tidy = (at: readonly number[]): V3 => [near(at[0] ?? 0), near(at[1] ?? 0), near(at[2] ?? 0)];
 
 /** Every thing's place in the files after `all` is what there is: only the squares that differ. */
-function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
+export function squares(g: Game, all: readonly Thing[], keep: ReadonlyMap<string, string>): Patch {
   const now = new Map<string, Thing[]>();
   // A thing that did not move stays in the file it is in, even one written in another square's.
   for (const t of all) { const to = keep.get(t.id) ?? squareOf(g, t.at); now.set(to, [...(now.get(to) ?? []), t]); }
@@ -95,7 +110,7 @@ export function changeThing(g: Game, id: string, to: Partial<Omit<Thing, 'id' | 
   const keep = new Map(g.things.filter((t) => t.id !== id || !to.at).map((t) => [t.id, t.in]));
   return squares(g, g.things.map((t) => { if (t.id !== id) return bare(t); const next = { ...bare(t), ...to }; for (const k of ['turn', 'size', 'travels', 'round'] as const) if (next[k] === undefined) delete next[k]; return next; }), keep);
 }
-const inPlace = (g: Game) => new Map(g.things.map((t) => [t.id, t.in]));
+export const inPlace = (g: Game) => new Map(g.things.map((t) => [t.id, t.in]));
 export const removeThing = (g: Game, id: string): Patch => squares(g, g.things.filter((t) => t.id !== id).map(bare), inPlace(g));
 /** One more of a kind; answers the file change and the name it was given. */
 export function addThing(g: Game, thing: Omit<Thing, 'id'>): { id: string; patch: Patch } {
@@ -170,6 +185,7 @@ const those = (g: Game, kind: string) => (howMany(g, kind) === 1 ? `the ${lower(
 
 /** Whether one of this kind comes after you once it sees you. */
 export const comesAfter = (g: Game, kind: string): boolean => ['chases', 'calls'].includes(g.kinds.get(kind)?.mind ? g.kinds.get(kind)!.mind!.then ?? 'chases' : '');
+const ORDER: Readonly<Record<number, string>> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth' };
 /** A rule's first words: when, and what must be so as well. */
 export const ruleWords = (g: Game, r: Rule): string => `${whenWords(g, r.when)}${r.if ? `, once ${ifWords(g, r.if)}` : ''}`;
 export function whenWords(g: Game, when: When): string {
@@ -183,6 +199,7 @@ export function whenWords(g: Game, when: When): string {
   if ('counted' in when) return `When ${when.counted.what} gets to ${when.counted.reaches}`;
   if ('all_lit' in when) { const n = howMany(g, when.all_lit); return n === 1 ? `When the ${lower(nameOf(g, when.all_lit))} is lit` : `When all ${n} ${lower(several(nameOf(g, when.all_lit)))} are lit`; }
   if ('every' in when) return when.every === 1 ? 'Every second' : `Every ${when.every} seconds`;
+  if ('finishes' in when) return `When you come ${when.finishes === 1 ? 'first' : `${ORDER[when.finishes] ?? `${when.finishes}th`} or better`} in the race`;
   if ('falls_below' in when) return `When ${you} falls off`;
   return `When ${ifWords(g, when)}`;
 }
@@ -192,6 +209,7 @@ export function ifWords(g: Game, when: When): string {
   if ('lit' in when) return `${when.lit === 'it' ? 'it' : those(g, when.lit)} ${when.lit === 'it' || howMany(g, when.lit) === 1 ? 'is' : 'are'} lit`;
   if ('hearts_left' in when) return `you have ${when.hearts_left} ${when.hearts_left === 1 ? 'heart' : 'hearts'} left${when.hearts_left > 1 ? ' or fewer' : ''}`;
   if ('chance' in when) return `a ${Math.round(when.chance * 100)}% chance comes up`;
+  if ('finishes' in when) return `you came ${when.finishes === 1 ? 'first' : `${ORDER[when.finishes] ?? `${when.finishes}th`} or better`}`;
   return whenWords(g, when).replace(/^When /, '');
 }
 export function doWords(g: Game, does: Do): string {
@@ -243,7 +261,7 @@ export function differences(was: Game, now: Game): string[] {
   number('Jump', was.file.moves?.jump, now.file.moves?.jump, meters);
   number('Speed', was.file.moves?.speed, now.file.moves?.speed, (n) => `${meters(n)} a second`);
   if (JSON.stringify(was.file.sky) !== JSON.stringify(now.file.sky)) out.push('The light is different');
-  if (JSON.stringify(was.file.camera) !== JSON.stringify(now.file.camera)) out.push('It is seen from another place');
+  if (JSON.stringify(was.file.camera) !== JSON.stringify(now.file.camera)) out.push(viewOf(was.file).id === viewOf(now.file).id ? 'It is seen from another place' : `It is seen ${viewOf(now.file).name.toLowerCase()}`);
   if (was.file.music !== now.file.music) out.push(now.file.music ? `The music is ${lower(cap(now.file.music))}` : 'The music is gone');
   const everything = (g: Game) => [...g.all].flatMap(([level, things]) => things.map((t) => ({ kind: t.kind, id: `${level} ${t.id}`, is: JSON.stringify(bare(t as Thing & { in?: string })) })));
   const [had, has] = [everything(was), everything(now)], many = (all: typeof had, kind: string) => all.filter((t) => t.kind === kind).length;
@@ -257,6 +275,10 @@ export function differences(was: Game, now: Game): string[] {
   const grounds = (g: Game) => new Map([...g.all].flatMap(([level, things]) => things.filter((t) => t.ground).map((t) => [`${level} ${t.id}`, { kind: t.kind, is: JSON.stringify(t.ground) }])));
   const [lay, lies] = [grounds(was), grounds(now)];
   for (const kind of new Set([...lies, ...lay].filter(([id]) => before.has(id) && lay.get(id)?.is !== lies.get(id)?.is).map(([, l]) => l.kind))) out.push(`The ground of the ${lower(nameOf(now, kind))} is shaped`);
+  const sheet = (g: Game, of: (s: { layers?: unknown }) => unknown) => JSON.stringify(Object.entries(g.sheets).map(([p, text]) => [p, of(JSON.parse(text) as { layers?: unknown })]));
+  const painted = (g: Game) => sheet(g, ({ layers: _, ...ground }) => ground), layers = (g: Game) => sheet(g, (s) => s.layers ?? []);
+  if (painted(was) !== painted(now)) out.push('The ground is painted another way');
+  if (layers(was) !== layers(now)) out.push('What lies near and far is different');
   const at = (is: string) => JSON.stringify({ ...(JSON.parse(is) as Thing), ground: undefined });
   const moved = has.filter((t) => before.has(t.id) && at(before.get(t.id)!) !== at(t.is)).length;
   if (moved) out.push(moved === 1 ? 'One thing moved' : `${moved} things moved`);
@@ -312,7 +334,7 @@ export function addLevel(texts: Texts, g: Game, name: string, like: string, empt
   const patch: Patch = { [`levels/${id}/level.json`]: `${written({ version: 1, name, start: from.start, facing: from.facing ?? 0, ...(from.sky && { sky: from.sky }), ...(from.music && { music: from.music }) })}\n` };
   const was = `${folderOf(from.id)}squares/`;
   if (!empty) { for (const [p, text] of Object.entries(texts)) if (p.startsWith(was)) patch[`levels/${id}/squares/${p.slice(was.length)}`] = text; }
-  else if (ground) patch[squareOf({ ...g, level: id }, ground.at)] = lines('things', [bare(ground as Thing & { in?: string })]);
+  else if (ground && !g.file.flat) patch[squareOf({ ...g, level: id }, ground.at)] = lines('things', [bare(ground as Thing & { in?: string })]);
   const rules = structuredClone(g.rules) as Rule[], n = rules.findIndex((r) => wins(r));
   if (n >= 0) {
     const win = rules[n]!, last = win.in ?? [...mapOf(g)].sort((x, y) => x[1].across - y[1].across).map(([l]) => l).at(-1)!;
@@ -484,7 +506,7 @@ export function changePrompt(words: string, path: string, g: Game, chosen: strin
 }
 
 /** Whether a kind can be the one you play: it is a model that can stand and go. */
-export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys(game.kinds.get(kind)?.look?.moves ?? {}).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));
+export const canBePlayed = (game: Game, kind: string): boolean => kind === game.file.play || Object.keys({ ...game.kinds.get(kind)?.look?.moves, ...game.kinds.get(kind)?.look?.drawn?.moves }).some((m) => /(^|[^a-z])(walk|run|jog)/i.test(m));
 
 /** A named part of how a kind looks, such as an island's grass, and the picture over it. */
 export interface Part { name: string; picture: string | null; across: number }

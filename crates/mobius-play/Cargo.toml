@@ -38,6 +38,8 @@ play-world = { path = "world" }
 # Drawing, sound, keys and gamepads (MIT OR Apache-2.0). Kept at one exact version, and only here: a game's files and what
 # happens in it are play-world's, so moving to a newer Bevy, or to another renderer, never touches a game.
 bevy = { version = "=0.20.1", default-features = false, features = ["default_app", "std", "multi_threaded", "3d_bevy_render", "ui_api", "ui_bevy_render", "bevy_winit", "bevy_gilrs", "custom_cursor", "audio", "jpeg", "x11", "wayland"] }
+# Pictures written as SVG, drawn as dots when a game opens (Apache-2.0 OR MIT). No words in them, so no fonts.
+resvg = { version = "0.51", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

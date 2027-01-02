@@ -5,7 +5,7 @@ type Files = &'static [(&'static str, &'static [u8])];
 const STARTS: &[(&str, Files)] = include!(concat!(env!("OUT_DIR"), "/starts.rs"));
 
 /// A game here that is made of another's kinds, models and sounds: its folder holds only what is its own.
-const OVER: &[(&str, &str)] = &[("lantern-trail", "lantern-island")];
+const OVER: &[(&str, &str)] = &[("lantern-trail", "lantern-island"), ("coast-road", "lantern-island")];
 
 /// One island with everything Lantern Island is made of ready to put on it, and nothing to do yet.
 pub const OPEN_GROUND: &str = "open-ground";

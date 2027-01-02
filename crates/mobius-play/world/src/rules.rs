@@ -28,7 +28,7 @@ impl Act {
     pub fn may(&self, this: impl Fn(&Act) -> bool, word: &[Word]) -> bool { if let Act::Run(s) = self { word.iter().any(|w| s.says(*w)) } else { this(self) } }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum If { Touches { kind: usize, first: bool }, Counted { slot: usize, reaches: i64 }, AllLit(usize), Below(f64), LandsOn(usize), Sees(usize), /** In steps. */ Every(u64), Lit(Which), HeartsLeft(u32), Chance(f64), /** It is for another level. */ Elsewhere }
+pub enum If { Touches { kind: usize, first: bool }, Counted { slot: usize, reaches: i64 }, AllLit(usize), Below(f64), LandsOn(usize), Sees(usize), /** In steps. */ Every(u64), /** At this place or a better one. */ Finishes(u32), Lit(Which), HeartsLeft(u32), Chance(f64), /** It is for another level. */ Elsewhere }
 #[derive(Clone, Debug, Default)]
 pub struct Steps { pub rules: Vec<Todo>, pub counts: Vec<String> }
 /// One rule: when, only if, and what then. A choice is a place to go on from, so that what waits knows where it was.
@@ -53,6 +53,8 @@ pub fn compile(pack: &Pack) -> Result<Steps, String> {
             When::Sees(what) => return Err(wrong(format!("“{what}” sees nobody: it has no “mind” in its kind."))),
             When::Every(s) if (0.05..=3600.0).contains(s) => If::Every((s * 60.0).round() as u64),
             When::Every(_) => return Err(wrong("“every” is from 0.05 to 3600 seconds.".into())),
+            When::Finishes(n) if *n > 0 => If::Finishes(*n),
+            When::Finishes(_) => return Err(wrong("the first to come in is 1.".into())),
             When::Lit(_) | When::HeartsLeft(_) | When::Chance(_) => return Err(wrong("lit, hearts_left and chance are for “if”: they do not happen, they are so or not.".into())),
         };
         if let Some(level) = &rule.level && !pack.levels.contains_key(level) { return Err(wrong(format!("there is no level called “{level}”."))) }
@@ -162,7 +164,7 @@ impl Rule {
 #[derive(Resource, Default)]
 pub struct Happened(pub Vec<What>);
 #[derive(Clone, Debug, PartialEq)]
-pub enum What { Lit(Arc<str>), Darkened(Arc<str>), Vanished(Arc<str>), Sound(Arc<str>), Said(Arc<str>), /** Said by one of the things: which, and what. */ Spoke(Arc<str>, Arc<str>), Counted(usize), WentBack, /** What happens next time starts here. */ Kept, /** How many hearts are left, and whether one was lost. */ Hearts(u32, bool), /** One that saw you, by its name. */ Noticed(Arc<str>), /** On the way to another level. */ Leaves, /** In another level now. */ Came(Arc<str>), Won, Jumped, /** How fast it came down. */ Landed(f64), Shook, /** A rule had its turn. */ Ran(Ran), /** A script stopped, and why. */ Wrong(Arc<str>) }
+pub enum What { Lit(Arc<str>), Darkened(Arc<str>), Vanished(Arc<str>), Sound(Arc<str>), Said(Arc<str>), /** Said by one of the things: which, and what. */ Spoke(Arc<str>, Arc<str>), Counted(usize), WentBack, /** What happens next time starts here. */ Kept, /** How many hearts are left, and whether one was lost. */ Hearts(u32, bool), /** One that saw you, by its name. */ Noticed(Arc<str>), /** On the way to another level. */ Leaves, /** In another level now. */ Came(Arc<str>), Won, Jumped, /** How fast it came down. */ Landed(f64), Shook, /** A race is about to begin, in so many seconds, and begins. */ Waits(u32), Went, /** You passed a flag, began another lap, and came in at this place. */ Flag, Lap(u32), Finished(u32), /** You got into something, or out of it. */ GotIn, GotOut, /** A rule had its turn. */ Ran(Ran), /** A script stopped, and why. */ Wrong(Arc<str>) }
 /// What a rule did: which one, what each choice it came to was, by its number in the rule, and whether it is not done yet.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ran { pub rule: usize, /** It was met, and its `if` was not so. */ pub not: bool, pub chose: Vec<(usize, bool)>, /** The lines of its script that had their turn. */ pub lines: Vec<u32>, pub waits: bool }
@@ -204,13 +206,14 @@ impl Touching {
     pub fn had(&self, id: &Arc<str>) -> bool { self.done.iter().any(|(_, t)| t.as_ref() == Some(id)) }
 }
 
-pub fn touch(physics: Res<Physics>, rules: Res<Rules>, mut touching: ResMut<Touching>, who: Query<(&Place, &Solid, &Player)>, things: Query<(&Thing, &Place, Option<&Mind>)>) {
+pub fn touch(physics: Res<Physics>, figure: Res<crate::flat::Figure>, rules: Res<Rules>, mut touching: ResMut<Touching>, who: Query<(&Place, &Solid, &Player, Option<&crate::drive::Car>)>, things: Query<(&Thing, &Place, Option<&Mind>)>) {
     let mut now = BTreeSet::new();
     let (mut landed, mut again) = (Vec::new(), false);
-    for (place, solid, p) in &who {
+    for (place, solid, p, car) in &who {
         again |= p.just_unsafe();
         let query = physics.0.query_pipeline_with_filter(QueryFilter::default().exclude_rigid_body(solid.0));
-        for (_, collider) in query.intersect_shape(Pose::from_translation(place.at), &player::shape(TOUCH)) {
+        let (stands, shape) = match car { None => (Pose::from_translation(place.at), rapier3d_f64::prelude::SharedShape::new(figure.shape(TOUCH))), Some(c) => (Pose::from_parts(place.at, place.turn) * Pose::from_translation(c.build.middle), c.build.shape(TOUCH)) };
+        for (_, collider) in query.intersect_shape(stands, &*shape) {
             let Some(e) = Entity::try_from_bits(collider.user_data as u64) else { continue };
             let Ok((thing, at, mind)) = things.get(e) else { continue };
             // On top of it, and not run into: its upper part is under the feet.
@@ -231,6 +234,7 @@ fn so(world: &World, what: If, it: Option<&Arc<str>>, mix: u64) -> bool {
         If::AllLit(kind) | If::Lit(Which::All(kind)) => all_lit(world, kind),
         If::Lit(Which::It) => it.is_some_and(|id| world.resource::<Known>().changed.get(id).is_some_and(|c| c.lit)),
         If::HeartsLeft(n) => world.resource::<Hearts>().0 <= n,
+        If::Finishes(n) => world.get_resource::<crate::race::Race>().and_then(|r| r.came).is_some_and(|came| came <= n),
         If::Chance(c) => luck(world, mix) < c,
         _ => false,
     }
@@ -270,7 +274,7 @@ pub fn run(world: &mut World) {
         let mut more = false;
         for (n, rule) in steps.rules.iter().enumerate() {
             let (now, once) = match rule.when {
-                If::Counted { .. } | If::AllLit(_) => (so(world, rule.when, None, 0), true),
+                If::Counted { .. } | If::AllLit(_) | If::Finishes(_) => (so(world, rule.when, None, 0), true),
                 If::Every(steps) => (!again && tick > 0 && tick.is_multiple_of(steps), false),
                 If::Below(z) => (world.query_filtered::<&Place, With<Player>>().iter(world).any(|p| p.at.z < z), false),
                 _ => continue,
@@ -340,7 +344,9 @@ fn act(world: &mut World, acts: &[Act], mut at: usize, it: Option<&Arc<str>>, me
 
 pub(crate) fn back(world: &mut World, start: bool, someone: bool) {
     world.resource_mut::<Touching>().someone = someone;
-    player::put(world, |p| if start { p.start } else { p.firm });
+    // What goes on wheels is put back on its road, the way that goes, and not at the edge it went over.
+    let on_road = if start { None } else { crate::drive::nearest_road(world) };
+    player::put(world, |p| if start { p.start } else { on_road.unwrap_or(p.firm) });
     minds::forget(world);
     tell(world, What::WentBack);
 }

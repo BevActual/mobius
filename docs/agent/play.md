@@ -11,7 +11,9 @@ change its files with the file tools. When it is open, what you write is in the 
 | `…/rules.json` | What happens when |
 | `…/scripts/<name>.js` | What a rule does, as code, where words can't say it |
 | `…/levels/<level>/level.json`, `…/levels/<level>/squares/<x>_<y>.json` | Another place of the same game: what it is called, where one starts, and what stands there |
-| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. `…/pictures/*.png` and `*.jpg` lie over things. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
+| `…/flat.json`, `…/levels/<level>/flat.json` | In a flat (2D) game: its painted ground, and what lies behind and before it |
+| `…/pictures/*.svg` | Pictures you write yourself, for a flat game or over things |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models, and sounds of the game's own. Pictures can be `*.png` and `*.jpg` too. You can use the ones that are there, not write new ones: a person brings a model in with From 3D… in Play |
 
 Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
 file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
@@ -24,11 +26,13 @@ Distances are in metres, **z is up**, angles in degrees counted to the left from
 
 ```json
 {"version":1,"name":"Lantern Island","play":"explorer","start":[0,0,0.05],"facing":40,
- "moves":{"speed":4.2,"jump":1.2},"camera":{"back":7,"down":20,"wide":46},"music":"evening",
+ "moves":{"speed":4.2,"jump":1.2},"camera":{"view":"behind","back":7,"down":20,"wide":46},"music":"evening",
  "sky":{"top":"#3d5cae","middle":"#a98fd0","horizon":"#ffc08e","below":"#5f58a6","strength":0.8,"clear":210,
         "sun":{"from":215,"height":19,"colour":"#ffc58f","strength":1}}}
 ```
 
+`camera` has a `view`: `behind` (usual), `above`, `side` (the way one faces at the start is to the right: lay the level out along
+it) or `eyes` (through the eyes of who you play). `{"view":"side"}` is enough; `back`, `down` and `wide` change what is usual.
 `play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far
 one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Night: dark colours, `strength` 0.7, sun 0.4.
 
@@ -46,55 +50,6 @@ one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Nigh
 A thing's file is that of the square its `at` is in: a square is 64 m wide unless the game says `"square"`, so `0_0` holds x and y from
 0 up to 64, and x = -3, y = 5 is in `squares/-1_0.json`. Each `id` is used once in its level. `size` makes it larger or
 smaller. `travels` moves it there and back, `seconds` for both ways, and it carries who stands on it.
-
-### The ground
-
-`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
-and water. It is a list of strokes of a round brush, done in order:
-
-```json
-{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
-  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
-  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
-  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
-```
-
-`do` is `raise`, `lower`, `smooth`, `path`, `grass` or `water`. `along` is where it goes, in metres from the thing's own
-place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
-metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
-`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
-away, `grass` sows it and covers a path.
-
-Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
-game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
-end of the list; never take out strokes you did not write unless you are asked to.
-
-## A kind
-
-```json
-{"version":1,"name":"Lantern",
- "look":{"objects":[
-   {"name":"post","kind":"cylinder","at":[0,0,0.5],"scale":[0.04,0.04,0.5],"material":{"colour":"#4a4038","rough":0.7}},
-   {"name":"glass","kind":"sphere","at":[0,0,1.1],"scale":[0.16,0.16,0.2],"smooth":true,"lit":{"colour":"#ffd27a","emit":9}}],
-   "light":{"at":[0,0,1.1],"colour":"#ffc46a","power":900,"far":7}},
- "body":{"as":"stays","near":0.9}}
-```
-
-- **Objects** are 3D's: `kind` cube, sphere, cylinder, cone, torus, plane; `scale` is **half** the size for a cube and the radius for
-  round ones, so a cube with `scale` [1,1,1] is 2 m wide; `at` its middle; `turn` about x, y, z; `material` colour, metal,
-  rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
-  build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
-- **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
-- A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
-  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named; a person puts one
-  there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
-- **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
-  many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
-  simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
-- What people walk on says so in its body, for the sound of steps: `"ground"` is `grass`, `stone`, `wood` or `snow`.
-- A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
-  how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
-- Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## Somebody who moves by themselves
 
@@ -115,6 +70,26 @@ A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do t
 - What happens when it reaches you is a rule: `{"when":{"touches":{"what":"shade"}},"do":["lose_heart"]}`, and for something thrown the
   same with what is thrown. `{"when":{"lands_on":"shade"},"do":[{"vanish":"it"}]}` lets one jump on it.
 
+## Rules
+
+```json
+{"version":1,"rules":[
+ {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},{"count":"lanterns"}]},
+ {"when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"say":"The lighthouse shines"},"win"]},
+ {"when":{"falls_below":-9},"do":[{"play":"back"},"go_back"]}]}
+```
+
+- **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
+  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
+  `every` so many seconds; `finishes` a race in this place or better (1 is first). `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
+  `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
+- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
+  `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
+  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
+  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
+- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
+  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
+
 ## Hearts and levels
 
 `"hearts":3` in the game gives the person three. `"lose_heart"` takes one and pushes them away; with none left one is back where one last started, with all of them again.
@@ -132,27 +107,118 @@ only for that level, and `"in":"first"` only for the one the game starts in. One
 `play.try` plays all of it, or one `level`, and says for each how long it took and where it fell or was caught. Later levels may be harder; one where it
 falls more than about five times is too hard.
 
-## Rules
+## A kind
 
 ```json
-{"version":1,"rules":[
- {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},{"count":"lanterns"}]},
- {"when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"say":"The lighthouse shines"},"win"]},
- {"when":{"falls_below":-9},"do":[{"play":"back"},"go_back"]}]}
+{"version":1,"name":"Lantern",
+ "look":{"objects":[
+   {"name":"post","kind":"cylinder","at":[0,0,0.5],"scale":[0.04,0.04,0.5],"material":{"colour":"#4a4038","rough":0.7}},
+   {"name":"glass","kind":"sphere","at":[0,0,1.1],"scale":[0.16,0.16,0.2],"smooth":true,"lit":{"colour":"#ffd27a","emit":9}}],
+   "light":{"at":[0,0,1.1],"colour":"#ffc46a","power":900,"far":7}},
+ "body":{"as":"stays","near":0.9}}
 ```
 
-- **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
-  `falls_below` a height; `lands_on` a kind (jumped on from above); `sees` a kind (one of them has seen you);
-  `every` so many seconds. `"if"` beside `when` holds one more of these that must be so, or one that is only asked: `lit` (`"it"` or a kind), `hearts_left` (that many or fewer), `chance` from 0 to 1:
-  `{"when":{"touches":{"what":"gate"}},"if":{"all_lit":"lantern"},"do":[{"go_to":"night-watch"}]}`. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
-- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound: one in `sounds/`, or one every game has (`break` `button` `checkpoint` `coin` `door-close` `door-open` `explosion` `gem` `hit` `hurt` `jump` `land` `locked` `lose` `pick-up` `power-up` `splash` `swing` `win`); `count` a name of your own;
-  `say` words; `"go_back"` (to the last firm ground), `"back_to_start"`; `"keep"` (from now on one starts again here); `"lose_heart"`, `"gain_heart"`; `go_to` a level; `"win"`. A game can be won only if some rule says `"win"`.
-  Also `take` `{"what":"keys","how_many":1}` from a count; `runs_away` a kind with a `mind` or `"it"`; `"shake"` the picture; `wait` seconds before what comes after; and
-  `{"choose":{"if":{"counted":{"what":"keys","reaches":1}},"yes":[{"take":{"what":"keys","how_many":1}},{"vanish":"it"}],"no":[{"say":"It is locked"}]}}`.
-- Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
-  `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
+- **Objects** are 3D's: `kind` cube, sphere, cylinder, cone, torus, plane; `scale` is **half** the size for a cube and the radius for
+  round ones, so a cube with `scale` [1,1,1] is 2 m wide; `at` its middle; `turn` about x, y, z; `material` colour, metal,
+  rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
+  build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
+- **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- A picture can lie over an object in place of its colour: `"material":{"picture":"pictures/bricks.png","across":1.5}` repeats it, one
+  every 1.5 m, upright on walls and flat on floors. Only pictures in the game's `pictures/` folder can be named: an `.svg` you write, or one a person puts
+  there in Play, by choosing a thing and then the picture on its parts (an object's `name` is what the part is called).
+- **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
+  many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
+  simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
+- What people walk on says so in its body, for the sound of steps: `"ground"` is `grass`, `stone`, `wood` or `snow`.
+- A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
+  how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
+- Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
-### Scripts
+## The ground
+
+`ground` on a thing that stays, is made of objects and does not travel shapes that one thing: hills, hollows, paths, grass
+and water. It is a list of strokes of a round brush, done in order:
+
+```json
+{"id":"start-island-1","kind":"start-island","at":[0,0,0],"ground":[
+  {"do":"raise","along":[[3,2]],"wide":4,"by":1.2},
+  {"do":"path","along":[[-3,-2],[-1,0],[2,0.5]],"wide":1.3},
+  {"do":"water","along":[[-2,2.5]],"wide":2.4,"by":0.5}]}
+```
+
+`do` is `raise`, `lower`, `smooth`, `path`, `grass`, `water` or `road` (below). `along` is where it goes, in metres from the thing's own
+place (before its turn and size); one point makes a round hill or pond. `wide` is from edge to edge, and `by` how many
+metres it rises or sinks in the middle, or how deep the water's bed is. A hill is walked up when `by` is at most a third of
+`wide`. Water shows what is under it and is walked through. Keep water its own width from the edge. A path takes the grass
+away, `grass` sows it and covers a path.
+
+Things on that ground do not move by themselves: where you raise or lower it, change the `at` of what stands there, and the
+game's `start`, by as much. In the middle that is all of `by`, halfway out just over half, at the edge nothing. Add to the
+end of the list; never take out strokes you did not write unless you are asked to.
+
+## Cars, roads and races
+
+A kind with `drive` goes on wheels: `{"version":1,"name":"Van","look":{"objects":[…]},"body":{"as":"stays","kg":1400},"drive":{"speed":25,"quick":7,"grip":1,"slides":0.3}}`.
+
+- `speed` is the most it does, in metres a second (25 is 90 km/h); `quick` how fast it gets there, 3 slow to 11 very; `grip` 1 on a dry road, 0.5 on
+  snow; `slides` from 0 to 1, how far its back goes out in a bend. Its look faces +x. Its wheels are found by themselves: cylinders or rings with
+  `"turn":[90,0,0]` down at the ground, two or more, with what is on the same axle end.
+- It is driven when it is the game's `play`. `"enter":true` lets the person get in and out of one that stands in a square (F), and
+  `"itself":true` makes one go along the nearest road alone.
+
+A road is a stroke of the ground (`do` is `road`), on one wide, flat thing:
+
+```json
+{"do":"road","along":[[0,0],[40,-5],[68,9],[47,53],[3,56],[-46,19]],"wide":8,"round":true,"of":"asphalt",
+ "race":{"laps":3,"flags":4,"others":["car-blue","car-yellow"]}}
+```
+
+- `along` are the few points it bends through, 15 m or more from each other; it makes the land under it level by itself. `round` joins its end to its beginning.
+  `of` is `asphalt`, `dirt` or `gravel` (less grip). `wide` 8 is two cars. Keep what stands in the game off it, and it off the edge.
+- `race` begins at its first point, toward the second, when the person drives: `others` are kinds with `drive` to race against. Everybody is put in their place at the start.
+  Coming in ends the game, unless a rule has `finishes`: `{"when":{"finishes":1},"do":["win"]}` is won only by coming first.
+- To change a road that is there, change its stroke; the game to start from is `coast-road`.
+
+## Flat games
+
+Asked for a 2D game, a platformer or anything seen from the side, start from `acorn-wood`. `"flat":{}` in the game makes it one: all that counts is on
+one upright sheet. x is to the right, z up, and **y is always 0**. Rules, minds, hearts, levels and sounds are as everywhere. `"moves":{"speed":6.4,"jump":2.3,"jumps":2}`: `jumps` is how often one jumps before landing. The camera needs nothing (`{"back":17}` is how far off it is).
+
+**The ground is drawn with letters** in `flat.json`, a letter for each square of 1 m, as the level looks:
+
+```json
+{"version":1,"letters":{"#":"meadow","=":"ledge","H":"ladder"},"left":0,"low":-2,
+ "rows":["......===......H####",
+         "...............H####",
+         "#######...##########",
+         "#######...##########",
+         "#######...##########"],
+ "layers":[{"name":"Sky","picture":"pictures/sky.svg","away":900,"high":15,"low":-2},
+           {"name":"Hills","picture":"pictures/hills.svg","away":18,"high":6,"low":-2}]}
+```
+
+- `.` is nothing. The lowest row is at z = `low`, its first letter at x = `left`. So here the meadow's top is at z = 1, and what stands on it has `"at":[x,0,1]`; the top right is at z = 3.
+- With speed 6.4, jump 2.3 and two jumps, gaps of 4 squares and steps 3 up are sure. With one jump, 3 across and 1 up. A dead end one falls into needs a ladder, or a `falls_below` rule.
+- A kind of ground looks as a picture of a patch: `"look":{"ground":{"picture":"pictures/meadow.svg","squares":[3,3]}}`. Its outer squares are the edges and corners, its middle goes on and on: 3 by 3 squares of 60 in
+  a viewBox of 180 by 180, with grass along the top and rounded corners. The engine picks the right part for every square. `"from_below":true` in its body is a ledge one jumps up through (`"squares":[3,1]`),
+  and `"climb":true` a ladder (`[1,1]`).
+- `layers` are what lies behind (`away` in metres; the further the slower it goes by) or before it (`away` -5). `high` and `low` are how high it is seen and where its foot is. Each goes on and on to both sides, so its left edge must fit its right; `"once":true` with `along` is there once, as a sun.
+
+**What is drawn** is a kind with `drawn` in place of `objects`, `wide` and `high` in metres, looking to the **right**, its feet at the bottom edge of the picture:
+
+```json
+{"version":1,"name":"Fox","look":{"drawn":{"wide":2,"high":1.3,"moves":{
+  "stand":{"picture":"pictures/fox-stand.svg"},
+  "run":{"picture":"pictures/fox-run.svg","drawings":6,"a_second":12},
+  "jump":{"picture":"pictures/fox-jump.svg"}}}}}
+```
+
+- A strip has its `drawings` side by side in one picture, each the same size. What one plays needs `stand` and `run`; `jump`, `fall`, `climb` and `cheer` if you draw them. Somebody with a mind has `stand` and `walk`, and a lantern `lit`. Things only need `stand`.
+- **Write the pictures as SVG**: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 78">`, in the shape of `wide` by `high` (a strip so many times as wide). Paths, circles, gradients and `<g transform>` all work; words, scripts and other files don't.
+  Few large shapes in two or three tones of a color look best, no outlines, with the same light in every picture. For a strip, draw the body once in `<defs>` and `<use>` it in each drawing, with the legs in other places. Nothing behind a figure: where nothing is drawn one sees through.
+- New places want new pictures. Do not keep Acorn Wood's forest for a game about the sea.
+
+## Scripts
 
 ```js
 take('keys', 1);

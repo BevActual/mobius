@@ -6,12 +6,17 @@
 //! Metres, z up, places in f64: as 3D has them.
 pub mod back;
 pub mod code;
+pub mod doors;
+pub mod drive;
 pub mod files;
+pub mod flat;
 pub mod ground;
 pub mod many;
 pub mod minds;
 pub mod physics;
 pub mod player;
+pub mod race;
+pub mod road;
 pub mod rules;
 pub mod save;
 pub mod shapes;

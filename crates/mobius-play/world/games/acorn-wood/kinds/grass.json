@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "name": "Grass",
+ "look": {
+  "drawn": {
+   "wide": 0.6,
+   "high": 0.4,
+   "moves": {
+    "stand": {
+     "picture": "pictures/grass.png"
+    }
+   }
+  }
+ }
+}

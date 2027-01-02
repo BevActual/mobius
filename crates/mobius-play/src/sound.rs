@@ -51,6 +51,13 @@ fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, sta
     for what in &news.0 {
         match what {
             What::Sound(name) => once(&mut commands, &sounds, name, 0.8, if counts { UP[sounds.counted % UP.len()] } else { 1.0 }),
+            What::GotIn => once(&mut commands, &sounds, "door-close", 0.5, 1.15),
+            What::GotOut => once(&mut commands, &sounds, "door-open", 0.45, 1.15),
+            What::Waits(_) => once(&mut commands, &sounds, "button", 0.7, 0.8),
+            What::Went => once(&mut commands, &sounds, "button", 0.9, 1.6),
+            What::Flag => once(&mut commands, &sounds, "checkpoint", 0.3, 1.25),
+            What::Lap(_) => once(&mut commands, &sounds, "checkpoint", 0.6, 1.0),
+            What::Finished(n) if !news.0.iter().any(|w| matches!(w, What::Sound(_))) => once(&mut commands, &sounds, if *n == 1 { "win" } else { "checkpoint" }, 0.7, 1.0),
             What::Jumped => once(&mut commands, &sounds, "jump", 0.35, 1.0),
             What::Landed(fast) if *fast > 2.0 => once(&mut commands, &sounds, "land", (*fast as f32 / 14.0).min(0.7), 1.0),
             // A rule that makes a sound of its own for it says enough.
@@ -69,7 +76,9 @@ fn feet(mut commands: Commands, building: Res<crate::build::Building>, resting: 
     if *far <= 0.78 { return }
     (*far, *left) = (0.0, !*left);
     let under = physics.0.cast_ray(&Ray::new(at.at + Vector::Z * 0.3, -Vector::Z), 0.8, true, QueryFilter::default().exclude_sensors().exclude_rigid_body(own.0));
-    let ground = under.and_then(|(c, _)| Entity::try_from_bits(physics.0.colliders.get(c)?.user_data as u64)).and_then(|e| things.get(e).ok()).and_then(|t| playing.0.kinds[t.kind].body.ground);
+    let under = under.and_then(|(c, _)| Some(physics.0.colliders.get(c)?.user_data));
+    let kind = under.and_then(|tag| play_world::flat::kind_of(tag).or_else(|| Some(things.get(Entity::try_from_bits(tag as u64)?).ok()?.kind)));
+    let ground = kind.and_then(|k| playing.0.kinds[k].body.ground);
     let (name, loud, speed) = match ground { None => ("step", 0.16, 1.0), Some(Ground::Grass) => ("step-grass", STEP, 1.0), Some(Ground::Stone) => ("step-stone", STEP, 1.0), Some(Ground::Wood) => ("step-wood", STEP, 1.0), Some(Ground::Snow) => ("step-snow", STEP, 1.0) };
     // A game that brings a step of its own has it everywhere else.
     once(&mut commands, &sounds, if sounds.all.contains_key(name) { name } else { "land" }, loud, speed * if *left { 0.94 } else { 1.05 });

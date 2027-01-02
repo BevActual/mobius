@@ -45,12 +45,21 @@ pub enum Ask {
     /// While building, the pointer is a round brush that shapes the ground, or with `trees` or `rocks` says where
     /// to put some; without one, it chooses and moves things.
     Brush { with: Option<crate::brush::Hand> },
+    /// While building a flat game, the pointer paints this kind of ground, square by square, and takes it away again where
+    /// it is already; without one, it chooses and moves things.
+    Paint { with: Option<String> },
+    /// While building a flat game, looks at its layers from aside, with one of them marked.
+    Depths { on: bool, #[serde(default)] layer: Option<usize> },
+    /// Takes away the point of the road that was last taken hold of.
+    LessRoad,
     /// So much at the top is under something else: what is written there comes below it.
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
     Hear { sound: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
+    /// Says a small picture of the level as it begins, from each view it could be seen from, to choose by.
+    Views,
     /// Marks a thing, by its name in the game, or none; with `see`, goes to look at it.
     Choose { id: Option<String>, #[serde(default)] see: bool },
 }
@@ -117,10 +126,15 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             for path in came.keys().filter(|p| p.starts_with("models/") || p.starts_with("sounds/")) { assets.reload(format!("game://{path}")) }
             for path in came.keys().filter(|p| p.starts_with("pictures/")) {
                 let from = world.resource::<Models>().0.clone();
-                world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials)));
+                world.resource_scope(|world, mut images: Mut<Assets<Image>>| world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource::<crate::look::Pictures>().again(path, &from, &mut images, world.resource::<crate::look::Finishes>(), &mut materials);
+                    world.resource::<crate::flat::Drawn>().again(path, &mut materials);
+                }));
             }
             if another { play_world::back::forget(world) } else { play_world::back::again(world) }
+            let moved = building && !another && was.game.camera != pack.game.camera;
             renew(world, was, another);
+            if moved { crate::build::as_seen(world) }
             say(&json!({ "opened": pack.game.name, "changed": !another }));
         }
         Ask::Again => play_world::start_again(world),
@@ -136,8 +150,13 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
             crate::build::turn(world, on);
         }
         Ask::Brush { with } => world.resource_mut::<crate::brush::Brush>().take(with),
+        Ask::LessRoad => crate::roads::less(world),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
+        // A flat game is seen from one side only.
+        Ask::Views => if world.resource::<Playing>().0.game.flat.is_none() { world.resource_mut::<crate::camera::Glances>().ask() },
+        Ask::Paint { with } => crate::paint::take(world, with.as_deref())?,
+        Ask::Depths { on, layer } => { let mut d = world.resource_mut::<crate::flat::Depths>(); (d.on, d.chosen) = (on, layer) }
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, see } => crate::build::choose(world, id.as_deref(), see),
     }
@@ -151,10 +170,11 @@ fn renew(world: &mut World, was: Arc<Pack>, another: bool) {
     world.insert_resource(Laid(now));
     world.run_schedule(crate::show::Renew);
 }
-/// The camera stands behind the one you play, whichever way that faces.
+/// The camera stands where it does for the one you play, whichever way that faces.
 fn face(world: &mut World) {
     let Some(facing) = world.query::<&play_world::Player>().iter(world).next().map(|p| p.facing) else { return };
-    if let Some(mut eye) = world.get_resource_mut::<crate::camera::Eye>() { eye.behind(facing) }
+    let game = world.resource::<Playing>().0.clone();
+    if let Some(mut eye) = world.get_resource_mut::<crate::camera::Eye>() { eye.begin(&game.game, facing) }
 }
 /// The game as what is drawn was made from it: another level of it has a sky, a song and counts of its own.
 #[derive(Resource)]
@@ -172,7 +192,7 @@ fn another_level(world: &mut World) {
 /// Puts the models and sounds a game names where they are drawn and played from.
 pub fn hold(at: &bevy::asset::io::memory::Dir, pack: &Pack, files: &dyn play_world::Files) -> Result<(), String> {
     let models = pack.kinds.iter().filter_map(|k| k.look.model.clone());
-    let pictures = pack.kinds.iter().flat_map(|k| k.pictures()).map(str::to_owned);
+    let pictures = pack.pictures().into_iter().map(str::to_owned);
     for path in models.chain(pictures).chain(pack.sounds.values().cloned()).collect::<Vec<_>>() {
         let bytes = play_world::sounds::bytes(&path).map(<[u8]>::to_vec).or_else(|| files.read(&path)).ok_or_else(|| format!("{path} is missing."))?;
         at.insert_asset(std::path::Path::new(&path), bytes);

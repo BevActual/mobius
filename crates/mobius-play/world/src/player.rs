@@ -1,13 +1,15 @@
 //! The one you play: a person that runs and jumps. Its feet are its place. It is moved, not pushed: the keys say where it
 //! goes, and Rapier's character controller keeps it out of walls, up steps and on slopes.
 use crate::DT;
+use crate::drive::{self, Car};
 use crate::files::Pack;
+use crate::flat::{self, Figure};
 use crate::physics::{Physics, Pose, Rotation, Solid, Travelling, Vector};
 use crate::rules::{Happened, What};
 use crate::things::{Clock, Place, Playing, State, Was};
 use bevy_ecs::prelude::*;
 use rapier3d_f64::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
-use rapier3d_f64::prelude::{Capsule, ColliderBuilder, QueryFilter, Ray, RigidBodyBuilder};
+use rapier3d_f64::prelude::{Collider, ColliderBuilder, ColliderHandle, QueryFilter, Ray, RigidBodyBuilder, SharedShape};
 
 /// Half as wide as it is, and how tall, in metres.
 pub const WIDE: f64 = 0.27;
@@ -27,10 +29,10 @@ const KG: f64 = 40.0;
 
 /// What is held down now. `go` is along the ground, at most 1 long; the camera's way is already worked in.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct Keys { pub go: [f64; 2], pub jump: bool }
+pub struct Keys { pub go: [f64; 2], pub jump: bool, /** The same as they are held, to the right and ahead: how something on wheels is driven. */ pub drive: [f64; 2], /** Nobody holds them, and what has wheels finds its own way. */ pub itself: bool, /** To get in or out. */ pub enter: bool }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Moving { #[default] Stands, Runs, Rises, Drops }
+pub enum Moving { #[default] Stands, Runs, Rises, Drops, Climbs }
 
 #[derive(Component, Clone, Debug)]
 pub struct Player {
@@ -45,13 +47,16 @@ pub struct Player {
     held: bool,
     /// Where it last stood on firm ground, and for how long it has.
     pub firm: Place,
-    stood: f64,
+    pub(crate) stood: f64,
     /// Where it goes back to: the level's start, or the last place kept.
     pub start: Place,
     /// Seconds in which nothing hurts, after something did.
     pub safe: f64,
     /// Thrown up by a script, and still rising: as high as it said, whatever the keys do.
     thrown: bool,
+    /// Jumps left before it stands again.
+    jumps: u32,
+    climbing: bool,
 }
 
 impl Player {
@@ -66,14 +71,29 @@ const UP: f64 = 4.2;
 pub fn enter(world: &mut World, pack: &Pack) {
     let facing = pack.game.facing.to_radians();
     let place = Place { at: Vector::from(pack.game.start), turn: Rotation::from_rotation_z(facing) };
+    let player = Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false, jumps: 0, climbing: false };
+    make(world, pack, None, place, player);
+}
+/// The one you play is there: in the car one got into, or as what the game says one plays.
+pub(crate) fn make(world: &mut World, pack: &Pack, car: Option<(usize, f64)>, place: Place, player: Player) {
+    if let Some((kind, size)) = car.or_else(|| Some((pack.kind(&pack.game.play).filter(|k| pack.kinds[*k].drive.is_some())?, 1.0))) {
+        let e = drive::enter(world, pack, kind, size, place);
+        world.entity_mut(e).insert(player);
+        return;
+    }
+    let figure = Figure::of(pack);
     let mut physics = world.resource_mut::<Physics>();
     let handle = physics.0.insert_body(RigidBodyBuilder::kinematic_position_based().pose(Pose::from_parts(place.at, Rotation::IDENTITY)));
-    physics.0.insert_collider(ColliderBuilder::capsule_from_endpoints(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE).friction(0.0).user_data(u128::MAX), Some(handle));
-    world.spawn((place, Was(place), Solid(handle), Player { speed: Vector::ZERO, moving: Moving::Stands, grounded: false, facing, off: 1.0, asked: 1.0, held: false, firm: place, stood: 0.0, start: place, safe: -1.0, thrown: false }));
+    physics.0.insert_collider(ColliderBuilder::new(SharedShape::new(figure.shape(0.0))).friction(0.0).user_data(u128::MAX), Some(handle));
+    world.spawn((place, Was(place), Solid(handle), player));
 }
 
-/// The shape it has, `grown` by some metres all round, from its feet.
-pub fn shape(grown: f64) -> Capsule { Capsule::new(Vector::Z * WIDE, Vector::Z * (TALL - WIDE), WIDE + grown) }
+/// How high so many jumps are after a time: each begins where the one before is highest.
+pub fn arc(moves: crate::files::Moves, jumps: u32, t: f64) -> f64 {
+    let rise = (2.0 * RISING * moves.jump).sqrt() / RISING;
+    let n = ((t / rise).floor()).min(f64::from(jumps));
+    if n < f64::from(jumps) { let t = t - n * rise; n * moves.jump + RISING * (rise * t - t * t / 2.0) } else { f64::from(jumps) * moves.jump - DROPPING * (t - f64::from(jumps) * rise).powi(2) / 2.0 }
+}
 
 fn controller(snap: bool) -> KinematicCharacterController {
     KinematicCharacterController {
@@ -93,14 +113,20 @@ pub fn turn_to(from: f64, to: f64, part: f64) -> f64 {
     from + ((to - from + PI).rem_euclid(TAU) - PI) * part
 }
 
-pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Playing>, mut happened: ResMut<Happened>, mut physics: ResMut<Physics>, mut who: Query<(&mut Player, &mut Place, &Solid)>, travelling: Query<&Travelling>) {
+pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Playing>, figure: Res<Figure>, mut happened: ResMut<Happened>, mut physics: ResMut<Physics>, mut who: Query<(&mut Player, &mut Place, &Solid), Without<Car>>, travelling: Query<&Travelling>) {
     let moves = playing.0.game.moves;
     for (mut p, mut place, solid) in &mut who {
         let keys = if *state == State::Going { *keys } else { Keys::default() };
-        let go = Vector::new(keys.go[0], keys.go[1], 0.0);
+        let on_sheet = playing.0.game.flat.is_some();
+        let go = Vector::new(keys.go[0], if on_sheet { 0.0 } else { keys.go[1] }, 0.0);
         let go = if go.length_squared() > 1.0 { go.normalize() } else { go };
-        p.asked = if keys.jump && !p.held { 0.0 } else { p.asked + DT };
-        p.held = keys.jump;
+        // On the sheet, up is a jump where there is nothing to climb.
+        let over = on_sheet && flat::climbs(&playing.0, place.at + Vector::Z * (figure.tall * 0.5));
+        let ups = on_sheet && keys.drive[1] > 0.5;
+        let pressed = (keys.jump || ups && !over) && !p.held;
+        let keys = Keys { jump: keys.jump || ups && !over && !p.climbing, ..keys };
+        p.asked = if pressed { 0.0 } else { p.asked + DT };
+        p.held = keys.jump || ups;
         if p.safe > -1.0 { p.safe -= DT }
 
         let flat = Vector::new(p.speed.x, p.speed.y, 0.0);
@@ -110,14 +136,25 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         // On the ground the controller's own hold on it is enough: pushing down as well makes it catch on what it walks over.
         let mut up = if p.grounded { 0.0 } else { p.speed.z - DT * if p.speed.z <= 0.0 { DROPPING } else if keys.jump || p.thrown { RISING } else { CUT } }.max(-FASTEST_DROP);
         p.thrown &= up > 0.0;
-        if p.asked < EARLY && p.off < LATE && moves.jump > 0.0 {
+        if p.grounded { p.jumps = moves.jumps }
+        // Up, or down through what one stands on, takes hold of what can be climbed.
+        let ladder = on_sheet && (over || (keys.drive[1] < 0.0 || p.climbing) && flat::climbs(&playing.0, place.at - Vector::Z * 0.05));
+        p.climbing = ladder && up <= 1.0 && (p.climbing && !(p.grounded && keys.drive[1] <= 0.0) || keys.drive[1].abs() > 0.5 && !(p.grounded && keys.drive[1] < 0.0 && !flat::climbs(&playing.0, place.at - Vector::Z * 0.05)));
+        if p.climbing { up = keys.drive[1].clamp(-1.0, 1.0) * moves.speed * 0.7; p.off = 0.0; p.jumps = moves.jumps }
+        // Once more from the air, when it has one left; the first is for the ground.
+        let again = p.off >= LATE && p.jumps.min(moves.jumps - 1) > 0 && p.asked == 0.0;
+        if p.asked < EARLY && (p.off < LATE || again) && moves.jump > 0.0 {
+            p.jumps = if again { p.jumps.min(moves.jumps - 1) - 1 } else { moves.jumps - 1 };
+            (p.climbing, p.thrown) = (false, false);
             up = (2.0 * RISING * moves.jump).sqrt();
             (p.asked, p.off) = (1.0, 1.0);
             happened.0.push(What::Jumped);
         }
 
         let world = &mut physics.0;
-        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors();
+        let (feet, down) = (place.at.z, on_sheet && keys.drive[1] < -0.5);
+        let solid_now = move |_: ColliderHandle, c: &Collider| !flat::lets(c.user_data, c.compute_aabb().maxs.z, feet, down);
+        let filter = QueryFilter::default().exclude_rigid_body(solid.0).exclude_sensors().predicate(&solid_now);
         // What it stands on may travel, and takes it along.
         let mut carried = Vector::ZERO;
         let mut firm = false;
@@ -127,7 +164,7 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
             if let Some(t) = Entity::try_from_bits(under.user_data as u64).and_then(|e| travelling.get(e).ok()) { carried = t.at(clock.tick) - t.at(clock.tick.saturating_sub(1)) }
         }
 
-        let shape = shape(0.0);
+        let shape = figure.shape(0.0);
         // A hair off the ground, which it is put back on: from right on it, the controller now and then takes the ground it
         // slides along for a wall.
         let from = place.at + carried + if p.grounded { Vector::Z * 0.002 } else { Vector::ZERO };
@@ -144,12 +181,13 @@ pub fn go(keys: Res<Keys>, state: Res<State>, clock: Res<Clock>, playing: Res<Pl
         // A wall or a ceiling takes the speed away; a step up does not add any.
         let kept = Vector::new(went.x, went.y, 0.0);
         let kept = if kept.length() > flat.length() { flat } else { kept };
-        p.speed = kept + Vector::Z * if p.grounded || (up > 0.0 && went.z < up * 0.5) { 0.0 } else { up };
+        p.speed = kept + Vector::Z * if p.grounded || (up > 0.0 && went.z < up * 0.5) || p.climbing { 0.0 } else { up };
         p.off = if p.grounded { 0.0 } else { p.off + DT };
         place.at = from + moved.translation;
-        if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), 1.0 - libm::exp(-16.0 * DT)) }
+        if on_sheet { place.at.y = 0.0 }
+        if go.length_squared() > 0.01 { p.facing = turn_to(p.facing, libm::atan2(go.y, go.x), if on_sheet { 1.0 } else { 1.0 - libm::exp(-16.0 * DT) }) }
         place.turn = Rotation::from_rotation_z(p.facing);
-        p.moving = if !p.grounded { if p.speed.z > 0.0 { Moving::Rises } else { Moving::Drops } } else if kept.length() > 0.3 { Moving::Runs } else { Moving::Stands };
+        p.moving = if p.climbing { Moving::Climbs } else if !p.grounded { if p.speed.z > 0.0 { Moving::Rises } else { Moving::Drops } } else if kept.length() > 0.3 { Moving::Runs } else { Moving::Stands };
         // Firm once it has stood there a moment, so going back never puts it on the edge it slipped from.
         p.stood = if p.grounded && firm { p.stood + DT } else { 0.0 };
         if p.stood > 0.35 { p.stood = 0.0; p.firm = *place }
@@ -191,15 +229,22 @@ pub fn launch(world: &mut World, high: f64) {
 
 /// Puts it somewhere else, standing still.
 pub fn put(world: &mut World, to: impl Fn(&Player) -> Place) {
-    let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid)>();
-    let mut bodies = Vec::new();
-    for (mut p, mut place, mut was, solid) in who.iter_mut(world) {
+    let mut who = world.query::<(&mut Player, &mut Place, &mut Was, &Solid, Option<&mut Car>)>();
+    let (mut bodies, mut cars) = (Vec::new(), Vec::new());
+    for (mut p, mut place, mut was, solid, car) in who.iter_mut(world) {
         let to = to(&p);
+        if let Some(mut car) = car {
+            let to = Place { at: to.at + Vector::Z * 0.1, ..to };
+            (*place, was.0, p.speed, car.steer, car.speed) = (to, to, Vector::ZERO, 0.0, 0.0);
+            cars.push((solid.0, to));
+            continue;
+        }
         (*place, was.0) = (to, to);
         p.speed = Vector::ZERO;
         p.grounded = false;
         bodies.push((solid.0, to.at));
     }
+    for (body, to) in cars { drive::set(&mut world.resource_mut::<Physics>(), body, to) }
     for (body, at) in bodies {
         if let Some(b) = world.resource_mut::<Physics>().0.bodies.get_mut(body) { b.set_position(Pose::from_parts(at, Rotation::IDENTITY), true) }
     }

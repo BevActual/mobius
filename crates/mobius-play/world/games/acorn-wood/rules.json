@@ -1,0 +1,8 @@
+{"version":1,"rules":[
+ {"when": {"touches": {"what": "acorn", "first_time": true}}, "do": [{"play": "pick-up"}, {"count": "acorns"}, {"vanish": "it"}]},
+ {"when": {"touches": {"what": "flag", "first_time": true}}, "do": ["keep", {"play": "checkpoint"}, {"say": "From here on you come back to this flag."}]},
+ {"when": {"lands_on": "hedgehog"}, "do": [{"play": "hit"}, {"vanish": "it"}]},
+ {"when": {"touches": {"what": "hedgehog"}}, "do": ["lose_heart", {"play": "hurt"}]},
+ {"when": {"touches": {"what": "owl"}}, "do": [{"choose": {"if": {"counted": {"what": "acorns", "reaches": 10}}, "yes": [{"play": "win"}, "win"], "no": [{"say": "Bring me ten acorns."}]}}]},
+ {"when": {"falls_below": -3}, "do": [{"play": "hurt"}, "lose_heart", "go_back"]}
+]}

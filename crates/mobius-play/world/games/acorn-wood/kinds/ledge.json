@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "name": "Ledge",
+ "look": {
+  "ground": {
+   "picture": "pictures/ledge.png",
+   "squares": [
+    3,
+    1
+   ]
+  }
+ },
+ "body": {
+  "from_below": true,
+  "ground": "wood"
+ }
+}

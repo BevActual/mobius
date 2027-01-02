@@ -3,6 +3,7 @@ use crate::build::Building;
 use crate::show::{Do, News};
 use bevy::prelude::*;
 use bevy::text::FontSize;
+use play_world::files::View;
 use play_world::rules::{If, What};
 use play_world::things::{Hearts, Known, Leaving};
 use play_world::{Player, Playing, Rules, State};
@@ -10,7 +11,7 @@ use play_world::{Player, Playing, Rules, State};
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.42);
 
 #[derive(Resource)]
-struct Words { font: Handle<Font>, heart: Handle<Image>, /** The kind a rule waits for all of. */ of: Option<usize> }
+pub struct Words { pub font: Handle<Font>, heart: Handle<Image>, /** The kind a rule waits for all of. */ of: Option<usize> }
 #[derive(Component)]
 struct Dot(i64);
 #[derive(Component)]
@@ -24,6 +25,10 @@ struct Said(f32);
 /// Everything written over the game: out of the way while it is built in.
 #[derive(Component)]
 struct Over;
+/// What others write over it, which goes with them.
+#[derive(Component)]
+pub struct Lies;
+pub fn shaded(font: &Handle<Font>, words: impl Into<String>, size: f32) -> impl Bundle { text(font, words, size) }
 /// What is counted, at the top: below whatever lies over the game there (`Ask::Below`), in points.
 #[derive(Component)]
 struct AtTop;
@@ -40,7 +45,7 @@ fn faded(font: &Handle<Font>, words: impl Into<String>, size: f32, seen: f32) ->
     (Text::new(words), TextFont { font: font.clone().into(), font_size: FontSize::Px(size), ..default() }, TextColor(Color::WHITE.with_alpha(seen)), TextShadow { offset: Vec2::new(0.0, 1.0), color: Color::BLACK.with_alpha(0.35 * seen) })
 }
 /// Dark glass, as over the work in Mobius.
-fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
+pub fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
 
 fn over(building: Res<Building>, past: Option<Res<play_world::back::Past>>, mut words: Query<(&mut Visibility, Has<How>), With<Over>>) {
     for (mut seen, how) in &mut words {
@@ -58,8 +63,8 @@ fn below(below: Res<Below>, mut tops: Query<&mut Node, With<AtTop>>) {
 fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, mut images: ResMut<Assets<Image>>, playing: Res<Playing>, rules: Res<Rules>) {
     let heart = had.as_ref().map_or_else(|| images.add(heart()), |w| w.heart.clone());
     let font = had.map_or_else(|| fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), |w| w.font.clone());
-    // How to play is said once for a game, and not again when it is changed.
-    let first = renewed.was.is_none() || renewed.another;
+    // How to play is said once for a game, and again only when it is seen, and so looked about in, another way.
+    let first = renewed.other(&playing.0, |p| p.game.camera.view);
     for (e, hint) in &old { if !hint || first { commands.entity(e).despawn() } }
     let of = rules.0.rules.iter().find_map(|r| match (r.when, r.only) { (If::AllLit(kind), _) | (If::Touches { .. }, Some(If::AllLit(kind))) => Some(kind), _ => None });
     let all = of.map_or(0, |k| playing.0.squares.values().flatten().filter(|t| playing.0.kind(&t.kind) == Some(k)).count());
@@ -73,7 +78,7 @@ fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Ha
     });
     let across = || Node { position_type: PositionType::Absolute, left: px(0), right: px(0), justify_content: JustifyContent::Center, ..default() };
     if first { commands.spawn((Over, How, Node { bottom: px(34), ..across() })).with_children(|on| {
-        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, "Arrows or WASD to run, Space to jump, drag to look around", 15.0));
+        on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, match playing.0.game.camera.view { _ if drives(&playing) => "Arrows or WASD to drive, Space to slide", View::Behind => "Arrows or WASD to run, Space to jump, drag to look around", View::Above | View::Side => "Arrows or WASD to run, Space to jump", View::Eyes => "WASD to walk, Space to jump, press to look around" }, 15.0));
     }); }
     commands.insert_resource(Words { font, heart, of });
 }
@@ -134,6 +139,8 @@ fn veil(mut commands: Commands, time: Res<Time>, leaving: Res<Leaving>, news: Re
         back.0 = Color::BLACK.with_alpha(v.0);
     }
 }
+
+fn drives(playing: &Playing) -> bool { playing.0.kind(&playing.0.game.play).is_some_and(|k| playing.0.kinds[k].drive.is_some()) }
 
 /// How to play goes once you have.
 fn hint(mut commands: Commands, time: Res<Time>, who: Query<&Player>, mut hints: Query<(Entity, &mut Hint, &mut BackgroundColor, &Children)>, mut colours: Query<&mut TextColor>) {

@@ -38,6 +38,7 @@ struct Moment {
     elsewhere: std::collections::BTreeMap<String, Done>,
     minds: Vec<(Arc<str>, Mind, Place)>,
     lies: Lies,
+    ride: crate::race::Ride,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -182,12 +183,13 @@ pub fn on_it(world: &mut World, id: &str) -> Vec<Arc<str>> {
         let mut filter = QueryFilter::only_fixed().exclude_sensors();
         if let Some(own) = own { filter = filter.exclude_rigid_body(*own) }
         let hit = physics.query_pipeline_with_filter(filter).cast_ray(&Ray::new(Vector::from(t.at) + Vector::Z * 0.25, -Vector::Z), 0.8, true)?;
-        (physics.colliders[hit.0].user_data == u128::from(e.to_bits())).then(|| id.clone())
+        (physics.colliders[hit.0].user_data as u64 == e.to_bits()).then(|| id.clone())
     }).collect()
 }
 
 fn keep(world: &mut World) {
     let Some(who) = world.query::<(&Player, &Place)>().iter(world).next().map(|(p, at)| (p.clone(), *at)) else { return };
+    let ride = crate::race::keep(world);
     let minds = world.query_filtered::<(&Thing, &Mind, &Place), Without<Flies>>().iter(world).map(|(t, m, p)| (t.id.clone(), m.clone(), *p)).collect();
     let before = world.resource::<Past>().moments.back().filter(|m| m.pack.level == world.resource::<Playing>().0.level).map(|m| m.lies.clone());
     let bodies = &world.resource::<Physics>().0.bodies;
@@ -208,7 +210,7 @@ fn keep(world: &mut World) {
     let touching = world.resource::<Touching>();
     let moment = Moment {
         at: world.resource::<Past>().now, pack, steps, who, tick: world.resource::<Clock>().tick, state: *world.resource::<State>(), score: world.resource::<Score>().0.clone(), hearts: world.resource::<Hearts>().0,
-        leaving: world.resource::<Leaving>().clone(), later: world.resource::<Later>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies,
+        leaving: world.resource::<Leaving>().clone(), later: world.resource::<Later>().clone(), changed: world.resource::<Known>().changed.clone(), done: touching.done.clone(), held: touching.held().cloned().collect(), elsewhere: world.resource::<Elsewhere>().0.clone(), minds, lies, ride,
     };
     let mut past = world.resource_mut::<Past>();
     past.moments.push_back(moment);
@@ -282,6 +284,7 @@ fn as_then(world: &mut World, m: &Moment) {
     for t in pack.stands().filter(|t| changed.get(t.id.as_str()).is_some_and(|c| c.lit)) { if let Some(k) = pack.kind(&t.kind) { *lit.entry(k).or_default() += 1 } }
     let set = |world: &mut World| { let mut known = world.resource_mut::<Known>(); (known.changed, known.lit) = (changed.clone(), lit.clone()) };
     world.insert_resource(Clock { tick: m.tick });
+    crate::doors::be(world, &m.ride.doors);
     let (who, place) = m.who.clone();
     player::take_over(world, &who, place);
     if missing { set(world); things::stand_anew(world) } else {
@@ -320,6 +323,7 @@ fn as_then(world: &mut World, m: &Moment) {
             if b.is_dynamic() { b.set_linvel(along, true); b.set_angvel(round, true) }
         }
     }
+    crate::race::again(world, &m.ride);
     let Rules(steps) = world.resource::<Rules>().clone();
     let score = steps.counts.iter().map(|c| m.steps.counts.iter().position(|o| o == c).and_then(|i| m.score.get(i)).copied().unwrap_or(0)).collect();
     let done = if pack.rules == m.pack.rules { m.done.clone() } else { Touching::again(m.done.clone(), std::iter::empty()).carried(&m.pack.rules, &pack.rules).done };

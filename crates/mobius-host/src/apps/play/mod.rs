@@ -111,7 +111,11 @@ impl Play<'_> {
             self.tell(path, "assistant");
             json!({ "path": format!("play/{path}"), "files": format!("play/{} files/", path.trim_end_matches(".json")), "said": games::check(&self.game(path)?) })
         } else if tool == CHECK {
-            games::check(&self.game(&path)?)
+            let game = self.game(&path)?;
+            let mut said = games::check(&game);
+            // Where to read and change it, so that it need not be looked for.
+            said["files"] = json!({ "folder": format!("play/{} files/", path.trim_end_matches(".json")), "kinds": play_world::Files::list(&game, "kinds") });
+            said
         } else {
             games::try_out(&self.game(&path)?, args.get("level").and_then(Value::as_str))?
         };

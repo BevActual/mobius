@@ -4,7 +4,9 @@
  * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Past, Shaped, Texts, V3 } from './play-format';
+import type { Past, Shaped, Texts, V3, View } from './play-format';
+import type { Paved, RoadAt } from './play-drive';
+import type { Painted } from './play-flat';
 import type { Ran } from './play-rules';
 
 /** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
@@ -12,8 +14,8 @@ export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) 
 
 /** A key pressed in the game that is Mobius's. */
 interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
-type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
-export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
+type Said = { view?: View; wide?: number; high?: number; dots?: string; here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; you?: true; moved?: { id: string; at: V3 }; sees?: { kind: string; to: number }; round?: { id: string; to: V3[] }; shaped?: Shaped; road?: RoadAt | null; paved?: Paved; painted?: Painted; layer?: number | null; scattered?: { what: 'trees' | 'rocks'; at: V3[] }; level?: string; saved?: string; past?: Past; looks?: { at: number; level: string } | null; spots?: [number, number, number][]; won?: boolean; ran?: Ran; wrong?: string; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; /** In a flat game: the one you play was pressed. */ you: () => void; moved: (id: string, at: V3) => void; /** How far all of a kind see, and the round one of them walks, as dragged on the ground. */ sees: (kind: string, to: number) => void; round: (id: string, to: V3[]) => void; /** What the brush did to the ground, and where it was asked to put things. */ shaped: (what: Shaped) => void; scattered: (what: 'trees' | 'rocks', at: V3[]) => void; /** The road whose points are shown, and what was drawn or bent of one. */ road: (at: RoadAt | null) => void; paved: (what: Paved) => void; /** Squares of a flat game's ground that were painted, and the layer that was pressed, or null for the game's own sheet. */ painted: (what: Painted) => void; layer: (n: number | null) => void; /** Another level of it is shown. */ level: (id: string) => void; /** How far one has come, to go on from another day; null once it is won. */ saved: (how: string | null) => void }
 export interface PlayGame {
   frame: ReactNode;
   /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
@@ -29,6 +31,8 @@ export interface PlayGame {
   ran: ReadonlyMap<number, Ran>;
   /** What a script of it ran into, with its file and line. */
   wrong: string | null;
+  /** Small pictures of it as it begins, from each view, once `views` was asked. */
+  views: Readonly<Partial<Record<View, string>>>;
   ask: (what: Record<string, unknown>) => void;
   /** Gives the keyboard to the game. */
   focus: () => void;
@@ -39,11 +43,20 @@ export interface PlayGame {
 }
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+/** Dots as the game draws them (red, green, blue and how solid, a byte each) as a picture a page can show. */
+function pictureOf(dots: string, wide: number, high: number): string | null {
+  const canvas = Object.assign(document.createElement('canvas'), { width: wide, height: high }), on = canvas.getContext('2d');
+  if (!on) return null;
+  const all = on.createImageData(wide, high);
+  all.data.set(bytesOf(dots).subarray(0, all.data.length));
+  on.putImageData(all, 0, 0);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
 const words = new TextEncoder();
 
 /** Shows the game `texts` and `data` (models and sounds in base64), and carries every change of them into it while it runs. */
 interface Files { texts: Texts; data: Readonly<Record<string, string>> }
-export function usePlayGame({ name, texts, data, building, brush, resting, covered, hears }: { /** What the pointer does to the ground while building; otherwise it chooses and moves things. */ brush: string | null; name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
+export function usePlayGame({ name, texts, data, building, brush, paint, depths, resting, covered, hears }: { /** The ground a flat game is being painted with, and whether its layers are looked at from aside, with the chosen one. */ paint: string | null; depths: { layer: number | null } | null; /** What the pointer does to the ground while building; otherwise it chooses and moves things. */ brush: string | null; name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; /** How much of its top lies under the bar. */ covered: number; hears: Hears }): PlayGame {
   const frame = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<PlayGame['state']>('waiting');
   const [why, setWhy] = useState<string | null>(null);
@@ -52,6 +65,7 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
   const [past, setPast] = useState<Past | null>(null), [at, setAt] = useState<number | null>(null), [spots, setSpots] = useState<readonly (readonly [number, number, number])[]>([]);
   const [ran, setRan] = useState<ReadonlyMap<number, Ran>>(new Map());
   const [wrong, setWrong] = useState<string | null>(null);
+  const [views, setViews] = useState<PlayGame['views']>({});
   const [run, setRun] = useState(0);
   /** The page is loaded and has the game: changes go to it from here on. */
   const [has, setHas] = useState(false);
@@ -83,10 +97,15 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
       if (said.changed) { taken.current = going.current.shift() ?? taken.current; setRefused(null); }
       if (said.refused) { going.current.shift(); setRefused(said.refused); }
       if (said.chosen !== undefined) h.chosen(said.chosen);
+      if (said.you) h.you();
       if (said.moved) h.moved(said.moved.id, said.moved.at);
       if (said.sees) h.sees(said.sees.kind, said.sees.to);
       if (said.round) h.round(said.round.id, said.round.to);
       if (said.shaped) h.shaped(said.shaped);
+      if (said.road !== undefined) h.road(said.road);
+      if (said.paved) h.paved(said.paved);
+      if (said.painted) h.painted(said.painted);
+      if (said.layer !== undefined) h.layer(said.layer);
       if (said.scattered) h.scattered(said.scattered.what, said.scattered.at);
       if (said.level) h.level(said.level);
       if (said.saved) h.saved(said.saved);
@@ -96,6 +115,7 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
       if (said.spots) setSpots(said.spots);
       if (said.won !== undefined) setWon(said.won);
       if (said.ran) { const r = said.ran; setRan((was) => new Map(was).set(r.rule, r)); }
+      if (said.view && said.dots && said.wide && said.high) { const v = said.view, got = pictureOf(said.dots, said.wide, said.high); if (got) setViews((was) => ({ ...was, [v]: got })); }
       if (said.wrong) setWrong(said.wrong);
       if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
       if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }
@@ -128,6 +148,9 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
   useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
   const brushed = useRef(false);
   useEffect(() => { if (has && (brush || brushed.current)) { brushed.current = true; ask({ do: 'brush', with: brush }); } }, [has, brush, ask]);
+  const painted = useRef(false), aside = useRef(false), layer = depths?.layer ?? null, looks = depths !== null;
+  useEffect(() => { if (has && (paint || painted.current)) { painted.current = true; ask({ do: 'paint', with: paint }); } }, [has, paint, ask]);
+  useEffect(() => { if (has && (looks || aside.current)) { aside.current = true; ask({ do: 'depths', on: looks, layer }); } }, [has, looks, layer, ask]);
   useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
   useEffect(() => { if (has) ask({ do: 'below', top: covered }); }, [has, covered, ask]);
 
@@ -143,7 +166,7 @@ export function usePlayGame({ name, texts, data, building, brush, resting, cover
   const back = useMemo(() => (past && at !== null ? { past, at, spots } : null), [past, at, spots]);
   return useMemo(() => ({
     frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,
-    state, why, refused, won, back, ran, wrong, ask, focus, restart, picture,
-  }), [run, name, state, why, refused, won, back, ran, wrong, ask, focus, restart, picture]);
+    state, why, refused, won, back, ran, wrong, views, ask, focus, restart, picture,
+  }), [run, name, state, why, refused, won, back, ran, wrong, views, ask, focus, restart, picture]);
 }
 

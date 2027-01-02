@@ -1,0 +1,23 @@
+{
+ "version": 1,
+ "name": "Acorn Wood",
+ "play": "fox",
+ "start": [
+  3,
+  0,
+  1
+ ],
+ "flat": {},
+ "hearts": 3,
+ "moves": {
+  "speed": 6.4,
+  "jump": 2.3,
+  "jumps": 2
+ },
+ "sky": {
+  "top": "#3b3a78",
+  "middle": "#a85f8e",
+  "horizon": "#f49a6c",
+  "below": "#4c3a74"
+ }
+}

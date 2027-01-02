@@ -189,7 +189,7 @@ async function runOnce(app, o, data, task, conversation) {
   await sleep(1500);
   const before = (await app.call('agent', 'history', [conversation])).length;
   const sentAt = Date.now();
-  const sendOptions = { runEverything: true, ...(o['only-needed-tools'] ? { tools: task.apps } : {}) };
+  const sendOptions = { runEverything: true, ...(o['only-needed-tools'] ? { tools: task.apps } : {}), ...(task.play ? { app: 'play' } : {}) };
   const sent = await app.call('agent', 'send', [conversation, task.say, [], sendOptions]);
   if (!sent?.ok) return { ok: false, why: `not sent: ${sent?.error ?? 'no reply'}`, ms: 0 };
   const asks = [];

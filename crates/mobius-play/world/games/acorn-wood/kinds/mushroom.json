@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "name": "Mushroom",
+ "look": {
+  "drawn": {
+   "wide": 1.1,
+   "high": 1,
+   "moves": {
+    "stand": {
+     "picture": "pictures/mushroom.png"
+    }
+   }
+  }
+ },
+ "body": {
+  "near": 0.45
+ }
+}

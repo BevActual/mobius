@@ -38,6 +38,12 @@ const flow = (e) => String(e?.message ?? e).includes('control flow');
 addEventListener('error', (e) => { if (!flow(e.error ?? e.message)) stop(String(e.message), 'The game stopped.'); });
 addEventListener('unhandledrejection', (e) => { if (!flow(e.reason)) stop(String(e.reason), 'The game stopped.'); });
 
+// Some browsers never give a page the mouse (the one inside Mobius is one): then the game looks round with the mouse as it
+// is, and turns on by itself at the edges (src/camera.rs). One that only says not now is asked again at the next press.
+const hold = Element.prototype.requestPointerLock;
+const refused = (e) => { if (!hold || e?.name === 'UnknownError' || e?.name === 'NotSupportedError') globalThis.playFree = true; };
+Element.prototype.requestPointerLock = function request(...how) { try { hold.apply(this, how)?.catch?.(refused); } catch (e) { refused(e); } };
+
 const unpacked = (body) => new Response(body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'content-type': 'application/wasm' } });
 const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -84,10 +90,13 @@ if (own) {
   });
   // Keys that are Mobius's, not the game's, go to Mobius.
   addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && globalThis.playHolds && !document.pointerLockElement) return;
     const mobius = e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Delete|Backspace|F\d+)$/.test(e.key);
     if (!mobius) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // The mouse that a game holds is given back first.
+    if (e.key === 'Escape' && document.pointerLockElement) { document.exitPointerLock(); return; }
     const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = e;
     tell({ key: { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } });
   }, true);

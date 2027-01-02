@@ -1,7 +1,8 @@
 /** The panels beside a game: what is in it, what a chosen thing is set to, what one that moves by itself does, and what happens when. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { AllSettings, Button, ChoiceMenu, IconButton, Menu, Segmented, Select, Slider, Switch, TextField, ValueRow, type MenuEntry } from '../../ui';
-import { AFTER, ALONE, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, partsOf, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
+import { canDrive } from './play-drive';
+import { AFTER, ALONE, EYES_WIDE, VIEWS, viewOf, type View, GROUND, LIGHTS, MEETS, MIND, THEN, canBePlayed, cap, comesAfter, partsOf, doWords, howMany, lightOf, listed, meets, nameOf, ofKind, ruleIsAbout, ruleWords, several, speedWords, throwable, whenWords, SOUNDS, soundName, type Do, type Game, type GameFile, type Mind, type Rule, type Thing, type V3, type When } from './play-format';
 
 const GONE = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const YOU = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5" r="2.200" /><path d="M10 7.500v5M6.500 9.500h7M10 12.500 7.500 17M10 12.500l2.500 4.500" /></svg>;
@@ -14,13 +15,13 @@ export function colourOf(g: Game, kind: string): string | null {
 }
 
 /** What is in the game: who you play, what the rules are about, and the rest of the world. */
-export function InThisGame({ game: g, chosen, onChoose, onGame }: { game: Game; chosen: string | null; onChoose: (kind: string) => void; onGame: () => void }) {
+export function InThisGame({ game: g, look, chosen, onChoose, onGame }: { game: Game; /** A small picture to know a kind by, where it is drawn. */ look: (kind: string) => ReactNode; chosen: string | null; onChoose: (kind: string) => void; onGame: () => void }) {
   const { you, who, find, world } = listed(g);
   const row = (kind: string, icon?: ReactNode) => {
     const n = howMany(g, kind), name = nameOf(g, kind), colour = colourOf(g, kind);
     return (
       <li key={kind}><button type="button" className="play-row" aria-pressed={chosen === kind} onClick={() => (kind === you ? onGame() : onChoose(kind))}>
-        {icon ?? <span className="play-dot" style={colour ? { background: colour } : undefined} />}<span className="play-row-name">{n > 1 ? several(name) : name}</span>{n > 1 && <span className="play-row-count">{n}</span>}
+        {icon ?? (look(kind) || <span className="play-dot" style={colour ? { background: colour } : undefined} />)}<span className="play-row-name">{n > 1 ? several(name) : name}</span>{n > 1 && <span className="play-row-count">{n}</span>}
       </button></li>
     );
   };
@@ -36,27 +37,41 @@ export function InThisGame({ game: g, chosen, onChoose, onGame }: { game: Game; 
 }
 
 /** Sends what a slider is let go at: a drag is one change. */
-function Amount({ label, value, min, max, step, format, onSet, scale }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log' }) {
+export function Amount({ label, value, min, max, step, format, onSet, scale }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log' }) {
   const [moving, setMoving] = useState<number | null>(null);
   return <Slider label={label} value={moving ?? value} min={min} max={max} step={step} format={format} {...(scale ? { scale } : {})} onChange={setMoving} onCommit={(v) => { setMoving(null); if (v !== value) onSet(v); }} />;
 }
-const rounded = (v: number, to = 100) => Math.round(v * to) / to;
+export const rounded = (v: number, to = 100) => Math.round(v * to) / to;
 const meters = (v: number) => `${rounded(v)} m`;
 
+/** Where the game is seen from, chosen from small pictures of the game itself. */
+function Views({ value, pictures, onPick }: { value: View; pictures: Readonly<Partial<Record<View, string>>>; onPick: (v: View) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="play-views"><legend>View</legend>
+      {VIEWS.map((v) => <label key={v.id}><input type="radio" name={name} checked={value === v.id} onChange={() => onPick(v.id)} /><span className="play-seen">{pictures[v.id] && <img src={pictures[v.id]} alt="" draggable={false} />}</span>{v.name}</label>)}
+    </fieldset>
+  );
+}
+
 /** How the game is played and lit, while nothing is chosen. */
-export function GamePanel({ game: g, onChange }: { game: Game; onChange: (change: (f: GameFile) => void) => void }) {
-  const f = g.file, light = lightOf(f.sky), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k));
+export function GamePanel({ game: g, car, onPlayAs, views, onViews, onChange }: { game: Game; /** How the one you play goes, when it is on wheels. */ car: ReactNode; /** Another is who you play; without one, a car that comes with Play. */ onPlayAs: (kind: string | null) => void; /** Small pictures of it, from each view. */ views: Readonly<Partial<Record<View, string>>>; /** Asks for them, if they are not of what it looks like now. */ onViews: () => void; onChange: (change: (f: GameFile) => void) => void }) {
+  // Once nothing has changed for a moment.
+  useEffect(() => { const t = window.setTimeout(onViews, 500); return () => window.clearTimeout(t); }, [onViews]);
+  const f = g.file, light = lightOf(f.sky), view = viewOf(f), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k) || canDrive(g, k)), drives = !!g.kinds.get(f.play)?.drive, cars = bodies.some((k) => canDrive(g, k));
   return (
     <div className="play-inspector" aria-label="This game">
-      {bodies.length > 1 ? <Select label="Who you play" value={f.play} choices={bodies.map((k) => ({ value: k, label: nameOf(g, k) }))} onChange={(v) => onChange((n) => { n.play = v; })} />
-        : <h3 className="play-who">{nameOf(g, f.play)}<span className="muted">Who you play</span></h3>}
-      <Amount label="Speed" value={f.moves?.speed ?? 4.2} min={1} max={12} step={0.1} format={(v) => `${rounded(v, 10)} m/s`} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, speed: rounded(v, 10) }; })} />
-      <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} />
-      <Amount label="Camera" value={f.camera?.back ?? 7.5} min={2} max={25} step={0.5} format={(v) => `${rounded(v)} m back`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />
+      <Select label="Who you play" value={f.play} choices={[...bodies.map((k) => ({ value: k, label: nameOf(g, k) })), ...(cars ? [] : [{ value: '+', label: 'A car' }])]} onChange={(v) => onPlayAs(v === '+' ? null : v)} />
+      {drives && car}
+      <Views value={view.id} pictures={views} onPick={(id) => onChange((n) => { if (id === 'behind') delete n.camera; else n.camera = { view: id }; })} />
+      {view.id === 'eyes' ? <Amount label="How wide you see" value={f.camera?.wide ?? EYES_WIDE} min={40} max={100} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, wide: Math.round(v) }; })} />
+        : <Amount label="Camera" value={f.camera?.back ?? view.back} min={view.from} max={view.to} step={0.5} format={(v) => `${rounded(v)} m ${view.words}`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />}
+      {!drives && <><Amount label="Speed" value={f.moves?.speed ?? 4.2} min={1} max={12} step={0.1} format={(v) => `${rounded(v, 10)} m/s`} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, speed: rounded(v, 10) }; })} />
+      <Amount label="Jump" value={f.moves?.jump ?? 1.2} min={0.2} max={5} step={0.1} format={meters} onSet={(v) => onChange((n) => { n.moves = { ...n.moves, jump: rounded(v, 10) }; })} /></>}
       <div className="play-group">
         <h3>Light</h3>
         <Segmented label="Light" value={light ?? ''} choices={LIGHTS.map((l) => ({ value: l.id, label: l.name }))} onChange={(id) => onChange((n) => { n.sky = structuredClone(LIGHTS.find((l) => l.id === id)!.sky); })} />
-        <Amount label="View" value={f.sky?.clear ?? 600} min={30} max={2000} step={10} scale="log" format={(v) => `${Math.round(v)} m`} onSet={(v) => onChange((n) => { n.sky = { ...n.sky, clear: Math.round(v / 10) * 10 }; })} />
+        <Amount label="How far you see" value={f.sky?.clear ?? 600} min={30} max={2000} step={10} scale="log" format={(v) => `${Math.round(v)} m`} onSet={(v) => onChange((n) => { n.sky = { ...n.sky, clear: Math.round(v / 10) * 10 }; })} />
       </div>
       {g.sounds.length > 0 && <Select label="Music" value={f.music ?? ''} choices={[{ value: '', label: 'None' }, ...g.sounds.map((s) => ({ value: s, label: cap(s) }))]} onChange={(v) => onChange((n) => { if (v) n.music = v; else delete n.music; })} />}
       <p className="muted">Press a thing in the game to choose it, and drag it to where it should stand. Drag beside it to look round.</p>
@@ -67,10 +82,10 @@ export function GamePanel({ game: g, onChange }: { game: Game; onChange: (change
 const STEP = { back: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5.500 7.500 10l4.500 4.500" /></svg>, on: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.500 12.500 10 8 14.500" /></svg> };
 
 /** A word of a sentence that is pressed to make it another. */
-function Pick<T extends string>({ label, value, words, choices, onPick }: { label: string; value: T; /** What stands there when it is none of the choices. */ words?: string; choices: Readonly<Record<T, string>> | readonly (readonly [T, string])[]; onPick: (v: T) => void }) {
+export function Pick<T extends string>({ label, value, words, shown, choices, onPick }: { label: string; value: T; /** The word as it stands in the sentence, when its choice says more. */ shown?: string; /** What stands there when it is none of the choices. */ words?: string; choices: Readonly<Record<T, string>> | readonly (readonly [T, string])[]; onPick: (v: T) => void }) {
   const all = (Array.isArray(choices) ? choices : Object.entries(choices)) as readonly (readonly [T, string])[];
   return <ChoiceMenu label={label} side="bottom" value={value} onChange={onPick} choices={all.map(([v, l]) => ({ value: v, label: cap(l) }))}
-    trigger={<button type="button" className="play-pick" aria-label={`${label}: ${all.find(([v]) => v === value)?.[1] ?? words ?? ''}`}>{all.find(([v]) => v === value)?.[1] ?? words}</button>} />;
+    trigger={<button type="button" className="play-pick" aria-label={`${label}: ${all.find(([v]) => v === value)?.[1] ?? words ?? ''}`}>{shown ?? all.find(([v]) => v === value)?.[1] ?? words}</button>} />;
 }
 const WHAT_THEN = MEETS.map((m) => [m.id, m.words] as const);
 
@@ -113,8 +128,8 @@ function Which({ game: g, thing: t, onGo }: { game: Game; thing: Thing; onGo: (i
 }
 
 /** One thing of the game: where it stands, how large it is, and whether it goes there and back. */
-export function ThingPanel({ game: g, thing: t, surfaces, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What its kind is made of. */ surfaces?: ReactNode; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
-  const turn = t.turn ?? [0, 0, 0];
+export function ThingPanel({ game: g, thing: t, surfaces, car, mind, onMind, onSet, onMore, onDelete, onGo }: { game: Game; thing: Thing; /** What its kind is made of, or how it is drawn. */ surfaces?: ReactNode; /** Who is at its wheel and how it goes, when it has wheels. */ car?: ReactNode; /** What it does by itself, over the rest. */ mind?: boolean; onMind: (on: boolean) => void; onSet: (to: Partial<Omit<Thing, 'id' | 'kind'>>) => void; onMore: () => void; onDelete: () => void; onGo: (id: string) => void }) {
+  const turn = t.turn ?? [0, 0, 0], flat = g.file.flat !== undefined;
   const [draft, setDraft] = useState<Partial<Thing> | null>(null);
   useEffect(() => setDraft(null), [t]);
   const now = { ...t, ...draft }, travels = now.travels;
@@ -125,12 +140,12 @@ export function ThingPanel({ game: g, thing: t, surfaces, mind, onMind, onSet, o
   const rows = (
     <>
       <Amount label="Size" value={t.size ?? 1} min={0.2} max={5} step={0.05} scale="log" format={(v) => `${Math.round(v * 100)}%`} onSet={(v) => onSet({ size: rounded(v) === 1 ? undefined : rounded(v) } as Partial<Thing>)} />
-      <Amount label="Turned" value={((turn[2] % 360) + 540) % 360 - 180} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onSet({ turn: [turn[0], turn[1], Math.round(v)] })} />
-      <div className="play-group"><h3>Where it stands</h3>{spot(0, 'Across')}{spot(1, 'Along')}{spot(2, 'Height')}</div>
+      {!flat && <Amount label="Turned" value={((turn[2] % 360) + 540) % 360 - 180} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onSet({ turn: [turn[0], turn[1], Math.round(v)] })} />}
+      <div className="play-group"><h3>Where it stands</h3>{spot(0, 'Across')}{!flat && spot(1, 'Along')}{spot(2, 'Height')}</div>
       <div className="play-group">
-        {!travels && !GROUND.test(t.kind) && <Switch label="Moves by itself" checked={!!mind} onChange={onMind} />}
-        {!mind && <Switch label="Goes there and back" checked={!!t.travels} onChange={(on) => onSet({ travels: on ? { by: [0, 4, 0], seconds: 8 } : undefined } as Partial<Thing>)} />}
-        {travels && <>{way(0, 'Across')}{way(1, 'Along')}{way(2, 'Up')}<ValueRow label="There and back takes" value={travels.seconds} min={0.5} max={600} step={0.5} unit="s" onChange={(v, live) => to({ travels: { ...travels, seconds: v } }, live)} /></>}
+        {!travels && !car && !GROUND.test(t.kind) && <Switch label="Moves by itself" checked={!!mind} onChange={onMind} />}
+        {!mind && !(car && g.kinds.get(t.kind)?.drive) && <Switch label="Goes there and back" checked={!!t.travels} onChange={(on) => onSet({ travels: on ? { by: flat ? [4, 0, 0] : [0, 4, 0], seconds: 8 } : undefined } as Partial<Thing>)} />}
+        {travels && <>{way(0, 'Across')}{!flat && way(1, 'Along')}{way(2, 'Up')}<ValueRow label="There and back takes" value={travels.seconds} min={0.5} max={600} step={0.5} unit="s" onChange={(v, live) => to({ travels: { ...travels, seconds: v } }, live)} /></>}
       </div>
       {surfaces}
     </>
@@ -140,6 +155,7 @@ export function ThingPanel({ game: g, thing: t, surfaces, mind, onMind, onSet, o
   return (
     <div className="play-inspector" aria-label={`This ${nameOf(g, t.kind).toLowerCase()}`}>
       <Which game={g} thing={t} onGo={onGo} />
+      {car}
       {rows}
       <div className="play-buttons"><Button onClick={onMore}>One more</Button><Button danger onClick={onDelete}>Delete</Button></div>
     </div>
@@ -204,6 +220,7 @@ export function RulesPanel({ game: g, kind, onRules, onAll, onHear, onOpen }: { 
     ...(kind ? [kind] : others).filter((k) => g.kinds.get(k)?.mind).flatMap((k): When[] => [{ lands_on: k }, { sees: k }]),
     ...(kind ? [kind] : others).filter((k) => g.kinds.get(k)?.look?.light).map((k): When => ({ all_lit: k })),
     ...counts.map((what): When => ({ counted: { what, reaches: 10 } })),
+    ...(!kind && g.things.some((t) => t.ground?.some((s) => s.race)) ? [{ finishes: 1 }, { finishes: 3 }] : []),
     ...(kind ? [] : [{ every: 1 }]),
     ...(kind || g.rules.some((r) => 'falls_below' in r.when) ? [] : [{ falls_below: -10 }]),
   ].filter((w) => !g.rules.some((r) => JSON.stringify(r.when) === JSON.stringify(w)));
