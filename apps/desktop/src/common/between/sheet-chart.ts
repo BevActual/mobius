@@ -3,7 +3,7 @@ import { chartSays } from '../library/chart-says';
 import { chartData, parseRange } from '../library/sheet-cells';
 import { cellShown, groupsThousands, type NumberFormat } from '../library/sheet-shown';
 import { chartDrawing } from '../pages/chart-svg';
-import { fileNamed, pictureFile, type Parcel } from './handing';
+import { fileNamed, pictureFile, type HandChart, type Parcel } from './handing';
 import { figureText, printOf, type FigureFrom } from './notebook-figure';
 
 /**
@@ -12,7 +12,7 @@ import { figureText, printOf, type FigureFrom } from './notebook-figure';
  * `copyChart`; a document that asks for one itself finds them with `chartsOf`.
  */
 type Sheet = Pick<SheetData, 'workbook' | 'sheet' | 'cells' | 'values' | 'view'> & { charts?: SheetChart[] | undefined };
-interface Drawn { name: string; print: string; svg: ReturnType<typeof chartDrawing> }
+interface Drawn { name: string; print: string; svg: ReturnType<typeof chartDrawing>; numbers: HandChart }
 
 /** A chart as its card in Sheets has it, and the print of what it shows; null when its range has no numbers. */
 function drawnOf(sheet: Sheet, chart: SheetChart): Drawn | null {
@@ -25,7 +25,8 @@ function drawnOf(sheet: Sheet, chart: SheetChart): Drawn | null {
   if (!data || !words || !plain) return null;
   const g = parseRange(chart.range)!;
   const print = printOf(JSON.stringify([chart.kind, words.about, data, plain.says, plain.bars?.map((b) => [b.name, b.text]), data.series.map((_, i) => formats[g.c0 + 1 + i] ?? '')]));
-  return { name: words.about, print, svg: chartDrawing(words, data.categories, data.series, chart.kind) };
+  const numbers: HandChart = { type: chart.kind === 'line' || chart.kind === 'area' ? 'line' : 'column', title: words.says ?? words.about, labels: data.categories, series: data.series };
+  return { name: words.about, print, svg: chartDrawing(words, data.categories, data.series, chart.kind), numbers };
 }
 
 /* A chart has no id, and its place and range move along as rows are put in, so all that tells it apart is kept. */
@@ -56,11 +57,12 @@ export function chartParcel(sheet: Sheet, chart: SheetChart): Parcel | null {
   const drawn = drawnOf(sheet, chart);
   return drawn && parcelOf(sheet, chart, drawn);
 }
-function parcelOf(sheet: Sheet, chart: SheetChart, { name, print, svg }: Drawn): Parcel {
+function parcelOf(sheet: Sheet, chart: SheetChart, { name, print, svg, numbers }: Drawn): Parcel {
   const path = `sheets/${sheet.workbook}/${sheet.sheet}.csv`;
   return {
     from: { title: name, path, figure: figureText({ path, cell: idOf(chart), n: 0, print }) },
     picture: async () => pictureFile(`data:image/png;base64,${await pngOf(svg)}`, name),
+    chart: numbers,
   };
 }
 

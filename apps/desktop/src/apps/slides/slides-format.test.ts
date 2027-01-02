@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, cellsChart, chartCells, titleAtTop, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -250,4 +250,18 @@ it('a deck with more in it than Slides lets a person type is written back whole'
   expect(parseDeck(writeDeck([{ ...slide!, title: 'Two' }]))[0]!.boxes).toEqual(boxes);
   const chart = slide!.boxes[2]!.chart!;
   expect(tableChart(chartTable(chart), 'line', chart)).toEqual(chart);
+});
+
+it('a chart\'s cells become its numbers, without the rows and columns left empty', () => {
+  const chart = cellsChart([['', 'Before', '', 'After', ''], ['Code', '25', '', '8', ''], ['', '', '', '', ''], ['Tasks', '14', '', '', '']], 'column')!;
+  expect(chart).toEqual({ type: 'column', labels: ['Code', 'Tasks'], series: [{ name: 'Before', values: [25, 14] }, { name: 'After', values: [8, null] }] });
+  expect(cellsChart(chartCells(chart), 'column', chart)).toEqual(chart);
+  expect(cellsChart([['', 'Before'], ['', '']], 'column')).toBeNull();
+});
+
+it('the places for words make way for a chart before anything is typed in them', () => {
+  const [slide] = parseDeck('<!-- box: {"kind":"chart","x":20,"y":28,"w":60,"h":62,"chart":{"labels":["a"],"series":[{"name":"s","values":[1]}]}} -->');
+  expect(titleAtTop(slide!)).toBe(true);
+  expect(titleAtTop({ ...slide!, text: 'A line' })).toBe(false);
+  expect(titleAtTop(blankSlide())).toBe(false);
 });
