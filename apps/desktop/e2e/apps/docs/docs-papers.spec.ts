@@ -205,3 +205,12 @@ test('a citation shows where the paper’s own PDF comes closest to the sentence
   await cited.getByRole('button', { name: 'Open paper' }).click();
   await expect(shell.locator('.pdfViewer .page[data-page-number="2"]')).toBeInViewport({ ratio: 0.5, timeout: 15_000 });
 });
+
+test('a link in a document: a press places the caret, and with Ctrl its page comes forward in the Browser', async () => {
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}/paper`;
+  const { shell, page } = await start(`# Cells\n\nThey age well. [1](${at}#:~:text=Lithium)\n`);
+  await page.getByRole('link', { name: '1', exact: true }).click();
+  await expect(shell.locator('.app[data-app="docs"]')).toBeVisible();
+  await page.getByRole('link', { name: '1', exact: true }).click({ modifiers: ['Control'] });
+  await expect(shell.locator('.app[data-app="browser"]')).toBeVisible();
+});

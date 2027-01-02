@@ -770,8 +770,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         // Docs and Word; a plain click only places the caret, so the text stays easy to edit.
         if (/^https?:\/\//i.test(href) && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          // In its open tab or a new one (never twice), without leaving the document.
-          openWebLink(href, true);
+          // In its open tab or a new one (never twice), which comes forward: it is the only way to follow a link here.
+          openWebLink(href);
           return true;
         }
         // A link to a heading of this document (a table of contents' entry) goes there.
