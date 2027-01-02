@@ -47,7 +47,7 @@ impl Coloured {
             let right = forth * if flat.z >= flat.x.max(flat.y) { Vec3::X * way.z.signum() } else if flat.x > flat.y { Vec3::Y * way.x.signum() } else { -Vec3::X * way.y.signum() };
             let n = self.at.len() as u32;
             for (i, p) in side.iter().zip(at) {
-                let p2 = back * (p - v3(o.at)) / across;
+                let p2 = (back * (p - v3(o.at)) + v3(o.lies)) / across;
                 self.on.push(if flat.z >= flat.x.max(flat.y) { [p2.x * way.z.signum(), -p2.y] } else if flat.x > flat.y { [p2.y * way.x.signum(), -p2.z] } else { [-p2.x * way.y.signum(), -p2.z] });
                 self.at.push(gl(p).to_array());
                 self.out.push(gl(t.out[*i as usize]).to_array());

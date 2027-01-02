@@ -81,7 +81,11 @@ fn own(kind: &Kind) -> Color {
     let large = |o: &&play_world::files::Object| (o.scale[0] * o.scale[1] * o.scale[2]).abs();
     kind.look.objects.iter().max_by(|a, b| large(a).total_cmp(&large(b))).map_or(Color::WHITE, |o| colour(&o.material.colour))
 }
-fn top(kind: &Kind) -> f64 { kind.look.objects.iter().map(|o| o.at[2] + o.scale[2].abs()).fold(0.0, f64::max) }
+fn top(kind: &Kind) -> f64 { 
+    let high = |o: &play_world::files::Object| o.scale[2].abs() * o.mesh.as_ref().map_or(1.0, |m| m.positions.iter().skip(2).step_by(3).copied().fold(0.0, f64::max));
+    // What is solid is simpler, and is as high.
+    kind.body.solid.as_ref().unwrap_or(&kind.look.objects).iter().map(|o| o.at[2] + high(o)).fold(0.0, f64::max)
+}
 
 /// How many dots of an effect there are at once, when it happens once.
 fn many(effect: Effect, much: f32) -> f32 { match effect { Effect::Nothing => 0.0, Effect::Sparks => 8.0 + 44.0 * much, Effect::Burst => 8.0 + 24.0 * much, Effect::Smoke => 4.0 + 16.0 * much, Effect::Dust => 5.0 + 14.0 * much, Effect::Splash => 8.0 + 34.0 * much, Effect::Fire => 12.0 + 36.0 * much } }
