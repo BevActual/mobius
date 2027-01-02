@@ -98,6 +98,8 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     try { view.current = new SceneRenderer(el); } catch { setGlFailed(true); return undefined; }
     return () => { view.current?.dispose(); view.current = null; };
   }, [path]);
+  // A face looked at closely has lights of its own, in every look; through a camera of the scene, only the scene's own are seen.
+  const seen = useMemo(() => (facing && !camObject && shown ? { ...shown, objects: [...shown.objects, ...faceLights(viewCam)] } : shown), [facing, camObject, shown, viewCam]);
   const draw = useCallback(() => {
     const v = view.current;
     if (!v || !shown) return;
@@ -110,8 +112,8 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     v.overlay = overlay;
     v.looking = camObject?.id ?? standing;
     v.pictures = pictureOf;
-    v.draw(facing ? { ...shown, objects: [...shown.objects, ...faceLights(viewCam)] } : shown, geometry, viewCam, viewFov);
-  }, [facing, shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, standing, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
+    v.draw(seen!, geometry, viewCam, viewFov);
+  }, [facing, shown, seen, chosen, look, rendered, viewCam, viewFov, geometry, camObject, standing, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useDraw(draw);
@@ -127,7 +129,7 @@ export function useShownScene(had: WithSceneFile, later: Later) {
   }, [path]);
   return {
     standing,
-    camObject, viewCam, camFrame, camera, viewFov, trying3d, shown, baseEditable, editObj, topo, world, pickedSet,
+    camObject, viewCam, camFrame, camera, viewFov, trying3d, shown, seen, baseEditable, editObj, topo, world, pickedSet,
     drawNow,
   };
 }

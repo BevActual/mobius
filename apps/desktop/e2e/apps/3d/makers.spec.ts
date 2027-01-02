@@ -50,6 +50,11 @@ const shot = async (name: string) => {
   await shell().waitForTimeout(400);
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
+/** How light a small square of the window is, 0 to 255. */
+const lightAt = async (x: number, y: number): Promise<number> => {
+  const png = (await shell().screenshot({ clip: { x: x - 10, y: y - 10, width: 20, height: 20 } })).toString('base64');
+  return shell().evaluate(async (data) => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d')!; g.drawImage(i, 0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return (d[0]! + d[1]! + d[2]!) / 3; }, png);
+};
 async function start(): Promise<void> {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
@@ -137,11 +142,7 @@ test('the person maker: the skin’s color follows its slider', async () => {
   await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
   const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
   await maker.getByRole('radio', { name: 'Skin and eyes' }).click();
-  // How light a cheek is, as it is seen.
-  const cheek = async () => {
-    const box = (await stage.boundingBox())!, png = (await shell().screenshot({ clip: { x: box.x + box.width / 2 - 75, y: box.y + box.height * 0.52, width: 20, height: 20 } })).toString('base64');
-    return shell().evaluate(async (data) => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d')!; x.drawImage(i, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return (d[0]! + d[1]! + d[2]!) / 3; }, png);
-  };
+  const cheek = async () => { const box = (await stage.boundingBox())!; return lightAt(box.x + box.width / 2 - 65, box.y + box.height * 0.52 + 10); };
   await maker.getByRole('slider', { name: 'Color', exact: true }).focus();
   await shell().keyboard.press('Home');
   await expect.poll(cheek, { timeout: 20_000 }).toBeGreaterThan(120);
@@ -231,6 +232,23 @@ test('the person maker’s expressions: a look to begin with, one brow raised, a
   expect((express()!.open ?? 0) + (express()!.lowerLip ?? 0) + (express()!['lowerLip:l'] ?? 0)).toBeGreaterThan(0.41);
   await inspector().getByRole('radio', { name: 'Face' }).click();
   await expect(inspector().getByText('Your own')).toBeVisible();
+});
+
+test('a face looked at closely is lit in the Rendered look too, with the scene’s only light behind it', async () => {
+  const dark = structuredClone(STARTER); dark.world.strength = 0; dark.objects.find((o) => o.kind === 'light')!.at = [0, 4, 3];
+  fs.writeFileSync(file(), JSON.stringify(dark));
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  await shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: 'Look', exact: true }).click();
+  await tool('Rendered').click();
+  await shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: 'Animate', exact: true }).click();
+  await inspector().getByRole('radio', { name: 'Talk', exact: true }).click();
+  await inspector().getByRole('button', { name: 'See the face' }).click();
+  await expect(shell().locator('.scene-stage[data-rendered]')).toBeVisible({ timeout: 90_000 });
+  const box = (await view().getByRole('application', { name: '3D view' }).boundingBox())!;
+  await expect.poll(() => lightAt(box.x + box.width / 2, box.y + box.height / 2), { timeout: 30_000 }).toBeGreaterThan(60);
+  await shot('66-face-rendered.png');
 });
 
 test('a person who talks: words typed for them, an expression later on, both moved on the timeline', async () => {
