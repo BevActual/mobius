@@ -10,6 +10,7 @@ import { groundPicture } from './scene-worlds';
 import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
 import type { Joint, Joints } from './scene-character';
 import type { Material, SceneObject, Vec3 } from './scene-format';
+import { MADE } from './scene-made';
 import { fromRust } from './scene-solids';
 
 export type Tone = 'light' | 'tan' | 'dark';
@@ -145,7 +146,7 @@ function here(p: Person): boolean {
 
 /** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
 const fileOf = (name: string) => urls()[`../../assets/people/${name}.webp`];
-export const ourPicture = (ref: string): string | Promise<string> | null => (ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
+export const ourPicture = (ref: string, fine = false): string | Promise<string> | null => (MADE.test(ref) ? import('./scene-make').then((m) => m.madePicture(ref, fine ? m.FINE_ACROSS : m.ACROSS)) : ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {
@@ -416,7 +417,7 @@ export function writePerson(things: readonly SceneObject[]): Record<string, unkn
   const now: Person = { ...rest, ...(hair && style ? { hair: grown(p) ? hair : { style: hair.style, colour: colour(hair.style) ?? hair.colour } } : {}), wear: wear.filter((w) => by.has(w.what)).map((w) => { const c = colour(w.what); return { what: w.what, ...(c && c !== asMade(w.what) ? { colour: c } : {}) }; }) };
   for (const [part, o] of by) {
     const is = o.material, was = lookOfPart(now, part);
-    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, bumps: _bumps, shine: _shine, strands: _strands, ...own } = is; looks[part] = own; }
+    if (is && [...new Set([...Object.keys(is), ...Object.keys(was)])].some((k) => is[k as keyof Material] !== was[k as keyof Material])) { const { texture: _texture, cut: _cut, bumps: _bumps, shine: _shine, strands: _strands, ...own } = is; looks[part] = own.made ? { made: own.made } : own; }
   }
   const still = (v: Vec3, or: number) => v.every((x) => x === or), scale = tidy(body.scale), turn = tidy(body.turn);
   return { person: now, at: tidy(body.at), ...(still(turn, 0) ? {} : { turn }), ...(still(scale, 1) ? {} : { scale }), ...(body.hidden ? { hidden: true } : {}), ...(Object.keys(looks).length ? { looks } : {}) };

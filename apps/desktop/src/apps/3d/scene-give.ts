@@ -66,7 +66,7 @@ export async function sceneGlb(path: string, doc: SceneDoc, title: string, frame
   // The pictures materials show, read from the scene's files to go inside the file.
   const kept = new Map<string, PictureBytes>();
   for (const ref of new Set(goes.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) {
-    const ours = await ourPicture(ref), got = await (ours ? asPng(ours) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
+    const ours = await ourPicture(ref, true), got = await (ours ? (ours.startsWith('data:image/jpeg') ? Promise.resolve({ dataUrl: ours }) : asPng(ours)) : window.mobius.scene?.asset?.(path, ref))?.catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
     if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });

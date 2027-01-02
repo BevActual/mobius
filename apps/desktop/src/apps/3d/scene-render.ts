@@ -9,11 +9,16 @@ import { mistOf } from './scene-places';
 import { fallsNumbers, lightAround, lightOnFalls } from './scene-weather';
 import { clearOf, focusOf, partsOf, skyPicture, sunOf, traceFinish, traceLights, traceScene, type Shapes, type Traced } from './scene-trace';
 import type { TraceAnswer, TraceAsk } from './scene-trace.worker';
+import { laid } from './scene-lay';
 import { SceneTracer } from './scene-trace-gl';
 import { cameraFrame, geometryKey, throughCamera } from './scene-view';
 
 /** An object's shape for the Rendered look: round things rounder than the plain looks need them. */
-export const renderShape = (o: SceneObject): Geometry | null => (activeModifiers(o).length ? shapeOf(o) : fineGeometryOf(o));
+export const renderShape = (o: SceneObject): Geometry | null => { if (activeModifiers(o).length) return shapeOf(o); const g = fineGeometryOf(o); return g && o.material?.made ? laid(g, o, o.material.made.metres) : g; };
+/** A picture's own number: one that came later for the same address is another. */
+const numbers = new WeakMap<object, number>();
+let counted = 0;
+const numberOf = (image: object | null): number => { if (!image) return 0; let n = numbers.get(image); if (!n) numbers.set(image, (n = counted += 1)); return n; };
 
 const solid = (o: SceneObject) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera';
 /** What the shapes depend on: while this is the same, only colors, finishes and what glows can differ. */
@@ -104,7 +109,7 @@ export class SceneRender {
     }
     T.falls = w.falls ? { numbers: fallsNumbers(w, 0), light: lightOnFalls(w) } : null;
     if (!this.traced) return false;
-    const images = this.traced.pictures.map(pictures), holes = this.traced.pictures.map((ref) => doc.objects.some((o) => o.material?.cut && o.material.texture === ref)), have = this.traced.pictures.map((ref, i) => `${ref}${images[i] ? 1 : 0}${holes[i] ? 1 : 0}`).join('\n');
+    const images = this.traced.pictures.map(pictures), holes = this.traced.pictures.map((ref) => doc.objects.some((o) => o.material?.cut && o.material.texture === ref)), have = this.traced.pictures.map((ref, i) => `${ref} ${numberOf(images[i] ?? null)} ${holes[i] ? 1 : 0}`).join('\n');
     if (have !== k.pictures) { T.setPictures(images as (CanvasImageSource | null)[], holes); this.keys.pictures = have; }
     return !this.waiting;
   }

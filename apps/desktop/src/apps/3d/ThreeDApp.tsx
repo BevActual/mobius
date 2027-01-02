@@ -9,8 +9,11 @@ import { PanelLayout, ToolbarUndoFrom, PointMenu, PanelTab, type MenuEntry, type
 import { MoveArrows, SceneCapsule, SceneFoot, toolsPanel } from './SceneTools';
 import { type SceneBar, ThreeDBar } from './ThreeDBar';
 import { SceneRendered } from './SceneRendered';
+import { MaterialMaker } from './MaterialMaker';
+import type { Recipe } from './scene-made';
+import { keepMade } from './scene-make';
 import { sizeWords } from './scene-materials';
-import { MODIFIER_NAMES, hitObject, type SceneObject, type Line, groupsOf, type Vec3, scenePrompt } from './scene-format';
+import { MODIFIER_NAMES, hitObject, type SceneObject, type Line, groupsOf, type Vec3, scenePrompt, madeMaterial } from './scene-format';
 import { solidProblem } from './scene-solids';
 import { filmSeconds } from './scene-film';
 import { VideoDialog } from '../../common/media/VideoDialog';
@@ -88,7 +91,7 @@ export function ThreeDView(props: SceneProps) {
 export { modalChange, applyModal } from './editor/modal';
 
 function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: SceneProps & { /** Every scene there is, on the wall. */ onAll: () => void }) {
-  const [, sizedAgain] = useState(0);
+  const [, sizedAgain] = useState(0), [making, setMaking] = useState<{ start: Recipe | null } | null>(null);
   const later = {} as Later;
   const before1 = { scene, listPanels, onAsk, onAll, onServices };
   const w1 = { ...before1, ...useSceneState(before1) };
@@ -237,6 +240,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       <VideoDialog open={toVideo !== null} onOpenChange={(open) => { if (!open) setToVideo(null); }} what="scene’s animation" {...(toVideo === 'take' ? { action: 'Add', description: 'The finished shot is added to the end of the project’s cut, to move where you like.' } : {})} seconds={filmSeconds(anim)}
         onSend={(project) => { setToVideo(null); void (toVideo === 'take' ? sendTake(project) : makeFilm(project)); }} />
+      {making && <MaterialMaker start={making.start} own={active && shaped(active) && !active.person ? asBuilt(active) : null} here={[...new Map(doc.objects.flatMap((o) => (o.material?.made ? [[JSON.stringify(o.material.made), o.material.made] as const] : []))).values()].slice(0, 8)}
+        onUse={(r) => { edit(chosen, (o) => { if (o.material) o.material = madeMaterial(r); }); setMaking(null); if (look === 'solid') setLook('lit'); }} onClose={() => setMaking(null)}
+        onSave={path ? (r) => keepMade(path, r) : undefined}
+        onSay={onAsk ? (words, now) => { setMaking(null); onAsk(withSteps(words, scenePrompt(`Give what is chosen a material made by rule ("made" in the guide): ${words}${now ? `. It starts from this one: ${JSON.stringify(now)}` : ''}`, doc, sel))); } : undefined} />}
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && active && !editing ? (words) => onAsk(withSteps(words, scenePrompt(words, doc, sel))) : undefined}>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
@@ -257,7 +264,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               {...(onAsk ? { onAsk: (words: string) => onAsk(withSteps(words, placePrompt(words, saved!))) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
           : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
               onFace={(face) => faceOf(active.group!, !face)} onLeave={() => setFacing(false)} onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
-          : active ? <ObjectInspector key={active.id} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
+          : active ? <ObjectInspector key={active.id} onMaker={active.material ? () => setMaking({ start: active.material?.made ?? null }) : undefined} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
               falls={shaped(active) && part === 'animate' ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}

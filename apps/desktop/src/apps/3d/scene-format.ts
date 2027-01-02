@@ -12,6 +12,7 @@ import { readPlaces, type Place } from './scene-places';
 import { readWeather, setHour, type Falls } from './scene-weather';
 import { partsOfWorld, readWorlds, writeWorld, type PlacePart, type World } from './scene-worlds';
 import { readSurface, type Surface } from './scene-surface';
+import { madePictures, readRecipe, type Recipe } from './scene-made';
 import { letterShapes, lineShapes } from './scene-letter-shapes';
 import { readHair, type Hair } from './scene-hair';
 import { readAnimation, readFall, readHang, readKeys, type Animation, type Fall, type Hang, type Key, type Run } from './scene-anim';
@@ -50,6 +51,8 @@ export interface Material {
   /** A picture of its bumps (a normal map as OpenGL and glTF have it, green up) and one of its shine (glTF's: green how rough, blue how much metal, each times the number above), laid as `texture` is. */
   bumps?: string;
   shine?: string;
+  /** Made by rule (scene-made.ts): its three pictures come from this, and go with it. */
+  made?: Recipe;
   /** What it is made of is strands that run down its picture's place, as hair does: light runs along them. */
   strands?: true;
 }
@@ -271,8 +274,14 @@ export function freshName(objects: readonly { name: string }[], base: string): s
   for (let n = 1; ; n++) { const name = `${stem}.${String(n).padStart(3, '0')}`; if (!taken.has(name)) return name; }
 }
 
+/** A material made by rule, with the pictures its recipe comes to. */
+export const madeMaterial = (made: Recipe, also: Partial<Material> = {}): Material => ({ colour: '#ffffff', metal: 1, rough: 1, ...also, made, ...madePictures(made) });
+/** As the file has it: a recipe's pictures are not kept. */
+const writeMaterial = (m: Material): unknown => (m.made ? { made: m.made, ...(m.emit ? { emit: m.emit } : {}), ...(m.coat ? { coat: m.coat } : {}) } : m);
 function readMaterial(v: unknown): Material {
   const m = (v ?? {}) as Record<string, unknown>, surface = readSurface(m.surface);
+  const recipe = readRecipe(m.made);
+  if (recipe) return madeMaterial(recipe, { ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}) });
   return { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(num(m.glass, 0) > 0 ? { glass: num(m.glass, 0, 0, 1) } : {}), ...(num(m.coat, 0) > 0 ? { coat: num(m.coat, 0, 0, 1) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}), ...(m.cut === true ? { cut: true as const } : {}),
     ...(surface ? { surface } : {}), ...(num(m.soft, 0) > 0 ? { soft: num(m.soft, 0, 0, 1) } : {}), ...(num(m.relief, 0) > 0 ? { relief: num(m.relief, 0, 0, 1) } : {}), ...(goodRef(m.bumps) ? { bumps: m.bumps } : {}), ...(goodRef(m.shine) ? { shine: m.shine } : {}), ...(m.strands === true ? { strands: true as const } : {}) };
 }
@@ -352,7 +361,7 @@ function peopleOf(v: unknown, objects: readonly SceneObject[], seen: Set<string>
     if (!who) return [];
     names.add(name);
     const stands: Stands = { at: vec(c!.at, [0, 0, 0]), turn: vec(c!.turn, [0, 0, 0]), scale: vec(c!.scale, [1, 1, 1]), ...(c!.hidden === true ? { hidden: true } : {}) }, looks = (c!.looks ?? {}) as Record<string, unknown>;
-    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), ...madeWith(o.material!) } } : o));
+    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...madeWith(o.material!), ...readMaterial(looks[o.person!.part]) } } : o));
   });
 }
 /** What of a person's part no one changes: its pictures, and what it is. */
@@ -401,7 +410,7 @@ export function writeScene(doc: SceneDoc): string {
     : { ...m, with: m.with.map((p) => ({ ...p, at: p.at.map(round) as Vec3, turn: p.turn.map(round) as Vec3, scale: p.scale.map(round) as Vec3, ...(p.modifiers ? { modifiers: p.modifiers.map(modifier) } : {}), ...(p.mesh ? { mesh: mesh(p.mesh) } : {}) })) });
   const obj = (o: SceneObject) => {
     const out: Record<string, unknown> = { id: o.id, name: o.name, kind: o.kind, at: o.at.map(round), turn: o.turn.map(round), scale: o.scale.map(round) };
-    if (o.material) out.material = o.material;
+    if (o.material) out.material = writeMaterial(o.material);
     if (o.smooth) out.smooth = true;
     if (o.light) out.light = o.light;
     if (o.camera) out.camera = o.camera;
