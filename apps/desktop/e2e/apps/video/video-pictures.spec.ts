@@ -54,7 +54,7 @@ async function clipsHere(files: Record<string, Buffer>): Promise<void> {
     window.fetch = (input, init) => {
       const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, name = decodeURIComponent(address.split('/').pop() ?? '');
       if (!address.startsWith('media:') || !all[name]) return real(input, init);
-      return Promise.resolve(new Response(Uint8Array.from(atob(all[name]!), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'video/webm' } }));
+      return Promise.resolve(new Response(Uint8Array.from(atob(all[name]!), (c) => c.charCodeAt(0)), { headers: { 'content-type': name.endsWith('.png') ? 'image/png' : 'video/webm' } }));
     };
   }, Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.toString('base64')])));
 }

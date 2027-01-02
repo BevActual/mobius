@@ -40,6 +40,8 @@ async function start(env: Record<string, string> = {}) {
   const quick = async (name: string) => {
     await shell().keyboard.press('Control+p');
     await shell().getByRole('combobox', { name: 'File to open' }).fill(name);
+    // The project just opened may still be reading its files.
+    await expect(shell().getByRole('option', { name: new RegExp(name.replace('.', '\\.')) }).first()).toBeVisible();
     await shell().keyboard.press('Enter');
   };
   await expect(shell().locator('.ui-panels[data-app="code"]').first()).toBeVisible();

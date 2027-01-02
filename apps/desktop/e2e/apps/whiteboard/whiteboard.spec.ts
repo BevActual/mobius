@@ -589,8 +589,9 @@ test('with the Desk on, the tools are at the foot, a note says who wrote it, and
   await foot().getByRole('radio', { name: 'purple' }).click();
   await expect(foot().getByRole('button', { name: 'Sticky note' })).toHaveAttribute('aria-pressed', 'true');
   await shot('board-desk-note.png');
-  const box = (await board().boundingBox())!;
-  await shell().mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.72);
+  // Under To do, where nothing is: a press on the drawing at the left would choose that instead.
+  const todo = (await board().getByLabel('Section: To do').boundingBox())!;
+  await shell().mouse.click(todo.x + todo.width / 2, todo.y + todo.height * 1.35);
   await shell().keyboard.type('Bring a second key');
   await shell().keyboard.press('Escape');
   await expect(board().getByLabel('Sticky: Bring a second key, by you')).toContainText('You');

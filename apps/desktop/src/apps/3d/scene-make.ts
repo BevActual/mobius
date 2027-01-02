@@ -1,5 +1,5 @@
 /** Makes a material's pictures from its recipe on the graphics card (scene-make-gl.ts), one at a time, and keeps the last ones. */
-import { addressOf } from './picture-address';
+import { addressOf } from '../../common/media/picture-address';
 import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
 import { isNotesFailure } from '@mobius/shared';
 import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';

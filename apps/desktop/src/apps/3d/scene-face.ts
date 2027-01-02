@@ -5,7 +5,7 @@
  * body's head under it is drawn into its shape, so that hair and hats made for the body fit it. What its skin looks like
  * is worked out here, for any color of skin, from where on a face each place is.
  */
-import { addressOf } from './picture-address';
+import { addressOf } from '../../common/media/picture-address';
 import type { PersonFile } from './scene-people';
 import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
 import { gazeOf, movesFor, type Look } from './scene-express';

@@ -1,12 +1,14 @@
 import { isNotesFailure } from '@mobius/shared';
 import { madeFile, type Making } from '../../common/between/handing';
-import { mediaUrl, parseCut, type Cut } from '../../common/media/cut-format';
+import { isPictureFile, mediaUrl, parseCut, type Cut } from '../../common/media/cut-format';
+import { pictureAddress } from '../../common/media/picture-address';
 import { recorderSupports, recordFilm, renderCut } from '../../common/media/video-export';
 import { titleFonts } from '../../common/media/video-title';
 
 /** Where a clip plays from. Linux plays it from memory, as Video does (useVideo). */
 export async function playFrom(project: string, clip: string): Promise<string> {
   const direct = mediaUrl(project, clip, window.mobius.platform);
+  if (isPictureFile(clip)) return pictureAddress(direct).catch(() => direct);
   if (window.mobius.platform !== 'linux') return direct;
   return fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
 }

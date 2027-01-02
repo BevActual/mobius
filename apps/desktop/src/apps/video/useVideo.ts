@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { isNotesFailure, type PaintInfo, type VideoProject } from '@mobius/shared';
 import { onPaint, paintClip, paintOf, renamedIn } from '../../common/media/paint-link';
-import { mediaUrl, parseCut, writeCut, type Cut } from '../../common/media/cut-format';
+import { isPictureFile, mediaUrl, parseCut, writeCut, type Cut } from '../../common/media/cut-format';
+import { pictureAddress } from '../../common/media/picture-address';
 import { mergeFile } from '../../common/pages/text-merge';
 import { setOpenFilm } from './film-maker';
 
@@ -31,14 +32,15 @@ export function useVideo(active = true) {
   const changes = useRef(0);
   const url = useCallback((clip: string) => (project ? mediaUrl(project, clip, window.mobius.platform) : ''), [project]);
   // Linux's player does not read the media address itself, so there the clip is read through it once and played
-  // from memory. Elsewhere the player reads it directly, in parts.
+  // from memory. Elsewhere the player reads it directly, in parts. A picture is read whole everywhere (picture-address.ts).
   const blobs = useRef(new Map<string, Promise<string>>());
   const playable = useCallback((clip: string): Promise<string> => {
     const direct = url(clip);
-    if (window.mobius.platform !== 'linux' || !direct) return Promise.resolve(direct);
+    const still = isPictureFile(clip);
+    if ((window.mobius.platform !== 'linux' && !still) || !direct) return Promise.resolve(direct);
     let got = blobs.current.get(direct);
     if (!got) {
-      got = fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
+      got = still ? pictureAddress(direct).catch(() => { blobs.current.delete(direct); return direct; }) : fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
       blobs.current.set(direct, got);
     }
     return got;
