@@ -184,6 +184,16 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
     "freckles": 0.4}`. Each `face` is any whole number and is always the same made-up face; two or three with their `share` are mixed. `skin` is 0
     (lightest) to 1 (darkest), every color between; set `tone` to go with it (`light` under 0.3, `tan` under 0.62, then `dark`). `strands` hair looks
     best on it: short hair is `long` 0.02, `hang` 0.2, `flat` 0.7. Keep a person's `real` as it is when asked for something else.
+    Its skin, each 0 to 1 with 0.5 as most are: `red`, `pores`, `oil` (how it shines), `tired` (dark under the eyes), `moles`; and `stubble`, 0 to 1.
+    `makeup` on a real head: `{"lips": {"colour": "#9e2b33", "much": 0.7, "gloss": 0.3}, "lids": {...}, "line": {...}, "cheeks": {...}}`, and polish
+    `"nails": {"colour": "#a3182d", "much": 1}`. `marks` are what is on the skin, at a place by name, `size` across in metres, `turn` in degrees:
+    `"marks": [{"kind": "scar", "at": "left cheek", "size": 0.04, "turn": 40}, {"kind": "tattoo", "at": "right forearm", "what": "rose", "size": 0.1}]`.
+    Kinds: `mole`, `birthmark`, `bruise`, `scar` (`what`: `thin`, `raised`, `stitched`, `burn`) and `tattoo` (`what`: `rose`, `swallow`, `anchor`,
+    `compass`, `mandala`, `moon`, `sun`, `mountains`, `wave`, `feather`, `branch`, `heart`, `snake`, `arrow`, and round a limb `lines`, `band`, `knot`;
+    or `"words": "Always"`). Places on the face: `forehead`, `nose`, `chin`, and `left` or `right` with `cheek`, `cheekbone`, `temple`, `eyebrow`, `jaw`,
+    `side of the lip`. On the body: `chest`, `belly`, `upper back`, `lower back`, `back of the neck`, and `left` or `right` with `chest`, `shoulder`,
+    `shoulder blade`, `ribs`, `side of the neck`, `upper arm`, `inner arm`, `forearm`, `inner forearm`, `wrist`, `hand`, `thigh`, `outer thigh`, `shin`,
+    `calf`, `ankle`, `foot`. What clothes cover is not seen. Keep `at` as numbers and `lines` where they are: someone placed or drew those by hand.
   - `face` has features from -1 to 1: `noseWide`, `noseLong`, `noseOut`, `noseHump`, `bridgeWide`, `noseCurve`, `noseTip`, `noseTipWide`, `nostrils`,
     `noseHigh`, `mouthWide`, `lips`, `upperLip`, `lowerLip`, `cupidsBow`, `mouthCorners`, `mouthHigh`, `mouthOut`, `laughLines`, `chinLong`, `chinWide`,
     `chinOut`, `chinCleft`, `jaw`, `jawOut`, `jawDrop`, `cheeks`, `cheekBones`, `cheeksHigh`, `cheeksHollow`, `headWide`, `headLong`, `headDeep`,

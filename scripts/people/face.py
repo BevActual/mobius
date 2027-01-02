@@ -260,6 +260,23 @@ def faced(h, name):
     save(name, [(-gu / l)[here] * .5 + .5, (gv / l)[here] * .5 + .5, (1 / l)[here] * .5 + .5], 86)
 faced(young, 'face-bumps'); faced(aged, 'face-bumps-old')
 save('face-shine', [np.ones(len(P)), ramp(noise(P, 2.4, 3), .3, .7, .42, .58) - .11 * oil - .10 * to(lips), np.zeros(len(P))], 80, 1024)
+
+# ---- Where makeup goes: the lids, a line along the lashes, the cheeks. And where hair may grow, face and body, corner by corner. ----
+sock = group('eye_sockets') > .5; edge = np.unique(np.concatenate([EDGE[out[EDGE[:, 0]] & sock[EDGE[:, 1]], 0], EDGE[out[EDGE[:, 1]] & sock[EDGE[:, 0]], 1]])); line, lids_ = np.zeros(N), np.zeros(N)
+for s in (-1, 1):
+    e = edge[tx[edge] * s > 0]; o = np.argsort(ax[e]); e = e[o]; mid = np.interp(ax, [ax[e].min(), ax[e].max()], [ty[e[0]], ty[e[-1]]]); d_ = cKDTree(mm[e]).query(mm)[0]; here_ = (tx * s > 0) & out & (tz > 40); high = ss(-1.5, 1.5, ty - mid)
+    line = np.maximum(line, here_ * np.clip(1.25 - d_ / 1.9, 0, 1) * (.35 + .65 * high)); lids_ = np.maximum(lids_, here_ * high * ss(17, 2, d_) * ss(4, -3, ty - brow(None) + 4))
+save('face-paint', [to(lids_), to(line), to(np.clip(both([47, 268, 90], [17, 11, 34]) + .8 * both([60, 280, 70], [14, 11, 34]), 0, 1))], 84, 1024)
+side = np.clip(both([69, 268, 30], [14, 26, 15]), 0, 1); f = Write(); lip_gap = np.clip(1 - 1.6 * even(lips, 1), 0, 1)
+f.add('beard', np.round(np.clip(ss(.28, .62, beard + .9 * side) * (1 - .97 * both([13, 222, 118], [5, 6, 20])), 0, 1) * lip_gap * out * (1 - ears) * ss(188, 200, ty + .25 * np.clip(tz - 40, -60, 40)) * 255), 'u8')
+f.add('moustache', np.round(ss(.3, .6, np.clip(blob([0, 249, 125], [28, 7, 22]), 0, 1)) * lip_gap * out * 255), 'u8')
+b = REF; bx = np.abs(b[:, 0]); bone = [x['name'] for x in body.head['bones']]; B_, H_ = body('bone').reshape(-1, 4), body('hold').reshape(-1, 4).astype(float); H_ /= np.maximum(H_.sum(1, keepdims=True), 1e-9)
+on = lambda *names: (H_ * np.isin(B_, [bone.index(f'{n}_{s}') for n in names for s in 'lr'])).sum(1)
+bn = normals(b, MT)
+f.add('arms', np.round(np.clip(on('lowerarm') * (.45 + .55 * ss(-.5, .5, bn[:, 1] + bn[:, 2])) + .35 * on('upperarm') * ss(-.2, .6, bn[:, 1] + bn[:, 2]) + .25 * on('hand') * ss(.1, .7, bn[:, 2]), 0, 1) * 255), 'u8')
+f.add('legs', np.round(np.clip(on('calf') + .6 * on('thigh') * ss(.05, -.25, b[:, 2] - .08), 0, 1) * 255), 'u8')
+f.add('chest', np.round(np.clip(np.exp(-((bx - .07) / .055) ** 2 - ((b[:, 2] - .27) / .07) ** 2) + .8 * np.exp(-(bx / .03) ** 2) * ss(-.10, 0, b[:, 2]) * ss(.30, .2, b[:, 2]), 0, 1) * (bn[:, 1] < -.2) * 255), 'u8')
+f.write(OUT / 'grows.bin')
 Image.fromarray(np.array([[[205, 196, 180]] * 8 + [[176, 104, 96]] * 8 + [[178, 108, 100]] * 8] * 8, np.uint8)).save(OUT / 'face-mouth.webp', lossless=True)
 
 # ---- The eyes' pictures, 26 mm across, from the front: the iris in its colors, the white and its veins. ----

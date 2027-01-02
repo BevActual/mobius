@@ -5,7 +5,8 @@
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
 import { pulled, type Pull } from './scene-pull';
-import { MOST_FACES, bodyPicture, faceOn, facePictures, pictureMade, strandsOn, type Real } from './scene-face';
+import { MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, type Real } from './scene-face';
+import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
 import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
@@ -147,7 +148,18 @@ function here(p: Person): boolean {
 
 /** A picture of ours a material shows, a person's ('people:…') or a place's ground, by its address; null when it is not one. */
 const fileOf = (name: string) => urls()[`../../assets/people/${name}.webp`];
-export const ourPicture = (ref: string, fine = false): string | Promise<string> | null => (MADE.test(ref) ? import('./scene-make').then((m) => m.madePicture(ref, fine ? m.FINE_ACROSS : m.ACROSS)) : ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '') : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
+export const ourPicture = (ref: string, fine = false): string | Promise<string> | null => (MADE.test(ref) ? import('./scene-make').then((m) => m.madePicture(ref, fine ? m.FINE_ACROSS : m.ACROSS)) : ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '', plainSkin) : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
+
+/** The skin nobody in particular has: marks are laid on it, so that one picture does for any build. */
+let plain: { face: Surface; body: Surface } | undefined;
+async function plainSkin(on: 'face' | 'body'): Promise<Surface> {
+  if (!plain) {
+    await Promise.all([need('body'), need('face')]);
+    const b = files.get('body')!, f = files.get('face')!, at = middling(b), lay = (P: ArrayLike<number>, of: ArrayLike<number>, uvs: ArrayLike<number>, indices: ArrayLike<number>): Surface => { const first = new Map<number, number>(), positions = new Float32Array(of.length * 3); return { positions, indices, uvs, round: Array.from(of, (c, i) => { for (let k = 0; k < 3; k++) positions[i * 3 + k] = P[c * 3 + k]!; if (!first.has(c)) first.set(c, i); return first.get(c)!; }) }; };
+    plain = { body: lay(at, b.get('of'), b.get('uv'), b.get('tri')), face: lay(f.get('at'), f.get('face.of'), f.get('face.uv'), f.get('face.tri')) };
+  }
+  return plain[on];
+}
 
 /** The same as a PNG, for files other apps read. */
 export async function asPng(url: string): Promise<{ dataUrl: string }> {
@@ -356,7 +368,7 @@ export function partsOf(p: Person, name: string, stands: Stands, taken: Set<stri
 function lookOfPart(p: Person, part: string): Material {
   const kind = WORN[part]?.kind, look = (rough: number, colour = AS_MADE, texture = part, cut = false): Material => ({ colour, metal: 0, rough, texture: `people:${texture}`, ...(cut ? { cut: true as const } : {}) });
   if (p.real) {
-    if (part === 'body') return { ...look(0.5, AS_MADE, bodyPicture(p.real, skinOf(p)).slice(7)), soft: 0.35, relief: 0.3 };
+    if (part === 'body') return { ...look(0.5 - ((p.real.oil ?? 0.5) - 0.5) * 0.3), ...bodyPictures(p.real, skinOf(p)), soft: 0.35 };
     if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair?.colour), soft: 0.35 };
     if (part === 'eyes') return { ...look(0.35, AS_MADE, `face-eyes-${p.eyes}`), coat: 1, soft: 0.05 };
     if (part === 'mouth') return { ...look(0.3, AS_MADE, 'face-mouth'), soft: 0.1 };
@@ -393,11 +405,13 @@ export function readPerson(v: unknown): Person | null {
   };
 }
 function readReal(v: unknown): Real | null {
-  const r = v as { faces?: unknown; skin?: unknown; freckles?: unknown } | null | undefined, faces = (Array.isArray(r?.faces) ? r.faces : []).flatMap((x: unknown): Real['faces'] => {
+  const r = v as Record<string, unknown> | null | undefined, faces = (Array.isArray(r?.faces) ? r.faces : []).flatMap((x: unknown): Real['faces'] => {
     const face = typeof x === 'number' ? x : (x as { face?: unknown } | null)?.face;
     return typeof face === 'number' && Number.isInteger(face) && Math.abs(face) < 2 ** 31 ? [{ face, share: num((x as { share?: unknown }).share, 1, 0.01) }] : [];
   }).slice(0, MOST_FACES);
-  return faces.length ? { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}) } : null;
+  if (!faces.length) return null;
+  const own = (k: keyof typeof USUAL) => (num(r![k], USUAL[k]) !== USUAL[k] ? { [k]: num(r![k], USUAL[k]) } : {}), makeup = readMakeup(r!.makeup), nails = r!.nails as { colour?: unknown; much?: unknown } | null | undefined, marks = readMarks(r!.marks);
+  return { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}), ...own('red'), ...own('pores'), ...own('oil'), ...own('tired'), ...own('moles'), ...(typeof r!.stubble === 'number' ? { stubble: num(r!.stubble, 0) } : {}), ...(makeup ? { makeup } : {}), ...(hex(nails?.colour) ? { nails: { colour: hex(nails!.colour)!, much: num(nails!.much, 1) } } : {}), ...(marks ? { marks } : {}) };
 }
 /** One of each kind; an outfit in place of a top and a bottom, and never without either. */
 export function dressed(wear: Person['wear']): Person['wear'] {
