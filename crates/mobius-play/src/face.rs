@@ -246,8 +246,10 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known):
             let of = |i: usize| f.words.get(i).map_or(Made::default(), |c| says(*c));
             let (a, b, t) = (of(letter as usize), of(letter as usize + 1), letter.fract());
             // Not every one is said as loudly, and a word that matters lifts the brows.
-            let loud = aloud.map_or_else(|| 0.75 + 0.45 * any(f.own ^ (letter as u32 / 5)), |(loud, _)| 0.15 + 1.05 * loud);
+            let loud = aloud.map_or_else(|| 0.75 + 0.45 * any(f.own ^ (letter as u32 / 5)), |(loud, _)| 0.35 + 1.2 * loud);
             for (i, w) in want.iter_mut().enumerate() { *w = (a[i] * (1.0 - t) + b[i] * t) * loud }
+            // A voice that is loud comes from an open mouth, whatever the letter, unless that one needs the lips.
+            if let Some((loud, _)) = aloud { let open = loud * (1.0 - 1.6 * want[PRESS]).max(0.0); want[JAW] = want[JAW].max(0.5 * open); want[LOWER] = want[LOWER].max(0.3 * open); want[UPPER] = want[UPPER].max(0.16 * open) }
             want[BROW_UP] += 0.3 * (any(f.own ^ (letter as u32 / 17 + 99)) - 0.45).max(0.0);
         } else if letter >= f.words.len() as f32 + 1.0 { f.words.clear() }
         // A rule's word goes before what they are doing, and that before how they are.
@@ -271,7 +273,7 @@ fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), (playing, known):
         want[CHEEK] += f.happy * 0.4;
         // Awake, and more so with someone to look at.
         want[WIDE] += (looks.y * 0.8).max(0.0) + if bones.sees.is_some() { 0.3 } else { 0.12 };
-        let quick = 1.0 - (-dt * 26.0).exp();
+        let quick = 1.0 - (-dt * if aloud.is_some() { 38.0 } else { 26.0 }).exp();
         for (now, w) in f.now.iter_mut().zip(want) { *now += (w - *now) * quick }
         let mut now = f.now;
         now[BLINK] = shut.max(now[BLINK]);
