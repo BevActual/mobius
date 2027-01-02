@@ -428,7 +428,7 @@ function WhoIsIt({ field, people, onPick }: { field: string; people: readonly st
   return (
     <p className="mail-who" role="status">
       <span>{notAddressed(names)}</span>
-      {field.trim().endsWith(last) && people.slice(0, 3).map((v) => <button key={v} type="button" className="review-btn" onClick={() => onPick(v)}>{v.slice(v.lastIndexOf(',') + 1).trim()}</button>)}
+      {field.trim().endsWith(last) && people.slice(0, 3).map((v) => <button key={v} type="button" className="btn" onClick={() => onPick(v)}>{v.slice(v.lastIndexOf(',') + 1).trim()}</button>)}
     </p>
   );
 }
