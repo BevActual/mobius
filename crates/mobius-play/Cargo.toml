@@ -11,6 +11,8 @@ rust-version.workspace = true
 
 [workspace]
 members = [".", "world"]
+# As Bevy publishes it, with a few lines of our own (bevy_pbr/OURS.md).
+exclude = ["bevy_pbr"]
 
 [workspace.package]
 edition = "2024"
@@ -62,3 +64,6 @@ opt-level = 3
 [profile.web]
 inherits = "release"
 opt-level = "s"
+
+[patch.crates-io]
+bevy_pbr = { path = "bevy_pbr" }

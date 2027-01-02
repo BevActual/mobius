@@ -92,6 +92,8 @@ pub struct Game {
     #[serde(default)]
     pub camera: Camera,
     #[serde(default)]
+    pub lens: crate::lens::Lens,
+    #[serde(default)]
     pub sky: Sky,
     /// How wide one square of the world is, and how far round the player squares are kept, in metres.
     #[serde(default = "square")]
@@ -185,6 +187,8 @@ impl From<CameraSaid> for Camera {
 pub struct Sky {
     /// A photographed sky, by its name (skies.rs). Its sun can be moved, and the sky turns with it.
     pub real: Option<String>,
+    /// A sky made by rule (air.rs). Its sun's light and its colours follow from how high the sun stands.
+    pub made: Option<crate::air::Made>,
     pub top: String,
     pub middle: String,
     pub horizon: String,
@@ -194,24 +198,29 @@ pub struct Sky {
     pub sun: Sun,
     /// How far you see before the air hides things, in metres.
     pub clear: f64,
+    /// What is lit lights what is round it.
+    pub bounces: bool,
 }
 impl Default for Sky {
     fn default() -> Self {
-        Sky { real: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+        Sky { real: None, made: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0, bounces: true }
     }
 }
 /// A sky as it is written: what it does not say is as in its picture, or as usual.
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
-struct SkySaid { real: Option<String>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64> }
+struct SkySaid { real: Option<String>, made: Option<crate::air::Made>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64>, bounces: Option<bool> }
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 struct SunSaid { from: Option<f64>, height: Option<f64>, colour: Option<String>, strength: Option<f64> }
 impl From<SkySaid> for Sky {
     fn from(said: SkySaid) -> Self {
-        let usual = said.real.as_deref().and_then(crate::skies::sky).unwrap_or_default();
+        let usual = match &said.made {
+            Some(made) => { crate::air::sky(made, said.sun.from.unwrap_or(Sun::default().from), said.sun.height.unwrap_or(made.height())) }
+            None => said.real.as_deref().and_then(crate::skies::sky).unwrap_or_default(),
+        };
         let sun = Sun { from: said.sun.from.unwrap_or(usual.sun.from), height: said.sun.height.unwrap_or(usual.sun.height), colour: said.sun.colour.unwrap_or(usual.sun.colour), strength: said.sun.strength.unwrap_or(usual.sun.strength) };
-        Sky { real: said.real, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear) }
+        Sky { real: said.real, made: said.made, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear), bounces: said.bounces.unwrap_or(true) }
     }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -949,6 +958,7 @@ impl Pack {
         if !(0.1..=100.0).contains(&g.moves.speed) || !(0.0..=100.0).contains(&g.moves.jump) { return Err("game.json: speed is from 0.1 to 100 metres a second, and jump from 0 to 100 metres.".into()) }
         if !(1..=5).contains(&g.moves.jumps) { return Err("game.json: jumps is how many times one jumps before one stands again, from 1 to 5.".into()) }
         if g.flat.is_some_and(|f| !(0.1..=20.0).contains(&f.square)) { return Err("game.json: a square of a flat game's ground is from 0.1 to 20 metres wide.".into()) }
+        self.game.lens.check().map_err(|why| format!("game.json: {why}"))?;
         for (id, l) in self.levels.iter() { if let Some(sky) = &l.own.sky { crate::skies::check(sky).map_err(|why| format!("{}: {why}", if id == FIRST { "game.json".to_owned() } else { format!("levels/{id}/level.json") }))? } }
         for (name, &k) in &self.names {
             let look = &self.kinds[k].look;

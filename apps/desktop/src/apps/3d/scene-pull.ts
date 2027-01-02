@@ -5,7 +5,7 @@
  */
 export type Three = readonly [number, number, number];
 /** What one slider does where the person is held: how far its most, and its least, moves the spot, in metres, and how much of the person goes with it. */
-export interface Pull { key: string; on: 'build' | 'face'; plus: Three; minus: Three | null; whole: number }
+export interface Pull { key: string; on: 'build' | 'face' | 'express'; plus: Three; minus: Three | null; whole: number }
 
 const dot = (a: Three, b: Three) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Solves the three equations `m` x = `b` (m symmetric, never flat). */

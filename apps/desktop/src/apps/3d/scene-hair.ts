@@ -6,7 +6,7 @@
  */
 import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
-import { bodyFor } from './scene-people';
+import { bodyFor, coatsOf } from './scene-people';
 import { chance } from './scene-places';
 import { turnMatrix } from './scene-turn';
 
@@ -60,7 +60,8 @@ export function readHair(v: unknown): Hair | undefined {
 
 // ---- The strands, once for a shape. ----
 /** Places along a strand after its root, and rows of corners. */
-const STEPS = 5, ROWS = STEPS + 1;
+const STEPS = 8;
+export const ROWS = STEPS + 1;
 /** How many strands are worked out as they swing. */
 const GUIDES = 240;
 /** Each strand goes with this many guides, the nearer the more. */
@@ -69,6 +70,14 @@ const BESIDE = 3;
 const SPOTS = 2500;
 /** Shades of the color, so that it does not look like one lump. */
 const SHADES = [0.78, 1, 1.18];
+/** The picture of a lock of hair (scripts/people/hair.py): eight across, 0 to 4 full, 5 thin, 6 one fine hair, 7 a lash. */
+export const LOCKS = 'people:hair-lock';
+/** How much wider than one strand a lock is. */
+const LOCK_WIDE = 2.5;
+/** How long a long strand's first pieces are at most, in metres: short where it turns, or they cut through the head. */
+const BENDS = [0.014, 0.03, 0.045, 0.055];
+/** About how round a head is: a straight piece as long as that dips under it by so much. */
+const HEAD = 0.09;
 interface Skin { positions: ArrayLike<number>; indices: ArrayLike<number> }
 interface Coat {
   /** Which way was down for each guide, seen from its own triangle. */
@@ -82,6 +91,10 @@ interface Coat {
   shape: Float32Array;
   /** Which way the ribbon lies across, an angle in that frame. */
   turn: Float32Array;
+  /** On a person each ribbon shows a lock of fine hairs: which of the eight in the picture (`LOCKS`). */
+  lock: Uint8Array | null;
+  /** How much light reaches each strand: those that lie under others get less. */
+  lit: Float32Array;
   /** The guides each strand follows, how much each, and the strands that are guides. */
   near: Uint16Array; share: Float32Array; guides: Uint32Array;
   /** For each guide's places the triangle that is under it as it stands: it is kept outside of that. */
@@ -89,18 +102,18 @@ interface Coat {
 }
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const unit = (a: Vec3): Vec3 => { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const corner = (p: ArrayLike<number>, i: number): Vec3 => [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
 /** A triangle's own three ways, and twice its size. */
 function frame(m: Skin, t: number): { a: Vec3; e1: Vec3; e2: Vec3; x: Vec3; y: Vec3; z: Vec3; twice: number } {
   const a = corner(m.positions, m.indices[t * 3]!), b = corner(m.positions, m.indices[t * 3 + 1]!), c = corner(m.positions, m.indices[t * 3 + 2]!);
-  const e1: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = cross(e1, e2), twice = Math.hypot(...n), x = unit(e1), z = unit(n);
+  const e1: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = cross(e1, e2), twice = Math.sqrt(dot(n, n)), x = unit(e1), z = unit(n);
   return { a, e1, e2, x, y: cross(z, x), z, twice };
 }
 
 /** The strands of a shape standing as it does at the start, `down` being the way things fall. `masked` keeps them off, corner by corner. */
-export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>, combed?: (root: Vec3, n: Vec3) => Vec3): Coat {
+export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>, combed?: (root: Vec3, n: Vec3) => Vec3, locks = false): Coat {
   const T = Math.floor(m.indices.length / 3), sum = new Float64Array(T + 1), rnd = chance(7919 + T);
   for (let t = 0; t < T; t++) {
     const f = frame(m, t), kept = masked ? 1 - (masked[m.indices[t * 3]!]! + masked[m.indices[t * 3 + 1]!]! + masked[m.indices[t * 3 + 2]!]!) / 3 : 1;
@@ -121,28 +134,37 @@ export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>,
   const some = (n: number) => Uint32Array.from({ length: Math.min(count, n) }, (_, i) => Math.floor(((i + 0.5) * count) / Math.min(count, n)));
   const tufts = some(Math.max(1, Math.round(count / 28))), guides = some(GUIDES), tuftOf = nearest(roots, count, tufts, 1).ones, beside = nearest(roots, count, guides, BESIDE), near = Uint16Array.from(beside.ones), skin = spotsOn(m, rnd), share = new Float32Array(count * BESIDE);
   for (let i = 0; i < count; i++) { let all_ = 0; for (let b = 0; b < BESIDE; b++) all_ += share[i * BESIDE + b] = 1 / (beside.far[i * BESIDE + b]! + 1e-7); for (let b = 0; b < BESIDE; b++) share[i * BESIDE + b]! /= all_; }
-  const places = new Float32Array(count * STEPS * 3), turn = new Float32Array(count);
+  const places = new Float32Array(count * STEPS * 3), turn = new Float32Array(count), lock = locks ? new Uint8Array(count) : null, lit = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    const n = corner(ways, i), root = corner(roots, i), long = h.long * (1 - h.vary * 0.7 * rnd()), lean = h.vary * 0.55 + 0.04, to = combed?.(root, n) ?? h.comb ?? down, over_ = dot(to, n), lies = unit([to[0] - n[0] * over_, to[1] - n[1] * over_, to[2] - n[2] * over_]), stand = 1 - h.flat * 0.9, lift = long * (0.02 + 0.05 * rnd());
+    // Where hair begins to grow it is thin and short; here and there one stands off the others.
+    const T_ = on[i]! * 3, thin = lock && masked ? masked[m.indices[T_]!]! * (1 - u[i]! - v[i]!) + masked[m.indices[T_ + 1]!]! * u[i]! + masked[m.indices[T_ + 2]!]! * v[i]! : 0, stray = !!lock && h.long > 0.02 && rnd() < 0.05, fine = h.thick >= 0.0006;
+    if (lock) lock[i] = stray ? 6 : fine && thin < 0.45 ? Math.floor(rnd() * 5) : 5;
+    const high_ = rnd(); lit[i] = lock ? (stray ? 1 : 0.5 + 0.5 * high_) : 1;
+    const n = corner(ways, i), root = corner(roots, i), less = rnd(), long = h.long * (1 - h.vary * 0.7 * (lock ? less * less : less)) * (1 - 0.55 * thin), lean = (h.vary * 0.55 + 0.04) * (stray ? 2.2 : 1), to = combed?.(root, n) ?? h.comb ?? down, over_ = dot(to, n), lies = unit([to[0] - n[0] * over_, to[1] - n[1] * over_, to[2] - n[2] * over_]), stand = 1 - h.flat * 0.9, lift = lock ? Math.min(long * 0.22, 0.013) * (0.4 + high_) * (stray ? 1.8 : 1) : long * (0.02 + 0.05 * rnd());
     const wild = unit([0, 1, 2].map((k) => n[k]! * stand + lies[k]! * h.flat * 1.2 + (rnd() * 2 - 1) * lean) as Vec3);
-    turn[i] = rnd() * Math.PI * 2;
+    turn[i] = lock ? (rnd() - 0.5) * 1.7 : rnd() * Math.PI * 2;
     const side = unit(cross(wild, Math.abs(wild[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), over = cross(wild, side), phase = rnd() * 6.283, round = 1.5 + h.curl * 2.5 + rnd(), wide = h.curl * 0.16 * long;
     // Long hair bends most near its roots, over what it grows on.
-    const near_ = Math.min(long / STEPS, 0.055), piece = (s: number) => (s <= 3 ? near_ : (long - near_ * 3) / (STEPS - 3));
-    let p = root, gone = 0;
+    const firsts = BENDS.map((b) => Math.min(long / STEPS, b)), rest = (long - firsts.reduce((a, b) => a + b, 0)) / (STEPS - BENDS.length), piece = (s: number) => firsts[s - 1] ?? rest;
+    let p = root, gone = 0, went = wild;
     for (let s = 1; s <= STEPS; s++) {
       const far = piece(s); gone += far;
       const t = gone / long, pull = h.hang * 0.4 + h.hang ** 2 * 7 * Math.max(t, gone / 0.25) ** 2;
-      let d = unit([wild[0] + down[0] * pull, wild[1] + down[1] * pull, wild[2] + down[2] * pull]);
+      // On a head a lock goes on the way it went, round the head and then down, and not back to the way its root points.
+      const by_ = lock && h.long > 0.07 ? (s > 1 ? h.hang * 1.6 * (far / Math.min(0.05, long / 6)) * Math.min(1, gone / 0.06) : 0) : pull;
+      let d = unit([went[0] + down[0] * by_, went[1] + down[1] * by_, went[2] + down[2] * by_]);
       // Along the shape, not into it.
       const into = dot(d, n), up = 0.12 * (1 - t) * stand; if (s === 1 && into < up) { const by = up - into; d = unit([d[0] + n[0] * by, d[1] + n[1] * by, d[2] + n[2] * by]); }
       const from = p; p = [0, 1, 2].map((k) => p[k]! + d[k]! * far) as Vec3;
       // Laid over the shape where it would go into it, as far on as it is long.
-      const spot = skin.near(p); if (spot >= 0) { const high = skin.high(spot, p), least = lift * (0.4 + t); if (high < least) { const z = skin.way(spot); p = [0, 1, 2].map((k) => p[k]! + z[k]! * (least - high)) as Vec3; const e = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3); p = [0, 1, 2].map((k) => from[k]! + e[k]! * far) as Vec3; } }
+      const spot = skin.near(p); if (spot >= 0) { const high = skin.high(spot, p), least = lift * (0.4 + t) + (lock && s > 1 ? (far * far) / (8 * HEAD) : 0); if (high < least) { const z = skin.way(spot); p = [0, 1, 2].map((k) => p[k]! + z[k]! * (least - high)) as Vec3; const e = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3); p = [0, 1, 2].map((k) => from[k]! + e[k]! * far) as Vec3; } }
+      if (lock && h.long > 0.07) went = unit([0, 1, 2].map((k) => p[k]! - from[k]!) as Vec3);
       const c = Math.cos(phase + t * round * 6.283) * wide * Math.min(1, t * 2), w = Math.sin(phase + t * round * 6.283) * wide * Math.min(1, t * 2);
       for (let k = 0; k < 3; k++) places[(i * STEPS + s - 1) * 3 + k] = p[k]! + side[k]! * c + over[k]! * w;
     }
   }
+  // A lock has no corners in it.
+  if (lock && h.curl < 0.5) for (let i = 0; i < count; i++) for (let pass = 0; pass < 2; pass++) { let a0 = roots[i * 3]!, a1 = roots[i * 3 + 1]!, a2 = roots[i * 3 + 2]!; for (let s = 0; s < STEPS - 1; s++) { const q = (i * STEPS + s) * 3, b0 = places[q]!, b1 = places[q + 1]!, b2 = places[q + 2]!; places[q] = (a0 + 2 * b0 + places[q + 3]!) / 4; places[q + 1] = (a1 + 2 * b1 + places[q + 4]!) / 4; places[q + 2] = (a2 + 2 * b2 + places[q + 5]!) / 4; a0 = b0; a1 = b1; a2 = b2; } }
   if (h.tuft > 0) {
     const was = places.slice();
     for (let i = 0; i < count; i++) { const c = tufts[tuftOf[i]!]!; if (c !== i) for (let s = 0; s < STEPS; s++) { const t = h.tuft * 0.85 * ((s + 1) / STEPS) ** 1.3; for (let k = 0; k < 3; k++) { const q = (i * STEPS + s) * 3 + k; places[q] = mix(was[q]!, was[(c * STEPS + s) * 3 + k]!, t); } } }
@@ -152,7 +174,7 @@ export function coatOf(m: Skin, h: Hair, down: Vec3, masked?: ArrayLike<number>,
     const f = frame(m, on[i]!), root = corner(roots, i);
     for (let s = 0; s < STEPS; s++) { const q = (i * STEPS + s) * 3, d: Vec3 = [places[q]! - root[0], places[q + 1]! - root[1], places[q + 2]! - root[2]]; places[q] = dot(d, f.x); places[q + 1] = dot(d, f.y); places[q + 2] = dot(d, f.z); }
   }
-  const under = new Uint32Array(guides.length * STEPS), spot: Vec3 = [0, 0, 0], tip = new Float32Array(ROWS * 3), c: Coat = { count, of: m.indices.length, on, u, v, shape: places, turn, near, share, guides, under, falls: new Float32Array(guides.length * 3) };
+  const under = new Uint32Array(guides.length * STEPS), spot: Vec3 = [0, 0, 0], tip = new Float32Array(ROWS * 3), c: Coat = { count, of: m.indices.length, on, u, v, shape: places, turn, lock, lit, near, share, guides, under, falls: new Float32Array(guides.length * 3) };
   guides.forEach((i, g) => { const f = frame(m, on[i]!); c.falls.set([dot(down, f.x), dot(down, f.y), dot(down, f.z)], g * 3); strandOn(m, c, i, tip); for (let s = 0; s < STEPS; s++) { for (let k = 0; k < 3; k++) spot[k] = tip[s * 3 + 3 + k]!; const at = skin.near(spot); under[g * STEPS + s] = at < 0 ? NONE : skin.on[at]!; } });
   return c;
 }
@@ -208,35 +230,62 @@ function strandOn(m: Skin, c: Coat, i: number, out: Float32Array, at = 0): Vec3 
   return f.z;
 }
 
-export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array }
+/** How thick a strand is at each of its places, next to its root. */
+const TAPER = Array.from({ length: ROWS }, (_, s) => 1 - 0.85 * (s / STEPS) ** 1.5);
+/** How much light there is at each place of a lock: its roots are under the others. A normal's length says it, as the view reads it. */
+const ROOTS = Array.from({ length: ROWS }, (_, s) => 0.5 + 0.5 * Math.min(1, (s / STEPS) * 1.8));
+export interface Strands { positions: Float32Array; normals: Float32Array; indices: Uint32Array; /** Across a strand, and down it from its root. */ uvs: Float32Array; /** The triangle each strand grows from. */ roots: Uint32Array; /** Which way a strand runs at each corner, for its shine. */ ways: Float32Array }
 /** Ribbons for every `SHADES.length`th strand from `first`, moved by how far the guides are from where they would stand (`swing`: a place for each of a guide's). */
 export function ribbons(m: Skin, c: Coat, h: Hair, first: number, swing: Float32Array | null): Strands {
-  const by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * ROWS * 6), normals = new Float32Array(n * ROWS * 6), uvs = new Float32Array(n * ROWS * 4).map((_, i) => (i % 2 ? (((i - 1) >> 2) % ROWS) / STEPS : (i >> 1) % 2)), indices = new Uint32Array(n * (STEPS * 2 - 1) * 3), p = new Float32Array(ROWS * 3);
-  let q = 0, x = 0;
+  const by = SHADES.length, n = Math.max(0, Math.ceil((c.count - first) / by)), positions = new Float32Array(n * ROWS * 6), normals = new Float32Array(n * ROWS * 6), uvs = new Float32Array(n * ROWS * 4), indices = new Uint32Array(n * (STEPS * 2 - 1) * 3), ways = new Float32Array(n * ROWS * 6), p = new Float32Array(ROWS * 3);
+  let q = 0, x = 0, uv = 0; const wide = (h.thick / 2) * (c.lock ? LOCK_WIDE * (h.long < 0.05 ? 1.35 : 1) : 1);
   for (let i = first; i < c.count; i += by) {
     const z = strandOn(m, c, i, p);
     if (swing) {
       const g = [0, 1, 2].map((b) => c.near[i * BESIDE + b]! * STEPS * 3), sh = [0, 1, 2].map((b) => c.share[i * BESIDE + b]!), off = (k: number) => swing[g[0]! + k]! * sh[0]! + swing[g[1]! + k]! * sh[1]! + swing[g[2]! + k]! * sh[2]!; let bx = p[0]!, by_ = p[1]!, bz = p[2]!, wx = bx, wy = by_, wz = bz;
       // Moved as its guide is, each piece as long as it was.
       for (let s = 1; s < ROWS; s++) {
-        const k = s * 3, l = Math.hypot(p[k]! - bx, p[k + 1]! - by_, p[k + 2]! - bz); bx = p[k]!; by_ = p[k + 1]!; bz = p[k + 2]!;
-        const dx = bx + off(k - 3) - wx, dy = by_ + off(k - 2) - wy, dz = bz + off(k - 1) - wz, r = l / (Math.hypot(dx, dy, dz) || 1);
+        const k = s * 3, l = Math.sqrt((p[k]! - bx) ** 2 + (p[k + 1]! - by_) ** 2 + (p[k + 2]! - bz) ** 2); bx = p[k]!; by_ = p[k + 1]!; bz = p[k + 2]!;
+        const dx = bx + off(k - 3) - wx, dy = by_ + off(k - 2) - wy, dz = bz + off(k - 1) - wz, r = l / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
         wx += dx * r; wy += dy * r; wz += dz * r; p[k] = wx; p[k + 1] = wy; p[k + 2] = wz;
       }
     }
-    const start = q / 3, a = c.turn[i]!, out = unit([p[3]! - p[0]!, p[4]! - p[1]!, p[5]! - p[2]!]), one = unit(cross(out, Math.abs(out[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), two = cross(out, one);
-    let side: Vec3 = [0, 1, 2].map((k) => one[k]! * Math.cos(a) + two[k]! * Math.sin(a)) as Vec3;
+    // In plain numbers: a head has a hundred thousand of these places, and they are worked out again at every frame.
+    const start = q / 3, a = c.turn[i]!, ca = Math.cos(a), sa = Math.sin(a), zx = z[0], zy = z[1], zz = z[2];
+    let ox = p[3]! - p[0]!, oy = p[4]! - p[1]!, oz = p[5]! - p[2]!, l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l;
+    // A lock lies along what it grows on, tipped a little this way or that.
+    let ax = c.lock ? oy * zz - oz * zy : Math.abs(oz) < 0.9 ? oy : 0, ay = c.lock ? oz * zx - ox * zz : Math.abs(oz) < 0.9 ? -ox : oz, az = c.lock ? ox * zy - oy * zx : Math.abs(oz) < 0.9 ? 0 : -oy; l = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= l; ay /= l; az /= l;
+    let sx = ax * ca + (oy * az - oz * ay) * sa, sy = ay * ca + (oz * ax - ox * az) * sa, sz = az * ca + (ox * ay - oy * ax) * sa;
+    const from = c.lock ? c.lock[i]! / 8 : 0, over = c.lock ? 1 / 8 : 1, lit = c.lit[i]!;
     for (let s = 0; s < ROWS; s++) {
-      const k = s * 3, e = Math.min(s, ROWS - 2) * 3, way = unit([p[e + 3]! - p[e]!, p[e + 4]! - p[e + 1]!, p[e + 5]! - p[e + 2]!]), l = dot(side, way);
-      side = unit([side[0] - way[0] * l, side[1] - way[1] * l, side[2] - way[2] * l]);
-      let face = cross(side, way); if (dot(face, z) < 0) face = [-face[0], -face[1], -face[2]];
+      const k = s * 3;
+      const bx = ox, by_ = oy, bz = oz;
+      if (s < ROWS - 1) { ox = p[k + 3]! - p[k]!; oy = p[k + 4]! - p[k + 1]!; oz = p[k + 5]! - p[k + 2]!; l = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; ox /= l; oy /= l; oz /= l; }
+      l = sx * ox + sy * oy + sz * oz; sx -= ox * l; sy -= oy * l; sz -= oz * l; l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= l; sy /= l; sz /= l;
+      const fx = sy * oz - sz * oy, fy = sz * ox - sx * oz, fz = sx * oy - sy * ox, f = fx * zx + fy * zy + fz * zz < 0 ? -0.55 : 0.55;
       // Lit partly as what it grows on is: a coat has one light side and one in the shade.
-      const nn = unit([face[0] * 0.55 + z[0], face[1] * 0.55 + z[1], face[2] * 0.55 + z[2]]), w = (h.thick / 2) * (1 - 0.85 * (s / STEPS) ** 1.5);
-      for (const sign of [-1, 1]) { for (let d = 0; d < 3; d++) { positions[q] = p[k + d]! + side[d]! * w * sign; normals[q] = nn[d]!; q++; } }
+      const nx = fx * f + zx, ny = fy * f + zy, nz = fz * f + zz, n_ = (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1) / (c.lock ? lit * ROOTS[s]! : 1), w = c.lock ? (s ? wide : wide * (c.lock[i]! > 4 ? 0.3 : 0.55)) : wide * TAPER[s]!;
+      uvs[uv] = from; uvs[uv + 1] = s / STEPS; uvs[uv + 2] = from + over; uvs[uv + 3] = s / STEPS; uv += 4;
+      ways[q] = ways[q + 3] = ox + bx; ways[q + 1] = ways[q + 4] = oy + by_; ways[q + 2] = ways[q + 5] = oz + bz;
+      positions[q] = p[k]! - sx * w; positions[q + 1] = p[k + 1]! - sy * w; positions[q + 2] = p[k + 2]! - sz * w; positions[q + 3] = p[k]! + sx * w; positions[q + 4] = p[k + 1]! + sy * w; positions[q + 5] = p[k + 2]! + sz * w;
+      normals[q] = normals[q + 3] = nx / n_; normals[q + 1] = normals[q + 4] = ny / n_; normals[q + 2] = normals[q + 5] = nz / n_; q += 6;
       if (s) { const b = start + (s - 1) * 2; indices[x++] = b; indices[x++] = b + 1; indices[x++] = b + 3; if (s < STEPS) { indices[x++] = b; indices[x++] = b + 3; indices[x++] = b + 2; } }
     }
   }
-  return { positions, normals, indices, uvs };
+  return { positions, normals, indices, uvs, ways, roots: Uint32Array.from({ length: n }, (_, i) => c.on[first + i * by]!) };
+}
+
+/** The same ribbons with fewer corners along them, for a game: short hair hardly bends. `keeps` says which of the corners it had they are. */
+export function lighterHair(g: { positions: ArrayLike<number> }): { keeps: Uint32Array; indices: Uint32Array } {
+  const P = g.positions, strand = ROWS * 6, all = Math.floor(P.length / strand), some = Math.min(40, all); let long = 0;
+  for (let i = 0; i < some; i++) { const q = Math.floor((i * all) / some) * strand; for (let s = 1; s < ROWS; s++) long += Math.hypot(P[q + s * 6]! - P[q + s * 6 - 6]!, P[q + s * 6 + 1]! - P[q + s * 6 - 5]!, P[q + s * 6 + 2]! - P[q + s * 6 - 4]!) / some; }
+  const rows = long < 0.07 ? [0, 2, 5, STEPS] : [0, 1, 2, 3, 4, 6, STEPS], each = rows.length * 2, n = all, keeps = new Uint32Array(n * each), indices = new Uint32Array(n * (each - 2) * 3);
+  let x = 0;
+  for (let i = 0; i < n; i++) rows.forEach((row, r) => {
+    const b = i * each + r * 2; keeps[b] = (i * ROWS + row) * 2; keeps[b + 1] = keeps[b]! + 1;
+    if (r) { indices.set([b - 2, b - 1, b + 1, b - 2, b + 1, b], x); x += 6; }
+  });
+  return { keeps, indices };
 }
 
 // ---- In a scene ----
@@ -258,7 +307,10 @@ function standing(o: SceneObject, s: Skin): Skin {
 }
 
 /** A person's hair as built, facing down y: from a parting a little to one side, to the sides and back over the ears. */
-const combedHead = (p: Vec3, n: Vec3): Vec3 => { const back = Math.max(0, Math.min(1, n[1] * 1.6 - 0.2)); const side = Math.max(-1, Math.min(1, (p[0] - 0.018) / 0.004)); return [side * 1.1 * (1 - back), 0.8 * (1 - back), -0.4 - back]; };
+const combedHead = (p: Vec3, n: Vec3): Vec3 => { const back = Math.max(0, Math.min(1, n[1] * 1.6 - 0.2)); const side = Math.max(-1, Math.min(1, (p[0] - 0.018 + Math.sin(p[1] * 310) * 0.0025 + Math.sin(p[1] * 97 + p[2] * 530) * 0.002) / 0.006)); const front = Math.max(0, -n[1] - 0.15); return [side * 1.1 * (1 - back) * (1 - front * 0.5), 0.8 * (1 - back) + front * 1.6, -0.4 - back + front * 1.3]; };
+
+/** Short hair lies as it grows: away from a whorl at the back of the crown, swept a little to one side in front. */
+const cropped = (p: Vec3, n: Vec3): Vec3 => { const x = p[0] + 0.012, y = p[1] - 0.045, l = Math.hypot(x, y) || 1e-6, front = Math.max(0, Math.min(1, -n[1] * 1.2 + n[2] * 0.3)); return [x / l + (y / l) * 0.35 + front * 0.55, y / l - (x / l) * 0.35, -0.55 * (1 - Math.max(0, n[2]))]; };
 
 /** How the guides of one coat swing, a frame after another from the first. */
 interface Swing { p: Float32Array; v: Float32Array; /** Where they would stand, a frame ago. */ goals: Float32Array; frames: Float32Array[] }
@@ -314,7 +366,7 @@ function swung(w: Swing, m: Skin, c: Coat, fps: number, stiff: number, long: num
 
 /** What a thing's movement goes by, said in full, and whether its hair swings with it or only goes along. */
 export interface Moves { key: string; swings: boolean }
-export const hasHair = (doc: SceneDoc): boolean => doc.objects.some((o) => o.hair && !o.hidden);
+export const hasHair = (doc: SceneDoc): boolean => doc.objects.some((o) => !o.hidden && (o.hair || (o.person && coatsOf(o.person.who, o.person.part).length > 0)));
 const shade = (hex: string, by: number) => `#${[1, 3, 5].map((i) => Math.round(Math.min(255, parseInt(hex.slice(i, i + 2), 16) * by)).toString(16).padStart(2, '0')).join('')}`;
 /**
  * The scene with its hair: beside each shape that has some, its strands. `at` gives the scene as it is at another frame,
@@ -323,28 +375,32 @@ const shade = (hex: string, by: number) => `#${[1, 3, 5].map((i) => Math.round(M
 export function withHair(now: SceneDoc, frame: number, run: { start: number; fps: number; at: (frame: number) => SceneDoc; moves: (o: SceneObject) => Moves | null } | null): SceneDoc {
   if (!hasHair(now)) return now;
   return { ...now, objects: now.objects.flatMap((o) => {
-    if (!o.hair || o.hidden || o.copies || o.kind === 'light' || o.kind === 'camera') return [o];
-    const h = o.hair, moves = run?.moves(o) ?? null, numbers_ = JSON.stringify({ ...h, colour: 0, thick: 0 }), mine = skinOf(o), first = (): SceneObject => (moves && run ? run.at(run.start).objects.find((x) => x.id === o.id) : null) ?? o;
-    if (!mine) return [o];
+    const more = o.person ? coatsOf(o.person.who, o.person.part) : [];
+    if (!(o.hair || more.length) || o.hidden || o.copies || o.kind === 'light' || o.kind === 'camera') return [o];
+    return [o, ...(o.hair ? grownOn(o, o.hair, null) : []), ...more.flatMap((m) => grownOn(o, m.hair, m))];
+  }) };
+  function grownOn(o: SceneObject, h: Hair, more: ReturnType<typeof coatsOf>[number] | null): SceneObject[] {
+    const moves = run?.moves(o) ?? null, numbers_ = `${more?.id ?? ''} ${JSON.stringify({ ...h, colour: 0, thick: 0 })}`, mine = skinOf(o), first = (): SceneObject => (moves && run ? run.at(run.start).objects.find((x) => x.id === o.id) : null) ?? o;
+    if (!mine) return [];
     // Down is where it is at the start; hair that stands still is combed afresh as its shape is turned.
     const id = moves ? `${moves.key} ${numbers_}` : `${same(o)} ${numbers_} ${downFor(o).map((v) => Math.round(v * 100)).join()} ${listed(o.mesh?.masked)}`;
-    const coat = kept(coats, id, () => { const built = o.person && bodyFor(o.person.who)?.parts.get(o.person.part)?.mesh; if (built) return coatOf(built, h, [0, 0, -1], built.masked, combedHead); const begin = first(), own = skinOf(begin); return own ? coatOf(own, h, downFor(begin), begin.mesh?.masked) : null; });
-    if (!coat || mine.indices.length !== coat.of) return [o];
+    const coat = kept(coats, id, () => { const built = o.person && bodyFor(o.person.who)?.parts.get(o.person.part)?.mesh; if (built) return more ? ((to) => (to ? coatOf(built, { ...h, many: to.many }, [0, 0, -1], to.off, more.combed, true) : null))(more.masked()) : coatOf(built, h, [0, 0, -1], built.masked, h.long < 0.07 ? cropped : combedHead, true); const begin = first(), own = skinOf(begin); return own ? coatOf(own, h, downFor(begin), begin.mesh?.masked) : null; });
+    if (!coat || mine.indices.length !== coat.of) return [];
     let swing: Float32Array | null = null, skin = mine, key = `${id} ${h.thick}`, place: Pick<SceneObject, 'at' | 'turn'> = { at: o.at, turn: o.turn };
     if (moves && run) {
       if (moves.swings && coat.count) {
         const w = kept(swings, id, (): Swing => { const n = coat.guides.length * STEPS * 3; return { p: new Float32Array(n), v: new Float32Array(n), goals: new Float32Array(coat.guides.length * ROWS * 3), frames: [] }; }), f = Math.max(0, frame - run.start), low = Math.floor(f), t = f - low;
         // Longer hair is slower to follow; bristles hardly bend.
         const stiff = Math.min(6000, (440 * (1 - h.hang) ** 2) / Math.max(0.03, h.long) ** 0.7);
-        while (w.frames.length <= Math.ceil(f)) { const then = run.at(run.start + w.frames.length).objects.find((x) => x.id === o.id), s = then && skinOf(then); if (!then || !s || s.indices.length !== coat.of) return [o]; swung(w, standing(then, s), coat, run.fps, stiff, Math.max(0.02, h.long), h.flat); }
+        while (w.frames.length <= Math.ceil(f)) { const then = run.at(run.start + w.frames.length).objects.find((x) => x.id === o.id), s = then && skinOf(then); if (!then || !s || s.indices.length !== coat.of) return []; swung(w, standing(then, s), coat, run.fps, stiff, Math.max(0.02, h.long), h.flat); }
         const a = w.frames[low]!, b = w.frames[Math.ceil(f)]!;
         swing = t ? a.map((v, i) => mix(v, b[i]!, t)) : a;
       }
       skin = standing(o, mine); key += ` ${frame} ${moves.swings ? '' : `${same(o)} ${o.at.join()} ${o.turn.join()}`}`; place = { at: [0, 0, 0], turn: [0, 0, 0] };
     }
-    return [o, ...SHADES.map((by, i): SceneObject => {
+    return SHADES.map((by, i): SceneObject => {
       const s = kept(drawn, `${i} ${key}`, () => ribbons(skin, coat, h, i, swing), 24);
-      return { id: `${o.id}/hair${i}`, name: o.person ? 'Hair' : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: 0.55 }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], key: `${i} ${key}` } };
-    })];
-  }) };
+      return { id: `${o.id}/${more?.id ?? 'hair'}${i}`, name: o.person ? (more ? more.id[0]!.toUpperCase() + more.id.slice(1) : 'Hair') : o.name, kind: 'mesh', ...place, scale: [1, 1, 1], smooth: true, hairOf: o.id, material: { colour: shade(h.colour, by), metal: 0, rough: coat.lock ? 0.38 : 0.55, ...(coat.lock ? { texture: LOCKS, cut: true as const } : {}) }, mesh: { positions: s.positions as unknown as number[], indices: s.indices as unknown as number[], normals: s.normals, uvs: s.uvs as unknown as number[], roots: s.roots, ...(coat.lock ? { rest: s.ways } : {}), key: `${i} ${key}` } };
+    });
+  }
 }

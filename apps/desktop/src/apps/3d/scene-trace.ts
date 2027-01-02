@@ -81,7 +81,8 @@ export function partsOf(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | 
     const g = geometry(o);
     if (!g?.indices.length) return;
     const shape = geometryKey(o);
-    shapes.set(shape, g);
+    // Which way hair runs is for the quick look: here it is read off the lock itself.
+    shapes.set(shape, o.hairOf && g.rest ? { ...g, rest: undefined } : g);
     if (o.copies) crowds.set(o.copies.key, o.copies);
     parts.push({ material, shape, at: matrixOf(o), clear: clearOf(o), ...(o.copies ? { copies: o.copies.key } : {}) });
   });

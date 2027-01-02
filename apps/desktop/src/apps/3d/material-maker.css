@@ -92,6 +92,9 @@
 .maker-wired { display: flex; align-items: center; gap: 8px; }
 .maker-wired em { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-style: normal; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .maker-hint { margin: 0; color: var(--muted); }
+.maker-nodes .ui-patch-frame { background: #ffffff12; }
+.maker-nodes .ui-patch-frame button { color: #ffffffd9; }
+.maker-frame { box-sizing: border-box; width: 100%; height: 34px; padding: 0 11px; border: 0; border-radius: 10px; background: var(--soft); color: inherit; font: inherit; }
 .maker-adding { position: fixed; z-index: 2; display: flex; flex-direction: column; width: 260px; max-height: 396px; padding: 8px; overflow: hidden; }
 .maker-adding input { flex: none; height: 34px; margin-bottom: 6px; padding: 0 11px; border: 0; border-radius: 10px; outline: 0; background: var(--soft); color: inherit; font: inherit; }
 .maker-adding ul { margin: 0; padding: 0; overflow: auto; list-style: none; }

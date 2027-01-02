@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so its answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{back_from, follow, hide, interface_has_keyboard, is, keyboard_back, ours, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, wait_for_change, watch};
+pub use windows_front::{back_from, follow, hide, interface_has_keyboard, is, keyboard_back, keyboard_outside_its_page, ours, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, wait_for_change, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -55,7 +55,7 @@ mod windows_front {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SHOW_WINDOW_CMD, SM_SWAPBUTTON, SW_HIDE, SW_SHOWNOACTIVATE,
+        EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GUITHREADINFO, GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SHOW_WINDOW_CMD, SM_SWAPBUTTON, SW_HIDE, SW_SHOWNOACTIVATE,
         SetForegroundWindow, ShowWindow, WA_INACTIVE, WINEVENT_OUTOFCONTEXT, WM_ACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
     };
     use windows::core::w;
@@ -356,6 +356,14 @@ mod windows_front {
             let Some(page) = page.map(|page| HWND(page as *mut _)) else { return false };
             IsChild(window, page).as_bool() && IsWindowVisible(page).as_bool() && SetFocus(Some(page)).is_ok()
         }
+    }
+
+    /// The keyboard is on `window` itself or on nothing, so what is typed reaches no page. Asked from any thread.
+    pub fn keyboard_outside_its_page(window: &crate::native::Window) -> bool {
+        let Some(window) = handle(window).map(|window| HWND(window as *mut _)) else { return false };
+        let mut now = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        // SAFETY: asks Windows about the thread of a window; the answer is written into a value of this frame.
+        unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(window, None), &mut now).is_ok() && (now.hwndFocus.is_invalid() || now.hwndFocus == window) }
     }
 
     #[cfg(test)]

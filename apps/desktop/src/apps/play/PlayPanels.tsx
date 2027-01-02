@@ -41,9 +41,9 @@ export function InThisGame({ game: g, look, chosen, onChoose, onGame }: { game: 
 }
 
 /** Sends what a slider is let go at: a drag is one change. */
-export function Amount({ label, value, min, max, step, format, onSet, scale }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log' }) {
+export function Amount({ label, value, min, max, step, format, onSet, scale, tint }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onSet: (v: number) => void; scale?: 'log'; /** What its track is painted with. */ tint?: string }) {
   const [moving, setMoving] = useState<number | null>(null);
-  return <Slider label={label} value={moving ?? value} min={min} max={max} step={step} format={format} {...(scale ? { scale } : {})} onChange={setMoving} onCommit={(v) => { setMoving(null); if (v !== value) onSet(v); }} />;
+  return <Slider label={label} value={moving ?? value} min={min} max={max} step={step} format={format} {...(scale ? { scale } : {})} tint={tint} onChange={setMoving} onCommit={(v) => { setMoving(null); if (v !== value) onSet(v); }} />;
 }
 export const rounded = (v: number, to = 100) => Math.round(v * to) / to;
 const meters = (v: number) => `${rounded(v)} m`;
@@ -61,7 +61,7 @@ function Views({ value, pictures, onPick }: { value: View; pictures: Readonly<Pa
 /** How the game is played and lit, while nothing is chosen. */
 export type GamePart = 'you' | 'seen' | 'light' | 'feels';
 const GAME_PARTS: readonly { value: GamePart; label: string }[] = [{ value: 'you', label: 'You' }, { value: 'seen', label: 'Picture' }, { value: 'light', label: 'Light' }, { value: 'feels', label: 'Feels' }];
-export function GamePanel({ game: g, part, onPart, can, light, feels, car, onPlayAs, views, onViews, onChange }: { game: Game; part: GamePart; onPart: (part: GamePart) => void; /** What the one you play can do, and what is seen and heard with it. */ can: ReactNode; /** Its sky and its sun. */ light: ReactNode; feels: ReactNode; /** How the one you play goes, when it is on wheels. */ car: ReactNode; /** Another is who you play; without one, a car that comes with Play. */ onPlayAs: (kind: string | null) => void; /** Small pictures of it, from each view. */ views: Readonly<Partial<Record<View, string>>>; /** Asks for them, if they are not of what it looks like now. */ onViews: () => void; onChange: (change: (f: GameFile) => void) => void }) {
+export function GamePanel({ game: g, part, onPart, can, light, lens, feels, car, onPlayAs, views, onViews, onChange }: { game: Game; part: GamePart; onPart: (part: GamePart) => void; /** What the one you play can do, and what is seen and heard with it. */ can: ReactNode; /** Its sky and its sun. */ light: ReactNode; /** The camera it is seen with. */ lens: ReactNode; feels: ReactNode; /** How the one you play goes, when it is on wheels. */ car: ReactNode; /** Another is who you play; without one, a car that comes with Play. */ onPlayAs: (kind: string | null) => void; /** Small pictures of it, from each view. */ views: Readonly<Partial<Record<View, string>>>; /** Asks for them, if they are not of what it looks like now. */ onViews: () => void; onChange: (change: (f: GameFile) => void) => void }) {
   // Once nothing has changed for a moment.
   useEffect(() => { if (part !== 'seen') return undefined; const t = window.setTimeout(onViews, 300); return () => window.clearTimeout(t); }, [onViews, part]);
   const f = g.file, view = viewOf(f), bodies = [...g.kinds.keys()].filter((k) => canBePlayed(g, k) || canDrive(g, k)), drives = !!g.kinds.get(f.play)?.drive, cars = bodies.some((k) => canDrive(g, k));
@@ -78,6 +78,7 @@ export function GamePanel({ game: g, part, onPart, can, light, feels, car, onPla
         <Views value={view.id} pictures={views} onPick={(id) => onChange((n) => { if (id === 'behind') delete n.camera; else n.camera = { view: id }; })} />
         {view.id === 'eyes' ? <Amount label="How wide you see" value={f.camera?.wide ?? EYES_WIDE} min={40} max={100} step={1} format={(v) => `${Math.round(v)}°`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, wide: Math.round(v) }; })} />
           : <Amount label="Camera" value={f.camera?.back ?? view.back} min={view.from} max={view.to} step={0.5} format={(v) => `${rounded(v)} m ${view.words}`} onSet={(v) => onChange((n) => { n.camera = { ...n.camera, back: v }; })} />}
+        {lens}
       </>}
       {part === 'light' && light}
       {part === 'feels' && <>

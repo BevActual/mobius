@@ -68,6 +68,8 @@ pub enum Ask {
     Snap { to: f64 },
     /// While building, the sun has a handle to drag it by.
     Sun { on: bool },
+    /// The card of the camera is open or not.
+    Lens { on: bool },
     /// Plays on from a place, facing so many degrees to the left of +x.
     Here { at: [f64; 3], way: f64 },
     /// While building, says where the middle of the picture is in the game, to put something there.
@@ -172,6 +174,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::Over => crate::build::over(world),
         Ask::Choose { id, also, see } => crate::build::choose(world, id.as_deref(), &also, see),
         Ask::Snap { to } => world.resource_mut::<crate::build::Building>().snap = to.clamp(0.0, 64.0),
+        Ask::Lens { on } => world.resource_mut::<crate::lens::Held>().0 = on,
         Ask::Sun { on } => world.resource_mut::<crate::skies::Dragged>().on = on,
         Ask::Place => crate::build::say_place(world),
         Ask::Here { at, way } => { play_world::start_here(world, at, way); face(world) }

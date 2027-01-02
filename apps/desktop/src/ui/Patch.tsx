@@ -22,6 +22,10 @@ import { levelPosition } from './Pro';
  * - Keys: Tab goes from box to box; the arrows go from port to port in a box; Enter on a port starts a cable and
  *   Enter on another ends it; Escape cancels. Delete removes the chosen box or cable, or a focused port's cables.
  *   Alt+arrows nudge a box one grid step (Shift for four).
+ * - Several at once (`chosen`, `onChoose`): Shift+press adds a box or takes it out, Shift+drag over empty canvas chooses
+ *   what lies in it, and a drag of one moves them all (`onMoveAll`). A box let go on a cable goes between its ends
+ *   (`onInsert`). Dragging from an input that has a cable takes that end along (`onRewire`); Ctrl+drag over empty canvas
+ *   cuts the cables it crosses (`onCut`). Each works only where the app gives it.
  * - `levels` feeds each cable its level (`levels.current.set(cableId, db)`) without a re-render; a louder cable is
  *   drawn thicker. A cable takes its source box's colour, or ink. `proposed` boxes and cables are dashed Mobius.
  * - `readOnly` shows the patch: choosing and Tab still work, nothing moves or connects.
@@ -40,6 +44,8 @@ export interface PatchBox {
   outputs?: readonly PortSpec[];
   /** Mobius added it and it waits for Keep. */
   proposed?: boolean;
+  /** Switched off: shown, and passed by. */
+  off?: boolean;
   /** The box's body. Put a `<Port>` beside a control to let a cable reach it. */
   children?: ReactNode;
 }
@@ -66,6 +72,20 @@ export interface PatchCanvasProps {
   onDisconnect?: (cable: string) => void;
   onRemove?: (box: string) => void;
   canConnect?: (from: PortInfo, to: PortInfo) => boolean;
+  /** The boxes chosen, where several can be. */
+  chosen?: readonly string[];
+  onChoose?: (boxes: string[]) => void;
+  /** Several moved together, while they are dragged. */
+  onMoveAll?: (to: readonly { id: string; x: number; y: number }[]) => void;
+  /** Whether a box let go on a cable could go between its ends, and that it was. */
+  canInsert?: (box: string, cable: string) => boolean;
+  onInsert?: (box: string, cable: string) => void;
+  /** A cable's end taken off its input, and let go on another, or on nothing. */
+  onRewire?: (cable: string, to: PortEnd | ParamEnd | null) => void;
+  /** Boxes that belong together, in a frame with its name over them: pressed, all of them are chosen; dragged, they go along. */
+  frames?: readonly { name: string; boxes: readonly string[] }[];
+  /** The cables a stroke crossed. */
+  onCut?: (cables: string[]) => void;
   levels?: Ref<PatchLevels>;
   /** A cable let go over empty canvas (`from` is the port it came from), or empty canvas pressed twice: `at` in canvas units, `seen` on the screen. */
   onEmpty?: (at: { x: number; y: number }, seen: { x: number; y: number }, from: PortInfo | null) => void;
@@ -101,6 +121,17 @@ export function cablePath(x1: number, y1: number, x2: number, y2: number, below?
   }
   const bend = Math.max(40, Math.abs(x2 - x1) / 2);
   return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+}
+
+type Spot = { x: number; y: number };
+/** Whether two drawn lines cross. */
+export function crossing(a: readonly Spot[], b: readonly Spot[]): boolean {
+  const side = (p: Spot, q: Spot, r: Spot) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  for (let i = 1; i < a.length; i++) for (let j = 1; j < b.length; j++) {
+    const [p, q, r, s] = [a[i - 1]!, a[i]!, b[j - 1]!, b[j]!];
+    if (side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0) return true;
+  }
+  return false;
 }
 
 /** The default rule: an output to an input of the same kind, on another box. */
@@ -170,7 +201,7 @@ export function layoutFlow(
   return placed;
 }
 
-interface Draft { from: string; at?: { x: number; y: number }; pointer: boolean }
+interface Draft { from: string; /** The cable whose end is in the hand. */ off?: string; at?: { x: number; y: number }; pointer: boolean }
 interface PortEntry { el: HTMLElement; info: PortInfo; label: string }
 interface PatchCtx {
   register: (key: string, entry: PortEntry | null) => void;
@@ -270,7 +301,7 @@ const FIT = <svg viewBox="0 0 20 20"><path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H
 
 export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function PatchCanvas({
   label, boxes, cables, selected = null, onSelect, onMove, onMoveCommit, onConnect, onDisconnect, onRemove, canConnect = defaultCanConnect,
-  levels, readOnly = false, grid = 8, className, onEmpty, clear = NO_EDGE,
+  levels, readOnly = false, grid = 8, className, onEmpty, clear = NO_EDGE, chosen: many, onChoose, onMoveAll, canInsert, onInsert, onRewire, onCut, frames,
 }, outer) {
   const root = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -287,6 +318,10 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
   const [, setPortsVersion] = useState(0);
   const [status, setStatus] = useState('');
   const space = useRef(false);
+  /** A frame drawn to choose, or a stroke that cuts, in canvas units. */
+  const [stroke, setStroke] = useState<{ cuts: boolean; line: { x: number; y: number }[] } | null>(null);
+  /** The cable a dragged box would go into. */
+  const [into, setInto] = useState<string | null>(null);
   const opened = useRef(onEmpty);
   opened.current = readOnly ? undefined : onEmpty;
   const fitted = useRef(false);
@@ -441,8 +476,10 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     const startX = e.clientX;
     const startY = e.clientY;
     let moved = false;
+    const taken = onRewire && entry.info.side === 'in' ? cables.find((c) => keyOf(c.to.box, endPort(c.to)) === key) : undefined;
     const move = (ev: globalThis.PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      if (!moved && taken) { moved = true; setDraft({ from: keyOf(taken.from.box, taken.from.port), off: taken.id, at: toCanvas(ev.clientX, ev.clientY), pointer: true }); return; }
       moved = true;
       setDraft((d) => (d ? { ...d, at: toCanvas(ev.clientX, ev.clientY) } : d));
     };
@@ -454,6 +491,14 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
       const hit = (document.elementFromPoint?.(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-port-key]');
       const target = hit?.dataset.portKey;
       const info = target ? infoOf(target) : undefined;
+      if (taken) {
+        const fits = !!info && target !== key && canEnd(info);
+        setDraft(null);
+        if (target === key) return;
+        onRewire!(taken.id, fits ? (info!.param ? { box: info!.box, param: info!.id } : { box: info!.box, port: info!.id }) : null);
+        setStatus(fits ? `Cable moved to ${title(info!.box)} ${ports.current.get(target!)?.label ?? ''}` : 'Cable removed');
+        return;
+      }
       if (target && info && target !== key && canEnd(info)) finish(target);
       else {
         setDraft(null);
@@ -464,7 +509,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-  }, [title, canEnd, finish]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [title, canEnd, finish, cables, onRewire]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const disconnectAt = useCallback((key: string) => {
     const gone = cables.filter((c) => keyOf(c.from.box, c.from.port) === key || keyOf(c.to.box, endPort(c.to)) === key);
@@ -483,34 +528,92 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     reset: () => root.current?.querySelectorAll<SVGPathElement>('path.ui-cable').forEach((p) => p.style.removeProperty('--level')),
   }), []);
 
+  /** Places along each cable as it is drawn, in canvas units. */
+  const along = (): [string, { x: number; y: number }[]][] => [...(world.current?.querySelectorAll<SVGPathElement>('path.ui-cable[data-cable]') ?? [])].flatMap((p) => {
+    if (!p.getTotalLength) return [];
+    const l = p.getTotalLength(), n = Math.max(8, Math.ceil(l / 12));
+    return [[p.dataset.cable!, Array.from({ length: n + 1 }, (_, i) => p.getPointAtLength((l * i) / n))] as [string, { x: number; y: number }[]]];
+  });
+  /** The cable a box lies on, if it may go into it. */
+  const cableUnder = (b: PatchBox, x: number, y: number): string | null => {
+    const el = world.current?.querySelector<HTMLElement>(`.ui-patch-box[data-box="${CSS.escape(b.id)}"]`);
+    if (!el || !onInsert || cables.some((c) => c.from.box === b.id || c.to.box === b.id)) return null;
+    const w = el.offsetWidth, h = el.offsetHeight, mid = { x: x + w / 2, y: y + h / 2 };
+    let best: string | null = null, near = Infinity;
+    for (const [id, line] of along()) for (const p of line) if (p.x > x && p.x < x + w && p.y > y && p.y < y + h) { const d = Math.hypot(p.x - mid.x, p.y - mid.y); if (d < near && (canInsert?.(b.id, id) ?? true)) { near = d; best = id; } }
+    return best;
+  };
+
   // Moving a box by its head.
   const grab = (b: PatchBox) => (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || space.current) return;
     if ((e.target as HTMLElement).closest('button, input, select, [role="slider"], .ui-port')) return;
-    onSelect?.({ kind: 'box', id: b.id });
+    if (e.shiftKey && onChoose) return;
+    const all = onMoveAll && many && many.length > 1 && many.includes(b.id) ? boxes.filter((x) => many.includes(x.id)) : null;
+    if (!all) onSelect?.({ kind: 'box', id: b.id });
     if (readOnly) return;
     e.preventDefault();
     const el = e.currentTarget;
+    // Its keys work at once: Delete, and the arrows.
+    el.closest<HTMLElement>('.ui-patch-box')?.focus({ preventScroll: true });
     el.setPointerCapture?.(e.pointerId);
     const start = { x: e.clientX, y: e.clientY };
     let at = { x: b.x, y: b.y };
     let moved = false;
+    let over: string | null = null;
     const move = (ev: globalThis.PointerEvent) => {
       const next = { x: snap(b.x + (ev.clientX - start.x) / cam.current.k, grid), y: snap(b.y + (ev.clientY - start.y) / cam.current.k, grid) };
       if (next.x === at.x && next.y === at.y) return;
       at = next;
       moved = true;
+      if (all) { onMoveAll!(all.map((x) => ({ id: x.id, x: x.x + at.x - b.x, y: x.y + at.y - b.y }))); return; }
       onMove?.(b.id, at.x, at.y);
+      over = cableUnder(b, at.x, at.y);
+      setInto(over);
     };
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      setInto(null);
+      if (all && !moved) onSelect?.({ kind: 'box', id: b.id });
       if (moved) onMoveCommit?.(b.id, at.x, at.y);
+      if (over) { onInsert!(b.id, over); setStatus(`${b.title} put in the cable`); }
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+  };
+
+  /** A frame by its name: all that is in it. */
+  const grabFrame = (list: readonly string[]) => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || space.current) return;
+    e.stopPropagation();
+    onChoose?.([...list]);
+    if (readOnly || !onMoveAll) return;
+    const el = e.currentTarget, all = boxes.filter((b) => list.includes(b.id)), start = { x: e.clientX, y: e.clientY };
+    el.setPointerCapture?.(e.pointerId);
+    let was = '0,0';
+    const move = (ev: globalThis.PointerEvent) => {
+      const dx = snap((ev.clientX - start.x) / cam.current.k, grid), dy = snap((ev.clientY - start.y) / cam.current.k, grid);
+      if (was === `${dx},${dy}`) return;
+      was = `${dx},${dy}`;
+      onMoveAll(all.map((b) => ({ id: b.id, x: b.x + dx, y: b.y + dy })));
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  const framed = (f: { name: string; boxes: readonly string[] }) => {
+    const at = boxes.flatMap((b) => { const m = anchors[bottomKey(b.id)]; return f.boxes.includes(b.id) && m ? [[b.x, b.y, 2 * m.x - b.x, m.y] as const] : []; });
+    if (!at.length) return null;
+    const x = Math.min(...at.map((a) => a[0])) - 16, y = Math.min(...at.map((a) => a[1])) - 44;
+    return (
+      <div key={f.name} className="ui-patch-frame" style={{ left: x, top: y, width: Math.max(...at.map((a) => a[2])) + 16 - x, height: Math.max(...at.map((a) => a[3])) + 16 - y }}>
+        <button type="button" onPointerDown={grabFrame(f.boxes)} onClick={(e) => { if (!e.detail) onChoose?.([...f.boxes]); }}>{f.name}</button>
+      </div>
+    );
   };
 
   const boxKeys = (b: PatchBox) => (e: KeyboardEvent<HTMLDivElement>) => {
@@ -524,7 +627,8 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
       const step = grid * (e.shiftKey ? 4 : 1);
       const x = b.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0);
       const y = b.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
-      onMove?.(b.id, x, y);
+      if (onMoveAll && many && many.length > 1 && many.includes(b.id)) onMoveAll(boxes.filter((o) => many.includes(o.id)).map((o) => ({ id: o.id, x: o.x + x - b.x, y: o.y + y - b.y })));
+      else onMove?.(b.id, x, y);
       onMoveCommit?.(b.id, x, y);
       return;
     }
@@ -564,6 +668,27 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     const v = view.current!;
     v.focus({ preventScroll: true });
     v.setPointerCapture?.(e.pointerId);
+    const cuts = onEmpty && !readOnly && !!onCut && (e.ctrlKey || e.metaKey);
+    if (e.button === 0 && !space.current && (cuts || (onEmpty && onChoose && e.shiftKey))) {
+      let line = [toCanvas(e.clientX, e.clientY)];
+      const drawn = (ev: globalThis.PointerEvent) => { const p = toCanvas(ev.clientX, ev.clientY); line = cuts ? [...line, p] : [line[0]!, p]; setStroke({ cuts, line }); };
+      const done = () => {
+        v.removeEventListener('pointermove', drawn); v.removeEventListener('pointerup', done); v.removeEventListener('pointercancel', done);
+        setStroke(null);
+        if (line.length < 2) return;
+        if (cuts) {
+          const gone = along().filter(([, l]) => crossing(l, line)).map(([id]) => id);
+          if (gone.length) { onCut!(gone); setStatus(gone.length === 1 ? 'Cable removed' : `${gone.length} cables removed`); }
+          return;
+        }
+        const [a, b] = line as [{ x: number; y: number }, { x: number; y: number }], lo = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, hi = { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) };
+        const inside = [...world.current!.querySelectorAll<HTMLElement>('.ui-patch-box[data-box]')].filter((el) => el.offsetLeft < hi.x && el.offsetLeft + el.offsetWidth > lo.x && el.offsetTop < hi.y && el.offsetTop + el.offsetHeight > lo.y).map((el) => el.dataset.box!);
+        onChoose!([...new Set([...(many ?? []), ...inside])]);
+        setStatus(`${inside.length} chosen`);
+      };
+      v.addEventListener('pointermove', drawn); v.addEventListener('pointerup', done); v.addEventListener('pointercancel', done);
+      return;
+    }
     const start = { x: e.clientX, y: e.clientY, cx: cam.current.x, cy: cam.current.y };
     let moved = false;
     root.current!.dataset.panning = 'on';
@@ -585,6 +710,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
   };
 
   const wire = (c: PatchCable) => {
+    if (draft?.off === c.id) return null;
     const a = anchors[keyOf(c.from.box, c.from.port)];
     const b = anchors[keyOf(c.to.box, endPort(c.to))];
     if (!a || !b) return null;
@@ -597,7 +723,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     return (
       <g key={c.id} data-selected={chosen || undefined}>
         <path className="ui-cable-hit" d={d} onPointerDown={(e) => { if (e.button === 0 && !space.current) { e.stopPropagation(); onSelect?.({ kind: 'cable', id: c.id }); view.current?.focus({ preventScroll: true }); } }} />
-        <path className="ui-cable" d={d} data-cable={c.id} data-color={c.color ?? colors.get(c.from.box)} data-proposed={c.proposed || undefined} />
+        <path className="ui-cable" d={d} data-cable={c.id} data-color={c.color ?? colors.get(c.from.box)} data-proposed={c.proposed || undefined} data-into={into === c.id || undefined} />
       </g>
     );
   };
@@ -636,6 +762,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
           style={{ ['--grid-step' as string]: `${gridPx * 2}px`, ['--grid-x' as string]: `${camera.x}px`, ['--grid-y' as string]: `${camera.y}px` } as CSSProperties}
         >
           <div ref={world} className="ui-patch-world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.k})` }}>
+            {frames?.map(framed)}
             <svg className="ui-patch-wires" aria-hidden="true">
               {cables.filter((c) => 'port' in c.to).map(wire)}
               {draftFrom && draft?.at && (
@@ -648,7 +775,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
             </svg>
             {boxes.map((b) => {
               const named = (list?: readonly PortSpec[]) => (list?.length ?? 0) > 1;
-              const chosen = selected?.kind === 'box' && selected.id === b.id;
+              const chosen = (selected?.kind === 'box' && selected.id === b.id) || !!many?.includes(b.id);
               return (
                 <BoxContext.Provider key={b.id} value={b.id}>
                   <div
@@ -661,9 +788,10 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
                     data-color={b.color}
                     data-selected={chosen || undefined}
                     data-proposed={b.proposed || undefined}
+                    data-off={b.off || undefined}
                     style={{ left: b.x, top: b.y }}
                     onKeyDown={boxKeys(b)}
-                    onPointerDownCapture={() => { if (!chosen && !space.current) onSelect?.({ kind: 'box', id: b.id }); }}
+                    onPointerDownCapture={(e) => { if (e.button !== 0 && e.button !== 2) return; if (e.button === 0 && e.shiftKey && onChoose && !space.current) { onChoose(chosen ? (many ?? []).filter((id) => id !== b.id) : [...(many ?? []), b.id]); return; } if (!chosen && !space.current) onSelect?.({ kind: 'box', id: b.id }); }}
                   >
                     <div className="ui-patch-head" onPointerDown={grab(b)}>
                       <span className="ui-patch-title">{b.title}</span>
@@ -681,6 +809,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
                 </BoxContext.Provider>
               );
             })}
+            {stroke && <svg className="ui-patch-wires" data-layer="stroke" aria-hidden="true">{stroke.cuts ? <polyline points={stroke.line.map((p) => `${p.x},${p.y}`).join(' ')} /> : <rect x={Math.min(stroke.line[0]!.x, stroke.line[1]!.x)} y={Math.min(stroke.line[0]!.y, stroke.line[1]!.y)} width={Math.abs(stroke.line[1]!.x - stroke.line[0]!.x)} height={Math.abs(stroke.line[1]!.y - stroke.line[0]!.y)} />}</svg>}
             {/* A cable to a setting ends inside its box, so it is drawn over the boxes to reach the setting's port. */}
             <svg className="ui-patch-wires" data-layer="over" aria-hidden="true">{cables.filter((c) => !('port' in c.to)).map(wire)}</svg>
           </div>

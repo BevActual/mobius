@@ -5,12 +5,14 @@ import { newFigure } from './scene-figure';
 import { newObject, parseScene, geometryOf, withUvs, type SceneDoc } from './scene-format';
 import { gameMoves, type ForGame } from './scene-game';
 import { readGltfFile, toGlb } from './scene-gltf';
+import { FACE_SHAPES } from './scene-game-face';
 import { lighterShape } from './scene-lighter';
 import { readMoves, setMoves } from './scene-moves';
-import { WORN, setPart } from './scene-people';
+import { NEW_PERSON, STARTERS, WORN, setPart, startFrom } from './scene-people';
+import { posedScene } from './scene-anim';
 
 const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-beforeAll(() => { for (const name of ['body', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
+beforeAll(() => { for (const name of ['body', 'face', 'shapes', 'grows', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
 
 const figure = newFigure([]), figured: SceneDoc = { version: 1, world: { colour: '#ffffff', strength: 1 }, objects: figure.objects, characters: [figure.character] };
 interface Raw {
@@ -111,4 +113,30 @@ describe('a lighter copy', () => {
     for (let t = 0; t < light.indices.length; t += 3) { const u = [0, 1, 2].map((k) => light.uvs![light.indices[t + k]! * 2]!); expect(Math.max(...u) - Math.min(...u)).toBeLessThan(0.6); }
     expect(lighterShape(geometryOf(newObject([], 'cube'))!, 0.1)).toBeNull();
   });
+
+  it('brings a lifelike face that talks and blinks by the names most tools know, eyes that turn, and hair that stays on', () => {
+    const who = { ...startFrom(NEW_PERSON, STARTERS[1]!.person), wear: [{ what: 'tee' }, { what: 'trousers' }] }, person = { ...who, real: { ...who.real!, grows: { beard: { much: 0.05, long: 0.01 }, arms: { much: 0.05, long: 0.01 } } } };
+    const doc = posedScene(parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person, at: [1, 2, 0], turn: [0, 0, 90], moves: [] }] })), 0, true);
+    type Node = { name: string; mesh?: number; skin?: number; children?: number[]; translation?: number[] };
+    type Acc = { count: number; max?: number[]; min?: number[]; sparse?: { count: number } };
+    const { json } = readGltfFile(toGlb(doc, undefined, 'Ada', undefined, undefined, {})), raw = json as unknown as { nodes: Node[]; accessors: Acc[]; meshes: { extras?: { targetNames?: string[] }; primitives: { attributes: Record<string, number>; targets?: { POSITION: number }[] }[] }[]; scenes: { nodes: number[] }[] };
+    const named = (n: string) => raw.nodes.filter((x) => x.name === n), names = (n: Node) => raw.meshes[n.mesh!]!.extras?.targetNames ?? [], head = named('Neck')[0]!, kids = head.children!.map((i) => raw.nodes[i]!);
+    expect(names(named('Face')[0]!)).toHaveLength(FACE_SHAPES.length - 1); // All but the tongue's, which is in the mouth.
+    expect(names(named('Mouth')[0]!)).toEqual(expect.arrayContaining(['jawOpen', 'tongueOut']));
+    expect(names(named('Lashes')[0]!)).toContain('eyeBlinkLeft');
+    expect(names(named('Brows')[0]!)).toContain('browInnerUp');
+    // The jaw goes down, by two or three centimetres, and nothing of the face above it.
+    const face = raw.meshes[named('Face')[0]!.mesh!]!, jaw = raw.accessors[face.primitives[0]!.targets![names(named('Face')[0]!).indexOf('jawOpen')]!.POSITION]!;
+    expect(jaw.min![1]).toBeLessThan(-0.015); expect(jaw.max![1]).toBeLessThan(0.006); expect(jaw.count).toBe(raw.accessors[face.primitives[0]!.attributes.POSITION!]!.count); expect(jaw.sparse!.count).toBeLessThan(jaw.count);
+    // Eyes apart, a little over six centimetres, in front of the neck as the person faces.
+    const [l, r] = [kids.find((k) => k.name === 'LeftEye')!, kids.find((k) => k.name === 'RightEye')!], d = [0, 1, 2].map((k) => l.translation![k]! - r.translation![k]!);
+    expect(Math.hypot(...d)).toBeGreaterThan(0.052); expect(Math.hypot(...d)).toBeLessThan(0.075); expect(Math.abs(d[2]!)).toBeGreaterThan(0.05);
+    expect(named('Eyes')).toHaveLength(0);
+    // The head's hair and the beard hang on the head; the arms' goes with the arms.
+    expect(['Hair', 'Beard', 'Arms'].map((n) => named(n).length)).toEqual([3, 3, 3]); expect(kids.filter((k) => k.name === 'Hair' || k.name === 'Beard')).toHaveLength(6); expect(named('Arms').every((h) => h.skin !== undefined)).toBe(true);
+    const beards = kids.filter((k) => k.name === 'Beard'); expect(beards.every((k) => names(k).includes('jawOpen') && names(k).every((n) => /^(jawOpen|mouth)/.test(n)))).toBe(true);
+    // Short hair has four places along a strand there, of the nine it has here.
+    const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0);
+    const top = raw.scenes[0]!.nodes.map((i) => raw.nodes[i]!.name); expect(top).not.toContain('Hair'); expect(top).not.toContain('Beard');
+  }, 30_000);
 });

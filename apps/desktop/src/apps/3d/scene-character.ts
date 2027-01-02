@@ -8,10 +8,11 @@
  * a figure built with its arms out, down or half way, tall or short.
  */
 import { MAX_FRAME, type Animation } from './scene-anim';
+import { faceNow, readTalk, talks, type FaceNow, type Talk } from './scene-speech';
 import { comesLater, freshName, matrixOf, personIn, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
 import { clipAt, mixTurns, moveLibrary, type MoveLibrary } from './scene-moves';
-import { bodyFor, peopleVersion, personKey, type Bone } from './scene-people';
+import { bodyFor, lookOf, movedPart, peopleVersion, personKey, type Bone } from './scene-people';
 import { heightAt } from './scene-places';
 import { densify } from './scene-sculpt';
 import { solidsVersion } from './scene-solids';
@@ -85,7 +86,7 @@ export const goes = (move: MoveName): move is 'walk' | 'run' | 'sprint' | 'sneak
 
 export interface Move { move: MoveName; start: number; end: number; /** Times as fast; 1 when missing. */ speed?: number; /** Which way it goes, in degrees to its left of how it was built. */ turn?: number }
 export interface HeldPose { frame: number; pose: Pose }
-export interface Character {
+export interface Character extends Talk {
   /** The group's name. */
   name: string;
   joints: Joints;
@@ -583,6 +584,8 @@ const OWN: Record<string, { on: number; clip: string; same?: true }> = {
     ...['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => ['01', '02', '03'].map((n) => [`${f}_${n}_${s.toLowerCase()}`, { on: 6 + k * 4, clip: `${f === 'thumb' ? '' : 'f_'}${f}.${n}.${s}` }] as const)),
   ])),
 };
+/** The bone a head hangs on, and the character's bone each of a person's own goes with. */
+export const headBone = BONE_NAMES.indexOf('Neck'), personBones = (names: readonly string[]): number[] => names.map((n) => OWN[n]!.on);
 /** What lines a person's fingers up with the figure's, at rest. */
 const fingerLines = new WeakMap<readonly Bone[], { of: MoveLibrary; lines: M3[] }>();
 function lineFingers(b: Body, own: readonly Bone[], lib: MoveLibrary): M3[] {
@@ -708,17 +711,26 @@ export function characterAt(doc: SceneDoc, c: Character, frame: number, anim: Pi
   return skeleton(c, pose, wayIn(doc, c, frame, anim), camera?.at ?? null);
 }
 
+/** A part of a lifelike head with its face doing something, before the bones take it along. */
+function faced(skin: Skin, o: SceneObject, now: FaceNow): Skin {
+  const by = o.person && skin.mesh && movedPart(o.person.who, o.person.part, now.moves, now.gaze); if (!by || by.length !== skin.mesh!.positions.length) return skin;
+  const M = matrixOf(o), P = skin.mesh!.positions, positions = new Array<number>(P.length);
+  for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) positions[i + k] = P[i + k]! + M[k]! * by[i]! + M[4 + k]! * by[i + 1]! + M[8 + k]! * by[i + 2]!;
+  return { ...skin, mesh: { ...skin.mesh!, positions } };
+}
 /** The scene with every character as it is at a frame. `held` shows one in a pose that is being tried. */
 export function posedCharacters(doc: SceneDoc, frame: number, anim: Pick<Animation, 'fps'>, held: { name: string; pose: Pose } | null = null): SceneDoc {
   const moved = new Map<string, { bones: Placed[]; own: (skin: Skin) => readonly Placed[] }>();
+  const faces = new Map<string, FaceNow>();
   for (const c of doc.characters ?? []) if (c.moves.length || c.poses.length || c.watch || c.person || held?.name === c.name) {
-    const pose = held?.name === c.name ? held.pose : poseOf(c, frame, anim.fps), { bones } = characterAt(doc, c, frame, anim, pose);
+    const who = talks(c) ? doc.objects.find((o) => o.group === c.name && o.person?.who.real)?.person!.who : undefined, face = who && faceNow(c, lookOf(who) ?? {}, frame, anim.fps, who.real!.faces[0]!.face); if (face) faces.set(c.name, face);
+    const still = held?.name === c.name ? held.pose : poseOf(c, frame, anim.fps), pose = face?.nod && held?.name !== c.name ? { ...still, head: [still.head[0] + face.nod, still.head[1], still.head[2]] as Vec3 } : still, { bones } = characterAt(doc, c, frame, anim, pose);
     let own: Placed[] | null = null;
     moved.set(c.name, { bones, own: (skin) => (skin.own ? (own ??= placeOwn(bodyOf(c.joints), skin.own, pose, bones)) : bones) });
   }
   if (!moved.size) return doc;
   const joints = new Map((doc.characters ?? []).map((c) => [c.name, c.joints] as const));
-  return { ...doc, objects: doc.objects.map((o) => { const at = o.group ? moved.get(o.group) : undefined; if (!at) return o; const skin = skinOf(joints.get(o.group!)!, o); return put(o, skin, at.own(skin)); }) };
+  return { ...doc, objects: doc.objects.map((o) => { const at = o.group ? moved.get(o.group) : undefined; if (!at) return o; const skin = skinOf(joints.get(o.group!)!, o); const face = faces.get(o.group!); return put(o, face ? faced(skin, o, face) : skin, at.own(skin)); }) };
 }
 
 // ---- Making one ----
@@ -853,7 +865,7 @@ export function jointsIn(members: readonly SceneObject[]): Joints | null {
 }
 
 /** The file's characters: those with a group in the scene; missing joints are guessed from the ones there are. */
-export function readCharacters(v: unknown, objects: readonly SceneObject[]): Character[] {
+export function readCharacters(v: unknown, objects: readonly SceneObject[], fps = 24): Character[] {
   if (!Array.isArray(v)) return [];
   const out: Character[] = [];
   for (const r of v.slice(0, 50) as Record<string, unknown>[]) {
@@ -877,7 +889,7 @@ export function readCharacters(v: unknown, objects: readonly SceneObject[]): Cha
     }
     const blend = num(r.blend, 0.3, 0, 5);
     const path = (Array.isArray(r.path) ? r.path : []).slice(0, 100).flatMap((p: unknown): [number, number][] => (Array.isArray(p) && p.length >= 2 ? [[num(p[0], 0, -1e6, 1e6), num(p[1], 0, -1e6, 1e6)]] : []));
-    out.push({ name, joints, ...(person ? { person: true as const } : {}), moves, poses: [...byFrame.values()].sort((a, b) => a.frame - b.frame), ...(blend !== 0.3 ? { blend } : {}), ...(r.watch === true ? { watch: true as const } : {}), ...(r.float === true ? { float: true as const } : {}), ...(path.length ? { path } : {}) });
+    out.push({ name, joints, ...(person ? { person: true as const } : {}), moves, poses: [...byFrame.values()].sort((a, b) => a.frame - b.frame), ...(blend !== 0.3 ? { blend } : {}), ...(r.watch === true ? { watch: true as const } : {}), ...(r.float === true ? { float: true as const } : {}), ...(path.length ? { path } : {}), ...readTalk(r as Record<string, unknown>, fps, MAX_FRAME) });
   }
   return out;
 }
@@ -894,6 +906,7 @@ export function writeCharacters(list: readonly Character[], objects: readonly Sc
         limbs: Object.fromEntries(LIMBS.filter((l) => len(sub(pose.limbs[l], rest.limbs[l])) > 1e-3).map((l) => [l, tidy(pose.limbs[l])])),
       } })) } : {}),
       ...(c.blend !== undefined ? { blend: c.blend } : {}), ...(c.watch ? { watch: true } : {}), ...(c.float ? { float: true } : {}),
+      ...(c.says?.length ? { says: c.says } : {}), ...(c.looks?.length ? { looks: c.looks } : {}), ...(c.lively === false ? { lively: false } : {}),
       ...(c.path?.length ? { path: c.path.map((p) => p.map((v) => Math.round(v * 1000) / 1000)) } : {}),
     };
   });

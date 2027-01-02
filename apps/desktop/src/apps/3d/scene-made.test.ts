@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { nodesOf, rowOf, without } from './scene-nodes';
+import { bypassed, copiesOf, framesOf, inFrame, nodesOf, newNode, putBetween, readNodes, rowOf, turnedInto, without } from './scene-nodes';
 import { parseScene, writeScene, geometryOf, type SceneObject } from './scene-format';
 import { laid } from './scene-lay';
-import { MADE, RULE, STARTS, another, madeName, readRecipe } from './scene-made';
+import { MADE, OVER, RULE, STARTS, another, madeName, readRecipe } from './scene-made';
 import { shapeOf } from './scene-modifiers';
 
 const cube = (material: unknown, more: object = {}): SceneObject => parseScene(JSON.stringify({ objects: [{ id: 'a', name: 'A', kind: 'cube', at: [0, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], material, ...more }] })).objects[0]!;
@@ -48,6 +48,37 @@ test('nodes read from a file: unknown ones and wires that do not fit or go round
   assert.deepEqual(read.nodes!.map((n) => [n.id, Object.keys(n.wires)]), [['a', []], ['b', ['a', 'by']], ['c', []], ['end', ['height']]]);
   assert.equal(read.nodes![0]!.values[0], 0.5);
   assert.deepEqual(readRecipe(JSON.parse(JSON.stringify(read))), read);
+});
+const mossy = () => nodesOf(STARTS[2].recipe);
+test('a node switched off is passed by and kept, and the sliders wait until it is on again', () => {
+  const nodes = mossy().map((x) => (x.id === 'n2' ? { ...x, off: true as const } : x)), now = bypassed(nodes);
+  assert.deepEqual(now.find((x) => x.id === 'end')!.wires, { all: ['n1', 'all'] }); assert.deepEqual(now.find((x) => x.id === 'n2')!.wires, { a: ['n1', 'all'] });
+  assert.equal(rowOf(nodes), null); assert.deepEqual(readNodes(JSON.parse(JSON.stringify(nodes))), nodes);
+  // Two in a row: the wire goes past both.
+  assert.deepEqual(bypassed(turnedInto([...nodes, { ...newNode('dirt', 'n3', 0, 0), off: true as const, wires: { a: ['n2', 'all'] as const } }].map((x) => (x.id === 'end' ? { ...x, wires: { all: ['n3', 'all'] as const } } : x)), 'x', 'moss')).find((x) => x.id === 'end')!.wires, { all: ['n1', 'all'] });
+});
+test('a node put in a wire goes between its ends, and only where it fits', () => {
+  const nodes = [...mossy(), newNode('dirt', 'd', 0, 0), newNode('levels', 'l', 0, 0)], next = putBetween(nodes, 'd', 'end', 'all')!;
+  assert.deepEqual(next.find((x) => x.id === 'd')!.wires, { a: ['n2', 'all'] }); assert.deepEqual(next.find((x) => x.id === 'end')!.wires, { all: ['d', 'all'] });
+  const [n2, d, end] = ['n2', 'd', 'end'].map((id) => next.find((x) => x.id === id)!.x); assert.ok(d! - n2! >= 200 && end! - d! >= 200);
+  assert.equal(putBetween(nodes, 'l', 'end', 'all'), null); assert.equal(putBetween(nodes, 'end', 'n2', 'a'), null); assert.equal(putBetween(nodes, 'n1', 'end', 'all'), null);
+});
+test('a node made another kind keeps its wires and the settings they share', () => {
+  const was = mossy().map((x) => (x.id === 'n2' ? { ...x, values: [0.77, ...x.values.slice(1)] } : x)), now = turnedInto(was, 'n2', 'dirt'), it = now.find((x) => x.id === 'n2')!;
+  assert.equal(it.kind, 'dirt'); assert.equal(it.values[0], 0.77); assert.deepEqual(it.wires, { a: ['n1', 'all'] }); assert.equal(it.colours[0], OVER.dirt.colour);
+  assert.deepEqual(now.find((x) => x.id === 'end')!.wires, { all: ['n2', 'all'] });
+  // What no longer fits is let go.
+  assert.deepEqual(turnedInto(was, 'n2', 'clouds').find((x) => x.id === 'end')!.wires, {});
+});
+test('copies of several are wired to one another, and to what they came from', () => {
+  const { nodes, made } = copiesOf(mossy(), ['n1', 'n2', 'end'], [10, 20]), [a, b] = made.map((id) => nodes.find((x) => x.id === id)!);
+  assert.equal(made.length, 2); assert.deepEqual(b!.wires, { a: [a!.id, 'all'] }); assert.equal(a!.x, 10); assert.equal(new Set(nodes.map((x) => x.id)).size, nodes.length);
+  assert.deepEqual(copiesOf(mossy(), ['n2'], [0, 0]).nodes.at(-1)!.wires, { a: ['n1', 'all'] });
+});
+test('nodes in a frame share its name, and no two frames have one name', () => {
+  const one = inFrame(mossy(), ['n1'], 'Stone'), two = inFrame(one, ['n2', 'end'], ' Stone ');
+  assert.deepEqual(framesOf(two), [{ name: 'Stone', boxes: ['n1'] }, { name: 'Stone 2', boxes: ['n2', 'end'] }]);
+  assert.deepEqual(readNodes(JSON.parse(JSON.stringify(two))), two); assert.deepEqual(framesOf(inFrame(two, ['n1', 'n2', 'end'], null)), []); assert.deepEqual(framesOf(inFrame(one, ['n1'], 'Stone')), framesOf(one));
 });
 test('taking a node away joins what it was between', () => {
   const left = without(nodesOf(STARTS[2].recipe), 'n2');
