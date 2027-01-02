@@ -1,0 +1,7 @@
+{"version":1,"things":[
+ {"id":"gate-5","kind":"gate","at":[0,-10.1,0],"turn":[0,0,450]},
+ {"id":"pillar-9","kind":"pillar","at":[4.667,-4.667,0],"turn":[0,0,315]},
+ {"id":"brazier-16","kind":"brazier","at":[3.973,-8.519,0],"turn":[0,0,0]},
+ {"id":"brazier-17","kind":"brazier","at":[8.519,-3.973,0],"turn":[0,0,0]},
+ {"id":"slime-18","kind":"slime","at":[5.2,-1.6,0.05],"turn":[0,0,160]}
+]}

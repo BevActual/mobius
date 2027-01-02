@@ -90,6 +90,32 @@ A kind with a `mind` is somebody: a shade, a fox, a keeper. All of the kind do t
 - Nearly everything is said this way, and the person can read and change it. Only what these words can't say (things put in places that are worked out, lists, sums) is code:
   `"do":[{"run":"open-the-doors"}]` and a file `scripts/open-the-doors.js`.
 
+## Fighting, throwing and waves
+
+What the one you play can do besides running and jumping is in its kind: `"can":[{"key":"left click","to":{"throw":{"what":"spark","speed":17}},"rest":0.25},{"key":"shift","to":{"dash":{"far":4}},"rest":1}]`.
+
+- `to` is `throw` (`what`, a kind; `"at":"ahead"` goes the way one faces, else where the mouse is; `"drops":true` falls as it flies), `swing` (`reach`, `takes`), `dash` (`far`), `"block"`
+  (while held, what comes from ahead does not hurt), `"carry"` (picks up what `falls`), or `make` (`{"what":"wall"}`). `rest` is how many seconds until it can be done again.
+- Keys: `left click`, `right click`, `shift`, `ctrl`, `tab`, `enter`, `1` to `9`, and letters except w a s d r. Use each once.
+- Anything can have hearts: `"hearts":{"has":2,"takes":{"spark":1},"then":"bursts","leaves":"coin"}`. `takes` is how many each thrown kind takes (none named: one each); `then` is `bursts`, `vanishes` or
+  `stays`; `leaves` a kind where it was. The game's own `"hearts":5` are those of the one you play.
+- More come while one plays: `{"when":{"every":4},"do":[{"make":{"what":"slime","at":"gate","most":8}}]}`. `at` is `"it"`, `"you"` or a kind, any one of them; `most` is how many there may be at once.
+- **When** also: `hits` a kind (you hit one), `runs_out` a kind (it has no hearts left), `pressed` a key. **Do** also: `make`, and `hurt` a kind or `"it"`.
+- To start from one that has all this: `ember-court`.
+
+What is on the screen is the game's `screen`; without it, hearts and what is to be lit are shown:
+
+```json
+"screen":[{"show":"hearts","at":"top left"},{"show":{"bar":{"rest":"shift"}},"at":"top left","name":"Dash","colour":"#7fb2ff"},
+  {"show":{"bar":{"hearts":"slime-big"}},"at":"top","name":"Big slime"},{"show":{"number":"coins"},"at":"bottom left"}]
+```
+
+`show` is `hearts`, `bar` (`hearts` of a kind, there while it fights; `rest` of a key; `count` `{"what":"coins","full":10}`), `number` a count, `words` (`"Wave {wave}"`, a count between { and }), `button` `{"key":"shift"}`, or
+`map`. `at`: `top left`, `top`, `top right`, `left`, `right`, `bottom left`, `bottom`, `bottom right`.
+
+How it feels is usual unless a kind says so: `"feels":{"ends":{"show":"burst","much":1,"shakes":0.6,"stops":0.1,"play":"explosion"}}`. The moments are `hits`, `hurt`, `ends`, `comes`, `always` for any kind and `throws`, `swings`, `dashes`, `lands` for the one you
+play. `show` is `nothing`, `sparks`, `burst`, `smoke`, `dust`, `splash` or `fire`; `much` and `shakes` go from 0 to 1, `stops` is seconds. A fire is `"always":{"show":"fire"}`, and a light with `"always":true` burns from the beginning.
+
 ## Hearts and levels
 
 `"hearts":3` in the game gives the person three. `"lose_heart"` takes one and pushes them away; with none left one is back where one last started, with all of them again.
@@ -232,8 +258,8 @@ for (const door of all('door')) {
   lists with `push`, `pop` and `length`, `{x, y, z}`, text and `Math`. No arrow functions, classes, `switch`, `import`, `async`, or web page. What is kept from one time to the next is a count.
 - `it` is what the rule is about, `you` who plays. A kind's name in quotes means all of them where that makes sense.
 - **Does**: `light` `dark` `vanish` `runAway` (a thing or kind), `play` `say` `shake()`, `add(name, n)` `take(name, n)` `set(name, n)` for counts, `loseHeart()` `gainHeart()` `keep()` `goBack()` `backToStart()` `goTo(level)` `win()`,
-  `put(thing, {x, y, z})` `turn(thing, degrees)` `launch(metres)` (throws you up).
-- **Asks**: `count(name)` `hearts()` `isLit(thing)` `allLit(kind)` `all(kind)` `near(thing, kind, metres)` `distance(a, b)` `place(thing)` `exists(thing)` `random()` `time()`.
+  `put(thing, {x, y, z})` `turn(thing, degrees)` `launch(metres)` (throws you up), `hurt(thing)`, `make(kind, where)` (gives the new thing).
+- **Asks**: `count(name)` `hearts()` `isLit(thing)` `allLit(kind)` `all(kind)` `near(thing, kind, metres)` `distance(a, b)` `place(thing)` `exists(thing)` `random()` `time()` `heartsOf(thing)` `howMany(kind)`.
 - `wait(seconds)` goes on later; `wait()` in the next step, sixty in a second. A loop that goes on for long must wait in it, or it is stopped.
 
 ## A good small game

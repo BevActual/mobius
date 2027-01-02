@@ -79,7 +79,7 @@ fn roll(cars: Query<(&Car, Option<&Size>)>, mut wheels: Query<(&Wheel, &ChildOf,
 const CREAM: &str = "#efe9dc";
 const RED: &str = "#d8452f";
 const DARK: &str = "#26262b";
-fn matt(rough: u8) -> Finish { Finish { metal: 0, rough, emit: 0, grass: false, over: Over::No, picture: None } }
+fn matt(rough: u8) -> Finish { Finish { metal: 0, rough, emit: 0, gives: [0; 3], grass: false, over: Over::No, picture: None } }
 fn hue(hex: &str) -> [f32; 4] { colour(hex).to_linear().to_f32_array() }
 /// Not the same everywhere, as no road is, and the same each time.
 fn uneven(p: Vec3) -> f32 { let n = (p.x * 12.9898 + p.y * 78.233).sin() * 43_758.547; 0.94 + 0.12 * (n - n.floor()) }

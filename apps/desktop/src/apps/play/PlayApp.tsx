@@ -11,8 +11,8 @@ import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library
 import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
-import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
-import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, type Game, type Patch, type Texts, type Thing, type Do, type Rule } from './play-format';
+import { BAR_ICONS, Button, FootField, FootTools, OneBarEnd, OneBarTools, OneTool, PanelLayout, PointMenu, PanelTab, ToolbarUndoFrom, Menu, barHeight, barIcon, useListAside, useShowPanelTab, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, listed, paper, readGame, removeThing, everyDo, freeName, ruleWords, setMeets, setMind, shapeGround, scatter, scattered, tidy, undoing, wins, FIRST, GROUND, type Game, type Patch, type Texts, type Thing, type Do, type Rule, type V3 } from './play-format';
 import { usePlayGame } from './PlayGame';
 import { canDrive, paveRoad, playAs, readyCar, roadOf, setDrive, setWeight, setWho, type Drive, type RoadAt, type Who } from './play-drive';
 import { PlayBack } from './PlayBack';
@@ -24,10 +24,20 @@ import { pictureFor, pictureHere } from './play-picture';
 import { CarPanel, RoadPanel } from './PlayDrive';
 import { PlayLevels } from './PlayLevels';
 import { PlaySteps, type Depth } from './PlaySteps';
-import { GamePanel, InThisGame, MindPanel, RulesPanel, Surfaces, ThingPanel, colourOf } from './PlayPanels';
+import { GamePanel, InThisGame, RulesPanel, Surfaces, colourOf, type GamePart } from './PlayPanels';
+import { KindCard, ThingCard, type Part } from './PlayThing';
+import { Look, OwnPanel, Pieces, SeveralPanel } from './PlayPieces';
+import { CanPanel, FeelsPanel, HeartsPanel } from './PlayFight';
+import { PiecePanel, PlayScreen, ScreenHelp } from './PlayScreen';
+import { lookOf } from './play-look';
+import { canBeHurt, momentsOf, removeKind, screenOf, setScreen } from './play-fight';
+import { makePiece, ownKind } from './play-pieces';
+import { colourPart, copyAll, measure, order, placeAll, reach, removeAll, rename, setSolid } from './play-own';
+import type { AskedAt } from './PlayGame';
 import islandPicture from '../../assets/play-lantern-island.jpg';
 import woodPicture from '../../assets/play-acorn-wood.jpg';
 import coastPicture from '../../assets/play-coast-road.jpg';
+import courtPicture from '../../assets/play-ember-court.jpg';
 import trailPicture from '../../assets/play-lantern-trail.jpg';
 import openPicture from '../../assets/play-open-ground.jpg';
 import type { Brought } from './play-model';
@@ -58,6 +68,7 @@ type ViewProps = {
 
 const STARTS = [
   { id: 'lantern-island', name: 'Lantern Island', line: 'Run and jump, and light every lantern', picture: islandPicture },
+  { id: 'ember-court', name: 'Ember Court', line: 'Throw sparks at slimes, and mind your hearts', picture: courtPicture },
   { id: 'lantern-trail', name: 'Lantern Trail', line: 'Three levels, and shades that chase you', picture: trailPicture },
   { id: 'acorn-wood', name: 'Acorn Wood', line: 'Flat and drawn: jump, climb, and find acorns', picture: woodPicture },
   { id: 'coast-road', name: 'Coast Road', line: 'Three laps by the sea, against two others', picture: coastPicture },
@@ -264,6 +275,8 @@ const keepSaved = (path: string, how: string | null) => { try { if (how) window.
 
 /** How many kinds of thing stand at the foot before the rest go under More. */
 const FOOT = 6;
+/** The squares of the grid things can come to rest on, in metres. */
+const GRID = [0, 0.25, 0.5, 1, 2];
 const likeIt = ({ kind, at, turn, size, travels, round }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(round && { round }), ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
 
 type Mode = 'build' | 'rules' | 'play';
@@ -276,6 +289,9 @@ const ICONS = {
   back: barIcon('M9.500 5.500 4 10l5.500 4.500zM16 5.500 10.500 10l5.500 4.500z'),
   levels: barIcon('M3.500 11.500h4v4h-4zM12.500 4.500h4v4h-4zM7.500 13.500h2c3 0 0-7 3-7'),
   depths: barIcon('M3 5.500 8.500 4v12L3 14.500zM10.500 4.500 13 4v12l-2.500-.500M15 4.500l2-.500v12l-2-.500'),
+  you: barIcon('M10 3.500a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400M4.500 16.500c0-3.500 2.200-5.300 5.500-5.300s5.500 1.800 5.500 5.300'),
+  grid: barIcon('M3.500 7.500h13M3.500 12.500h13M7.500 3.500v13M12.500 3.500v13'),
+  screen: barIcon('M3.500 4.500h13v11h-13zM6 7.500h3M14 7.500h-1.500M6 12.800h8'),
   ground: barIcon('M2.500 15.500c3 0 4-7.500 7-7.500 2.500 0 2.500 4 4.500 4 1.500 0 2-1.500 3.500-1.500'),
   again: barIcon('M4.500 10a5.500 5.500 0 1 0 1.700-4M4.500 3.500v3h3'), fill: barIcon('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500'),
 };
@@ -310,6 +326,15 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const game = last.current;
   const [mode, setMode] = useState<Mode>('play');
   const [chosen, setChosen] = useState<{ kind: string; id: string } | null>(null);
+  /** What is chosen besides, and the parts of the cards that were last looked at. */
+  const [also, setAlso] = useState<readonly string[]>([]), [part, setPart] = useState<Part | null>(null), [gamePart, setGamePart] = useState<GamePart>('you');
+  /** A kind of which none stands here, whose card is shown. */
+  const [kindShown, setKindShown] = useState<string | null>(null);
+  const [snap, setSnap] = useState(0), [asked, setAsked] = useState<AskedAt | null>(null);
+  /** What is on the screen while one plays is laid out, with the piece that is chosen. */
+  const [screen, setScreenOn] = useState<{ n: number | null } | null>(null);
+  /** What was copied, to be put in again; and where the next new thing goes, when that was said. */
+  const [copied, setCopied] = useState<readonly Thing[]>([]), spot = useRef<{ at: V3; way: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [bringing, setBringing] = useState(false);
@@ -317,8 +342,6 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const [rule, setRule] = useState<number | null>(null), [depth, setDepth] = useState<Depth>('steps');
   /** The map of its levels is over it. */
   const [map, setMap] = useState(false);
-  /** Every setting of the chosen one that moves, not only what it does. */
-  const [more, setMore] = useState(false);
   /** What the brush does to the ground, while it is being shaped. */
   const [shaping, setShaping] = useState<Shaping | null>(null);
   /** The road whose points are shown, while roads are drawn. */
@@ -340,12 +363,23 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const textsNow = useRef(texts), modeNow = useRef<Mode>(mode), levelShown = useRef<((id: string) => void) | null>(null);
   textsNow.current = texts;
   modeNow.current = mode;
+  const chosenNow = useRef({ chosen, also });
+  chosenNow.current = { chosen, also };
   const gameNow = useRef(game);
   gameNow.current = game;
   const play = usePlayGame({
-    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, resting: away, covered: filled ? 0 : bar,
+    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', brush: mode === 'build' && !map ? shaping : null, paint: mode === 'build' && !map ? ground : null, depths: mode === 'build' && !map ? depths : null, snap, resting: away, covered: filled ? 0 : bar,
     hears: {
-      chosen: (id) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); },
+      chosen: (id, more) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); setAlso(t ? more : []); setKindShown(null); },
+      placed: (all) => { const g = gameNow.current; if (g) change(placeAll(g, all)); },
+      menu: (at) => {
+        const t = gameNow.current?.things.find((x) => x.id === at.id), is = [chosenNow.current.chosen?.id, ...chosenNow.current.also];
+        if (modeNow.current !== 'build') return;
+        // The ground is where something goes, unless it is what was chosen already.
+        if (!t || (GROUND.test(t.kind) && !is.includes(t.id))) { setAsked({ ...at, id: null }); return; }
+        if (!is.includes(t.id)) { setChosen({ kind: t.kind, id: t.id }); setAlso([]); setKindShown(null); ask({ do: 'choose', id: t.id }); }
+        setAsked(at);
+      },
       you: () => showPanel('inspector'),
       moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
       sees: (kind, to) => { const g = gameNow.current, t = textsNow.current; if (g && t) change(setMind(t, g, kind, { sees: to })); },
@@ -362,19 +396,20 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   });
   const { ask, focus, state, picture, back } = play;
   /** Puts away what the pointer does besides choosing and moving things. */
-  const justBuild = useCallback(() => { setShaping(null); setGround(null); setDepths(null); }, []);
+  const justBuild = useCallback(() => { setShaping(null); setGround(null); setDepths(null); setScreenOn(null); setAlso([]); setKindShown(null); }, []);
   const chooseMode = useCallback((m: Mode) => { setMode(m); setMap(false); justBuild(); if (m === 'play') { setChosen(null); ask({ do: 'choose', id: null }); focus(); } else root.current?.focus({ preventScroll: true }); }, [ask, focus, justBuild]);
+  const showKind = (kind: string) => { if (mode !== 'build') chooseMode('build'); chooseNothing(); justBuild(); setKindShown(kind); showPanel('inspector'); };
   const choose = (kind: string, id?: string) => {
     const all = game ? ofKind(game, kind) : [];
     // The same again goes on to the next of them.
     const next = id ?? (chosen?.kind === kind ? all[(all.findIndex((t) => t.id === chosen.id) + 1) % all.length] : all[0])?.id;
-    if (!next) return;
+    if (!next) { showKind(kind); return; }
     if (mode === 'play') setMode('build');
     justBuild();
     setChosen({ kind, id: next });
     ask({ do: 'choose', id: next, see: true });
   };
-  const chooseNothing = () => { setChosen(null); ask({ do: 'choose', id: null }); };
+  const chooseNothing = () => { setChosen(null); setAlso([]); setKindShown(null); ask({ do: 'choose', id: null }); };
   // Where one left off another day. It is asked once the game goes, and not again after building in it.
   const wentOn = useRef(false);
   useEffect(() => {
@@ -384,8 +419,8 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     if (how) { ask({ do: 'go_on', saved: how }); setNote('You go on from where you were. Start again is at the top.'); }
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   // Trying one that moves: playing begins just out of its sight, once the game is no longer being built in.
-  const near = useRef<string | null>(null);
-  useEffect(() => { if (mode === 'play' && near.current) { ask({ do: 'near', id: near.current }); near.current = null; } }, [mode, ask]);
+  const near = useRef<string | { at: V3; way: number } | null>(null);
+  useEffect(() => { const to = near.current; if (mode === 'play' && to) { ask(typeof to === 'string' ? { do: 'near', id: to } : { do: 'here', ...to }); near.current = null; } }, [mode, ask]);
   const again = () => { keepSaved(path, null); ask({ do: 'again' }); setLevel(FIRST); };
   /** Shows a level behind the map, all of it, until it has been drawn, and gives its picture. */
   const levelNow = useRef(level);
@@ -432,17 +467,68 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   }, []);
   const set = (id: string, to: Partial<Omit<Thing, 'id' | 'kind'>>) => { if (game) change(changeThing(game, id, to)); };
   const mind = (to: Parameters<typeof setMind>[3]) => { if (game && texts && thing) change(setMind(texts, game, thing.kind, to)); };
-  const put = (kind: string) => {
-    if (!game) return;
-    const by = thing ?? null, wide = 1.5, flat = isFlat(game), from = by?.at ?? game.file.start, way = ((game.file.facing ?? 0) * Math.PI) / 180;
-    // Another of the chosen one is as it is, beside it.
-    const { id, patch } = addThing(game, flat ? { ...(by?.kind === kind ? likeIt(by) : { kind }), at: beside(from, wide) } : by?.kind === kind ? { ...likeIt(by), at: [by.at[0] + wide, by.at[1], by.at[2]] } : { kind, at: [from[0] + Math.cos(way) * wide, from[1] + Math.sin(way) * wide, Math.max(0, from[2] - (by ? 0 : 0.05))] });
-    change(patch);
+  /** What is new is chosen once it is in, and has the next one put beside it. */
+  const show = (kind: string, id: string, see = false) => {
     if (mode === 'play') setMode('build');
     justBuild();
     setChosen({ kind, id });
-    ask({ do: 'choose', id, see: flat && !by });
+    ask({ do: 'choose', id, see });
   };
+  /** Where something that reaches so far is put: where that was said, beside what is chosen, or where one looks. */
+  const where = async (far: number): Promise<{ at: V3; way: number; see: boolean }> => {
+    const said = spot.current, g = gameNow.current!, facing = g.file.facing ?? 0;
+    spot.current = null;
+    if (said) return { ...said, see: false };
+    const got = mode === 'build' && state === 'going' ? await play.place() : null, aside = (((got?.way ?? 90) - 90) * Math.PI) / 180;
+    if (thing) { const by = reach(g.kinds.get(thing.kind)) * (thing.size ?? 1) + far + 0.25; return { at: [thing.at[0] + Math.cos(aside) * by, thing.at[1] + Math.sin(aside) * by, thing.at[2]], way: got?.way ?? facing, see: false }; }
+    if (got) {
+      // Not on the one who is played, who stands where the game starts: to their right, as it is seen.
+      const by = Math.hypot(got.at[0] - g.file.start[0], got.at[1] - g.file.start[1]), past = by < far + 0.8 ? far + 0.8 : 0;
+      return { at: past ? [g.file.start[0] + Math.cos(aside) * past, g.file.start[1] + Math.sin(aside) * past, Math.max(0, g.file.start[2] - 0.05)] : got.at, way: got.way, see: false };
+    }
+    const way = (facing * Math.PI) / 180, from = g.file.start;
+    return { at: [from[0] + Math.cos(way) * (far + 1.5), from[1] + Math.sin(way) * (far + 1.5), Math.max(0, from[2] - 0.05)], way: facing, see: true };
+  };
+  const put = async (kind: string) => {
+    if (!game) return;
+    const like = thing?.kind === kind ? thing : null;
+    if (isFlat(game)) {
+      const { id, patch } = addThing(game, { ...(like ? likeIt(like) : { kind }), at: beside(thing?.at ?? game.file.start, 1.5) });
+      change(patch);
+      show(kind, id, !thing);
+      return;
+    }
+    const to = await where(reach(game.kinds.get(kind))), g = gameNow.current;
+    if (!g) return;
+    // Another of the chosen one is as it is, beside it.
+    const { id, patch } = addThing(g, { ...(like ? likeIt(like) : { kind }), at: to.at });
+    change(patch);
+    show(kind, id, to.see);
+  };
+  /** One of what comes with Play. */
+  const putPiece = async (piece: string) => {
+    setAsking(false);
+    const ready = game && texts && makePiece(texts, game, piece, null);
+    if (!ready) return;
+    const made = readGame(apply(texts, ready.patch), Object.keys(data), level), to = await where('problem' in made ? 1 : reach(made.kinds.get(ready.kind))), g = gameNow.current, t = textsNow.current;
+    if (!g || !t) return;
+    const { kind, id, patch } = makePiece(t, g, piece, to.at, (to.way * Math.PI) / 180);
+    change(patch);
+    if (id) show(kind, id, to.see);
+  };
+  const chosenAll = (): Thing[] => (game ? [...(chosen ? [chosen.id] : []), ...also].flatMap((id) => game.things.filter((t) => t.id === id)) : []);
+  /** More of some things, as they stand to each other: round a place, or beside them. All of the new ones are chosen. */
+  const more = (all: readonly Thing[], to: V3 | null) => {
+    if (!game || !texts || !all.length) return;
+    const { ids, patch } = copyAll(texts, game, all, to), first = ids[0];
+    if (!first) { setNote('What was copied is not in this game any more.'); return; }
+    change(patch);
+    show(all[0]!.kind, first);
+    setAlso(ids.slice(1));
+    ask({ do: 'choose', id: first, also: ids.slice(1) });
+  };
+  const paste = async (to: V3 | null) => more(copied, to ?? (await play.place())?.at ?? null);
+  const playFrom = (at: V3, way: number) => { near.current = { at, way }; chooseMode('play'); };
   const bring = async (b: Brought, base64: string): Promise<string | null> => {
     const wrong = await files.keep(b.file, base64);
     if (wrong || !game) return wrong ?? 'The game is not open any more.';
@@ -468,14 +554,19 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   };
   const { layers, layer, setLayer, onDrawn, onGround, onLayer, newLayer, newDrawn } = usePlayDrawn({ path, title, game, texts, thing, latest, depths, away, openPaint, onLayers: (n) => setDepths({ layer: n }), onAdded: (made) => { setAsking(false); chooseMode('build'); setChosen(made); }, onSaid: setNote });
   const drawings = (kind: string) => game && texts && <Drawings game={game} data={data} kind={kind} onFrom={(move, from) => void onDrawn(kind, move, from)} onStrip={(move, to) => change(setStrip(texts, kind, move, to))} />;
-  const surfaces = game && texts && thing && game.kinds.get(thing.kind)?.look?.drawn ? drawings(thing.kind) : game && texts && thing && <Surfaces game={game} kind={thing.kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(thing.kind, part, from)} onPaper={(part, to) => change(paper(texts, thing.kind, part, to))} />;
+  const surfaces = (kind: string) => game && texts && (game.kinds.get(kind)?.look?.drawn ? drawings(kind) : <Surfaces game={game} kind={kind} files={Object.keys(files.data).filter((f) => f.startsWith('pictures/'))} onPicture={(part, from) => void onPicture(kind, part, from)} onPaper={(part, to) => change(paper(texts, kind, part, to))} onColour={(part, colour) => change(colourPart(texts, kind, part, colour))} />);
+  /** What all of a kind look like and are, with what makes one of them another. */
+  const looks = (kind: string, id?: string) => game && texts && <><OwnPanel key={kind} game={game} kind={kind} onName={(name) => change(rename(texts, kind, name))} onSolid={(as) => change(setSolid(texts, kind, as))} onMeasure={(axis, long) => change(measure(texts, kind, axis, long))}
+    {...(id && { onOwn: () => { const own = ownKind(texts, game, id); if (own) { change(own.patch); setChosen({ kind: own.kind, id }); } } })} onAway={() => deleteKind(kind)} />{surfaces(kind)}</>;
+  const deleteKind = (kind: string) => { if (game && texts) { change(removeKind(texts, game, kind)); chooseNothing(); } };
+  const feels = (kind: string) => game && texts && momentsOf(game, kind).length > 0 && <FeelsPanel key={kind} game={game} texts={texts} kind={kind} onChange={change} onHear={(sound) => ask({ do: 'hear', sound })} onTry={() => { if (thing && kind === thing.kind) near.current = thing.id; chooseMode('play'); }} />;
   /** What is at the wheel, and how it goes: for the one you play, and for any that stands there. */
   const car = (kind: string, id?: string) => game && texts && <CarPanel game={game} kind={kind} onWho={(who: Who) => { change(setWho(texts, game, kind, who, id)); if (who === 'you' || kind === game.file.play) chooseNothing(); }}
     onDrive={(to: Partial<Drive>) => change(setDrive(texts, kind, to))} onWeight={(kg) => change(setWeight(texts, kind, kg))} />;
   const laidRoad = game && shaping === 'road' ? roadOf(game, road) : null;
-  const takeAway = () => { if (game && thing) { change(removeThing(game, thing.id)); chooseNothing(); } };
+  const takeAway = () => { if (game && thing) { change(also.length ? removeAll(game, [thing.id, ...also]) : removeThing(game, thing.id)); chooseNothing(); } };
   // The engine marks what is chosen once it has the thing, which for a new one is after the change.
-  useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id, also }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- What Mobius changed ----
   const waiting = useWaiting(review, busy, path, texts, game);
@@ -483,6 +574,8 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
 
   const opened = rule !== null && mode !== 'build' && !back && !asking && state !== 'stopped' ? game?.rules[rule] : undefined;
 
+  /** Another in the place of a piece of the screen, or none. */
+  const setPieces = (n: number, to: ReturnType<typeof screenOf>[number] | null) => { if (!game || !texts) return; change(setScreen(texts, screenOf(game).flatMap((p, i) => (i !== n ? [p] : to ? [to] : [])))); if (!to) setScreenOn({ n: null }); };
   // ---- Keys ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -493,16 +586,21 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
       const k = e.key.toLowerCase(), does = (fn: () => void) => { e.preventDefault(); fn(); };
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         if (k === 'z' || k === 'y') does(() => (k === 'y' || e.shiftKey ? files.redo() : files.undo()));
-        else if (k === 'd' && thing) does(() => put(thing.kind));
+        else if (k === 'd' && thing) does(() => { if (also.length) more(chosenAll(), null); else void put(thing.kind); });
+        else if (mode === 'build' && (k === 'c' || k === 'x') && thing) does(() => { setCopied(chosenAll()); if (k === 'x') takeAway(); });
+        else if (mode === 'build' && k === 'v' && copied.length) does(() => void paste(null));
         return;
       }
       if (e.altKey) return;
       const at = '123'.indexOf(k);
       if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
       else if (e.key === 'Backspace' && mode === 'play' && !e.repeat) does(goBack);
-      else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (shaping || ground || depths) justBuild(); else if (opened && mode === 'rules') setRule(null); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if (e.key === 'Escape' && !e.repeat) does(() => { if (back) playOn(true); else if (map) setMap(false); else if (shaping || ground || depths || screen) justBuild(); else if (opened && mode === 'rules') setRule(null); else if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
       else if ((e.key === 'Delete' || e.key === 'Backspace') && shaping === 'road') does(() => ask({ do: 'less_road' }));
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && screen?.n != null) does(() => setPieces(screen.n!, null));
       else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
+      else if (k === 'f' && mode === 'build' && thing) does(() => ask({ do: 'choose', id: thing.id, also, see: true }));
+      else if (k === 'g' && mode === 'build' && !flat) does(() => setSnap((was) => (was ? 0 : 0.5)));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -530,19 +628,21 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
   const there = game ? listed(game) : null;
   // Cars can be added before any stands in it: those one only races against do not.
   const cars = game && there ? [...game.kinds.keys()].filter((k) => game.kinds.get(k)?.drive && k !== game.file.play && ![...there.who, ...there.find, ...there.world].includes(k)) : [];
-  const all = there ? [...there.who, ...cars, ...there.find, ...there.world] : [];
+  const stands = there ? [...there.who, ...cars, ...there.find, ...there.world] : [];
+  // What the game has and none of which stands here yet comes after those.
+  const all = game ? [...stands, ...[...game.kinds.keys()].filter((k) => k !== game.file.play && !stands.includes(k) && !isFlat(game) && !/spark|cloud/i.test(k))] : [];
   const flat = !!game && isFlat(game), paints = game && flat ? grounds(game) : [], solid = paints.find((k) => k === ground && game && isSolid(game, k)) ?? paints[0], room = flat ? FOOT - 2 : FOOT;
-  const dot = (kind: string) => (game && kindLook(game, data, kind)) || <span className="play-dot" style={{ background: (game && colourOf(game, kind)) ?? undefined }} />;
+  const dot = (kind: string) => (game && kindLook(game, data, kind)) || (game && lookOf(game.kinds.get(kind)?.look?.objects) ? <Look objects={game.kinds.get(kind)!.look!.objects} /> : <span className="play-dot" style={{ background: (game && colourOf(game, kind)) ?? undefined }} />);
   const paint = (kind: string) => { const on = ground !== kind; chooseNothing(); justBuild(); if (on) setGround(kind); };
   const deep: BarTool[] = game && depths ? [
     { label: 'New…', name: 'A new layer', title: 'A new layer, from a picture', icon: BAR_ICONS.add, menu: [...(onAsk ? [{ label: 'Say what Mobius should make…', run: () => setAsking(true) }] : []), { label: 'From Mobius…', run: () => void newLayer('mobius') }, { label: 'From this computer…', run: () => void newLayer('computer') }] },
     ...farToNear(layers).map(({ n, layer: l }) => ({ of: l.away, tool: { label: l.name, icon: <span className="play-dot play-far" style={oneOf(data, { picture: l.picture })} />, pressed: depths.layer === n, run: () => setDepths({ layer: n }) } as BarTool })).concat({ of: -0.5, tool: { label: 'The game', icon: dot(game.file.play), pressed: depths.layer === null, run: () => setDepths({ layer: null }) } }).sort((a, b) => b.of - a.of).map((x) => x.tool),
   ] : [];
   const foot: BarTool[] = game ? [
-    ...(onAsk ? [{ label: 'New…', name: 'Something new', title: 'Something new: say what, and Mobius makes it', icon: BAR_ICONS.add, run: () => setAsking(true) }] : []),
+    { label: 'New…', name: 'Something new', title: flat ? 'Something new: from a picture, or say what' : 'Something new: shapes, and things that are ready to put in', icon: BAR_ICONS.add, run: () => { spot.current = null; setAsking(true); } },
     ...(flat && solid ? [{ label: 'Ground', title: 'Ground: drag to build it, and over it again to take it away', icon: dot(solid), pressed: ground === solid, run: () => paint(solid) }, ...paints.filter((k) => game && !isSolid(game, k)).slice(0, 2).map((k) => ({ label: nameOf(game, k), title: `${nameOf(game, k)}: drag to build it`, icon: dot(k), pressed: ground === k, run: () => paint(k) }))] : []),
-    ...all.slice(0, room).map((k) => ({ label: nameOf(game, k), name: `Add: ${nameOf(game, k)}`, icon: dot(k), run: () => put(k) })),
-    ...(all.length > room ? [{ label: 'More', name: 'More to add', icon: ICONS.more, menu: all.slice(room).map((k) => ({ label: nameOf(game, k), run: () => put(k) })) }] : []),
+    ...all.slice(0, room).map((k) => ({ label: nameOf(game, k), name: `Add: ${nameOf(game, k)}`, icon: dot(k), run: () => void put(k) })),
+    ...(all.length > room ? [{ label: 'More', name: 'More to add', icon: ICONS.more, menu: all.slice(room).map((k) => ({ label: nameOf(game, k), run: () => void put(k) })) }] : []),
   ] : [];
   const shape = () => { setMap(false); if (shaping) setShaping(null); else { chooseNothing(); setShaping('path'); } };
   const brushes: BarTool[] = game ? SHAPING.map(({ id, icon, label, title }) => {
@@ -555,9 +655,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     { label: 'Start again', title: 'Start again: from the beginning', icon: ICONS.again, run: () => { again(); focus(); } },
     { label: 'Fill the screen', title: 'Fill the screen', icon: ICONS.fill, run: fill },
     ...(onAsk ? [{ label: 'Change it', title: 'Change it: say what should be different, and go on playing', icon: BAR_ICONS.write, run: () => setAsking(true) }] : []),
-  ]] : mode === 'build' && game ? [[{ label: 'Levels', title: 'Levels: all of them, and how one gets from one to the next', icon: ICONS.levels, pressed: map, run: () => (map ? setMap(false) : openMap()) },
+  ]] : mode === 'build' && game ? [[{ label: 'You', title: 'You: who you play, what you can do, and how the game is seen', icon: ICONS.you, run: () => { setMap(false); chooseNothing(); justBuild(); showPanel('inspector'); } }, { label: 'Levels', title: 'Levels: all of them, and how one gets from one to the next', icon: ICONS.levels, pressed: map, run: () => (map ? setMap(false) : openMap()) },
     flat ? { label: 'Near and far', title: 'Near and far: what lies behind the game and before it', icon: ICONS.depths, pressed: !!depths, run: () => { const on = !depths; setMap(false); chooseNothing(); justBuild(); if (on) setDepths({ layer: null }); } }
-      : { label: 'Ground', title: 'Ground: shape it with a brush, and put paths, roads, grass, trees, rocks and water on it', icon: ICONS.ground, pressed: !!shaping, run: shape }]] : [];
+      : { label: 'Ground', title: 'Ground: shape it with a brush, and put paths, roads, grass, trees, rocks and water on it', icon: ICONS.ground, pressed: !!shaping, run: shape },
+    { label: 'On the screen', title: 'On the screen: hearts, bars, counts and buttons while it is played', icon: ICONS.screen, pressed: !!screen, run: () => { const on = !screen; setMap(false); chooseNothing(); justBuild(); if (on) setScreenOn({ n: null }); } },
+    ...(flat ? [] : [{ label: 'Grid', title: `Grid: ${snap ? `things come to rest every ${snap} m` : 'things stand anywhere'} (G)`, icon: ICONS.grid, pressed: snap > 0, menu: GRID.map((to) => ({ label: to ? `Every ${to} m` : 'Anywhere', checked: snap === to, run: () => setSnap(to) })) }])]] : [];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Change it with Mobius…', run: () => setAsking(true) }] : []),
     ...(mode === 'build' ? [{ label: flat ? 'How it plays' : 'How it plays and is lit', run: () => { chooseNothing(); justBuild(); showPanel('inspector'); } }] : []),
@@ -565,6 +667,18 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     { label: 'New game', run: () => newItemIn(notes, null, PLAY_WORDS.defaultGroup) }, { label: 'All games', run: onAll }, { label: 'Show the list of games', run: aside.show },
     { label: 'Start again', separated: true, run: again }, { label: 'Fill the screen', run: fill },
   ];
+  /** What the right button offers: about what was pressed, and about the place. */
+  const here = ({ id, place, way }: AskedAt): MenuEntry[] => {
+    const all = chosenAll(), many = all.length > 1, on = id && thing;
+    const at = place && { at: place, way };
+    return [
+      ...(on ? [{ label: 'Copy', keys: 'Ctrl+C', run: () => setCopied(all) }, { label: many ? 'One more of each' : 'One more', keys: 'Ctrl+D', run: () => { if (many) more(all, null); else void put(thing.kind); } }, { label: 'Look at it', keys: 'F', run: () => ask({ do: 'choose', id: thing.id, also, see: true }) }, ...(many ? [] : [{ label: 'What happens with it', run: () => { chooseMode('rules'); } }])] : []),
+      ...(at && !flat ? [{ label: 'Something new here…', separated: !!on, run: () => { spot.current = at; setAsking(true); } }] : []),
+      ...(at && copied.length ? [{ label: 'Paste here', keys: 'Ctrl+V', run: () => void paste(at.at) }] : []),
+      ...(at && !flat ? [{ label: 'Play from here', separated: true, run: () => playFrom(at.at, way) }, { label: 'The game starts here', run: () => { if (texts) change(changeFile(texts, (f) => { f.start = tidy([at.at[0], at.at[1], at.at[2] + 0.05]); f.facing = way; }, level)); } }] : []),
+      ...(on ? [{ label: many ? `Delete all ${all.length}` : 'Delete', danger: true, separated: true, run: takeAway }] : []),
+    ];
+  };
   const script = opened ? scriptOf(opened.do) : null;
   /** Other rules; a script no rule runs any more goes with the last that did. */
   const withRules = (rules: readonly Rule[], more: Patch = {}) => {
@@ -577,20 +691,21 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     const steps = stepsOf(text), name = script ?? freeName(ruleWords(game, opened), (n) => texts?.[`scripts/${n}.js`] !== undefined), now_: Do[] = steps ?? [{ run: name }];
     withRules(game.rules.map((r, i) => (i !== rule ? r : { ...r, do: script ? r.do.flatMap((d) => (scriptOf([d]) ? now_ : [d])) : now_ })), steps ? {} : { [`scripts/${name}.js`]: text });
   };
-  const partsPanel: PanelSpec = { id: 'parts', name: 'In this game', dock: 'left', group: 'side', over: '', render: () => game && <InThisGame game={game} look={(k) => kindLook(game, data, k)} chosen={chosen?.kind ?? null} onChoose={choose} onGame={() => { chooseNothing(); justBuild(); if (mode !== 'build') chooseMode('build'); showPanel('inspector'); }} /> };
+  const partsPanel: PanelSpec = { id: 'parts', name: 'In this game', dock: 'left', group: 'side', over: '', render: () => game && <InThisGame game={game} look={(k) => kindLook(game, data, k) || (lookOf(game.kinds.get(k)?.look?.objects) && <Look objects={game.kinds.get(k)!.look!.objects} />)} chosen={chosen?.kind ?? null} onChoose={choose} onGame={() => { chooseNothing(); justBuild(); if (mode !== 'build') chooseMode('build'); showPanel('inspector'); }} /> };
   const share: MenuEntry[] = [
     { label: 'Save as a web page', run: () => { setNote('Saving the page…'); void savePage().then(setNote); } },
     ...(game?.rules.some(wins) ? [{ label: 'Can it be won? Let Mobius play it', run: () => { setNote('Mobius is playing it…'); void tryIt().then(setNote); } }] : []),
   ];
   const sky = game?.file.sky;
-  const besideIt = laidRoad ? 'Road' : ground ? 'Ground' : depths ? layer?.name ?? 'The game' : mode === 'rules' ? (chosen && game ? nameOf(game, chosen.kind) : 'What happens when') : thing && game ? nameOf(game, thing.kind) : null;
+  const several = also.length > 0 && thing ? [thing.id, ...also] : null;
+  const besideIt = kindShown && game ? nameOf(game, kindShown) : screen ? 'On the screen' : several ? `${several.length} things` : laidRoad ? 'Road' : ground ? 'Ground' : depths ? layer?.name ?? 'The game' : mode === 'rules' ? (chosen && game ? nameOf(game, chosen.kind) : 'What happens when') : thing && game ? nameOf(game, thing.kind) : null;
   // Said once it has not been put right in a moment: a change of several files comes one by one.
   const refused = !busy && (wrong ?? play.refused);
   return (
     <PanelLayout app="play" mode="edit" panels={mode === 'play' ? aside.panels : [...aside.panels, partsPanel]}>
       <section ref={root} className="play-view" aria-label={`Game: ${title}`} tabIndex={-1} data-under={state === 'stopped' ? undefined : 'dark'} data-to-edge>
         <ToolbarUndoFrom undo={files.undo} redo={files.redo} canUndo={files.canUndo} canRedo={files.canRedo} />
-        <OneBarTools app="play" name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={[{ label: 'Add', entries: all.map((k) => ({ label: nameOf(game!, k), run: () => put(k) })) }]} />
+        <OneBarTools app="play" name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={[{ label: 'Add', entries: all.map((k) => ({ label: nameOf(game!, k), run: () => void put(k) })) }]} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: one file that plays in a web browser', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
         <div ref={stage} className="play-stage" data-mode={mode} data-state={state} style={{ background: sky?.top }}>
           {state === 'stopped' ? <div className="play-stopped" role="alert">
@@ -604,8 +719,10 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
           </div>}
           {!waiting && !back && (note || refused || play.wrong) && !(opened && !note) && <p className="play-word" role="status">{note ?? (refused ? `The game can’t take the last change: ${refused}` : play.wrong)}</p>}
         </div>
-        {say && asking ? <ChangeField onAsk={(words) => { setAsking(false); say(words); }} onBring={() => setBringing(true)} onPicture={flat ? (from) => void newDrawn(from) : undefined} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
-          : mode === 'build' && !map && game && state !== 'stopped' && !waiting && (shaping ? <FootTools label="Shape the ground" words tools={brushes} /> : depths ? <FootTools label="Near and far" words tools={deep} /> : <FootTools label="Add to the game" words tools={foot} />)}
+        {asking && (say || mode === 'build') ? <ChangeField onAsk={say && ((words) => { setAsking(false); say(words); })} onPiece={mode === 'build' && !flat ? (id) => void putPiece(id) : undefined} onBring={() => setBringing(true)} onPicture={flat ? (from) => void newDrawn(from) : undefined} onClose={() => { setAsking(false); if (mode === 'play') focus(); }} />
+          : mode === 'build' && !map && game && state !== 'stopped' && !waiting && (shaping ? <FootTools label="Shape the ground" words tools={brushes} /> : depths ? <FootTools label="Near and far" words tools={deep} /> : screen ? null : <FootTools label="Add to the game" words tools={foot} />)}
+        {game && texts && screen && mode === 'build' && !map && state !== 'stopped' && <PlayScreen game={game} top={bar} chosen={screen.n} onChoose={(n) => setScreenOn({ n })} onPieces={(all) => change(setScreen(texts, all))} onSaid={setNote} />}
+        {game && asked && mode === 'build' && <PointMenu x={asked.at[0] + (stage.current?.getBoundingClientRect().left ?? 0)} y={asked.at[1] + (stage.current?.getBoundingClientRect().top ?? 0)} label="What can be done here" entries={here(asked)} onClose={() => setAsked(null)} />}
         {game && bringing && <PlayBring game={game} files={Object.keys(files.data)} onBring={bring} onClose={() => setBringing(false)} />}
         {game && back && mode === 'play' && !asking && state !== 'stopped' && <PlayBack game={game} past={back.past} at={back.at} spots={back.spots} onLook={(to) => ask({ do: 'back', to })} onPlay={playOn} onChange={change} />}
         {game && texts && map && state !== 'stopped' && <PlayLevels path={path} title={title} game={game} texts={texts} onOpen={openLevel} onChange={change} onShow={showLevel} onAll={() => { setNote('Mobius is playing it…'); void tryIt().then(setNote); }} />}
@@ -615,17 +732,20 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
         {game && mode !== 'play' && !map && !opened && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : 'How it plays'} shown beside={besideIt}
           onSay={say && (mode === 'rules' || thing) ? say : undefined} {...(mode === 'rules' ? { sayHint: 'Say what should happen' } : thing && game.kinds.get(thing.kind)?.mind ? { sayHint: 'Say what it should do' } : {})}>
           {mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={withRules} onAll={chooseNothing} onHear={(sound) => ask({ do: 'hear', sound })} onOpen={setRule} />
+            : screen ? (screen.n !== null && screenOf(game)[screen.n] ? <PiecePanel key={screen.n} game={game} piece={screenOf(game)[screen.n]!} onPiece={(to) => setPieces(screen.n!, to)} /> : <ScreenHelp />)
             : ground && game.kinds.get(ground)?.look?.ground ? <GroundPanel game={game} data={data} kind={ground} onKind={setGround} onFrom={(from) => void onGround(ground, from)} />
             : depths ? (layer && texts ? <LayerPanel key={depths.layer} game={game} layer={layer} onFrom={(from) => void onLayer(from)} onSet={(to) => { const next = { ...layer, ...to }; if (!next.once) { delete next.once; delete next.along; } change(setLayer(next, depths.layer!)(texts)); }} onDelete={() => { change(setLayer(null, depths.layer!)(texts)); setDepths({ layer: null }); }} /> : gameSheet(game))
             : laidRoad && road ? <RoadPanel key={`${road.id} ${road.n}`} game={game} at={road} road={laidRoad} onChange={change} onCar={() => { if (texts) change(readyCar(texts, game)); }} />
-            : thing && game.kinds.get(thing.kind)?.mind ? <MindPanel key={thing.id} game={game} thing={thing} all={more} onAll={setMore} onMind={mind} onMeets={(kind, id) => { if (texts) change(setMeets(texts, game, kind, id)); }}
-                onTry={() => { near.current = thing.id; chooseMode('play'); }} onMore={() => put(thing.kind)} onGo={(id) => choose(thing.kind, id)}>
-                <ThingPanel game={game} thing={thing} surfaces={surfaces} mind onMind={() => mind(null)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
-              </MindPanel>
-            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} surfaces={surfaces} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMind={(on) => mind(on ? {} : null)} />
+            : kindShown && game.kinds.has(kindShown) ? <KindCard key={kindShown} name={nameOf(game, kindShown)} looks={looks(kindShown)} feels={feels(kindShown)} onPut={() => void put(kindShown)} onAway={() => deleteKind(kindShown)} />
+            : several ? <SeveralPanel game={game} ids={several} onOrder={(how) => change(order(game, several, how))} onCopy={() => more(chosenAll(), null)} onDelete={takeAway} />
+            : thing && texts ? <ThingCard key={thing.id} game={game} thing={thing} part={part} onPart={setPart} car={canDrive(game, thing.kind) && car(thing.kind, thing.id)}
+                mind={game.kinds.get(thing.kind)?.mind ? { onMind: mind, onMeets: (kind, id) => change(setMeets(texts, game, kind, id)) } : null} onTry={() => { near.current = thing.id; chooseMode('play'); }}
+                health={canBeHurt(game, thing.kind) && <HeartsPanel game={game} texts={texts} kind={thing.kind} onChange={change} onYou={() => { setGamePart('you'); chooseNothing(); showPanel('inspector'); }} />} feels={feels(thing.kind)}
+                looks={looks(thing.kind, thing.id)}
+                onSet={(to) => set(thing.id, to)} onMore={() => void put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} onMoves={(on) => mind(on ? {} : null)} />
              : flat && texts ? <FlatPanel game={game} drawings={drawings(game.file.play)} onPlayAs={(kind) => change(playAs(texts, game, kind))} onMoves={(to) => change(setMoves(texts, to))}
                 onCamera={(back) => change(changeFile(texts, (f) => { f.camera = { ...f.camera, back }; }, game.level))} onMusic={(music) => change(changeFile(texts, (f) => { if (music) f.music = music; else delete f.music; }, game.level))} />
-             : <GamePanel game={game} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
+             : <GamePanel game={game} part={gamePart} onPart={setGamePart} can={texts && !game.kinds.get(game.file.play)?.drive && <CanPanel game={game} texts={texts} onChange={change} onKind={showKind} />} feels={feels(game.file.play)} car={car(game.file.play)} onPlayAs={(kind) => { if (texts) change(kind ? playAs(texts, game, kind) : readyCar(texts, game)); }} views={play.views} onViews={takeViews} onChange={(fn) => { if (texts) change(changeFile(texts, fn, game.level)); }} />}
         </PanelTab>}
       </section>
     </PanelLayout>
@@ -634,11 +754,11 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
 
 const IDEAS = ['Make the jump higher', 'Three more islands to reach', 'Make it night, with stars', 'A door that opens once every lantern is lit'];
 /** What should be different, said over the game, which goes on while Mobius changes it. */
-function ChangeField({ onAsk, onBring, onPicture, onClose }: { onAsk: (words: string) => void; onBring: () => void; /** In a flat game: a new thing from a picture. */ onPicture: ((from: From) => void) | undefined; onClose: () => void }) {
+function ChangeField({ onAsk, onPiece, onBring, onPicture, onClose }: { /** Says it to Mobius; without it, only what is made by hand is offered. */ onAsk: ((words: string) => void) | undefined; /** Puts in one of what comes with Play. */ onPiece: ((id: string) => void) | undefined; onBring: () => void; /** In a flat game: a new thing from a picture. */ onPicture: ((from: From) => void) | undefined; onClose: () => void }) {
   const [words, setWords] = useState('');
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
-  return <FootField label="What should be different?" example="A fox who runs away when you come near" value={words} onChange={setWords} inputRef={field} onEscape={onClose} onEnter={() => { if (words.trim()) onAsk(words); }}
+  return <FootField label={onAsk ? 'What should be different?' : 'Something new'} example={onAsk ? (onPiece ? 'Or say what Mobius should make: a fox who runs away' : 'A fox who runs away when you come near') : 'Find something to put in'} value={words} onChange={setWords} inputRef={field} onEscape={onClose} onEnter={() => { if (words.trim()) onAsk?.(words); }}
     end={!words && (onPicture ? <Menu label="From a picture" entries={[{ label: 'From Mobius…', run: () => onPicture('mobius') }, { label: 'From this computer…', run: () => onPicture('computer') }]} trigger={<Button kind="quiet">From a picture…</Button>} /> : <Button kind="quiet" onClick={onBring}>From 3D…</Button>)}
-    above={!words && <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setWords(idea); field.current?.focus(); }}>{idea}</button>)}</div>} />;
+    above={onPiece ? <Pieces find={words} onPiece={onPiece} /> : !words && onAsk && <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <button key={idea} type="button" onClick={() => { setWords(idea); field.current?.focus(); }}>{idea}</button>)}</div>} />;
 }

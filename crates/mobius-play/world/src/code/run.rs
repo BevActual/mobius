@@ -222,7 +222,7 @@ impl Running {
         let slot = |world: &World, v: &Val| { let name = named(v)?; world.resource::<Rules>().0.counts.iter().position(|c| **c == *name).ok_or_else(|| format!("“{name}” is not counted anywhere. The name of a count is written out between quotes.")) };
         let tell = |world: &mut World, what: What| world.resource_mut::<Happened>().0.push(what);
         match word {
-            Word::Light | Word::Dark | Word::Vanish | Word::RunAway => {
+            Word::Light | Word::Dark | Word::Vanish | Word::RunAway | Word::Hurt => {
                 let (which, it) = which(first)?;
                 if it.as_ref().is_some_and(|i| &**i == YOU) { return Err("that is for things, not for you.".into()) }
                 rules::to_each(world, which, it.as_ref(), word);
@@ -251,7 +251,7 @@ impl Running {
             Word::All => {
                 let k = kind(first)?;
                 let gone = &world.resource::<Known>().changed;
-                let all = pack.stands().filter(|t| pack.kind(&t.kind) == Some(k) && !gone.get(t.id.as_str()).is_some_and(|c| c.gone)).map(|t| Val::Thing(t.id.as_str().into())).collect();
+                let all = pack.stands().filter(|t| pack.kind(&t.kind) == Some(k) && !gone.get(t.id.as_str()).is_some_and(|c| c.gone)).chain(world.resource::<crate::feats::Made>().all.values().filter(|t| pack.kind(&t.kind) == Some(k))).map(|t| Val::Thing(t.id.as_str().into())).collect();
                 return Ok(Val::List(self.hold(Held::List(all))));
             }
             Word::Near => {
@@ -261,7 +261,7 @@ impl Running {
                 return Ok(found.map_or(Val::Nothing, |f| Val::Thing(f.1)));
             }
             Word::Distance => return Ok(Val::Num(self.spot(world, first)?.distance(self.spot(world, &given[1])?))),
-            Word::Exists => { let Val::Thing(id) = first else { return Ok(Val::Is(false)) }; return Ok(Val::Is(&**id == YOU || (pack.stands().any(|t| t.id == **id) && !world.resource::<Known>().changed.get(id).is_some_and(|c| c.gone)))) }
+            Word::Exists => { let Val::Thing(id) = first else { return Ok(Val::Is(false)) }; return Ok(Val::Is(&**id == YOU || world.resource::<crate::feats::Made>().all.contains_key(id) || (pack.stands().any(|t| t.id == **id) && !world.resource::<Known>().changed.get(id).is_some_and(|c| c.gone)))) }
             Word::Place => {
                 let at = self.spot(world, first)?;
                 let all = [("x", at.x), ("y", at.y), ("z", at.z)].map(|(n, v)| (Arc::from(n), Val::Num(v))).to_vec();
@@ -277,6 +277,20 @@ impl Running {
             Word::Launch => { let high = self.number(first)?; if !(0.0..=200.0).contains(&high) { return Err("it launches you from 0 to 200 metres up.".into()) } player::launch(world, high) }
             Word::Random => { self.luck += 1; let mix = self.luck ^ u64::from(self.line) << 32; return Ok(Val::Num(rules::luck(world, mix))) }
             Word::Time => return Ok(Val::Num(world.resource::<Clock>().tick as f64 / crate::RATE)),
+            Word::Make => {
+                let k = kind(first)?;
+                let (at, way) = if let Some(e) = match &given[1] { Val::Thing(id) if &**id != YOU => entity(world, id), _ => None } { crate::feats::comes_from(world, e, &pack).unwrap_or_default() } else { (self.spot(world, &given[1])?, 0.0) };
+                if !at.is_finite() || at.length() > 1e7 { return Err("that is not a place.".into()) }
+                let e = crate::feats::make(world, k, at, way);
+                return Ok(e.and_then(|e| world.get::<Thing>(e)).map_or(Val::Nothing, |t| Val::Thing(t.id.clone())));
+            }
+            Word::HeartsOf => {
+                let id = some(first)?;
+                if &*id == YOU { return Ok(Val::Num(f64::from(world.resource::<Hearts>().0))) }
+                let k = entity(world, &id).and_then(|e| world.get::<Thing>(e)).map(|t| t.kind);
+                return Ok(Val::Num(k.and_then(|k| crate::feats::hearts(world, &id, k)).map_or(0.0, |h| f64::from(h.0))));
+            }
+            Word::HowMany => { let k = kind(first)?; return Ok(Val::Num(crate::feats::count(world, k) as f64)) }
             Word::Wait => {}
         }
         Ok(Val::Nothing)

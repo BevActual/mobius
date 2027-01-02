@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, IconButton, Menu, Popover, Segmented, Select, Slider, Switch, TextField, ValueRow, type MenuEntry } from '../../ui';
 import { PlayCode } from './PlayCode';
-import { ifWords, ruleWords, type Do, type Game, type Rule, type When } from './play-format';
+import { KEYS } from './play-fight';
+import { cap, keyName, ifWords, ruleWords, type Do, type Game, type Rule, type When } from './play-format';
 import { asksFor, changed, isChoice, laid, ranWords, saidOf, stepsFor, went, type Card, type Offer, type Ran, type Way } from './play-rules';
 
 const WIDE = 196, GAP = 46, HIGH = 62, ROW = 88;
@@ -16,7 +17,7 @@ const DEPTHS = [{ value: 'words' as const, label: 'Words' }, { value: 'steps' as
 
 /** Two that say the same but for the number or the words in them. */
 const alike = (a: unknown, b: unknown): boolean => {
-  const plain = (v: unknown): string => JSON.stringify(v, (k, x: unknown) => (['how_many', 'reaches', 'every', 'wait', 'chance', 'hearts_left', 'say'].includes(k) ? 0 : x));
+  const plain = (v: unknown): string => JSON.stringify(v, (k, x: unknown) => (['how_many', 'reaches', 'every', 'wait', 'chance', 'hearts_left', 'say'].includes(k) ? 0 : k === 'most' ? undefined : x));
   return plain(a) === plain(b);
 };
 function Pick<T extends Do | When>({ label, offers, value, words, onPick }: { label: string; offers: readonly Offer<T>[]; value: T; words: string; onPick: (v: T) => void }) {
@@ -89,6 +90,7 @@ export function PlaySteps({ game, rule, ran, depth, code, problem, onCode, onDep
         {'touches' in w && <Switch label="Only the first time" checked={!!w.touches.first_time} onChange={(on) => onRule({ ...rule, when: { touches: { what: w.touches.what, ...(on && { first_time: true }) } } })} />}
         {'counted' in w && <Amount label="How many" value={w.counted.reaches} onSet={(reaches) => onRule({ ...rule, when: { counted: { ...w.counted, reaches } } })} />}
         {'every' in w && <Amount label="Every" value={w.every} min={0.1} max={3600} step={0.1} unit="s" onSet={(every) => onRule({ ...rule, when: { every } })} />}
+        {'pressed' in w && <Select label="The key" value={w.pressed} choices={KEYS.map((k) => ({ value: k, label: cap(keyName(k)) }))} onChange={(pressed) => onRule({ ...rule, when: { pressed } })} />}
         {!rule.if && <Button onClick={() => { onRule({ ...rule, if: asksFor(game, rule)[0]!.value }); setOpen('only'); }}>Only if…</Button>}
       </div>
     );
@@ -106,6 +108,7 @@ export function PlaySteps({ game, rule, ran, depth, code, problem, onCode, onDep
           <Pick label="What happens" offers={offers} value={d} words={laid(game, { ...rule, do: [d] }).cards.at(-1)!.words} onPick={(v) => set(way, n, v)} />
           {typeof d === 'object' && 'say' in d && <Said value={d.say} onSet={(say) => set(way, n, { say })} />}
           {typeof d === 'object' && 'wait' in d && <Amount label="How long" value={d.wait} min={0.1} max={3600} step={0.1} unit="s" onSet={(wait) => set(way, n, { wait })} />}
+          {typeof d === 'object' && 'make' in d && <Amount label="Never more than" value={d.make.most ?? 20} max={400} onSet={(most) => set(way, n, { make: { ...d.make, most } })} />}
           {typeof d === 'object' && 'take' in d && <Amount label="How many" value={d.take.how_many} onSet={(how_many) => set(way, n, { take: { ...d.take, how_many } })} />}
         </>}
         <div className="play-buttons">

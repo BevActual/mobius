@@ -1,0 +1,6 @@
+{"version":1,"things":[
+ {"id":"pillar-8","kind":"pillar","at":[-4.667,-4.667,0],"turn":[0,0,225]},
+ {"id":"brazier-14","kind":"brazier","at":[-8.519,-3.973,0],"turn":[0,0,0]},
+ {"id":"brazier-15","kind":"brazier","at":[-3.973,-8.519,0],"turn":[0,0,0]},
+ {"id":"heart-20","kind":"heart","at":[-3.6,-3,0.1],"turn":[0,0,-40]}
+]}

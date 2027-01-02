@@ -103,6 +103,9 @@ pub struct Game {
     /// How many times you can be hurt before you go back; none, and nothing hurts.
     #[serde(default)]
     pub hearts: u32,
+    /// What is on the screen while one plays; without it, hearts and what is to be lit, as far as there are any.
+    #[serde(default)]
+    pub screen: Option<Vec<Piece>>,
     /// Everything is on one upright sheet, seen from the side, and its ground is painted (flat.rs).
     #[serde(default)]
     pub flat: Option<Flat>,
@@ -218,7 +221,117 @@ pub struct Kind {
     /// It has wheels and can be driven: by you, when it is who the game says you play.
     #[serde(default)]
     pub drive: Option<Drive>,
+    /// How often it can be hurt, and what comes of it. Your own hearts are the game's.
+    #[serde(default)]
+    pub hearts: Option<Health>,
+    /// What it can do besides running and jumping, when it is who you play.
+    #[serde(default)]
+    pub can: Vec<Can>,
+    /// What one sees and hears when something happens with it. What is not said is as usual.
+    #[serde(default)]
+    pub feels: BTreeMap<Moment, Feel>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Moment { /** It was thrown, and hits. */ Hits, /** It loses a heart. */ Hurt, /** It has none left. */ Ends, /** It is made. */ Comes, /** All the time. */ Always, Throws, Swings, Dashes, Lands }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Feel {
+    pub show: Effect,
+    /// Its colour, when that is not its own or the usual one.
+    pub colour: Option<String>,
+    /// From 0, calm, to 1, wild.
+    pub much: f64,
+    /// How much the picture shakes, from 0 to 1, and for how many seconds everything stands still.
+    pub shakes: f64,
+    pub stops: f64,
+    pub play: Option<String>,
+}
+impl Default for Feel { fn default() -> Self { Feel { show: Effect::Nothing, colour: None, much: 0.5, shakes: 0.0, stops: 0.0, play: None } } }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect { #[default] Nothing, Sparks, Burst, Smoke, Dust, Splash, Fire }
+
+/// Something that is always on the screen while one plays.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Piece {
+    pub show: Shows,
+    #[serde(default)]
+    pub at: Corner,
+    #[serde(default)]
+    pub colour: Option<String>,
+    /// What is written over it or beside it.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// A bar of somebody's hearts is there all the time, and not only while they are after you or hurt.
+    #[serde(default)]
+    pub always: bool,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Shows {
+    /// Your own.
+    Hearts,
+    Bar(BarOf),
+    /// A count, by its name in the rules.
+    Number(String),
+    /// Words, in which a count between { and } is its number.
+    Words(String),
+    /// What a key does, to press with the pointer too.
+    Button { key: String },
+    /// A small map of what is round you.
+    Map,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BarOf { /** The hearts of the nearest of a kind. */ Hearts(String), /** How long what this key does still rests. */ Rest(String), /** How far a count is. */ Count { what: String, full: i64 } }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum Corner {
+    #[default] #[serde(rename = "top left")] TopLeft, #[serde(rename = "top")] Top, #[serde(rename = "top right")] TopRight, #[serde(rename = "left")] Left, #[serde(rename = "right")] Right,
+    #[serde(rename = "bottom left")] BottomLeft, #[serde(rename = "bottom")] Bottom, #[serde(rename = "bottom right")] BottomRight,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Health {
+    pub has: u32,
+    /// How many of them each kind takes that hits it. When none is named, all take one.
+    #[serde(default)]
+    pub takes: BTreeMap<String, u32>,
+    /// What it does when it has none left, and the kind it leaves there.
+    #[serde(default)]
+    pub then: Ends,
+    #[serde(default)]
+    pub leaves: Option<String>,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ends { #[default] Bursts, Vanishes, /** Only what the rules say. */ Stays }
+/// Something one can do by pressing a key, and how long it rests before it can be done again, in seconds.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Can { pub key: String, pub to: Feat, #[serde(default = "quarter")] pub rest: f64 }
+fn quarter() -> f64 { 0.25 }
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Feat {
+    Throw { what: String, #[serde(default = "quick")] speed: f64, #[serde(default)] at: Toward, #[serde(default)] drops: bool },
+    Swing { #[serde(default = "arm")] reach: f64, #[serde(default = "one")] takes: u32 },
+    Dash { #[serde(default = "leap")] far: f64 },
+    /// As long as it is held, what comes from ahead does not hurt.
+    Block,
+    /// Picks up what can fall; again, and it is put down, or thrown while one runs.
+    Carry,
+    Make { what: String },
+}
+fn quick() -> f64 { 16.0 }
+fn arm() -> f64 { 1.5 }
+fn leap() -> f64 { 4.0 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Toward { /** Where the mouse is, or the middle of what one sees. */ #[default] Point, /** The way one faces. */ Ahead }
+/// The keys that can be chosen. Those that run, jump and begin again are taken.
+pub const KEYS: &[&str] = &["left click", "right click", "shift", "ctrl", "tab", "enter", "b", "c", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "t", "u", "v", "x", "y", "z", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 /// How something with wheels goes. Its weight is its body's `kg`.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -342,6 +455,9 @@ pub struct Lamp {
     /// A beam that goes round, in turns a minute, rather than a light to all sides.
     #[serde(default)]
     pub beam: Option<f64>,
+    /// It burns from the beginning, and not only while it is lit.
+    #[serde(default)]
+    pub always: bool,
 }
 fn far() -> f64 { 8.0 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -422,6 +538,8 @@ pub fn turned(turn: V3) -> Rotation {
 }
 
 impl Kind {
+    /// Made of shapes of its own, with no model and no drawing in their place.
+    pub fn is_shapes(&self) -> bool { self.look.model.is_none() && self.look.drawn.is_none() && !self.look.objects.is_empty() }
     /// The pictures on it and on what grows on it.
     pub fn pictures(&self) -> impl Iterator<Item = &str> {
         let drawn = self.look.drawn.iter().flat_map(|d| d.moves.values()).map(|s| &*s.picture).chain(self.look.ground.iter().map(|t| &*t.picture));
@@ -488,6 +606,10 @@ pub struct Stands {
     pub ground: Vec<crate::ground::Stroke>,
 }
 fn single() -> f64 { 1.0 }
+impl Stands {
+    /// One of a kind with nothing of its own.
+    pub fn new(id: &str, kind: &str, at: Vector) -> Stands { Stands { id: id.to_owned(), kind: kind.to_owned(), at: at.into(), turn: [0.0; 3], size: 1.0, travels: None, round: Vec::new(), ground: Vec::new() } }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Travels { pub by: V3, pub seconds: f64 }
@@ -525,6 +647,12 @@ pub enum When {
     Sees(String),
     /// Again and again, with this many seconds between.
     Every(f64),
+    /// Something you throw or swing hits one of this kind.
+    Hits(String),
+    /// One of this kind has no hearts left.
+    RunsOut(String),
+    /// A key is pressed, by its name in `KEYS`.
+    Pressed(String),
     /// You come in from a race, as this one or better: 1 is first.
     Finishes(u32),
     // These are only asked, in `if` and `choose`: they are so or not, and do not happen.
@@ -542,6 +670,10 @@ pub enum Do {
     Light(String),
     Dark(String),
     Vanish(String),
+    /// Something new of a kind: at `it`, at `you`, or at any one of a kind; not when there are so many already.
+    Make { what: String, #[serde(default = "it")] at: String, #[serde(default)] most: Option<u32> },
+    /// Takes a heart from what was touched, or from every one of a kind.
+    Hurt(String),
     Play(String),
     Count(String),
     Say(String),
@@ -569,6 +701,8 @@ pub enum Do {
     /// One or the other, and then on with what comes after.
     Choose { #[serde(rename = "if")] only: When, #[serde(default)] yes: Vec<Do>, #[serde(default)] no: Vec<Do> },
 }
+
+fn it() -> String { "it".into() }
 
 /// A whole game, read and checked.
 #[derive(Clone, Debug)]
@@ -698,6 +832,13 @@ impl Pack {
     pub fn kind(&self, name: &str) -> Option<usize> { self.names.get(name).copied() }
     /// The file name of a kind, without its ending: what rules and squares call it.
     pub fn name_of(&self, kind: usize) -> &str { self.names.iter().find(|(_, k)| **k == kind).map_or("", |(n, _)| n) }
+    /// The keys this game uses besides the usual ones, in the order `player::Keys::feats` has them.
+    pub fn keys(&self) -> Vec<&str> {
+        let mut all: Vec<&str> = Vec::new();
+        let own = self.kind(&self.game.play).map(|k| self.kinds[k].can.iter().map(|c| &*c.key)).into_iter().flatten();
+        for k in own.chain(self.rules.iter().filter_map(|r| if let When::Pressed(k) = &r.when { Some(&**k) } else { None })) { if !all.contains(&k) { all.push(k) } }
+        all
+    }
     /// Every picture it has on something, in any of its levels.
     pub fn pictures(&self) -> std::collections::BTreeSet<&str> { self.kinds.iter().flat_map(Kind::pictures).chain(self.levels.values().flat_map(|l| &l.sheet.layers).map(|l| &*l.picture)).collect() }
     /// Everything that stands in the game.
@@ -757,6 +898,43 @@ impl Pack {
             if !(0.1..=3.0).contains(&d.grip) || !(0.0..=1.0).contains(&d.slides) { return wrong("its grip is from 0.1 to 3, and how much it slides from 0 to 1.") }
             if self.kinds[k].mind.is_some() { return wrong("it has a “mind” and a “drive”; what drives by itself has “itself”: true in its “drive”.") }
         }
+        for (name, &k) in &self.names {
+            let kind = &self.kinds[k];
+            let wrong = |why: String| Err(format!("kinds/{name}.json: {why}"));
+            let no = |k: &String| self.kind(k).is_none();
+            if let Some(h) = &kind.hearts {
+                if !(1..=1000).contains(&h.has) { return wrong("it has from 1 to 1000 hearts.".into()) }
+                if let Some(k) = h.takes.keys().chain(&h.leaves).find(|k| no(k)) { return wrong(format!("its hearts name “{k}”, and there is no such kind.")) }
+            }
+            for f in kind.feels.values() {
+                if !(0.0..=1.0).contains(&f.much) || !(0.0..=1.0).contains(&f.shakes) || !(0.0..=0.5).contains(&f.stops) { return wrong("how much it shows and shakes is from 0 to 1, and it stops for up to 0.5 seconds.".into()) }
+                if let Some(s) = f.play.as_ref().filter(|s| !self.sounds.contains_key(*s)) { return wrong(format!("there is no sound called “{s}”.")) }
+            }
+            if kind.can.len() > 16 { return wrong("it can do up to 16 things.".into()) }
+            for (n, c) in kind.can.iter().enumerate() {
+                if !KEYS.contains(&&*c.key) { return wrong(format!("“{}” is not a key that can be chosen. These can: {}.", c.key, KEYS.join(", "))) }
+                if kind.can[..n].iter().any(|o| o.key == c.key) { return wrong(format!("two things are done by “{}”.", c.key)) }
+                if !(0.0..=600.0).contains(&c.rest) { return wrong("it rests from 0 to 600 seconds.".into()) }
+                match &c.to {
+                    Feat::Throw { what, .. } | Feat::Make { what } if no(what) => return wrong(format!("it throws or makes “{what}”, and there is no such kind.")),
+                    Feat::Throw { speed, .. } if !(1.0..=100.0).contains(speed) => return wrong("it throws at 1 to 100 metres a second.".into()),
+                    Feat::Swing { reach, .. } if !(0.3..=20.0).contains(reach) => return wrong("it reaches from 0.3 to 20 metres.".into()),
+                    Feat::Dash { far } if !(0.5..=20.0).contains(far) => return wrong("it dashes from 0.5 to 20 metres.".into()),
+                    _ => {}
+                }
+            }
+        }
+        for p in g.screen.iter().flatten() {
+            let wrong = |why: String| Err(format!("game.json, screen: {why}"));
+            match &p.show {
+                Shows::Bar(BarOf::Hearts(k)) if self.kind(k).is_none_or(|k| self.kinds[k].hearts.is_none()) => return wrong(format!("a bar shows the hearts of “{k}”, which has none in its kind.")),
+                Shows::Bar(BarOf::Rest(key)) | Shows::Button { key } if !self.keys().contains(&&**key) => return wrong(format!("nothing is done by “{key}”.")),
+                Shows::Bar(BarOf::Count { full, .. }) if *full < 1 => return wrong("a bar is full at 1 or more.".into()),
+                _ => {}
+            }
+        }
+        if g.screen.as_ref().is_some_and(|s| s.len() > 24) { return Err("game.json: there are up to 24 pieces on the screen.".into()) }
+        if let Some(t) = self.stands().find(|t| t.id.starts_with(crate::feats::MADE)) { return Err(format!("{}squares: “{}” begins with “{}”, which is for what is made while playing.", self.folder(), t.id, crate::feats::MADE)) }
         let mut races = 0;
         let mut seen = std::collections::BTreeSet::new();
         for (&(x, y), things) in &self.squares {

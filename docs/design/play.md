@@ -14,11 +14,11 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
 | `crates/mobius-play/world/games` | The games' files (the others hold only what Lantern Island has not), also built into the program |
-| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, or the first island alone |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, Lantern Trail, Coast Road, Acorn Wood, Ember Court, or the first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `packages/shared/apps/play.json` | Its card: where games are kept, what Mobius does with them, what is checked |
 | `crates/mobius-host/src/apps/play` | A game in the workspace (`games.rs`: read, checked, tried, started, shared) and the calls for it (`mod.rs`) |
-| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the cards of cars and roads in `PlayDrive.tsx`, those of flat games in `PlayFlat.tsx` with `play-flat.ts` and the way to Paint and back in `play-paint.ts`, the game's files in `play-format.ts` and `play-drive.ts` |
+| `apps/desktop/src/apps/play` | The app: `PlayApp.tsx`, the frame in `PlayGame.tsx`, `PlayPanels.tsx`, a thing's card in `PlayThing.tsx`, what can be put in by hand in `PlayPieces.tsx`, fights and feel in `PlayFight.tsx`, the map of levels in `PlayLevels.tsx`, going back in time in `PlayBack.tsx`, the cards of cars and roads in `PlayDrive.tsx`, those of flat games in `PlayFlat.tsx` with `play-flat.ts` and the way to Paint and back in `play-paint.ts`, the game's files in `play-format.ts` and `play-drive.ts` |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
@@ -43,6 +43,24 @@ without the app being different.
 foot while it is built, and what is chosen has a card beside it. The list of everything is under the game's name. While it
 is played, the game has the whole window and the bar only starts it again, fills the screen, or opens a field to say what
 should be different. Choosing a thing from the list looks at it from a side where nothing stands before it.
+
+**Everything can be made by hand.** Mobius is never needed for it: whatever it writes in a game's files has a place in the app where a
+person does the same. *New…*, at the foot, shows what comes with Play (`play-pieces.ts`): shapes to build with, and things that
+already do what they are for, with their rules, such as a coin that is counted or a door that wants a key. One that is put in is a kind of that
+game like any other. It stands beside what is chosen, or where one looks. The same field takes words for Mobius, when there is one.
+
+**A thing's card has four parts:** what it *does*, how it *looks*, its *place*, and how it *feels*. All but its place are for every one of its kind, and the card says so;
+*Change only this one* makes it a kind of its own. What nobody has put down yet, like what is thrown, has a card too, from the list.
+*You*, in the bar, is the same for the one who is played: what they can do is a sentence for each key.
+
+**On the picture** what is chosen has a ring to turn it, a square to size it and an arrow to lift it (`grips.rs`). Shift chooses more; they move, turn and are copied
+together. *Grid* lets things come to rest on squares, and Ctrl is the other way about. The right button offers what can be done there: copy, paste, something new, play from here.
+
+**What is on the screen while one plays** is laid out where it will be (`PlayScreen.tsx`): hearts, bars, counts, words, buttons and a small map, each
+dragged to one of eight places, so that it fits a screen of any size.
+
+**How it feels** is what is seen and heard when something happens: sparks, a shake, time that stops for a blink, and a sound from there (`feel.rs`). Each moment has what
+is usual already, so a game feels right before anyone sets it.
 
 **Somebody who moves by themselves is a sentence.** Chosen, a shade's card says "It walks its round. When it sees you, it chases you. When it
 catches you, you lose a heart." The words with a color are pressed to make them others. On the ground round it are what it sees and where it

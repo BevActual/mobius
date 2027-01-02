@@ -15,7 +15,7 @@ const UP: [f32; 8] = [1.0, 1.125, 1.25, 1.5, 1.6667, 2.0, 2.25, 2.5];
 const STEP: f32 = 0.2;
 
 #[derive(Resource)]
-struct Sounds { all: HashMap<String, Handle<AudioSource>>, song: Option<Handle<AudioSource>>, counted: usize }
+pub struct Sounds { all: HashMap<String, Handle<AudioSource>>, song: Option<Handle<AudioSource>>, counted: usize }
 #[derive(Component)]
 struct Song;
 /// One asked for by its name, to hear what it is.
@@ -43,6 +43,11 @@ fn song(mut commands: Commands, building: Res<crate::build::Building>, resting: 
 
 fn once(commands: &mut Commands, sounds: &Sounds, name: &str, loud: f32, speed: f32) {
     if let Some(sound) = sounds.all.get(name) { commands.spawn((AudioPlayer(sound.clone()), PlaybackSettings { mode: PlaybackMode::Despawn, volume: Volume::Linear(loud), speed, ..default() })); }
+}
+
+/// The same, from where it is: softer further off, and from that side.
+pub fn from_there(commands: &mut Commands, sounds: &Sounds, name: &str, loud: f32, speed: f32, at: Vec3) {
+    if let Some(sound) = sounds.all.get(name) { commands.spawn((AudioPlayer(sound.clone()), Transform::from_translation(at), PlaybackSettings { mode: PlaybackMode::Despawn, volume: Volume::Linear(loud), speed, spatial: true, spatial_scale: Some(bevy::audio::SpatialScale::new(0.1)), ..default() })); }
 }
 
 fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, state: Res<State>, mut asked: ResMut<Hear>) {

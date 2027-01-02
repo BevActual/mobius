@@ -2,7 +2,7 @@
 //! to touch, and holds the keys down to get there. What it does goes through the same step as a person's keys, so when it
 //! wins, the game can be won. It is not clever: a game it cannot win may still be won by a person, and it says where it
 //! stopped.
-use crate::files::Pack;
+use crate::files::{Feat, Pack};
 use crate::flat::{self, Figure};
 use crate::physics::{Physics, Pose, Vector};
 use crate::player::{self, Keys, Player};
@@ -233,7 +233,60 @@ impl Bot {
         }
     }
 
+    /// What to hold down next: where to go, and whom to hit on the way there.
     pub fn keys(&mut self, world: &mut World) -> Keys {
+        let keys = self.walks(world);
+        if self.stuck.is_some() || keys.itself { return keys }
+        self.fights(world, keys)
+    }
+    /// Whether anyone in this game can be fought, by who one plays.
+    fn can_fight(world: &World) -> bool {
+        let pack = &world.resource::<Playing>().0;
+        pack.kind(&pack.game.play).is_some_and(|k| pack.kinds[k].can.iter().any(|c| matches!(c.to, Feat::Throw { .. } | Feat::Swing { .. }))) && pack.kinds.iter().any(|k| k.hearts.is_some())
+    }
+    fn foes(world: &mut World) -> Vec<Vector> {
+        let all: Vec<(Arc<str>, usize, Vector)> = world.query::<(&Thing, &Place, Option<&Mind>)>().iter(world).map(|(t, p, m)| (t.id.clone(), t.kind, p.at + Vector::Z * m.map_or(0.5, |m| m.tall * 0.5))).collect();
+        all.into_iter().filter(|(id, k, _)| crate::feats::hearts(world, id, *k).is_some_and(|h| h.0 > 0)).map(|(.., at)| at).collect()
+    }
+    fn fights(&mut self, world: &mut World, mut keys: Keys) -> Keys {
+        if !Self::can_fight(world) { return keys }
+        let Some((at, p)) = world.query::<(&Place, &Player)>().iter(world).next().map(|(a, p)| (a.at, p.clone())) else { return keys };
+        let Playing(pack) = world.resource::<Playing>().clone();
+        let chest = at + Vector::Z * 0.9;
+        let foes = Self::foes(world);
+        let seen = { let still = world.resource::<Physics>().0.query_pipeline_with_filter(QueryFilter::only_fixed().exclude_sensors()); foes.into_iter().filter(|f| { let to = *f - chest; let long = to.length(); long > 0.1 && still.cast_ray(&Ray::new(chest, to / long), long, true).is_none() }).min_by(|a, b| a.distance(chest).total_cmp(&b.distance(chest))) };
+        let Some(foe) = seen else { return keys };
+        let (names, far) = (pack.keys(), flat(foe - at));
+        keys.aim = Some(foe.into());
+        let Some(k) = pack.kind(&pack.game.play) else { return keys };
+        for (n, c) in pack.kinds[k].can.iter().enumerate() {
+            let does = match c.to { Feat::Throw { .. } => far < 14.0, Feat::Swing { reach, .. } => far < reach + 0.3, _ => false };
+            if does && p.feats.rests.get(n).is_none_or(|r| *r <= 0.0) && let Some(bit) = names.iter().position(|k| *k == c.key) { keys.feats |= 1 << bit }
+        }
+        keys
+    }
+    /// With nothing left to find but somebody to fight: off from who is near, round where the level began, and to what they leave.
+    fn stands_off(world: &mut World, at: Vector, p: &Player) -> Keys {
+        let foe = Self::foes(world).into_iter().min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+        let reach = { let pack = &world.resource::<Playing>().0; pack.kind(&pack.game.play).map_or(1.5, |k| pack.kinds[k].can.iter().map(|c| match c.to { Feat::Throw { .. } => 9.0, Feat::Swing { reach, .. } => reach, _ => 0.0 }).fold(0.0, f64::max)) };
+        let rules = world.resource::<Rules>().0.clone();
+        let bad: Vec<Vector> = Self::dangers(world).into_iter().map(|d| d.0).collect();
+        let good: Vec<usize> = rules.rules.iter().filter_map(|r| if let If::Touches { kind, .. } = r.when { Some(kind) } else { None }).collect();
+        let found = world.query::<(&Thing, &Place)>().iter(world).filter(|(t, o)| crate::feats::made(&t.id) && good.contains(&t.kind) && !bad.iter().any(|b| b.distance(o.at) < 2.5)).map(|(_, o)| o.at).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+        let home = Vector::new(p.start.at.x - at.x, p.start.at.y - at.y, 0.0);
+        let mut go = Vector::ZERO;
+        if let Some(f) = foe {
+            let gap = Vector::new(at.x - f.x, at.y - f.y, 0.0);
+            let far = gap.length().max(0.01);
+            if far < (reach * 0.5).min(4.0) { go += gap / far * 1.5 + Vector::new(-gap.y, gap.x, 0.0) / far * 0.8 } else if far > reach { go -= gap / far }
+        }
+        if let Some(c) = found.filter(|_| go == Vector::ZERO) { go += (c - at) * 2.0 }
+        if home.length() > 4.0 { go += home * 0.3 }
+        go.z = 0.0;
+        let go = if go.length() > 1.0 { go.normalize() } else { go };
+        Keys { go: [go.x, go.y], ..Keys::default() }
+    }
+    fn walks(&mut self, world: &mut World) -> Keys {
         let still = Keys::default();
         if self.stuck.is_some() || *world.resource::<State>() == State::Won { return still }
         let Some((at, p)) = world.query::<(&Place, &Player)>().iter(world).next().map(|(a, p)| (a.at, p.clone())) else { return still };
@@ -255,6 +308,7 @@ impl Bot {
         let moved = self.goal.as_ref().is_some_and(|(id, at)| moving.iter().any(|(m, now)| m == id && now.distance(*at) > 1.0));
         let wary = self.thought > AGAIN && p.grounded && !self.flying && (moved || dangers.iter().any(|(d, _)| d.distance(at) < WARY));
         if let Some(keys) = self.jump_on(world, at, &p) { return keys }
+        if Self::can_fight(world) && p.grounded && self.goal.is_none() && Self::wanted(world, at, &moving).is_empty() { return Self::stands_off(world, at, &p) }
         let done = self.goal.as_ref().is_some_and(|(id, _)| world.resource::<Touching>().had(id));
         if done { (self.goal, self.tries) = (None, 0) }
         if self.goal.is_none() || self.waited > PATIENCE {
