@@ -1366,3 +1366,26 @@ test('with the Desk on, an event opens beside itself with everything it can do, 
   await shell().getByRole('menu').getByText('Agenda', { exact: true }).click();
   await expect(page().locator('.cal-agenda')).toBeVisible();
 });
+
+test('an event added from another week says its day, and one made shorter says when it ends', async () => {
+  await onDesk();
+  await page().press('w');
+  await shell().getByRole('button', { name: 'Next week' }).click();
+  await expect(page().locator('.cal-column[data-today]')).toHaveCount(0);
+  await foot().fill('Lunch with Sam today from 1 to 2');
+  await foot().press('Enter');
+  // The calendar goes to the day, and the line says which.
+  const told = page().locator('.ui-undo');
+  await expect(told).toContainText(`Added to ${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}: “Lunch with Sam”`);
+  await expect(page().locator('.cal-column[data-today]')).toHaveCount(1);
+  const block = page().getByRole('button', { name: /^Lunch with Sam, 1:00/ });
+  await expect(block).toBeVisible();
+
+  await block.hover();
+  const edge = (await block.locator('.cal-resize').boundingBox())!;
+  await shell().mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 - (await hourPx()) / 2, { steps: 5 });
+  await shell().mouse.up();
+  await expect(told).toContainText(/“Lunch with Sam” now ends at 1:30/);
+});

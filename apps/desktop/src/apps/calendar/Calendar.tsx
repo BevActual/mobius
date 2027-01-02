@@ -1635,17 +1635,20 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     const { calendar: into, title, start, location, notes } = e;
     setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : e.repeat === 'custom' && isRule(e.rule) ? { repeat: e.rule } : {}) }) });
   };
+  /** What is said when only the end of an event was dragged: it has not moved. */
+  const ends = (event: Shown, to: { start: string; end: string }) => (event.allDay || localDate(to.start).getTime() !== localDate(event.start).getTime() ? null
+    : `“${event.title}” now ends at ${clock(to.end)}.`);
   const move: MoveEvent = async (event, to) => {
     const scope = event.repeats ? await askScope('change', true, event.start) : 'all';
     if (!scope) return false;
     const ok = await calendar.update(event, scoped(event, to, scope));
     if (ok && scope === 'following') { setUndoable(null); return ok; }
     if (ok && scope === 'one') {
-      setUndoable({ text: `Moved “${event.title}”.`, undo: () => calendar.update(event, scoped(event, { start: event.start, end: draftEnd(event) }, 'one')) });
+      setUndoable({ text: ends(event, to) ?? `Moved “${event.title}”.`, undo: () => calendar.update(event, scoped(event, { start: event.start, end: draftEnd(event) }, 'one')) });
     } else if (ok) {
       const day = (t: string) => formatWith(localDate(t), { weekday: 'short', day: 'numeric', month: 'short' });
       const said = event.allDay ? day(to.start) : sameDay(localDate(to.start), localDate(event.start)) ? clock(to.start) : `${day(to.start)}, ${clock(to.start)}`;
-      setUndoable({ text: `Moved “${event.title}” to ${said}.`, undo: () => calendar.update(event, { start: event.start, end: draftEnd(event), ...(event.repeats ? { occurrence: to.start } : {}) }) });
+      setUndoable({ text: ends(event, to) ?? `Moved “${event.title}” to ${said}.`, undo: () => calendar.update(event, { start: event.start, end: draftEnd(event), ...(event.repeats ? { occurrence: to.start } : {}) }) });
     }
     return ok;
   };
@@ -1878,8 +1881,13 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   const [asked, setAsked] = useState(0);
   useEffect(() => { if (quick) { setQuick(false); setAsked((n) => n + 1); } }, [quick]);
   const canTakeBack = (made: CalendarEvent) => {
-    if (!days.some((d) => sameDay(d, localDate(made.start)))) calendar.setAnchor(localDate(made.start));
-    setUndoable({ text: `Added “${made.title}”.`, undo: () => calendar.remove(made) });
+    const day = localDate(made.start);
+    // On a day that was not on screen the calendar goes there, and the line says which, so a day read wrong is seen at once.
+    const away = !days.some((d) => sameDay(d, day));
+    if (away) calendar.setAnchor(day);
+    const to = away ? `to ${formatWith(day, { weekday: 'long', month: 'long', day: 'numeric', ...(day.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}` : '';
+    // The day comes first: a long name is cut at the end.
+    setUndoable({ text: away ? `Added ${to}: “${made.title}”.` : `Added “${made.title}”.`, undo: () => calendar.remove(made) });
   };
   const added = (made: CalendarEvent) => {
     canTakeBack(made);

@@ -428,7 +428,14 @@ export function dragged(event: { start: string; end: string }, byDays: number, b
   return { start: isoTime(move(s)), end: isoTime(move(f)) };
 }
 
-const TIME = /(?:^|\s)(?:at\s+|@\s*)?(noon|midday|midnight|(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?)(?:\s*(?:-|–|to|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\s*$/i;
+const HOUR = '(noon|midday|midnight|(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?)';
+const TIME = new RegExp(`(?:^|\\s)(?:(?:at|from)\\s+|@\\s*)?${HOUR}(?:\\s*(?:-|–|to|until|till)\\s*${HOUR})?\\s*$`, 'i');
+const BETWEEN = new RegExp(`(?:^|\\s)between\\s+${HOUR}\\s+and\\s+${HOUR}\\s*$`, 'i');
+/** A part of a day said last, and the hours it is when nothing closer is said: "Wednesday afternoon", "in the morning". */
+const PART = /(?:^|\s)(in\s+the\s+|this\s+|at\s+(?=night))?(morning|afternoon|evening|night)\s*$/i;
+const PARTS: Record<string, [number, number]> = { morning: [9, 12], afternoon: [13, 17], evening: [18, 21], night: [20, 22] };
+/** Who it is with, or what about, said after the day or the time: it is part of the name. */
+const TAIL = /^(.*\S)\s+((?:with|about)\s+\S.*)$/i;
 const LENGTH = /\s+for\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\s*$/i;
 const DAYS_LONG = /\s+for\s+(\d{1,2}|two|three|four|five|six|seven)\s+(days|weeks)\s*$/i;
 const SMALL: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
@@ -472,19 +479,20 @@ function minutesOf(h: string | undefined, m: string | undefined, ampm: string | 
  */
 export function parseEventWithPlace(text: string, now: Date, parseDay: DaySaid, on?: string): (EventSaid & { location?: string }) | null {
   const whole = parseEventWords(text, now, parseDay, on);
-  const at = /^(.*\S)\s+(?:at|in|@)\s+(\p{L}[^@]*)$/iu.exec(text.trim());
+  const at = /^(.*\S)\s+(at|in|@)\s+(\p{L}[^@]*)$/iu.exec(text.trim());
   if (at) {
-    const place = at[2]!.trim();
+    // "at Canteen with Ruth": who it is with is part of the name, not of the place.
+    const place = at[3]!.trim().replace(/\s+(?:with|about)\s+\S.*$/i, ''), tail = at[3]!.trim().slice(place.length);
     const before = parseEventWords(at[1]!, now, parseDay, on);
     // Not a time or a day itself ("at noon", "in 2 days"), and the rest still has its when.
-    if (before && !parseEventWords(`x ${place}`, now, parseDay) && !parseDay(`x ${place}`, now)) return { ...before, location: place };
+    if (before && ![place, `${at[2]!} ${place}`].some((w) => parseEventWords(`x ${w}`, now, parseDay)) && !parseDay(`x ${place}`, now)) return { ...before, title: before.title + tail, location: place };
   }
   return whole;
 }
 
 /**
  * A new event said in words, as in "Lunch with Sam fri 1pm", "Standup every weekday 9:30 for 15m", "Dentist 12 dec at
- * 3pm", "Trip Jan 5 to Jan 9": its title, when, and how it repeats. A time without a day is on `on` when that is given
+ * 3pm", "Trip Jan 5 to Jan 9", "Review Monday afternoon with Ana": its title, when, and how it repeats. A time without a day is on `on` when that is given
  * (the day of an event being made), else today (tomorrow if it has passed); a day without a time is all day.
  * `parseDay` reads a day said at the end of the words.
  */
@@ -493,34 +501,68 @@ export function parseEventWords(text: string, now: Date, parseDay: DaySaid, on?:
   if (!rest) return null;
   let length: number | null = null;
   let days = 1;
-  const len = LENGTH.exec(rest);
-  const long = len ? null : DAYS_LONG.exec(rest);
-  if (len) { length = Number(len[1]) * (/^m/i.test(len[2]!) ? 1 : 60); rest = rest.slice(0, len.index).trim(); }
-  // "for 4 days" is a length only after the day it starts: "Trip Jan 5 for 4 days".
-  if (long && parseDay(rest.slice(0, long.index), now)) { days = (SMALL[long[1]!.toLowerCase()] ?? Number(long[1])) * (/^w/i.test(long[2]!) ? 7 : 1); rest = rest.slice(0, long.index).trim(); }
   let day: ReturnType<DaySaid> = null;
   let beforeDay = rest;
   let start: number | null = null;
   let end: number | null = null;
+  let part: string | null = null;
+  const readLength = () => {
+    const len = LENGTH.exec(rest);
+    if (len) { length = Number(len[1]) * (/^m/i.test(len[2]!) ? 1 : 60); rest = rest.slice(0, len.index).trim(); return; }
+    const long = DAYS_LONG.exec(rest);
+    // "for 4 days" is a length only after the day it starts: "Trip Jan 5 for 4 days".
+    if (long && parseDay(rest.slice(0, long.index), now)) { days = (SMALL[long[1]!.toLowerCase()] ?? Number(long[1])) * (/^w/i.test(long[2]!) ? 7 : 1); rest = rest.slice(0, long.index).trim(); }
+  };
   const readDay = () => { const d = parseDay(rest, now); if (d) { beforeDay = rest; day = d; rest = d.text; } return d !== null; };
-  // The day and the time can come in either order at the end. A span of days goes first: "Jan 5-9" is not five to nine.
-  if (parseDay(rest, now)?.to) readDay();
-  for (let i = 0; i < 2; i += 1) {
-    if (start === null) {
-      const t = TIME.exec(rest);
-      const explicit = !!t && (/\b(at|@)\b|@/.test(t[0]) || !!t[4] || !!t[3] || t[5] !== undefined || /noon|midday|midnight/i.test(t[1]!));
-      const mins = t ? minutesOf(t[2], t[3], t[4], t[1]!, explicit) : null;
-      if (t && mins !== null && rest.slice(0, t.index).trim()) {
-        start = mins;
-        if (t[5] !== undefined) end = minutesOf(t[5], t[6], t[7] ?? t[4], t[5], true);
-        // "2-3pm": the start takes the end's afternoon.
-        if (end !== null && t[7] && !t[4] && start + 12 * 60 <= end) start += 12 * 60;
-        if (end !== null && end <= start && !t[7] && end + 12 * 60 > start) end += 12 * 60;
-        rest = rest.slice(0, t.index).trim();
-        continue;
-      }
+  const readTime = () => {
+    const t = BETWEEN.exec(rest) ?? TIME.exec(rest);
+    if (!t || !rest.slice(0, t.index).trim()) return false;
+    const explicit = /\bat\b|@/i.test(t[0]) || !!t[4] || !!t[3] || t[5] !== undefined || t[2] === undefined;
+    const mins = minutesOf(t[2], t[3], t[4], t[1]!, explicit);
+    if (mins === null) return false;
+    start = mins;
+    if (t[5] !== undefined) end = minutesOf(t[6], t[7], t[8] ?? t[4], t[5], true);
+    // "2-3pm" and "2 to noon": the start takes the end's half of the day; "from 10 to midnight" ends with the day.
+    if (end !== null && t[8] && !t[4] && start + 12 * 60 <= end) start += 12 * 60;
+    if (end === 0 && t[6] === undefined) end = 24 * 60;
+    if (end !== null && end <= start && !t[8] && end + 12 * 60 > start) end += 12 * 60;
+    rest = rest.slice(0, t.index).trim();
+    return true;
+  };
+  // "Monday afternoon" and "in the afternoon", never the last word of a name: "Movie night" on Friday stays one.
+  const readPart = () => {
+    const p = PART.exec(rest);
+    const head = p ? rest.slice(0, p.index).trim() : '';
+    if (!p || !head || (!p[1] && (day !== null || !parseDay(head, now)))) return false;
+    part = p[2]!.toLowerCase();
+    rest = head;
+    if (/^this/i.test(p[1] ?? '') && day === null) day = { text: rest, due: isoDay(now) };
+    return true;
+  };
+  const readAll = () => {
+    readLength();
+    // The day and the time can come in either order at the end. A span of days goes first: "Jan 5-9" is not five to nine.
+    if (day === null && parseDay(rest, now)?.to) readDay();
+    while ((part === null && readPart()) || (start === null && readTime()) || (day === null && readDay()));
+  };
+  readAll();
+  // "Lunch Tuesday at 10 for 20 min with Ruth": what comes last is set aside while the words before it say when.
+  const tail = day === null || start === null ? TAIL.exec(rest) : null;
+  if (tail) {
+    const whole = rest, had = [day, start, part];
+    rest = tail[1]!;
+    readAll();
+    rest = day === had[0] && start === had[1] && part === had[2] ? whole : `${rest.replace(/\s+(?:on|at|by)$/i, '')} ${tail[2]!}`;
+  }
+  if (part !== null) {
+    const [from, to] = PARTS[part]!;
+    if (start === null) { start = from * 60; end = length === null ? to * 60 : null; }
+    // "at 8 in the evening" is not eight in the morning.
+    else if (part !== 'morning' && start < 12 * 60 && start >= (part === 'afternoon' ? 1 : 4) * 60) {
+      const from = start + 12 * 60, till = end as number | null;
+      start = from;
+      if (till !== null && till <= from && till <= 12 * 60) end = till + 12 * 60;
     }
-    if (day === null) readDay();
   }
   rest = rest.replace(/\s+(?:on|at|by)$/i, '').trim();
   // Nothing left but a day ("fri 1pm"): there is no title.
