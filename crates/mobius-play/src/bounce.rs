@@ -34,14 +34,18 @@ const LAMPS: usize = 8;
 /// Every place has had its turn after so many times, and has settled after so many turns.
 const TURN: u32 = 8;
 const SETTLED: u32 = 160;
-/// How often it is worked out at most, in times a second: a screen that shows four times as many pictures does not get a card
-/// that is four times as hot.
-const OFTEN: f32 = 60.0;
+/// How often it is worked out at most, in times a second: while it begins, or the sun and the sky are other than they were, and
+/// after that. Where something near you keeps moving it never comes to rest, and a laptop's card that works it out for every
+/// picture gets so hot in a minute that it slows itself to half.
+const OFTEN: (f32, f32) = (60.0, 20.0);
+/// How long it goes on being worked out so often, in seconds.
+const QUICK: f32 = 3.0;
 /// How long goes by between looks at what moved, in seconds.
 const LOOKS: f32 = 0.1;
-/// How many rays go out from a place at most and at least, and how long a picture may take before there are fewer.
-const RAYS: (u32, u32) = (32, 8);
-const SLOW: f64 = 0.024;
+/// How many rays go out from a place at most.
+const RAYS: u32 = 32;
+/// How long a picture may take, in seconds, before there are fewer, and how many there are then at least.
+const SLOW: [(f64, u32); 2] = [(0.024, 8), (0.0185, 16)];
 /// The light is kept in thousands, so that small numbers hold it.
 const THOUSAND: f32 = 1000.0;
 
@@ -61,7 +65,7 @@ pub struct Bounce {
     holds: Vec<Option<IVec3>>,
     fills: HashMap<Entity, (Was, IVec3, IVec3)>,
     stale: HashSet<IVec3>,
-    due: f32,
+    due: f32, /** For how many seconds more it is worked out often. */ quick: f32,
     /// What is on its way to the card: a slot, its cells, and whether its light begins anew.
     sends: Vec<(usize, Block, bool)>,
     now: Now,
@@ -84,7 +88,9 @@ pub fn plugin(app: &mut App) {
 }
 
 /// How much of a time it is worked out is due, after so many seconds more. What was missed is not made up for.
-fn due(had: f32, passed: f32) -> f32 { (had + passed * OFTEN).min(1.9) }
+fn due(had: f32, passed: f32, often: f32) -> f32 { (had + passed * often).min(1.9) }
+/// How many rays there are after pictures that took so long.
+fn fewer(rays: u32, took: f64) -> u32 { SLOW.iter().find(|(slow, _)| took > *slow).map_or(rays, |(_, least)| (rays / 2).max(*least).min(rays)) }
 fn slot(block: IVec3) -> usize { let b = block.rem_euclid(BLOCKS); (b.x + (b.y + b.z * BLOCKS.y) * BLOCKS.x) as usize }
 /// A place of the game in the grid's own numbers, y up, in metres.
 fn up(v: play_world::Vector) -> bevy::math::DVec3 { bevy::math::DVec3::new(v.x, v.z, -v.y) }
@@ -104,7 +110,7 @@ fn fill(mut all: ResMut<Bounce>, playing: Res<Playing>, kinds: Res<Kinds>, build
         seen.sampler = ImageSampler::linear();
         let seen = images.add(seen);
         let probe = commands.spawn((LightProbe { falloff: Vec3::splat(0.15) }, IrradianceVolume { voxels: seen.clone(), intensity: THOUSAND, ..default() }, Transform::from_scale((BLOCKS.as_dvec3() * WIDE).as_vec3()))).id();
-        *all = Bounce { grid: Some((seen, probe)), holds: vec![None; SLOTS], now: Now { rays: RAYS.0, ..default() }, ..default() };
+        *all = Bounce { grid: Some((seen, probe)), holds: vec![None; SLOTS], now: Now { rays: RAYS, ..default() }, quick: QUICK, ..default() };
     }
     // More of it is over the ground than under.
     let about = if building.on { building.about } else { you.iter().next().map_or(building.about, |p| p.at) };
@@ -245,16 +251,19 @@ fn tell(mut all: ResMut<Bounce>, playing: Res<Playing>, origin: Res<Origin>, sky
     // Light that is other is seen at once, and settles after.
     let moved = |a: &[Glow], b: &[Glow]| a.len() != b.len() || a.iter().zip(b).any(|(a, b)| a.at.distance(b.at) > 0.02 || a.hue.distance(b.hue) > 0.1 * a.hue.length());
     if now.sun.distance(sun) > 1e-3 || now.shine != shine || now.gives != gives || now.sky.as_ref() != Some(&sky.light) || all.sky.as_ref() != Some(said) || moved(&now.lamps, &glow) { now.turns = now.turns.min(3); now.lamps = glow; all.sky = Some(said.clone()) }
+    // A lamp that goes about is no other light.
+    if now.shine != shine || now.gives != gives || now.sun.distance(sun) > 1e-3 || now.sky.as_ref() != Some(&sky.light) { all.quick = QUICK }
     now.on = true;
     (now.sun, now.shine, now.gives, now.turn, now.sky, now.low) = (sun, shine, gives, turn, Some(sky.light.clone()), low);
     now.first = all.low.rem_euclid(BLOCKS).as_uvec3();
-    all.due = due(all.due, time.delta_secs());
+    all.due = due(all.due, time.delta_secs(), if all.quick > 0.0 { OFTEN.0 } else { OFTEN.1 });
+    all.quick -= time.delta_secs();
     // Where the grid went along, what is seen of it goes along in the same picture.
     now.passes = if asked.film.is_some() { 4 } else if now.whole || (now.turns < SETTLED && all.due >= 1.0) { all.due = (all.due - 1.0).max(0.0); 1 } else { 0 };
     // A card that is too slow for all of it sends fewer rays: the light is as bright, and takes longer to be even.
     if asked.film.is_none() && now.passes > 0 && all.age > TURN {
         all.took = (all.took.0 + 1, all.took.1 + time.delta_secs_f64().min(0.2)); // A page out of sight draws nothing for long.
-        if all.took.0 == 60 { if all.took.1 > SLOW * 60.0 { now.rays = (now.rays / 2).max(RAYS.1) } all.took = (0, 0.0) }
+        if all.took.0 == 60 { now.rays = fewer(now.rays, all.took.1 / 60.0); all.took = (0, 0.0) }
     }
 }
 
@@ -301,7 +310,7 @@ fn said_now(now: &Now, clock: u32) -> Vec<u8> {
     f.extend(now.shine.to_array()); f.push(now.gives);
     f.extend(now.low.to_array()); f.push(0.0);
     let mut bytes: Vec<u8> = f.iter().flat_map(|v| v.to_le_bytes()).collect();
-    for v in [now.first.x, now.first.y, now.first.z, clock, 0, (now.turns + 2).min(96 * RAYS.0 / now.rays.max(1)), now.rays, now.lamps.len() as u32] { bytes.extend(v.to_le_bytes()) }
+    for v in [now.first.x, now.first.y, now.first.z, clock, 0, (now.turns + 2).min(96 * RAYS / now.rays.max(1)), now.rays, now.lamps.len() as u32] { bytes.extend(v.to_le_bytes()) }
     for l in 0..LAMPS { let l = now.lamps.get(l).copied().unwrap_or_default(); for v in [l.at.x, l.at.y, l.at.z, l.far, l.hue.x, l.hue.y, l.hue.z, 0.0] { bytes.extend(v.to_le_bytes()) } }
     bytes
 }
@@ -342,9 +351,15 @@ mod tests {
     use super::*;
     #[test]
     fn a_fast_screen_works_the_light_out_no_more_often() {
-        let times = |fast: u32| { let (mut had, mut n) = (0.0, 0); for _ in 0..fast * 10 { had = due(had, 1.0 / fast as f32); if had >= 1.0 { had -= 1.0; n += 1 } } n };
+        let times = |fast: u32| { let (mut had, mut n) = (0.0, 0); for _ in 0..fast * 10 { had = due(had, 1.0 / fast as f32, 60.0); if had >= 1.0 { had -= 1.0; n += 1 } } n };
         assert!((595..=600).contains(&times(240)) && (595..=600).contains(&times(144)) && (595..=600).contains(&times(61)), "{} {} {}", times(240), times(144), times(61));
         assert!((298..=300).contains(&times(30)), "each picture, where there are fewer");
+    }
+    #[test]
+    fn a_card_that_misses_pictures_sends_fewer_rays() {
+        assert_eq!([0.008, 0.0167, 0.018].map(|t| fewer(32, t)), [32; 3]);
+        assert_eq!((fewer(32, 0.021), fewer(16, 0.021), fewer(8, 0.021)), (16, 16, 8));
+        assert_eq!((fewer(32, 0.03), fewer(16, 0.03), fewer(8, 0.03)), (16, 8, 8));
     }
     #[test]
     fn a_side_fills_every_cell_it_goes_through() {

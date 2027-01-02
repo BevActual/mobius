@@ -44,9 +44,39 @@ const hold = Element.prototype.requestPointerLock;
 const refused = (e) => { if (!hold || e?.name === 'UnknownError' || e?.name === 'NotSupportedError') globalThis.playFree = true; };
 Element.prototype.requestPointerLock = function request(...how) { try { hold.apply(this, how)?.catch?.(refused); } catch (e) { refused(e); } };
 
+// A screen of 240 pictures a second gets every second one: nobody sees the rest, and a laptop's card that draws them all gets
+// too warm and slows down. Which ones are drawn goes by the screen, so that they are as far apart as each other.
+const pace = paced(requestAnimationFrame.bind(window)), frame = pace.ask, unframe = pace.leave;
+/** Asks for pictures as `native` does, and leaves out those past what is needed. */
+function paced(native) {
+  const asked = new Map();
+  let ids = 0, every = 1, left = 1, at = 0, gaps = [], fewer = 0;
+  // How many the screen shows: the shortest times from one to the next, since a late one only makes them longer. A screen that
+  // shows fewer is believed when it was so three times, and one that shows more at once.
+  const learn = (now) => {
+    if (now - at > 1) gaps.push(now - at);
+    at = now;
+    if (gaps.length < 40) return;
+    const so = Math.max(1, Math.floor(1000 / gaps.sort((a, b) => a - b)[3] / 118));
+    gaps = [];
+    fewer = so < every ? fewer + 1 : 0;
+    if (so > every || fewer > 2) { every = so; fewer = 0; }
+  };
+  const next = (id) => native((now) => {
+    if (now !== at) { learn(now); left -= 1; }
+    const then = asked.get(id);
+    if (!then) return;
+    if (left > 0) { next(id); return; }
+    left = every;
+    asked.delete(id);
+    then(now);
+  });
+  return { ask: (then) => { asked.set(++ids, then); next(ids); return ids; }, leave: (id) => { asked.delete(id); } };
+}
+
 // A game nobody sees (Mobius is minimized) draws nothing: its frames wait. What it is told meanwhile still gets a few, so
 // that it takes a change, falls silent and gives a picture it is asked for.
-const frame = requestAnimationFrame.bind(window), unframe = cancelAnimationFrame.bind(window), waits = new Map();
+const waits = new Map();
 let resting = false, few = 0, last = 0;
 globalThis.requestAnimationFrame = (then) => { if (!resting || few-- > 0) return frame(then); waits.set(--last, then); return last; };
 globalThis.cancelAnimationFrame = (id) => { if (!waits.delete(id)) unframe(id); };
