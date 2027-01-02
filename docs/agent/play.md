@@ -157,7 +157,10 @@ falls more than about five times is too hard.
   simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
 - What people walk on says so in its body, for the sound of steps: `"ground"` is `grass`, `stone`, `wood` or `snow`.
 - A kind that is a model has `"look":{"model":"models/fox.glb","moves":{"idle":0,"walk":1.4,"run":3.9}}`: `moves` are the ones the file has and
-  how many metres a second each goes. Keep them as they are. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
+  how many metres a second each goes. Keep them as they are. Standing, walking and running
+  flow into each other, and a move named for it is done when you jump, fall, throw, swing, dash, block, win or are hurt; where a name does not say what
+  it is for, `"does":{"walk":"Stroll_A"}` does (`""` is none of them). Who has bones also puts their feet on slopes and steps, leans, and looks at who
+  is near; `"stiff":true` leaves that out. With a `mind` it walks and runs by itself; as `play` in the game's file it is who you play.
 - Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
 
 ## The ground

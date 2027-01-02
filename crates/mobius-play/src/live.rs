@@ -56,6 +56,8 @@ pub enum Ask {
     Below { top: f32 },
     /// Plays one of the sounds a game has, to hear what it is.
     Hear { sound: String },
+    /// Someone does one of their moves for a while, by its name in their model; `you` is the one you play.
+    Show { id: String, r#move: String },
     /// While building, goes to where all of the level is seen: what one can reach of it, not the clouds.
     Over,
     /// Says a small picture of the level as it begins, from each view it could be seen from, to choose by.
@@ -159,6 +161,7 @@ fn answer(world: &mut World, ask: Ask, came: Came) -> Result<(), String> {
         Ask::LessRoad => crate::roads::less(world),
         Ask::Below { top } => world.resource_mut::<crate::words::Below>().0 = top.clamp(0.0, 400.0),
         Ask::Hear { sound } => world.resource_mut::<crate::sound::Hear>().0 = Some(sound),
+        Ask::Show { id, r#move } => world.resource_mut::<crate::model::Show>().0 = Some((id.as_str().into(), r#move, 3.2)),
         // A flat game is seen from one side only.
         Ask::Views => if world.resource::<Playing>().0.game.flat.is_none() { world.resource_mut::<crate::camera::Glances>().ask() },
         Ask::Paint { with } => crate::paint::take(world, with.as_deref())?,

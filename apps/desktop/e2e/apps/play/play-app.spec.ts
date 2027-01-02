@@ -218,6 +218,16 @@ test('a game is made by hand: pieces, who throws and who is hurt, what is on the
   await expect.poll(() => JSON.stringify(json('kinds/explorer.json').can)).toContain('"throw":{"what":"spark"}');
   await shot('play-20-what-you-can-do.png');
 
+  // Which of the model's moves is for what, seen in the game as it is chosen.
+  await shell().getByText('How you move', { exact: true }).click();
+  await shell().getByRole('button', { name: 'Throwing: An arm thrown over' }).click();
+  await shell().getByRole('menuitemradio', { name: 'Cheer' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ does: { throw: 'cheer' } });
+  await expect(asked().filter({ hasText: '{"do":"show","id":"you","move":"cheer"}' })).toBeAttached();
+  await shell().getByRole('switch', { name: 'Comes alive' }).click();
+  await expect.poll(() => json('kinds/explorer.json').look).toMatchObject({ stiff: true });
+  await shot('play-23-how-you-move.png');
+
   // What is on the screen is put where it will be.
   await barTools(shell()).getByRole('button', { name: 'On the screen' }).click();
   await shell().getByRole('button', { name: 'Add: Small map' }).click();
