@@ -1,7 +1,7 @@
 /** People, and models made from a picture. */
 import { useEffect } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import type { Vec3 } from '../scene-format';
+import { picturesOf, type Vec3 } from '../scene-format';
 import { framing } from '../../cad/cad-view';
 import { intoScene } from '../scene-model';
 import { type Character, jointsIn } from '../scene-character';
@@ -67,7 +67,7 @@ export function usePeopleAndModels(had: WithFallsAndModifiers, later: Later) {
   const keepModel = async () => {
     if (!trial || !trialAt || !path) return;
     const of = trial, refs = new Map<string, string>();
-    for (const url of new Set(of.model.objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
+    for (const url of new Set(of.model.objects.flatMap((o) => (picturesOf(o.material))))) {
       const m = /^data:([^;,]*);base64,(.*)$/.exec(url), got = m && (await window.mobius.scene?.attach?.(path, `${of.name.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${m[1] === 'image/jpeg' ? 'jpg' : 'png'}`, m[2]!).catch(() => null));
       if (!got || isNotesFailure(got)) { models.setProblem(got?.message ?? 'Its picture could not be kept with the scene.'); return; }
       refs.set(url, got.ref);

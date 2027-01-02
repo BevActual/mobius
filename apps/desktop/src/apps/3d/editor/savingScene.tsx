@@ -2,7 +2,7 @@
 import { useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { PictureMaker, renderShape } from '../scene-render';
-import { DEFAULT_MATERIAL } from '../scene-format';
+import { DEFAULT_MATERIAL, PICTURED, picturesOf } from '../scene-format';
 import { solidsReady } from '../scene-solids';
 import { momentOf, recordScene, base64Of, filmSeconds } from '../scene-film';
 import { cutWithClip } from '../../video/motion/motion-render';
@@ -53,7 +53,7 @@ export function savingScene(had: WithSceneKeys) {
     try {
       await solidsReady(doc);
       // The pictures on its materials first: one still on its way would be left out.
-      for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) for (let i = 0; i < 100 && !pictureOf(ref) && pictures.current.get(ref) === 'loading'; i++) await new Promise((r) => window.setTimeout(r, 50));
+      for (const ref of new Set(doc.objects.flatMap((o) => (o.hidden ? [] : picturesOf(o.material))))) for (let i = 0; i < 100 && !pictureOf(ref) && pictures.current.get(ref) === 'loading'; i++) await new Promise((r) => window.setTimeout(r, 50));
       maker = new PictureMaker([PICTURE[0] * scale, PICTURE[1] * scale], samples(), geometryCache(renderShape), pictureOf);
       const said = (u: number) => setTaking((t) => (t && Math.floor(u * 100) !== Math.floor(t.done * 100) ? { ...t, done: u } : t));
       const moment = c?.camera?.shutter && saved ? momentOf(await fallen(saved), frameNo, c.id) : null;
@@ -187,10 +187,12 @@ export function savingScene(had: WithSceneKeys) {
         refs.push(got && !isNotesFailure(got) ? got.ref : null);
       }
       for (const o of objects) {
-        const t = o.material?.texture;
-        if (!t?.startsWith(GLTF_PICTURE)) continue;
-        const ref = refs[Number(t.slice(GLTF_PICTURE.length))];
-        if (ref) o.material!.texture = ref; else delete o.material!.texture;
+        for (const k of PICTURED) {
+          const t = o.material?.[k];
+          if (!t?.startsWith(GLTF_PICTURE)) continue;
+          const ref = refs[Number(t.slice(GLTF_PICTURE.length))];
+          if (ref) o.material![k] = ref; else delete o.material![k];
+        }
       }
       change((d) => {
         if (handed && isUntouched(d)) inPlaceOfTheCube(d, objects, geometry);

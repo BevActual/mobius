@@ -121,7 +121,7 @@ vec3 skyLight(vec3 d) { return texture(sky, skyAt(d)).rgb; }
 float skyChance(vec3 d) { if (skyKind == 0) return 0.0; vec2 q = skyAt(d) * vec2(${SKY[0]}.0, ${SKY[1]}.0); return texelFetch(skyPick, min(ivec2(q), ivec2(${SKY[0] - 1}, ${SKY[1] - 1})), 0).z; }
 
 // A surface: a clear coat over metal or a plain body, or glass.
-struct Stuff { vec3 base; float metal, a, glass, coat; vec3 emit; float body, shine; };
+struct Stuff { vec3 base; float metal, a, glass, coat; vec3 emit; float body, shine; /** A strand of hair, and the way it runs. */ bool strand; vec3 along; };
 ${surfaceGlsl(kinds)}
 vec3 f0Of(Stuff m) { return mix(vec3(0.04), m.base, m.metal); }
 float D(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
@@ -135,9 +135,27 @@ vec3 shares(Stuff m, float nv) {
   d = m.metal > 0.999 || m.body < 0.5 ? 0.0 : max(d, 0.05);
   return vec3(c, s, d) / (c + s + d);
 }
+float bell(float x, float w) { return exp(-0.5 * x * x / (w * w)) / (2.50662827 * w); }
+/**
+ * A strand of hair (after Marschner, in Karis's short form): a white glint off its outside, light that goes through it
+ * and shines behind, and a second glint in its own color from inside, each a little further along it; and what is
+ * thrown about among its neighbors. The angle is counted in.
+ */
+vec3 strandOf(Stuff m, vec3 v, vec3 l) {
+  float sv = dot(m.along, v), sl = dot(m.along, l), cd = cos(0.5 * abs(asin(clamp(sl, -1.0, 1.0)) - asin(clamp(sv, -1.0, 1.0)))), s = sv + sl, r2 = m.a, k = 0.035;
+  vec3 lp = l - sl * m.along, vp = v - sv * m.along; float cp = dot(lp, vp) / sqrt(dot(lp, lp) * dot(vp, vp) + 1e-4), half_ = sqrt(clamp(0.5 + 0.5 * cp, 0.0, 1.0));
+  vec3 tint = clamp(m.base, 0.002, 1.0); float f = 0.046 + 0.954 * p5(1.0 - sqrt(clamp(0.5 + 0.5 * dot(v, l), 0.0, 1.0)));
+  vec3 sum = vec3(bell(s + 2.0 * k, max(r2, 0.05)) * 0.25 * half_ * f * 1.41421356);
+  float g = 0.046 + 0.954 * p5(1.0 - cd * 0.5);
+  sum += bell(s - k, max(r2 * 0.5, 0.04)) * exp(-3.65 * cp - 3.98) * (1.0 - g) * (1.0 - g) * pow(tint, vec3(0.5 / max(cd, 0.2)));
+  sum += bell(s - 4.0 * k, max(r2 * 2.0, 0.08)) * exp(17.0 * cp - 16.78) * (1.0 - g) * (1.0 - g) * g * pow(tint, vec3(0.8 / max(cd, 0.2)));
+  vec3 near = normalize(v - m.along * sv + 1e-4);
+  return sum + m.base * max(0.0, 0.25 * dot(near, l) + 0.25) / PI * 1.5;
+}
 /** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
 vec3 passed(Stuff m, vec3 n, vec3 v, vec3 l, vec3 share, out float pdf) {
   float nv = max(dot(n, v), 1e-4), nl = dot(n, l);
+  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return strandOf(m, v, l); }
   pdf = 0.0;
   if (nl <= 0.0) return vec3(0.0);
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
@@ -209,6 +227,15 @@ vec3 feltPicture(vec4 m2, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n) {
   return normalize(n - deep * (g - dot(g, n) * n));
 }
 
+/** A picture of bumps: which way each place of it faces, its red along u, its green up the picture. */
+vec3 bumped(float picture, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n) {
+  vec2 a = vec2(us.y - us.x, vs.y - vs.x), b = vec2(us.z - us.x, vs.z - vs.x); float det = a.x * b.y - a.y * b.x;
+  if (abs(det) < 1e-12) return n;
+  vec3 tu = (e1 * b.y - e2 * a.y) / det, tv = (e2 * a.x - e1 * b.x) / det, q = textureLod(pictures, vec3(uv, picture - 1.0), 0.0).xyz * 2.0 - 1.0;
+  tu = normalize(tu - dot(tu, n) * n); tv = normalize(tv - dot(tv, n) * n);
+  return normalize(tu * q.x - tv * q.y + n * max(q.z, 0.05));
+}
+
 vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
   vec3 sum = vec3(0.0), carry = vec3(1.0); float was = -1.0; bool sharp = true, guide = false, soft = false, bent = false; int deep = 0;
   albedo = vec3(1.0); face = vec4(0.0);
@@ -235,7 +262,7 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     if (dot(ng, n) < 0.0) ng = -ng;
     bool inside = dot(d, ng) > 0.0;
     int mi = int(p0.w) * ${MAT}; vec4 m0 = at(mats, mi), m1 = at(mats, mi + 1), m2 = at(mats, mi + 2);
-    Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.body = 1.0; m.shine = 1.0;
+    Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.body = 1.0; m.shine = 1.0; m.strand = false; m.along = n;
     vec3 v = -d, p = p0.xyz + e1 * uv.x + e2 * uv.y;
     if (inside) { ng = -ng; n = -n; }
     // Not one of those asked for: it lights and shades them, and its own place stays empty.
@@ -254,6 +281,14 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
       float reach = (step_ == 0 ? far * slope * 2.0 / size.y : far * 0.01) / k.x;
       n = normalize(s_felt(kind, q, g, R * n, deep > 0 ? 0.0 : k.y * (1.0 - smoothstep(0.1, 0.6, reach)), reach) * R);
     } else if (m2.w > 0.0 && m2.x > 0.5) n = feltPicture(m2, tuv, vec4(n0.w, n1.w, n2.w, 0.0), vs.xyz, e1, e2, n);
+    vec4 m8 = at(mats, mi + 8);
+    if (m8.y > 0.5) { vec3 q = textureLod(pictures, vec3(tuv, m8.y - 1.0), 0.0).rgb; float r_ = clamp(m1.x * q.g, 0.0, 1.0); m.a = max(r_ * r_, 0.0016); m.metal *= q.b; }
+    if (m8.x > 0.5) n = bumped(m8.x, tuv, vec4(n0.w, n1.w, n2.w, 0.0), vs.xyz, e1, e2, n);
+    if (m8.z > 0.5) {
+      // A strand runs the way its picture would lie down it.
+      vec2 a = vec2(n1.w - n0.w, vs.y - vs.x), c = vec2(n2.w - n0.w, vs.z - vs.x); vec3 w_ = (e2 * a.x - e1 * c.x) * (a.x * c.y - a.y * c.x < 0.0 ? -1.0 : 1.0);
+      if (dot(w_, w_) > 0.0) { m.strand = true; m.along = normalize(w_); m.metal = 0.0; }
+    }
     m.emit = m.base * m1.y;
     // A normal bent away from the eye by smooth shading is brought back to its edge.
     float back_ = dot(n, v); if (back_ < 0.001) n = normalize(n - v * (back_ - 0.001) * 1.001);
@@ -317,21 +352,22 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
         vec2 tu = vec2(dot(vec3(s0.w, s1.w, s2.w), vec3(1.0 - y.x - y.y, y)), dot(sv.xyz, vec3(1.0 - y.x - y.y, y)));
         r = Ray(dir, d1 - 2.0 * eps, g0.rgb * pictureOf(g2, tu) * g1.y, cs > 1e-4 ? lum(g0.rgb) * g1.y / glow * d2 / cs : 0.0);
       }
-      if (r.pdf > 0.0 && dot(r.d, ng) > 0.0) {
+      if (r.pdf > 0.0 && (m.strand || dot(r.d, ng) > 0.0)) {
         float bp; vec3 f = passed(m, n, v, r.d, share, bp); float lp = r.pdf / float(kinds);
         vec3 add = carry * f * r.light * heavier(lp, bp) / lp;
-        if (most(add) > 1e-5) { add *= past(from, r.d, r.far, small); sum += deep > 0 ? min(add, vec3(24.0)) : add; }
+        if (most(add) > 1e-5) { add *= past(dot(r.d, ng) > 0.0 ? from : p - ng * eps, r.d, r.far, small); sum += deep > 0 ? min(add, vec3(24.0)) : add; }
       }
     }
     if (skyKind != 0) {
       vec2 q = chance(), j = chance(); float x = q.x * ${SKY[0] * SKY[1]}.0; int i = min(int(x), ${SKY[0] * SKY[1] - 1}); vec4 a = texelFetch(skyPick, ivec2(i % ${SKY[0]}, i / ${SKY[0]}), 0); if (q.y > a.x) i = int(a.y);
       float az = (float(i % ${SKY[0]}) + j.x) / ${SKY[0]}.0 * 2.0 * PI, el = (float(i / ${SKY[0]}) + j.y) / ${SKY[1]}.0 * PI; vec3 l = vec3(sin(el) * cos(az), sin(el) * sin(az), cos(el));
-      if (dot(l, ng) > 0.0) { float bp, lp = skyChance(l); vec3 f = passed(m, n, v, l, share, bp); vec3 add = lp > 0.0 ? carry * f * skyLight(l) * heavier(lp, bp) / lp : vec3(0.0); if (most(add) > 1e-5) { add *= past(from, l, FAR, false); sum += deep > 0 ? min(add, vec3(24.0)) : add; } }
+      if (m.strand || dot(l, ng) > 0.0) { float bp, lp = skyChance(l); vec3 f = passed(m, n, v, l, share, bp); vec3 add = lp > 0.0 ? carry * f * skyLight(l) * heavier(lp, bp) / lp : vec3(0.0); if (most(add) > 1e-5) { add *= past(dot(l, ng) > 0.0 ? from : p - ng * eps, l, FAR, false); sum += deep > 0 ? min(add, vec3(24.0)) : add; } }
     }
     vec3 l;
-    if (pick.x < share.x + share.y) { vec3 lv = vec3(dot(v, t), dot(v, b), dot(v, n)); vec3 h = facet(lv, pick.x < share.x ? COAT : m.a, u); l = reflect(d, t * h.x + b * h.y + n * h.z); }
+    if (m.strand && pick.x < 0.5) { float z = 1.0 - 2.0 * u.x, r = sqrt(max(0.0, 1.0 - z * z)), a = 2.0 * PI * u.y; l = vec3(r * cos(a), r * sin(a), z); if (dot(l, ng) < 0.0) from = p - ng * eps; }
+    else if (!m.strand && pick.x < share.x + share.y) { vec3 lv = vec3(dot(v, t), dot(v, b), dot(v, n)); vec3 h = facet(lv, pick.x < share.x ? COAT : m.a, u); l = reflect(d, t * h.x + b * h.y + n * h.z); }
     else { vec2 k = disk(u); l = t * k.x + b * k.y + n * sqrt(max(0.0, 1.0 - dot(k, k))); }
-    if (dot(l, ng) <= 0.0) break;
+    if (!m.strand && dot(l, ng) <= 0.0) break;
     float pdf; vec3 f = passed(m, n, v, l, share, pdf); if (pdf <= 0.0) break;
     carry *= f / pdf; was = pdf; sharp = false; soft = true; bent = false; o = from; d = l; deep++;
     if (deep > 2) { float live = min(0.95, most(carry)); if (chance().x >= live) break; carry /= live; }
@@ -545,7 +581,9 @@ export class SceneTracer {
 
   /** The pictures materials show, in the order of their numbers; each is fitted into the same square. One with `holes` keeps what is see-through in it. */
   setPictures(images: readonly (CanvasImageSource | null)[], holes: readonly boolean[] = []) {
-    const gl = this.gl, N = 1024, n = Math.max(1, Math.min(images.length, 32)), c = document.createElement('canvas');
+    const gl = this.gl, n = Math.max(1, Math.min(images.length, 32)), c = document.createElement('canvas');
+    // As fine as the finest of them: a face needs 2048, a card that is short of room gets no more than 32 at 1024.
+    const fine = Math.max(0, ...images.map((im) => (im instanceof HTMLImageElement ? im.naturalWidth : 0))), N = fine > 1024 && n <= 16 ? 2048 : 1024;
     c.width = c.height = N;
     const x = c.getContext('2d', { willReadFrequently: true })!;
     this.pictures ??= gl.createTexture()!;
