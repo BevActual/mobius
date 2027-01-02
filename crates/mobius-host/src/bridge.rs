@@ -875,6 +875,7 @@ impl Bridge {
         let code_tools = Arc::new(crate::apps::code::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let model_memory = crate::model::model_memory::ModelMemory::new(Box::new(mobius_runtime::hardware::detect));
+        let pages_core = Arc::clone(&core);
         let bridge = Bridge {
             brought,
             made,
@@ -945,7 +946,7 @@ impl Bridge {
             bookmarks,
             core,
             workspace: mobius_workspace::files::Workspace::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
-            pages: Arc::new(crate::apps::browser::pages::Pages::kept_in(data_dir.join("workspace").join(crate::apps::browser::pages::FOLDER), data_dir.join("pages-address.json"))),
+            pages: Arc::new(crate::apps::browser::pages::Pages::kept_in(data_dir.join("workspace").join(crate::apps::browser::pages::FOLDER), data_dir.join("pages-address.json")).telling(move |site| tell_own_site(&pages_core, site))),
             // Kept on disk, so a turn's changes can still be reviewed, kept or put back after a restart.
             turn_history,
             rewound: Mutex::new(None),
@@ -1613,6 +1614,13 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
         }
     }
     Err("Exports has too many files with that name.".into())
+}
+
+/// Where the person's own pages are served: Mobius may be asked to use one, though it is on this computer.
+fn tell_own_site(core: &CoreProcess, site: &str) {
+    if let Err(e) = core.call("permissions.set_own_site", json!({ "site": site }), Duration::from_secs(5)) {
+        eprintln!("[mobius] the core was not told where the person's own pages are: {e:?}");
+    }
 }
 
 /// Every tool the host registers with the core, as described to the model.

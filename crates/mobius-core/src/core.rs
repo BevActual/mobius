@@ -185,13 +185,16 @@ struct Tool {
 /// What a person may allow for the rest of one turn ("Allow for this question"): reading the web, and nothing else.
 pub const TURN_SCOPED: &[&str] = &["web.search", "web.read"];
 
-const NOT_NEAR: &str = "the agent is not allowed to use addresses on this computer or your local network. The person can allow it in Settings, under Browser and Network";
+/// Why a page on this computer or the person's network is refused.
+pub const NOT_NEAR: &str = "the agent is not allowed to use addresses on this computer or your local network. The person can allow it in Settings, under Browser and Network";
 
 pub struct Core {
     /// Each project's own rules, by project id.
     project_rules: HashMap<String, Vec<crate::permissions::Rule>>,
     /// Whether a page on this computer or the person's own network is refused, as in Settings.
     web_only: bool,
+    /// Where the person's own pages are served on this computer, once they are: not something on their network.
+    own_site: Option<String>,
     /// The project of the call being decided, while it is.
     in_project: Option<String>,
     store: Store,
@@ -227,7 +230,7 @@ impl Core {
     fn with_store(store: Store, clock: Clock) -> Result<Self, CoreError> {
         let grants = store.load_grants()?;
         let next_grant_id = store.max_grant_id()? + 1;
-        Ok(Core { store, clock, policy: Policy::default_floors(), signins: crate::signins::SignIns::new(), tools: HashMap::new(), grants, pending: Vec::new(), once_only: HashSet::new(), person_only: HashSet::new(), answered: VecDeque::new(), for_turn: VecDeque::new(), next_grant_id, next_request_id: 1, project_rules: HashMap::new(), in_project: None, web_only: false })
+        Ok(Core { store, clock, policy: Policy::default_floors(), signins: crate::signins::SignIns::new(), tools: HashMap::new(), grants, pending: Vec::new(), once_only: HashSet::new(), person_only: HashSet::new(), answered: VecDeque::new(), for_turn: VecDeque::new(), next_grant_id, next_request_id: 1, project_rules: HashMap::new(), in_project: None, web_only: false, own_site: None })
     }
 
     pub fn register_tool(&mut self, spec: ToolSpec, handler: ToolHandler) -> Result<(), CoreError> {
@@ -328,6 +331,23 @@ impl Core {
         self.web_only = on;
     }
 
+    pub fn set_own_site(&mut self, site: &str) -> Result<(), CoreError> {
+        self.own_site = Some(crate::model::origin_of(site).map_err(|_| CoreError::InvalidArgs("`site` must be a plain http or https address".into()))?);
+        Ok(())
+    }
+
+    /// Whether a call names a page on this computer or the person's network that may not be used, and isn't their own.
+    fn too_near(&self, capability: &str, resource: Option<&str>, args: &Value) -> bool {
+        self.web_only
+            && resource.is_some_and(crate::model::is_near)
+            && match capability {
+                "browser.navigate" => !args["url"].as_str().is_some_and(crate::model::is_own_page),
+                // These name the site alone, so which one is the person's own is told by the host.
+                crate::permissions::USE_A_SITE | crate::permissions::FINISH_ON_A_SITE => resource != self.own_site.as_deref(),
+                _ => false,
+            }
+    }
+
     #[must_use]
     pub fn rules(&self) -> Vec<crate::permissions::Rule> {
         self.policy.rules().to_vec()
@@ -417,7 +437,7 @@ impl Core {
             (tool.spec.capability.clone(), tool.spec.resource_of(args)?, tool.spec.external)
         };
         // What would be refused once opened is refused here, so nobody is asked for nothing.
-        if self.web_only && capability.as_str() == "browser.navigate" && resource.as_deref().is_some_and(crate::model::is_near) && !args["url"].as_str().is_some_and(crate::model::is_own_page) {
+        if self.too_near(capability.as_str(), resource.as_deref(), args) {
             self.in_project = None;
             return Ok(InvokeOutcome::Denied { reason: NOT_NEAR.to_owned() });
         }

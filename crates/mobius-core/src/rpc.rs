@@ -101,6 +101,12 @@ struct SetRulesParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct OwnSiteParams {
+    site: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SetProjectRulesParams {
     project: String,
     rules: Vec<crate::permissions::Rule>,
@@ -381,6 +387,11 @@ fn dispatch(core: &mut Core, extension: &mut dyn Extension, method: &str, params
             }
             core.set_rules(params.rules)?;
             core.set_web_only(params.web_only);
+            Ok(json!({}))
+        }
+        "permissions.set_own_site" => {
+            let params: OwnSiteParams = parse_params(params)?;
+            core.set_own_site(&params.site)?;
             Ok(json!({}))
         }
         "permissions.grants" => to_value(core.grants()),
