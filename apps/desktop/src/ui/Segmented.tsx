@@ -7,6 +7,8 @@ export interface SegmentChoice<T extends string> {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Why it cannot be chosen, or more about it, on hover. */
+  hint?: string;
 }
 
 /**
@@ -48,7 +50,7 @@ export function Segmented<T extends string>({ label, choices, value, onChange, i
             className="ui-segment"
             aria-checked={on}
             aria-label={iconOnly ? c.label : undefined}
-            title={iconOnly ? c.label : undefined}
+            title={c.hint ?? (iconOnly ? c.label : undefined)}
             tabIndex={on ? 0 : -1}
             disabled={disabled || c.disabled}
             onClick={() => onChange(c.value)}

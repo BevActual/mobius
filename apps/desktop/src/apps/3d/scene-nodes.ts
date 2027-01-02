@@ -100,3 +100,17 @@ export function readNodes(v: unknown): MadeNode[] | undefined {
   }
   return nodes;
 }
+
+/** The sliders again, when its nodes are still one stuff with things laid on it, each on the last; null once they are wired otherwise. */
+export function rowOf(nodes: readonly MadeNode[]): Pick<Recipe, 'rule' | 'values' | 'colours' | 'over'> | null {
+  const over: Recipe['over'] = [], end = nodes.find((x) => x.kind === LAST);
+  let at = end && Object.keys(end.wires).join() === 'all' ? nodes.find((x) => x.id === end.wires.all![0]) : undefined, many = 1;
+  while (at && isOver(at.kind) && Object.keys(at.wires).join() === 'a' && at.wires.a![1] === 'all') { over.unshift({ kind: at.kind, much: at.values[0]!, size: at.values[1]!, deep: at.values[2]!, colour: at.colours[0]! }); many++; const of = at.wires.a![0]; at = nodes.find((x) => x.id === of); }
+  return at && isRule(at.kind) && at.own === 0 && many + 1 === nodes.length && nodes.every((x) => !isOver(x.kind) || (x.own - 700) % 100 === 0) ? { rule: at.kind, values: at.values, colours: at.colours, over } : null;
+}
+/** Without one of them: what came into it goes on to where it went, where that fits. */
+export function without(nodes: readonly MadeNode[], id: string): MadeNode[] {
+  const gone = nodes.find((x) => x.id === id); if (!gone || gone.kind === LAST) return [...nodes];
+  const main = gone.wires[NODES[gone.kind]!.ins[0]?.id ?? ''], of = main && NODES[nodes.find((x) => x.id === main[0])!.kind]!.outs.find((o) => o.id === main[1]);
+  return nodes.filter((x) => x !== gone).map((x) => (Object.values(x.wires).some(([a]) => a === id) ? { ...x, wires: Object.fromEntries(Object.entries(x.wires).flatMap(([to, w]) => (w[0] !== id ? [[to, w]] : main && of && fits(of.carries, insOf(NODES[x.kind]!).find((p) => p.id === to)!.carries) ? [[to, main]] : []))) } : x));
+}

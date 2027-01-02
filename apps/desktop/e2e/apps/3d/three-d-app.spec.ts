@@ -1376,6 +1376,55 @@ test('a material made by rule: picked, changed, moss laid on it, eight more like
   await shot('56-made-cube.png');
 });
 
+test('a material as nodes: opened from its sliders, a pattern wired in by hand, a wire cut, taken back, and used', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' }), node = (name: string) => maker.getByRole('group', { name, exact: true });
+  await maker.getByRole('button', { name: 'Mossy rock', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Nodes' }).click();
+  await expect(node('Rock')).toBeVisible();
+  await expect(node('Moss')).toBeVisible();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(2);
+  await shot('57-nodes.png');
+  // How much moss there is, by a pattern: let a wire go over nothing, and pick what it comes from.
+  const port = (await maker.getByRole('button', { name: 'Moss How much input' }).boundingBox())!;
+  await shell().mouse.move(port.x + 5, port.y + port.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(port.x - 120, port.y + 190, { steps: 6 });
+  await shell().mouse.up();
+  const add = shell().getByRole('dialog', { name: 'Add a node' });
+  await add.getByRole('combobox', { name: 'Find a node' }).fill('cel');
+  await expect(add.getByRole('option')).toHaveText(['Cells']);
+  await shell().keyboard.press('Enter');
+  await expect(node('Cells')).toBeVisible();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(3);
+  await maker.getByRole('slider', { name: 'Size' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect(maker.getByRole('radio', { name: 'Sliders' })).toBeDisabled();
+  await shot('58-nodes-wired.png');
+  // A wire cut from the card of the node it comes into, and taken back.
+  await node('Moss').getByText('Moss', { exact: true }).click();
+  await maker.getByRole('region', { name: 'Moss' }).getByRole('button', { name: 'Cut' }).last().click();
+  await expect(maker.locator('path.ui-cable')).toHaveCount(2);
+  await shell().keyboard.press('Control+z');
+  await expect(maker.locator('path.ui-cable')).toHaveCount(3);
+  // One taken away from between two lets them meet.
+  await node('Moss').focus();
+  await shell().keyboard.press('Delete');
+  await expect(node('Moss')).toHaveCount(0);
+  await expect(maker.locator('path.ui-cable')).toHaveCount(1);
+  await shell().keyboard.press('Control+z');
+  await maker.getByRole('textbox', { name: 'Name' }).fill('Old quarry');
+  await shell().keyboard.press('Enter');
+  await maker.getByRole('button', { name: 'Use it' }).click();
+  await expect(maker).toHaveCount(0);
+  const made = () => (saved().objects[0]!.material as unknown as { made?: { name?: string; nodes?: { kind: string; wires: Record<string, string[]> }[] } })?.made;
+  await expect.poll(() => made()?.name).toBe('Old quarry');
+  expect(made()!.nodes!.map((n) => n.kind)).toEqual(['rock', 'moss', 'material', 'cells']);
+  expect(Object.keys(made()!.nodes![1]!.wires).sort()).toEqual(['a', 'much']);
+});
+
 test('a person made by hand: any part of the body, one arm alone, a face to start from, and a mix of two', async () => {
   await start();
   await tool('Add').click();

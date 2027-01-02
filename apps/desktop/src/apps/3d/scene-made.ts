@@ -2,12 +2,14 @@
  * A material made by rule: its recipe, as the scene's file keeps it, and what can be changed about it. The pictures it
  * comes to are worked out from the recipe (scene-make.ts) and never kept, so it can always be changed again.
  */
-import { readNodes, type MadeNode } from './scene-nodes';
+import { readNodes, rowOf, type MadeNode } from './scene-nodes';
 import { MADE_OF, OVER, OVERS, RULE, type Over, type OverKind, type Rule } from './scene-rules';
 
 export { MADE_OF, OVER, OVERS, RULE, type Over, type OverKind, type Rule, type Turn } from './scene-rules';
 
 export interface Recipe {
+  /** What one has called it. */
+  name?: string;
   rule: Rule;
   /** Another number, another piece of the same stuff. */
   seed: number;
@@ -50,7 +52,7 @@ export const STARTS = [
   START('Puddles', 'ground', 7, 1.6, '35281c 5f4a35 6a6053 8a7b67', [0.5, 0.16, 0.5, 0, 0.9, 1], [on('wet', 0.6, 0.5, 0.02)]),
 ] as const satisfies readonly { name: string; recipe: Recipe }[];
 /** What it is called: as it started, or what it is made of. */
-export const madeName = (r: Recipe): string => STARTS.find((s) => s.recipe.rule === r.rule && s.recipe.colours.join() === r.colours.join() && s.recipe.values.join() === r.values.join() && s.recipe.over.map((o) => o.kind).join() === r.over.map((o) => o.kind).join())?.name
+export const madeName = (r: Recipe): string => r.name ?? (r.nodes && !rowOf(r.nodes) ? 'My material' : undefined) ?? STARTS.find((s) => s.recipe.rule === r.rule && s.recipe.colours.join() === r.colours.join() && s.recipe.values.join() === r.values.join() && s.recipe.over.map((o) => o.kind).join() === r.over.map((o) => o.kind).join())?.name
   ?? (r.over.length ? `${RULE[r.rule].name} with ${OVER[r.over[r.over.length - 1]!.kind].name.toLowerCase()}` : RULE[r.rule].name);
 
 const num = (v: unknown, usual: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1e5) / 1e5 : usual);
@@ -70,7 +72,7 @@ export function readRecipe(v: unknown): Recipe | null {
       const o = (x ?? {}) as Record<string, unknown>, kind = OVERS.find((k) => k === o.kind); if (!kind) return [];
       const is = OVER[kind]; return [{ kind, much: num(o.much, is.much, 0, 1), size: num(o.size, is.sized[2], is.sized[0], is.sized[1]), deep: num(o.deep, is.deep?.[2] ?? 0.02, 0.0005, 0.5), colour: dye(o.colour, is.colour) }];
     }).slice(0, MOST_OVER),
-    ...((nodes) => (nodes ? { nodes } : {}))(readNodes(r.nodes)),
+    ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, 60) } : {}), ...((nodes) => (nodes ? { nodes } : {}))(readNodes(r.nodes)),
   };
 }
 
