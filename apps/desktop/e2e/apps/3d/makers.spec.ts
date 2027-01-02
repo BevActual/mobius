@@ -296,3 +296,78 @@ test('a material as nodes: opened from its sliders, a pattern wired in by hand, 
   expect(made()!.nodes!.map((n) => n.kind)).toEqual(['rock', 'moss', 'material', 'cells']);
   expect(Object.keys(made()!.nodes![1]!.wires).sort()).toEqual(['a', 'much']);
 });
+
+test('nodes by hand: several moved and copied at once, one switched off, one made another kind, one dropped on a wire, and wires pulled off and cut', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Make a material…' }).click();
+  const maker = shell().getByRole('dialog', { name: 'Material maker' }), node = (name: string) => maker.getByRole('group', { name, exact: true }), wires = maker.locator('path.ui-cable[data-cable]'), mouse = shell().mouse;
+  const middle = async (of: Locator) => { const b = (await of.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => { await mouse.move(...from); await mouse.down(); await mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await mouse.move(...to, { steps: 4 }); await mouse.up(); };
+  await maker.getByRole('button', { name: 'Mossy rock', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Nodes' }).click();
+  await expect(wires).toHaveCount(2);
+  // Two chosen, moved by one of them.
+  const head = (name: string) => node(name).locator('.ui-patch-head');
+  await head('Rock').click();
+  await head('Moss').click({ modifiers: ['Shift'] });
+  await expect(maker.getByRole('region', { name: '2 nodes' })).toBeVisible();
+  const was = [await middle(node('Rock')), await middle(node('Moss'))], at = await middle(head('Moss'));
+  await drag(at, [at[0], at[1] + 64]);
+  for (const [i, name] of ['Rock', 'Moss'].entries()) expect((await middle(node(name)))[1] - was[i]![1]).toBeGreaterThan(40);
+  // In a frame with a name, and that frame moved by it.
+  await maker.getByRole('button', { name: 'In a frame' }).click();
+  await maker.getByRole('textbox', { name: 'Name of the frame' }).fill('The stone');
+  await shell().keyboard.press('Enter');
+  const frame = maker.getByRole('button', { name: 'The stone' }), held = await middle(frame), rock = await middle(node('Rock'));
+  await drag(held, [held[0], held[1] - 48]);
+  expect(rock[1] - (await middle(node('Rock')))[1]).toBeGreaterThan(30);
+  await shot('59-nodes-frame.png');
+  await maker.getByRole('button', { name: 'Without the frame' }).click();
+  await expect(frame).toHaveCount(0);
+  await head('Rock').click();
+  await head('Moss').click({ modifiers: ['Shift'] });
+  await shell().keyboard.press('Control+d');
+  await expect(node('Rock')).toHaveCount(2);
+  await expect(wires).toHaveCount(3);
+  await shell().keyboard.press('Delete');
+  await expect(node('Rock')).toHaveCount(1);
+  // Off and on again.
+  await head('Moss').click();
+  await shell().keyboard.press('m');
+  await expect(node('Moss')).toHaveAttribute('data-off', 'true');
+  await expect(maker.getByRole('button', { name: 'Switch on' })).toBeVisible();
+  await shot('60-nodes-off.png');
+  await shell().keyboard.press('m');
+  await expect(node('Moss')).not.toHaveAttribute('data-off', 'true');
+  // Another kind in its place.
+  await maker.getByRole('button', { name: 'Change to…' }).click();
+  await shell().getByRole('dialog', { name: 'Change it to' }).getByRole('combobox').fill('snow');
+  await shell().keyboard.press('Enter');
+  await expect(node('Snow')).toBeVisible();
+  await expect(wires).toHaveCount(2);
+  // A wire pulled off its input, and let go over nothing.
+  const into = await middle(maker.getByRole('button', { name: 'Snow On input' }));
+  await drag(into, [into[0] - 30, into[1] + 260]);
+  await expect(wires).toHaveCount(1);
+  await shell().keyboard.press('Control+z');
+  await expect(wires).toHaveCount(2);
+  // One that nothing comes from, let go on the wire between them.
+  await maker.getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('dialog', { name: 'Add a node' }).getByRole('combobox').fill('dirt');
+  await shell().keyboard.press('Enter');
+  await expect(node('Dirt')).toBeVisible();
+  const from = await middle(head('Dirt')), body = await middle(node('Dirt')), a = await middle(maker.getByRole('button', { name: 'Snow Material output' })), b = await middle(maker.getByRole('button', { name: 'Material Material input' })), on = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  await drag(from, [on[0] + from[0] - body[0], on[1] + from[1] - body[1]]);
+  await expect(wires).toHaveCount(3);
+  await shot('61-nodes-put-in.png');
+  // A stroke through a wire cuts it.
+  await head('Dirt').click();
+  await shell().keyboard.press('Delete');
+  await expect(wires).toHaveCount(2);
+  const end = await middle(maker.getByRole('button', { name: 'Material Material input' })), mid = [(a[0] + end[0]) / 2, (a[1] + end[1]) / 2] as const;
+  await shell().keyboard.down('Control');
+  await drag([mid[0], mid[1] - 40], [mid[0], mid[1] + 40]);
+  await shell().keyboard.up('Control');
+  await expect(wires).toHaveCount(1);
+});

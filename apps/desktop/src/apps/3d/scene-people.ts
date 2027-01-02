@@ -6,7 +6,7 @@
  */
 import { finer as finerCloth } from './scene-finer';
 import { pulled, type Pull } from './scene-pull';
-import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Real } from './scene-face';
+import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, bodyRough, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Over, type Real } from './scene-face';
 import { EXPRESS, LOOKS, gazeOf, movesFor, readLook, type Look } from './scene-express';
 import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
@@ -196,12 +196,16 @@ const fileOf = (name: string) => urls()[`../../assets/people/${name}.webp`];
 export const ourPicture = (ref: string, fine = false): string | Promise<string> | null => (MADE.test(ref) ? import('./scene-make').then((m) => m.madePicture(ref, fine ? m.FINE_ACROSS : m.ACROSS)) : ref.startsWith('people:made-') ? pictureMade(ref.slice(7), (f) => fileOf(f) ?? '', plainSkin) : ref.startsWith('people:') ? fileOf(ref.slice(7)) ?? null : groundPicture(ref));
 
 /** The skin nobody in particular has: marks are laid on it, so that one picture does for any build. */
-let plain: { face: Surface; body: Surface } | undefined;
+let plain: { face: Surface & { over: Over }; body: Surface } | undefined;
 async function plainSkin(on: 'face' | 'body'): Promise<Surface> {
   if (!plain) {
     await Promise.all([need('body'), need('face')]);
     const b = files.get('body')!, f = files.get('face')!, at = middling(b), lay = (P: ArrayLike<number>, of: ArrayLike<number>, uvs: ArrayLike<number>, indices: ArrayLike<number>): Surface => { const first = new Map<number, number>(), positions = new Float32Array(of.length * 3); return { positions, indices, uvs, round: Array.from(of, (c, i) => { for (let k = 0; k < 3; k++) positions[i * 3 + k] = P[c * 3 + k]!; if (!first.has(c)) first.set(c, i); return first.get(c)!; }) }; };
-    plain = { body: lay(at, b.get('of'), b.get('uv'), b.get('tri')), face: lay(f.get('at'), f.get('face.of'), f.get('face.uv'), f.get('face.tri')) };
+    // Where the face lies on the body, and how far it has gone over into it there.
+    const own = f.get('own'), near = f.get('near'), part = f.get('nearPart'), of = f.get('face.of'), uv = b.get('uv'), first = new Map<number, number>(); b.get('of').forEach((c: number, i: number) => { if (!first.has(c)) first.set(c, i); });
+    const over: Over = { much: Float32Array.from(of, (c: number) => 1 - own[c]! / 255), places: new Float32Array(of.length * 9) };
+    of.forEach((c: number, i: number) => { for (let j = 0; j < 3; j++) { const u = first.get(near[c * 3 + j]!)!; over.places.set([uv[u * 2]!, uv[u * 2 + 1]!, part[c * 3 + j]!], i * 9 + j * 3); } });
+    plain = { body: lay(at, b.get('of'), b.get('uv'), b.get('tri')), face: { ...lay(f.get('at'), of, f.get('face.uv'), f.get('face.tri')), over } };
   }
   return plain[on];
 }
@@ -296,7 +300,7 @@ export function bodyFor(p: Person): Body | null {
     if (g.head.parts.hide) for (const i of g.get('hide')) hidden.add(i);
     shapes.push({ name, at: own, of: g.get('of'), uv: g.get('uv'), tri: g.get('tri'), bone: g.get('bone'), hold: g.get('hold') });
   }
-  const scalp = face && life ? addFace(life, face, faced!.calm, f, at, ways!, hidden, shapes) : null;
+  const whole_ = face ? waysOf(f, at) : null, scalp = face && life ? addFace(life, face, faced!.calm, f, at, ways!, hidden, shapes) : null;
   // A shirt is worn over what is on the legs: that ends under its hem, a little nearer the body.
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
@@ -330,6 +334,13 @@ export function bodyFor(p: Person): Body | null {
     const masked = bald && s.name === hairy ? Array.from(go.keys(), (i) => bald[s.of[i]!]!) : null;
     return [s.name, { mesh: { positions, indices, uvs, round, ...(masked ? { masked } : {}) }, bones: b, holds: h, from }];
   }));
+  // Where the head's skin goes over into the body's, both are shaded as the one they look like.
+  if (whole_ && life) {
+    const lean = (part: string, want: (c: number, now: Vec3) => ArrayLike<number> | null) => { const s = parts.get(part); if (!s) return; const N = smoothNormals(s.mesh.positions, s.mesh.indices, s.mesh.round), by = new Float32Array(N.length); for (let i = 0; i < N.length; i += 3) { const w = want(s.from[i / 3]!, [N[i]!, N[i + 1]!, N[i + 2]!]); if (w) for (let k = 0; k < 3; k++) by[i + k] = w[k]! - N[i + k]!; } s.mesh.lean = by; };
+    const own = life.get('own'), near = life.get('near'), part = life.get('nearPart');
+    lean('body', (c) => whole_.subarray(c * 3, c * 3 + 3));
+    lean('face', (c, now) => { const o = own[c]! / 255; if (o === 1) return null; const v = now.map((n, k) => { let b = 0; for (let j = 0; j < 3; j++) b += whole_[near[c * 3 + j]! * 3 + k]! * part[c * 3 + j]!; return n * o + b * (1 - o); }), l = Math.hypot(...v) || 1; return v.map((x) => x / l); });
+  }
   const named = new Map(bones.map((b) => [b.name, b]));
   const body: Body = { bones, parts, ...(faced ? { face: faced.straight } : {}), joints: Object.fromEntries(Object.entries(BODY_JOINTS).map(([k, [bone, end]]) => [k, named.get(bone)![end]])) as unknown as Joints };
   made.set(key, body);
@@ -427,8 +438,8 @@ const underHair = (p: Person): number => { const s = p.hair?.strands ?? NEW_STRA
 function lookOfPart(p: Person, part: string): Material {
   const kind = WORN[part]?.kind, look = (rough: number, colour = AS_MADE, texture = part, cut = false): Material => ({ colour, metal: 0, rough, texture: `people:${texture}`, ...(cut ? { cut: true as const } : {}) });
   if (p.real) {
-    if (part === 'body') return { ...look(0.5 - ((p.real.oil ?? 0.5) - 0.5) * 0.3), ...bodyPictures(p.real, skinOf(p)), soft: 0.35 };
-    if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair && { colour: p.hair.colour, under: underHair(p) }), soft: 0.35 };
+    if (part === 'body') return { ...look(bodyRough(p.real.oil)), ...bodyPictures(p.real, skinOf(p)), soft: 0.35 };
+    if (part === 'face') return { ...look(1), ...facePictures(p.real, p.age, p.sex >= 0.5, p.hair && { colour: p.hair.colour, under: underHair(p) }, skinOf(p)), soft: 0.35 };
     if (part === 'eyes') return { ...look(0.35, AS_MADE, `face-eyes-${p.eyes}`), coat: 1, soft: 0.05 };
     if (part === 'mouth') return { ...look(1, AS_MADE, 'face-mouth'), shine: 'people:face-mouth-shine', soft: 0.1 };
     if (part === 'brows' || part === 'lashes') return { ...look(0.4, part === 'lashes' ? '#120d0b' : darker(p.hair?.colour ?? '#4a3527'), 'hair-lock', true), strands: true };
@@ -564,7 +575,7 @@ export function facesAt(p: Person, part: string, corner: number, apart = false):
   let c = drawn.from[corner]!; if (part !== 'face') { const s = life.head.strands as { rows: number; brows: number }; c = life.get('strand.ref')[((part === 'brows' ? 0 : s.brows) + Math.floor(c / (s.rows * 2))) * 3]!; }
   const most = life.head.moves as Record<string, number>, of = (look: Look): { by: [number, number, number]; whole: number } => {
     const by: [number, number, number] = [0, 0, 0]; let whole = 0;
-    for (const [name, v] of movesFor(look)) { const k = (v * (most[name] ?? 0)) / 32767; if (!k) continue; const I = life.get(`${name}.i`), D = life.get(`${name}.d`), i = I.indexOf(c); if (i >= 0) for (let a = 0; a < 3; a++) by[a]! += D[i * 3 + a]! * k; whole += v * (weighs.get(name) ?? weigh(life, name)); }
+    for (const [name, v] of movesFor(look, 0)) { const k = (v * (most[name] ?? 0)) / 32767; if (!k) continue; const I = life.get(`${name}.i`), D = life.get(`${name}.d`), i = I.indexOf(c); if (i >= 0) for (let a = 0; a < 3; a++) by[a]! += D[i * 3 + a]! * k; whole += v * (weighs.get(name) ?? weigh(life, name)); }
     return { by, whole };
   };
   return Object.values(EXPRESS).flatMap((g) => Object.entries(g.has)).flatMap(([k, e]): Pull[] => (e.sides && apart ? [`${k}:l`, `${k}:r`] : [k]).flatMap((key): Pull[] => {

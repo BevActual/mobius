@@ -32,10 +32,18 @@ svg.ui-patch-wires { position: absolute; left: 0; top: 0; width: var(--hairline-
 .ui-cable[data-color='stone'] { --cable-ink: var(--c-stone); }
 .ui-cable[data-proposed] { --cable-ink: var(--mobius); stroke-dasharray: 5 3; }
 .ui-cable[data-draft] { opacity: 0.5; }
+/* A box let go now would go into this one. */
+.ui-cable[data-into] { --cable-ink: var(--accent, var(--ink)); stroke-width: 4; }
+.ui-patch-wires[data-layer='stroke'] { z-index: 2; }
+.ui-patch-wires[data-layer='stroke'] rect { fill: color-mix(in srgb, var(--ink) 6%, transparent); stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ui-patch-wires[data-layer='stroke'] polyline { fill: none; stroke: var(--danger, var(--ink)); stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .ui-cable-hit { fill: none; stroke: transparent; stroke-width: calc(var(--port-size) * 1.2); pointer-events: stroke; cursor: pointer; }
 .ui-patch-wires g[data-selected] .ui-cable { filter: drop-shadow(0 0 calc(var(--hairline-w) * 2) var(--paper)); stroke-width: calc(var(--cable-w) * 2.2); }
 .ui-patch-wires g[data-selected] .ui-cable-hit { stroke: var(--sel); }
 
+/* Boxes that belong together, with their name over them. What lies in it is pressed through it. */
+.ui-patch-frame { position: absolute; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 5%, transparent); pointer-events: none; }
+.ui-patch-frame button { pointer-events: auto; max-width: 100%; height: var(--row-list); padding: 0 var(--sp-4); border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; }
 /* Boxes. */
 .ui-patch-box {
   position: absolute; display: flex; flex-direction: column; min-width: var(--patch-box-w); outline: 0;
@@ -53,6 +61,8 @@ svg.ui-patch-wires { position: absolute; left: 0; top: 0; width: var(--hairline-
 .ui-patch-box[data-color='stone'] { --box-ink: var(--c-stone); }
 .ui-patch-box[data-selected] { box-shadow: 0 0 0 calc(var(--hairline-w) * 2) var(--ink); }
 .ui-patch-box:focus-visible { box-shadow: 0 0 0 var(--focus-w) var(--ink); }
+.ui-patch-box[data-off] .ui-patch-body { opacity: 0.35; }
+.ui-patch-box[data-off] .ui-patch-title { text-decoration: line-through; }
 .ui-patch-box[data-proposed] { border-style: dashed; border-color: var(--mobius); }
 .ui-patch-head {
   display: flex; align-items: center; height: var(--device-head-h); padding: 0 var(--sp-2);

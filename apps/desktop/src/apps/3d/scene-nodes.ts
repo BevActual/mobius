@@ -19,6 +19,10 @@ export interface MadeNode {
   values: number[]; colours: string[];
   /** What comes in: the input, and the node and output it comes from. */
   wires: Record<string, readonly [string, string]>;
+  /** The name of the frame it stands in, with those that belong to it. */
+  frame?: string;
+  /** Switched off: what came into it goes past it. */
+  off?: true;
 }
 export const LAST = 'material';
 export const MOST_NODES = 60;
@@ -91,7 +95,7 @@ export function readNodes(v: unknown): MadeNode[] | undefined {
     const list = Array.isArray(o.values) ? o.values : [], named = o.values && !Array.isArray(o.values) ? new Map(Object.entries(o.values).map(([k, y]) => [k.toLowerCase(), y as unknown])) : null, dyes = Array.isArray(o.colours) ? o.colours : [];
     raw.set(id, o);
     nodes.push({ id, kind, x: Math.round(num(o.x, nodes.length * 240, -20000, 20000)), y: Math.round(num(o.y, 0, -20000, 20000)), own: Math.round(num(o.own, 0, 0, 999999)),
-      values: s.settings.map((t, k) => num(named ? named.get(t.name.toLowerCase()) ?? named.get(t.id) : list[k], t.usual, t.from, t.to)), colours: s.colours.map((d, k) => (typeof dyes[k] === 'string' && /^#[0-9a-f]{6}$/i.test(dyes[k] as string) ? (dyes[k] as string).toLowerCase() : d.usual)), wires: {} });
+      values: s.settings.map((t, k) => num(named ? named.get(t.name.toLowerCase()) ?? named.get(t.id) : list[k], t.usual, t.from, t.to)), colours: s.colours.map((d, k) => (typeof dyes[k] === 'string' && /^#[0-9a-f]{6}$/i.test(dyes[k] as string) ? (dyes[k] as string).toLowerCase() : d.usual)), wires: {}, ...(o.off === true && kind !== LAST ? { off: true as const } : {}), ...(typeof o.frame === 'string' && o.frame.trim() ? { frame: o.frame.trim().slice(0, 40) } : {}) });
   }
   if (!nodes.some((x) => x.kind === LAST)) return undefined;
   for (const x of nodes) for (const [to, w] of Object.entries((raw.get(x.id)!.wires ?? {}) as Record<string, unknown>)) {
@@ -106,7 +110,58 @@ export function rowOf(nodes: readonly MadeNode[]): Pick<Recipe, 'rule' | 'values
   const over: Recipe['over'] = [], end = nodes.find((x) => x.kind === LAST);
   let at = end && Object.keys(end.wires).join() === 'all' ? nodes.find((x) => x.id === end.wires.all![0]) : undefined, many = 1;
   while (at && isOver(at.kind) && Object.keys(at.wires).join() === 'a' && at.wires.a![1] === 'all') { over.unshift({ kind: at.kind, much: at.values[0]!, size: at.values[1]!, deep: at.values[2]!, colour: at.colours[0]! }); many++; const of = at.wires.a![0]; at = nodes.find((x) => x.id === of); }
+  if (nodes.some((x) => x.off || x.frame)) return null;
   return at && isRule(at.kind) && at.own === 0 && many + 1 === nodes.length && nodes.every((x) => !isOver(x.kind) || (x.own - 700) % 100 === 0) ? { rule: at.kind, values: at.values, colours: at.colours, over } : null;
+}
+/** As they are worked out: wires go past those that are switched off, which stay in the list with nothing coming from them. */
+export function bypassed(nodes: readonly MadeNode[]): MadeNode[] {
+  let all = [...nodes];
+  for (const x of nodes) if (x.off) all = [...without(all, x.id), all.find((a) => a.id === x.id)!];
+  return all;
+}
+const carriedBy = (nodes: readonly MadeNode[], [id, out]: readonly [string, string]) => NODES[nodes.find((x) => x.id === id)!.kind]!.outs.find((o) => o.id === out)!.carries;
+const same = <P extends Port>(ports: readonly P[], fit: (p: P) => boolean, as: Carries) => ports.find((p) => p.carries === as && fit(p)) ?? ports.find(fit);
+/** One of them put into the wire that comes into `to` at `port`; null where it does not fit. */
+export function putBetween(nodes: readonly MadeNode[], id: string, to: string, port: string): MadeNode[] | null {
+  const x = nodes.find((a) => a.id === id), end = nodes.find((a) => a.id === to), wire = end?.wires[port]; if (!x || !end || !wire || x.kind === LAST || id === to || wire[0] === id) return null;
+  const s = NODES[x.kind]!, was = carriedBy(nodes, wire), wants = insOf(NODES[end.kind]!).find((p) => p.id === port)!.carries;
+  const input = same(s.ins, (p) => !x.wires[p.id] && fits(was, p.carries), was), out = same(s.outs, (p) => fits(p.carries, wants), wants); if (!input || !out || comesFrom(nodes, wire[0], id)) return null;
+  const next = nodes.map((a) => (a === x ? { ...a, x: Math.max(a.x, nodes.find((o) => o.id === wire[0])!.x + APART), wires: { ...a.wires, [input.id]: wire } } : a === end ? { ...a, wires: { ...a.wires, [port]: [id, out.id] as const } } : a));
+  // Room is made for it: what comes after it goes on to the right.
+  const after = next.filter((a) => a.id !== id && comesFrom(next, a.id, id)), room = Math.max(0, next.find((a) => a.id === id)!.x + APART - Math.min(...after.map((a) => a.x)));
+  return room ? next.map((a) => (after.includes(a) ? { ...a, x: a.x + room } : a)) : next;
+}
+/** How far one stands from the next in a row. */
+const APART = 240;
+/** One of them made another kind: its settings of the same name stay, a mix's colors, and its wires where they fit. */
+export function turnedInto(nodes: readonly MadeNode[], id: string, kind: string): MadeNode[] {
+  const x = nodes.find((a) => a.id === id); if (!x || x.kind === LAST || kind === LAST || x.kind === kind) return [...nodes];
+  const was = NODES[x.kind]!, s = NODES[kind]!, now: MadeNode = { ...newNode(kind, id, x.x, x.y, x.own), ...(x.off ? { off: true as const } : {}), ...(x.frame ? { frame: x.frame } : {}) }, ports = insOf(s);
+  s.settings.forEach((t, i) => { const k = was.settings.findIndex((o) => o.name === t.name && !!o.pick === !!t.pick); if (k >= 0) now.values[i] = Math.min(t.to, Math.max(t.from, x.values[k]!)); });
+  // Snow in place of moss is white: only what gives colors keeps them.
+  if (was.group === 'colour' && s.group === 'colour') s.colours.forEach((d, i) => { const k = was.colours.findIndex((o) => o.name === d.name); if (x.colours[k] ?? x.colours[i]) now.colours[i] = (x.colours[k] ?? x.colours[i])!; });
+  // First those with the same name, then the rest wherever they go.
+  const left = Object.entries(x.wires).filter(([to, w]) => { const p = ports.find((q) => q.id === to && fits(carriedBy(nodes, w), q.carries)); if (p) now.wires[to] = w; return !p; });
+  for (const [, w] of left) { const as = carriedBy(nodes, w), p = same(s.ins, (q) => !now.wires[q.id] && fits(as, q.carries), as); if (p) now.wires[p.id] = w; }
+  return nodes.map((a) => (a === x ? now : Object.values(a.wires).some(([of]) => of === id) ? { ...a, wires: Object.fromEntries(Object.entries(a.wires).flatMap(([to, w]) => {
+    if (w[0] !== id) return [[to, w]];
+    const wants = insOf(NODES[a.kind]!).find((p) => p.id === to)!.carries, out = s.outs.find((o) => o.id === w[1] && fits(o.carries, wants)) ?? same(s.outs, (o) => fits(o.carries, wants), wants);
+    return out ? [[to, [id, out.id] as const]] : [];
+  })) } : a));
+}
+/** Copies of some of them, beside: wired to one another as they were, and to what they came from. */
+export function copiesOf(nodes: readonly MadeNode[], ids: readonly string[], by: [number, number]): { nodes: MadeNode[]; made: string[] } {
+  const called = new Map<string, string>(), taken = new Set(nodes.map((x) => x.id)); let i = nodes.length + 1;
+  const some = nodes.filter((x) => ids.includes(x.id) && x.kind !== LAST).slice(0, Math.max(0, MOST_NODES - nodes.length));
+  for (const x of some) { while (taken.has(`n${i}`)) i++; taken.add(`n${i}`); called.set(x.id, `n${i}`); }
+  return { nodes: [...nodes, ...some.map((x) => ({ ...x, id: called.get(x.id)!, x: x.x + by[0], y: x.y + by[1], wires: Object.fromEntries(Object.entries(x.wires).map(([to, [of, out]]) => [to, [called.get(of) ?? of, out] as const])) }))], made: [...called.values()] };
+}
+/** The frames and what stands in each. */
+export const framesOf = (nodes: readonly MadeNode[]) => [...new Set(nodes.flatMap((x) => (x.frame ? [x.frame] : [])))].map((name) => ({ name, boxes: nodes.filter((x) => x.frame === name).map((x) => x.id) }));
+/** Some of them in a frame of that name, or in none. Another frame's name gets a number. */
+export function inFrame(nodes: readonly MadeNode[], ids: readonly string[], name: string | null): MadeNode[] {
+  const taken = new Set(nodes.filter((x) => !ids.includes(x.id)).map((x) => x.frame)), want = name?.trim().slice(0, 36); let called = want; for (let i = 2; want && taken.has(called!); i++) called = `${want} ${i}`;
+  return nodes.map((x) => { if (!ids.includes(x.id)) return x; const { frame: _was, ...rest } = x; return called ? { ...rest, frame: called } : rest; });
 }
 /** Without one of them: what came into it goes on to where it went, where that fits. */
 export function without(nodes: readonly MadeNode[], id: string): MadeNode[] {

@@ -66,7 +66,7 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `over` is what lies on it, lowest first: `[{"kind": "moss", "much": 0.4, "size": 0.4, "deep": 0.03, "colour": "#5c6128"}]`,
   kinds `dirt`, `moss`, `wet` (water), `edges` (worn), `snow`, `leaves`. The person can change all of it in the material maker.
   For what no start comes near, give `nodes` too, wired by you (`from` stays, as what it began as): each `{"id": "a", "kind":
-  "clouds", "x": 0, "y": 0, "values": {"Size": 0.3}, "colours": [], "wires": {"<input>": ["<node id>", "<its output>"]}}`, and one
+  "clouds", "x": 0, "y": 0, "values": {"Size": 0.3}, "colours": [], "wires": {"<input>": ["<node id>", "<its output>"]}}` (`"off": true` switches one off: its wire goes past it), and one
   of kind `material` at the end (inputs `all`, `colour`, `height`, `rough`, `metal`; value `How high` in m). Kinds, outputs after the arrow:
   patterns `clouds` (Size, Detail, Ridges, Stretched) → v; `cells` (Size, Uneven) → edge, middle, own; `bricks` (Long, Tall, Joint,
   Shifted, Rounded) → body, own, along; `stones` (Size, How many, Sharp) → height, own; `stripes` (Width, Soft, Run 0 to 2) → v, own;

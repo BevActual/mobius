@@ -65,8 +65,10 @@ export const LOOKS: Record<string, { name: string; face: Look }> = {
 };
 /** Which of `LOOKS` this is, when it is one. */
 export const lookNamed = (look: Look | undefined): string | null => (look ? Object.keys(LOOKS).find((k) => { const a = LOOKS[k]!.face, keys = Object.keys(look); return keys.length === Object.keys(a).length && keys.every((x) => a[x] === look[x]); }) ?? null : null);
+/** How far anyone awake holds their upper lids up: the head as it was made looks a little sleepy. A lid that shuts lets go of it. */
+export const AWAKE = 0.16;
 /** The head's own movements that make up what the sliders say. */
-export function movesFor(look: Look | undefined): Map<string, number> {
+export function movesFor(look: Look | undefined, awake = AWAKE): Map<string, number> {
   const out = new Map<string, number>(), add = (name: string, v: number) => out.set(name, (out.get(name) ?? 0) + v);
   for (const k of new Set(Object.keys(look ?? {}).map((x) => x.replace(/:[lr]$/, '')))) {
     const e = ALL.get(k); if (!e) continue;
@@ -75,6 +77,7 @@ export function movesFor(look: Look | undefined): Map<string, number> {
       for (const [name, share] of Object.entries(of)) if (name.endsWith('*')) add(`${name.slice(0, -1)}_${side}`, share * Math.abs(v)); else if (side === 'l') add(name, share * Math.abs(v));
     }
   }
+  if (awake) for (const side of ['l', 'r'] as const) { const open = awake * Math.max(0, 1 - (out.get(`eyes_closed_${side}`) ?? 0)); if (open) add(`upper_lid_raiser_${side}`, open); }
   // A movement has an end, whoever asks for it.
   for (const [name, v] of out) out.set(name, Math.min(1, v));
   return out;
