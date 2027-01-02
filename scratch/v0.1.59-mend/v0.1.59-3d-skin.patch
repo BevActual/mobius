@@ -1,0 +1,143 @@
+From 3dd0893f6c82318dd1d2c800a48d9c29e3a806a4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 16:10:05 +0000
+Subject: [PATCH] 3D: people's skin shows in the real app
+
+The pictures worked out for people (skin color, bumps, shine, weave) were given
+to images at blob addresses, which the window's own rules refuse. So in the real
+app skin was near white whatever its color, and the finished picture read the
+missing bumps as a steep slope: a dark side on face, clothes and hands. They are
+data addresses now, as made materials' are, and a bump picture that is not there
+yet counts as none. App tests run without the window's rules; what stands in for
+the shell there now refuses blob pictures too, and a test moves the skin's color.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VRGwo8B4noogKEwY89pnSE
+---
+ apps/desktop/e2e/apps/3d/makers.spec.ts     | 20 ++++++++++++++++++++
+ apps/desktop/e2e/dev-bridge.ts              |  3 +++
+ apps/desktop/src/apps/3d/picture-address.ts |  6 ++++++
+ apps/desktop/src/apps/3d/scene-face.ts      |  6 +++---
+ apps/desktop/src/apps/3d/scene-make.ts      |  3 ++-
+ apps/desktop/src/apps/3d/scene-trace-gl.ts  |  2 ++
+ 6 files changed, 36 insertions(+), 4 deletions(-)
+ create mode 100644 apps/desktop/src/apps/3d/picture-address.ts
+
+diff --git a/apps/desktop/e2e/apps/3d/makers.spec.ts b/apps/desktop/e2e/apps/3d/makers.spec.ts
+index 8b43e4f73..4bcf4c75d 100644
+--- a/apps/desktop/e2e/apps/3d/makers.spec.ts
++++ b/apps/desktop/e2e/apps/3d/makers.spec.ts
+@@ -130,6 +130,26 @@ test('the person maker: a nose pulled on the picture, taken back, a mix of three
+   expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
+ });
+ 
++test('the person maker: the skin’s color follows its slider', async () => {
++  await start();
++  await tool('Add').click();
++  await shell().getByRole('menuitem', { name: /^Person/ }).click();
++  await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
++  const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
++  await maker.getByRole('radio', { name: 'Skin and eyes' }).click();
++  // How light a cheek is, as it is seen.
++  const cheek = async () => {
++    const box = (await stage.boundingBox())!, png = (await shell().screenshot({ clip: { x: box.x + box.width / 2 - 75, y: box.y + box.height * 0.52, width: 20, height: 20 } })).toString('base64');
++    return shell().evaluate(async (data) => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d')!; x.drawImage(i, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return (d[0]! + d[1]! + d[2]!) / 3; }, png);
++  };
++  await maker.getByRole('slider', { name: 'Color', exact: true }).focus();
++  await shell().keyboard.press('Home');
++  await expect.poll(cheek, { timeout: 20_000 }).toBeGreaterThan(120);
++  const light = await cheek();
++  await shell().keyboard.press('End');
++  await expect.poll(cheek, { timeout: 20_000 }).toBeLessThan(light * 0.75);
++});
++
+ test('the person maker’s skin and hair: lipstick, a tattoo placed and moved, a scar drawn by hand, a sweater in the way, and a beard', async () => {
+   await start();
+   await tool('Add').click();
+diff --git a/apps/desktop/e2e/dev-bridge.ts b/apps/desktop/e2e/dev-bridge.ts
+index 175134fc7..2908c6f37 100644
+--- a/apps/desktop/e2e/dev-bridge.ts
++++ b/apps/desktop/e2e/dev-bridge.ts
+@@ -64,6 +64,9 @@ export function shellStandIn({ url, token }: { url: string; token: string }): vo
+       if (listening.has(event)) w.__mobiusEmit?.(event, payload);
+     };
+   });
++  // Nor do they show a picture at a blob address (img-src there): what a program gives an image is refused here too.
++  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
++  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(this: HTMLImageElement, to: string) { src.set!.call(this, /^blob:/i.test(to) ? 'data:,' : to); } });
+   const answer = (value: unknown, status = 200) => new Response(JSON.stringify(value ?? null), { status, headers: { 'content-type': 'application/json' } });
+   const fetched = window.fetch.bind(window);
+   window.fetch = async (from, how) => {
+diff --git a/apps/desktop/src/apps/3d/picture-address.ts b/apps/desktop/src/apps/3d/picture-address.ts
+new file mode 100644
+index 000000000..165066266
+--- /dev/null
++++ b/apps/desktop/src/apps/3d/picture-address.ts
+@@ -0,0 +1,6 @@
++/** A picture worked out here, as an address an image can show: the app's own window refuses pictures at `blob:` ones (img-src in interface_files.rs). */
++export const addressOf = (blob: Blob): Promise<string> => new Promise((done, fail) => {
++  const f = new FileReader();
++  f.onload = () => done(f.result as string); f.onerror = () => fail(new Error('The picture could not be read.'));
++  f.readAsDataURL(blob);
++});
+diff --git a/apps/desktop/src/apps/3d/scene-face.ts b/apps/desktop/src/apps/3d/scene-face.ts
+index d8ca63af8..4b7fa55b3 100644
+--- a/apps/desktop/src/apps/3d/scene-face.ts
++++ b/apps/desktop/src/apps/3d/scene-face.ts
+@@ -5,6 +5,7 @@
+  * body's head under it is drawn into its shape, so that hair and hats made for the body fit it. What its skin looks like
+  * is worked out here, for any color of skin, from where on a face each place is.
+  */
++import { addressOf } from './picture-address';
+ import type { PersonFile } from './scene-people';
+ import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
+ import { gazeOf, movesFor, type Look } from './scene-express';
+@@ -176,11 +177,10 @@ export function pictureMade(name: string, url: (file: string) => string, skinOf:
+   const now = (async () => {
+     const work = { 'made-face': () => faceSkin(of as FaceSkin, url, skinOf), 'made-bumps': () => bumpsAt(of as Bumps, url, skinOf), 'made-shine': () => shineAt(of as Shine, url, skinOf), 'made-body': () => bodySkin(of as BodySkin, url, skinOf), 'made-grain': () => grainAt(of as Grain, url, skinOf), 'made-cloth': async () => clothBumps(of as ClothBumps, await pixels(url(`${(of as ClothBumps).of}-folds`), SIZE)) }[kind]; if (!work) throw new Error('No such picture.');
+     const [d, size, quality] = await work(), c = new OffscreenCanvas(size, size); c.getContext('2d')!.putImageData(new ImageData(d, size, size), 0, 0);
+-    return URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality }));
++    return addressOf(await c.convertToBlob({ type: 'image/jpeg', quality }));
+   })();
+   made.set(name, now); now.catch(() => made.delete(name));
+-  // What is shown has been read by then: an address is only for reading it.
+-  while (made.size > MOST) { const [first, old] = made.entries().next().value!; made.delete(first); void old.then((u) => URL.revokeObjectURL(u), () => undefined); }
++  while (made.size > MOST) made.delete(made.keys().next().value!);
+   return now;
+ }
+ type Made = [data: Uint8ClampedArray<ArrayBuffer>, size: number, quality: number];
+diff --git a/apps/desktop/src/apps/3d/scene-make.ts b/apps/desktop/src/apps/3d/scene-make.ts
+index 6fce5f6a6..114289173 100644
+--- a/apps/desktop/src/apps/3d/scene-make.ts
++++ b/apps/desktop/src/apps/3d/scene-make.ts
+@@ -1,4 +1,5 @@
+ /** Makes a material's pictures from its recipe on the graphics card (scene-make-gl.ts), one at a time, and keeps the last ones. */
++import { addressOf } from './picture-address';
+ import { BLUR, FINISH, FORM, LAID, RELIEF } from './scene-make-gl';
+ import { isNotesFailure } from '@mobius/shared';
+ import { BLEND, EVEN, JOIN, NODE, SEEN } from './scene-nodes-gl';
+@@ -149,7 +150,7 @@ export const split = (ref: string): [MadeKind, string] | null => { const m = MAD
+ /** One of its pictures as an address, for what reads files. */
+ export async function madePicture(ref: string, n = ACROSS): Promise<string> {
+   const [kind, json] = split(ref)!, blob = await (await madeOf(json, n))[kind].convertToBlob(kind === 'colour' ? { type: 'image/jpeg', quality: 0.93 } : { type: 'image/jpeg', quality: 0.95 });
+-  return new Promise((done, fail) => { const f = new FileReader(); f.onload = () => done(f.result as string); f.onerror = () => fail(new Error('The picture could not be read.')); f.readAsDataURL(blob); });
++  return addressOf(blob);
+ }
+ 
+ /**
+diff --git a/apps/desktop/src/apps/3d/scene-trace-gl.ts b/apps/desktop/src/apps/3d/scene-trace-gl.ts
+index 6ed4007bf..1804855c4 100644
+--- a/apps/desktop/src/apps/3d/scene-trace-gl.ts
++++ b/apps/desktop/src/apps/3d/scene-trace-gl.ts
+@@ -216,6 +216,8 @@ vec3 bumped(float picture, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n)
+   vec2 a = vec2(us.y - us.x, vs.y - vs.x), b = vec2(us.z - us.x, vs.z - vs.x); float det = a.x * b.y - a.y * b.x;
+   if (abs(det) < 1e-12) return n;
+   vec3 tu = (e1 * b.y - e2 * a.y) / det, tv = (e2 * a.x - e1 * b.x) / det, q = textureLod(pictures, vec3(uv, picture - 1.0), 0.0).xyz * 2.0 - 1.0;
++  // A picture that is not there yet is white: it has no bumps.
++  if (min(q.x, min(q.y, q.z)) > 0.99) return n;
+   tu = normalize(tu - dot(tu, n) * n); tv = normalize(tv - dot(tv, n) * n);
+   return normalize(tu * q.x - tv * q.y + n * max(q.z, 0.05));
+ }
+-- 
+2.43.0
+
