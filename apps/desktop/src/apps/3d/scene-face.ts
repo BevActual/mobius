@@ -60,7 +60,7 @@ function whoIs(face: number): Float32Array {
   return Float32Array.from({ length: KEPT }, () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next()) * 0.8);
 }
 /** Where the face's corners are with the body as it is now (`at`, `was` being the body the head was laid over); `at` has its own head drawn into the face's shape. */
-export function faceOn(f: PersonFile, real: Real, mood: string | undefined, at: Float32Array, was: Float32Array): Float32Array {
+export function faceOn(f: PersonFile, real: Real, mood: string | undefined, at: Float32Array, was: Float32Array, /** Which way the body's corners face. */ ways: Float32Array): Float32Array {
   const base = f.get('at'), n = base.length / 3, mine = new Float32Array(base), total = real.faces.reduce((t, x) => t + x.share, 0) || 1, sizes = f.head.who as number[];
   const who = new Float32Array(KEPT);
   for (const { face, share } of real.faces) { const w = whoIs(face); for (let i = 0; i < KEPT; i++) who[i]! += (w[i]! * share) / total; }
@@ -74,9 +74,14 @@ export function faceOn(f: PersonFile, real: Real, mood: string | undefined, at: 
   for (let i = 0; i < n; i++) for (let c = 0; c < held; c++) { const r = ref[i * held + c]! * 3, p = part[i * held + c]!; for (let k = 0; k < 3; k++) move[i * 3 + k]! += p * (at[r + k]! - was[r + k]!); }
   for (let g = 0; g < 3; g++) { const by = f.get(`by${g}`), whole = f.get(`whole${g}`); for (let k = 0; k < 3; k++) { let m = 0; for (const i of by) m += move[i * 3 + k]! / by.length; for (const i of whole) move[i * 3 + k] = m; } }
   for (const [name, share] of movesOf(f, mood)) { const I = f.get(`${name}.i`), D = f.get(`${name}.d`), k = (share * (f.head.moves as Record<string, number>)[name]!) / 32767; for (let j = 0; j < I.length; j++) for (let c = 0; c < 3; c++) move[I[j]! * 3 + c]! += D[j * 3 + c]! * k; }
-  // Down the neck it goes over into the body's own skin.
+  // Down the neck it goes over into the body's own skin: rounder than the body's few flat faces, as its corners face.
+  const bulge = (i: number): number[] => {
+    const p = [0, 1, 2].map((k) => on(at, i, k)), out = [0, 0, 0];
+    for (let c = 0; c < 3; c++) { const r = near[i * 3 + c]! * 3; let d = 0; for (let k = 0; k < 3; k++) d += (at[r + k]! - p[k]!) * ways[r + k]!; for (let k = 0; k < 3; k++) out[k]! += nearPart[i * 3 + c]! * d * ways[r + k]! * 0.7; }
+    return out;
+  };
   const own = f.get('own');
-  for (let i = 0; i < n; i++) { const o = own[i]! / 255; for (let k = 0; k < 3; k++) { const v = mine[i * 3 + k]! + move[i * 3 + k]!; mine[i * 3 + k] = o === 1 ? v : v * o + on(at, i, k) * (1 - o); } }
+  for (let i = 0; i < n; i++) { const o = own[i]! / 255, round = o < 1 ? bulge(i) : null; for (let k = 0; k < 3; k++) { const v = mine[i * 3 + k]! + move[i * 3 + k]!; mine[i * 3 + k] = o === 1 ? v : v * o + (on(at, i, k) + (round?.[k] ?? 0)) * (1 - o); } }
   at.set(body);
   return mine;
 }

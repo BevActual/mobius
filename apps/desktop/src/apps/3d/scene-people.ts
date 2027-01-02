@@ -267,7 +267,7 @@ export function bodyFor(p: Person): Body | null {
   give(only(way), whole);
   give(only(way * clamp((p.height - now) / (tallOf(whole) - now || 1), 0, 1.3)), at);
   const shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[] = [], hidden = new Set<number>();
-  const life = p.real ? files.get('face') : undefined, face = life && faceOn(life, p.real!, p.mood, at, middling(f));
+  const life = p.real ? files.get('face') : undefined, ways = life && waysOf(f, at), face = life && faceOn(life, p.real!, p.mood, at, middling(f), ways!);
   for (const name of wearing(p)) {
     if (face && OWN.includes(name)) continue;
     const g = files.get(name);
@@ -283,7 +283,7 @@ export function bodyFor(p: Person): Body | null {
     if (g.head.parts.hide) for (const i of g.get('hide')) hidden.add(i);
     shapes.push({ name, at: own, of: g.get('of'), uv: g.get('uv'), tri: g.get('tri'), bone: g.get('bone'), hold: g.get('hold') });
   }
-  const scalp = face && life ? addFace(life, face, f, at, hidden, shapes) : null;
+  const scalp = face && life ? addFace(life, face, f, at, ways!, hidden, shapes) : null;
   // A shirt is worn over what is on the legs: that ends under its hem, a little nearer the body.
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
@@ -322,6 +322,8 @@ export function bodyFor(p: Person): Body | null {
   return body;
 }
 
+/** The way each corner of a body faces. */
+function waysOf(f: PersonFile, at: Float32Array): Float32Array { const of = f.get('of'); return smoothNormals(at, Uint32Array.from(f.get('tri'), (i) => of[i]!)); }
 /** The body a lifelike head was laid over: neither a man nor a woman, neither young nor old. */
 let middle: Float32Array | undefined;
 function middling(f: PersonFile): Float32Array {
@@ -331,7 +333,7 @@ function middling(f: PersonFile): Float32Array {
   return (middle = at);
 }
 /** A lifelike face with its eyes, mouth, brows and lashes, hung on the body's bones as the skin under it is. Gives where hair grows on it. */
-function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Float32Array, hidden: Set<number>, shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[]): ArrayLike<number> {
+function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Float32Array, faces: Float32Array, hidden: Set<number>, shapes: { name: string; at: Float32Array; of: ArrayLike<number>; uv: ArrayLike<number>; tri: ArrayLike<number> & Iterable<number>; bone: ArrayLike<number>; hold: ArrayLike<number> }[]): ArrayLike<number> {
   const n = face.length / 3, near = life.get('near'), part = life.get('nearPart'), B = body.get('bone'), H = body.get('hold'), bone = new Uint8Array(n * 4), hold = new Float32Array(n * 4), by = new Map<number, number>();
   for (let i = 0; i < n; i++) {
     by.clear();
@@ -344,10 +346,9 @@ function addFace(life: PersonFile, face: Float32Array, body: PersonFile, at: Flo
     for (let i = 0; i < m; i++) for (let k = 0; k < 4; k++) { b[i * 4 + k] = bone[s.root[i]! * 4 + k]!; h[i * 4 + k] = hold[s.root[i]! * 4 + k]!; }
     shapes.push({ name, at: s.at, of: Uint32Array.from({ length: m }, (_, i) => i), uv: s.uv, tri: s.tri, bone: b, hold: h });
   }
-  // The body's own head is not there, and what is left of it at the neck goes in under the face.
-  let x = 0, y = 0, c = 0;
-  for (const i of life.get('hide')) { hidden.add(i); x += at[i * 3]!; y += at[i * 3 + 1]!; c++; }
-  for (const i of life.get('hide')) { at[i * 3]! += (x / c - at[i * 3]!) * 0.08; at[i * 3 + 1]! += (y / c - at[i * 3 + 1]!) * 0.08; }
+  // The body's own head is not there, and what is left of it at the neck goes in under the face: no more than that, or it leans and catches the light.
+  for (const i of life.get('hide')) hidden.add(i);
+  for (const i of life.get('sink')) for (let k = 0; k < 3; k++) at[i * 3 + k]! -= faces[i * 3 + k]! * 0.0018;
   return life.get('scalp');
 }
 
