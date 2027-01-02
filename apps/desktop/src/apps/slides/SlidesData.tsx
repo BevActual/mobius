@@ -33,7 +33,9 @@ export function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; 
   const most = mostCells(chart);
   const said = (c: string | undefined) => (c ?? '') !== '';
   const rows = Math.min(most.rows, 2 + cells.reduce((last, r, i) => (r.some(said) ? i : last), 0));
-  const cols = Math.min(most.cols, 2 + cells.reduce((last, r) => Math.max(last, r.reduce((to, c, j) => (said(c) ? j : to), 0)), 0));
+  // The last column with something in it. Tab goes on to the next row from there, so a table can be typed through; the empty one after it is clicked into.
+  const lastCol = cells.reduce((last, r) => Math.max(last, r.reduce((to, c, j) => (said(c) ? j : to), 0)), 1);
+  const cols = Math.min(most.cols, lastCol + 2);
   const put = (r: number, c: number, block: readonly (readonly string[])[]) => setCells((was) => {
     const next = was.map((row) => [...row]);
     block.forEach((line, y) => line.forEach((text, x) => {
@@ -71,7 +73,9 @@ export function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; 
                   // The corner says nothing: no label is above the labels.
                   return <Cell key={c}>{r === 0 && c === 0 ? null
                     : <input data-cell={`${r}:${c}`} aria-label={`Row ${r + 1} column ${c + 1}`} value={cells[r]?.[c] ?? ''} placeholder={r === 0 && c === cols - 1 ? 'Name' : c === 0 && r === rows - 1 ? 'Label' : undefined} spellCheck={false} autoComplete="off"
-                        autoFocus={r === 1 && c === 1} onChange={(e) => put(r, c, [[e.target.value]])} onKeyDown={key(r, c)} onPaste={paste(r, c)} />}</Cell>;
+                        autoFocus={r === 1 && c === 1} tabIndex={c > lastCol ? -1 : undefined}
+                        onMouseDown={(e) => { if (e.button === 0 && e.currentTarget !== document.activeElement) { e.preventDefault(); go(r, c); } }}
+                        onChange={(e) => put(r, c, [[e.target.value]])} onKeyDown={key(r, c)} onPaste={paste(r, c)} />}</Cell>;
                 })}
               </tr>
             ))}
