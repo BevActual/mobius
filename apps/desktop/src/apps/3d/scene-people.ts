@@ -93,17 +93,34 @@ export const STRANDS = 'strands';
 /** The body's own shapes go by three skins; a lifelike one has every color between. */
 export const toneOf = (skin: number): Tone => (skin < 0.3 ? 'light' : skin < 0.62 ? 'tan' : 'dark');
 const strands = (long: number, more: Partial<Omit<Hair, 'colour'>> = {}): Omit<Hair, 'colour'> => ({ many: 16_000, long, thick: 0.0009, curl: 0.12, tuft: long > 0.1 ? 0.45 : 0.2, hang: long > 0.1 ? 0.85 : 0.2, vary: long > 0.1 ? 0.12 : 0.3, flat: long > 0.1 ? 0.95 : 0.7, ...more });
+/** Haircuts to begin with, for hair grown strand by strand. Each is only numbers, and every one of them can be changed after. */
+export const CUTS: Record<string, { name: string; hair: Omit<Hair, 'colour'> }> = {
+  shaved: { name: 'Shaved', hair: strands(0.005, { thick: 0.0004 }) },
+  cropped: { name: 'Cropped', hair: strands(0.022, { way: 'forward', sides: 0.4 }) },
+  'side-part': { name: 'Side parting', hair: strands(0.05, { way: 'side', part: 0.55, sides: 0.3, flat: 0.8 }) },
+  'swept-up': { name: 'Swept up', hair: strands(0.05, { way: 'up', sides: 0.2, flat: 0.75 }) },
+  'swept-back': { name: 'Swept back', hair: strands(0.055, { way: 'back', sides: 0.45, flat: 0.85 }) },
+  fringe: { name: 'Fringe', hair: strands(0.06, { way: 'forward', sides: 0.45, flat: 0.85 }) },
+  curls: { name: 'Curly top', hair: strands(0.05, { way: 'up', sides: 0.2, curl: 0.75, tuft: 0.5, flat: 0.3 }) },
+  bob: { name: 'Bob', hair: strands(0.17) },
+  parted: { name: 'Long, middle parting', hair: strands(0.3, { part: 0 }) },
+  long: { name: 'Long, side parting', hair: strands(0.32) },
+  waves: { name: 'Long waves', hair: strands(0.34, { curl: 0.5, tuft: 0.6 }) },
+  'long-back': { name: 'Long, swept back', hair: strands(0.26, { way: 'back' }) },
+};
+/** Which of `CUTS` this hair is, when it is one as it stands. */
+export const cutNamed = (h: Omit<Hair, 'colour'>): string | null => Object.keys(CUTS).find((k) => { const c = CUTS[k]!.hair as unknown as Record<string, unknown>, is = h as unknown as Record<string, unknown>; return [...new Set([...Object.keys(c), ...Object.keys(is)])].every((x) => c[x] === is[x]); }) ?? null;
 type Starter = Pick<Person, 'sex' | 'age' | 'tone' | 'eyes' | 'hair' | 'real'>;
 const starter = (name: string, face: number, sex: number, age: number, skin: number, eyes: EyeColour, colour: string, hair: Omit<Hair, 'colour'>, freckles?: number): { name: string; person: Starter } =>
   ({ name, person: { sex, age, tone: toneOf(skin), eyes, hair: { style: STRANDS, colour, strands: hair }, real: { faces: [{ face, share: 1 }], skin, ...(freckles ? { freckles } : {}) } } });
 /** Faces to start from, each with a picture of it (`start-1` and on). None of them is anybody. */
 export const STARTERS: readonly { name: string; person: Starter }[] = [
-  starter('Short black hair, 32', 13, 1, 32, 0.34, 'brown', '#17110e', strands(0.03)),
+  starter('Short black hair, 32', 13, 1, 32, 0.34, 'brown', '#17110e', CUTS['side-part']!.hair),
   starter('Long red hair, freckles, 29', 14, 0, 29, 0.05, 'green', '#55301c', strands(0.24), 0.7),
   starter('Cropped black hair, 27', 2, 0, 27, 0.8, 'brown', '#100c0a', strands(0.012, { curl: 0.8 })),
-  starter('Short gray hair, 65', 3, 1, 65, 0.14, 'blue', '#6f6a63', strands(0.024)),
+  starter('Short gray hair, 65', 3, 1, 65, 0.14, 'blue', '#6f6a63', { ...CUTS['swept-back']!.hair, long: 0.045 }),
   starter('Long black hair, 41', 6, 0, 41, 0.52, 'brown', '#15100d', strands(0.3)),
-  starter('Short brown hair, 38', 1, 1, 38, 0.24, 'green', '#3a281c', strands(0.022)),
+  starter('Short brown hair, 38', 1, 1, 38, 0.24, 'green', '#3a281c', CUTS['swept-up']!.hair),
   starter('Shaved head, 45', 9, 1, 45, 0.9, 'brown', '#0e0b09', strands(0.005, { thick: 0.0004 })),
   starter('Silver hair, 72', 10, 0, 72, 0.12, 'grey', '#8c8882', strands(0.15)),
 ];
@@ -464,7 +481,7 @@ export function readPerson(v: unknown): Person | null {
     const what = typeof w === 'string' ? w : (w as { what?: unknown } | null)?.what, c = hex((w as { colour?: unknown } | null)?.colour);
     return typeof what === 'string' && what in WORN && !['hair', 'eyes', 'brows', 'lashes'].includes(WORN[what]!.kind) ? [{ what, ...(c && c !== asMade(what) ? { colour: c } : {}) }] : [];
   });
-  const hair = r.hair as { style?: unknown; colour?: unknown } | null | undefined, style = typeof hair?.style === 'string' && (hair.style === STRANDS || WORN[hair.style]?.kind === 'hair') ? hair.style : null, strands = style === STRANDS ? readHair({ ...NEW_STRANDS, ...(hair as { strands?: object }).strands }) : undefined;
+  const hair = r.hair as { style?: unknown; colour?: unknown } | null | undefined, style = typeof hair?.style === 'string' && (hair.style === STRANDS || WORN[hair.style]?.kind === 'hair') ? hair.style : null, said = (hair as { strands?: unknown } | null | undefined)?.strands, strands = style === STRANDS ? readHair({ ...(typeof said === 'string' && Object.hasOwn(CUTS, said) ? CUTS[said]!.hair : NEW_STRANDS), ...(said && typeof said === 'object' ? said : {}) }) : undefined;
   const shaping = (v: unknown, on: 'face' | 'build') => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([k, x]) => { const s = SHAPINGS.get(k.replace(/:[lr]$/, '')); return s?.on === on && (!k.includes(':') || s.sides) && typeof x === 'number' && (x !== 0 || k.includes(':')); }).map(([k, x]) => [k, num(x, 0, -1, 1)]));
   const face = shaping(r.face, 'face'), build = shaping(r.build, 'build');
   const real = readReal(r.real);
