@@ -4,9 +4,9 @@
  * scripts/people/body.py keeps them. In a scene's file a person is those numbers on its character; its parts are
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
-import { finer as finerCloth } from './scene-finer';
+import { finer as finerCloth, hemmed } from './scene-finer';
 import { pulled, type Pull } from './scene-pull';
-import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, bodyRough, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Over, type Real } from './scene-face';
+import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, bodyRough, clothPicture, faceOn, facePictures, pictureMade, strandsOn, turnEyes, type Grows, type GrowsOn, type Over, type Real } from './scene-face';
 import { EXPRESS, LOOKS, gazeOf, movesFor, readLook, type Look } from './scene-express';
 import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
@@ -84,7 +84,7 @@ export const lookOf = (p: Person): Look | undefined => p.real?.express ?? (p.moo
 /** What a lifelike face has of its own. */
 const FACE_PARTS: Record<string, string> = { face: 'Face', mouth: 'Mouth' };
 type Kind = 'top' | 'bottom' | 'outfit' | 'shoes' | 'hat' | 'hair' | 'eyes' | 'brows' | 'lashes';
-export const WORN = WORN_LIST as Record<string, { kind: Kind; name: string; /** What it is made in, for a thing of one color that takes any other. */ colour?: string }>;
+export const WORN = WORN_LIST as Record<string, { kind: Kind; name: string; /** How many metres of cloth its picture is across. */ across?: number; /** What it is made in, for a thing of one color that takes any other. */ colour?: string }>;
 export const wornOf = (kind: Kind): string[] => Object.keys(WORN).filter((k) => WORN[k]!.kind === kind);
 
 export const NEW_PERSON: Person = { sex: 1, age: 30, tone: 'tan', weight: 0.5, muscle: 0.55, height: 1.78, eyes: 'brown', hair: { style: 'short', colour: '#4a3527' }, wear: [{ what: 'sweater', colour: '#3f6f8f' }, { what: 'trousers' }, { what: 'ankle-boots' }] };
@@ -321,8 +321,10 @@ export function bodyFor(p: Person): Body | null {
   // A shirt is worn over what is on the legs: that ends under its hem, a little nearer the body.
   const top = p.wear.find((w) => WORN[w.what]!.kind === 'top'), bottom = p.wear.find((w) => WORN[w.what]!.kind === 'bottom'), over = shapes.find((s) => s.name === top?.what), under = shapes.find((s) => s.name === bottom?.what);
   if (over && under) under.tri = tuck(under, over, at, hidden);
+  let skinWays: Float32Array | undefined;
   // Clothes of few corners get more, so that a collar is round.
   for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '') && s.tri.length < 21_000) shapes[i] = finerCloth(s) as typeof s;
+  for (const [i, s] of shapes.entries()) if (['top', 'bottom', 'outfit'].includes(WORN[s.name]?.kind ?? '')) { const ref = files.get(s.name)!.get('ref'), out = (skinWays ??= waysOf(f, at)); shapes[i] = hemmed(s, (c) => { const r = ref[c * 3]! * 3; return [out[r]!, out[r + 1]!, out[r + 2]!]; }) as typeof s; }
   // The skin its clothes cover is not there, so it never shows through them.
   const of = f.get('of'), all = f.get('tri'), seen: number[] = [];
   for (let t = 0; t < all.length; t += 3) if (!(hidden.has(of[all[t]!]!) && hidden.has(of[all[t + 1]!]!) && hidden.has(of[all[t + 2]!]!))) seen.push(all[t]!, all[t + 1]!, all[t + 2]!);
@@ -465,7 +467,7 @@ function lookOfPart(p: Person, part: string): Material {
   if (kind === 'eyes') return look(0.1, AS_MADE, `eyes-${p.eyes}`, true);
   if (kind === 'lashes') return look(0.8, '#1c1512', part, true);
   if (kind === 'brows' || kind === 'hair') return look(kind === 'hair' ? 0.7 : 0.8, p.hair?.colour ?? '#4a3527', part, true);
-  return { ...look(kind === 'shoes' ? 0.5 : 0.85, p.wear.find((w) => w.what === part)?.colour ?? asMade(part)), relief: kind === 'shoes' ? 0.2 : 0.4 };
+  return { ...look(kind === 'shoes' ? 0.5 : 0.85, p.wear.find((w) => w.what === part)?.colour ?? asMade(part)), relief: kind === 'shoes' ? 0.2 : 0.4, ...(clothPicture(part, WORN[part]?.across) ? { bumps: clothPicture(part, WORN[part]?.across)! } : {}) };
 }
 const darker = (c: string) => `#${[1, 3, 5].map((k) => Math.round(parseInt(c.slice(k, k + 2), 16) * 0.7).toString(16).padStart(2, '0')).join('')}`;
 const asMade = (part: string) => WORN[part]?.colour ?? AS_MADE;

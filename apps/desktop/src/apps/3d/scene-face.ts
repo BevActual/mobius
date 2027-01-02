@@ -6,6 +6,7 @@
  * is worked out here, for any color of skin, from where on a face each place is.
  */
 import type { PersonFile } from './scene-people';
+import { WEAVES, clothBumps, type ClothBumps } from './scene-weave';
 import { gazeOf, movesFor, type Look } from './scene-express';
 import { layMarks, layNails, raises, type Made as Paint, type Makeup, type Mark, type Surface } from './scene-skin';
 
@@ -151,6 +152,8 @@ export const bodyPictures = (real: Real, of: string) => ({
   texture: named('body', { skin: two(real.skin), of, ...(real.nails ? { nails: real.nails } : {}), ...onThe(real, 'body') } satisfies BodySkin),
   bumps: named('grain', { of, ...set(real, 'pores'), ...onThe(real, 'body', false) } satisfies Grain),
 });
+/** The bumps of something worn; null for what is not cloth. */
+export const clothPicture = (of: string, across: number | undefined): string | null => (WEAVES[of] && across ? named('cloth', { of, weave: WEAVES[of], across } satisfies ClothBumps) : null);
 interface FaceSkin { skin: number; of?: string; pores?: number; freckles?: number; red?: number; tired?: number; moles?: number; stubble?: number; hair?: string; under?: number; makeup?: Makeup; marks?: Mark[] }
 interface Bumps { old: number; pores?: number; marks?: Mark[] }
 interface Shine { oil?: number; gloss?: number }
@@ -171,7 +174,7 @@ export function pictureMade(name: string, url: (file: string) => string, skinOf:
   if (had) { made.delete(name); made.set(name, had); return had; }
   const at = name.indexOf('?'), kind = name.slice(0, at), of = saidBy(name.slice(at + 1));
   const now = (async () => {
-    const work = { 'made-face': () => faceSkin(of as FaceSkin, url, skinOf), 'made-bumps': () => bumpsAt(of as Bumps, url, skinOf), 'made-shine': () => shineAt(of as Shine, url, skinOf), 'made-body': () => bodySkin(of as BodySkin, url, skinOf), 'made-grain': () => grainAt(of as Grain, url, skinOf) }[kind]; if (!work) throw new Error('No such picture.');
+    const work = { 'made-face': () => faceSkin(of as FaceSkin, url, skinOf), 'made-bumps': () => bumpsAt(of as Bumps, url, skinOf), 'made-shine': () => shineAt(of as Shine, url, skinOf), 'made-body': () => bodySkin(of as BodySkin, url, skinOf), 'made-grain': () => grainAt(of as Grain, url, skinOf), 'made-cloth': async () => clothBumps(of as ClothBumps, await pixels(url(`${(of as ClothBumps).of}-folds`), SIZE)) }[kind]; if (!work) throw new Error('No such picture.');
     const [d, size, quality] = await work(), c = new OffscreenCanvas(size, size); c.getContext('2d')!.putImageData(new ImageData(d, size, size), 0, 0);
     return URL.createObjectURL(await c.convertToBlob({ type: 'image/jpeg', quality }));
   })();
