@@ -167,6 +167,9 @@ picture, and changes the clouds. `time` decides how high the sun stands, unless 
 costs most, above all while one moves, then the fine shade in corners and under things, then edges made fine from several pictures, with smaller shadow maps. It never takes anything back while a game goes on, so the look does not flicker between two, but for one case: where all three together did not make a picture at least 15 percent
 quicker, the card was not what was slow (a screen that shows thirty pictures a second, or a great many things), and all of it comes back for good. A card that is fast enough keeps everything.
 
+**A fast screen gets every second picture.** The page (`web/play.js`) learns from the browser how many pictures a screen shows, and where that is 236 or more it draws every second one, or every third, so that there are about 120 and each is as far from the last as the
+others; screens up to 165 or so get all of theirs. A picture left out costs nothing, as the engine is not asked for it. An RTX 4080 laptop that drew 240 with all the light got so warm in a minute that it slowed itself to 50.
+
 **Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
 is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
 rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
