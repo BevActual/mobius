@@ -3,7 +3,7 @@ import './material-maker.css';
 import './person-maker.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { IconButton, Menu, Select, Slider, Switch, WindowButtons, barIcon } from '../../ui';
+import { IconButton, Menu, Select, Switch, WindowButtons, barIcon } from '../../ui';
 import { FOV, VIEWS, rayAt, viewProj, type Camera } from '../cad/cad-view';
 import { onScreen } from '../cad/cad-dims';
 import { hitTriangles } from './scene-edit';
@@ -11,8 +11,10 @@ import type { SceneDoc, SceneObject, Vec3 } from './scene-format';
 import { withHair } from './scene-hair';
 import { shapeOf } from './scene-modifiers';
 import { MOST_FACES } from './scene-face';
-import { MOODS, PARTS, STARTERS, WORN, bodyFor, dressed, ourPicture, partsOf, peopleReady, peopleVersion, pulledPerson, pullsAt, startFrom, toneOf, wornOf, type EyeColour, type Mood, type Person } from './scene-people';
+import { MOODS, PARTS, STARTERS, WORN, bodyFor, dressed, ourPicture, partsOf, peopleReady, peopleVersion, pulledPerson, pullsAt, startFrom, wornOf, type EyeColour, type Mood, type Person } from './scene-people';
 import type { Pull } from './scene-pull';
+import { SkinOf, type Placing } from './PersonSkin';
+import { findAt, placeOn, rolledOut, type Mark } from './scene-skin';
 import { BodyOf, HairOf, PartSliders, touchedIn } from './ScenePerson';
 import { SceneRendered } from './SceneRendered';
 import { SceneRenderer, geometryCache } from './scene-view';
@@ -42,15 +44,18 @@ function studio(p: Person, near: boolean): SceneDoc {
 const eyesAt = (p: Person) => { const P = bodyFor(p)?.parts.get(p.real ? 'eyes' : 'lashes')?.mesh.positions; if (!P?.length) return p.height * 0.93; let z = 0; for (let i = 2; i < P.length; i += 3) z += P[i]!; return z / (P.length / 3); };
 const camFor = (p: Person, tab: Tab): Camera => (NEAR.includes(tab) ? { ...VIEWS.front, dist: tab === 'hair' ? 1 : 0.72, target: [0, -0.02, eyesAt(p) - 0.035] } : { ...VIEWS.front, dist: p.height * 2, target: [0, 0, p.height * 0.5] });
 
+/** A spot of the skin under the pointer: which triangle, how much of each of its corners, and where on its picture. */
+interface Spot { part: string; tri: number; of: Vec3; at: Vec3; uv: [number, number] }
 interface Held { part: string; corner: number; at: Vec3; pulls: Pull[]; region: string | null }
 /** Which part of `PARTS` a spot belongs to: the one whose sliders do the most just there. */
 const regionOf = (pulls: readonly Pull[]): string | null => { const best = reduce(pulls, (x) => Math.hypot(...x.plus) ** 2 / x.whole), k = best?.key.replace(/:[lr]$/, ''); return k ? Object.keys(PARTS).find((id) => k in PARTS[id]!.has) ?? null : null; };
 
 /** The person, pulled at. Beside them, a drag goes round. */
-function Stage({ p, tab, apart, onRegion, onChange }: { p: Person; tab: Tab; apart: boolean; onRegion: (id: string) => void; onChange: (p: Person, drag: string) => void }) {
-  const near = NEAR.includes(tab), [ready, setReady] = useState(peopleVersion());
+function Stage({ p, tab, apart, whole, placing, chosen, onRegion, onChange, onPlace, onChoose, onCovered }: { p: Person; tab: Tab; apart: boolean; onRegion: (id: string) => void; onChange: (p: Person, drag: string) => void;
+  /** All of the person, though it is the skin that is changed. */ whole: boolean; /** What a click or a stroke puts on the skin. */ placing: Placing | null; /** The mark being changed. */ chosen: number | null; onPlace: (m: Mark) => void; onChoose: (i: number | null, at?: Pick<Mark, 'on' | 'at'>) => void; /** A thing worn is in the way. */ onCovered: (what: string) => void }) {
+  const near = NEAR.includes(tab) && !whole, [ready, setReady] = useState(peopleVersion());
   useEffect(() => { let on = true; void peopleReady([p]).then(() => on && setReady(peopleVersion())); return () => { on = false; }; }, [p]);
-  const bare = useMemo(() => studio(p, near), [p, near, ready]), geometry = useMemo(() => geometryCache(shapeOf), []), first = useMemo(() => camFor(p, tab), [tab, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bare = useMemo(() => studio(p, near), [p, near, ready]), geometry = useMemo(() => geometryCache(shapeOf), []), first = useMemo(() => camFor(p, near ? tab : 'body'), [tab, near, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const [turned, setTurned] = useState<{ of: Camera; cam: Camera } | null>(null), cam = turned?.of === first ? turned.cam : first;
   const [there, setThere] = useState(false), [failed, setFailed] = useState(false), [size, setSize] = useState(0), [spot, setSpot] = useState<Held | null>(null), [holding, setHolding] = useState(false);
   // Hair is combed again once the hand lets go; until then it stays as it was.
@@ -77,11 +82,47 @@ function Stage({ p, tab, apart, onRegion, onChange }: { p: Person; tab: Tab; apa
     const s = body.parts.get(best.part)!.mesh, hit = [0, 1, 2].map((k) => ray.o[k]! + ray.d[k]! * best!.t), of = [0, 1, 2].map((k) => s.indices[best!.tri * 3 + k]!), corner = reduce(of, (c) => -Math.hypot(...[0, 1, 2].map((k) => s.positions[c * 3 + k]! - hit[k]!)))!, pulls = pullsAt(p, best.part, corner, apart);
     return { part: best.part, corner, at: [0, 1, 2].map((k) => s.positions[corner * 3 + k]!) as Vec3, pulls, region: regionOf(pulls) };
   };
+  /** The same for what is on the skin: the nearest thing there, be it skin or not. */
+  const spotAt = (x: number, y: number): Spot | null => {
+    const r = rect(), ray = rayAt(cam, r.width / r.height, ((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), body = bodyFor(p); if (!body) return null;
+    let best: { t: number; part: string; tri: number } | null = null;
+    for (const [name, s] of body.parts) { const P = s.mesh.positions, at = Array.from({ length: P.length / 3 }, (_, i): Vec3 => [P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!]), hit = hitTriangles(at, s.mesh.indices, ray); if (hit && (!best || hit.t < best.t)) best = { ...hit, part: name }; }
+    if (!best) return null;
+    const s = body.parts.get(best.part)!.mesh, hit = [0, 1, 2].map((k) => ray.o[k]! + ray.d[k]! * best!.t) as Vec3, c = [0, 1, 2].map((k) => s.indices[best!.tri * 3 + k]!), [a, b, d] = c.map((i) => [0, 1, 2].map((k) => s.positions[i * 3 + k]! - hit[k]!)) as [Vec3, Vec3, Vec3], area = (v: Vec3, w: Vec3) => Math.hypot(v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]), parts = [area(b, d), area(d, a), area(a, b)], sum = parts[0]! + parts[1]! + parts[2]! || 1, of = parts.map((v) => v / sum) as Vec3;
+    return { part: best.part, tri: best.tri, of, at: hit, uv: [0, 1].map((k) => Math.round(c.reduce((t, i, n) => t + s.uvs![i * 2 + k]! * of[n]!, 0) * 1e5) / 1e5) as [number, number] };
+  };
+  const [stroke, setStroke] = useState<[number, number][] | null>(null), [moved, setMoved] = useState<[number, number] | null>(null);
+  /** Where a mark is in the window; null when it can't be seen from here. */
+  const markAt = (m: Mark): [number, number] | null => {
+    const s = bodyFor(p)?.parts.get(m.on)?.mesh, r = box.current && rect(), on = s && findAt(s as Parameters<typeof findAt>[0], m.at); if (!s || !r || !on) return null;
+    const at = [0, 1, 2].map((k) => [0, 1, 2].reduce((t, c) => t + s.positions[s.indices[on.tri * 3 + c]! * 3 + k]! * on.part[c]!, 0)) as Vec3, to = onScreen(viewProj(cam, r.width / r.height), r.width, r.height, at), seen = to && spotAt(to[0] + r.left, to[1] + r.top);
+    return to && seen && Math.hypot(seen.at[0] - at[0], seen.at[1] - at[1], seen.at[2] - at[2]) < 0.012 ? [to[0], to[1]] : null;
+  };
+  const marks = tab === 'skin' ? p.real?.marks ?? [] : [], mark = chosen === null ? undefined : marks[chosen], ring = mark && !moved ? markAt(mark) : moved;
+  const onSkin = (e: ReactPointerEvent<HTMLDivElement>): boolean => {
+    const spot = spotAt(e.clientX, e.clientY), r = rect(), el = e.currentTarget; if (!spot) return false;
+    const on = spot.part === 'face' || spot.part === 'body' ? spot.part : null, follow = (move: (m: PointerEvent) => void, done: (m: PointerEvent) => void) => { el.setPointerCapture(e.pointerId); const end = (m: PointerEvent) => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); done(m); }; el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); };
+    if (placing) {
+      if (!on) { onCovered(WORN[spot.part]?.name ?? 'This'); return true; }
+      const base: Mark = { ...placing.mark, on, at: spot.uv };
+      if (!placing.draw) { onPlace(base); return true; }
+      const s = bodyFor(p)!.parts.get(on)!.mesh as Parameters<typeof rolledOut>[0], flat = rolledOut(s, { tri: spot.tri, part: spot.of }, 0.22), lines: number[] = [0, 0], seen: [number, number][] = [[e.clientX - r.left, e.clientY - r.top]]; setStroke([...seen]);
+      follow((m) => { const q = spotAt(m.clientX, m.clientY), to = q && q.part === on ? placeOn(s, flat, q.tri, q.of) : null; if (!to) return; const [lx, ly] = lines.slice(-2) as [number, number]; if (Math.hypot(to[0] - lx, to[1] - ly) < 0.0006) return; lines.push(...to.map((v) => Math.round(v * 1e5) / 1e5)); seen.push([m.clientX - r.left, m.clientY - r.top]); setStroke([...seen]); },
+        () => { setStroke(null); if (lines.length < 4) { if (placing.mark.kind === 'scar') onPlace(base); return; } const wide = Math.max(...[0, 1].map((k) => { const v = lines.filter((_, i) => i % 2 === k); return Math.max(...v) - Math.min(...v); })); onPlace({ ...base, size: Math.max(0.01, Math.round(wide * 1000) / 1000), lines: [lines] }); });
+      return true;
+    }
+    const near_ = marks.flatMap((m, i) => { const at = markAt(m); return at ? [{ i, d: Math.hypot(at[0] - (e.clientX - r.left), at[1] - (e.clientY - r.top)) }] : []; }).sort((a, b) => a.d - b.d)[0];
+    if (!near_ || near_.d > 26) { if (chosen !== null) onChoose(null); return false; }
+    onChoose(near_.i); let last: Spot | null = null;
+    follow((m) => { const q = spotAt(m.clientX, m.clientY); if (q && (q.part === 'face' || q.part === 'body') && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 3) { last = q; setMoved([m.clientX - r.left, m.clientY - r.top]); } }, () => { setMoved(null); if (last) onChoose(near_.i, { on: last.part as Mark['on'], at: last.uv }); });
+    return true;
+  };
   const wait = useRef(0);
-  const look = (e: ReactPointerEvent) => { if (holding || e.buttons) return; const { clientX, clientY } = e; cancelAnimationFrame(wait.current); wait.current = requestAnimationFrame(() => setSpot(under(clientX, clientY))); };
+  const look = (e: ReactPointerEvent) => { if (holding || e.buttons || tab === 'skin') return; const { clientX, clientY } = e; cancelAnimationFrame(wait.current); wait.current = requestAnimationFrame(() => setSpot(under(clientX, clientY))); };
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button > 2) return;
-    const held = e.button === 0 && !e.altKey ? under(e.clientX, e.clientY) : null, x = e.clientX, y = e.clientY, el = e.currentTarget, from = cam, start = p, r = rect();
+    if (tab === 'skin' && p.real && e.button === 0 && !e.altKey && onSkin(e)) return;
+    const held = e.button === 0 && !e.altKey && tab !== 'skin' ? under(e.clientX, e.clientY) : null, x = e.clientX, y = e.clientY, el = e.currentTarget, from = cam, start = p, r = rect();
     el.setPointerCapture(e.pointerId); cancelAnimationFrame(wait.current);
     let move: (m: PointerEvent) => void;
     if (held?.pulls.length) {
@@ -97,9 +138,13 @@ function Stage({ p, tab, apart, onRegion, onChange }: { p: Person; tab: Tab; apa
   const P = spot && bodyFor(p)?.parts.get(spot.part)?.mesh.positions, r = spot && box.current ? rect() : null, dot = P && r ? onScreen(viewProj(cam, r.width / r.height), r.width, r.height, [P[spot.corner * 3]!, P[spot.corner * 3 + 1]!, P[spot.corner * 3 + 2]!]) : null;
   return (
     <div ref={box} className="maker-stage person-stage" data-on={!!spot?.pulls.length || undefined} role="img" aria-label="The person, as they will look" onPointerDown={down} onPointerMove={look} onPointerLeave={() => !holding && setSpot(null)} onContextMenu={(e) => e.preventDefault()}
-      onWheel={(e) => setTurned({ of: first, cam: { ...cam, dist: Math.min(6, Math.max(0.25, cam.dist * Math.exp(e.deltaY * 0.001))) } })}>
+      data-placing={!!placing || undefined}
+      onWheel={(e) => { // Nearer to what the pointer is on.
+        const dist = Math.min(6, Math.max(0.16, cam.dist * Math.exp(e.deltaY * 0.001))), to = dist < cam.dist ? spotAt(e.clientX, e.clientY)?.at : undefined, k = 1 - dist / cam.dist; setTurned({ of: first, cam: { ...cam, dist, target: to ? (cam.target.map((v, i) => v + (to[i]! - v) * k) as Vec3) : cam.target } }); }}>
       {!failed && <SceneRendered doc={doc} cam={cam} fov={FOV} camera={null} pictures={pictures} picturesIn={come} busy={holding} paused={false} onPicture={setThere} onFail={() => setFailed(true)} />}
       <canvas ref={canvas} style={there && !failed ? { visibility: 'hidden' } : undefined} />
+      {ring && <div className="person-ring" data-held={!!moved || undefined} style={{ left: ring[0], top: ring[1] }} />}
+      {stroke && <svg className="person-stroke" aria-hidden="true"><polyline points={stroke.map((q) => q.join()).join(' ')} /></svg>}
       {dot && spot && spot.pulls.length > 0 && <div className="person-spot" data-held={holding || undefined} style={{ left: dot[0], top: dot[1] }}>{spot.region && !holding && <span>{PARTS[spot.region]!.name}</span>}</div>}
     </div>
   );
@@ -136,13 +181,15 @@ const EYES: { value: EyeColour; label: string }[] = [{ value: 'brown', label: 'B
 const NONE = 'none';
 
 export function PersonMaker({ start, name, onDone, onClose }: { start: Person; name: string; onDone: (p: Person) => void; onClose: () => void }) {
-  const [p, setP] = useState(start), [tab, setTab] = useState<Tab>('face'), [region, setRegion] = useState<string | null>(null), [apart, setApart] = useState(false);
+  const [p, setP] = useState(start), [tab, setTab] = useState<Tab>('face'), [region, setRegion] = useState<string | null>(null), [apart, setApart] = useState(false), [whole, setWhole] = useState(false), [placing, setPlacing] = useState<Placing | null>(null), [chosen, setChosen] = useState<number | null>(null), [note, setNote] = useState<string | null>(null);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 3500); return () => window.clearTimeout(t); }, [note]);
   const past = useRef<Person[]>([]), ahead = useRef<Person[]>([]), last = useRef({ of: '', at: 0 }), box = useRef<HTMLDivElement>(null);
   const give = (next: Person, drag = '') => { const t = performance.now(), same = !!drag && drag === last.current.of && (drag.startsWith('pull') || t - last.current.at < 700); if (!same) { past.current.push(p); ahead.current = []; } last.current = { of: drag, at: t }; setP(next); };
   const set = (more: Partial<Person>, drag?: string) => give({ ...p, ...more }, drag);
   const step = (from: Person[], to: Person[]) => { const was = from.pop(); if (!was) return; to.push(p); last.current.of = ''; setP(was); };
   useEffect(() => { box.current?.focus(); }, []);
   useEffect(() => { if (document.activeElement === document.body) box.current?.focus({ preventScroll: true }); });
+  const marks = p.real?.marks ?? [], setMarks = (next: Mark[], drag?: string) => { const { marks: _marks, ...rest } = p.real!; set({ real: next.length ? { ...rest, marks: next } : rest }, drag); };
   const on = tab === 'body' ? 'build' : 'face', here = region && PARTS[region]!.on === on ? region : tab === 'face' ? 'nose' : null;
   const pick = useCallback((id: string) => { setRegion(id); setTab(PARTS[id]!.on === 'build' ? 'body' : 'face'); }, []);
   const colourOf = (what: string, v: string) => set({ wear: p.wear.map((w) => (w.what === what ? { ...w, colour: v } : w)) }, `colour ${what}`);
@@ -156,12 +203,14 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
   return createPortal(
     <div ref={box} className="maker person" role="dialog" aria-modal="true" aria-label="Person maker" tabIndex={-1} onKeyDown={(e) => {
       e.stopPropagation(); const typing = e.target instanceof HTMLInputElement && e.target.type === 'text';
-      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); }
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (placing) setPlacing(null); else onClose(); }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && tab === 'skin' && chosen !== null && !typing) { e.preventDefault(); setMarks(marks.filter((_, k) => k !== chosen)); setChosen(null); }
       if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) step(ahead.current, past.current); else step(past.current, ahead.current); }
       if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); step(ahead.current, past.current); }
     }}>
-      <Stage p={p} tab={tab} apart={apart} onRegion={pick} onChange={give} />
-      <div className="person-rail" role="radiogroup" aria-label="What to change">{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} type="button" role="radio" aria-checked={tab === k} aria-label={TABS[k][0]} title={TABS[k][0]} onClick={() => setTab(k)}>{barIcon(TABS[k][1])}</button>)}</div>
+      <Stage p={p} tab={tab} apart={apart} onRegion={pick} onChange={give} whole={tab === 'skin' && whole} placing={tab === 'skin' ? placing : null} chosen={chosen} onCovered={(what) => setNote(`${what} is in the way. Change it under Clothes to reach the skin.`)}
+        onPlace={(m) => { setMarks([...marks, m]); setChosen(marks.length); if (!placing?.draw) setPlacing(null); }} onChoose={(i, at) => { setChosen(i); if (i !== null && at) setMarks(marks.map((m, k) => (k === i ? { ...m, ...at } : m))); }} />
+      <div className="person-rail" role="radiogroup" aria-label="What to change">{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} type="button" role="radio" aria-checked={tab === k} aria-label={TABS[k][0]} title={TABS[k][0]} onClick={() => { setTab(k); setPlacing(null); setChosen(null); }}>{barIcon(TABS[k][1])}</button>)}</div>
       <section className="maker-card maker-turns" aria-label={TABS[tab][0]}>
         {tab === 'face' ? <>
           <div className="scene-faces">{STARTERS.map((s, i) => <button key={s.name} type="button" aria-label={s.name} title={s.name} onClick={() => give(startFrom(p, s.person))}><img src={ourPicture(`people:start-${i + 1}`) as string} alt="" draggable={false} /></button>)}</div>
@@ -170,17 +219,14 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
           {p.real && <><h3>Mix the whole face</h3><MixOfFaces p={p} set={set} /></>}
         </> : tab === 'body' ? <><BodyOf p={p} set={set} />{chips('build')}{here && <PartSliders short p={p} id={here} apart={apart} onApart={setApart} set={set} />}</>
           : tab === 'skin' ? <>
-            {p.real && <><Slider label="Skin" value={p.real.skin} min={0} max={1} step={0.01} format={part} onChange={(skin) => set({ tone: toneOf(skin), real: { ...p.real!, skin } }, 'skin')} />
-              <Slider label="Freckles" value={p.real.freckles ?? 0} min={0} max={1} step={0.02} format={part} onChange={(freckles) => set({ real: { ...p.real!, freckles } }, 'freckles')} /></>}
-            <Slider label="Age" value={p.age} min={18} max={90} step={1} onChange={(age) => set({ age }, 'age')} />
-            <Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />
+            <SkinOf p={p} set={set} placing={placing} onPlacing={(v) => { setPlacing(v); setChosen(null); }} chosen={chosen} onChosen={setChosen} onMarks={setMarks} onWhole={setWhole} eyes={<Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />} />
           </> : tab === 'hair' ? <HairOf p={p} set={set} onPerson={give} swatch={null} />
             : tab === 'look' ? <div className="person-moods" role="radiogroup" aria-label="Expression">{([[NONE, 'At ease'], ...(Object.keys(MOODS) as Mood[]).map((k) => [k, MOODS[k].name])] as [string, string][]).map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={(p.mood ?? NONE) === k} onClick={() => { const { mood: _mood, ...rest } = p; give(k === NONE ? rest : { ...rest, mood: k as Mood }); }}>{n}</button>)}</div>
               : <>{wears(outfit ? 'Outfit' : 'Top', ['top', 'outfit'])}{!outfit && wears('Bottom', ['bottom'])}{wears('Shoes', ['shoes'], 'Barefoot')}{wears('Hat', ['hat'], 'None')}</>}
       </section>
-      {!past.current.length && <p className="maker-note person-hint">Pull at the person to shape them. Drag beside them to turn.</p>}
+      {note ? <p className="maker-note person-hint" role="status">{note}</p> : placing ? <p className="maker-note person-hint">{placing.draw ? 'Draw on the skin. Drag beside the person to turn.' : 'Click where it goes.'}</p> : tab !== 'skin' && !past.current.length && <p className="maker-note person-hint">Pull at the person to shape them. Drag beside them to turn.</p>}
       <div className="maker-foot" role="toolbar" aria-label="Done">
-        <Switch className="person-both" label="Pull both sides" checked={!apart} onChange={(v) => setApart(!v)} />
+        {tab === 'skin' ? <Switch className="person-both" label="Whole body" checked={whole} onChange={setWhole} /> : <Switch className="person-both" label="Pull both sides" checked={!apart} onChange={(v) => setApart(!v)} />}
         <button type="button" className="maker-use" onClick={() => onDone(p)}>Done</button>
       </div>
       <div className="maker-bar" data-tauri-drag-region>
