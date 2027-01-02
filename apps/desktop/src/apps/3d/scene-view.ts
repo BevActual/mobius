@@ -57,7 +57,7 @@ const OBJECT_FS = (kind: number) => `#extension GL_OES_standard_derivatives : en
 precision highp float;
 varying vec3 wq; uniform float bent; varying vec3 wp; varying vec3 wn; varying vec2 vuv; varying float light;
 uniform sampler2D bumps; uniform sampler2D shine; uniform float bumped; uniform float shined;
-uniform sampler2D tex; uniform float textured; uniform float cut; uniform float strand; uniform float faint;
+uniform sampler2D tex; uniform float textured; uniform float cut; uniform float strand; uniform float faint; uniform float again;
 uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count; uniform float mist; uniform float soft; uniform sampler2D air; uniform float day;
 uniform vec3 other; uniform int skind; uniform vec3 sbig; uniform vec4 srow[3];
@@ -74,7 +74,7 @@ void main() {
   float there = 1.0;
   if (strand > 0.5 && textured > 0.5) {
     // Hair is finer than a pixel: how much of it is here is how much of the pixel it covers, by chance where that can't be shown.
-    there = clamp(shown.a * (faint > 0.5 ? 1.6 : 1.35), 0.0, 1.0); float chance = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + gl_FragCoord.z * 977.0));
+    there = clamp(shown.a * (faint > 0.5 ? 1.6 : 1.35), 0.0, 1.0); float chance = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + gl_FragCoord.z * 977.0) + again * 0.61803399);
     if (faint > 0.5) { there += (chance - 0.5) * 0.6 * min(1.0, there * 3.0); if (there < 0.06) discard; } else if (there < 0.1 + 0.8 * chance) discard;
     shown.rgb = clamp(shown.rgb / max(shown.a, 0.05), 0.0, 1.0);
   } else if (cut > 0.5 && textured > 0.5 && shown.a < 0.5) discard;
@@ -562,11 +562,46 @@ export class SceneRenderer {
 
   /**
    * Draws the scene from `cam`; `fov` is the view's height in radians (a camera's lens, when looking through it).
-   * `size` draws at that many pixels instead of the canvas's own, for a picture.
+   * `size` draws at that many pixels instead of the canvas's own, for a picture; `fine` makes it as fine as a resting view.
    */
-  draw(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, cam: Camera, fov = FOV, size?: [number, number]) {
-    const gl = this.gl;
+  draw(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, cam: Camera, fov = FOV, size?: [number, number], fine = false) {
+    window.clearTimeout(this.resting);
     this.last = size ? null : () => this.draw(doc, geometry, cam, fov);
+    const paint = (shift?: [number, number]) => this.paint(doc, geometry, cam, fov, size, shift);
+    paint();
+    if (size) { if (fine) this.finer(paint); } else if (this.look !== 'rendered' && slow < 2) this.resting = window.setTimeout(() => this.finer(paint, true), REST);
+  }
+
+  /** A pause in drawing that makes the picture finer, and how often the picture there now was drawn over. */
+  private resting = 0;
+  private again = 0;
+  private sums: Sums | null | undefined;
+  /**
+   * Once the view rests, the same picture is drawn again and again, each a part of a pixel aside, and their mean is
+   * shown: edges, hair and fine weaves come out finer than the screen's pixels. `slowly` gives the window its turn
+   * between them; a computer too slow for it keeps the first picture.
+   */
+  private finer(paint: (shift: [number, number]) => void, slowly = false) {
+    const gl = this.gl, sums = (this.sums ??= gl.isContextLost() ? null : makeSums(gl, this.all));
+    if (!sums) return;
+    const { width: w, height: h } = this.canvas;
+    const step = () => {
+      const began = performance.now(), i = ++this.again;
+      paint([halton(i, 2) - 0.5, halton(i, 3) - 0.5]);
+      sums.add(w, h, i === 1);
+      sums.show(i);
+      if (i >= TIMES) { this.again = 0; return; }
+      if (!slowly) { step(); return; }
+      if (i === 1) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); if (performance.now() - began > TOO_SLOW) { slow++; this.again = 0; paint([0, 0]); return; } }
+      this.resting = window.setTimeout(step, 0);
+    };
+    this.again = 0;
+    step();
+  }
+
+  private paint(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null, cam: Camera, fov: number, size?: [number, number], shift?: [number, number]) {
+    const gl = this.gl;
+    if (!shift) this.again = 0;
     const dpr = size ? 1 : window.devicePixelRatio || 1;
     const w = size ? size[0] : Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = size ? size[1] : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
@@ -578,6 +613,7 @@ export class SceneRenderer {
     gl.clearStencil(0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     const vp = viewProj(cam, w / h, fov);
+    if (shift) for (let c = 0; c < 4; c++) for (const k of [0, 1]) vp[c * 4 + k]! += ((2 * shift[k]!) / (k ? h : w)) * vp[c * 4 + 3]!;
     const eye = eyeOf(cam);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
@@ -671,7 +707,7 @@ export class SceneRenderer {
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
       // Hair's soft edges: each pixel's own samples are covered in part, which needs no order from back to front.
       const strand = !!(o.hairOf || mat.strands), faint = strand && !!tex && lit && !over;
-      gl.uniform1f(u('strand'), strand ? 1 : 0); gl.uniform1f(u('faint'), faint ? 1 : 0);
+      gl.uniform1f(u('strand'), strand ? 1 : 0); gl.uniform1f(u('faint'), faint ? 1 : 0); gl.uniform1f(u('again'), this.again);
       if (faint) { gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.BLEND); gl.colorMask(true, true, true, false); }
       this.drawMesh(s.p, crowdFor(o), near(o, g, geometryKey(o)), null);
       if (faint) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.enable(gl.BLEND); gl.colorMask(true, true, true, true); }
@@ -796,11 +832,60 @@ export class SceneRenderer {
     this.geo.clear(); this.lines.clear();
     for (const t of this.textures.values()) gl.deleteTexture(t.tex);
     this.textures.clear();
-    window.clearTimeout(this.waiting); this.last = null;
+    window.clearTimeout(this.waiting); window.clearTimeout(this.resting); this.last = null; this.sums?.drop();
     for (const s of this.shades.values()) gl.deleteProgram(s.p);
     this.shades.clear();
     gl.deleteProgram(this.edge); gl.deleteProgram(this.line); gl.deleteProgram(this.over);
   }
+}
+
+/** How long the view rests before its picture is made finer (ms), how many times it is drawn for that, and how long the first may take. */
+const REST = 160, TIMES = 16, TOO_SLOW = 90;
+/** How often this computer was too slow for it: the first time may be the shaders, twice and it is left alone. */
+let slow = 0;
+/** Numbers spread evenly between 0 and 1, for where in a pixel each picture looks. */
+const halton = (i: number, base: number): number => { let f = 1, v = 0; for (let n = i; n; n = Math.floor(n / base)) { f /= base; v += f * (n % base); } return v; };
+/** Adds pictures of the canvas up, and shows their mean. Null where the graphics card can't add finely enough. */
+interface Sums { add: (w: number, h: number, first: boolean) => void; show: (count: number) => void; drop: () => void }
+function makeSums(gl: WebGLRenderingContext, all: WebGLBuffer): Sums | null {
+  const half = gl.getExtension('OES_texture_half_float');
+  if (!half || !gl.getExtension('EXT_color_buffer_half_float')) return null;
+  const one = gl.createTexture()!, sum = gl.createTexture()!, into = gl.createFramebuffer()!;
+  const p = program(gl, 'attribute vec3 p; varying vec2 at; void main() { at = p.xy * 0.5 + 0.5; gl_Position = vec4(p.xy, 0.0, 1.0); }', 'precision highp float; varying vec2 at; uniform sampler2D from; uniform float share; void main() { gl_FragColor = texture2D(from, at) * share; }');
+  let big = [0, 0], whole = false;
+  const fill = (from: WebGLTexture, share: number) => {
+    gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.uniform1i(gl.getUniformLocation(p, 'from'), 0); gl.uniform1f(gl.getUniformLocation(p, 'share'), share);
+    const at = gl.getAttribLocation(p, 'p');
+    gl.bindBuffer(gl.ARRAY_BUFFER, all); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disableVertexAttribArray(at);
+  };
+  const size = (w: number, h: number) => {
+    big = [w, h];
+    for (const [tex, kind] of [[one, gl.UNSIGNED_BYTE], [sum, half.HALF_FLOAT_OES]] as const) {
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, kind, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sum, 0);
+    whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+  return {
+    add: (w, h, first) => {
+      gl.activeTexture(gl.TEXTURE0);
+      if (w !== big[0] || h !== big[1]) size(w, h);
+      if (!whole) return;
+      gl.bindTexture(gl.TEXTURE_2D, one); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      if (first) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      fill(one, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    show: (count) => { if (!whole) return; gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); fill(sum, 1 / count); gl.enable(gl.BLEND); gl.enable(gl.DEPTH_TEST); },
+    drop: () => { gl.deleteTexture(one); gl.deleteTexture(sum); gl.deleteFramebuffer(into); gl.deleteProgram(p); },
+  };
 }
 
 /** How long a mesh nobody asks for is kept, in ms, in case it comes back. */

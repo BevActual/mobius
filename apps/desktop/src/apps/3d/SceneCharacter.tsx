@@ -94,7 +94,8 @@ function MoveFigure({ move }: { move: MoveName }) {
 
 export type CharacterTab = 'pose' | 'moves' | 'face';
 /** A character in the Inspector: how it moves, and how it holds itself at this frame. */
-export function CharacterInspector({ character: c, frame, anim, clip, onClip, tab, onTab, face, change, onMove, pose, onPose, onUnpose, onAsk, onTake }: {
+export function CharacterInspector({ character: c, frame, anim, clip, onClip, tab, onTab, tabs, face, change, onMove, pose, onPose, onUnpose, onAsk, onTake }: {
+  /** The row of a whole person's settings, to go back to them. */ tabs?: ReactNode;
   character: Character; frame: number; anim: Animation; /** The move chosen on the timeline. */ clip: number | null; onClip: (i: number | null) => void; tab: CharacterTab; onTab: (t: CharacterTab) => void; /** What its face does, for a lifelike person. */ face?: ReactNode;
   change: (fn: (c: Character) => void, drag?: string) => void; /** A ready move put at the end, or in place of the chosen one. */ onMove: (move: MoveName) => void;
   pose: Pose; onPose: (pose: Pose, drag?: string) => void; onUnpose: () => void; onAsk?: (words: string) => void; /** Its bones taken out again. */ onTake: () => void;
@@ -107,7 +108,8 @@ export function CharacterInspector({ character: c, frame, anim, clip, onClip, ta
   return (
     <div className="scene-inspector" aria-label={c.name}>
       <div className="scene-title"><strong className="scene-name">{c.name}</strong><span className="muted">Character, {BONE_PAIRS.length} bones</span></div>
-      <Segmented<CharacterTab> label="Pose or moves" wide value={tab} onChange={onTab} choices={[{ value: 'pose', label: 'Pose' }, { value: 'moves', label: 'Moves' }, ...(c.person ? [{ value: 'face' as const, label: 'Face' }] : [])]} />
+      {tabs}
+      <Segmented<CharacterTab> label="Pose or moves" wide value={tab} onChange={onTab} choices={[{ value: 'pose', label: 'Pose' }, { value: 'moves', label: 'Moves' }, ...(c.person ? [{ value: 'face' as const, label: 'Talk' }] : [])]} />
       {tab === 'face' && c.person ? face ?? <p className="muted scene-empty-line">Only a lifelike face can talk. Make this one lifelike in the person maker, under Build.</p> : tab === 'moves' ? <>
         <div className="scene-moves" role="group" aria-label="Ready moves">
           {MOVES.map((m) => <button key={m} type="button" aria-pressed={now?.move === m} title={on ? `Make the chosen move ${MOVE_NAMES[m]}` : `${MOVE_NAMES[m]}, after what it does already`} onClick={() => onMove(m)}><MoveFigure move={m} /><span>{MOVE_NAMES[m]}</span></button>)}

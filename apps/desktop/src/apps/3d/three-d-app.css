@@ -79,20 +79,36 @@
 .scene-axis { flex: 1; height: 26px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--muted); font: inherit; font-weight: 600; }
 .scene-axis[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, #f07a20 22%, var(--bg)); color: var(--ink); }
 
-/* The timeline (Blender's): across the bottom, under the objects and the view. */
-.scene-body { grid-template-rows: minmax(0, 1fr) auto; }
-.scene-timeline { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; padding: 6px 10px 8px; border-top: 0.5px solid var(--hairline); background: var(--panel, var(--bg)); font-size: var(--fs-sm); }
-.scene-tl-buttons { display: flex; gap: 2px; padding-bottom: 2px; }
-.scene-timeline .scene-eye { opacity: 1; }
-.scene-play[aria-pressed="true"] { background: var(--soft); color: var(--ink); }
-.scene-timeline > * { flex: none; }
-.scene-timeline > .scene-field { width: 62px; }
-.scene-timeline select { height: var(--control-h, 28px); padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: inherit; font: inherit; }
-.scene-timeline > .scene-tl-track { position: relative; flex: 1 1 auto; min-width: 100px; height: 28px; display: flex; align-items: center; }
-.scene-tl-track input[type="range"] { width: 100%; margin: 0; accent-color: #f07a20; }
-.scene-tl-key { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent); background: #f5c518; pointer-events: none; }
+/* The timeline: a card over the view's foot, its rows the moves, the words and the looks of who is chosen. */
+.scene-body { grid-template-rows: minmax(0, 1fr); }
+.scene-timeline { position: absolute; z-index: 4; left: calc(var(--sp-3) + 44px + var(--sp-3)); right: calc(var(--beside-w) + var(--sp-3) * 2); bottom: var(--sp-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-width: 1040px; box-sizing: border-box; padding: 12px 14px 14px; border-radius: var(--radius-float); background: var(--raised); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.45); font-size: var(--fs-md); }
+.scene-tl-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.scene-tl-head > * { flex: none; }
+.scene-tl-head > i { flex: 1; }
+.scene-tl-steps { display: flex; }
+.scene-timeline .scene-eye { width: 28px; height: 28px; border-radius: 14px; opacity: 1; }
+.scene-timeline .scene-eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.scene-timeline .scene-eye[aria-pressed="true"] { background: var(--pick); color: var(--ink); }
+.scene-play { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--bg); }
+.scene-play svg { width: 18px; height: 18px; fill: currentColor; }
+.scene-tl-time { min-width: 104px; font-variant-numeric: tabular-nums; }
+.scene-tl-time strong { font-weight: var(--fw-semibold); }
+.scene-tl-head .scene-field { display: flex; align-items: center; gap: 6px; }
+.scene-tl-head .scene-field input { width: 58px; border-color: transparent; background: var(--soft); }
+.scene-tl-length { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 220px; }
+.scene-tl-length > :last-child { grid-column: 1 / -1; }
+.scene-tl-track { position: relative; display: grid; gap: 5px; margin: 0 6px; }
+.scene-tl-ruler { position: relative; height: 20px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.scene-tl-ruler > span { position: absolute; translate: -50% 0; pointer-events: none; }
+.scene-tl-ruler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.scene-tl-ruler input::-webkit-slider-thumb { width: 1px; appearance: none; }
+.scene-tl-ruler:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.scene-tl-keys { position: relative; height: 16px; border-radius: 6px; background: var(--soft); }
+.scene-tl-track[data-clips] > .scene-tl-keys:empty { display: none; }
+.scene-tl-key { position: absolute; top: 4px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent); background: #f5c518; pointer-events: none; }
 .scene-tl-key[data-now] { background: #f07a20; }
-.scene-tl-time { padding-bottom: 6px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+.scene-tl-now { position: absolute; top: 14px; bottom: -4px; width: 2px; margin-left: -1px; background: #e5711c; pointer-events: none; }
+.scene-tl-now::before { position: absolute; top: -6px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: inherit; content: ''; }
 
 /* A material's picture: its file name, and Change / Remove. */
 .scene-inspector .scene-picture { align-items: center; gap: 4px; }
@@ -181,31 +197,25 @@ input.scene-name:hover { background: var(--soft); }
 .scene-moves button[aria-pressed="true"] { border-color: var(--ink); background: var(--pick); }
 .scene-moves svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-/* A character's moves under the frames. */
-.scene-timeline > .scene-tl-track[data-clips] { height: 52px; flex-direction: column; justify-content: space-between; align-items: stretch; }
-.scene-tl-track[data-clips] > input { height: 20px; }
-.scene-clips { position: relative; height: 26px; border-radius: 8px; background: var(--soft); overflow: hidden; }
-.scene-clip { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; min-width: 6px; padding: 0 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 38%, var(--page, var(--bg))); color: #fff; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; cursor: grab; touch-action: none; }
-.scene-clip[aria-pressed="true"] { background: #ec9f35; color: #22160a; }
+/* A character's moves under the frames, then its words and its looks. */
+.scene-clips, .scene-looks-row { position: relative; height: 28px; border-radius: 8px; background: var(--soft); overflow: hidden; }
+.scene-clip, .scene-looks-row button { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; box-sizing: border-box; min-width: 6px; height: auto; padding: 0 10px; border: 0; border-radius: 8px; background: #56795c; color: #fff; font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: left; cursor: grab; overflow: hidden; white-space: nowrap; }
+.scene-clip[aria-pressed="true"], .scene-looks-row button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.9); }
 .scene-clip > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
 .scene-clip > i { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
-.scene-clips .scene-tl-key { top: 9px; z-index: 1; }
-.scene-timeline:has(.scene-talk) { column-gap: 5px; }
-/* With words under its moves the frames have a row of their own, as wide as there is. */
-.scene-timeline > .scene-tl-track[data-clips]:has(.scene-talk) { flex: 1 0 100%; order: -1; height: auto; gap: 4px; }
-.scene-talk { display: grid; gap: 4px; }
-.scene-clips[data-words] .scene-clip { padding: 0 7px; background: color-mix(in srgb, var(--accent) 72%, var(--ink)); }
-.scene-clips[data-words] .scene-clip[aria-pressed="true"] { background: #ec9f35; }
-.scene-looks-row { position: relative; height: 20px; overflow: hidden; }
-.scene-looks-row button { position: absolute; top: 0; height: 20px; padding: 0 6px 0 0; border: 0; overflow: hidden; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); line-height: 20px; white-space: nowrap; text-overflow: ellipsis; cursor: ew-resize; touch-action: none; }
-.scene-looks-row button::before { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 2px; rotate: 45deg; background: currentColor; content: ''; }
-.scene-looks-row button[aria-pressed="true"] { font-weight: 600; }
+.scene-clips .scene-tl-key { top: 10px; z-index: 1; }
+.scene-talk { display: grid; gap: 5px; order: -1; }
+.scene-tl-ruler, .scene-tl-keys { order: -2; }
+.scene-clips:not(:has(.scene-clip))::before { position: absolute; inset: 0 10px; display: flex; align-items: center; color: var(--muted); font-size: var(--fs-sm); content: 'No moves yet'; }
+.scene-clips[data-words] .scene-clip { background: #24589c; }
+.scene-clips[data-words] .scene-clip[aria-pressed="true"] { box-shadow: none; }
+.scene-looks-row button { background: #a86a14; }
+.scene-looks-row button[data-ease] { background: #6f6f6c; }
 .scene-said { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .scene-said button { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--radius-control); background: var(--soft); color: inherit; font: inherit; text-align: left; }
 .scene-said button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-said button > .muted { flex: none; }
 .scene-said button[aria-current] { box-shadow: inset 0 0 0 1px var(--ink); }
-.scene-tl-now { position: absolute; top: 24px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); pointer-events: none; }
 
 /* Things that fall: what a shape does when the scene plays, what it is made of, and the ways they go. */
 .scene-choices { display: grid; gap: 6px; }
@@ -306,10 +316,8 @@ input.scene-name:hover { background: var(--soft); }
 .scene-body[data-desk] .ui-foot-own { margin-left: 4px; padding-left: 0; border-left: 0; }
 .scene-body[data-desk] .ui-foot-tools .scene-take { display: block; padding: 0 16px; background: var(--ink); color: var(--bg); font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: pre; }
 .scene-body[data-desk] .ui-foot-tools .scene-take:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
-.scene-take > span:last-child { display: inline-block; }
 .scene-view[data-stage] .scene-body[data-desk] .scene-status { left: 50%; bottom: 72px; translate: -50% 0; justify-content: center; width: max-content; max-width: calc(100% - var(--sp-8)); }
 .scene-body[data-desk] .scene-note { bottom: 72px; }
-.scene-tl-leave { align-self: center; }
 /* The two panels open beside the capsule rather than over it; kept, they are the column at the left. */
 .app[data-one] .ui-over:is(:has(.scene-tools), :has(.scene-objects)) { left: calc(var(--sp-3) + 44px + var(--sp-2)); top: calc(var(--bar-h) + var(--sp-2)); width: 268px; max-height: calc(100% - var(--bar-h) - var(--sp-6)); }
 .scene-tools { display: grid; align-content: start; gap: var(--sp-2); padding: 0 var(--sp-1) var(--sp-1); }
@@ -329,8 +337,8 @@ input.scene-name:hover { background: var(--soft); }
 /* The card beside what is chosen: its finish and the light; everything else once All settings is pressed, and always at the side. */
 .scene-more { display: contents; }
 .dock.inspector[data-beside] .scene-inspector[data-short] :is([data-full], .scene-title input, [aria-label="Material"] > strong, [aria-label="Finish"] > strong) { display: none; }
-.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches > :nth-child(n + 6):not([aria-pressed="true"]) { display: none; }
-.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches:has(> :nth-child(n + 6)[aria-pressed="true"]) > :nth-child(5) { display: none; }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches > :nth-child(n + 5):not([aria-pressed="true"], .scene-swatch-all) { display: none; }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches:has(> :nth-child(n + 5)[aria-pressed="true"]) > :nth-child(4) { display: none; }
 .dock.inspector[data-beside] .scene-made-of { margin-top: -4px; color: var(--muted); }
 
 .dock.inspector:not([data-beside]) .scene-inspector > .beside-foot { display: none; }
@@ -350,11 +358,92 @@ input.scene-name:hover { background: var(--soft); }
   .scene-capsule.scene-capsule { flex-direction: row; top: auto; bottom: var(--sp-4); width: auto; max-width: calc(100% - 210px); height: 44px; padding: 0 5px; overflow: auto hidden; }
   .scene-capsule > i { width: var(--hairline-w); height: 20px; }
   .scene-body[data-desk] .ui-foot-tools.ui-foot-tools { left: auto; right: var(--sp-3); translate: none; }
-  .scene-take > span:first-child { display: none; }
-  .scene-take > span:last-child::first-letter { text-transform: uppercase; }
 }
 @container scene (max-width: 520px) {
   .scene-capsule.scene-capsule { bottom: calc(var(--sp-4) + 52px); max-width: calc(100% - var(--sp-6)); }
 }
-/* The card ends above the timeline, whose own buttons stay in reach. */
-.app[data-one]:has(.scene-timeline) .dock.inspector[data-beside][data-beside][data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - 116px); }
+/* How the view looks, as three balls drawn so. */
+.scene-ball { display: block; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.25); }
+.scene-ball[data-look="solid"] { background: radial-gradient(circle at 35% 30%, #ededed, #9a9a9a); }
+.scene-ball[data-look="lit"] { background: radial-gradient(circle at 35% 30%, #ffe0c0, #c67a3a 60%, #7d4315); }
+.scene-ball[data-look="rendered"] { background: radial-gradient(circle at 34% 26%, #fff 0 9%, transparent 13%), linear-gradient(180deg, #f0b98a, #a8551f 48%, #5a2a0e 52%, #e09a62); }
+.one-tool[aria-pressed="true"] > .scene-ball { box-shadow: 0 0 0 2px #fff; }
+
+/* A card's row of icons, and what stands under the one chosen. At the side everything is there at once. */
+.scene-card-tabs { display: flex; justify-content: space-between; gap: 2px; order: -1; margin: 0 -6px; }
+.scene-card-tabs > div { display: flex; flex: 1; justify-content: space-between; min-width: 0; }
+.scene-card-tabs button { display: grid; flex: 0 1 44px; place-items: center; min-width: 0; height: 34px; padding: 0; border: 0; border-radius: 17px; background: none; color: var(--muted); }
+.scene-card-tabs button:is(:hover, [data-popup-open]) { background: var(--soft); color: var(--ink); }
+.scene-card-tabs button[aria-checked="true"] { background: var(--sel); color: var(--ink); }
+.scene-card-tabs button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.scene-card-tabs > button { flex: 0 0 38px; }
+.scene-card-tabs svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dock.inspector[data-beside] .scene-inspector [data-away], .dock.inspector[data-beside] .scene-side-only, .dock.inspector:not([data-beside]) .scene-card-only, .dock.inspector:not([data-beside]) .scene-inspector:has([data-tab]) > .scene-card-tabs { display: none; }
+.dock.inspector[data-beside] .scene-inspector:has(> .scene-card-tabs) > .scene-title:not(:focus-within) { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.dock.inspector[data-beside] .scene-inspector:has(> .scene-card-tabs) > .scene-title input { display: block; }
+.scene-big, .dock.inspector[data-beside] .scene-made .ui-button { width: 100%; height: 40px; border-radius: 20px; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.dock.inspector:not([data-beside]) .scene-made:not(:has(i)) > span { display: none; }
+.dock.inspector:not([data-beside]) .scene-made .ui-button { flex: 1 0 auto; }
+.scene-colour-line { display: grid; }
+.dock.inspector[data-beside] .scene-made:not(:has(i)) > span { display: none; }
+.dock.inspector[data-beside] .scene-made:has(> .ui-button):has(i) { display: grid; grid-template-columns: 34px 1fr; }
+.dock.inspector[data-beside] .scene-made .ui-button { grid-column: 1 / -1; }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches { grid-template-columns: repeat(5, 1fr); order: -1; }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatch { position: relative; width: 42px; height: 42px; margin-bottom: 30px; }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatch::after { position: absolute; top: 48px; left: 50%; translate: -50% 0; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; content: attr(title); }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--ink); }
+.dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatch[aria-pressed="true"]::after { color: var(--ink); }
+
+/* The rest of them, as the last ball. */
+.scene-swatch-all { width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--ink); font: inherit; }
+.scene-swatch-all:hover { background: var(--sel); }
+.dock.inspector:not([data-beside]) .scene-swatch-all { display: none; }
+.scene-inspector .scene-colour-line .ui-slider[data-bare] { grid-template-columns: minmax(0, 1fr); }
+.scene-inspector .scene-colour-line .ui-slider[data-bare] > .ui-track { width: calc(100% + var(--hit-min)); margin: 0 calc(var(--hit-min) / -2); }
+.dock.inspector[data-beside] .scene-inspector:has(> .scene-card-tabs) { padding-top: 6px; }
+
+/* One slider after another stands close, so a whole part is seen at once. */
+.dock.inspector[data-beside] .scene-inspector .ui-slider:not([data-bare]) + .ui-slider:not([data-bare]), .maker-turns .ui-slider:not([data-bare]) + .ui-slider:not([data-bare]) { margin-top: -6px; }
+.maker-card .ui-slider:not([data-bare]) { grid-template: "name value" auto "track track" var(--hit-min) / minmax(0, 1fr) auto; gap: 0; min-height: 0; }
+.maker-card .ui-slider:not([data-bare]) > .ui-slider-name { grid-area: name; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.maker-card .ui-slider:not([data-bare]) > .ui-slider-value { grid-area: value; color: var(--muted); font-size: var(--fs-md); }
+.maker-card .ui-slider:not([data-bare]) > .ui-track { grid-area: track; width: calc(100% + var(--hit-min)); margin: 0 calc(var(--hit-min) / -2); --track-h: 3px; }
+
+.dock.inspector[data-beside] .scene-inspector:has(> .scene-card-tabs) .scene-numbers > summary { display: none; }
+.dock.inspector[data-beside] .scene-numbers > :is(fieldset, .scene-triple):not(:last-child) { margin-bottom: 12px; }
+
+/* What is in the scene, as a small card at the view's corner. */
+.scene-objects-card { position: absolute; z-index: 4; right: var(--sp-3); bottom: var(--sp-3); display: flex; flex-direction: column; box-sizing: border-box; width: 226px; max-height: min(300px, 40%); padding: 6px; border-radius: var(--radius-float); background: var(--raised); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.45); }
+.scene-objects[data-card] { gap: 0; min-height: 0; padding: 0; overflow: auto; font-size: var(--fs-md); }
+.scene-objects[data-card] .scene-objects-head { display: none; }
+.scene-objects[data-card] .scene-row-name { min-height: 38px; gap: 10px; }
+.scene-objects[data-card] .scene-row-name > svg { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; border-radius: 8px; background: var(--soft); }
+.scene-objects[data-card] .scene-dot { width: 28px; height: 28px; margin: 0; border-radius: 8px; }
+.scene-objects[data-card] .scene-row[data-grouped] .scene-row-name { padding-left: 24px; }
+.scene-objects[data-card] .scene-group-row .scene-row-name { padding-left: 4px; }
+.scene-objects-card > footer { display: flex; flex: none; align-items: center; gap: 2px; padding-top: 4px; color: var(--muted); }
+.scene-objects-card svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.scene-card-add { display: flex; flex: 1; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; }
+.scene-card-add:is(:hover, [data-popup-open]) { background: var(--soft); color: var(--ink); }
+.scene-card-add svg { width: 18px; height: 18px; }
+/* The card of what is chosen ends above it; in a low window it has the room. */
+.app[data-one]:has(.scene-objects-card) .dock.inspector[data-beside][data-beside][data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - var(--sp-8) - var(--scene-objects-h, 0px)); }
+@media (max-height: 760px) {
+  .app[data-one]:has(.dock.inspector[data-beside]:not([hidden])) .scene-objects-card { display: none; }
+  .app[data-one]:has(.scene-objects-card) .dock.inspector[data-beside][data-beside][data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - var(--sp-6)); }
+}
+/* The view's own foot stands at the left, clear of the cards. */
+.scene-body[data-desk] .ui-foot-tools.ui-foot-tools { left: calc(var(--sp-3) + 44px + var(--sp-3)); translate: none; }
+.scene-view[data-stage] .scene-body[data-desk]:has(.scene-timeline) .scene-status, .scene-body[data-desk]:has(.scene-timeline) .scene-note { bottom: 220px; }
+@container scene (max-width: 900px) {
+  .scene-timeline { right: var(--sp-3); }
+  .scene-objects-card { bottom: 72px; }
+  .scene-body:has(.scene-timeline) .scene-objects-card { display: none; }
+  .scene-tl-head { flex-wrap: wrap; }
+}
+@container scene (max-width: 760px) {
+  .scene-body[data-desk] .ui-foot-tools.ui-foot-tools { left: auto; right: var(--sp-3); }
+  .scene-timeline { left: var(--sp-3); bottom: 72px; }
+}
+@media (max-width: 900px) { .app[data-one]:has(.scene-timeline) .dock.inspector[data-beside][data-beside][data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - 220px); } }
+@media print { .scene-objects-card, .scene-timeline { display: none; } }

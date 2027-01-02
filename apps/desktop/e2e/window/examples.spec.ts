@@ -41,8 +41,8 @@ test('3D with nothing in it opens a finished scene as a file of one’s own', as
   await shot('scene-empty');
   await example('Rangefinder camera').click();
   await expect(shell().getByRole('region', { name: '3D: Rangefinder camera' })).toBeVisible({ timeout: 20_000 });
-  await shell().getByRole('region', { name: '3D: Rangefinder camera' }).getByRole('button', { name: 'Objects' }).click();
-  await expect(shell().getByText('Focus ring').first()).toBeVisible();
+  // What is in it stands in its own card, over the view.
+  await expect(shell().getByRole('complementary', { name: 'Objects' }).getByText('Focus ring').first()).toBeVisible();
   expect(fs.existsSync(workspace('scene', 'Scenes', 'Rangefinder camera.json'))).toBe(true);
   await shell().waitForTimeout(process.env.MOBIUS_SCREENS ? 15_000 : 0);
   await shot('scene');

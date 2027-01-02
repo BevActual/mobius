@@ -253,16 +253,21 @@ test('with the Desk on, the tools stand over the view, the card has the finish a
   await capsule.getByRole('button', { name: 'Move', exact: true }).click();
   await shell().mouse.click(at.x, at.y);
   await expect(card.getByRole('heading', { name: 'Cube' })).toBeVisible();
+  // One part of its settings at a time: what it is made of comes first.
+  const part = (name: string) => card.getByRole('radio', { name });
+  await expect(part('Material')).toHaveAttribute('aria-checked', 'true');
   await card.getByRole('button', { name: 'Brass' }).click();
-  await expect(card.getByText('Brass', { exact: true })).toBeVisible();
   await expect.poll(() => object('Cube')?.material).toEqual({ colour: '#b08a45', metal: 1, rough: 0.3 });
-  await expect(card.getByLabel('Time')).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, '3d-card.png') }); }
   // The rest of the settings, and back.
   await expect(card.getByRole('slider', { name: 'Glass' })).toBeHidden();
   await card.getByRole('button', { name: 'All settings' }).click();
   await expect(card.getByRole('slider', { name: 'Glass' })).toBeVisible();
   await card.getByRole('button', { name: 'Fewer settings' }).click();
+  await expect(card.getByLabel('Place Z')).toBeHidden();
+  await part('Place').click();
+  await expect(card.getByLabel('Place Z')).toBeVisible();
+  await expect(card.getByRole('slider', { name: 'Rough' })).toBeHidden();
   // Its upright arrow moves it up and nowhere else, in one step to take back.
   const up = (await view().locator('.scene-arrows g[data-axis="2"] path').boundingBox())!;
   await shell().mouse.move(up.x + up.width / 2, up.y + up.height / 2);
@@ -274,19 +279,24 @@ test('with the Desk on, the tools stand over the view, the card has the finish a
   expect(object('Cube')!.at.slice(0, 2)).toEqual([0, 0]);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => object('Cube')?.at).toEqual([0, 0, 1]);
-  // The four ways of working beside the capsule, kept at the side, and Animate's timeline.
-  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
-  await shell().getByRole('dialog', { name: 'Tools' }).getByRole('button', { name: 'Keep it open at the side' }).click();
-  await shell().getByRole('radio', { name: 'Animate' }).click();
+  // The timeline is a card over the view, with the picture's own buttons out of its way.
+  await barTools(shell()).getByRole('button', { name: 'Timeline' }).click();
   await expect(view().getByRole('group', { name: 'Timeline' })).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Make a character' })).toBeVisible();
+  await expect(foot).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, '3d-timeline.png') });
   await view().getByRole('button', { name: 'Put the timeline away' }).click();
   await expect(view().getByRole('group', { name: 'Timeline' })).toHaveCount(0);
-  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
-  await expect(shell().getByRole('radio', { name: 'Animate' })).toHaveCount(0);
-  // The objects by name, with more to add at their end.
-  await capsule.getByRole('button', { name: 'Objects' }).click();
-  await outliner().getByRole('button', { name: 'Add something' }).click();
+  // How the view looks is one press in the bar.
+  await barTools(shell()).getByRole('button', { name: 'Shapes only' }).click();
+  await expect(barTools(shell()).getByRole('button', { name: 'Shapes only' })).toHaveAttribute('aria-pressed', 'true');
+  await barTools(shell()).getByRole('button', { name: 'With its light' }).click();
+  // The objects by name in their own card, with more to add at its foot; the bar puts it away and brings it back.
+  const objects = view().getByRole('complementary', { name: 'Objects' });
+  await expect(objects.getByRole('button', { name: 'Cube, cube' })).toBeVisible();
+  await shell().getByRole('button', { name: 'Objects', exact: true }).click();
+  await expect(objects).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Objects', exact: true }).click();
+  await objects.getByRole('button', { name: 'Add something' }).click();
   await shell().getByRole('menuitem', { name: 'Sphere' }).click();
   await expect.poll(() => object('Sphere')?.kind).toBe('sphere');
   // Editing brings its own tools into the capsule, and Done leaves it.
@@ -321,7 +331,8 @@ test('with the Desk on, sculpting, finishing, a model from a picture and the lig
   await capsule.getByRole('button', { name: 'Done' }).click();
   await expect(capsule.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
   // Finish and Make a model come when they are asked for, and go when they are put away.
-  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
+  await view().getByRole('complementary', { name: 'Objects' }).getByRole('button', { name: 'More' }).click();
+  await shell().getByRole('menuitem', { name: 'Every tool' }).click();
   await shell().getByRole('radio', { name: 'Render' }).click();
   await shell().getByRole('dialog', { name: 'Tools' }).getByRole('button', { name: 'Finish this shot' }).click();
   await expect(card.getByRole('tab', { name: 'Finish' })).toHaveAttribute('aria-selected', 'true');
@@ -965,7 +976,7 @@ test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
 test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
-  await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
+  await tool('Sculpt').click();
   type Mesh = { kind: string; smooth?: boolean; mesh?: { positions: number[] } };
   const mesh = () => object('Cube') as unknown as Mesh;
   await expect.poll(() => mesh().mesh?.positions.length ?? 0).toBeGreaterThanOrEqual(6000 * 3);
@@ -1037,7 +1048,7 @@ test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
 test('Sculpt mode, more: detail where the brush works, both sides at once, a mask that holds, and a piece pulled out', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
-  await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
+  await tool('Sculpt').click();
   type Mesh = { mesh?: { positions: number[]; masked?: number[] } };
   const mesh = () => (object('Cube') as unknown as Mesh).mesh, corners = () => (mesh()?.positions.length ?? 0) / 3;
   await expect.poll(corners).toBeGreaterThanOrEqual(6000);
@@ -1362,6 +1373,7 @@ test('a person made by hand: any part of the body, one arm alone, a face to star
   await expect.poll(() => who()?.build).toEqual({ hips: 1 });
 
   await inspector().getByRole('radio', { name: 'Face' }).or(inspector().getByRole('button', { name: 'Face', exact: true })).or(inspector().getByRole('tab', { name: 'Face' })).first().click();
+  await inspector().getByRole('button', { name: 'Start from another face' }).click();
   const faces = inspector().getByRole('group', { name: 'Start from a face' });
   await faces.getByRole('button', { name: /^Long red hair/ }).click();
   await expect.poll(() => who()?.age).toBe(29);
@@ -1609,7 +1621,7 @@ test('hair and fur: fur on a ball, longer and combed down, taken off, and a pers
   await expect.poll(hair).toBeUndefined();
 
   await outliner().getByRole('button', { name: /^Ada/ }).first().click();
-  await inspector().getByRole('radio', { name: 'Face' }).click();
+  await inspector().getByRole('radio', { name: 'Hair' }).click();
   await inspector().getByRole('combobox', { name: 'Hair' }).click();
   await shell().getByRole('option', { name: 'Strand by strand' }).click();
   const ada = () => (saved() as unknown as { characters: { person: { hair: { style: string; colour: string; strands?: Record<string, number> } } }[] }).characters[0]!.person.hair;

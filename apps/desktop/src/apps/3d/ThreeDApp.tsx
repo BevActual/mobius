@@ -25,7 +25,8 @@ import { ModelTrial, MakeModel } from './SceneModel';
 import { TalkClips, TalkOf } from './SceneTalk';
 import { BonesLayer, MoveClips, CharacterInspector, movePrompt } from './SceneCharacter';
 import { partId, type Person } from './scene-people';
-import { PersonInspector } from './ScenePerson';
+import { PersonInspector, PersonTabs } from './ScenePerson';
+import { ObjectsCard } from './SceneCard';
 import { PersonMaker } from './PersonMaker';
 import { KnifeLayer } from './SceneKnife';
 import { LineDraw, LineLayer } from './SceneLine';
@@ -135,7 +136,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     setPathing, thing, spotNow, takeThing, setThing, lines, active, drawing, linePoint, setLinePoint, lineOn, addLine,
     setDrawing, cutting, knifeSnap, knifeNow, setCutting, glFailed, camFrame, trying3d, boxOf, models, finish, camera,
     anim, status, editWords, sculptWords, ring, brushSize, note, keyed, asBuilt, clip, setClip, side, setSide, faceOwner, faceStill, changeTalk, change, goTo, jumpKey,
-    setAnim, putPicture, bringIn, toVideo, sendTake, adding, setAdding, editObj, topo, world, picked, baseEditable,
+    setAnim, putPicture, bringIn, personTab, setPersonTab, objectsAt, setObjectsAt, objectsIn, toVideo, sendTake, adding, setAdding, editObj, topo, world, picked, baseEditable,
     commitMesh, pickedSet, deleteNow, strength, setBrushSize, setStrength, bothSides, setBothSides, addsDetail,
     setAddsDetail, giveMove, setChosen, rule, setRule, light, standOn, worldMade, remakePerson, remove, applyModifier,
     takeOut, group, setHangs, keepHanging, setFrameNo, playAgain, keepFalls, focusTarget, keepModel, makeReal, asking,
@@ -143,6 +144,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const bar: SceneBar = {
     part,
     onPart: toPart,
+    look,
+    onLook: setLook,
+    line: { on: drawing, run: () => { if (drawing) { setDrawing(false); return; } if (editing) toggleEdit(); if (sculpting) toggleSculpt(); setHand('select'); setDrawing(true); keysToView(); } },
+    objects: { shown: objectsAt !== 'away', toggle: () => setObjectsAt(objectsAt === 'away' ? 'card' : 'away') },
     hand: sculpting ? null : hand,
     onHand: setHand,
     mode: editing ? 'edit' : sculpting ? 'sculpt' : null,
@@ -170,13 +175,15 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     name: [{ label: 'Scenes as pictures', run: onAll }, ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])],
     more: menu.filter((e) => !own.has(e.label) && e.label !== 'Scene with Mobius…').map((e, i) => (i ? e : { ...e, separated: false })),
   };
+  /** What is done to what is chosen, behind More on its card. */
+  const chosenMenu = menu.filter((e) => ['Group', 'Ungroup', 'Duplicate', 'Hide', 'Delete'].includes(e.label)).map((e, i) => (i ? e : { ...e, separated: false }));
   // Over the view (SceneTools.tsx): the light with nothing chosen, and a drag along one axis by its arrow.
   const lightNow: MenuEntry = { label: 'Light and sky', detail: 'The time of day, the weather and what is all round', run: () => { setChosen([]); showTab('inspector'); } };
   const views: MenuEntry[] = [{ label: sel.length ? 'Frame what is chosen' : 'Frame everything', keys: 'F', run: () => frame() }, ...VIEW_BUTTONS.filter((v) => v.id !== 'camera').map((v, i) => ({ label: v.label, keys: v.key, separated: i === 0, run: () => turnTo(v.id as ViewName) }))];
   const grabAxis = (axis: 0 | 1 | 2, e: ReactPointerEvent) => { pointer.current = local(e.clientX, e.clientY); startModal('move'); setModal((m) => m && { ...m, drag: true, axis }); letGoKeeps(e.pointerId); };
   const held = hand === 'move' && !editing && !sculpting && look !== 'rendered' && !filming && !taking && !playing ? shown.objects.filter((o) => chosen.includes(o.id) && !o.place) : [];
   return (
-    <PanelLayout app="scene" mode="edit" panels={[...aside.panels, objectsPanel, toolsPanel(bar, lightNow)]}>
+    <PanelLayout app="scene" mode="edit" panels={[...aside.panels, ...(objectsAt === 'side' ? [objectsPanel] : []), toolsPanel(bar, lightNow)]}>
     <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined} data-to-edge>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       <ThreeDBar {...bar} more={[...bar.more, lightNow]} />
@@ -229,11 +236,12 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           </div>
           {held.length > 0 && <MoveArrows at={scale3(held.reduce<Vec3>((sum, o) => add3(sum, o.at), [0, 0, 0]), 1 / held.length)} reach={Math.hypot(...sub3(held[0]!.at, eyeOf(viewCam))) * viewFov * 0.16} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} onGrab={grabAxis} onSized={() => sizedAgain((n) => n + 1)} />}
           <SceneCapsule {...bar} />
-          <SceneFoot views={views} camera={{ on: !!through, run: lookThrough }} busy={!!taking || !!filming} onPicture={() => void savePicture()} />
+          {part !== 'animate' && <SceneFoot views={views} camera={{ on: !!through, run: lookThrough }} busy={!!taking || !!filming} onPicture={() => void savePicture()} />}
+          {objectsAt === 'card' && <ObjectsCard add={addEntries} more={[lightNow]} onKeep={() => setObjectsAt('side')}>{objectsIn(true)}</ObjectsCard>}
           {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
           {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         </div>
-        {part === 'animate' && <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed().filter((o) => asBuilt(o) === o))} canKey={sel.length > 0}onLeave={() => toPart('build')}
+        {part === 'animate' && <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed().filter((o) => asBuilt(o) === o))} canKey={sel.length > 0} camera={{ on: !!through, run: lookThrough }} filming={!!filming} onFilm={() => void makeFilm()} onLeave={() => toPart('build')}
           clips={person && <><MoveClips character={person} anim={anim} frame={frameNo} clip={clip} onClip={setClip} onDelete={() => { if (clip !== null) { changePerson(person.name, (c) => { c.moves.splice(clip, 1); }); setClip(null); } }}
             onChange={(moves, done) => { if (done) { setTrying(null); change((d) => { const c = d.characters?.find((x) => x.name === person.name); if (c) c.moves = moves; const end = Math.max(...moves.map((m) => m.end)); if (end > anim.end) d.animation = { ...anim, end }; }); } else setTrying({ name: person.name, moves }); }} />
             {faceOwner && (person.says || person.looks) && <TalkClips talk={person} name={person.name} anim={anim} frame={frameNo} change={changeTalk} onPick={(f) => { goTo(f); setSide('face'); }} />}</>}
@@ -256,7 +264,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
           : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength} both={bothSides} onBoth={setBothSides} adding={addsDetail} onAdding={setAddsDetail}
               onMask={(way) => edit([sculptObj.id], (x) => { if (!x.mesh) return; if (way === 'none') delete x.mesh.masked; else { const n = x.mesh.positions.length / 3, was = x.mesh.masked; x.mesh = { ...x.mesh, masked: Array.from({ length: n }, (_, i) => 1 - (was?.[i] ?? 0)) }; } })}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
-          : person && personNow ? <CharacterInspector key={person.name} character={person} frame={frameNo} anim={anim} clip={clip} onClip={setClip} tab={side} onTab={setSide} {...(faceOwner ? { face: <TalkOf talk={person} own={faceStill} frame={frameNo} anim={anim} change={changeTalk} onFrame={goTo} onSee={(face) => faceOf(person.name, !face)} /> } : {})} change={(fn, drag) => changePerson(person.name, fn, drag)} onMove={(m) => giveMove(person, m)} pose={personNow.pose} onPose={keepPose} onUnpose={() => unkey(chosen)}
+          : person && personNow ? <CharacterInspector key={person.name} character={person} frame={frameNo} anim={anim} clip={clip} onClip={setClip} tab={side} onTab={setSide} {...(person.person ? { tabs: <PersonTabs name={person.name} now="moves" onTab={(to) => { if (to !== 'moves') { setPersonTab(to); toPart('build'); } }} /> } : {})} {...(faceOwner ? { face: <TalkOf talk={person} own={faceStill} frame={frameNo} anim={anim} change={changeTalk} onFrame={goTo} onSee={(face) => faceOf(person.name, !face)} /> } : {})} change={(fn, drag) => changePerson(person.name, fn, drag)} onMove={(m) => giveMove(person, m)} pose={personNow.pose} onPose={keepPose} onUnpose={() => unkey(chosen)}
               {...(onAsk ? { onAsk: (words: string) => onAsk(withSteps(words, movePrompt(words, person))) } : {})} onTake={() => { change((d) => { d.characters = d.characters?.filter((c) => c.name !== person.name); }); setNote(`${person.name} is a group of shapes again.`); }} />
           : ruled ? <PlaceRules key={ruled.name} world={ruled} doc={saved!} title={<GroupName group={{ name: ruled.name, names: groupsOf(doc.objects), rename: (name) => { change((d) => { for (const o of d.objects) if (o.place && o.place.of === ruled.name) { o.place.of = name; o.id = `${name}/${o.place.part}`; o.group = name; } for (const w of d.worlds ?? []) if (w.name === ruled.name) w.name = name; }, `group ${ruled.name}`); setChosen((ids) => ids.map((id) => (id.startsWith(`${ruled.name}/`) ? `${name}/${id.slice(ruled.name.length + 1)}` : id))); } }} />}
               open={rule} onOpen={(r) => { setRule(r); setBrushing(null); }} change={(fn, drag) => changeWorld(ruled.name, fn, drag)} light={light} brushing={brushing} onBrushing={(b) => { setBrushing(b); setPathing(null); setThing(null); if (b) keysToView(); }} brush={worldBrush} onBrush={setWorldBrush}
@@ -266,9 +274,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               change={(fn, drag) => changePlace(place.name, fn, drag)} planting={planting} onPlant={(way) => { setPlanting(way); if (way) keysToView(); }} brush={plantSize} onBrush={setPlantSize} light={light}
               onGround={(to: GroundLook) => { change((d) => { for (const o of d.objects) if (o.id === place.on) o.material = { ...GROUNDS[to] }; }); }}
               {...(onAsk ? { onAsk: (words: string) => onAsk(withSteps(words, placePrompt(words, saved!))) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
-          : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
+          : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} tab={personTab} onTab={setPersonTab} onMoves={() => toPart('animate')} more={chosenMenu} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
               onFace={(face) => faceOf(active.group!, !face)} onShape={() => { const who = active.person!.who; setShaping({ name: active.group!, start: { ...who, wear: who.wear.map((w) => { const c = sel.find((o) => o.person?.part === w.what)?.material?.colour; return c ? { ...w, colour: c } : w; }) } }); }} onLeave={() => setFacing(false)} onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
-          : active ? <ObjectInspector key={active.id} onMaker={active.material ? () => setMaking({ start: active.material?.made ?? null }) : undefined} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
+          : active ? <ObjectInspector key={active.id} onMaker={active.material ? () => setMaking({ start: active.material?.made ?? null }) : undefined} light={light} does={{ more: chosenMenu, solids: solidEntries, ...(canEdit ? { edit: toggleEdit, sculpt: toggleSculpt } : {}), moves: () => toPart('animate') }} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
               falls={shaped(active) && part === 'animate' ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}

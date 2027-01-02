@@ -29,8 +29,8 @@ export function TalkOf({ talk, own, frame, anim, change, onFrame, onSee }: { tal
         {now ? <>
           <Slider label="Takes" value={Math.round(((now.end - now.start) / fps) * 10) / 10} min={0.2} max={Math.max(4, Math.ceil(sayLong(now.words) * 3))} step={0.1} reset={Math.round(sayLong(now.words) * 10) / 10} format={(v) => `${v} s`} onChange={(v) => change((c) => { const s = c.says![i]!; s.end = s.start + Math.max(2, Math.round(v * fps)); c.says = withWords(c.says!, i); }, `long ${i}`)} />
           <Slider label="Mouth" value={now.much ?? 1} min={0.2} max={1.6} step={0.05} origin={1} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => change((c) => { const s = c.says![i]!; if (v === 1) delete s.much; else s.much = v; }, `much ${i}`)} />
-          <div className="scene-row"><Button kind="quiet" onClick={() => onFrame(Math.min(MAX_FRAME, now.end + Math.round(fps * 0.3)))}>Say more after it</Button><Button kind="quiet" onClick={() => change((c) => { c.says!.splice(i, 1); if (!c.says!.length) delete c.says; })}>Delete</Button></div>
-        </> : <Button disabled={!words.trim()} onClick={say}>Say it here</Button>}
+          <Button kind="primary" className="scene-big" onClick={() => onFrame(Math.min(MAX_FRAME, now.end + Math.round(fps * 0.3)))}>Say more after it</Button><div className="scene-row"><Button kind="quiet" onClick={() => change((c) => { c.says!.splice(i, 1); if (!c.says!.length) delete c.says; })}>Delete</Button></div>
+        </> : <Button kind="primary" className="scene-big" disabled={!words.trim()} onClick={say}>Say it here</Button>}
       </div>
       <div className="scene-group">
         <span className="muted" id="scene-look-from">Expression from here on</span>
@@ -64,7 +64,7 @@ export function TalkClips({ talk, name, anim, frame, change, onPick }: { talk: T
   return (
     <div ref={row} className="scene-talk">
       {says && <div className="scene-clips" data-words role="group" aria-label={`Words of ${name}`}>{says.map((s, i) => <button key={i} type="button" className="scene-clip" title={s.words} aria-pressed={frame >= s.start && frame <= s.end} aria-label={`Says ${s.words}, frames ${s.start} to ${s.end}`} style={{ left: pc(s.start), width: `calc(${((s.end - s.start) / span) * 100}% - 2px)` }} onPointerDown={ofWords(i, false)} onKeyDown={(e) => gone('says', i)(e, s.start)}><span>{s.words}</span><i aria-hidden="true" onPointerDown={ofWords(i, true)} /></button>)}</div>}
-      {looks && <div className="scene-looks-row" role="group" aria-label={`Expressions of ${name}`}>{looks.map((k, i) => <button key={i} type="button" title={calledOf(k.look)} aria-pressed={k.frame === frame} aria-label={`${calledOf(k.look)} from frame ${k.frame}`} style={{ left: pc(k.frame), maxWidth: `${(((looks[i + 1]?.frame ?? anim.end + span * 0.2) - k.frame) / span) * 100}%` }} onPointerDown={ofLook(i)} onKeyDown={(e) => gone('looks', i)(e, k.frame)}>{calledOf(k.look)}</button>)}</div>}
+      {looks && <div className="scene-looks-row" role="group" aria-label={`Expressions of ${name}`}>{looks.map((k, i) => <button key={i} type="button" title={calledOf(k.look)} aria-pressed={k.frame === frame} aria-label={`${calledOf(k.look)} from frame ${k.frame}`} style={{ left: pc(k.frame), width: `calc(${(((looks[i + 1]?.frame ?? anim.end) - k.frame) / span) * 100}% - 2px)` }} data-ease={!Object.keys(k.look).length || undefined} onPointerDown={ofLook(i)} onKeyDown={(e) => gone('looks', i)(e, k.frame)}>{calledOf(k.look)}</button>)}</div>}
     </div>
   );
 }
