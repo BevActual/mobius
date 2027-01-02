@@ -40,6 +40,8 @@ pub struct Bones {
     feet: [f32; 2], looks: [f32; 2],
     /// How long it has been throwing, swinging and flinching.
     once: [f32; 3],
+    /// Where whoever it looks at has their face.
+    pub sees: Option<Vec3>,
 }
 
 /// A bone's name without what stands before it in other apps, and which side it is on.
@@ -62,7 +64,7 @@ impl Bones {
         let found = Bones {
             whose, hips: find(None, &["hips", "pelvis", "hip"]), arms: [arm(0), arm(1)], back: find(None, &["spine", "spine01", "spine1", "chest", "torso", "abdomen"]), head: find(None, &["head", "neck"]),
             arm: find(Some(1), &["arm", "upperarm", "uparm", "armupper"]), legs: [leg(0), leg(1)], had: Vec::new(),
-            facing: 0.0, speed: 0.0, height: 0.0, new: true, lean: 0.0, pitch: 0.0, behind: 0.0, hips_down: 0.0, feet: [0.0; 2], looks: [0.0; 2], once: [f32::INFINITY; 3],
+            facing: 0.0, speed: 0.0, height: 0.0, new: true, lean: 0.0, pitch: 0.0, behind: 0.0, hips_down: 0.0, feet: [0.0; 2], looks: [0.0; 2], once: [f32::INFINITY; 3], sees: None,
         };
         (found.head.is_some() || found.legs.iter().any(Option::is_some)).then_some(found)
     }
@@ -187,16 +189,23 @@ pub fn live(time: Res<Time>, still: (Res<Building>, Res<Resting>), playing: Res<
             turn(leg.foot, &mut all, whole, lies * f.rotation);
         }
 
-        // Its head follows who is near, as far as a neck goes.
+        // Its head follows the eyes of who is near, as far as a neck goes.
         if let Some(head) = b.head {
             let at = stands(head, &all, whole);
-            let chest = |(e, v): (Entity, Vec3)| (e != b.whose).then_some(v + Vec3::Y * (at.translation.y - feet_at) * 0.9);
-            let near = if still { None } else { others.iter().copied().filter(|_| p.is_some()).chain(you.filter(|_| p.is_none())).filter_map(chest).filter(|v| v.distance(at.translation) < SEES).min_by(|x, y| x.distance(at.translation).total_cmp(&y.distance(at.translation))) };
-            let to = near.map(|v| v - at.translation).filter(|v| v.length() > 0.3).map_or([0.0; 2], |v| {
+            // From its own eyes, which are as much over its neck.
+            let over = (at.translation.y - feet_at) * 0.06;
+            // You have yours where you see from, when you see through them.
+            let through = p.is_none() && playing.0.game.camera.view == play_world::files::View::Eyes;
+            let high = if through { crate::camera::EYES as f32 } else { at.translation.y - feet_at + over };
+            let eyes = |(e, v): (Entity, Vec3)| (e != b.whose).then_some(v + Vec3::Y * high);
+            let near = if still { None } else { others.iter().copied().filter(|_| p.is_some()).chain(you.filter(|_| p.is_none())).filter_map(eyes).filter(|v| v.distance(at.translation) < SEES).min_by(|x, y| x.distance(at.translation).total_cmp(&y.distance(at.translation))) };
+            // What is behind it is not seen.
+            let near = near.filter(|v| { let v = *v - at.translation; v.length() > 0.3 && v.dot(side).atan2(v.dot(ahead)).abs() <= 1.9 });
+            b.sees = near;
+            let to = near.map(|v| v - at.translation).map_or([0.0; 2], |v| {
                 let (a, s) = (v.dot(ahead), v.dot(side));
                 let yaw = -s.atan2(a);
-                // What is behind it is not seen.
-                if yaw.abs() > 1.9 { [0.0; 2] } else { [yaw.clamp(-1.05, 1.05), v.y.atan2(a.hypot(s)).clamp(-0.45, 0.45)] }
+                [yaw.clamp(-1.05, 1.05), (v.y - over).atan2(a.hypot(s)).clamp(-0.45, 0.45)]
             });
             for (now, to) in b.looks.iter_mut().zip(to) { *now += (to - *now) * ease(6.0) }
             if b.looks.iter().any(|v| v.abs() > 0.004) {

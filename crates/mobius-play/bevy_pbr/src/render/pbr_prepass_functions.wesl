@@ -8,6 +8,7 @@ import package::{
         mesh_view_bindings::view,
         pbr_bindings,
         pbr_types,
+        utils::hair_cutoff,
     },
 };
 
@@ -85,7 +86,7 @@ fn prepass_sample_color_and_alpha_discard(in: VertexOutput) {
     }
 }
 
-    prepass_alpha_discard(flags, alpha_cutoff, output_color);
+    prepass_alpha_discard(flags, hair_cutoff(flags, alpha_cutoff, in.position.xy, view.clip_from_view, view.viewport), output_color); // PLAY
 }
 }
 

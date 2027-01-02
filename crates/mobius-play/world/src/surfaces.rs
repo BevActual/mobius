@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 pub const PICTURES: [&str; 3] = ["colour", "bumps", "shine"];
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Surface { pub id: String, pub name: String, pub group: String, /** How many metres one picture covers. */ pub across: f64, /** What it is from far off. */ pub colour: String }
+pub struct Surface { pub id: String, pub name: String, pub group: String, /** How many metres one picture covers. */ pub across: f64, /** What it is from far off. */ pub colour: String,
+    /** The grain of its wood goes up the picture, and not across it. */ #[serde(default)] pub up: bool, /** It is a picture of boards, each so many metres wide. */ #[serde(default)] pub board: Option<f64> }
 static LIST: LazyLock<Vec<Surface>> = LazyLock::new(|| serde_json::from_str(include_str!("../../surfaces/surfaces.json")).unwrap_or_default());
 pub fn built_in() -> &'static [Surface] { &LIST }
 pub fn named(id: &str) -> Option<&'static Surface> { LIST.iter().find(|s| s.id == id) }

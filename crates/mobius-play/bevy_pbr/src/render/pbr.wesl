@@ -3,6 +3,8 @@ import package::{
         pbr_types,
         pbr_functions::alpha_discard,
         pbr_fragment::pbr_input_from_standard_material,
+        mesh_view_bindings::view,
+        utils::hair_cutoff,
     },
     decal::clustered::apply_decals,
 };
@@ -65,7 +67,7 @@ fn fragment(
     // alpha discard
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,
-        pbr_input.material.alpha_cutoff,
+        hair_cutoff(pbr_input.material.flags, pbr_input.material.alpha_cutoff, in.position.xy, view.clip_from_view, view.viewport), // PLAY
         pbr_input.material.base_color
     );
 

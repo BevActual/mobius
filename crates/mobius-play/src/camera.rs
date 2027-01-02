@@ -7,7 +7,10 @@ use crate::live::Renewed;
 use crate::show::{Between, Do, News, Origin, between};
 use crate::sky::{SkyPicture, raise, seen};
 use crate::{Asked, colour, gl};
+use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
 use bevy::anti_alias::smaa::Smaa;
+use bevy::anti_alias::taa::TemporalAntiAliasing;
+use bevy::light::ShadowFilteringMethod;
 use bevy::camera::Hdr;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::AccumulatedMouseMotion;
@@ -28,7 +31,7 @@ use play_world::physics::rapier;
 /// Where it looks at on a person: near the head.
 const HEAD: f64 = 1.25;
 /// Where its eyes are, over its feet and before its middle.
-const EYES: f64 = 1.4;
+pub const EYES: f64 = 1.4;
 const BEFORE: f64 = 0.2;
 
 /// The camera the game is seen with, and not one that only takes a small picture of it.
@@ -105,7 +108,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     if eye.is_none() || renewed.other(&playing.0, |p| p.game.camera) { commands.insert_resource(Eye { way: way(game, game.facing.to_radians()) as f32, down: (game.camera.down as f32).to_radians(), back: game.camera.back as f32, at: None, by_hand: 9.0, won: 0.0, shown: None, shakes: 0.0 }); }
     let far = seen(&game.sky, Vec3::new(0.6, 0.0, 0.8));
     let mut camera = commands.spawn((
-        Sees, SpatialListener::new(0.4), Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
+        Sees, SpatialListener::new(0.4), Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Tonemapping::TonyMcMapface,
         Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: if game.flat.is_some() { 5000.0 } else { (game.reach as f32 * 2.0).max(500.0) }, ..default() }),
         sky.round(&game.sky),
         DistanceFog { color: Color::linear_rgb(far.x, far.y, far.z), directional_light_color: colour(&game.sky.sun.colour).with_alpha(0.35), directional_light_exponent: 10.0, falloff: FogFalloff::from_visibility_squared(game.sky.clear as f32 * 1.6) },
@@ -113,7 +116,11 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     if game.flat.is_some() {
         // Its pictures are seen in the colours they were drawn in, and behind them is the sky's own.
         camera.remove::<(Skybox, DistanceFog)>().insert((Tonemapping::None, Camera { clear_color: bevy::camera::ClearColorConfig::Custom(colour(&game.sky.middle)), ..default() }));
-    } else if !asked.plain { camera.insert((ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
+    } else if !asked.plain {
+        // Each picture is a little beside the last and they are put together: hair, grass and the edges of shade come out fine.
+        camera.insert((ScreenSpaceAmbientOcclusion::default(), ContactShadows::default(), TemporalAntiAliasing::default(), ContrastAdaptiveSharpening { enabled: true, sharpening_strength: 0.45, denoise: false }, ShadowFilteringMethod::Temporal));
+    }
+    if game.flat.is_some() || asked.plain { camera.insert(Smaa::default()); }
     if asked.film.is_some() {
         let mut image = Image::new_target_texture(asked.size.0, asked.size.1, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
         image.asset_usage = bevy::asset::RenderAssetUsages::RENDER_WORLD;

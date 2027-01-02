@@ -384,6 +384,82 @@ test('a part is made of a real surface, seen on it before it is taken', async ()
   await expect.poll(() => made().made_of).toBeUndefined();
 });
 
+test('an object is made by rule, set by its sliders and pulled at on the picture', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files'), kind = () => JSON.parse(fs.readFileSync(path.join(files, 'kinds/barrel.json'), 'utf8')) as { look: { made: { what: string; another: number; set?: Record<string, number>; of?: Record<string, { made_of?: string }> } } };
+  const say = (what: unknown) => game().locator('body').evaluate((_, w) => parent.postMessage(w, '*'), what);
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  const ready = shell().getByRole('group', { name: 'Ready to put in' });
+  await ready.getByRole('radio', { name: 'Objects' }).click();
+  await shot('play-19-objects.png');
+  await ready.getByRole('button', { name: 'Barrel', exact: true }).click();
+  await expect(inspector()).toHaveAttribute('aria-label', 'This barrel');
+  const how = inspector().getByRole('group', { name: 'How it is made' });
+  await expect(how.getByRole('slider', { name: 'Height' })).toHaveAttribute('aria-valuetext', '85 cm');
+  await how.getByRole('slider', { name: 'Hoops' }).focus();
+  await shell().keyboard.press('ArrowRight');
+  await expect.poll(() => kind().look.made.set).toEqual({ hoops: 5 });
+  // What is pulled is only looked at until it is let go of.
+  const id = filesIn(path.join(files, 'squares')).flatMap((f) => (JSON.parse(fs.readFileSync(path.join(files, 'squares', f), 'utf8')) as { things: Thing[] }).things).find((t) => t.kind === 'barrel')!.id;
+  const changes = await asked().filter({ hasText: 'kinds/barrel.json' }).count();
+  await say({ pulled: { id, set: 'high', to: 1, done: false } });
+  await expect.poll(() => asked().filter({ hasText: 'kinds/barrel.json' }).count()).toBeGreaterThan(changes);
+  expect(kind().look.made.set).toEqual({ hoops: 5 });
+  await say({ pulled: { id, set: 'high', to: 1.2, done: true } });
+  await expect.poll(() => kind().look.made.set).toEqual({ hoops: 5, high: 1.2 });
+  const was = kind().look.made.another;
+  await how.getByRole('button', { name: 'Another like it' }).click();
+  await expect.poll(() => kind().look.made.another).not.toBe(was);
+  await inspector().getByRole('button', { name: /^Wood is made of/ }).click();
+  await shell().getByRole('dialog', { name: 'What wood is made of' }).getByRole('button', { name: 'Oak' }).click();
+  await expect.poll(() => kind().look.made.of?.wood?.made_of).toBe('oak');
+  await shot('play-20-made-object.png');
+  await how.getByRole('button', { name: 'As it usually is' }).click();
+  await expect.poll(() => kind().look.made.set).toBeUndefined();
+});
+
+test('a person is made in the game, and made someone else later', async () => {
+  test.slow();
+  await start([callsTool('files-write', { path: 'play/Games/Open ground files/kinds/ada.json', content: JSON.stringify({ version: 1, name: 'Ada', look: { person: { sex: 0, age: 34, wear: ['tee', 'trousers'] } } }) }), says(['Ada is in the game.'])]);
+  await shell().getByRole('button', { name: /^Open ground/ }).click();
+  await mode('Build').click();
+  const files = path.join(folder(), 'Open ground files'), look = () => { try { return (JSON.parse(fs.readFileSync(path.join(files, 'kinds/person.json'), 'utf8')) as { look: { model: string; person: { age: number }; moves: Record<string, number> } }).look; } catch { return null; } };
+  await shell().getByRole('button', { name: 'Something new' }).click();
+  const ready = shell().getByRole('group', { name: 'Ready to put in' });
+  await ready.getByRole('radio', { name: 'People' }).click();
+  await expect(ready.getByRole('button', { name: /^Short gray hair/ })).toBeVisible();
+  await shot('play-21-people.png');
+  await ready.getByRole('button', { name: /^Short gray hair/ }).click();
+  const maker = shell().getByRole('dialog', { name: 'Person maker' });
+  await expect(maker.getByRole('button', { name: 'Build' })).toBeVisible();
+  await shot('play-22-person-maker.png');
+  await maker.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => look()?.person.age, { timeout: 90_000 }).toBe(65);
+  const first = look()!.model;
+  expect(look()!.moves.walk).toBeGreaterThan(0.5);
+  expect(fs.readFileSync(path.join(files, first)).subarray(0, 4).toString()).toBe('glTF');
+  await expect(inspector()).toHaveAttribute('aria-label', 'This person');
+  await shot('play-23-person.png');
+  await inspector().getByRole('button', { name: 'Change how they look…' }).click();
+  await maker.getByRole('button', { name: /^Long red hair/ }).click();
+  await maker.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => look()?.person.age, { timeout: 90_000 }).toBe(29);
+  expect(look()!.model).not.toBe(first);
+  // Who they were is still there to go back to.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => look()?.model).toBe(first);
+  // Mobius writes only who someone is, and their model is made.
+  const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await box.fill('Put Ada in the game');
+  await box.press('Enter');
+  await shell().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  const ada = () => { try { return (JSON.parse(fs.readFileSync(path.join(files, 'kinds/ada.json'), 'utf8')) as { look: { model?: string; moves?: object } }); } catch { return null; } };
+  await expect.poll(() => ada()?.look.model, { timeout: 90_000 }).toMatch(/^models\/person-/);
+  expect(ada()).toMatchObject({ look: { moves: { idle: 0 } } });
+});
+
 test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
   test.slow();
   await island([callsTool('files-write', { path: 'play/Games/Lantern Island files/surfaces/old-wall/recipe.json', content: JSON.stringify({ name: 'Old wall', metres: 2, made: { from: 'Brick' } }) }), says(['There is an old wall now.'])]);

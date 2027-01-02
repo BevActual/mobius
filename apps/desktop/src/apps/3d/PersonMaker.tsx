@@ -183,7 +183,7 @@ function MixOfFaces({ p, set }: { p: Person; set: (more: Partial<Person>, drag?:
 const EYES: { value: EyeColour; label: string }[] = [{ value: 'brown', label: 'Brown' }, { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' }, { value: 'grey', label: 'Gray' }];
 const NONE = 'none';
 
-export function PersonMaker({ start, name, onDone, onClose }: { start: Person; name: string; onDone: (p: Person) => void; onClose: () => void }) {
+export function PersonMaker({ start, name, back = 'Scene', onDone, onClose }: { start: Person; name: string; /** Where leaving goes. */ back?: string; onDone: (p: Person) => void; onClose: () => void }) {
   const [p, setP] = useState(start), [tab, setTab] = useState<Tab>('face'), [region, setRegion] = useState<string | null>(null), [apart, setApart] = useState(false), [whole, setWhole] = useState(false), [placing, setPlacing] = useState<Placing | null>(null), [chosen, setChosen] = useState<number | null>(null), [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 3500); return () => window.clearTimeout(t); }, [note]);
   const tabNow = useRef(tab); tabNow.current = tab;
@@ -234,7 +234,7 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
         <button type="button" className="maker-use" onClick={() => onDone(p)}>Done</button>
       </div>
       <div className="maker-bar" data-tauri-drag-region>
-        <button type="button" className="maker-back" onClick={onClose}>{barIcon('M12 5l-5 5 5 5')}Scene</button><strong>{name}</strong>
+        <button type="button" className="maker-back" onClick={onClose}>{barIcon('M12 5l-5 5 5 5')}{back}</button><strong>{name}</strong>
         <IconButton label="Undo" disabled={!past.current.length} onClick={() => step(past.current, ahead.current)} icon={barIcon('M7 5 3.500 8.500 7 12M3.500 8.500H12a4 4 0 0 1 0 8H9')} /><IconButton label="Redo" disabled={!ahead.current.length} onClick={() => step(ahead.current, past.current)} icon={barIcon('M13 5l3.500 3.500L13 12M16.500 8.500H8a4 4 0 0 0 0 8h3')} />
         <span data-tauri-drag-region /><WindowButtons />
       </div>
