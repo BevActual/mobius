@@ -29,7 +29,9 @@ function Stage({ recipe, shown, own, close = false }: { recipe: Recipe; shown: S
   useEffect(() => {
     try { view.current = new SceneRenderer(canvas.current!); view.current.look = 'lit'; view.current.clean = true; } catch { return undefined; }
     const watch = new ResizeObserver(() => setSize((v) => v + 1)); watch.observe(canvas.current!);
-    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; };
+    const of = canvas.current!;
+    // A large view's memory is given back at once, not when the browser comes round to it.
+    return () => { watch.disconnect(); view.current?.dispose(); view.current = null; window.setTimeout(() => { if (!of.isConnected) of.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); }); };
   }, []);
   useEffect(() => { const v = view.current; if (!v) return; v.pictures = pictures; v.draw(doc, geometry, cam); }, [doc, cam, come, size, geometry, pictures]);
   const drag = (e: ReactPointerEvent<HTMLDivElement>) => {

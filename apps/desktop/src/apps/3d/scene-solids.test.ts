@@ -101,4 +101,14 @@ describe('meshes that are kept', () => {
     drawn(all[0]!);
     expect(made).toHaveBeenCalledTimes(202);
   });
+  it('keeps only the last few shapes of what moves, hair too', () => {
+    const made = vi.fn(shapeOf), drawn = geometryCache(made, () => 0);
+    const hair = (frame: number): SceneObject => ({ ...newObject([], 'cube', [0, 0, 0]), id: 'who/hair0', kind: 'mesh', mesh: { key: `f${frame}`, positions: [0, 0, 0, 1, 0, 0, 0, 1, frame], indices: [0, 1, 2] } });
+    for (let f = 0; f < 300; f++) { drawn(hair(f)); drawn(hair(f)); }
+    expect(made).toHaveBeenCalledTimes(300);
+    drawn(hair(299)); drawn(hair(296));
+    expect(made).toHaveBeenCalledTimes(300);
+    drawn(hair(295));
+    expect(made).toHaveBeenCalledTimes(301);
+  });
 });

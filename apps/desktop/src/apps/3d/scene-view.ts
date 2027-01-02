@@ -318,6 +318,8 @@ function plainKey(o: SceneObject): string {
   if (o.person) return `person:${o.person.part}:${personKey(o.person.who)}`;
   return `${o.kind}${o.smooth ? 's' : 'f'}${o.letters ? JSON.stringify(o.letters) : ''}${o.line ? JSON.stringify(o.line) : ''}`;
 }
+/** Whether a key is of one thing's own shape, which is gone for good once it changes; the plain kinds are few and come back. */
+const itsOwn = (key: string): boolean => /^(mesh|hair|person|line)/.test(key) || key.includes('|');
 const meshSums = new WeakMap<object, string>();
 
 interface Shade { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null; ready: boolean }
@@ -432,13 +434,14 @@ export class SceneRenderer {
     up.edge = edge;
     return edge;
   }
+  private free(u: Upload) { for (const b of [u.vbo, u.ebo, u.edge, u.rest]) if (b) this.gl.deleteBuffer(b); }
   /** Buffers of meshes no longer in the scene are let go. */
   private prune(doc: SceneDoc) {
     const keep = new Set(doc.objects.map(geometryKey));
     for (const [k, u] of this.geo) {
       // Its simpler shapes go with it.
       const key = k.replace(/~\d$/, '');
-      if ((key.startsWith('mesh') || key.startsWith('person') || key.startsWith('line') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); if (u.edge) this.gl.deleteBuffer(u.edge); this.geo.delete(k); }
+      if (itsOwn(key) && !keep.has(key)) { this.free(u); this.geo.delete(k); }
     }
     const crowds = new Set(doc.objects.flatMap((o) => (o.copies ? [o.copies.key] : [])));
     for (const [key, c] of this.crowds) if (!crowds.has(key)) { this.gl.deleteBuffer(c.b); this.crowds.delete(key); }
@@ -790,7 +793,7 @@ export class SceneRenderer {
   dispose() {
     const gl = this.gl;
     gl.deleteBuffer(this.all); if (this.air) { gl.deleteTexture(this.air.tex); gl.deleteProgram(this.air.p); } if (this.rain) gl.deleteProgram(this.rain);
-    for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); if (u.edge) gl.deleteBuffer(u.edge); }
+    for (const u of this.geo.values()) this.free(u);
     for (const { b } of [...this.lines.values(), ...this.crowds.values()]) gl.deleteBuffer(b);
     this.crowds.clear();
     this.geo.clear(); this.lines.clear();
@@ -805,17 +808,24 @@ export class SceneRenderer {
 
 /** How long a mesh nobody asks for is kept, in ms, in case it comes back. */
 const KEEP_MESH = 20_000;
+/** How many of one thing's last shapes are kept: hair that moves, or a person being shaped, has another one every frame. */
+const KEEP_LAST = 4;
 /** Geometry made once per shape and kept: objects of one kind share it. Meshes that are gone are let go after a while. */
 export function geometryCache(make: (o: SceneObject) => Geometry | null, clock: () => number = () => performance.now()): (o: SceneObject) => Geometry | null {
   const kept = new Map<string, { g: Geometry | null; asked: number }>();
+  const last = new Map<string, string[]>();
   let swept = clock();
   return (o) => {
     const key = geometryKey(o), now = clock(), had = kept.get(key);
     if (had) { had.asked = now; return had.g; }
     // By when it was last asked for, never by how many there are: a home has hundreds of meshes, all drawn every time.
-    if (now - swept > KEEP_MESH / 4) { swept = now; for (const [k, v] of kept) if (now - v.asked > KEEP_MESH && (k.startsWith('mesh:') || k.startsWith('person:') || k.includes('|'))) kept.delete(k); }
+    if (now - swept > KEEP_MESH / 4) { swept = now; for (const [k, v] of kept) if (now - v.asked > KEEP_MESH && itsOwn(k)) kept.delete(k); for (const [id, l] of last) if (!l.some((k) => kept.has(k))) last.delete(id); }
     const g = make(o);
     kept.set(key, { g, asked: now });
+    if (itsOwn(key)) {
+      const l = last.get(o.id) ?? []; if (!l.length) last.set(o.id, l);
+      l.push(key); if (l.length > KEEP_LAST) { const old = l.shift()!; if (!l.includes(old)) kept.delete(old); }
+    }
     return g;
   };
 }
