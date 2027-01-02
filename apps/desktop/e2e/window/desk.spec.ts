@@ -1414,8 +1414,9 @@ test('a change waits on its card and in its app after its thread is put away, an
   await expect(card('Round 1')).toContainText('Needs you');
   await view('Overview');
   await row.click();
-  await said.getByRole('button', { name: 'Keep', exact: true }).click();
-  await expect(said).toHaveCount(0);
+  const still = shell().locator('.tasks-page .note-review');
+  await still.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect(still).toHaveCount(0);
   await shell().keyboard.press('Alt+Home');
   await expect(desk()).toBeVisible();
   await expect(needs).not.toContainText('Round 1');
