@@ -108,7 +108,7 @@ fn mark(mut commands: Commands, time: Res<Time>, origin: Res<Origin>, building: 
     }
 }
 
-fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, Option<&Mind>, Option<&Size>), Without<Player>>, you: Query<(Entity, &Place), With<Player>>, figure: Res<play_world::flat::Figure>, voices: Res<crate::voices::Voices>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility)>) {
+fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<News>, origin: Res<Origin>, building: Res<Building>, windows: Query<&Window>, screen: Option<Res<crate::measure::Screen>>, asked: Res<crate::Asked>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Query<(Entity, &Thing, &Place, Option<&Mind>, Option<&Size>), Without<Player>>, you: Query<(Entity, &Place), With<Player>>, figure: Res<play_world::flat::Figure>, voices: Res<crate::voices::Voices>, mut bubbles: Query<(Entity, &mut Bubble, &mut Node, &mut Visibility, &ComputedNode)>) {
     for what in &news.0 {
         let What::Spoke(id, words) = what else { continue };
         let yours = **id == *play_world::code::YOU;
@@ -121,14 +121,16 @@ fn speak(mut commands: Commands, time: Res<Time>, kept: Res<Kept>, news: Res<New
     }
     let Ok(camera) = cameras.single() else { return };
     // Measured up from the foot of what it is drawn on, so that more words grow upwards.
-    let high = if screen.is_some() { asked.size.1 as f32 } else { windows.iter().next().map_or(0.0, Window::height) };
-    for (e, mut b, mut node, mut seen) in &mut bubbles {
+    let (wide, high) = if screen.is_some() { (asked.size.0 as f32, asked.size.1 as f32) } else { windows.iter().next().map_or((0.0, 0.0), |w| (w.width(), w.height())) };
+    for (e, mut b, mut node, mut seen, is) in &mut bubbles {
         // They stay while they are said aloud, and a moment more.
         b.left = (b.left - time.delta_secs()).max(if voices.of(&b.who).is_some() { 0.6 } else { 0.0 });
         let over = things.get(b.over).map(|(_, _, p, mind, size)| (p, mind.map_or_else(|| size.map_or(1.0, |s| s.0), |m| m.tall))).or_else(|_| you.get(b.over).map(|(_, p)| (p, figure.tall))).ok().filter(|_| b.left > 0.0 && !building.on);
         let Some((place, tall)) = over else { commands.entity(e).despawn(); continue };
         let Some(at) = on_screen(place.at + Vector::Z * (tall + 0.25), *origin, camera) else { *seen = Visibility::Hidden; continue };
-        (node.left, node.bottom) = (px(at.x - 150.0), px(high - at.y));
+        // Of somebody who stands close or at the edge, they stay on the screen all the same.
+        let tall = is.size().y * is.inverse_scale_factor();
+        (node.left, node.bottom) = (px((at.x - 150.0).clamp(8.0, (wide - 308.0).max(8.0))), px((high - at.y).min(high - tall - 12.0)));
         *seen = Visibility::Inherited;
     }
 }
