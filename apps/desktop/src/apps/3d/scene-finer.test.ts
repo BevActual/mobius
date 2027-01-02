@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { finer, hemmed, type Cloth } from './scene-finer';
+import { evened, finer, hemmed, type Cloth } from './scene-finer';
 import { NEW_PERSON, WORN, bodyFor, setPart } from './scene-people';
 import { WEAVES, clothBumps } from './scene-weave';
 
@@ -21,6 +21,11 @@ describe('clothes finished off', () => {
     for (let i = N; i < now.at.length / 3; i++) { const [x, y, z] = [0, 1, 2].map((k) => now.at[i * 3 + k]!) as [number, number, number]; expect(z).toBeLessThan(-0.002); expect(z).toBeGreaterThan(-0.004); for (const v of [x, y]) { expect(v).toBeGreaterThan(-1e-6); expect(v).toBeLessThan(0.2 + 1e-6); } }
     // An edge that faces the skin is turned in already.
     expect(hemmed(was, () => [0, 0, -1]).tri.length).toBe(was.tri.length);
+  });
+  it('end in an even line, with the corners that were cut', () => {
+    const was = sheet(20); was.at[10 * 3 + 1] = 0.004; const now = evened(was);
+    expect(Math.abs(now.at[10 * 3 + 1]!)).toBeLessThan(0.002);
+    for (const i of [0, 20, 21 * 20, 21 * 21 - 1, 21 * 10 + 10]) for (let k = 0; k < 3; k++) expect(now.at[i * 3 + k]).toBe(was.at[i * 3 + k]);
   });
   it('have round buttons where small pieces lie on them', () => {
     const big = sheet(20), b = sheet(1, 0.001), N = big.at.length / 3, both: Cloth = { at: Float32Array.from([...big.at, ...b.at]), of: Uint32Array.from({ length: N + 4 }, (_, i) => i), uv: new Float32Array((N + 4) * 2), tri: [...Array.from(big.tri), ...Array.from(b.tri, (i) => i + N)], bone: new Uint8Array((N + 4) * 4), hold: new Float32Array((N + 4) * 4).fill(0.25) };

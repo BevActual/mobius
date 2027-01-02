@@ -29,8 +29,23 @@ export function finer<C extends Cloth>(c: C): C {
   return { ...c, at, of, uv, tri, bone, hold, was };
 }
 
+/** The lines cloth ends in, made even: a neckline laid over another body than it was cut for has kinks. What was cut as a corner stays one. */
+export function evened<C extends Cloth>(c: C): C {
+  const often = new Map<number, [number, number, number]>(), beside = new Map<number, number[]>();
+  for (let t = 0; t < c.tri.length; t += 3) for (let k = 0; k < 3; k++) { const a = c.of[c.tri[t + k]!]!, b = c.of[c.tri[t + ((k + 1) % 3)]!]!, e = a < b ? a * 65536 + b : b * 65536 + a, had = often.get(e); if (had) had[2]++; else often.set(e, [a, b, 1]); }
+  for (const [a, b, n] of often.values()) if (n === 1) for (const [x, y] of [[a, b], [b, a]] as const) { const l = beside.get(x); if (l) l.push(y); else beside.set(x, [y]); }
+  const at = Float32Array.from(c.at), line = [...beside].flatMap(([v, l]) => {
+    if (l.length !== 2) return [];
+    const x = [0, 1, 2].map((k) => at[l[0]! * 3 + k]! - at[v * 3 + k]!), y = [0, 1, 2].map((k) => at[l[1]! * 3 + k]! - at[v * 3 + k]!);
+    return x.reduce((n, d, k) => n + d * y[k]!, 0) / (Math.hypot(...x) * Math.hypot(...y) || 1) < -0.6 ? [[v, l[0]!, l[1]!] as const] : [];
+  });
+  // Towards the middle of its neighbors and a little further back, so that a ring stays as wide as it is.
+  for (let pass = 0; pass < 24; pass++) { const was = at.slice(), by = pass % 2 ? -0.52 : 0.5; for (const [v, a, b] of line) for (let k = 0; k < 3; k++) at[v * 3 + k] = was[v * 3 + k]! + by * ((was[a * 3 + k]! + was[b * 3 + k]!) / 2 - was[v * 3 + k]!); }
+  return { ...c, at };
+}
+
 /** How thick cloth is, how far it is turned in at an edge, and how far a button stands off it, in metres. */
-const THICK = 0.0022, TURNED = 0.012, OFF = 0.0016;
+const THICK = 0.0022, TURNED = 0.007, OFF = 0.0016;
 /** Clothes finished off: where the cloth ends it is turned in, so that its edge is as thick as cloth, and its buttons lie on it. `skin` is the way the skin faces under a corner of its file: an edge that is turned in already faces the other way. */
 export function hemmed<C extends Cloth>(c: C, skin: (corner: number) => ArrayLike<number>): C {
   const N = c.at.length / 3, T = c.tri.length, here = Uint32Array.from({ length: T }, (_, i) => c.of[c.tri[i]!]!), faces = smoothNormals(c.at, here), key = (a: number, b: number) => (a < b ? a * 65536 + b : b * 65536 + a);

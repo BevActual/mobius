@@ -220,6 +220,20 @@ vec3 bumped(float picture, vec2 uv, vec4 us, vec3 vs, vec3 e1, vec3 e2, vec3 n) 
   return normalize(tu * q.x - tv * q.y + n * max(q.z, 0.05));
 }
 
+/**
+ * How much lighter or darker a place is for facing as its bumps do and not as its shape does, by the lights alone and
+ * without their shadows. Smoothing takes it out of the light with the surface's own color and puts it back, so that pores,
+ * weave and scratches stay when there is much chance in the light still.
+ */
+vec3 reliefOf(Stuff m, vec3 p, vec3 n, vec3 even_, vec3 v) {
+  vec3 with_ = vec3(0.0), plain = vec3(0.0); vec3 h1 = shares(m, max(dot(n, v), 1e-4)), h2 = shares(m, max(dot(even_, v), 1e-4)); float bp;
+  m.a = max(m.a, 0.12);
+  for (int i = 0; i < min(lightCount, 6); i++) { Ray r = toLight(i, p, vec2(0.5)); if (r.pdf <= 0.0) continue; vec3 e = r.light / r.pdf; with_ += e * passed(m, n, v, r.d, h1, bp); plain += e * passed(m, even_, v, r.d, h2, bp); }
+  if (lum(plain) <= 0.0) return vec3(1.0);
+  // What comes from all round is the same for both.
+  vec3 round_ = plain * 0.3 + 1e-4; return clamp((with_ + round_) / (plain + round_), 0.4, 2.5);
+}
+
 vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
   vec3 sum = vec3(0.0), carry = vec3(1.0); float was = -1.0; bool sharp = true, guide = false, soft = false, bent = false; int deep = 0;
   albedo = vec3(1.0); face = vec4(0.0);
@@ -244,6 +258,7 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
     vec3 n = normalize(faced(copy, n0.xyz * w + n1.xyz * uv.x + n2.xyz * uv.y)), ng = normalize(cross(e1, e2));
     vec2 tuv = vec2(n0.w * w + n1.w * uv.x + n2.w * uv.y, vs.x * w + vs.y * uv.x + vs.z * uv.y);
     if (dot(ng, n) < 0.0) ng = -ng;
+    vec3 even_ = n;
     bool inside = dot(d, ng) > 0.0;
     int mi = int(p0.w) * ${MAT}; vec4 m0 = at(mats, mi), m1 = at(mats, mi + 1), m2 = at(mats, mi + 2);
     Stuff m; m.base = m0.rgb * pictureOf(m2, tuv); m.metal = m0.w; m.a = max(m1.x * m1.x, 0.0016); m.glass = m1.z; m.coat = m1.w; m.body = 1.0; m.shine = 1.0; m.strand = false; m.along = n;
@@ -277,10 +292,13 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
         m.along = normalize(normalize(w_) + n * (hair - 0.75) * 0.7); m.shine = 0.15 + 1.05 * smoothstep(0.5, 1.0, hair);
       }
     }
+    vec3 tilt = inside ? vec3(0.0) : n - even_;
     m.emit = m.base * m1.y;
     // A normal bent away from the eye by smooth shading is brought back to its edge.
     float back_ = dot(n, v); if (back_ < 0.001) n = normalize(n - v * (back_ - 0.001) * 1.001);
-    if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = m.strand ? m.base + 0.1 * m.shine : mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0); }
+    if (!guide && (m.glass < 0.5 || step_ > 2)) { guide = true; albedo = m.strand ? m.base + 0.1 * m.shine : mix(m.base, vec3(1.0), clamp(m.coat * 0.2, 0.0, 1.0)); face = vec4(n, step_ == 0 ? far : far + 1.0);
+      if (step_ == 0 && lightCount > 0 && !m.strand && m.metal < 0.5 && dot(tilt, tilt) > 1e-6) { face.xyz = even_; albedo *= reliefOf(m, p, n, even_, v); }
+    }
     else if (step_ == 0) face = vec4(n, far);
     if (m1.y > 0.0) {
       // Of what stands in many places, no light is looked for: all that is met counts.
@@ -317,7 +335,9 @@ vec3 follow(vec3 o, vec3 d, out vec3 albedo, out vec4 face) {
               if (dot(g2, s2) < 0.0) g2 = -g2;
               if (dot(g2, n) > 0.05) {
                 vec3 each = exp(-r / wide) / wide; carry *= min(each / max(dot(each, vec3(1.0 / 3.0)), 1e-9), vec3(3.0));
-                p = q0.xyz + a1 * u2.x + a2 * u2.y; ng = g2; n = s2;
+                p = q0.xyz + a1 * u2.x + a2 * u2.y; ng = g2;
+                // Pores and lines still show in it: in blue nearly all, in red, which goes further, less.
+                n = normalize(s2 + tilt * (ch == 0 ? 0.4 : ch == 1 ? 0.75 : 0.9));
               }
             }
           }
