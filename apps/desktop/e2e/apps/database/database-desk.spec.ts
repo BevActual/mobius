@@ -366,6 +366,10 @@ test('Mobius’s change says which row and table, and marks them until it is kep
   const allow = log.getByRole('group', { name: 'Approval needed: db.execute' }).getByRole('button', { name: 'Allow once' });
   await allow.click();
   await expect(grid.getByRole('row', { name: /Roof rack/ })).toBeVisible();
+  // The first call is already said. A turn that ends right after its last call never says that one by itself, as here:
+  // what it changed is read once more at its end.
+  await expect(page.getByRole('status').filter({ hasText: 'Mobius added “Roof rack” to parts' })).toBeVisible();
+  await shell.evaluate(() => window.addEventListener('mobius:turn-files', (e) => e.stopImmediatePropagation(), true));
   await allow.click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Added the roof rack.');
   const bar = page.getByRole('status').filter({ hasText: 'Mobius added “Roof rack” to parts and changed “Cell module” in parts in its last turn.' });
