@@ -381,14 +381,16 @@ export function VideoEditor({ video, review, canEmail = false, listPanels = [], 
   useEffect(() => {
     setIndex(0); setT(0); setPlaying(false); setSelected(null); setSoundSel(null); setOverlaySel(null); player.current?.pause();
     history.current = emptyHistory();
-    openedWith.current = cut;
-    // A film opens where it was left (Carry on, on the Desk), stopped.
-    const left = video.project ? keptView<number>(`video:${video.project}`) ?? 0 : 0, at = left > 0 && left < total ? locate(cut, left) : null;
-    if (at) { setT(left); cue(at.index, at.clipTime, false); } else if (cut.shots[0]) cue(0, cut.shots[0].in, false);
   }, [video.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A film opens where it was left (Carry on, on the Desk), stopped: once its own cut is read, as until then the cut is the last film's.
+  useEffect(() => {
+    const left = video.ready ? keptView<number>(`video:${video.project}`) ?? 0 : 0, at = left > 0 && left < total ? locate(cut, left) : null;
+    if (at) { openedWith.current = cut; setT(left); cue(at.index, at.clipTime, false); }
+  }, [video.project, video.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const opened = openedWith.current === cut; openedWith.current = null; if (!opened && !playing && cut.shots.length > 0) { const at = locate(cut, Math.min(t, total)); if (at) cue(at.index, at.clipTime, false); } }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useAtRest(video.project, String(Math.round(t)), () => {
+  // Not before then either: its start would be written over the place it was left.
+  useAtRest(video.ready ? video.project : null, String(Math.round(t)), () => {
     keepView(`video:${video.project}`, Math.round(t * 10) / 10);
     keepStop(`video/${video.project}`, t >= 1 && total > 0 ? { words: `${timecode(Math.floor(t))} of ${timecode(Math.floor(total))}`, part: String(Math.round(t * 10) / 10) } : null);
   });
