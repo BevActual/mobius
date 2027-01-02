@@ -51,7 +51,8 @@
 .play-seen img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .play-ways { display: block; }
 .play-ways > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; max-height: 268px; margin: 0 -4px; padding: 4px; overflow-y: auto; }
-.play-moods > div { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 6px; }
+.play-moods > div { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 4px; }
+.play-moods label { grid-template-columns: minmax(0, 1fr); min-width: 0; white-space: nowrap; }
 .play-ways label { align-content: start; gap: 4px; font-size: var(--fs-xs); line-height: 1.25; text-align: center; }
 .play-ways .play-seen { aspect-ratio: 1; }
 .play-ways .play-seen svg { display: block; width: 24px; height: 100%; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
