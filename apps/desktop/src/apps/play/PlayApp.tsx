@@ -511,7 +511,7 @@ function OpenGame({ games: notes, listPanels, onAsk, onPaint: openPaint, review,
     const held = like ?? game.things.find((t) => t.kind === kind && t.held), all = held ? withHolder(game, held) : [];
     const to = await where(Math.max(...[kind, ...all.map((t) => t.kind)].map((k) => reach(game.kinds.get(k))))), g = gameNow.current;
     if (!g) return;
-    if (all.length > 1) { more(all, to.at, to.see); return; }
+    if (held && all.length > 1) { more([held], to.at, to.see); return; }
     // Another of the chosen one is as it is, beside it.
     const { id, patch } = addThing(g, { ...(like ? likeIt(like) : { kind }), at: to.at });
     change(patch);
