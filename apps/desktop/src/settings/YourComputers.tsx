@@ -101,7 +101,7 @@ function JoinComputer({ onClose, onDone }: { onClose: () => void; onDone: (s: Se
   };
   return (
     <Sheet label="Join with a code" onClose={() => { if (!busy) onClose(); }} onSubmit={(e) => void submit(e)}>
-      <p className="cal-editor-note">Type the code the other computer shows. Files already here are kept.</p>
+      <p className="cal-editor-note">Type the code the other computer shows. Files already here are kept.{window.mobius.platform === 'win32' ? ' Windows may ask whether Mobius may use your network: allow private networks.' : ''}</p>
       <input aria-label="Code" placeholder="ABCD-EFGH-JKLM-NPQR" value={code} required autoFocus spellCheck={false} autoComplete="off" onChange={(e) => setCode(e.target.value)} />
       {!problem && <p className="cal-editor-note" role="status">{found ? <>Found <strong>{found}</strong> on this network.</> : looking ? 'Looking on this network…' : ''}</p>}
       {problem && <p className="tasks-message" role="alert">{problem}</p>}

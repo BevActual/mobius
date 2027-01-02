@@ -5,7 +5,7 @@ import { feeds as readerFeeds } from '../apps/browser/reader/ReaderFeeds';
 import { openOnChanges } from './open-on-changes';
 import { toolTarget } from '../common/work/actions';
 import { opened as workOpened } from './work-tabs';
-import { placeIn, sameUrl, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
+import { toPage, type WebLink, WEB_LINK_EVENT } from '../common/between/web-link';
 import { type Beside, besideUrlOk, BESIDE_EVENT } from '../common/between/beside';
 import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../common/work/search-hub';
 import { type LauncherAbout, selectionNow } from '../launcher/launcher-ask';
@@ -79,13 +79,9 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   /** A web page in the browser: the tab it is already open in, at the place the link names, or a new one. */
   const showPage = (url: string) => {
     openApp('browser');
-    const tab = browser.tabs.find((t) => sameUrl(t.url, url));
-    if (!tab) { void window.mobius.browser.open(url); return; }
-    window.mobius.browser.activate(tab.id);
-    const place = placeIn(tab.url, url);
-    if (place) void window.mobius.browser.navigate(tab.id, place);
+    toPage(url, browser.tabs);
   };
-  // A web link clicked in an app (Notes): shown in its tab, or a new one; in the background with Ctrl.
+  // A web link clicked in an app (Notes): shown in its tab, or a new one. With Ctrl it is ready there, at its place, and the app stays.
   const showPageNow = useRef(showPage);
   showPageNow.current = showPage;
   const tabsNow = useRef(browser.tabs);
@@ -93,8 +89,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   useEffect(() => {
     const on = (event: Event) => {
       const { url, background } = (event as CustomEvent<WebLink>).detail;
-      if (!background) { showPageNow.current(url); return; }
-      if (!tabsNow.current.some((t) => sameUrl(t.url, url))) void window.mobius.browser.open(url);
+      if (background) toPage(url, tabsNow.current); else showPageNow.current(url);
     };
     window.addEventListener(WEB_LINK_EVENT, on);
     return () => window.removeEventListener(WEB_LINK_EVENT, on);
@@ -118,8 +113,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
         saveByMobius(false);
         setPanes(f === 1 && b !== null ? ['browser', b] : [a, 'browser']);
       }
-      const tab = tabsNow.current.find((t) => sameUrl(t.url, what.url));
-      if (tab) window.mobius.browser.activate(tab.id); else void window.mobius.browser.open(what.url);
+      toPage(what.url, tabsNow.current);
     };
     window.addEventListener(BESIDE_EVENT, on);
     return () => window.removeEventListener(BESIDE_EVENT, on);

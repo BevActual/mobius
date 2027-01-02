@@ -29,7 +29,9 @@ opens it again in a new tab. Clear history forgets these too.
 ## A link to words on a page
 
 A link to a page that is already open brings its tab forward, at the place the link names (`#prices`, or `#:~:text=` and
-the words), without loading the page again (`placeIn`, `common/between/web-link.ts`). Words the page no longer has leave it
+the words), without loading the page again (`placeIn`, `common/between/web-link.ts`). The same goes for an
+answer's sources and a report's. Ctrl+click in Notes and Mail has the page ready at its place and stays in the app; in
+Docs, where a plain press only places the caret, it goes to the page. Words the page no longer has leave it
 where it opens. When Mobius writes a link whose place is a number of `browser.look`'s (a link that ends in `#29`), which is no
 place on the page, the link is saved leading to the words it stands beside (`files/page_numbers.rs`).
 

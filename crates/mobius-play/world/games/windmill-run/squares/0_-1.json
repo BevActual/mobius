@@ -1,0 +1,17 @@
+{"version":1,"things":[
+ {"id": "swing-frame-1", "kind": "swing-frame", "at": [4.2, -3.9, 0], "turn": [0, 0, 70]},
+ {"id": "swing-1", "kind": "swing", "at": [4.2, -3.9, 0], "turn": [0, 0, 70], "held": {"by": "hinge", "at": [0, 0, 2.5], "axis": [0, 1, 0], "swings": 25, "to": "swing-frame-1"}},
+ {"id": "hedge-2", "kind": "hedge", "at": [9, -3.2, 0]},
+ {"id": "bush-1", "kind": "bush", "at": [6.6, -5, 0]},
+ {"id": "coin-3", "kind": "coin", "at": [14.3, -1.1, 0]},
+ {"id": "coin-9", "kind": "coin", "at": [30.586, -1.414, 0]},
+ {"id": "coin-10", "kind": "coin", "at": [33.414, -1.414, 0]},
+ {"id": "bush-2", "kind": "bush", "at": [36.6, -4.6, 0]},
+ {"id": "straw-man-2", "kind": "straw-man", "at": [49.5, -2.4, 0.02], "turn": [0, 0, 180]},
+ {"id": "mill-tower-2", "kind": "mill-tower", "at": [52.5, -4, 0], "turn": [0, 0, 140]},
+ {"id": "windmill-2", "kind": "windmill", "at": [51.772, -3.389, 3.5], "turn": [0, 0, 140], "held": {"by": "hinge", "axis": [1, 0, 0], "spins": 10, "to": "mill-tower-2"}},
+ {"id": "tree-5", "kind": "tree", "at": [45, -4.6, 0], "turn": [0, 0, 75], "size": 0.9},
+ {"id": "coin-11", "kind": "coin", "at": [44.6, -1.2, 0]},
+ {"id": "far-island-3", "kind": "far-island", "at": [30, -60, -14], "turn": [0, 0, 140]},
+ {"id": "cloud-3", "kind": "cloud", "at": [45, -32, 10], "turn": [0, 0, 100]}
+]}

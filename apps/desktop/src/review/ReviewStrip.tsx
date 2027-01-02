@@ -50,8 +50,8 @@ export const reviewable = (path: string): boolean => !/^\.comments\//.test(path.
 const isChanges = (value: unknown): value is TurnChanges => typeof value === 'object' && value !== null && 'files' in value;
 
 /**
- * What a Keep covers: one app's changes in a turn (Keep on the Tasks bar keeps the tasks, not the calendar events or a
- * sheet the person never saw), or the whole turn ('all': the strip under the conversation, which says so).
+ * What a Keep covers when it is more than the page it is pressed on (that one is `keepShown` in shown-turn.ts): one
+ * app's changes in a turn, or the whole turn ('all': the strip under the conversation, which says so).
  */
 export type KeepScope = 'all' | AppId;
 
@@ -106,12 +106,16 @@ export const fileKept = (id: string, path: string): boolean => [...kept.get(id) 
  * Keep a turn's changes (all of them, or one app's), wherever that was said, and let every place showing them know.
  * An app's own bar passes its scope; without one the whole turn is kept.
  */
-export const keepTurn = (id: string, scope: KeepScope = 'all') => {
-  const what = scope === 'all' ? '' : scopeFolder(scope), at = id.indexOf(':');
-  noteKept(id, what);
-  // The engine keeps it: for the next start, for other windows, and so sync sends it (what Mobius changed waits for Keep
-  // before it reaches a drive).
-  if (at > 0) void changesOf()?.kept?.(id.slice(0, at), id.slice(at + 1), what).catch(() => undefined);
+export const keepTurn = (id: string, scope: KeepScope = 'all') => keepFiles(id, [scope === 'all' ? '' : scopeFolder(scope)]);
+/** Keep these files of a turn alone: what it did to any other still waits, as the person has not seen it (shown-turn.ts). */
+export const keepFiles = (id: string, files: readonly string[]) => {
+  const at = id.indexOf(':');
+  for (const what of files) {
+    noteKept(id, what);
+    // The engine keeps it: for the next start, for other windows, and so sync sends it (what Mobius changed waits for Keep
+    // before it reaches a drive).
+    if (at > 0) void changesOf()?.kept?.(id.slice(0, at), id.slice(at + 1), what).catch(() => undefined);
+  }
   sayKept(id);
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */

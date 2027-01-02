@@ -44,6 +44,20 @@ const hold = Element.prototype.requestPointerLock;
 const refused = (e) => { if (!hold || e?.name === 'UnknownError' || e?.name === 'NotSupportedError') globalThis.playFree = true; };
 Element.prototype.requestPointerLock = function request(...how) { try { hold.apply(this, how)?.catch?.(refused); } catch (e) { refused(e); } };
 
+// A game nobody sees (Mobius is minimized) draws nothing: its frames wait. What it is told meanwhile still gets a few, so
+// that it takes a change, falls silent and gives a picture it is asked for.
+const frame = requestAnimationFrame.bind(window), unframe = cancelAnimationFrame.bind(window), waits = new Map();
+let resting = false, few = 0, last = 0;
+globalThis.requestAnimationFrame = (then) => { if (!resting || few-- > 0) return frame(then); waits.set(--last, then); return last; };
+globalThis.cancelAnimationFrame = (id) => { if (!waits.delete(id)) unframe(id); };
+function told(ask) {
+  if (ask.startsWith('{"do":"rest"')) resting = JSON.parse(ask).on;
+  few = 4;
+  const all = [...waits.values()];
+  waits.clear();
+  for (const then of all) requestAnimationFrame(then);
+}
+
 const unpacked = (body) => new Response(body.pipeThrough(new DecompressionStream('gzip')), { headers: { 'content-type': 'application/wasm' } });
 const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -84,10 +98,10 @@ if (own) {
 } else {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data) return;
-    if (e.data.picture) pictures.push(e.data.picture);
+    if (e.data.picture) { pictures.push(e.data.picture); told(''); }
     if (!e.data.ask) return;
     if (e.data.ask.startsWith('{"do":"build"')) building = JSON.parse(e.data.ask).on;
-    if (started) globalThis.playAsks.push(e.data);
+    if (started) { globalThis.playAsks.push(e.data); told(e.data.ask); }
     else if (e.data.files && JSON.parse(e.data.ask).do === 'open') void start(e.data.files);
   });
   // Keys that are Mobius's, not the game's, go to Mobius.

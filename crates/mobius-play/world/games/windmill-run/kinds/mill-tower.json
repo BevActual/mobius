@@ -1,0 +1,86 @@
+{
+ "version": 1,
+ "name": "Mill",
+ "look": {
+  "objects": [
+   {
+    "name": "Wall",
+    "kind": "cylinder",
+    "at": [0,0,0.9],
+    "scale": [0.95,0.95,0.9],
+    "smooth": true,
+    "material": {
+     "colour": "#e9e1d2",
+     "rough": 0.95,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.05,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Wall",
+    "kind": "cylinder",
+    "at": [0,0,2.7],
+    "scale": [0.8,0.8,1.1],
+    "smooth": true,
+    "material": {
+     "colour": "#e9e1d2",
+     "rough": 0.95,
+     "metal": 0
+    },
+    "modifiers": [
+     {
+      "type": "bevel",
+      "width": 0.05,
+      "segments": 3
+     }
+    ]
+   },
+   {
+    "name": "Roof",
+    "kind": "cone",
+    "at": [0,0,4.3],
+    "scale": [0.98,0.98,0.52],
+    "smooth": true,
+    "material": {
+     "colour": "#b5533c",
+     "rough": 0.9,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Door",
+    "kind": "cube",
+    "at": [0.93,0,0.6],
+    "scale": [0.04,0.3,0.6],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.85,
+     "metal": 0
+    }
+   },
+   {
+    "name": "Axle",
+    "kind": "cylinder",
+    "at": [0.8,0,3.5],
+    "scale": [0.08,0.08,0.2],
+    "smooth": true,
+    "material": {
+     "colour": "#7a5638",
+     "rough": 0.8,
+     "metal": 0
+    },
+    "turn": [0,90,0]
+   }
+  ]
+ },
+ "body": {
+  "as": "stays"
+ }
+}

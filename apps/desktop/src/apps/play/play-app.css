@@ -254,6 +254,18 @@
 .play-row .play-look { width: 20px; height: 20px; margin: 0 -2px; }
 .play-view .ui-foot-tools .play-look { width: 24px; height: 24px; margin: -2px 0; }
 
+/* How someone moves: what they do, and with which of their moves. */
+.play-moves summary { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--muted); font-size: var(--fs-sm); cursor: default; list-style: none; }
+.play-moves summary::before { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.play-moves[open] summary::before { transform: rotate(45deg) translate(-1px, -1px); }
+.play-moves > :not(:first-child) { margin-top: 10px; }
+.play-moves dl { display: grid; gap: 2px; margin: 4px 0 0; font-size: var(--fs-md); }
+.play-moves dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; min-height: 32px; }
+.play-moves dt { color: var(--muted); }
+.play-moves dd { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; }
+.play-moves .play-off { margin-top: 0; opacity: 1; }
+.play-moves .play-off svg { fill: currentColor; stroke: none; }
+
 /* A thing's card. */
 .play-inspector input[type="color"], .play-surface input[type="color"] { width: 30px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: none; }
 .play-surface > div { display: flex; align-items: center; gap: 8px; }
@@ -309,3 +321,33 @@
 .play-small-map i:nth-child(2) { left: 70%; top: 26%; }
 .play-small-map i:nth-child(3) { left: 62%; top: 72%; background: #f4c350; }
 .play-in-line { display: inline; min-height: 0; }
+
+/* What a part is made of: small balls of each surface, and how the one it has lies on it. */
+.play-ball { width: 26px; height: 26px; }
+.play-ball[data-flat], .play-balls img[data-flat] { border-radius: 8px; object-fit: cover; }
+.play-surface-set { display: grid; gap: 10px; }
+.play-surface-set h3 { margin: 4px 0 0; }
+/* The skies a game can have, as small pictures of them. */
+.play-own-sky { display: flex; align-items: center; gap: 4px; }
+.play-own-sky h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.play-skies { display: grid; gap: 8px; }
+.play-skies h3 { margin: 0 0 4px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.play-skies section > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 6px; }
+.play-skies button { display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); line-height: 1.2; text-align: left; }
+.play-skies i { display: block; aspect-ratio: 8 / 5; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
+.play-skies button:hover i { outline: 2px solid color-mix(in srgb, var(--app-play) 40%, transparent); outline-offset: 1px; }
+.play-skies button[aria-pressed="true"] i { outline: 2px solid var(--app-play); outline-offset: 1px; }
+.play-skies button[aria-pressed="true"] { font-weight: var(--fw-medium); }
+/* Over the card it is opened from, so that the thing itself stays in sight. */
+.ui-popover.play-gallery { display: grid; grid-template-rows: minmax(0, 1fr) auto; box-sizing: border-box; width: 322px; max-width: none; max-height: min(720px, var(--available-height, 80vh)); margin-right: calc(-22px - var(--anchor-width, 0px)); padding: 12px 14px; background: var(--raised); }
+.play-balls { display: grid; gap: 8px; overflow: auto; }
+.play-balls h3 { margin: 0 0 2px 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.play-balls section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); }
+.play-balls button { display: grid; align-content: start; justify-items: center; gap: 4px; min-height: 0; padding: 6px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); line-height: 1.2; text-align: center; }
+.play-balls button:hover { background: var(--soft); }
+.play-balls button[aria-pressed="true"] { background: color-mix(in srgb, var(--app-play) 20%, transparent); font-weight: var(--fw-medium); }
+.play-balls img { width: 48px; height: 48px; }
+.play-gallery > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; margin-top: 10px; }
+.play-gallery > footer > :first-child { flex: 1 0 100%; }
+.play-gallery > footer > button { flex: none; padding: 5px 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; }
+.play-gallery > footer > button:hover { background: var(--soft); }

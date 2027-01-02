@@ -42,7 +42,7 @@ As Notes' Notebooks panel, on the same shared list (`NotesSidebar`), so the two 
   when they are chosen, and several lines have **Use in…**. A word or a sentence has neither, so the bar stays short. A right-click on a
   checklist means the whole of it. What is ticked is left out.
 - **A document opens where it was left** (`open-at.ts`), its chosen words too, but never with a picture chosen and its bar over the
-  page. One with a change that waits for Keep opens at that change the first time.
+  page. One with a change that waits for Keep opens at that change the first time, and every time from Look under Needs you (`common/work/look.ts`).
 - **A chart is a picture that keeps up** (`DocChart.tsx`, `sheet-chart.ts`): it is drawn as its card in Sheets
   is, with the sentence over it (`chart-says.ts`), and the document offers a new drawing when its numbers change, so the sentence
   stays true. It is a picture so that Word, PDF and other Markdown readers show the same.

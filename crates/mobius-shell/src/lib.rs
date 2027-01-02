@@ -352,6 +352,8 @@ fn window_state(window: &Window) -> Value {
         "maximized": window.is_maximized(),
         "fullScreen": window.is_fullscreen(),
         "focused": front::is(window),
+        // Minimised or in the tray. Its page is never told so by Chromium, which goes on drawing it.
+        "away": window.is_minimized() || !window.is_visible(),
         "platform": platform,
     })
 }

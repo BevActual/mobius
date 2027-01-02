@@ -192,8 +192,8 @@ export class MadeForView {
  * A made material as a folder of files, as games take one: its three pictures, how many metres they cover, and the
  * recipe they came from, which opens it in the maker again.
  */
-export async function madeFiles(r: Recipe): Promise<{ name: string; bytes: Uint8Array<ArrayBuffer> }[]> {
-  const of = madePictures(r), read = async (name: string, ref: string) => { const url = await madePicture(ref, FINE_ACROSS); return { name, bytes: Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) }; };
+export async function madeFiles(r: Recipe, dots = FINE_ACROSS): Promise<{ name: string; bytes: Uint8Array<ArrayBuffer> }[]> {
+  const of = madePictures(r), read = async (name: string, ref: string) => { const url = await madePicture(ref, dots); return { name, bytes: Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) }; };
   return [await read('colour.jpg', of.texture), await read('bumps.jpg', of.bumps), await read('shine.jpg', of.shine), { name: 'recipe.json', bytes: new TextEncoder().encode(`${JSON.stringify({ name: madeName(r), metres: r.metres, made: r }, null, 1)}\n`) }];
 }
 

@@ -8,7 +8,7 @@ import { makePiece } from './play-pieces';
 export type Feat = { throw: { what: string; speed?: number; at?: 'point' | 'ahead'; drops?: boolean } } | { swing: { reach?: number; takes?: number } } | { dash: { far?: number } } | 'block' | 'carry' | { make: { what: string } };
 /** Something one does by pressing a key, and how many seconds it rests. */
 export interface Can { key: string; to: Feat; rest?: number }
-export interface Health { has: number; /** How many each kind takes that hits it; none named, one each. */ takes?: Record<string, number>; then?: 'bursts' | 'vanishes' | 'stays'; leaves?: string }
+export interface Health { has: number; /** How many each kind takes that hits it; none named, one each. */ takes?: Record<string, number>; then?: 'bursts' | 'vanishes' | 'goes_limp' | 'stays'; leaves?: string; /** How long one who went limp lies there, in seconds. */ lies?: number }
 export type Moment = 'hits' | 'hurt' | 'ends' | 'comes' | 'always' | 'throws' | 'swings' | 'dashes' | 'lands';
 export type Effect = 'nothing' | 'sparks' | 'burst' | 'smoke' | 'dust' | 'splash' | 'fire';
 export interface Feel { show?: Effect; colour?: string; much?: number; shakes?: number; stops?: number; play?: string }

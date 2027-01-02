@@ -223,10 +223,10 @@ pub fn nearest(things: &Things, kinds: &Kinds, from: Vector, way: Vector, counts
 }
 
 /// Presses, drags and lets go: what is chosen, and where a thing that is dragged goes.
-fn hold(playing: Res<Playing>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, grips: Res<crate::grips::Grips>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, you: Query<&Place, With<Player>>, figure: Res<play_world::flat::Figure>) {
+fn hold(playing: Res<Playing>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, handles: Res<crate::creature::Held>, (grips, holds, sun): (Res<crate::grips::Grips>, Res<crate::holds::Holding>, Res<crate::skies::Dragged>), mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, kinds: Res<Kinds>, origin: Res<Origin>, windows: Query<&Window, With<PrimaryWindow>>, cameras: Query<(&Camera, &GlobalTransform), With<crate::camera::Sees>>, things: Things, you: Query<&Place, With<Player>>, figure: Res<play_world::flat::Figure>) {
     let (Ok(window), Ok(camera)) = (windows.single(), cameras.single()) else { return };
     // A handle on the ground is dragged, and nothing else.
-    if handles.by.is_some() || grips.held() || brush.on() || paint.on() || depths.part > 0.0 { (b.press, b.put) = (None, None); return }
+    if handles.by.is_some() || grips.held() || holds.held() || sun.held() || brush.on() || paint.on() || depths.part > 0.0 { (b.press, b.put) = (None, None); return }
     let (cursor, ray) = (window.cursor_position(), line(window, camera, *origin));
     if mouse.just_pressed(MouseButton::Left) && let (Some(at), Some((from, way))) = (cursor, ray) {
         let hit = nearest(&things, &kinds, from, way, &|_, _, _| true);
@@ -313,9 +313,9 @@ fn carry(b: Res<Building>, origin: Res<Origin>, mut things: Query<(&Thing, &mut 
     }
 }
 
-fn look_round(playing: Res<Playing>, windows: Query<&Window, With<PrimaryWindow>>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, (handles, grips): (Res<crate::creature::Held>, Res<crate::grips::Grips>), time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
+fn look_round(playing: Res<Playing>, windows: Query<&Window, With<PrimaryWindow>>, paint: Res<crate::paint::Paint>, depths: Res<crate::flat::Depths>, mut b: ResMut<Building>, brush: Res<Brush>, (handles, grips, held, sun): (Res<crate::creature::Held>, Res<crate::grips::Grips>, Res<crate::holds::Holding>, Res<crate::skies::Dragged>), time: Res<Time>, mouse: Res<ButtonInput<MouseButton>>, keys: Res<ButtonInput<KeyCode>>, moved: Res<AccumulatedMouseMotion>, wheel: Res<AccumulatedMouseScroll>) {
     let along = mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) || (mouse.pressed(MouseButton::Left) && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-    let holds = brush.works() || handles.by.is_some() || grips.held() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
+    let holds = brush.works() || handles.by.is_some() || grips.held() || held.held() || sun.held() || b.press.as_ref().is_some_and(|p| p.holds.is_some());
     let by = moved.delta;
     let (ahead, right) = (Vector::new(b.way.cos(), b.way.sin(), 0.0), Vector::new(b.way.sin(), -b.way.cos(), 0.0));
     if playing.0.game.flat.is_some() {

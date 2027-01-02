@@ -14,10 +14,11 @@ import type { OwnApp } from '../common/basics/Rail';
 import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
+import { waitingByApp } from '../mobius/useWaiting';
 
 export function useHandedWork(w: WithLayout, later: Later) {
   const {
-    settingsOpen, app, sideMode, setSideMode, openApp, changed, needsYou, launcherOpen, conversation, botIds, bots,
+    settingsOpen, app, sideMode, setSideMode, openApp, changed, needsYou, launcherOpen, conversation, botIds, bots, waits,
     setSettingsSection, setSettingsOpen, calendar, tasks, mail, handoffs, settings, setToast, codeTasks, code,
   } = w;
   // Mobius's own apps: Agents and Activity (views of the Agent app), Abilities, and Settings.
@@ -30,12 +31,14 @@ export function useHandedWork(w: WithLayout, later: Later) {
   ];
   const ownApp = (id: OwnApp['id']) => () => ownApps.find((o) => o.id === id)?.run();
   // What waits, per app, for the launcher's dots and the Go button's: answers Mobius needs, and apps it changed.
-  const waiting: Partial<Record<AppId, number>> = { ...Object.fromEntries([...changed].map((id) => [id, 1])), ...(needsYou > 0 ? { agent: needsYou } : {}) };
+  // A change not kept or discarded yet goes on waiting, also once its app was opened or Mobius was started again.
+  const news = [...new Set([...changed, ...waitingByApp(waits.marks.files).keys()])];
+  const waiting: Partial<Record<AppId, number>> = { ...Object.fromEntries(news.map((id) => [id, 1])), ...(needsYou > 0 ? { agent: needsYou } : {}) };
   // The empty launcher's home: what waits for an answer, and the named agents at work now.
   const launcherHome = launcherOpen ? {
     waiting: [
       ...conversation.list.filter((c) => c.waiting > 0).map((c) => ({ id: c.id, label: c.title || 'New thread', detail: 'Needs your answer', app: 'agent' as AppId, run: () => { conversation.select(c.id); later.current.launch.openMobius(); } })),
-      ...[...changed].map((a) => ({ id: `changed-${a}`, label: `Changes in ${appName(a)}`, detail: 'Not kept yet', app: a, run: () => later.current.launch.openApp(a) })),
+      ...news.map((a) => ({ id: `changed-${a}`, label: `Changes in ${appName(a)}`, detail: 'Not kept yet', app: a, run: () => later.current.launch.openApp(a) })),
     ],
     agents: conversation.list.filter((c) => c.activity === 'working' && botOfConversation(c.id, botIds) !== MAIN_BOT_ID).map((c) => {
       const bot = bots.bots.find((b) => b.id === botOfConversation(c.id, botIds));

@@ -195,13 +195,13 @@ fn keep(world: &mut World) {
     let before = world.resource::<Past>().moments.back().filter(|m| m.pack.level == world.resource::<Playing>().0.level).map(|m| m.lies.clone());
     let bodies = &world.resource::<Physics>().0.bodies;
     let (mut moves, mut count) = (false, 0);
-    if let Some(mut falls) = world.try_query_filtered::<&Solid, (With<Falls>, Without<Flies>)>() { for s in falls.iter(world) { count += 1; moves |= bodies.get(s.0).is_some_and(|b| !b.is_sleeping()) } }
+    if let Some(mut falls) = world.try_query_filtered::<&Solid, (With<Falls>, With<Thing>, Without<Flies>)>() { for s in falls.iter(world) { count += 1; moves |= bodies.get(s.0).is_some_and(|b| !b.is_sleeping()) } }
     let lies = match before {
         // Nothing moved since the last one: it is the same list.
         Some(same) if !moves && same.len() == count => same,
         _ => {
             let mut lies = Vec::with_capacity(count);
-            if let Some(mut falls) = world.try_query_filtered::<(&Thing, &Place, &Solid), (With<Falls>, Without<Flies>)>() {
+            if let Some(mut falls) = world.try_query_filtered::<(&Thing, &Place, &Solid), (With<Falls>, With<Thing>, Without<Flies>)>() {
                 for (t, p, s) in falls.iter(world) { let (v, w) = bodies.get(s.0).map_or((Vector::ZERO, Vector::ZERO), |b| (b.linvel(), b.angvel())); lies.push((t.id.clone(), *p, v, w)) }
             }
             Arc::new(lies)
@@ -275,6 +275,7 @@ fn as_then(world: &mut World, m: &Moment) {
 
     let thrown: Vec<Entity> = world.query_filtered::<Entity, With<Flies>>().iter(world).collect();
     for e in thrown { things::take(world, e) }
+    crate::fallen::clear(world);
     // What was made since is not there yet, and what was there then is again.
     let made: Vec<Entity> = world.query::<(Entity, &Thing)>().iter(world).filter(|(_, t)| crate::feats::made(&t.id) && !m.made.all.contains_key(&t.id)).map(|(e, _)| e).collect();
     for e in made { things::take(world, e) }

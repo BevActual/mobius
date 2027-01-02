@@ -6,7 +6,7 @@ export const WEB_LINK_EVENT = 'mobius:web-link';
 
 export interface WebLink {
   url: string;
-  /** Open it without switching to the Browser. */
+  /** Have it ready in the Browser without switching to it. */
   background: boolean;
 }
 
@@ -27,4 +27,18 @@ export function sameUrl(a: string, b: string): boolean {
 export function placeIn(tab: string, link: string): string | null {
   const place = /#.+$/.exec(link)?.[0];
   return place ? tab.replace(/#.*$/, '') + place : null;
+}
+
+/** Shows a page in the Browser: in the tab of `tabs` it is already open in, at the place the link names, or in a new one. */
+export function toPage(url: string, tabs: readonly { id: string; url: string }[]): void {
+  const browser = window.mobius.browser, tab = tabs.find((t) => sameUrl(t.url, url));
+  if (!tab) { void browser.open(url); return; }
+  browser.activate(tab.id);
+  const place = placeIn(tab.url, url);
+  if (place) void browser.navigate(tab.id, place);
+}
+
+/** The same from any window, and from what does not know the open tabs: an answer's sources, a report's. */
+export async function openPage(url: string): Promise<void> {
+  toPage(url, await window.mobius.browser.getState().then((s) => s.tabs).catch(() => []));
 }

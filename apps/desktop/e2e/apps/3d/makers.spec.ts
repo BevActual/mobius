@@ -7,6 +7,8 @@ import { startModel, type ModelFixture } from '../../model-fixture';
 import { KEPT_OPEN } from './kept-open';
 
 /** What fills the window to make one thing by hand: materials and people. */
+// Each step waits for a picture drawn without a graphics card: up to 60 seconds a test on CI's Windows machines.
+test.describe.configure({ timeout: 180_000 });
 type Scene = { objects: { id: string; name: string; material?: object }[]; characters?: object[] };
 let fixture: Fixture;
 let mobius: Launched | undefined;

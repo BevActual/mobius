@@ -1,0 +1,5 @@
+{"version":1,"things":[
+ {"id": "tree-1", "kind": "tree", "at": [-2.6, -3.6, 0], "turn": [0, 0, 256.0], "size": 0.8},
+ {"id": "rock-1", "kind": "rock", "at": [-3, -1.6, 0], "turn": [0, 0, 40], "size": 0.7},
+ {"id": "cloud-1", "kind": "cloud", "at": [-20, -30, 9]}
+]}

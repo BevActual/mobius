@@ -439,7 +439,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     heard = lines.pop() ?? '';
     said.push(...lines);
     said.splice(0, said.length - 15);
-    for (const line of lines) if (/^\[(slow|peek|terminal|desk|keys|shortcuts)\]/.test(line)) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
+    for (const line of lines) if (/^\[(slow|peek|terminal|desk|desk-over|float|keys|shortcuts)\]/.test(line)) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
   });
   let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | null = null;
   // How long each phase of starting takes, printed per test, so a slow machine shows where the time goes.

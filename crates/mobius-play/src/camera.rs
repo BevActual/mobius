@@ -5,15 +5,16 @@
 use crate::build::Building;
 use crate::live::Renewed;
 use crate::show::{Between, Do, News, Origin, between};
-use crate::sky::{BRIGHT, SkyPicture, raise, seen};
+use crate::sky::{SkyPicture, raise, seen};
 use crate::{Asked, colour, gl};
 use bevy::anti_alias::smaa::Smaa;
 use bevy::camera::Hdr;
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::AccumulatedMouseMotion;
-use bevy::light::{GeneratedEnvironmentMapLight, Skybox};
+use bevy::light::Skybox;
 use bevy::pbr::{ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion};
-use bevy::post_process::bloom::Bloom;
+use bevy::curve::cubic_splines::LinearSpline;
+use bevy::post_process::auto_exposure::{AutoExposure, AutoExposureCompensationCurve, AutoExposurePlugin};
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -43,6 +44,9 @@ pub struct Eye { /// Which way it looks along the ground, in radians to the left
     pub shakes: f32 }
 
 pub fn plugin(app: &mut App) {
+    app.add_plugins(AutoExposurePlugin);
+    // In a browser the part that measures how bright it is was refused, and the game with it: this is the same with that mended.
+    app.world().resource::<bevy::asset::io::embedded::EmbeddedAssetRegistry>().insert_asset(std::path::PathBuf::new(), std::path::Path::new("bevy_post_process/auto_exposure/auto_exposure.wesl"), include_bytes!("eye_used.wesl").as_slice());
     app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
     app.add_systems(Update, take_mouse.in_set(Do::Keys).before(turn));
     app.init_resource::<Glances>().add_systems(Last, glance.run_if(|g: Res<Glances>| !g.left.is_empty()));
@@ -83,9 +87,16 @@ pub fn first(pack: &Pack) -> (Vector, f64, f64) {
 pub fn looks(way: f64, down: f64) -> Vector { Vector::new(way.cos() * down.cos(), way.sin() * down.cos(), -down.sin()) }
 /// Whether it is seen from inside the head of the one you play, which nobody sees of themselves.
 pub fn inside(game: &Game, building: &Building, eye: Option<&Eye>, glances: &Glances) -> bool {
-    glances.left.first() == Some(&View::Eyes) || (game.camera.view == View::Eyes && !building.on && eye.is_none_or(|e| e.back < 0.7))
+    glances.left.first().is_some_and(|g| match g { Glance::View(v) => *v == View::Eyes, Glance::Look(_) => game.camera.view == View::Eyes }) || (game.camera.view == View::Eyes && !building.on && eye.is_none_or(|e| e.back < 0.7))
 }
 
+/// The eye gets used to a dark room and to bright snow, and only to most of it: a night stays a night. Out of doors by day
+/// it does nothing.
+pub fn eye_used(curves: &mut Assets<AutoExposureCompensationCurve>) -> AutoExposure {
+    // How bright it is, in stops, and how bright that is to be.
+    let curve = LinearSpline::new([Vec2::new(-10.0, -4.75), Vec2::new(-2.5, -2.5), Vec2::new(1.0, 1.0), Vec2::new(5.0, 3.0)]);
+    AutoExposure { range: -10.0..=5.0, filter: 0.2..=0.95, speed_brighten: 2.0, speed_darken: 1.5, compensation_curve: AutoExposureCompensationCurve::from_curve(curve).map(|c| curves.add(c)).unwrap_or_default(), ..default() }
+}
 fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sees>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
     let game = &playing.0.game;
     if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach, p.game.flat)) { return }
@@ -96,14 +107,13 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     let mut camera = commands.spawn((
         Sees, SpatialListener::new(0.4), Camera3d::default(), bevy::camera::ShadowLodOrigin, IsDefaultUiCamera, Hdr, Msaa::Off, Smaa::default(), Tonemapping::TonyMcMapface,
         Projection::Perspective(PerspectiveProjection { fov: (game.camera.wide as f32).to_radians(), near: 0.1, far: if game.flat.is_some() { 5000.0 } else { (game.reach as f32 * 2.0).max(500.0) }, ..default() }),
-        Skybox { image: Some(sky.0.clone()), brightness: BRIGHT * 1.7, ..default() },
-        GeneratedEnvironmentMapLight { environment_map: sky.0.clone(), intensity: BRIGHT * game.sky.strength as f32, ..default() },
+        sky.round(&game.sky),
         DistanceFog { color: Color::linear_rgb(far.x, far.y, far.z), directional_light_color: colour(&game.sky.sun.colour).with_alpha(0.35), directional_light_exponent: 10.0, falloff: FogFalloff::from_visibility_squared(game.sky.clear as f32 * 1.6) },
     ));
     if game.flat.is_some() {
         // Its pictures are seen in the colours they were drawn in, and behind them is the sky's own.
         camera.remove::<(Skybox, DistanceFog)>().insert((Tonemapping::None, Camera { clear_color: bevy::camera::ClearColorConfig::Custom(colour(&game.sky.middle)), ..default() }));
-    } else if !asked.plain { camera.insert((Bloom { intensity: 0.12, ..Bloom::NATURAL }, ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
+    } else if !asked.plain { camera.insert((ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
     if asked.film.is_some() {
         let mut image = Image::new_target_texture(asked.size.0, asked.size.1, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
         image.asset_usage = bevy::asset::RenderAssetUsages::RENDER_WORLD;
@@ -138,7 +148,7 @@ fn turn(mut eye: ResMut<Eye>, windows: Query<&Window, With<PrimaryWindow>>, time
     eye.by_hand = if by == Vec2::ZERO { eye.by_hand + time.delta_secs() } else { 0.0 };
 }
 
-fn follow(windows: Query<&Window, With<PrimaryWindow>>, mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player, Option<&Car>)>, mut camera: Query<&mut Transform, With<Sees>>) {
+pub fn follow(windows: Query<&Window, With<PrimaryWindow>>, mut eye: ResMut<Eye>, time: Res<Time>, part: Res<Between>, origin: Res<Origin>, state: Res<State>, physics: Res<Physics>, playing: Res<Playing>, news: Res<News>, things: Query<(&Thing, &Place)>, who: Query<(&Place, &Was, &Player, Option<&Car>)>, mut camera: Query<&mut Transform, With<Sees>>) {
     let (Some((place, was, p, car)), Ok(mut camera)) = (who.iter().next(), camera.single_mut()) else { return };
     let dt = time.delta_secs();
     let view = playing.0.game.camera.view;
@@ -259,17 +269,21 @@ fn take_mouse(playing: Res<Playing>, building: Res<Building>, resting: Res<crate
 const SMALL: (u32, u32) = (288, 180);
 const SETTLES: u8 = 8;
 
-/// The views that small pictures are still to be taken from, one after the other, by a camera nobody looks through.
+/// A small picture: from a view, or as it is seen now with a film look over it.
+#[derive(Clone, Copy)]
+enum Glance { View(View), Look(&'static play_world::lens::Look) }
+/// The small pictures that are still to be taken, one after the other, by a camera nobody looks through.
 #[derive(Resource, Default)]
-pub struct Glances { left: Vec<View>, by: Option<(Entity, Handle<Image>)>, waits: u8, /** The one before it was taken, which is read once the frame is drawn. */ taken: bool }
+pub struct Glances { left: Vec<Glance>, by: Option<(Entity, Handle<Image>)>, waits: u8, /** The one before it was taken, which is read once the frame is drawn. */ taken: bool }
 impl Glances {
-    pub fn ask(&mut self) { (self.left, self.waits, self.taken) = (View::ALL.into(), SETTLES, false) }
+    pub fn ask(&mut self) { (self.left, self.waits, self.taken) = (View::ALL.into_iter().map(Glance::View).chain(play_world::lens::LOOKS.iter().map(Glance::Look)).collect(), SETTLES, false) }
 }
 
 fn glance(mut commands: Commands, mut g: ResMut<Glances>, playing: Res<Playing>, origin: Res<Origin>, main: Query<(&Tonemapping, &DistanceFog, &Skybox, Option<&bevy::light::EnvironmentMapLight>), With<Sees>>, mut images: ResMut<Assets<Image>>, mut own: Query<(&mut Transform, &mut Projection), Without<Sees>>) {
-    let (Some(view), Some((tones, fog, sky, light))) = (g.left.first().copied(), main.iter().next()) else { return };
+    let (Some(what), Some((tones, fog, sky, light))) = (g.left.first().copied(), main.iter().next()) else { return };
     let mut pack = Pack::clone(&playing.0);
     let game = &mut pack.game;
+    let (view, film) = match what { Glance::View(v) => (v, None), Glance::Look(l) => (game.camera.view, crate::lens::Film::of(&play_world::lens::Lens::default(), Some(l))) };
     // The one it has is as it was set; the others are as usual.
     if view != game.camera.view { game.camera = view.usual() }
     let (from, way, down) = first(&pack);
@@ -287,7 +301,7 @@ fn glance(mut commands: Commands, mut g: ResMut<Glances>, playing: Res<Playing>,
         g.by = Some((camera.id(), image));
         return;
     };
-    if let Ok((mut at, mut through)) = own.get_mut(e) { (*at, *through) = (stands, lens) }
+    if let Ok((mut at, mut through)) = own.get_mut(e) { (*at, *through) = (stands, lens); if let Some(film) = film { commands.entity(e).insert(film); } }
     if g.waits > 0 { g.waits -= 1; return }
     if g.taken {
         (g.taken, g.waits) = (false, 2);
@@ -296,7 +310,7 @@ fn glance(mut commands: Commands, mut g: ResMut<Glances>, playing: Res<Playing>,
         return;
     }
     commands.spawn(Screenshot::image(image)).observe(move |got: On<ScreenshotCaptured>| {
-        if let Some(dots) = &got.image.data { crate::live::say(&serde_json::json!({ "view": view, "wide": SMALL.0, "high": SMALL.1, "dots": base64(dots) })) }
+        if let Some(dots) = &got.image.data { crate::live::say(&serde_json::json!({ "view": if let Glance::View(v) = what { Some(v) } else { None }, "look": if let Glance::Look(l) = what { Some(l.id) } else { None }, "wide": SMALL.0, "high": SMALL.1, "dots": base64(dots) })) }
     });
     (g.taken, g.waits) = (true, 2);
 }
