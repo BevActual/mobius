@@ -194,16 +194,18 @@ pub struct Sky {
     pub sun: Sun,
     /// How far you see before the air hides things, in metres.
     pub clear: f64,
+    /// What is lit lights what is round it.
+    pub bounces: bool,
 }
 impl Default for Sky {
     fn default() -> Self {
-        Sky { real: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
+        Sky { real: None, top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0, bounces: true }
     }
 }
 /// A sky as it is written: what it does not say is as in its picture, or as usual.
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
-struct SkySaid { real: Option<String>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64> }
+struct SkySaid { real: Option<String>, top: Option<String>, middle: Option<String>, horizon: Option<String>, below: Option<String>, strength: Option<f64>, sun: SunSaid, clear: Option<f64>, bounces: Option<bool> }
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 struct SunSaid { from: Option<f64>, height: Option<f64>, colour: Option<String>, strength: Option<f64> }
@@ -211,7 +213,7 @@ impl From<SkySaid> for Sky {
     fn from(said: SkySaid) -> Self {
         let usual = said.real.as_deref().and_then(crate::skies::sky).unwrap_or_default();
         let sun = Sun { from: said.sun.from.unwrap_or(usual.sun.from), height: said.sun.height.unwrap_or(usual.sun.height), colour: said.sun.colour.unwrap_or(usual.sun.colour), strength: said.sun.strength.unwrap_or(usual.sun.strength) };
-        Sky { real: said.real, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear) }
+        Sky { real: said.real, top: said.top.unwrap_or(usual.top), middle: said.middle.unwrap_or(usual.middle), horizon: said.horizon.unwrap_or(usual.horizon), below: said.below.unwrap_or(usual.below), strength: said.strength.unwrap_or(usual.strength), sun, clear: said.clear.unwrap_or(usual.clear), bounces: said.bounces.unwrap_or(true) }
     }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]

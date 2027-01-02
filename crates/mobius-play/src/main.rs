@@ -9,6 +9,7 @@
 //!   --again <seconds>                    starts the game again that often while it is measured, to see what stays behind
 //!   --many <count>                       puts that many more things under it, to measure
 //!   --size <width>x<height>  --plain     the window's size; without the costlier light
+//!   --full                                with it, also where no graphics card draws
 //!   --live                               takes what is asked of it, a line each, and says what happens (live.rs)
 //! ```
 mod alive;
@@ -33,6 +34,7 @@ mod roads;
 mod ropes;
 mod screen;
 mod show;
+mod bounce;
 mod skies;
 mod sky;
 mod sound;
@@ -72,6 +74,7 @@ pub struct Asked {
     pub size: (u32, u32),
     /// Without the costlier light: soft shade in corners, glow, and shadows far off.
     pub plain: bool,
+    pub full: bool,
     /// Someone shows it and asks things of it while it runs (live.rs).
     pub live: bool,
 }
@@ -97,6 +100,7 @@ fn asked(mut args: impl Iterator<Item = String>) -> Result<Asked, String> {
             "--many" => a.many = num::<usize>(&next()?)?.min(500_000),
             "--again" => a.again = Some(num(&next()?)?),
             "--plain" => a.plain = true,
+            "--full" => a.full = true,
             "--live" => a.live = true,
             "--size" => { let s = next()?; let (w, h) = s.split_once('x').ok_or("A size is written as 1920x1080.")?; a.size = (num::<u32>(w)?.clamp(64, 7680), num::<u32>(h)?.clamp(64, 4320)) }
             other if other.starts_with('-') => return Err(format!("“{other}” is not something this can do.")),
@@ -167,10 +171,10 @@ fn start(asked: Asked) -> Result<(), String> {
     app.insert_resource(asked);
     app.add_systems(PreStartup, |mut asked: ResMut<Asked>, card: Option<Res<bevy::render::renderer::RenderAdapterInfo>>| {
         // A computer that draws without a graphics card: the costlier light is slow there, and its driver gives up over it.
-        if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") { asked.plain = true }
+        if card.is_some_and(|c| format!("{:?}", c.device_type) == "Cpu") && !asked.full { asked.plain = true }
     });
     app.add_plugins((live::plugin, build::plugin, brush::plugin, show::plugin, sky::plugin, model::plugin, alive::plugin, camera::plugin, input::plugin, words::plugin, measure::plugin, creature::plugin, back::plugin, drive::plugin, roads::plugin));
-    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin));
+    app.add_plugins((flat::plugin, paint::plugin, feel::plugin, grips::plugin, holds::plugin, limp::plugin, ropes::plugin, screen::plugin, surface::plugin, skies::plugin, bounce::plugin));
     app.run();
     Ok(())
 }

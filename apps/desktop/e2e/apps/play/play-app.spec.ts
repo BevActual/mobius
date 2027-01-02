@@ -395,10 +395,15 @@ test('a real sky is seen in the game before it is taken, and its sun is dragged'
   await shell().frameLocator('.play-frame').locator('body').evaluate(() => parent.postMessage({ sun: { from: 300, height: 12 } }, '*'));
   await expect.poll(sky).toEqual({ real: 'small-clouds', sun: { from: 300, height: 12 } });
   await expect(inspector().getByText('12° high')).toBeVisible();
+  // Light bounces unless one says not, which the next sky keeps.
+  await inspector().getByRole('switch', { name: 'Light bounces off things' }).click();
+  await expect.poll(sky).toEqual({ real: 'small-clouds', sun: { from: 300, height: 12 }, bounces: false });
+  await shot('play-15-light-bounces.png');
+  await inspector().getByRole('button', { name: 'Misty morning' }).click();
+  await expect.poll(sky).toEqual({ real: 'misty-morning', bounces: false });
   await part('You');
   await expect(asked().filter({ hasText: '"sun","on":false' })).toHaveCount(1);
-  await shell().keyboard.press('Control+z');
-  await shell().keyboard.press('Control+z');
+  for (let i = 0; i < 4; i++) await shell().keyboard.press('Control+z');
   await expect.poll(sky).toEqual(was);
 });
 

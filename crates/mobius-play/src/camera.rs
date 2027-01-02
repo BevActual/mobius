@@ -13,6 +13,8 @@ use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::light::Skybox;
 use bevy::pbr::{ContactShadows, DistanceFog, FogFalloff, ScreenSpaceAmbientOcclusion};
+use bevy::curve::cubic_splines::LinearSpline;
+use bevy::post_process::auto_exposure::{AutoExposure, AutoExposureCompensationCurve, AutoExposurePlugin};
 use bevy::post_process::bloom::Bloom;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::prelude::*;
@@ -43,7 +45,7 @@ pub struct Eye { /// Which way it looks along the ground, in radians to the left
     pub shakes: f32 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
+    app.add_plugins(AutoExposurePlugin).add_systems(crate::show::Renew, open.after(raise)).add_systems(Update, (turn.in_set(Do::Keys), follow.in_set(Do::Show)).run_if(|b: Res<Building>| !b.on));
     app.add_systems(Update, take_mouse.in_set(Do::Keys).before(turn));
     app.init_resource::<Glances>().add_systems(Last, glance.run_if(|g: Res<Glances>| !g.left.is_empty()));
 }
@@ -86,7 +88,14 @@ pub fn inside(game: &Game, building: &Building, eye: Option<&Eye>, glances: &Gla
     glances.left.first() == Some(&View::Eyes) || (game.camera.view == View::Eyes && !building.on && eye.is_none_or(|e| e.back < 0.7))
 }
 
-fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sees>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>) {
+/// The eye gets used to a dark room and to bright snow, and only to most of it: a night stays a night. Out of doors by day
+/// it does nothing.
+fn eye_used(curves: &mut Assets<AutoExposureCompensationCurve>) -> AutoExposure {
+    // How bright it is, in stops, and how bright that is to be.
+    let curve = LinearSpline::new([Vec2::new(-10.0, -4.75), Vec2::new(-2.5, -2.5), Vec2::new(1.0, 1.0), Vec2::new(5.0, 3.0)]);
+    AutoExposure { range: -10.0..=5.0, filter: 0.2..=0.95, speed_brighten: 2.0, speed_darken: 1.5, compensation_curve: AutoExposureCompensationCurve::from_curve(curve).map(|c| curves.add(c)).unwrap_or_default(), ..default() }
+}
+fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, old: Query<Entity, With<Sees>>, eye: Option<Res<Eye>>, sky: Res<SkyPicture>, asked: Res<Asked>, mut images: ResMut<Assets<Image>>, mut curves: ResMut<Assets<AutoExposureCompensationCurve>>) {
     let game = &playing.0.game;
     if !renewed.other(&playing.0, |p| (p.game.sky.clone(), p.game.camera, p.game.reach, p.game.flat)) { return }
     for e in &old { commands.entity(e).despawn() }
@@ -102,7 +111,7 @@ fn open(mut commands: Commands, playing: Res<Playing>, renewed: Res<Renewed>, ol
     if game.flat.is_some() {
         // Its pictures are seen in the colours they were drawn in, and behind them is the sky's own.
         camera.remove::<(Skybox, DistanceFog)>().insert((Tonemapping::None, Camera { clear_color: bevy::camera::ClearColorConfig::Custom(colour(&game.sky.middle)), ..default() }));
-    } else if !asked.plain { camera.insert((Bloom { intensity: 0.12, ..Bloom::NATURAL }, ScreenSpaceAmbientOcclusion::default(), ContactShadows::default())); }
+    } else if !asked.plain { camera.insert((Bloom { intensity: 0.12, ..Bloom::NATURAL }, ScreenSpaceAmbientOcclusion::default(), ContactShadows::default(), eye_used(&mut curves))); }
     if asked.film.is_some() {
         let mut image = Image::new_target_texture(asked.size.0, asked.size.1, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None);
         image.asset_usage = bevy::asset::RenderAssetUsages::RENDER_WORLD;

@@ -133,6 +133,13 @@ sides; read and shared as surfaces are, with its colours painted until it is the
 whole sky turns with it, which costs nothing; up and down, the picture is bent so that what shone round the sun goes along and the land at its foot stays. *Light*, beside *Picture* in the game's card,
 has the skies as small pictures, seen in the game while the mouse rests on one, and the sun has a handle on the picture, on a ball round what one looks at.
 
+**Light bounces.** What the sun, the sky, lamps and glowing things light lights what is round it (`src/bounce.rs`, `bounce.wgsl`), worked out while one plays, so a door that opens lets the day in and nothing
+is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, space is cut into cubes of 25 cm. What stands in each, and its color, comes from the things' shapes; the graphics card then sends 32
+rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
+nothing, and a slow card is given fewer rays. What it finds is handed to Bevy as an irradiance volume, for which the copy of `bevy_pbr` here has a few lines of our own (`bevy_pbr/OURS.md`). Past its edge, and on a computer without a graphics
+card, the sky lights everything as before. Walls thinner than a cube still hold light back; what is smaller than one, like a table leg, throws no soft shadow of its own. Characters are lit by it and do not
+give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is.
+
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
 ## Bevy, or wgpu directly
@@ -212,6 +219,9 @@ A game is seen from behind the one you play, from above, from the side, or throu
 - **Trying itself.** `--try` plays a game without a window: it finds the ground, plans the way with jumps, and presses
   the keys a person would. If it wins, the game can be won. If it doesn't, it says where it stopped. This is how Mobius
   will test a game it makes.
+
+**When nobody sees it.** Chromium goes on calling a page visible while Mobius is minimized or in the tray, so the window says so itself (`away` in its state, `window_state` in mobius-shell). The game is then
+told to rest: it falls silent, and its page holds back its frames (`web/play.js`), so it uses no graphics card. What it is told meanwhile gets a few frames each, so a change Mobius makes is still taken.
 
 ## Running it
 

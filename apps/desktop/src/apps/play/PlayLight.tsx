@@ -1,7 +1,8 @@
 /** A game's light: its sky, chosen from small pictures and seen in the game before it is taken, and the sun in it. */
 import { useEffect, useRef } from 'react';
+import { Switch } from '../../ui';
 import { LIGHTS, lightOf, type Sky } from './play-format';
-import { SKIES, skyOf, sunFrom, sunHigh } from './play-skies';
+import { inPlaceOf, SKIES, skyOf, sunFrom, sunHigh } from './play-skies';
 import { Amount, ColourOf, rounded } from './PlayPanels';
 
 const PICTURES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/skies/*.webp', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -5), url]));
@@ -28,8 +29,8 @@ export function Light({ sky, facing, onHandle, onSky, onTry }: { sky: Sky | unde
       <div className="play-skies" onPointerLeave={() => rest(null)}>
         {GROUPS.map((group) => (
           <section key={group} aria-label={group}><h3>{group}</h3>
-            <div>{ALL.filter((s) => s.group === group).map((s) => <button key={s.id} type="button" aria-pressed={s.id === is} onPointerEnter={() => rest(s.sky)} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) rest(s.sky); }} onBlur={() => rest(null)}
-              onClick={() => { window.clearTimeout(wait.current); onSky(structuredClone(s.sky)); }}><i style={{ background: s.look }} /><span>{s.name}</span></button>)}</div>
+            <div>{ALL.filter((s) => s.group === group).map((s) => <button key={s.id} type="button" aria-pressed={s.id === is} onPointerEnter={() => rest(inPlaceOf(sky, s.sky))} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) rest(inPlaceOf(sky, s.sky)); }} onBlur={() => rest(null)}
+              onClick={() => { window.clearTimeout(wait.current); onSky(inPlaceOf(sky, s.sky)); }}><i style={{ background: s.look }} /><span>{s.name}</span></button>)}</div>
           </section>
         ))}
       </div>
@@ -45,6 +46,7 @@ export function Light({ sky, facing, onHandle, onSky, onTry }: { sky: Sky | unde
         <Amount label="Light from the sky" value={now.strength} min={0} max={2} step={0.05} format={often} onSet={(v) => set({ strength: rounded(v) })} />
         <Amount label="How far you see" value={now.clear} min={30} max={2000} step={10} scale="log" format={(v) => `${Math.round(v)} m`} onSet={(v) => set({ clear: Math.round(v / 10) * 10 })} />
       </div>
+      <Switch label="Light bounces off things" detail="Lights a room through its window. Off is faster." checked={now.bounces} onChange={(bounces) => { const { bounces: _, ...rest } = sky ?? {}; onSky(bounces ? rest : { ...rest, bounces }); }} />
     </>
   );
 }

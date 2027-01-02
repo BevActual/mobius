@@ -11,7 +11,7 @@ pub fn all() -> &'static [RealSky] { &LIST }
 pub fn named(id: &str) -> Option<&'static RealSky> { LIST.iter().find(|s| s.id == id) }
 /// What a game's sky is where it says no more than which of them it is.
 pub fn sky(id: &str) -> Option<Sky> {
-    named(id).map(|s| Sky { real: Some(s.id.clone()), top: s.top.clone(), middle: s.middle.clone(), horizon: s.horizon.clone(), below: s.below.clone(), strength: 1.0, sun: s.sun.clone(), clear: s.clear })
+    named(id).map(|s| Sky { real: Some(s.id.clone()), top: s.top.clone(), middle: s.middle.clone(), horizon: s.horizon.clone(), below: s.below.clone(), strength: 1.0, sun: s.sun.clone(), clear: s.clear, bounces: true })
 }
 pub fn check(sky: &Sky) -> Result<(), String> {
     let Some(id) = sky.real.as_deref().filter(|id| named(id).is_none()) else { return Ok(()) };
