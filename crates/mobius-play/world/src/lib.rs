@@ -32,6 +32,7 @@ pub mod squares;
 pub mod starts;
 pub mod surfaces;
 pub mod ways;
+pub mod moods;
 pub mod things;
 pub mod trial;
 pub mod tri;

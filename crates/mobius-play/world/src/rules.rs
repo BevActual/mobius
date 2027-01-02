@@ -25,7 +25,7 @@ pub enum Which { It, All(usize) }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where { It, You, Any(usize) }
 #[derive(Clone, Debug, PartialEq)]
-pub enum Act { Light(Which), Dark(Which), Vanish(Which), Make { kind: usize, at: Where, most: u32 }, Hurt(Which), Play(Arc<str>), Count(usize), Say(Arc<str>), GoBack, BackToStart, Keep, Heart(i64), GoTo(Arc<str>), Win, Take(usize, i64), RunsAway(Which), Shake, /** In steps. */ Wait(u64), /** On with the next when it is so, and from `no` when it is not; `n` is which choice of the rule it is. */ Choose { only: If, n: usize, no: usize }, Jump(usize), /** Written as code. */ Run(Arc<Script>) }
+pub enum Act { Light(Which), Dark(Which), Vanish(Which), Make { kind: usize, at: Where, most: u32 }, Hurt(Which), Play(Arc<str>), Count(usize), Say(Arc<str>), GoBack, BackToStart, Keep, Heart(i64), GoTo(Arc<str>), Win, Take(usize, i64), RunsAway(Which), /** You, without a which. */ Feels(Option<Which>, u8), Shake, /** In steps. */ Wait(u64), /** On with the next when it is so, and from `no` when it is not; `n` is which choice of the rule it is. */ Choose { only: If, n: usize, no: usize }, Jump(usize), /** Written as code. */ Run(Arc<Script>) }
 impl Act {
     /// Whether it may do what another does, seen from without.
     pub fn may(&self, this: impl Fn(&Act) -> bool, word: &[Word]) -> bool { if let Act::Run(s) = self { word.iter().any(|w| s.says(*w)) } else { this(self) } }
@@ -135,6 +135,7 @@ pub fn compile(pack: &Pack) -> Result<Steps, String> {
                     if pack.kinds[kind].mind.is_none() { return Err(wrong(format!("“{}” does not move by itself, so it cannot run away: it has no “mind” in its kind.", pack.kinds[kind].name))) }
                     Act::RunsAway(who)
                 }
+                Do::Feels { who, mood } => Act::Feels(if who == "you" { None } else { Some(which(who)?) }, crate::moods::named(mood).map_err(&wrong)?),
                 Do::Run(name) => {
                     let Some(script) = pack.scripts.get(name) else { return Err(wrong(format!("there is no scripts/{name}.js."))) };
                     for (word, written, line) in &script.says { fits(pack, *word, written.as_deref(), &mut steps.counts).map_err(|why| format!("scripts/{name}.js, line {line}: {why}"))? }
@@ -163,6 +164,7 @@ fn fits(pack: &Pack, word: Word, written: Option<&str>, counts: &mut Vec<String>
         (Word::LoseHeart | Word::GainHeart | Word::Hearts, _) if pack.game.hearts == 0 => return Err("there are no hearts to lose or gain: say how many in game.json, such as “hearts”: 3.".into()),
         (Word::Light | Word::Dark | Word::Vanish | Word::AllLit | Word::IsLit | Word::All | Word::Hurt | Word::Make | Word::HowMany, Some(name)) => { kind(name)?; }
         (Word::RunAway, Some(name)) => if pack.kinds[kind(name)?].mind.is_none() { return Err(format!("“{name}” does not move by itself, so it cannot run away: it has no “mind” in its kind.")) },
+        (Word::Feel, Some(name)) => { kind(name)?; }
         (Word::Play, Some(name)) if !pack.sounds.contains_key(name) => return Err(format!("there is no sound called “{name}”.")),
         (Word::GoTo, Some(name)) if !pack.levels.contains_key(name) => return Err(format!("there is no level called “{name}”.")),
         (Word::Count | Word::Add | Word::Take | Word::Set, Some(name)) => if !counts.iter().any(|c| c == name) { counts.push(name.to_owned()) },
@@ -339,6 +341,7 @@ fn act(world: &mut World, acts: &[Act], mut at: usize, it: Option<&Arc<str>>, me
             Act::Dark(which) => to_each(world, *which, it, Word::Dark),
             Act::Vanish(which) => to_each(world, *which, it, Word::Vanish),
             Act::RunsAway(which) => to_each(world, *which, it, Word::RunAway),
+            Act::Feels(which, mood) => feels(world, *which, it, *mood),
             Act::Hurt(which) => to_each(world, *which, it, Word::Hurt),
             Act::Make { kind, at: place, most } => make(world, *kind, *place, *most, it, met, (ran.rule as u64) << 10 | at as u64),
             Act::Play(sound) => tell(world, What::Sound(sound.clone())),
@@ -393,6 +396,11 @@ pub(crate) fn to_each(world: &mut World, which: Which, it: Option<&Arc<str>>, wo
         Word::Hurt => if let Some(e) = e { crate::feats::hurt(world, e, 1, None) },
         _ => if let Some(mut m) = e.and_then(|e| world.get_mut::<Mind>(e)) { m.scare() },
     });
+}
+/// How somebody feels from now on; you, when it is none of the others.
+pub(crate) fn feels(world: &mut World, which: Option<Which>, it: Option<&Arc<str>>, mood: u8) {
+    let set = |world: &mut World, id: &Arc<str>| world.resource_mut::<Known>().changed.entry(id.clone()).or_default().feels = Some(mood);
+    match which { Some(which) => each(world, which, it, |world, id, _, _| set(world, id)), None => set(world, &crate::code::YOU.into()) }
 }
 /// Something new of a kind, when there are fewer of them than `most`.
 pub(crate) fn make(world: &mut World, kind: usize, at: Where, most: u32, it: Option<&Arc<str>>, met: Option<Entity>, mix: u64) {

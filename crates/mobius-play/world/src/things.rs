@@ -39,7 +39,7 @@ pub struct Clock { pub tick: u64 }
 pub enum State { #[default] Going, Won }
 /// What has changed about a thing since the game's files, so that it is still so when its square comes back.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Changed { pub lit: bool, pub gone: bool, /** How many of its hearts it has lost. */ pub hurt: u32, pub place: Option<Place> }
+pub struct Changed { pub lit: bool, pub gone: bool, /** How many of its hearts it has lost. */ pub hurt: u32, pub place: Option<Place>, /** Which mood a rule gave them. */ pub feels: Option<u8> }
 #[derive(Resource, Default)]
 pub struct Known {
     pub changed: HashMap<Arc<str>, Changed>,
@@ -254,6 +254,7 @@ pub fn change(world: &mut World, pack: Arc<Pack>) -> Result<(), String> {
     let before: HashMap<&str, &Stands> = was.stands().map(|t| (t.id.as_str(), t)).collect();
     let now: HashMap<&str, &Stands> = pack.stands().map(|t| (t.id.as_str(), t)).collect();
     changed.retain(|id, c| {
+        if **id == *crate::code::YOU { return true }
         if feats::made(id) { return made.all.contains_key(id) }
         let (Some(a), Some(b)) = (before.get(&**id), now.get(&**id)) else { return false };
         if a.at != b.at || a.turn != b.turn { c.place = None }

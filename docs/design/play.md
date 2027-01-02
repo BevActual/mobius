@@ -143,6 +143,12 @@ twelve columns round the head or the hips, each a small weight on a spring (`src
 some hundreds of small sums for each person and frame and no shader of its own. It is only how it looks, and is worked out from the picture's own time, not the game's. `look.sways`, *How loose hair and skirt are* on the card, is how far they go.
 What it does not do: one column does not know the one across from it, hair does not know a wall, and a jacket's tails or a cape stay as they are.
 
+**Faces show how someone feels.** There are ten moods (`crates/mobius-play/world/moods.json`), each so much of the shapes a face comes with. What a face shows is, first, what a rule said (`feels`), then what someone is doing: who notices you looks
+surprised, who chases you angry, who flees afraid, who talks to you glad. Then `look.mood`, chosen among ten faces on the card. While someone speaks, the mouth belongs mostly to the words. One mood goes over into the next in about a third of a second.
+Where skin folds, lines come and go with it: across the forehead, between the brows, beside the eyes and from the nose to the mouth. Nobody draws them: they are worked out from where the shapes move that very face (`src/lines.rs`), kept as one picture with
+the four kinds in its four channels, and the shader bends the light by them, each as much as the face folds there. They are deeper in someone older. The engine puts the picture where a material has its occlusion, which skin made in Play does not use.
+What it does not do: a wrinkle does not move the outline of a face, and the blood does not rise in a cheek.
+
 **Objects can be made by rule.** A kind can say `look.made` in place of `look.objects`: what it is (one of `crates/mobius-play/world/makers.json`: barrel, chair, rock, stone wall and so on), how it is set, what its parts are made
 of, and a number that makes it another one of them. The engine works its shapes out as the game is read (`world/src/make.rs`), the same on every computer, and what is solid of it, which is simpler; so a barrel in a game's files is a line and not
 half a megabyte. Boards are single shapes with broken, uneven edges, a little crooked, each with its own piece of the picture along its grain; what is turned is a line taken round; a rock is a ball split along planes and weathered. In the app

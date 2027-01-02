@@ -172,6 +172,14 @@ fn calculate_tbn_mikktspace(world_normal: vec3<f32>, world_tangent: vec4<f32>) -
     return mat3x3(T, B, N);
 }
 
+// PLAY: the lines of a face. A skin's occlusion texture is how deep four kinds of them are, and a mesh's tag how much of each
+// there is now. Given here, a little along and a little down: how the surface leans, and how deep it is.
+const LINES_STEP: f32 = 1.5 / 1024.0;
+fn lines_of_a_face(tag: u32, here: vec4<f32>, along: vec4<f32>, down: vec4<f32>) -> vec3<f32> {
+    let much = unpack4x8unorm(tag);
+    return vec3(dot(along - here, much) * 0.95, -dot(down - here, much) * 0.95, dot(here, much));
+}
+
 fn apply_normal_mapping(
     standard_material_flags: u32,
     TBN: mat3x3<f32>,

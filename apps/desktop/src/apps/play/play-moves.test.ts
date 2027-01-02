@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readGame, type Game } from './play-format';
-import { DOES, doingsOf, hangs, moveFor, movesOf, setMove, setStiff, setSways } from './play-moves';
+import { CALM, MOODS, setMood } from './play-moods';
+import { DOES, doingsOf, hangs, hasFace, moveFor, movesOf, setMove, setStiff, setSways } from './play-moves';
 
 const kind = (look: object, more: object = {}) => JSON.stringify({ version: 1, name: 'Ada', look: { model: 'models/ada.glb', ...look }, ...more });
 const texts = (ada: string) => ({ 'game.json': JSON.stringify({ version: 1, name: 'G', play: 'ada', start: [0, 0, 0] }), 'rules.json': '{"version":1,"rules":[]}', 'kinds/ada.json': ada });
@@ -34,6 +35,14 @@ describe('which move is for what', () => {
     const loose = { ...t, ...setSways(t, 'ada', 0.8) } as Record<string, string>;
     expect(JSON.parse(loose['kinds/ada.json']!).look.sways).toBe(0.8);
     expect(JSON.parse(setSways(loose, 'ada', 0.5)['kinds/ada.json']!).look).not.toHaveProperty('sways');
+  });
+  it('keeps a mood only when it is not the usual one, and knows who has a face that moves', () => {
+    const t = texts(kind({ moves: MOVES })), sad = { ...t, ...setMood(t, 'ada', 'sad') } as Record<string, string>;
+    expect(JSON.parse(sad['kinds/ada.json']!).look.mood).toBe('sad');
+    expect(JSON.parse(setMood(sad, 'ada', CALM)['kinds/ada.json']!).look).not.toHaveProperty('mood');
+    expect(MOODS.map((m) => m.id)).toContain(CALM);
+    const model = readFileSync(new URL('../../../../../crates/mobius-play/world/games/lantern-island/models/explorer.glb', import.meta.url)).toString('base64');
+    expect(hasFace(game(t).kinds.get('ada'), { 'models/ada.glb': model })).toBe(false);
   });
   it('says what someone does in this game, and reads the moves of a model that lists none', () => {
     const g = game(texts(kind({ moves: MOVES }, { can: [{ key: 'e', to: { swing: {} } }] })));

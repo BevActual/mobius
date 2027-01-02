@@ -128,3 +128,30 @@ fn a_script_goes_on_for_as_long_as_the_game_does() {
         assert!(out.len() == 1 && (out[0].contains("too much") || out[0].contains("too long")), "{out:?}");
     }
 }
+
+#[test]
+fn a_rule_gives_somebody_a_mood_and_it_stays_when_one_goes_on() {
+    use play_world::{moods, save, things::Known};
+    let feels = |w: &World, id: &str| w.resource::<Known>().changed.get(id).and_then(|c| c.feels).map(|m| moods::all()[usize::from(m)].id.clone());
+    let code = "feel(it, 'angry'); feel(you, 'glad'); feel('door', 'sad')";
+    let mut w = world(code);
+    assert!(said(&run(&mut w, 0.2)).is_empty());
+    let all = |w: &World| ["a", play_world::code::YOU, "door", "b"].map(|id| feels(w, id));
+    let want = [Some("angry"), Some("glad"), Some("sad"), None].map(|m| m.map(str::to_owned));
+    assert_eq!(all(&w), want);
+    let kept = save::save(&mut w);
+    let mut other = world("shake()");
+    save::go_on(&mut other, &kept).expect("it goes on");
+    assert_eq!(all(&other), want);
+    // The same as a step, and a mood there is not.
+    let mut held = files("shake()");
+    let rule = |mood: &str| format!(r#"{{"version":1,"rules":[{{"when":{{"touches":{{"what":"lamp"}}}},"do":[{{"feels":{{"who":"you","mood":"{mood}"}}}}]}}]}}"#);
+    held.0.insert("rules.json".into(), rule("afraid").into());
+    let mut w = World::new();
+    begin(&mut w, Arc::new(Pack::read(&held).expect("a good game"))).expect("it starts");
+    run(&mut w, 0.2);
+    assert_eq!(feels(&w, play_world::code::YOU).as_deref(), Some("afraid"));
+    held.0.insert("rules.json".into(), rule("hungry").into());
+    assert!(Pack::read(&held).is_err_and(|e| e.contains("hungry")));
+    assert!(says("feel(you, 'hungry')").first().is_some_and(|s| s.starts_with("! ")));
+}

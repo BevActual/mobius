@@ -288,7 +288,7 @@ fn as_then(world: &mut World, m: &Moment) {
     // Something that was taken since is there again.
     let missing = { let had = &world.resource::<Known>().changed; had.iter().any(|(id, c)| c.gone && !gone(&m.changed, id) && !known.contains(id)) };
     let mut lit = std::collections::BTreeMap::new();
-    let changed: HashMap<Arc<str>, Changed> = m.changed.iter().filter(|(id, _)| same || stood(&pack, id).is_some() || m.made.all.contains_key(*id)).map(|(id, c)| (id.clone(), if moved(id) { Changed { place: None, ..*c } } else { *c })).collect();
+    let changed: HashMap<Arc<str>, Changed> = m.changed.iter().filter(|(id, _)| same || ***id == *crate::code::YOU || stood(&pack, id).is_some() || m.made.all.contains_key(*id)).map(|(id, c)| (id.clone(), if moved(id) { Changed { place: None, ..*c } } else { *c })).collect();
     for t in pack.stands().filter(|t| changed.get(t.id.as_str()).is_some_and(|c| c.lit)) { if let Some(k) = pack.kind(&t.kind) { *lit.entry(k).or_default() += 1 } }
     let set = |world: &mut World| { let mut known = world.resource_mut::<Known>(); (known.changed, known.lit) = (changed.clone(), lit.clone()) };
     world.insert_resource(Clock { tick: m.tick });

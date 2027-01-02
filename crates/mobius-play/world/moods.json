@@ -1,0 +1,12 @@
+[
+  { "id": "calm", "name": "Calm", "face": {} },
+  { "id": "glad", "name": "Glad", "face": { "mouthsmile": 0.5, "cheeksquint": 0.35, "eyesquint": 0.18 } },
+  { "id": "laughing", "name": "Laughing", "face": { "mouthsmile": 0.9, "cheeksquint": 0.75, "eyesquint": 0.4, "jawopen": 0.3, "mouthupperup": 0.3, "browouterup": 0.25 } },
+  { "id": "serious", "name": "Serious", "face": { "browdown": 0.4, "mouthpress": 0.35, "eyesquint": 0.12 } },
+  { "id": "angry", "name": "Angry", "face": { "browdown": 1.0, "eyewide": 0.35, "nosesneer": 0.5, "mouthpress": 0.5, "mouthfrown": 0.35, "mouthshruglower": 0.25 } },
+  { "id": "sad", "name": "Sad", "face": { "browinnerup": 0.9, "mouthfrown": 0.65, "mouthshruglower": 0.4, "eyelookdown": 0.15 } },
+  { "id": "surprised", "name": "Surprised", "face": { "browinnerup": 0.7, "browouterup": 0.95, "eyewide": 0.8, "jawopen": 0.38, "mouthfunnel": 0.15 } },
+  { "id": "afraid", "name": "Afraid", "face": { "browinnerup": 1.0, "browouterup": 0.35, "browdown": 0.25, "eyewide": 0.9, "mouthstretch": 0.65, "jawopen": 0.2, "mouthlowerdown": 0.25 } },
+  { "id": "disgusted", "name": "Disgusted", "face": { "nosesneer": 0.95, "browdown": 0.55, "mouthupperup": 0.5, "mouthfrown": 0.4, "eyesquint": 0.25, "mouthshruglower": 0.3 } },
+  { "id": "tired", "name": "Tired", "face": { "eyeblink": 0.42, "browinnerup": 0.35, "mouthfrown": 0.2 } }
+]

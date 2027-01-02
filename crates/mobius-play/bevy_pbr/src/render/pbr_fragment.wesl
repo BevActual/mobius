@@ -535,7 +535,8 @@ pbr_input.material.uv_transform = uv_transform;
             @if(MESHLET_MESH_MATERIAL_PASS)
             diffuse_occlusion *= textureSampleGrad(texture, sampler_, coords, bias.ddx_uv, bias.ddy_uv).r;
             @else
-            diffuse_occlusion *= textureSampleBias(texture, sampler_, coords, bias.mip_bias).r;
+            // PLAY: on skin it is the lines of a face, and a deep one is a little dark.
+            diffuse_occlusion *= select(textureSampleBias(texture, sampler_, coords, bias.mip_bias).r, 1.0 - 0.45 * saturate(dot(textureSampleBias(texture, sampler_, coords, bias.mip_bias), unpack4x8unorm(mesh[in.instance_index].tag))), ((flags >> 21u) & 3u) == 1u);
         }
 @if(SCREEN_SPACE_AMBIENT_OCCLUSION) {
         let ssao_tex_pos = vec2<i32>(in.position.xy - view.viewport.xy);
@@ -579,9 +580,26 @@ pbr_input.material.uv_transform = uv_transform;
         @else
         let coords = uv;
         @if(MESHLET_MESH_MATERIAL_PASS)
-        let Nt = textureSampleGrad(texture, sampler_, coords, bias.ddx_uv, bias.ddy_uv).rgb;
+        var Nt = textureSampleGrad(texture, sampler_, coords, bias.ddx_uv, bias.ddy_uv).rgb;
         @else
-        let Nt = textureSampleBias(texture, sampler_, coords, bias.mip_bias).rgb;
+        var Nt = textureSampleBias(texture, sampler_, coords, bias.mip_bias).rgb;
+        // PLAY: the lines of a face, where this is one.
+        @if(!MESHLET_MESH_MATERIAL_PASS) {
+        if (((flags >> 21u) & 3u) == 1u && (flags & pbr_types::STANDARD_MATERIAL_FLAGS_OCCLUSION_TEXTURE_BIT) != 0u) {
+            @if(BINDLESS)
+            let lines = bindless_textures_2d[material_indices[slot].occlusion_texture];
+            @else
+            let lines = pbr_bindings::occlusion_texture;
+            @if(BINDLESS)
+            let lines_sampler = bindless_samplers_filtering[material_indices[slot].occlusion_sampler];
+            @else
+            let lines_sampler = pbr_bindings::occlusion_sampler;
+            let here = textureSampleBias(lines, lines_sampler, coords, bias.mip_bias);
+            let along = textureSampleBias(lines, lines_sampler, coords + vec2(pbr_functions::LINES_STEP, 0.0), bias.mip_bias);
+            let down = textureSampleBias(lines, lines_sampler, coords + vec2(0.0, pbr_functions::LINES_STEP), bias.mip_bias);
+            Nt += vec3(pbr_functions::lines_of_a_face(mesh[in.instance_index].tag, here, along, down).xy, 0.0);
+        }
+        }
 
         pbr_input.N = pbr_functions::apply_normal_mapping(
             flags,
