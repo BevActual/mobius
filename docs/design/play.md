@@ -172,7 +172,7 @@ is made ready beforehand. Round whoever is played, 32 m wide and 12 m high, spac
 rays from an eighth of the cubes each frame, takes what earlier frames found for what the hit things give on, and evens it out over time, so light goes on bouncing. Once nothing changes it stops and costs
 nothing, and a slow card is given fewer rays. What it finds is handed to Bevy as an irradiance volume, for which the copy of `bevy_pbr` here has a few lines of our own (`bevy_pbr/OURS.md`). Past its edge, and on a computer without a graphics
 card, the sky lights everything as before. Walls thinner than a cube still hold light back; what is smaller than one, like a table leg, throws no soft shadow of its own. Characters are lit by it and do not
-give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is.
+give light on. `"bounces": false` turns it off, and so does *Light bounces off things* in *Light*. In the dark the eye opens a little, as the camera measures how bright the picture is. It is worked out at most 60 times a second, whatever the screen shows: where something near you keeps moving it never comes to rest, and a screen of 240 pictures a second would keep a card four times as busy, until a laptop's gets too warm and slows down.
 
 **Pictures can be written.** An `.svg` in `pictures/` is drawn to dots when the game opens (resvg), so Mobius can make a flat game's pictures with the same file tools as the rest. Nothing in it can name another file.
 
