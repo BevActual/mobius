@@ -54,8 +54,8 @@ const NOTE = { title: 'Kept through updates', words: 'These words were written b
 let setupLooked = false;
 
 /** The Desk, and what leads back to it from an app: one of them shows in a version that has it. The way back is found by
- * its class: 0.1.55 names it "The Desk", later versions do not. */
-const deskOf = (page) => ({ desk: page.getByRole('region', { name: 'The Desk' }), back: page.locator('.dk-back') });
+ * its class: 0.1.55 names it "The Desk", later versions do not, and on the Desk itself it is there but hidden. */
+const deskOf = (page) => ({ desk: page.getByRole('region', { name: 'The Desk' }), back: page.locator('.dk-back').filter({ visible: true }) });
 
 /** The open work, once it is there. On the one-row bar its row has no box of its own (display: contents), so a tab in it
  * is what to wait for, not the row. Where no AI was ever chosen, as here, setup covers the window the first time 0.1.44
