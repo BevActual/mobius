@@ -275,7 +275,6 @@ input.scene-name:hover { background: var(--soft); }
 .scene-part > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; cursor: default; list-style: none; }
 .scene-part > summary::-webkit-details-marker { display: none; }
 .scene-part > summary:hover { color: var(--accent); }
-.scene-part-touched { color: var(--muted); font-size: var(--fs-sm); }
 .scene-part[open] > summary { font-weight: var(--fw-semibold); }
 .scene-part[open] { display: grid; gap: 8px; padding-bottom: 8px; }
 .scene-faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
