@@ -115,7 +115,7 @@ test('a document and a board renamed while a change is on its way keep it, and t
   expect(fs.existsSync(at('boards/Work/Ideas.json'))).toBe(false);
 });
 
-test('a workbook, one of its sheets, and a file in a project go on under their new names', async () => {
+for (let n = 0; n < 8; n++) test(`diag ${n} a file in a project`, async () => {
   put('sheets/Costs/Year.csv', 'Rent,900\n');
   put('code/Site/index.html', '<p>one</p>\n');
   await start('Sheets', [], 'Costs');
@@ -154,6 +154,9 @@ test('a workbook, one of its sheets, and a file in a project go on under their n
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('three\n');
   await shell().keyboard.press('Control+s');
+  await shell().waitForTimeout(2000);
+  const box = words('home.html');
+  console.log('[mobius] DIAG', JSON.stringify({ disk: has('code/Shop/home.html'), box: await box.inputValue().catch(() => 'none'), focus: await shell().evaluate(() => { const e = document.activeElement as HTMLElement | null; return `${e?.tagName} ${e?.getAttribute('aria-label')} ${e?.className}`; }), page: (await shell().locator('main').first().innerText().catch(() => 'none')).slice(0, 900) }));
   await expect.poll(() => has('code/Shop/home.html')).toBe('<p>one</p>\ntwo\nthree\n');
   await settled();
   expect([fs.existsSync(at('code/Site')), fs.existsSync(at('code/Shop/index.html'))]).toEqual([false, false]);
