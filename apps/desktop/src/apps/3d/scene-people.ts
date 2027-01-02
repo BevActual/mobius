@@ -5,13 +5,13 @@
  * objects only while the scene is open (`partsOf`), their shapes worked out here (`bodyFor`).
  */
 import { pulled, type Pull } from './scene-pull';
-import { MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, type Real } from './scene-face';
+import { BEARDS, GROWS, MOST_FACES, USUAL, bodyPictures, faceOn, facePictures, pictureMade, strandsOn, type Grows, type GrowsOn, type Real } from './scene-face';
 import { readMakeup, readMarks, type Surface } from './scene-skin';
 import { readHair, type Hair } from './scene-hair';
 import { groundPicture } from './scene-worlds';
 import WORN_LIST from '../../assets/people/worn.json' with { type: 'json' };
 import type { Joint, Joints } from './scene-character';
-import type { Material, SceneObject, Vec3 } from './scene-format';
+import { smoothNormals, type Material, type SceneObject, type Vec3 } from './scene-format';
 import { MADE } from './scene-made';
 import { fromRust } from './scene-solids';
 
@@ -126,6 +126,47 @@ const need = async (name: string) => {
   if (!r.ok) throw new Error('A part of a person could not be read.');
   files.set(name, readParts(await r.arrayBuffer()));
 };
+/** How much of a beard is left at a corner of the face, by the way it is cut. The chin is the lowest of it in front. */
+function cutOf(at: ArrayLike<number>, cut: string): (k: number) => number {
+  let front = Infinity; for (let i = 1; i < at.length; i += 3) front = Math.min(front, at[i]!);
+  let chin = Infinity; for (let i = 0; i < at.length; i += 3) if (Math.abs(at[i]!) < 0.012 && at[i + 1]! < front + 0.035) chin = Math.min(chin, at[i + 2]!);
+  const ease = (v: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return (k) => {
+    const x = Math.abs(at[k * 3]!), back = at[k * 3 + 1]! - front, up = at[k * 3 + 2]! - chin;
+    // The jaw's edge climbs from the chin to the ear.
+    const jaw = Math.max(0, back - 0.035) * 0.55;
+    return cut === 'chin' ? 1 - ease(x + Math.max(0, up - 0.02) * 0.25, 0.014, 0.036) : cut === 'jaw' ? 1 - ease(up - jaw, 0.01, 0.026) : cut === 'sides' ? ease(x, 0.046, 0.06) * ease(up, 0.03, 0.045) : 1;
+  };
+}
+const unders = new WeakMap<Body, Uint8Array>();
+/** Which corners of its body lie under something it wears: what is over them is in the way their skin faces. */
+function underOf(p: Person): Uint8Array {
+  const whole = bodyFor(p)!, had = unders.get(whole); if (had) return had;
+  const at = whole.parts.get('body')!.mesh, out = new Uint8Array(at.positions.length / 3), cells = new Map<number, number[]>(), C = 0.05, key = (x: number, y: number, z: number) => (x + 100) * 1e6 + (y + 100) * 1e3 + z + 100;
+  for (const w of p.wear) { const P = whole.parts.get(w.what)?.mesh.positions; if (P) for (let i = 0; i < P.length; i += 3) { const k = key(Math.floor(P[i]! / C), Math.floor(P[i + 1]! / C), Math.floor(P[i + 2]! / C)), l = cells.get(k); if (l) l.push(P[i]!, P[i + 1]!, P[i + 2]!); else cells.set(k, [P[i]!, P[i + 1]!, P[i + 2]!]); } }
+  const N = at.normals ?? smoothNormals(at.positions, at.indices, at.round);
+  for (let i = 0; i < out.length; i++) {
+    const [x, y, z] = [0, 1, 2].map((k) => at.positions[i * 3 + k]!) as Vec3, n = [0, 1, 2].map((k) => N[i * 3 + k]!) as Vec3, [a, b, c] = [x, y, z].map((v) => Math.floor(v / C)) as Vec3;
+    for (let u = -2; u <= 2 && !out[i]; u++) for (let v = -2; v <= 2 && !out[i]; v++) for (let w = -2; w <= 2 && !out[i]; w++) { const l = cells.get(key(a + u, b + v, c + w)); if (l) for (let q = 0; q < l.length; q += 3) { const d: Vec3 = [l[q]! - x, l[q + 1]! - y, l[q + 2]! - z], far = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; if (far > -0.002 && far < 0.1 && d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - far ** 2 < 0.0004) { out[i] = 1; break; } } }
+  }
+  unders.set(whole, out); return out;
+}
+/** The coats of hair one of its parts has besides the head's: what each is like, where it is kept off, and the way it lies. */
+export function coatsOf(p: Person, part: string): { id: GrowsOn; hair: Hair; masked: () => { off: Float32Array; many: number } | undefined; combed: (root: Vec3, n: Vec3) => Vec3 }[] {
+  return (Object.entries(p.real?.grows ?? {}) as [GrowsOn, NonNullable<Grows[GrowsOn]>][]).filter(([id, g]) => GROWS[id].on === part && g.much > 0).map(([id, g]) => {
+    const of = GROWS[id];
+    return { id, hair: { many: Math.round(of.most * g.much), long: g.long, thick: of.thick, curl: g.curl ?? 0, tuft: id === 'beard' ? 0.3 : 0.12, hang: of.hang, vary: 0.45, flat: Math.max(0.2, of.flat - (g.long > 0.05 ? 0.2 : 0)), colour: g.colour ?? p.hair?.colour ?? '#4a3527' },
+      masked: () => { const f = files.get('grows'), s = bodyFor(p)?.parts.get(part); if (!f || !s) return undefined; const grows = f.get(id), cut = g.cut ? cutOf(s.mesh.positions, g.cut) : null; // The upper lip is the moustache's own.
+        const lip = id === 'beard' ? f.get('moustache') : null, grow = (i: number) => (grows[i]! / 255) * (lip ? Math.max(0, 1 - lip[i]! / 60) : 1);
+        let all = 0, left = 0;
+        const under = part === 'body' ? underOf(p) : null, off = Float32Array.from(s.from, (i, k) => { const kept = under?.[k] ? 0 : grow(i) * (cut ? cut(k) : 1); left += kept; return 1 - kept; });
+        for (let i = 0; i < grows.length; i++) all += grow(i);
+        // As thick where some of it is cut away or under clothes as where none is.
+        return { off, many: Math.round(of.most * g.much * Math.min(1, left / Math.max(1, all))) }; },
+      // A moustache goes out from under the nose, a beard down and a little forward, a chest's hair in and down, a limb's along it.
+      combed: id === 'moustache' ? (r) => [Math.sign(r[0]) * Math.min(1, Math.abs(r[0]) * 90), 0, -0.9] : id === 'beard' ? (_, n) => [n[0] * 0.2, n[1] * 0.35, -1] : id === 'chest' ? (r) => [-r[0] * 6, 0, -0.5] : id === 'arms' ? (r, n) => [Math.sign(r[0]) * 0.55 + n[0] * 0.3, n[1] * 0.3, -0.8] : (_, n) => [n[0] * 0.25, n[1] * 0.25, -1] };
+  });
+}
 /** Whether its hair is grown strand by strand. */
 export const grown = (p: Person): boolean => p.hair?.style === STRANDS;
 /** Shoulder-long hair, to begin with. */
@@ -134,7 +175,7 @@ const wearing = (p: Person): string[] => ['eyes', 'brows', 'lashes', ...(p.hair 
 const OWN = ['eyes', 'brows', 'lashes'];
 /** Its files: a lifelike face brings its own eyes, brows and lashes. */
 const finer = (p: Person) => Object.keys({ ...p.face, ...p.build }).some((k) => !(k in FACE));
-const allOf = (p: Person) => [...(finer(p) ? ['shapes'] : []), ...(p.real ? ['body', 'face', ...wearing(p).filter((n) => n === 'eyes' || !OWN.includes(n))] : ['body', ...wearing(p)])];
+const allOf = (p: Person) => [...(finer(p) ? ['shapes'] : []), ...(p.real?.grows ? ['grows'] : []), ...(p.real ? ['body', 'face', ...wearing(p).filter((n) => n === 'eyes' || !OWN.includes(n))] : ['body', ...wearing(p)])];
 const itsParts = (p: Person) => (p.real ? ['body', 'face', 'mouth', ...wearing(p)] : ['body', ...wearing(p)]);
 export const peopleReady = async (people: readonly Person[]): Promise<void> => { await Promise.all([...new Set(people.flatMap(allOf))].map(need)); };
 /** How many files have been read: a scene with people in it is read again when more have. */
@@ -404,14 +445,19 @@ export function readPerson(v: unknown): Person | null {
     ...(style ? { hair: { style, colour: hex(hair?.colour) ?? '#4a3527', ...(strands ? { strands: uncoloured(strands) } : {}) } } : {}), wear: dressed(wear),
   };
 }
+function readGrows(v: unknown): Grows | undefined {
+  const r = (v ?? {}) as Record<string, { much?: unknown; long?: unknown; curl?: unknown; colour?: unknown; cut?: unknown } | undefined>, out: Grows = {};
+  for (const id of Object.keys(GROWS) as GrowsOn[]) { const g = r[id], of = GROWS[id]; if (!g || typeof g !== 'object') continue; const much = num(g.much, of.start.much), c = hex(g.colour), curl = num(g.curl, of.start.curl ?? 0); if (much) out[id] = { much, long: num(g.long, of.start.long, 0.002, of.longest), ...(curl ? { curl } : {}), ...(c ? { colour: c } : {}), ...(id === 'beard' && typeof g.cut === 'string' && g.cut !== 'full' && Object.hasOwn(BEARDS, g.cut) ? { cut: g.cut } : {}) }; }
+  return Object.keys(out).length ? out : undefined;
+}
 function readReal(v: unknown): Real | null {
   const r = v as Record<string, unknown> | null | undefined, faces = (Array.isArray(r?.faces) ? r.faces : []).flatMap((x: unknown): Real['faces'] => {
     const face = typeof x === 'number' ? x : (x as { face?: unknown } | null)?.face;
     return typeof face === 'number' && Number.isInteger(face) && Math.abs(face) < 2 ** 31 ? [{ face, share: num((x as { share?: unknown }).share, 1, 0.01) }] : [];
   }).slice(0, MOST_FACES);
   if (!faces.length) return null;
-  const own = (k: keyof typeof USUAL) => (num(r![k], USUAL[k]) !== USUAL[k] ? { [k]: num(r![k], USUAL[k]) } : {}), makeup = readMakeup(r!.makeup), nails = r!.nails as { colour?: unknown; much?: unknown } | null | undefined, marks = readMarks(r!.marks);
-  return { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}), ...own('red'), ...own('pores'), ...own('oil'), ...own('tired'), ...own('moles'), ...(typeof r!.stubble === 'number' ? { stubble: num(r!.stubble, 0) } : {}), ...(makeup ? { makeup } : {}), ...(hex(nails?.colour) ? { nails: { colour: hex(nails!.colour)!, much: num(nails!.much, 1) } } : {}), ...(marks ? { marks } : {}) };
+  const own = (k: keyof typeof USUAL) => (num(r![k], USUAL[k]) !== USUAL[k] ? { [k]: num(r![k], USUAL[k]) } : {}), makeup = readMakeup(r!.makeup), grows = readGrows(r!.grows), nails = r!.nails as { colour?: unknown; much?: unknown } | null | undefined, marks = readMarks(r!.marks);
+  return { faces, skin: num(r!.skin, 0.3), ...(num(r!.freckles, 0) ? { freckles: num(r!.freckles, 0) } : {}), ...own('red'), ...own('pores'), ...own('oil'), ...own('tired'), ...own('moles'), ...(typeof r!.stubble === 'number' ? { stubble: num(r!.stubble, 0) } : {}), ...(makeup ? { makeup } : {}), ...(grows ? { grows } : {}), ...(hex(nails?.colour) ? { nails: { colour: hex(nails!.colour)!, much: num(nails!.much, 1) } } : {}), ...(marks ? { marks } : {}) };
 }
 /** One of each kind; an outfit in place of a top and a bottom, and never without either. */
 export function dressed(wear: Person['wear']): Person['wear'] {

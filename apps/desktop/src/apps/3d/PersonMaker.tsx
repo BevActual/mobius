@@ -15,6 +15,7 @@ import { MOODS, PARTS, STARTERS, WORN, bodyFor, dressed, ourPicture, partsOf, pe
 import type { Pull } from './scene-pull';
 import { SkinOf, type Placing } from './PersonSkin';
 import { findAt, placeOn, rolledOut, type Mark } from './scene-skin';
+import { AllHair } from './PersonHair';
 import { BodyOf, HairOf, PartSliders, touchedIn } from './ScenePerson';
 import { SceneRendered } from './SceneRendered';
 import { SceneRenderer, geometryCache } from './scene-view';
@@ -220,7 +221,7 @@ export function PersonMaker({ start, name, onDone, onClose }: { start: Person; n
         </> : tab === 'body' ? <><BodyOf p={p} set={set} />{chips('build')}{here && <PartSliders short p={p} id={here} apart={apart} onApart={setApart} set={set} />}</>
           : tab === 'skin' ? <>
             <SkinOf p={p} set={set} placing={placing} onPlacing={(v) => { setPlacing(v); setChosen(null); }} chosen={chosen} onChosen={setChosen} onMarks={setMarks} onWhole={setWhole} eyes={<Select label="Eyes" value={p.eyes} choices={EYES} onChange={(v) => set({ eyes: v as EyeColour })} />} />
-          </> : tab === 'hair' ? <HairOf p={p} set={set} onPerson={give} swatch={null} />
+          </> : tab === 'hair' ? <AllHair p={p} set={set} head={<HairOf p={p} set={set} onPerson={give} swatch={null} />} />
             : tab === 'look' ? <div className="person-moods" role="radiogroup" aria-label="Expression">{([[NONE, 'At ease'], ...(Object.keys(MOODS) as Mood[]).map((k) => [k, MOODS[k].name])] as [string, string][]).map(([k, n]) => <button key={k} type="button" role="radio" aria-checked={(p.mood ?? NONE) === k} onClick={() => { const { mood: _mood, ...rest } = p; give(k === NONE ? rest : { ...rest, mood: k as Mood }); }}>{n}</button>)}</div>
               : <>{wears(outfit ? 'Outfit' : 'Top', ['top', 'outfit'])}{!outfit && wears('Bottom', ['bottom'])}{wears('Shoes', ['shoes'], 'Barefoot')}{wears('Hat', ['hat'], 'None')}</>}
       </section>

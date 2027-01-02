@@ -36,7 +36,7 @@
 .person-stroke { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .person-stroke polyline { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px #000b); }
 .person-paint { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 0 var(--sp-2); }
-.person-paint .ui-slider { grid-column: 2; }
+.person-paint .ui-slider, .person-paint .ui-segmented { grid-column: 2; }
 .person-inks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .person-inks button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; background: var(--soft); color: inherit; }
 .person-inks button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -47,3 +47,5 @@
 .person-marks button[aria-selected='true'] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
 .person-ink { display: flex; align-items: center; justify-content: space-between; min-height: var(--row-h); }
 .person-away { height: 32px; border: 0; border-radius: 16px; background: var(--soft); color: inherit; font: inherit; }
+.person-paint input[type='color'], .person-ink input[type='color'] { width: 28px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
+.person-ink input[type='color'] { width: 44px; }

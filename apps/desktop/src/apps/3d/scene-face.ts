@@ -20,9 +20,24 @@ export interface Real {
   makeup?: Makeup;
   /** Polish on its nails. */
   nails?: Paint;
+  /** Hair anywhere but on its head, strand by strand. */
+  grows?: Grows;
   /** Scars, tattoos and the like, where they are. */
   marks?: Mark[];
 }
+export type GrowsOn = 'beard' | 'moustache' | 'chest' | 'arms' | 'legs';
+/** How thick it grows, 0 to 1, how long, in metres, and how much it curls. Its color is the head's when none is said. */
+export interface Growth { much: number; long: number; curl?: number; colour?: string; /** How a beard is cut (`BEARDS`); all over when not said. */ cut?: string }
+export const BEARDS: Record<string, string> = { full: 'Full', chin: 'Chin', jaw: 'Jawline', sides: 'Sideburns' };
+export type Grows = Partial<Record<GrowsOn, Growth>>;
+/** Where hair grows: on which skin, how many strands there are at the most, how it is to begin with, and how it lies. */
+export const GROWS: Record<GrowsOn, { name: string; on: 'face' | 'body'; most: number; longest: number; start: Growth; thick: number; flat: number; hang: number }> = {
+  beard: { name: 'Beard', on: 'face', most: 12_000, longest: 0.3, start: { much: 0.6, long: 0.014, curl: 0.25 }, thick: 0.00032, flat: 0.55, hang: 0.5 },
+  moustache: { name: 'Moustache', on: 'face', most: 2600, longest: 0.08, start: { much: 0.6, long: 0.011, curl: 0.1 }, thick: 0.00032, flat: 0.75, hang: 0.4 },
+  chest: { name: 'Chest', on: 'body', most: 6000, longest: 0.06, start: { much: 0.4, long: 0.02, curl: 0.5 }, thick: 0.00022, flat: 0.7, hang: 0.2 },
+  arms: { name: 'Arms', on: 'body', most: 9000, longest: 0.04, start: { much: 0.4, long: 0.013, curl: 0.1 }, thick: 0.00016, flat: 0.8, hang: 0.25 },
+  legs: { name: 'Legs', on: 'body', most: 12_000, longest: 0.05, start: { much: 0.4, long: 0.016, curl: 0.15 }, thick: 0.00018, flat: 0.7, hang: 0.3 },
+};
 /** What a skin has when nothing is said. */
 export const USUAL = { red: 0.5, pores: 0.5, oil: 0.5, tired: 0.5, moles: 0.5 } as const;
 export const stubbleOf = (real: Real, man: boolean): number => real.stubble ?? (man ? 0.25 : 0);

@@ -127,12 +127,12 @@ test('the person maker: a nose pulled on the picture, taken back, a mix of three
   expect(Object.keys(who()!.face ?? {}).length).toBeGreaterThan(0);
 });
 
-test('the person maker’s skin: lipstick, a tattoo placed and moved, a scar drawn by hand, and a sweater in the way', async () => {
+test('the person maker’s skin and hair: lipstick, a tattoo placed and moved, a scar drawn by hand, a sweater in the way, and a beard', async () => {
   await start();
   await tool('Add').click();
   await shell().getByRole('menuitem', { name: /^Person/ }).click();
   type Put = { kind: string; on: string; at: number[]; size: number; what?: string; lines?: number[][] };
-  const real = () => (people()[0] as unknown as { person?: { real?: { pores?: number; makeup?: { lips?: { much: number } }; nails?: object; marks?: Put[] } } } | undefined)?.person?.real;
+  const real = () => (people()[0] as unknown as { person?: { real?: { pores?: number; grows?: object; makeup?: { lips?: { much: number } }; nails?: object; marks?: Put[] } } } | undefined)?.person?.real;
   await inspector().getByRole('button', { name: 'Shape it by hand…' }).click();
   const maker = shell().getByRole('dialog', { name: 'Person maker' }), stage = maker.getByRole('img', { name: 'The person, as they will look' });
   await maker.getByRole('radio', { name: 'Skin and eyes' }).click();
@@ -163,9 +163,17 @@ test('the person maker’s skin: lipstick, a tattoo placed and moved, a scar dra
   await mouse.click(x, box.y + box.height * 0.36);
   await expect(maker.getByRole('status')).toHaveText(/is in the way/);
   await shell().keyboard.press('Escape');
+  await maker.getByRole('radio', { name: 'Hair', exact: true }).click();
+  await maker.getByRole('radio', { name: 'Face', exact: true }).last().click();
+  await maker.getByRole('slider', { name: 'Beard' }).focus();
+  await shell().keyboard.press('End');
+  await maker.getByRole('radio', { name: 'Chin' }).click();
+  await shell().waitForTimeout(1500);
+  await shot('63-person-beard.png');
   await maker.getByRole('button', { name: 'Done' }).click();
   await expect(maker).toHaveCount(0);
   await expect.poll(() => real()?.marks?.length).toBe(2);
+  expect(real()).toMatchObject({ grows: { beard: { much: 1, long: 0.014, cut: 'chin' } } });
   const [tattoo, scar] = real()!.marks!;
   expect(tattoo).toMatchObject({ kind: 'tattoo', on: 'face', what: 'swallow', size: 0.01 });
   expect(tattoo!.at[1]!).toBeGreaterThan(0.44);
