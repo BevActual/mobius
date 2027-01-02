@@ -14,6 +14,7 @@ import { useTurnFileChanged } from '../../common/work/liveMarks';
 import { listChangeSaid, tasksWere } from '../../common/time/tasks-view';
 import type { HubTarget } from '../../common/work/search-hub';
 import { LongRows, drawAllRows } from '../../common/library/LongRows';
+import { useListPlace } from './list-place';
 import { NewTask, NewTaskFoot } from './NewTask';
 import { TasksNext, TasksToday, useEventsToday, useMinute } from './TasksToday';
 import { doneToday } from './tasks-day';
@@ -535,7 +536,10 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
  */
 function useListReview(conversation: string | null, list: string | null) {
   // The tasks the list had before the turn; null until read. A list the turn made had none.
-  const [before, setBefore] = useState<ReadonlyMap<string, boolean> | null>(null);
+  const [was, setBefore] = useState<ReadonlyMap<string, boolean> | null>(null);
+  // Which list in which chat that is: until another list's own is read, nothing is said about it.
+  const [readFor, setReadFor] = useState('');
+  const asks = `${conversation}\n${list}`, read = readFor === asks, before = read ? was : null;
   const [turn, setTurn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Read again as the running turn changes the list, so a later turn never reads the earlier one's before.
@@ -543,7 +547,7 @@ function useListReview(conversation: string | null, list: string | null) {
   useTurnFileChanged(conversation, list ? `tasks/${list}.md` : null, () => setAsked((n) => n + 1));
   useEffect(() => {
     setProblem(null);
-    if (!conversation || !list) { setBefore(null); setTurn(null); return undefined; }
+    if (!conversation || !list) { setBefore(null); setTurn(null); setReadFor(''); return undefined; }
     let live = true;
     void (async () => {
       const last = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
@@ -551,10 +555,14 @@ function useListReview(conversation: string | null, list: string | null) {
       if (!live) return;
       setTurn(last && 'checkpoint' in last ? turnId(conversation, last.checkpoint) : null);
       setBefore(before && before.ok ? tasksWere(before.text ?? '') : null);
+      setReadFor(`${conversation}\n${list}`);
     })();
     return () => { live = false; };
   }, [conversation, list, asked]);
   return {
+    /** What the turn did is known. */
+    read,
+    turn: read ? turn : null,
     /** A task Mobius added in that turn. */
     isNew: (text: string) => before !== null && !before.has(text),
     /** What it did to the tasks that were there, in words. */
@@ -698,6 +706,8 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   const timeline = view.kind === 'list' && !query && as === 'timeline';
   let body: ReactNode;
   let changeShown = false;
+  /** Names the change that waits for Keep, by its turn and the tasks it added: the list opens at it. */
+  let waitsForKeep = '';
   /** How many are left today, beside the page's name. */
   let left = 0;
   let empty = '';
@@ -724,6 +734,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     const changed = review ? open.filter((task) => proposal.isNew(task.text)) : [];
     const lastNew = changed[changed.length - 1];
     changeShown = lastNew !== undefined && !timeline;
+    if (review && proposal.read && !working && !timeline) waitsForKeep = `${proposal.turn ?? ''}\n${changed.map((t) => t.text).join('\n')}`;
     const listName = view.name;
     const heads = tasks.headings[listName] ?? [];
     const rowsOf = (items: TaskItem[]) => long(items, open.length, (task) => ({ list: listName, task }), (task) => <Fragment key={`${task.line}:${task.text}`}>
@@ -878,6 +889,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       </ul>
     );
   }
+  useListPlace(main, view.kind === 'list' && !query && !timeline ? view.name : null, tasks.loaded, waitsForKeep);
   const title = view.kind === 'list' ? view.name : smartName(view.id);
   // Details (right dock): there while a task is picked. Hiding it puts the task down, so the next one opens it again.
   // With no side bar they stand beside the task instead (`PanelTab`), and hiding them there puts the task down as well.
@@ -927,7 +939,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
         return <div className="tasks-head">{name}{look.as && <TasksAs as={look.as} />}</div>;
       })()}
       {!query && view.kind === 'list' && goal?.(view.name, (tasks.all[view.name] ?? []).filter((t) => t.done).length, (tasks.all[view.name] ?? []).length)}
-      {review && !working && view.kind === 'list' && !changeShown && (
+      {review && proposal.read && !working && view.kind === 'list' && !changeShown && (
         <div className="note-review" role="status">
           <span className="review-dot" aria-hidden="true" />
           <span className="note-review-text">{`Mobius ${proposal.said(tasks.all[view.name] ?? []) ?? 'changed this list'} in its last turn.`}<WhyThis conversation={review.conversation} /></span>
