@@ -34,7 +34,8 @@ const WET: f32 = 0.045;
 
 /// The strands of a mesh, each as its first corner and how many pairs of them it has: ribbons whose sides follow one another.
 fn strands(mesh: &Mesh) -> Vec<(u32, u32)> {
-    let Some(Indices::U32(sides)) = mesh.indices() else { return Vec::new() };
+    let Some(sides) = mesh.indices() else { return Vec::new() };
+    let sides: Vec<u32> = sides.iter().map(|i| i as u32).collect();
     let mut all: Vec<(u32, u32)> = Vec::new();
     // Each part is two triangles; the last, at the tip, can be one.
     let mut last = None;
@@ -198,11 +199,20 @@ mod tests {
         let Some(Indices::U32(sides)) = one.indices_mut() else { panic!() };
         sides.truncate(sides.len() - 3);
         assert_eq!(strands(&one), all);
+        // A small mesh counts its corners in fewer bytes.
+        let few = Indices::U16(one.indices().unwrap().iter().map(|i| i as u16).collect());
+        assert_eq!(strands(&one.with_inserted_indices(few)), all);
         let half = combed(&mesh, &all, 2, 3.0, 2).unwrap();
         assert_eq!(half.indices().unwrap().len(), 48);
         let Some(VertexAttributeValues::Float32x3(at)) = half.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!() };
         assert!((at[1][0] - at[0][0] - 0.3).abs() < 1e-5);
         let Some(VertexAttributeValues::Float32x4(way)) = half.attribute(Mesh::ATTRIBUTE_TANGENT) else { panic!() };
         assert!(way[2][1] < -0.99);
+        // A lock keeps its picture, root first.
+        let places: Vec<[f32; 2]> = (0..24).map(|i| [(i % 2) as f32, (i / 2 % 3) as f32 / 2.0]).collect();
+        let locks = combed(&mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, places), &all, 2, 1.0, 2).unwrap();
+        let Some(VertexAttributeValues::Float32x2(uv)) = locks.attribute(Mesh::ATTRIBUTE_UV_0) else { panic!() };
+        assert_eq!(uv[0], [0.0, 0.0]);
+        assert!((uv[3][0] - 1.0).abs() < 1e-4 && (uv[3][1] - 0.25).abs() < 1e-3);
     }
 }
