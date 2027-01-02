@@ -139,7 +139,7 @@ export interface SceneObject {
   /** `fstop` blurs what is out of focus (the smaller, the more; none when missing), `focus` metres from the lens (what is in the middle, when missing); `exposure` in stops; `shutter` how much of the time between two frames it is open (0 to 1), which blurs what moves in rendered pictures and films. */
   camera?: { lens: number; fstop?: number; focus?: number; exposure?: number; shutter?: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
-  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; /** For hair: the triangle of what it grows on that each strand grows from. Never in the file. */ roots?: Uint32Array; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[]; /** Where each corner was before it was bent or hung, from the object's own middle, so that a surface's pattern goes along. Never in the file. */ rest?: ArrayLike<number>; /** Its normals, and a name that says it all, when it was worked out elsewhere (scene-hair.ts). Never in the file. */ normals?: Float32Array; key?: string };
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; /** For hair: the triangle of what it grows on that each strand grows from. Never in the file. */ roots?: Uint32Array; faces?: number[]; /** The corner each one is shaded as one with, where a picture's seam parts them. Never in the file. */ round?: number[]; /** Added to the way each corner faces, where its own triangles are not all there is of the surface. Never in the file. */ lean?: Float32Array; /** How far each corner is kept from the sculpting brushes, 0 to 1 (scene-sculpt.ts). */ masked?: number[]; /** Shown darker by as much: what is masked, while sculpting. Never in the file. */ dark?: number[]; /** Where each corner was before it was bent or hung, from the object's own middle, so that a surface's pattern goes along. Never in the file. */ rest?: ArrayLike<number>; /** Its normals, and a name that says it all, when it was worked out elsewhere (scene-hair.ts). Never in the file. */ normals?: Float32Array; key?: string };
   /** One part of a person (scene-people.ts): the skin, the hair, a shirt. The file has the person on its character instead. */
   person?: { who: Person; part: string };
   /** Where its shape stands, many times over (scene-copies.ts): each copy goes by its own place first, then by the object's. Never in the file. */
@@ -551,6 +551,11 @@ export function withUvs(g: Geometry): Geometry {
   return g.uvs && g.uvs.length === (g.positions.length / 3) * 2 ? g : { ...g, uvs: boxUvs(g.positions, g.normals) };
 }
 
+/** Where a mesh says so, its corners face a little another way. */
+function leaned(n: Float32Array, lean?: Float32Array): Float32Array {
+  if (lean?.length === n.length) for (let i = 0; i < n.length; i += 3) { const a = n[i]! + lean[i]!, b = n[i + 1]! + lean[i + 1]!, c = n[i + 2]! + lean[i + 2]!, l = Math.hypot(a, b, c) || 1; n[i] = a / l; n[i + 1] = b / l; n[i + 2] = c / l; }
+  return n;
+}
 /** Normals averaged over the triangles round each corner: for smooth shading of a brought-in mesh. */
 export function smoothNormals(positions: ArrayLike<number>, indices: ArrayLike<number>, round?: ArrayLike<number>): Float32Array {
   const n = new Float32Array(positions.length);
@@ -614,7 +619,7 @@ export function geometryOf(o: SceneObject): Geometry | null {
     case 'mesh': {
       if (!o.mesh) return null;
       const positions = new Float32Array(o.mesh.positions);
-      g = { positions, normals: o.mesh.normals ?? smoothNormals(positions, o.mesh.indices, o.mesh.round), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}), ...(o.mesh.rest?.length === positions.length ? { rest: o.mesh.rest instanceof Float32Array ? o.mesh.rest : Float32Array.from(o.mesh.rest) } : {}) };
+      g = { positions, normals: o.mesh.normals ?? leaned(smoothNormals(positions, o.mesh.indices, o.mesh.round), o.mesh.lean), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}), ...(o.mesh.rest?.length === positions.length ? { rest: o.mesh.rest instanceof Float32Array ? o.mesh.rest : Float32Array.from(o.mesh.rest) } : {}) };
       break;
     }
     default: return null;

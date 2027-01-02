@@ -137,6 +137,22 @@ describe('a lighter copy', () => {
     const beards = kids.filter((k) => k.name === 'Beard'); expect(beards.every((k) => names(k).includes('jawOpen') && names(k).every((n) => /^(jawOpen|mouth)/.test(n)))).toBe(true);
     // Short hair has four places along a strand there, of the nine it has here.
     const has = (n: Node) => raw.accessors[raw.meshes[n.mesh!]!.primitives[0]!.attributes.POSITION!]!.count; expect(has(beards[0]!) % 8).toBe(0); expect(has(named('Hair')[0]!) % 14).toBe(0);
+    // What grows is called what it is, though the head's and the arms' are of the same stuff.
+    const more = json as unknown as { materials: { name: string }[]; accessors: { componentType: number; normalized?: boolean }[]; meshes: { primitives: { material: number; indices: number }[] }[] }, first = (n: string) => more.meshes[named(n)[0]!.mesh!]!.primitives[0]!;
+    for (const n of ['Hair', 'Beard', 'Arms', 'Brows', 'Lashes']) expect(more.materials[first(n).material]!.name).toBe(n);
+    expect(more.accessors[first('Brows').indices]!.componentType).toBe(5123); expect(has(named('Brows')[0]!) % 6).toBe(0);
     const top = raw.scenes[0]!.nodes.map((i) => raw.nodes[i]!.name); expect(top).not.toContain('Hair'); expect(top).not.toContain('Beard');
   }, 30_000);
+
+  it('shades the face and the body alike where one goes over into the other', () => {
+    const who = startFrom(NEW_PERSON, STARTERS[1]!.person), doc = parseScene(JSON.stringify({ version: 1, objects: [], characters: [{ name: 'Ada', person: { ...who, wear: [] } }] }));
+    const [face, body] = ['face', 'body'].map((part) => geometryOf(doc.objects.find((o) => o.person?.part === part)!)!) as [ReturnType<typeof geometryOf> & object, ReturnType<typeof geometryOf> & object], P = face.positions, B = body.positions;
+    // Its lowest corners in front lie on the body: the body's nearest corner faces the same way.
+    let low = Infinity; for (let i = 0; i < P.length; i += 3) low = Math.min(low, P[i + 2]!);
+    let many = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 2]! < low + 0.01) {
+      let best = 0.012, at = -1; for (let j = 0; j < B.length; j += 3) { const d = Math.hypot(P[i]! - B[j]!, P[i + 1]! - B[j + 1]!, P[i + 2]! - B[j + 2]!); if (d < best) { best = d; at = j; } }
+      if (at < 0) continue; many++; expect(face.normals[i]! * body.normals[at]! + face.normals[i + 1]! * body.normals[at + 1]! + face.normals[i + 2]! * body.normals[at + 2]!).toBeGreaterThan(0.97);
+    }
+    expect(many).toBeGreaterThan(5);
+  });
 });
