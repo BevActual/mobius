@@ -26,7 +26,7 @@ function Ways({ value, onPick }: { value: string | null; onPick: (way: string | 
 /** Every mood there is, each as a face that has it. */
 function Moods({ value, onPick }: { value: string; onPick: (mood: string) => void }) {
   const name = useId();
-  return <fieldset className="play-views play-ways"><legend>Mood</legend><div>{MOODS.map((m) => <label key={m.id} title={m.name}><input type="radio" name={name} checked={value === m.id} onChange={() => onPick(m.id)} /><span className="play-seen"><img src={FACES[m.id]} alt="" draggable={false} loading="lazy" /></span>{m.name}</label>)}</div></fieldset>;
+  return <fieldset className="play-views play-ways play-moods"><legend>Mood</legend><div>{MOODS.map((m) => <label key={m.id} title={m.name}><input type="radio" name={name} checked={value === m.id} onChange={() => onPick(m.id)} /><span className="play-seen"><img src={FACES[m.id]} alt="" draggable={false} loading="lazy" /></span>{m.name}</label>)}</div></fieldset>;
 }
 
 export function MovesPanel({ game: g, texts, data, kind, onChange, onSee }: { game: Game; texts: Texts; data: Readonly<Record<string, string>>; kind: string; onChange: (patch: Patch) => void; /** Shows one of its moves for a moment. */ onSee: (move: string) => void }) {
@@ -37,13 +37,13 @@ export function MovesPanel({ game: g, texts, data, kind, onChange, onSee }: { ga
     if (!move || !all.includes(what)) return null;
     return <ValueRow key={what} label={what === 'walk' ? 'A walk takes' : 'A run takes'} value={live?.move === move ? live.v : Math.round((moves[move] ?? 0) * 10) / 10 || (what === 'walk' ? 1.1 : 2.4)} min={0.1} max={30} step={0.1} unit="m/s" onChange={(v, moving) => { if (moving) setLive({ move, v }); else { setLive(null); onChange(setPace(texts, kind, move, v)); } }} />;
   };
-  const you = kind === g.file.play, legs = hasLegs(k, data), loose = hangs(k, data), way = (legs && k.look.way) || null;
+  const you = kind === g.file.play, legs = hasLegs(k, data), face = hasFace(k, data), loose = hangs(k, data), way = (legs && k.look.way) || null;
   // Standing, walking and running are the way's own.
   const own = way ? all.filter((what) => !['stand', 'walk', 'run'].includes(what)) : all;
   return (
     <details className="play-group play-moves" open={!you}>
-      <summary>{you ? 'How you move' : legs ? 'How they move' : 'How it moves'}</summary>
-      {hasFace(k, data) && <Moods value={k.look.mood ?? CALM} onPick={(to) => onChange(setMood(texts, kind, to))} />}
+      <summary>{you ? 'How you move' : legs || face ? 'How they move' : 'How it moves'}{face && ' and feel'}</summary>
+      {face && <Moods value={k.look.mood ?? CALM} onPick={(to) => onChange(setMood(texts, kind, to))} />}
       {legs && <Ways value={way} onPick={(to) => { onChange(setWay(texts, kind, to)); if (to) onSee('way:walk'); }} />}
       {way && <div className="play-ways-see"><Button onClick={() => onSee('way:walk')}>See them walk</Button><Button onClick={() => onSee('way:run')}>See them run</Button></div>}
       <dl>{own.map((what) => {

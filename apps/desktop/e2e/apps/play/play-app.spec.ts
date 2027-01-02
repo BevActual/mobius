@@ -481,13 +481,22 @@ test('a game that looks real has its people made when it is first opened', async
   // Hair that hangs can be set, by hand.
   await mode('Build').click();
   await barTools(shell()).getByRole('button', { name: 'You', exact: true }).click();
-  await shell().getByText('How you move', { exact: true }).click();
+  await shell().getByText('How you move and feel', { exact: true }).click();
   const loose = shell().getByRole('slider', { name: 'How loose the hair is' });
   await loose.focus();
   await loose.press('End');
   await expect.poll(() => (kind('you')?.look as { sways?: number }).sways).toBe(1);
   await loose.scrollIntoViewIfNeeded();
   await shot('play-26-how-loose.png');
+  // So can how they feel, and calm is as it was.
+  const moods = shell().getByRole('group', { name: 'Mood' });
+  await expect(moods.getByRole('radio', { name: 'Calm' })).toBeChecked();
+  await moods.getByRole('radio', { name: 'Laughing' }).check({ force: true });
+  await expect.poll(() => (kind('you')?.look as { mood?: string }).mood).toBe('laughing');
+  await moods.scrollIntoViewIfNeeded();
+  await shot('play-27-mood.png');
+  await moods.getByRole('radio', { name: 'Calm' }).check({ force: true });
+  await expect.poll(() => (kind('you')?.look as { mood?: string }).mood).toBeUndefined();
 });
 
 test('a surface is made for a part, changed wherever it is, and made from a recipe Mobius wrote', async () => {
