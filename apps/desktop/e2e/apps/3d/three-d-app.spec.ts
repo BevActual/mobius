@@ -1339,6 +1339,45 @@ test('a person: any age and build, dressed, moving with every finger, and only a
   await expect.poll(() => people().map((c) => c.name)).toEqual(['Person']);
 });
 
+test('a person made by hand: any part of the body, one arm alone, a face to start from, and a mix of two', async () => {
+  await start();
+  await tool('Add').click();
+  await shell().getByRole('menuitem', { name: /^Person/ }).click();
+  type Who = { age: number; build?: Record<string, number>; face?: Record<string, number>; real?: { faces: { face: number; share: number }[]; skin: number }; wear: { what: string }[] };
+  const who = () => (people()[0] as unknown as { person?: Who } | undefined)?.person;
+  await expect.poll(() => who()?.real?.faces.length).toBe(1);
+  await inspector().getByText('Waist and hips').click();
+  await inspector().getByRole('slider', { name: 'Hips' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => who()?.build).toEqual({ hips: 1 });
+  // One open at a time; an arm can be made unlike the other.
+  await inspector().getByText('Arms', { exact: true }).click();
+  await expect(inspector().getByRole('slider', { name: 'Hips' })).toHaveCount(0);
+  await inspector().getByRole('switch', { name: 'Both sides together' }).click();
+  await inspector().getByRole('slider', { name: 'Lower muscle, left' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => who()?.build).toEqual({ hips: 1, 'foreArmMuscle:l': 1 });
+  await shot('43b-person-build.png');
+  await inspector().getByRole('button', { name: 'Put back as it was' }).click();
+  await expect.poll(() => who()?.build).toEqual({ hips: 1 });
+
+  await inspector().getByRole('radio', { name: 'Face' }).or(inspector().getByRole('button', { name: 'Face', exact: true })).or(inspector().getByRole('tab', { name: 'Face' })).first().click();
+  const faces = inspector().getByRole('group', { name: 'Start from a face' });
+  await faces.getByRole('button', { name: /^Long red hair/ }).click();
+  await expect.poll(() => who()?.age).toBe(29);
+  expect(who()?.build).toEqual({ hips: 1 });
+  await shot('43d-person-faces.png');
+  await inspector().getByLabel('Mix with', { exact: true }).click();
+  await shell().getByRole('option', { name: /^Short gray hair/ }).click();
+  await expect.poll(() => who()?.real?.faces.map((f) => f.share)).toEqual([0.5, 0.5]);
+  await inspector().getByText('Nose', { exact: true }).click();
+  await inspector().getByRole('slider', { name: 'Tip height' }).focus();
+  await shell().keyboard.press('End');
+  await expect.poll(() => who()?.face).toEqual({ noseTip: 1 });
+  await shell().waitForTimeout(1500);
+  await shot('43c-person-face.png');
+});
+
 test('a character: added ready-made, given moves on the timeline, posed by dragging its hand, and moved and copied with its bones', async () => {
   await start();
   await tool('Add').click();

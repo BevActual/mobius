@@ -3,10 +3,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { posedScene } from './scene-anim';
 import { parseScene, writeScene, type SceneObject, type Vec3 } from './scene-format';
 import { readMoves, setMoves } from './scene-moves';
-import { MOODS, NEW_PERSON, WORN, bodyFor, dressed, newPerson, readPerson, setPart, sharesOf, withPerson, type Person } from './scene-people';
+import { MOODS, NEW_PERSON, PARTS, STARTERS, WORN, bodyFor, dressed, newPerson, readPerson, setPart, sharesOf, startFrom, withPerson, type Person } from './scene-people';
 
 const file = (name: string) => { const b = readFileSync(new URL(`../../assets/people/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
-beforeAll(() => { for (const name of ['body', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
+beforeAll(() => { for (const name of ['body', 'face', 'shapes', ...Object.keys(WORN)]) setPart(name, file(name)); setMoves(readMoves(file('moves'))); });
 
 const scene = (person: unknown, more: Record<string, unknown> = {}) => JSON.stringify({ version: 1, objects: [], animation: { fps: 24, start: 1, end: 96 }, characters: [{ name: 'Ada', person, at: [1, 2, 0], ...more }] });
 const reach = (o: SceneObject, k: 0 | 1 | 2): [number, number] => { let lo = Infinity, hi = -Infinity; const P = o.mesh!.positions; for (let i = k; i < P.length; i += 3) { lo = Math.min(lo, P[i]!); hi = Math.max(hi, P[i]!); } return [lo, hi]; };
@@ -72,5 +72,37 @@ describe('people', () => {
   it('have a shape for every look on their face', () => {
     const known = new Set(Object.keys((JSON.parse(new TextDecoder().decode(new Uint8Array(file('body'), 4, new DataView(file('body')).getUint32(0, true)))) as { shapes: object }).shapes));
     for (const mood of Object.keys(MOODS) as (keyof typeof MOODS)[]) for (const name of sharesOf({ ...NEW_PERSON, mood }).keys()) expect(known.has(name), name).toBe(true);
+  });
+  it('have every part shaped by hand, on both sides or one', () => {
+    const plain = bodyFor(NEW_PERSON)!.parts.get('body')!.mesh.positions, had = (of: 'build' | 'face', now: Record<string, number>) => { const P = bodyFor({ ...NEW_PERSON, [of]: now })!.parts.get('body')!.mesh.positions; let l = 0, r = 0; for (let i = 0; i < P.length; i += 3) { const d = Math.hypot(P[i]! - plain[i]!, P[i + 1]! - plain[i + 1]!); if (P[i]! > 0.02) l = Math.max(l, d); if (P[i]! < -0.02) r = Math.max(r, d); } return [l, r] as const; };
+    for (const g of Object.values(PARTS)) for (const [k, s] of Object.entries(g.has)) for (const v of s.up ? [1] : [-1, 1]) { const shares = sharesOf({ ...NEW_PERSON, [g.on]: { [k]: v } }), name = `${k}${v < 0 ? '-' : '+'}${s.sides ? 'l' : ''}`; expect(shares.get(name), name).toBe(1); }
+    const both = had('build', { calfThick: 1 }), left = had('build', { 'calfThick:l': 1 });
+    expect(both[0]).toBeGreaterThan(0.005); expect(both[0]).toBeCloseTo(both[1], 2);
+    expect(left[0]).toBeGreaterThan(0.005); expect(left[1]).toBeLessThan(left[0] / 10);
+    expect(readPerson({ build: { waist: 3, nose: 1, earsOut: 1, 'waist:l': 1, 'handsBig:r': -0.5 }, face: { 'earsOut:l': 0 } })).toMatchObject({ build: { waist: 1, 'handsBig:r': -0.5 }, face: { 'earsOut:l': 0 } });
+    expect(Object.keys(readPerson({ build: { waist: 3, nose: 1, earsOut: 1, 'waist:l': 1 } })!.build!)).toEqual(['waist']);
+  });
+  it('can have a lifelike head, which goes with the body and joins it at the neck', () => {
+    for (const s of STARTERS) for (const weight of [0.2, 0.9]) {
+      const p = { ...startFrom(NEW_PERSON, s.person), weight, wear: [] }, body = bodyFor(p)!, face = body.parts.get('face')!, P = face.mesh.positions, skin = body.parts.get('body')!.mesh.positions;
+      expect([...body.parts.keys()], s.name).toEqual(expect.arrayContaining(['body', 'face', 'eyes', 'mouth', 'brows', 'lashes']));
+      for (const [name, part] of body.parts) expect(part.mesh.positions.every(Number.isFinite), name).toBe(true);
+      const [low, high] = reach({ mesh: face.mesh } as SceneObject, 2);
+      expect(high, s.name).toBeGreaterThan(p.height - 0.05); expect(high).toBeLessThan(p.height + 0.05);
+      // The lowest of the face lies on the body's own skin.
+const I = body.parts.get('body')!.mesh.indices, spots: Vec3[] = [];
+      for (let t = 0; t < I.length; t += 3) { if (Math.abs(skin[I[t]! * 3 + 2]! - low) > 0.08) continue; for (let u = 0; u <= 5; u++) for (let v = 0; u + v <= 5; v++) spots.push([0, 1, 2].map((k) => (skin[I[t]! * 3 + k]! * (5 - u - v) + skin[I[t + 1]! * 3 + k]! * u + skin[I[t + 2]! * 3 + k]! * v) / 5) as Vec3); }
+      for (let i = 0; i < P.length; i += 3) if (P[i + 2]! < low + 0.01) expect(Math.min(...spots.map((q) => Math.hypot(P[i]! - q[0], P[i + 1]! - q[1], P[i + 2]! - q[2]))), s.name).toBeLessThan(0.008);
+    }
+  });
+  it('keep a lifelike face as a few numbers, a mix of faces among them', () => {
+    const doc = parseScene(scene({ sex: 0, real: { faces: [14, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 }, wear: ['tee'] })), text = writeScene(doc);
+    expect(JSON.parse(text)).toMatchObject({ characters: [{ person: { real: { faces: [{ face: 14, share: 1 }, { face: 6, share: 0.25 }], skin: 0.2, freckles: 0.5 } } }] });
+    expect(JSON.parse(text).characters[0].looks).toBeUndefined();
+    expect(text.length).toBeLessThan(1200);
+    expect(writeScene(parseScene(text))).toBe(text);
+    const at = (faces: { face: number; share: number }[]) => bodyFor({ ...NEW_PERSON, real: { faces, skin: 0.2 } })!.parts.get('face')!.mesh.positions, a = at([{ face: 14, share: 1 }]), b = at([{ face: 6, share: 1 }]), half = at([{ face: 14, share: 1 }, { face: 6, share: 1 }]);
+    for (let i = 0; i < a.length; i += 997) expect(half[i]!).toBeCloseTo((a[i]! + b[i]!) / 2, 2);
+    expect(Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))).toBeGreaterThan(0.005);
   });
 });

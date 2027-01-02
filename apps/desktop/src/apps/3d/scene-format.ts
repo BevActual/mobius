@@ -352,9 +352,11 @@ function peopleOf(v: unknown, objects: readonly SceneObject[], seen: Set<string>
     if (!who) return [];
     names.add(name);
     const stands: Stands = { at: vec(c!.at, [0, 0, 0]), turn: vec(c!.turn, [0, 0, 0]), scale: vec(c!.scale, [1, 1, 1]), ...(c!.hidden === true ? { hidden: true } : {}) }, looks = (c!.looks ?? {}) as Record<string, unknown>;
-    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), texture: o.material!.texture!, ...(o.material!.cut ? { cut: true as const } : {}) } } : o));
+    return partsOf(who, name, stands, seen).map((o) => (looks[o.person!.part] ? { ...o, material: { ...readMaterial(looks[o.person!.part]), ...madeWith(o.material!) } } : o));
   });
 }
+/** What of a person's part no one changes: its pictures, and what it is. */
+const madeWith = ({ texture, bumps, shine, cut, strands }: Material): Partial<Material> => ({ ...(texture ? { texture } : {}), ...(bumps ? { bumps } : {}), ...(shine ? { shine } : {}), ...(cut ? { cut } : {}), ...(strands ? { strands } : {}) });
 /** The person among a character's things, as the file has it, with where it stands; nothing for a character that is not one. */
 export function personIn(name: string, objects: readonly SceneObject[]): Record<string, unknown> | null {
   const things = objects.filter((o) => o.group === name && o.person);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxUvs, geometryOf, newObject, parseScene, starterScene, withUvs, writeScene } from './scene-format';
+import { boxUvs, geometryOf, newObject, parseScene, starterScene, withUvs, writeScene, type SceneDoc } from './scene-format';
 import { shapeOf } from './scene-modifiers';
 import { GLTF_PICTURE, fromGltf, readGltfFile, toGlb } from './scene-gltf';
 

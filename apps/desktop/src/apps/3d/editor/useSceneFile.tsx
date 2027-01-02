@@ -24,7 +24,7 @@ export function useSceneFile(had: WithSceneState) {
     if (!had && path && (ours || window.mobius.scene?.asset)) {
       pictures.current.set(ref, 'loading');
       // A model not kept yet has its picture with it.
-      void (ours ? Promise.resolve({ dataUrl: ours }) : window.mobius.scene!.asset!(path, ref)).then((got) => {
+      void (ours ? Promise.resolve(ours).then((dataUrl) => ({ dataUrl })) : window.mobius.scene!.asset!(path, ref)).then((got) => {
         if (isNotesFailure(got)) { pictures.current.set(ref, 'failed'); return; }
         const img = new Image();
         img.onload = () => { pictures.current.set(ref, img); setPicturesIn((n) => n + 1); };

@@ -60,6 +60,8 @@ export function useSceneState(had: OpenSceneGiven) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
   const [look, setLook] = useState<Look>('lit');
+  /** Someone's face is being made: it is seen in a light of its own, without the line round it, whatever the scene's lights are. */
+  const [facing, setFacing] = useState(false);
   /** Whether the Rendered look has a picture of what is asked for; until then the Lit look stands in for it. */
   const [rendered, setRendered] = useState(false);
   /** A picture in the Rendered look being made (F12): how far it is, and how to stop it. */
@@ -132,7 +134,7 @@ export function useSceneState(had: OpenSceneGiven) {
     setTrialAt, showTab, chosen, setChosen, cam, setCam, look, setLook, rendered, setRendered, taking, setTaking,
     through, setThrough, gesture, setGesture, modal, setModal, adding, setAdding, asking, setAsking, note, setNote,
     glFailed, setGlFailed, editing, setEditing, editMode, setEditMode, soft, setSoft, softReach, cutting, setCutting,
-    linePoint, setLinePoint, drawing, setDrawing, picked, setPicked, sculpting, setSculpting, brush, setBrush,
+    facing, setFacing, linePoint, setLinePoint, drawing, setDrawing, picked, setPicked, sculpting, setSculpting, brush, setBrush,
     brushSize, setBrushSize, strength, setStrength, bothSides, setBothSides, addsDetail, setAddsDetail, stroke,
     setStroke, trying, setTrying, bones, setBones, clip, setClip, planting, setPlanting, rule, setRule, brushing,
     setBrushing, thing, setThing, pathing, setPathing, worldNow, plantSize, setPlantSize, worldBrush, setWorldBrush,

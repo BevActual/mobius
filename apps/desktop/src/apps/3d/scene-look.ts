@@ -22,7 +22,7 @@ async function texturesOf(path: string, doc: SceneDoc): Promise<Map<string, HTML
   const out = new Map<string, HTMLImageElement>();
   for (const ref of new Set(doc.objects.flatMap((o) => (solid(o) ? picturesOf(o.material) : [])))) {
     // One not kept with the scene yet has its picture with it.
-    const ours = ref.startsWith('data:') ? ref : ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
+    const ours = ref.startsWith('data:') ? ref : await ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
     if (!got || isNotesFailure(got)) continue;
     const img = await new Promise<HTMLImageElement | null>((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = got.dataUrl; });
     if (img) out.set(ref, img);

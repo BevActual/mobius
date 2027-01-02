@@ -239,7 +239,19 @@ input.scene-name:hover { background: var(--soft); }
 .scene-plant polygon[data-way="-1"] { stroke-dasharray: 6 5; }
 .scene-plant circle { fill: #fff; pointer-events: none; }
 .scene-plant text { fill: #fff; font-size: var(--fs-sm); paint-order: stroke; stroke: rgb(0 0 0 / 0.6); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
-.scene-inspector [aria-label="Features"] .ui-slider { grid-template-columns: 92px minmax(0, 1fr) 44px; }
+/* One of the parts of a person, opened: each name has room, with its side. */
+.scene-part .ui-slider { grid-template-columns: 100px minmax(0, 1fr) 44px; }
+.scene-part[data-apart] .ui-slider { grid-template-columns: 124px minmax(0, 1fr) 44px; }
+.scene-part > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; cursor: default; list-style: none; }
+.scene-part > summary::-webkit-details-marker { display: none; }
+.scene-part > summary:hover { color: var(--accent); }
+.scene-part-touched { color: var(--muted); font-size: var(--fs-sm); }
+.scene-part[open] > summary { font-weight: var(--fw-semibold); }
+.scene-part[open] { display: grid; gap: 8px; padding-bottom: 8px; }
+.scene-faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.scene-faces button { padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--soft); aspect-ratio: 8 / 9; cursor: pointer; }
+.scene-faces img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scene-faces button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .scene-inspector .scene-grow .ui-slider, .scene-inspector .scene-light .ui-slider { grid-template-columns: 74px minmax(0, 1fr) minmax(44px, max-content); }
 .scene-light .ui-segment { min-width: 0; padding-inline: 4px; }
 .scene-grow .ui-button { flex: 1; }
