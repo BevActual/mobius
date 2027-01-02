@@ -14,7 +14,7 @@ describe('web clippings', () => {
 describe('a selection for another app', () => {
   const item = { kind: 'page' as const, title: 'Selected on Tabs [beta]', source: 'https://a.example/Tab_(key)', text: 'Two *stars*\n\n- One\n' };
   it('is quoted with a link back, and is its lines where an app takes those', () => {
-    expect(clipParcel(item)).toEqual({ from: { title: 'Tabs [beta]' }, words: '> Two \\*stars\\*\n>\n> - One\n\nFrom [Tabs \\[beta\\]](https://a.example/Tab_%28key%29)', lines: ['Two *stars*', 'One'] });
+    expect(clipParcel(item)).toEqual({ from: { title: 'Tabs [beta]', fresh: 'Notes on Tabs [beta]' }, words: '> Two \\*stars\\*\n>\n> - One\n\nFrom [Tabs \\[beta\\]](https://a.example/Tab_%28key%29)', lines: ['Two *stars*', 'One'] });
   });
   it('fits documents and notes as words, and decks and boards as lines', () => {
     expect(Object.fromEntries(waysFor([clipParcel(item)]).map((t) => [t.app, t.form]))).toMatchObject({ docs: 'words', notes: 'words', slides: 'lines', board: 'lines' });

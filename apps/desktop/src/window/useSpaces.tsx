@@ -4,17 +4,16 @@ import { botOfConversation, MAIN_BOT_ID, type CalendarEvent } from '@mobius/shar
 import { EVENT_GONE, EVENT_MADE, eventTarget } from '../common/work/projects-view';
 import { appName, recentMoved, type AppId } from '../apps';
 import { followed as spaceFollowed, moved as spaceMoved } from './spaces/space-follow';
-import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
-import { type WorkProject, followed as workFollowed, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
+import { isOwnTab, keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
+import { type WorkProject, type SeenTab, seenOf, knownOf, followed as workFollowed, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
 import { useWays } from './spaces/useWays';
 import { SPACE_KEY, WORK_WINDOW } from './parts';
-import { thingOf as deskThing } from './desk/desk-view';
 import type { WithHandedWork } from './useHandedWork';
 
 export function useSpaces(w: WithHandedWork) {
   const {
     browser, projects, spaceChosen, work, setWork, setSpaceChosen, chooseWork, docs, notes, slides, designs, boards,
-    filed, songs, research, reading, app, settingsOpen, conversation, botIds, busyIn, waits, changed, needsYou,
+    filed, songs, research, reading, app, settingsOpen, conversation, botIds, busyIn, waits, changed, needsYou, pagesAreBack,
   } = w;
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -24,12 +23,12 @@ export function useSpaces(w: WithHandedWork) {
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
   // A tab opened while a space shows at the left is the space's. What was open before the space was chosen stays where it was.
   // So is a new thing in a tab that only held what the app had opened by itself, or nothing.
-  const knownWork = useRef<Map<string, { key: string; loose: boolean }> | null>(null);
+  // So is a page that came behind the one on screen (a link opened beside it), once it is shown.
+  const knownWork = useRef<Map<string, SeenTab> | null>(null);
   useEffect(() => {
-    const were = knownWork.current;
-    knownWork.current = new Map(work.tabs.map((t) => [t.id, { key: deskThing(t).key, loose: !t.ref || !!t.passing }]));
+    const were = knownWork.current, now = knownWork.current = seenOf(work, were, (page) => pagesAreBack() || isOwnTab(page));
     if (!were || !space) return;
-    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
+    const known = knownOf(work, were, now);
     const next = workJoined(work, known, space, workProjects);
     if (next !== work) setWork(next);
   }, [work, space, workProjects]);

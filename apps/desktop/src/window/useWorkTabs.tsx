@@ -250,8 +250,10 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     close: () => { if (!work.active) return false; closeWork(work.active); return true; },
     reopen: () => app !== 'browser' && reopenWork(),
   };
+  /** The pages of the last run have had their time to come back: one that opens now is a new one. */
+  const pagesAreBack = () => pagesBefore.current === null;
   return {
-    filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
+    pagesAreBack, filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
     workKeys, windowForward, openHere, openThing: workRef ? { path: placeOf(workRef) ?? '', label: workLabel } : null,
   };
 }

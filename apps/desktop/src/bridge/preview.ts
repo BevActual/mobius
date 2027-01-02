@@ -120,6 +120,7 @@ function hereStatus(which: DeviceMaker) {
 }
 const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'core.getStatus': () => 'ready',
+  'helpers.state': () => null,
   'extensions.connectors': () => previewConnectors(),
   'extensions.addConnector': (draft: { name: string }) => {
     if (['linear', ...previewRunning].includes(draft.name)) return { ok: false, error: `There is already a connector called ${draft.name}.` };

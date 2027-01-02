@@ -12,7 +12,7 @@ import type { MenuEntry } from '../../ui';
  */
 export interface Parcel {
   /** What it is of: its name, and its path in the workspace when it is a file there. */
-  from: { title: string; path?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number; /** The figure of a notebook or the chart of a workbook it is, as its document keeps it (notebook-figure.ts). */ figure?: string };
+  from: { title: string; path?: string; /** What a new document of it is called, where that is not `title`: a web page's passage is not the page. */ fresh?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number; /** The figure of a notebook or the chart of a workbook it is, as its document keeps it (notebook-figure.ts). */ figure?: string };
   /** Made only once it is wanted. An Error says why it can't be, in words to show. */
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
@@ -93,12 +93,12 @@ export function fits(path: string, into: string): string | null {
 
 const ASK_EVENT = 'mobius:use-in';
 /** What to use, and the thing to use it in when that is known (its path in the workspace, such as `docs/Work/Plan.md`). */
-export interface Asked { parcels: readonly Parcel[]; into?: string }
+export interface Asked { parcels: readonly Parcel[]; into?: string; /** Words go into a document or a note without opening it, so that the next ones can be picked where these were. */ stay?: boolean }
 /**
  * Asks where to use them. Several go into one thing, in this order. With `into`, a thing the person has open, they go
  * straight in there; it is asked all the same when that thing does not take them.
  */
-export const useIn = (parcels: readonly Parcel[], { into }: { into?: string } = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}) } })); };
+export const useIn = (parcels: readonly Parcel[], { into, stay }: Omit<Asked, 'parcels'> = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}), ...(stay ? { stay } : {}) } })); };
 /** Whether the thing at `into` takes these, so a button can say its name before it is pressed. */
 export const goesInto = (parcels: readonly Parcel[], into: string): boolean => { const t = thingOf(into); return !!t && t.ends.some((end) => into.toLowerCase().endsWith(end)) && waysFor(parcels).some((k) => k.app === t.app); };
 export function onUseIn(run: (asked: Asked) => void): () => void {

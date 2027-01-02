@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barShare, launch, resizeWindow, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../harness';
+import { barShare, goTo, launch, resizeWindow, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../harness';
 import { startMailServers } from '../mail-fixture';
 import { says, startModel, type ModelFixture } from '../model-fixture';
 
@@ -425,4 +425,36 @@ test('words from an email become an event that waits for the person to add it, a
   } finally {
     await servers.close();
   }
+});
+
+test('words of a web page go into a new document and then into the same one while the page stays, also with it open and typed in', async () => {
+  await start();
+  const pass = (words: string) => shell().evaluate((said) => { window.dispatchEvent(new CustomEvent('mobius:use-in', { detail: { stay: true, parcels: [{ from: { title: 'Usability', fresh: 'Notes on Usability' }, words: `> ${said}\n\nFrom [Usability](https://web.example/usability)`, lines: [said] }] } })); }, words);
+  await openFound('Report', 'Docs');
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(page).toContainText('It works.');
+  await goTo(shell(), 'Browser');
+  const said = shell().getByRole('status').filter({ hasText: 'Added to' });
+  await pass('First words');
+  await where().getByRole('button', { name: 'A new document' }).click();
+  await expect(said).toHaveText('Added to Notes on Usability');
+  await pass('Second words');
+  await where().getByRole('button', { name: /^Notes on Usability/ }).click();
+  await expect(where()).toHaveCount(0);
+  await pass('Third words');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  await expect(said).toHaveText('Added to Report');
+  // The Browser is still on screen, and the document that was open has the words when it is gone back to.
+  await shot('stayed');
+  await expect(page).toHaveCount(0);
+  await expect.poll(() => read('docs/Work/Report.md')).toBe('It works.\n\n> Third words\n\nFrom [Usability](https://web.example/usability)\n');
+  const made = fs.readdirSync(at('docs/Work')).find((f) => f.startsWith('Notes on'))!;
+  expect(read(`docs/Work/${made}`)).toMatch(/^# Notes on Usability\n\n> First words\n\nFrom \[Usability\]\(\S+\)\n\n> Second words\n\nFrom \[Usability\]\(\S+\)\n$/);
+  await shell().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.locator('blockquote')).toHaveText('Third words');
+  // Typed after the link, words are not part of it.
+  await page.press('Control+End');
+  await page.pressSequentially(' and mine');
+  await expect(page.getByRole('link')).toHaveText('Usability');
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/\[Usability\]\(https:\/\/web\.example\/usability\) and mine\n$/);
 });
