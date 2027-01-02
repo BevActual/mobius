@@ -139,7 +139,7 @@ vec3 shares(Stuff m, float nv) {
 ${STRAND_GLSL}/** How much of the light from l goes to v (the angle counted in), and how likely l would be picked. */
 vec3 passed(Stuff m, vec3 n, vec3 v, vec3 l, vec3 share, out float pdf) {
   float nv = max(dot(n, v), 1e-4), nl = dot(n, l);
-  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return strandOf(m.along, m.base, m.a, v, l); }
+  if (m.strand) { pdf = 0.5 * max(nl, 0.0) / PI + 0.125 / PI; return min(strandOf(m.along, m.base, m.a, v, l), m.base * 2.0 + 0.07); }
   pdf = 0.0;
   if (nl <= 0.0) return vec3(0.0);
   vec3 h = normalize(v + l); float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);

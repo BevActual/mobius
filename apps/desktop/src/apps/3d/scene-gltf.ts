@@ -11,7 +11,7 @@
  */
 import type { Baked } from './scene-bake';
 import { BROW_ROWS, LOCKS, lighterHair } from './scene-hair';
-import { BONE_NAMES, BONE_ON, headBone, characterAt, jointsNamed, skeleton, rigOf, type Character } from './scene-character';
+import { BONE_NAMES, BONE_ON, PERSON_BONES, PERSON_ON, fineBones, headIn, characterAt, jointsNamed, poseOf, skeleton, rigOf, type Character } from './scene-character';
 import { gameMoves, type ForGame } from './scene-game';
 import { eyesApart, faceShapes, hairRig, type FaceShape } from './scene-game-face';
 import { lighterShape } from './scene-lighter';
@@ -143,8 +143,9 @@ function writing(w: Writer, seconds: readonly number[]) {
     samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
     channels.push({ sampler: samplers.length - 1, target: { node, path } });
   };
-  const addBones = (first: number, all: readonly InGl[][]) => BONE_ON.forEach((on, b) => {
-    if (on < 0) add(first + b, 'translation', all.flatMap((k) => k[b]!.t), 'VEC3');
+  const addBones = (first: number, all: readonly InGl[][]) => bonesOn(all[0]!.length).forEach((on, b) => {
+    // A whole person's back bends along its length, so a few of its bones are also a little nearer to or further from the one below.
+    const t = all[0]![b]!.t; if (on < 0 || all.some((k) => Math.hypot(...k[b]!.t.map((v, i) => v - t[i]!)) > 2e-4)) add(first + b, 'translation', all.flatMap((k) => k[b]!.t), 'VEC3');
     let last: Quat | null = null;
     add(first + b, 'rotation', all.flatMap((k) => { let q = k[b]!.r; if (last && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3] < 0) q = q.map((v) => -v) as Quat; last = q; return q; }), 'VEC4');
   });
@@ -184,13 +185,20 @@ function animationOf(w: Writer, doc: SceneDoc, animated: readonly { o: SceneObje
 /** A character's bones at a frame, each as it stands from the one it hangs from; null for one that stands as it was built. */
 function bonesInGl(doc: SceneDoc, c: Character, frame: number | null): InGl[] {
   const still = frame === null || !(c.moves.length || c.poses.length || c.watch);
-  const bones = characterAt(doc, c, frame ?? 0, doc.animation ?? DEFAULT_ANIMATION).bones.map((b) => (still ? { p: b.from, turn: [1, 0, 0, 0, 1, 0, 0, 0, 1] } : { p: b.p, turn: b.turn as M3 }));
+  const bones = placedBones(doc, c, frame ?? 0).map((b) => (still ? { p: b.from, turn: [1, 0, 0, 0, 1, 0, 0, 0, 1] } : { p: b.p, turn: b.turn as M3 }));
   return hungInGl(bones);
 }
+/** Its bones at a frame: a whole person's with its fingers and toes, every other character's as they are. */
+function placedBones(doc: SceneDoc, c: Character, frame: number) {
+  const anim = doc.animation ?? DEFAULT_ANIMATION, { bones } = characterAt(doc, c, frame, anim), fine = fineBones(c, doc.objects);
+  return fine ? fine(poseOf(c, frame, anim.fps), bones) : bones;
+}
+const bonesOn = (many: number): readonly number[] => (many === PERSON_ON.length ? PERSON_ON : BONE_ON);
 type InGl = { t: Vec3; r: Quat };
 function hungInGl(bones: readonly { p: Vec3; turn: readonly number[] }[]): InGl[] {
+  const hangs = bonesOn(bones.length);
   return bones.map((b, i) => {
-    const on = bones[BONE_ON[i]!], back: M3 | null = on ? [0, 3, 6, 1, 4, 7, 2, 5, 8].map((k) => on.turn[k]!) : null;
+    const on = bones[hangs[i]!], back: M3 | null = on ? [0, 3, 6, 1, 4, 7, 2, 5, 8].map((k) => on.turn[k]!) : null;
     const d: Vec3 = on ? [b.p[0] - on.p[0], b.p[1] - on.p[1], b.p[2] - on.p[2]] : b.p, turn = back ? mul(back, b.turn as M3) : b.turn as M3;
     const t: Vec3 = back ? [0, 1, 2].map((r) => back[r * 3]! * d[0] + back[r * 3 + 1]! * d[1] + back[r * 3 + 2]! * d[2]) as Vec3 : d;
     return { t: toGl(t), r: m3ToQuat(mul(mul(C, turn), CT)) };
@@ -222,20 +230,20 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   /** Each group as a node of its own round its objects' nodes, as every 3D app has it. */
   const groups = new Map<string, number[]>(), top: number[] = [];
   // Each character's bones first, as nodes hanging from one another, and the skin its bent shapes share.
-  const people: { c: Character; first: number; skin: number; from: Vec3[] }[] = [], skins: unknown[] = [];
+  const people: { c: Character; first: number; skin: number; from: Vec3[]; /** A whole person's bones, with its fingers and toes. */ fine: ReturnType<typeof fineBones> }[] = [], skins: unknown[] = [];
   for (const c of doc.characters ?? []) {
-    const first = nodes.length, still = bonesInGl(doc, c, null), from = characterAt(doc, c, 0, doc.animation ?? DEFAULT_ANIMATION).bones.map((b) => b.from);
-    still.forEach((b, i) => nodes.push({ name: BONE_NAMES[i], translation: b.t, rotation: b.r, ...(BONE_ON.includes(i) ? { children: BONE_ON.flatMap((on, k) => (on === i ? [first + k] : [])) } : {}) }));
+    const first = nodes.length, still = bonesInGl(doc, c, null), from = placedBones(doc, c, 0).map((b) => b.from), fine = fineBones(c, doc.objects), names = fine ? PERSON_BONES : BONE_NAMES, hangs = bonesOn(from.length);
+    still.forEach((b, i) => nodes.push({ name: names[i], translation: b.t, rotation: b.r, ...(hangs.includes(i) ? { children: hangs.flatMap((on, k) => (on === i ? [first + k] : [])) } : {}) }));
     const undo = addData(w, new Float32Array(from.flatMap((p) => { const [x, y, z] = toGl(p); return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]; })), 'VEC4', null);
     Object.assign(w.accessors[undo] as object, { count: from.length, type: 'MAT4' });
     skins.push({ name: c.name, joints: from.map((_, i) => first + i), inverseBindMatrices: undo });
-    people.push({ c, first, skin: skins.length - 1, from });
-    groups.set(c.name, BONE_ON.flatMap((on, i) => (on < 0 ? [first + i] : [])));
+    people.push({ c, first, skin: skins.length - 1, from, fine });
+    groups.set(c.name, hangs.flatMap((on, i) => (on < 0 ? [first + i] : [])));
   }
   for (let o of doc.objects) {
     if (o.hidden) continue;
     const from = o;
-    const of = o.group ?? (o.hairOf && doc.objects.find((x) => x.id === o.hairOf)?.group), person = of ? people.find((p) => p.c.name === of) : undefined, rig = person ? (o.hairOf ? hairRig(o, doc.objects) : rigOf(person.c.joints, o)) : null;
+    const of = o.group ?? (o.hairOf && doc.objects.find((x) => x.id === o.hairOf)?.group), person = of ? people.find((p) => p.c.name === of) : undefined, rig = person ? (o.hairOf ? hairRig(o, doc.objects) : rigOf(person.c.joints, o, !!person.fine)) : null;
     if (person && rig && 'bone' in rig) {
       const f = person.from[rig.bone]!;
       o = { ...o, at: [o.at[0] - f[0], o.at[1] - f[1], o.at[2] - f[2]] };
@@ -307,7 +315,7 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
         };
         // Each eye turns by itself, about the middle of its ball, under the head.
         if (eyes && person) {
-          const head = nodes[person.first + headBone] as { children?: number[] }, f = person.from[headBone]!;
+          const at = headIn(!!person.fine), head = nodes[person.first + at] as { children?: number[] }, f = person.from[at]!;
           for (const e of eyes) { write(e.shape, {}); nodes.push({ name: e.name, translation: toGl([e.at[0] - f[0], e.at[1] - f[1], e.at[2] - f[2]]), mesh: meshes.length - 1 }); head.children = [...(head.children ?? []), nodes.length - 1]; }
           continue;
         }
@@ -337,9 +345,9 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   const moving = game ? [] : people.filter(({ c }) => c.moves.length || c.poses.length || c.watch);
   const animations = animated.length || moving.length ? [animationOf(w, doc, animated, moving)] : [];
   // For a game, each move is an animation of its own, by its name.
-  if (game) for (const { c, first } of people) for (const m of gameMoves(c, game)) {
+  if (game) for (const { c, first, fine } of people) for (const m of gameMoves(c, game)) {
     const { addBones, samplers, channels } = writing(w, m.seconds);
-    addBones(first, m.seconds.map((t) => { const { pose, at } = m.at(t); return hungInGl(skeleton(c, pose, { at, turn: 0 }).bones); }));
+    addBones(first, m.seconds.map((t) => { const { pose, at } = m.at(t); const { bones } = skeleton(c, pose, { at, turn: 0 }); return hungInGl(fine ? fine(pose, bones) : bones); }));
     animations.push({ name: people.length > 1 ? `${c.name}: ${m.name}` : m.name, samplers, channels, extras: { loop: m.loop, ...(m.pace ? { pace: m.pace } : {}) } });
   }
   const used = lights.length ? ['KHR_lights_punctual'] : [];

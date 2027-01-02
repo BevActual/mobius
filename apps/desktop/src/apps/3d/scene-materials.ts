@@ -33,3 +33,16 @@ export function stageOf(world: { colour: string; strength: number } | null): { c
   const lit = [1, 3, 5].map((i) => { const c = parseInt(world.colour.slice(i, i + 2), 16) / 255; const l = (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * world.strength; return (l / (1 + l)) ** (1 / 2.2); });
   return { colour: `rgb(${lit.map((v) => Math.round(v * 255)).join(' ')})`, light: 0.299 * lit[0]! + 0.587 * lit[1]! + 0.114 * lit[2]! > 0.6 };
 }
+
+/** A color as how light it is, and the same color lighter or darker: never quite black or white, so it finds its way back. */
+const partsOfColour = (hex: string): [number, number, number] => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number], hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+  return [d ? (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+};
+const MOST_LIGHT = 0.95;
+export const lightOf = (hex: string): number => Math.min(1, Math.max(0, (partsOfColour(hex)[2] - 1 + MOST_LIGHT) / (2 * MOST_LIGHT - 1)));
+export function withLight(hex: string, light: number): string {
+  const [h, s] = partsOfColour(hex), l = 1 - MOST_LIGHT + light * (2 * MOST_LIGHT - 1), a = s * Math.min(l, 1 - l);
+  return `#${[0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('')}`;
+}
+export const shadesOf = (hex: string): string => `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((v) => withLight(hex, v)).join(', ')})`;

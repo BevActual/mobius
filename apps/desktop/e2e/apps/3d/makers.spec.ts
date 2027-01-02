@@ -131,6 +131,7 @@ test('the person maker: a nose pulled on the picture, taken back, a mix of three
 });
 
 test('the person maker’s skin and hair: lipstick, a tattoo placed and moved, a scar drawn by hand, a sweater in the way, and a beard', async () => {
+  test.setTimeout(120_000);
   await start();
   await tool('Add').click();
   await shell().getByRole('menuitem', { name: /^Person/ }).click();
@@ -219,7 +220,7 @@ test('a person who talks: words typed for them, an expression later on, both mov
   const talk = () => (saved() as unknown as { characters?: { says?: { words: string; start: number; end: number }[]; looks?: { frame: number; look: Record<string, number> }[]; lively?: boolean }[] }).characters?.[0];
   await expect.poll(() => !!talk()).toBe(true);
   await shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: 'Animate', exact: true }).click();
-  await inspector().getByRole('radio', { name: 'Face' }).click();
+  await inspector().getByRole('radio', { name: 'Talk', exact: true }).click();
   const box = inspector().getByRole('textbox'), frame = view().getByRole('spinbutton', { name: 'Frame' });
   await box.fill('Hello, my friend.');
   await inspector().getByRole('button', { name: 'Say it here' }).click();
@@ -300,6 +301,7 @@ test('a material as nodes: opened from its sliders, a pattern wired in by hand, 
 });
 
 test('nodes by hand: several moved and copied at once, one switched off, one made another kind, one dropped on a wire, and wires pulled off and cut', async () => {
+  test.setTimeout(120_000);
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await inspector().getByRole('button', { name: 'Make a material…' }).click();

@@ -13,6 +13,8 @@ import type { Brush, Clay } from '../scene-sculpt';
 import { useModels } from '../scene-model';
 import type { Pose as BodyPose, Character } from '../scene-character';
 import type { CharacterTab } from '../SceneCharacter';
+import type { PersonTab } from '../ScenePerson';
+import { useObjectsAt } from '../SceneCard';
 import { peopleVersion } from '../scene-people';
 import type { Brushing } from '../SceneWorld';
 import type { World } from '../scene-worlds';
@@ -100,6 +102,8 @@ export function useSceneState(had: OpenSceneGiven) {
   const [clip, setClip] = useState<number | null>(null);
   /** Which side of a character the Inspector is open at. */
   const [side, setSide] = useState<CharacterTab>('moves');
+  /** Which part of a whole person its card shows, and where the list of objects is. */
+  const [personTab, setPersonTab] = useState<PersonTab>('body'), [objectsAt, setObjectsAt] = useObjectsAt();
   /** The brush for where something grows (Paint more) or does not (Rub out), and how wide it is: metres across the ground, from its middle. */
   const [planting, setPlanting] = useState<1 | -1 | null>(null);
   /** In a place made by rule: the rule that is open, the brush, the one tree that is chosen, and the path being drawn (null: one more). */
@@ -139,7 +143,7 @@ export function useSceneState(had: OpenSceneGiven) {
     glFailed, setGlFailed, editing, setEditing, editMode, setEditMode, soft, setSoft, softReach, cutting, setCutting,
     facing, setFacing, linePoint, setLinePoint, drawing, setDrawing, picked, setPicked, sculpting, setSculpting, brush, setBrush,
     brushSize, setBrushSize, strength, setStrength, bothSides, setBothSides, addsDetail, setAddsDetail, stroke,
-    setStroke, trying, setTrying, bones, setBones, clip, setClip, side, setSide, planting, setPlanting, rule, setRule, brushing,
+    setStroke, trying, setTrying, bones, setBones, clip, setClip, side, setSide, personTab, setPersonTab, objectsAt, setObjectsAt, planting, setPlanting, rule, setRule, brushing,
     setBrushing, thing, setThing, pathing, setPathing, worldNow, plantSize, setPlantSize, worldBrush, setWorldBrush,
     built, live, solids, drawn, doc, asBuilt, ring, canvas, picker, wrap, view, pointer, geometry,
   };

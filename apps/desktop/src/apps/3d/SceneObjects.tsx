@@ -18,7 +18,8 @@ function withHeads(rows: readonly SceneObject[]): (string | SceneObject)[] {
   return out;
 }
 
-export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGroup, onFrame, onHide, add }: {
+export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGroup, onFrame, onHide, add, card = false }: {
+  /** In the small card: no headings, and a search only once there is much to find. */ card?: boolean;
   doc: SceneDoc; chosen: readonly string[]; active: string | null; search: boolean; icon: (o: SceneObject) => ReactNode;
   onChoose: (id: string, more: boolean) => void; /** Everything in a group. */ onGroup: (name: string, more: boolean) => void; onFrame: (id: string) => void; onHide: (id: string) => void; /** What can be added, from the end of the list. */ add?: readonly MenuEntry[];
 }) {
@@ -43,8 +44,8 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
     </li>
   );
   return (
-    <nav className="scene-objects" aria-label="In this scene">
-      {search && <SidebarSearch label="Find an object" placeholder="Find an object" value={query} onChange={setQuery} />}
+    <nav className="scene-objects" data-card={card || undefined} aria-label="In this scene">
+      {search && (!card || doc.objects.length > 12) && <SidebarSearch label="Find an object" placeholder="Find an object" value={query} onChange={setQuery} />}
       {PLACES.map(({ title, has }) => {
         const rows = found.filter(has);
         return rows.length > 0 && (
@@ -62,7 +63,7 @@ export function SceneObjects({ doc, chosen, active, search, icon, onChoose, onGr
         );
       })}
       {!found.length && <p className="scene-empty muted">{asked ? 'Nothing here has that name.' : 'Nothing here yet. Add a shape, a light and a camera (Shift+A).'}</p>}
-      {add && <Menu label="Add something" entries={add} trigger={<button type="button" className="scene-row-name scene-add"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.500v11M4.500 10h11" /></svg><span>Add something</span></button>} />}
+      {add && !card && <Menu label="Add something" entries={add} trigger={<button type="button" className="scene-row-name scene-add"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.500v11M4.500 10h11" /></svg><span>Add something</span></button>} />}
     </nav>
   );
 }

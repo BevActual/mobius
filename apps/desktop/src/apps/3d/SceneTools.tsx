@@ -5,10 +5,9 @@ import type { Vec3 } from './scene-format';
 
 /**
  * 3D's tools over the view, with the Desk on (docs/design/apps-and-the-desk.md): what is held in the hand upright at the
- * left, the ways of working and the objects one press away beside it, and at the foot the view, the camera and the
- * picture. They are the bar's own tools (ThreeDBar.tsx) in another place.
+ * left, then its corners, a line and the clay, and at the foot the view, the camera and the picture. Every other tool
+ * is on the card of what is chosen, and all of them together in the Tools panel. They are the bar's own tools (ThreeDBar.tsx) in another place.
  */
-const LAYERS = barIcon('M3.500 7.300 10 4l6.500 3.300L10 10.600zM3.500 10.300 10 13.600l6.500-3.300M3.500 13.200 10 16.500l6.500-3.300');
 const DONE = barIcon('M4.500 10.500 8.300 14.300 15.500 6');
 
 function Tool({ tool: t }: { tool: BarTool }) {
@@ -22,23 +21,22 @@ function Tool({ tool: t }: { tool: BarTool }) {
 /** While corners are edited or a shape is sculpted, the tools for that stand here in place of the rest. */
 export function SceneCapsule(bar: SceneBar) {
   const panels = useOneBarShell().panels, { hands, groups } = sceneTools(bar), { part, onPart, mode, act } = bar;
-  const isOpen = (id: string) => !!panels?.panels.some((p) => p.id === id && p.shown), tools = isOpen('tools');
+  const tools = !!panels?.panels.some((p) => p.id === 'tools' && p.shown);
   // Look and Render are only their tools: with those put away the view is for building again. Animate has its timeline.
   useEffect(() => { if (panels && !tools && (part === 'look' || part === 'render')) onPart('build'); }, [tools]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openAt = (at: ScenePart) => { if (tools && (part === 'look') === (at === 'look')) { panels?.toggle('tools'); return; } if ((part === 'look') !== (at === 'look')) onPart(at); if (!tools) panels?.toggle('tools'); };
   const held = mode === 'sculpt' ? [] : hands;
   const rest: BarTool[] = mode ? [
     ...groups.build.flat().filter((t) => t.label !== 'Edit' && t.label !== 'Sculpt'),
     { label: 'Done', title: 'Back to objects (Tab)', icon: DONE, run: act[mode].run },
   ] : [
-    { label: 'Tools', title: 'Build, animate and render: every tool', icon: SCENE_ICONS.choose, pressed: tools && part !== 'look', run: () => openAt('build') },
-    { label: 'Look', title: 'Look: light and materials', icon: SCENE_ICONS.brush, pressed: tools && part === 'look', run: () => openAt('look') },
-    { label: 'Objects', title: 'Everything in the scene, by name', icon: LAYERS, pressed: isOpen('objects'), run: () => panels?.toggle('objects') },
+    ...groups.build[0]!.filter((t) => t.label === 'Edit'),
+    { label: 'Draw a line', title: 'Draw a line by hand or point by point: a pipe, a cable, a path', icon: SCENE_ICONS.line, pressed: bar.line.on, run: bar.line.run },
+    ...groups.build[0]!.filter((t) => t.label === 'Sculpt'),
   ];
   return (
     <div className="scene-capsule glass-over" role="toolbar" aria-label="Tools" data-mode={mode ?? undefined}>
       {held.map((t) => <Tool key={t.label} tool={t} />)}
-      {held.length > 0 && mode && <i aria-hidden="true" />}
+      {held.length > 0 && <i aria-hidden="true" />}
       {rest.map((t) => <Tool key={t.label} tool={t} />)}
     </div>
   );
@@ -72,7 +70,7 @@ export function SceneFoot({ views, camera, busy, onPicture }: { views: readonly 
       { label: 'View from', title: 'View from the front (1), the right (3) or the top (7), or frame what is chosen (F)', icon: barIcon('M10 3 16 6v7l-6 3-6-3V6zM4 6l6 3 6-3M10 9v7'), menu: views },
       { label: 'Camera', title: 'Look through the scene’s camera (0)', icon: SCENE_ICONS.camera, pressed: camera.on, run: camera.run },
     ]}>
-      <button type="button" className="scene-take" aria-label="Take the picture" title="Take the picture, through the scene’s camera (F12)" disabled={busy} onClick={onPicture}><span>Take the </span><span>picture</span></button>
+      <button type="button" className="scene-take" aria-label="Take the picture" title="Take the picture, through the scene’s camera (F12)" disabled={busy} onClick={onPicture}>Picture</button>
     </FootTools>
   );
 }

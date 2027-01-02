@@ -1,6 +1,6 @@
 // The inspector: numbers, material, modifiers, editing, sculpting and the world.
 import { useState, type ReactNode, type CSSProperties, useRef, useEffect } from 'react';
-import { AllSettings, Slider, Button, Switch, Segmented, Select, Menu } from '../../../ui';
+import { AllSettings, Slider, Button, Switch, Segmented, Select, Menu, barIcon, type MenuEntry } from '../../../ui';
 import { SCENE_MATERIALS, isMaterial, materialName, sizeOf, sized } from '../scene-materials';
 import { ballOf, startOf } from '../MaterialMaker';
 import { type Vec3, type SceneObject, DEFAULT_MATERIAL, KIND_NAMES, type LightKind, lightSize, type Letters, MAX_LETTERS, LETTER_STYLES, type LetterStyle, type ModifierType, newModifier, IN_METRES, type Modifier, MAX_MODIFIERS, MODIFIER_NAMES, MAX_SUBDIVIDE, type SolidOp, SOLID_NAMES, type SceneDoc, type SkyKind } from '../scene-format';
@@ -16,7 +16,10 @@ import { withSurface } from '../scene-surface';
 import { HairGroup } from '../SceneHair';
 import { hourWords } from '../scene-weather';
 import { type Light, HourSlider, LightAndWeather } from '../ScenePlaces';
-import { AXES, nameOfRef, round, Icon } from './parts';
+import { AXES, nameOfRef, round, Icon, KIND_ICON } from './parts';
+import { CardTabs, type CardTab } from '../SceneCard';
+import { SCENE_ICONS } from '../ThreeDBar';
+import { shadesOf, withLight, lightOf } from '../scene-materials';
 
 
 export function NumberField({ label, short, value, onChange, step = 0.1, min, max }: { label: string; short?: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
@@ -53,8 +56,18 @@ const ALL = 'mobius.scene.all';
 const allOpen = () => { try { return localStorage.getItem(ALL) === '1'; } catch { return false; } };
 export const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
+const BALL = barIcon('M7.200 8.200a3.600 3.600 0 0 1 2.300-1.700', <circle cx="10" cy="10" r="6.300" />), MOVES = barIcon('M3 13c2.500 0 3-6 5.500-6s3 6 5.500 6c1.300 0 2-1 3-2.500', <><circle cx="3" cy="13" r=".7" /><circle cx="17" cy="10" r=".7" /></>);
+type ObjectTab = 'material' | 'light' | 'camera' | 'shape' | 'place' | 'moves';
+/** What an object's card shows, kept for the next one chosen. */
+let lastTab: ObjectTab = 'material';
+const TAB: Record<ObjectTab, CardTab> = {
+  material: { id: 'material', label: 'Material', icon: BALL }, light: { id: 'light', label: 'Light', icon: SCENE_ICONS.light }, camera: { id: 'camera', label: 'Camera', icon: SCENE_ICONS.camera },
+  shape: { id: 'shape', label: 'Shape', icon: <Icon>{KIND_ICON.cube}</Icon> }, place: { id: 'place', label: 'Place and size', icon: SCENE_ICONS.move }, moves: { id: 'moves', label: 'Movement', icon: MOVES },
+};
+
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls, onMaker, light = null }: {
+export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls, onMaker, light = null, does }: {
+  /** What can be done to it, for its card: what is behind More, its corners, the clay, a join or a cut, and the timeline shown. */ does?: { more: readonly MenuEntry[]; solids: readonly MenuEntry[]; edit?: (() => void) | undefined; sculpt?: (() => void) | undefined; moves: () => void } | undefined;
   /** The scene's light, where the settings are a card beside what is chosen (docs/design/apps-and-the-desk.md): the card has the name, the finish and the light, and the rest once All settings is pressed. */ light?: Light | null;
   /** What it does when the scene plays, while animating. */ falls: ReactNode; /** How large one is along its own x, y and z. */ sidesOf: (o: SceneObject) => Vec3;
   /** Every part of one group is chosen: its name, and how to let its parts go. */ group: { name: string; names: string[]; rename: (name: string) => void; ungroup: () => void } | null;
@@ -72,6 +85,11 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
   const [all, setAll] = useState(allOpen);
   /** Left out of the short card (three-d-app.css). */
   const full = { 'data-full': true };
+  const tabs: ObjectTab[] = o.light ? ['light', 'place', 'moves'] : o.camera ? ['camera', 'place', 'moves'] : group ? ['material', 'place', 'moves'] : ['material', 'shape', 'place', 'moves'];
+  const [picked, setPicked] = useState(lastTab), tab = tabs.includes(picked) ? picked : tabs[0]!;
+  const toTab = (id: string) => { lastTab = id as ObjectTab; setPicked(lastTab); if (id === 'moves' && !animate) does?.moves(); };
+  /** Which of the card's tabs a part stands under (three-d-app.css); at the side they are all there. */
+  const on = (t: ObjectTab) => ({ 'data-tab': t, 'data-away': tab !== t || undefined });
   const showAll = (on: boolean) => { setAll(on); try { localStorage.setItem(ALL, on ? '1' : '0'); } catch { /* not remembered */ } };
   const finish = (label: string, value: number, max: number, set: (m: SceneObject['material'] & object, v: number) => void) => (
     <Slider label={label} value={value} min={0} max={max} step={0.05} {...(light && max === 1 ? { format: (v: number) => `${Math.round(v * 100)}%` } : { hideValue: true })} onChange={(v) => edit((x) => { if (x.material) set(x.material, v); }, label)} />
@@ -81,25 +99,29 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
       <div className="scene-title">
         {group ? <GroupName key={group.name} group={group} /> : <input type="text" className="scene-name" aria-label="Name" value={o.name} maxLength={80} onChange={(e) => editOne((x) => { x.name = e.target.value.slice(0, 80) || KIND_NAMES[x.kind]; }, 'name')} />}
         {light && o.material && !group && count === 1 && <p className="scene-made-of muted">{materialName(mat)}</p>}
-        <p className="muted"{...full}>{group ? `Group of ${count}. Material changes go to all of them; double-click one to change it alone.` : count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
+        <p className="muted">{group ? `Group of ${count}. Material changes go to all of them; double-click one to change it alone.` : count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
       </div>
-      {!group && o.line && <LineGroup line={o.line} chosen={linePoint} onLine={(fn, drag) => editOne((x) => { if (x.line) fn(x.line); }, drag)} />}
-      {falls}
+      {does && <CardTabs label={`Settings of ${o.name}`} tabs={tabs.map((t) => TAB[t])} now={tab} onTab={toTab} more={does.more} />}
+      {!group && o.line && <div className="scene-more" {...on('shape')}><LineGroup line={o.line} chosen={linePoint} onLine={(fn, drag) => editOne((x) => { if (x.line) fn(x.line); }, drag)} /></div>}
+      {falls && <div className="scene-more" {...on('moves')}>{falls}</div>}
       {o.material && (
-        <div className="scene-group" role="group" aria-label="Material">
+        <div className="scene-group" role="group" aria-label="Material" {...on('material')}>
           <strong>Material</strong>
-          {onMaker && <div className="scene-made">{mat.made ? <><i style={ballOf(startOf(mat.made))} aria-hidden="true" /><span>{materialName(mat)}</span></> : <span>Brick, rock, cloth…</span>}<Button kind="quiet" onClick={onMaker}>{mat.made ? 'Change it…' : 'Make a material…'}</Button></div>}
+          {onMaker && <div className="scene-made">{mat.made ? <><i style={ballOf(startOf(mat.made))} aria-hidden="true" /><span>{materialName(mat)}</span></> : <span>Brick, rock, cloth…</span>}<Button kind="primary" onClick={onMaker}>{mat.made ? 'Change it…' : 'Make a material…'}</Button></div>}
           <div className="scene-swatches">
             {SCENE_MATERIALS.map((m) => (
               <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} data-glass={m.glass ? true : undefined} style={{ '--ball': m.colour } as CSSProperties}
                 onClick={() => edit((x) => { if (x.material?.made) x.material = { ...DEFAULT_MATERIAL }; if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; delete x.material.surface; delete x.material.soft; } })} />
             ))}
+            {does && light && !all && <button type="button" className="scene-swatch-all" title="Every material, and every setting" onClick={() => showAll(true)}>All</button>}
           </div>
           <div className="scene-more" {...full}><SurfaceBalls now={mat.surface?.kind} onPick={(kind) => edit((x) => {
             if (!x.material) return;
             x.material = withSurface(x.material, kind, sidesOf(x));
           })} />
-          {!mat.made && <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>}</div>
+</div>
+          {!mat.made && <div className="scene-colour-line"><label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
+            <Slider label="Lighter or darker" hideLabel hideValue value={lightOf(mat.colour)} min={0} max={1} step={0.01} tint={shadesOf(mat.colour)} onChange={(v) => edit((x) => { if (x.material) x.material.colour = withLight(x.material.colour, v); }, 'colour')} /></div>}
           {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
           <div className="scene-line" {...full}><span>Picture</span>
             {mat.texture && !mat.made ? <span className="scene-picture">
@@ -112,21 +134,23 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
         </div>
       )}
       {o.material && (
-        <div className="scene-group" role="group" aria-label="Finish">
+        <div className="scene-group" role="group" aria-label="Finish" {...on('material')}>
           <strong>Finish</strong>
           {!mat.made && <>{finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
           {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}</>}
+          {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
           <div className="scene-more" {...full}>{!mat.made && <>{finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
           {finish('Soft', mat.soft ?? 0, 1, (m, v) => { if (v > 0) m.soft = v; else delete m.soft; })}</>}
-          {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
-          {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
-          <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} /></div>
+          {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}</div>
         </div>
       )}
-      {!group && o.material && !o.person && !animate && <div className="scene-more" {...full}><HairGroup hair={o.hair} size={Math.max(...sidesOf(o))} edit={(fn, drag) => edit((x) => { const hair = fn(x.hair); if (hair) x.hair = hair; else delete x.hair; }, drag)} /></div>}
-      {!group && o.letters && <LettersGroup key={o.id} o={o} letters={o.letters} editOne={editOne} />}
+      {o.material && <div className="scene-more" {...on(group ? 'material' : 'shape')}>
+        {does && !group && <div className="scene-row scene-card-only">{does.edit && <Button onClick={does.edit}>Edit corners</Button>}{does.sculpt && <Button onClick={does.sculpt}>Sculpt</Button>}<Menu label="Join and cut" entries={does.solids} trigger={<Button>Join and cut ▾</Button>} /></div>}
+        <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} /></div>}
+      {!group && o.material && !o.person && !animate && <div className="scene-more" {...on('shape')}><HairGroup hair={o.hair} size={Math.max(...sidesOf(o))} edit={(fn, drag) => edit((x) => { const hair = fn(x.hair); if (hair) x.hair = hair; else delete x.hair; }, drag)} /></div>}
+      {!group && o.letters && <div className="scene-more" {...on('shape')}><LettersGroup key={o.id} o={o} letters={o.letters} editOne={editOne} /></div>}
       {o.light && (
-        <div className="scene-group" role="group" aria-label="Light">
+        <div className="scene-group" role="group" aria-label="Light" {...on('light')}>
           <strong>Light</strong>
           <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : type === 'area' ? 300 : 1000; delete x.light.size; } })}
             choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }, { value: 'area', label: 'Soft box' }]} />
@@ -140,7 +164,7 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
         </div>
       )}
       {o.camera && (
-        <div className="scene-group" role="group" aria-label="Camera">
+        <div className="scene-group" role="group" aria-label="Camera" {...on('camera')}>
           <strong>Camera</strong>
           <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
           <Slider label="Blur" value={o.camera.fstop ? round(16 / o.camera.fstop, 0.01) : 0} min={0} max={16} step={0.1} reset={0} format={(v) => (v ? `f/${Math.round((16 / v) * 10) / 10}` : 'Off')}
@@ -155,22 +179,22 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
           {!isCamera && <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
         </div>
       )}
-      {group && <div className="scene-row" {...full}><Button keys="Ctrl+Shift+G" onClick={group.ungroup}>Ungroup</Button></div>}
-      {!group && <div className="scene-group" role="group" aria-label="Place" {...full}>
+      {group && <div className="scene-row" {...on('place')}><Button keys="Ctrl+Shift+G" onClick={group.ungroup}>Ungroup</Button></div>}
+      {!group && <div className="scene-group" role="group" aria-label="Place" {...on('place')}>
         <strong>Place</strong>
         {o.kind !== 'light' && o.kind !== 'camera' && <>
           <Slider label="Turn" value={round(((o.turn[2] + 180) % 360 + 360) % 360 - 180, 0.1)} min={-180} max={180} format={(v) => `${v}°`} onChange={(v) => editOne((x) => { x.turn[2] = v; }, 'turn')} />
           <Slider label="Size" value={round(sizeOf(o), 0.01)} min={0.05} max={20} step={0.01} origin={1} reset={1} scale="log" format={(v) => `${Math.round(v * 100) / 100}×`} onChange={(v) => editOne((x) => { x.scale = sized(x, v); }, 'size')} />
         </>}
-        <details className="scene-numbers" open={numbers} onToggle={(e) => showNumbers(e.currentTarget.open)}>
+        <details className="scene-numbers" open={numbers || (!!light && !!does)} onToggle={(e) => { if (!light) showNumbers(e.currentTarget.open); }}>
           <summary>Exact numbers</summary>
           <Triple legend="Place" unit="m" value={o.at} onChange={(v) => editOne((x) => { x.at = v; })} />
           <Triple legend="Turn" unit="degrees" step={5} value={o.turn} onChange={(v) => editOne((x) => { x.turn = v; })} />
           {o.kind !== 'light' && o.kind !== 'camera' && <Triple legend="Scale" unit="×" value={o.scale} min={0.001} onChange={(v) => editOne((x) => { x.scale = v; })} />}
         </details>
       </div>}
-      {!group && o.material && !!o.modifiers?.length && <Modifiers o={o} editOne={editOne} onApply={onApply} onTakeOut={onTakeOut} problem={problem} />}
-      {animate && !o.falls && <div className="scene-group" role="group" aria-label="Animation" data-first>
+      {!group && o.material && (!!o.modifiers?.length || (does && tab === 'shape')) && <div className={o.modifiers?.length ? 'scene-more' : 'scene-more scene-card-only'} {...on('shape')}><Modifiers o={o} editOne={editOne} onApply={onApply} onTakeOut={onTakeOut} problem={problem} /></div>}
+      {animate && !o.falls && <div className="scene-group" role="group" aria-label="Animation" data-first {...on('moves')}>
         <strong>Animation <span className="muted">{o.keys?.length ? `${o.keys.length} key${o.keys.length === 1 ? '' : 's'}, frames ${o.keys[0]!.frame} to ${o.keys.at(-1)!.frame}` : 'no keys'}</span></strong>
         {keyNow ? <>
           <Segmented<'smooth' | 'linear'> label="From this key" wide value={keyNow.ease ?? 'smooth'} onChange={(v) => editOne((x) => { const k = x.keys?.find((y) => y.frame === frame); if (k) { if (v === 'linear') k.ease = 'linear'; else delete k.ease; } })}
@@ -181,12 +205,13 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
           <Button keys="I" onClick={onKey}>Key at frame {frame}</Button>
         </>}
       </div>}
-      {light && o.material && <div className="scene-group scene-hour" role="group" aria-label="Light">
+      {does && tab === 'moves' && !animate && <div className="scene-row scene-card-only" {...on('moves')}><Button onClick={does.moves}>Show the timeline</Button></div>}
+      {light && o.material && <div className="scene-group scene-hour" role="group" aria-label="Light" {...on('material')} {...full}>
         <div className="scene-line"><strong>Light</strong>{light.hour !== null && <span className="muted">{hourWords(light.hour)}</span>}</div>
         <HourSlider {...light} />
       </div>}
-      {light && <AllSettings all={all} onAll={showAll} />}
-      <div className="scene-row" {...full}>
+      {light && o.material && <div className="scene-more" {...on('material')}><AllSettings all={all} onAll={showAll} /></div>}
+      <div className="scene-row scene-side-only">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
     </div>

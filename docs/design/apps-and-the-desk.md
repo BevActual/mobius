@@ -163,7 +163,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Mail | On its list: what needs an answer, then the rest | Mail to answer | The reply at an email's foot |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days, today the widest | A day, the next seven days | A sentence at the foot adds an event |
-| 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
+| 3D | On its last scene | The scene itself | Tools at the left, three looks and the timeline in the bar, the picture at the foot; what is chosen in a card whose row of icons shows one part of it at a time; what is in the scene in a small card below it (either can stay open at the side) |
 | Design | On its last design | As before | Drawing tools at the foot, settings beside the layer, Try it in the bar |
 | Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
 | Finance | On the month | As before | A sentence at the foot adds what was spent |
